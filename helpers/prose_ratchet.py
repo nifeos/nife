@@ -8,9 +8,13 @@ checked it: a lane moved facts into notes already over the cap and each note gre
     python3 helpers/prose_ratchet.py --documents      # what script/lint runs: the document list, NUL-separated
     python3 helpers/prose_ratchet.py --check          # every measure below, and the orphan check
     python3 helpers/prose_ratchet.py --report PATH..  # one document's measures, and why
-    python3 helpers/prose_ratchet.py --bank           # lower the passive baseline to the tree; never raises
-    python3 helpers/prose_ratchet.py --init-passive   # write the passive baseline (milestone 952 only)
-    python3 helpers/prose_ratchet.py --remeasure-passive  # once, with a PASSIVE_MEASURE bump
+    python3 helpers/prose_ratchet.py --bank           # lower the passive rows to the tree; never raises
+    python3 helpers/prose_ratchet.py --init-passive   # write the passive rows once
+    python3 helpers/prose_ratchet.py --remeasure-passive  # raise or add passive rows to today's counts
+
+The passive rows live in `lint/ratchet.tsv`, the one baseline crate-workflows' `ratchet.py` holds
+every measure of; `script/lint` checks that file, so a row these modes write is a row the gate
+reads.
 
 Name: provisional, minted by milestone 586's lane on 2026-09-24. A shared python module under
 `helpers/`, which `script/names` puts out of its own scope, so its provenance is this paragraph
@@ -34,10 +38,14 @@ new or old: the baselines the word, sentence and bold measures once had emptied,
 **The passive-voice half** (milestone 952, §213 rule 6, ruled 2026-10-25 UTC: implement
 option A). `vendor/crate-workflows/helpers/passive_voice.py` counts passives over the prose the sentence limits read (blocks,
 quotes out, inline code one word). A document of at least 200 prose words over 2 per 1,000 fails,
-unless `lint/passive-baseline.tsv` holds a row for it, and then its count may not rise above the
-row nor above its count at the merge base. That file is its own: `--init-passive` wrote it once,
-`--bank` lowers it, and nothing raises it. No touch rule applies, unlike bold: ruling A holds an
-existing document to a count that only falls, and a document gains no allowance by being edited.
+unless `lint/ratchet.tsv` holds a `passive` row for it, and then its count may not rise above the
+row nor above its count at the merge base. That is the tree's one baseline, holding a row for each
+measure crate-workflows' `ratchet.py` checks (`passive`, `typos`, `in-body`), and `script/lint`
+runs `ratchet.py check` over the whole file. `--init-passive` writes the passive rows once,
+`--bank` lowers them, and `--remeasure-passive` raises them to a counter's new counts. A missing
+file is a refusal naming it, never an empty baseline. No touch rule applies, unlike bold: ruling A
+holds an existing document to a count that only falls, and a document gains no allowance by being
+edited.
 
 **Exceptions** are HTML comments in the document, where a reader meets them, and they need a date
 and a `Reason:` so that an exception says out loud that it is one (AGENTS.md's ladder):
@@ -967,7 +975,7 @@ def over(m):
     return out
 
 
-# --- formatting and the passive-voice baseline ----------------------------------------------
+# --- formatting -------------------------------------------------------------------------------
 
 def fmt(v):
     if v is None:
@@ -975,35 +983,40 @@ def fmt(v):
     return str(int(v)) if float(v).is_integer() else f'{v:.1f}'
 
 
-def baseline_measure(text):
-    """The MEASURE a baseline was written with; 1 for a baseline older than the line."""
-    m = re.search(r'^# measure: (\d+)$', text or '', re.M)
-    return int(m.group(1)) if m else 1
-
-
-
-# --- the passive-voice baseline (milestone 952) -----------------------------------------------
+# --- the baseline the passive rows live in (milestone 952) -------------------------------------
 #
-# PASSIVE_MEASURE numbers this file's measurement. A change to `passive_voice` that raises counts (an entry
-# leaving NOT_PASSIVE, a participle joining IRREGULAR) bumps it, runs `--remeasure-passive`, and
-# `check` lets rows rise or appear in that change alone. A change that only lowers counts needs no
-# bump: the rows are ceilings, and `--bank` lowers them.
+# One file holds every ratchet row: `<measure>\t<key>\t<count>`, crate-workflows' format. The
+# `passive` rows are this module's; the others belong to `typos_counts.py` and
+# `in_body_comments.py`. `script/lint` runs `ratchet.py check --baseline lint/ratchet.tsv`, so a
+# row written here is a row the gate reads, and every mode below refuses when the file is absent
+# rather than reading an empty baseline, which fails every document over the limit.
 
-PASSIVE_BASELINE = 'lint/passive-baseline.tsv'
+BASELINE = 'lint/ratchet.tsv'
+PASSIVE = 'passive'
 PASSIVE_PER_1000 = 2
-PASSIVE_MEASURE = 1
 PASSIVE_FAMILY = 'writing-standards'
 
-PASSIVE_HEADER = """\
-# The passive-voice baseline: milestone 952 (a passive-voice ratchet in lint), for rule 6 of §213
-# (writing standards): at most 2 passive constructions per 1,000 prose words.
-# One row per document over that limit when `python3 helpers/prose_ratchet.py --init-passive`
-# wrote this file. A count is a ceiling that only goes DOWN: `--bank` lowers it and drops a row
-# whose document has reached the limit. A row may be removed; a row may not be added and a count
-# may not rise (script/lint compares against the merge base). A document under 200 prose words is
-# not held to the density. A document absent from this file meets the limit outright, or carries
-# a marked writing-standards exception. vendor/crate-workflows/helpers/passive_voice.py is the counter.
-"""
+
+class MissingBaseline(Exception):
+    """The baseline file is not in the tree; `main` prints the refusal and exits 1."""
+
+
+def baseline_writer():
+    """The command that writes the baseline file: crate-workflows' engine, which every ratchet uses."""
+    return f'python3 vendor/crate-workflows/helpers/ratchet.py init --baseline {BASELINE}'
+
+
+def read_baseline():
+    """The baseline's text. A missing file is a `MissingBaseline` naming the file and the command
+    that writes it: an empty baseline reads as a tree with no debt, and fails every document over
+    a limit it never banked."""
+    try:
+        with open(BASELINE) as f:
+            return f.read()
+    except FileNotFoundError:
+        raise MissingBaseline(
+            f'{BASELINE} is not in the tree, and this mode reads it. Write it with '
+            f'`{baseline_writer()}`, fed the counts `script/lint` gathers')
 
 
 def passive_over(m):
@@ -1019,21 +1032,33 @@ def passive_allowed(words):
 
 
 def read_passive_baseline(text):
+    """{path: count} from the baseline's `passive` rows; every other measure's row is skipped."""
     rows = {}
     for line in (text or '').splitlines():
         if not line.strip() or line.startswith('#'):
             continue
         cells = line.split('\t')
-        if cells[0] != 'path' and len(cells) >= 2:
-            rows[cells[0]] = int(cells[1])
+        if len(cells) == 3 and cells[0] == PASSIVE:
+            rows[cells[1]] = int(cells[2])
     return rows
 
 
-def write_passive_baseline(rows):
-    out = [PASSIVE_HEADER, f'# measure: {PASSIVE_MEASURE}\n', 'path\tpassives\n']
-    out += [f'{path}\t{rows[path]}\n' for path in sorted(rows)]
-    with open(PASSIVE_BASELINE, 'w') as f:
-        f.write(''.join(out))
+def write_passive_rows(rows):
+    """Write `rows` as the baseline's `passive` rows, keeping the header and every other measure's
+    row as written. The engine's format holds: one row per path, count at least 1, rows sorted by
+    measure then key."""
+    header, body = [], []
+    for line in read_baseline().splitlines():
+        if line.startswith('#'):
+            header.append(line)
+        elif line.strip():
+            measure, key, count = line.split('\t')
+            if measure != PASSIVE:
+                body.append((measure, key, count))
+    body += [(PASSIVE, path, str(rows[path])) for path in rows if rows[path] > 0]
+    body.sort()
+    with open(BASELINE, 'w') as f:
+        f.write('\n'.join(header + [f'{m}\t{k}\t{c}' for m, k, c in body]) + '\n')
 
 
 def passive_verdict(path, m, row, was):
@@ -1049,8 +1074,8 @@ def passive_verdict(path, m, row, was):
     have = (f'{path}: {n} passive constructions in {words:,} words of prose, over 2 per 1,000 '
             f'(§213 rule 6), which here allows {passive_allowed(words)}')
     if row is None:
-        return (f'{have}. A document not in {PASSIVE_BASELINE} meets the limit outright: put '
-                f'{n - passive_allowed(words)} into the active voice')
+        return (f'{have}. A document with no passive row in {BASELINE} meets the limit outright: '
+                f'put {n - passive_allowed(words)} into the active voice')
     if n > row:
         return (f'{have}, and its baseline holds it to {row}. A document already over may not '
                 f'get worse: put {n - row} into the active voice')
@@ -1061,24 +1086,23 @@ def passive_verdict(path, m, row, was):
 
 
 def passive_baseline_problems(base, renames):
-    """The passive baseline may only shrink: no row added and no count raised against the merge
-    base's copy, outside a change that bumps PASSIVE_MEASURE."""
-    if not base or not os.path.exists(PASSIVE_BASELINE):
+    """The passive rows may only shrink: no row added and no count raised against the merge base's
+    copy. `ratchet.py check --base` holds the same rule over the whole file; this keeps the message
+    about the passive measure and follows a renamed document to its old path's row."""
+    if not base:
         return []
-    old_text = at(base, PASSIVE_BASELINE)
+    old_text = at(base, BASELINE)
     if old_text is None:
-        return []  # the change that writes the file once (`--init-passive`)
-    now_text = open(PASSIVE_BASELINE).read()
-    if baseline_measure(old_text) < PASSIVE_MEASURE == baseline_measure(now_text):
-        return []  # a re-measurement, once, with the counter change that moved it
+        return []  # the change that writes the file once (`ratchet.py init`)
+    now_text = read_baseline()
     old, bad = read_passive_baseline(old_text), []
     for path, count in read_passive_baseline(now_text).items():
         prior = old.get(path, old.get(renames.get(path, '')))
         if prior is None:
-            bad.append(f'{PASSIVE_BASELINE}: {path} was added. The baseline only shrinks; a new '
+            bad.append(f'{BASELINE}: {path} was added. The baseline only shrinks; a new '
                        f'document meets 2 passives per 1,000 words outright')
         elif count > prior:
-            bad.append(f'{PASSIVE_BASELINE}: {path} raised its passives from {prior} to {count}. '
+            bad.append(f'{BASELINE}: {path} raised its passives from {prior} to {count}. '
                        f'The baseline only goes down')
     return bad
 
@@ -1175,16 +1199,16 @@ LIMIT_TEXT = {'words': 'the 3,000-word cap (§212)', 'median': 'the 20-word medi
               'bold_inline': '4 bold per 1,000 words (§213 rule 3)'}
 
 
-def check():
-    paths = tracked()
+def check(paths=None):
+    paths = tracked() if paths is None else paths
     docs = documents(paths)
     base = merge_base()
     bad = []
 
-    # The passive-voice baseline: it only shrinks against the merge base,
-    # a renamed document's row is compared with its old path's, and every row names a document.
-    passive_rows = (read_passive_baseline(open(PASSIVE_BASELINE).read())
-                    if os.path.exists(PASSIVE_BASELINE) else {})
+    # The passive rows: they only shrink against the merge base, a renamed document's row is
+    # compared with its old path's, and every row names a document. A missing baseline is a
+    # refusal here, not an empty baseline that fails every document over the limit.
+    passive_rows = read_passive_baseline(read_baseline())
     if base:
         renames = {}
         for line in (git('diff', '--name-status', '-M', base, '--', '*.md') or '').splitlines():
@@ -1194,8 +1218,8 @@ def check():
         bad += passive_baseline_problems(base, renames)
     for path in passive_rows:
         if path not in paths:
-            bad.append(f'{PASSIVE_BASELINE}: {path} is not in the tree. Remove its row (or move it, '
-                       f'if the document was renamed)')
+            bad.append(f'{BASELINE}: {path} has a passive row and is not in the tree. Remove the '
+                       f'row (or move it, if the document was renamed)')
 
     changed = set()
     touched = set()  # content differs from the merge base; a 100%-similar rename is not a touch
@@ -1289,13 +1313,13 @@ def document_list(paths=None):
     return ''.join(f'{d}\0' for d in sorted(documents(tracked() if paths is None else paths)))
 
 
-def bank_passive(initialize=False):
-    """Write the passive baseline. `initialize` writes every document over the limit, once; otherwise
-    each row falls to the document's count, a row at or under the limit goes, and none is added."""
-    old = {} if initialize else read_passive_baseline(
-        open(PASSIVE_BASELINE).read() if os.path.exists(PASSIVE_BASELINE) else '')
+def bank_passive(initialize=False, paths=None):
+    """Write the passive rows into the baseline. `initialize` writes every document over the limit,
+    once; otherwise each row falls to the document's count, a row at or under the limit goes, and
+    none is added. Every other measure's rows stay as they are."""
+    old = {} if initialize else read_passive_baseline(read_baseline())
     rows = {}
-    for path in documents(tracked()):
+    for path in documents(tracked() if paths is None else paths):
         text = open(path).read()
         m = measured(path, text)
         if not passive_over(m) or PASSIVE_FAMILY in exceptions(text):
@@ -1304,24 +1328,25 @@ def bank_passive(initialize=False):
             rows[path] = m['passives']
         elif path in old:
             rows[path] = min(m['passives'], old[path])
-    write_passive_baseline(rows)
+    write_passive_rows(rows)
     return rows
 
 
-def remeasure_passive():
-    """Raise or add passive rows to what a new PASSIVE_MEASURE counts, and lower none. Run once,
-    in the change that bumps PASSIVE_MEASURE; `check` refuses the raise anywhere else."""
-    rows = read_passive_baseline(
-        open(PASSIVE_BASELINE).read() if os.path.exists(PASSIVE_BASELINE) else '')
+def remeasure_passive(paths=None):
+    """Raise or add passive rows to what the counter now measures, and lower none. `ratchet.py
+    check --base` refuses a row that rises or is added against the merge base, so run this in the
+    change that adopts the counter's new counts, and expect `script/lint` to refuse it anywhere
+    else."""
+    rows = read_passive_baseline(read_baseline())
     moved = []
-    for path in documents(tracked()):
+    for path in documents(tracked() if paths is None else paths):
         text = open(path).read()
         m = measured(path, text)
         if passive_over(m) and PASSIVE_FAMILY not in exceptions(text) \
                 and m['passives'] > rows.get(path, -1):
             rows[path] = m['passives']
             moved.append(path)
-    write_passive_baseline(rows)
+    write_passive_rows(rows)
     return moved
 
 
@@ -1535,6 +1560,63 @@ def selftest():
     for name, m, row, was, fails in verdicts:
         if (passive_verdict('x.md', m, row, was) is not None) != fails:
             failed.append(f'the passive verdict: {name}')
+    # The four baseline modes read and write one file, lint/ratchet.tsv, and a missing file is a
+    # refusal naming it and the command that writes it (nifeos/nife#4962), never an empty baseline.
+    cwd = os.getcwd()
+    with tempfile.TemporaryDirectory() as tmp:
+        os.makedirs(os.path.join(tmp, 'lint'))
+        os.makedirs(os.path.join(tmp, 'notes'))
+        page = 'notes/x.md'
+        body = 'The row is checked by lint. ' + 'Here is text. ' * 100
+        with open(os.path.join(tmp, page), 'w') as fh:
+            fh.write(body)
+        count = measured(page, body)['passives']
+        typos = 'typos\tnotes/x.md\t3\n'
+        with open(os.path.join(tmp, 'lint', 'ratchet.tsv'), 'w') as fh:
+            fh.write('# Rows that only fall.\n' + typos + f'{PASSIVE}\t{page}\t{count + 2}\n')
+
+        def mode(args):
+            out, err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                code = main(args)
+            return code, out.getvalue(), err.getvalue()
+
+        def baseline_text():
+            with open('lint/ratchet.tsv') as fh:
+                return fh.read()
+
+        try:
+            os.chdir(tmp)
+            subprocess.run(('git', 'init', '-q'), check=True)
+            subprocess.run(('git', 'add', page), check=True)
+            # --bank lowers the row in place, beside the other ratchets' rows.
+            code, out, err = mode(['--bank'])
+            if code != 0 or f'{PASSIVE}\t{page}\t{count}\n' not in baseline_text() \
+                    or typos not in baseline_text():
+                failed.append('--bank: the lowered passive row must land in lint/ratchet.tsv '
+                              'beside the rows the other ratchets hold')
+            # The file present, and the check passes: the row holds the document.
+            code, out, err = mode(['--check'])
+            if code != 0 or 'held to the passive baseline' not in out:
+                failed.append('--check: a baseline present must hold the passive row it names')
+            # A second --init-passive is refused, and the write keeps the other measure's row.
+            code, out, err = mode(['--init-passive'])
+            if code != 1 or 'written once' not in err or typos not in baseline_text():
+                failed.append('--init-passive: a baseline holding passive rows is refused')
+            # --remeasure-passive writes into the same file and leaves the other rows alone.
+            code, out, err = mode(['--remeasure-passive'])
+            if code != 0 or typos not in baseline_text() \
+                    or f'{PASSIVE}\t{page}\t' not in baseline_text():
+                failed.append('--remeasure-passive: the write must land in lint/ratchet.tsv')
+            # The file absent: every mode refuses, naming the file and the command that writes it.
+            os.unlink('lint/ratchet.tsv')
+            for flag in ('--check', '--bank', '--init-passive', '--remeasure-passive'):
+                code, out, err = mode([flag])
+                if code != 1 or BASELINE not in err or 'ratchet.py init' not in err:
+                    failed.append(f'{flag}: a missing baseline must be a refusal naming the file '
+                                  f'and the command that writes it')
+        finally:
+            os.chdir(cwd)
     for name in failed:
         if name.startswith(('script/', 'helpers/', 'no parser')):
             print(f'prose ratchet selftest: {name}', file=sys.stderr)
@@ -1547,6 +1629,14 @@ def main(argv):
     root = git('rev-parse', '--show-toplevel')
     if root:
         os.chdir(root.strip())
+    try:
+        return run(argv)
+    except MissingBaseline as e:
+        print(f'prose ratchet: {e}', file=sys.stderr)
+        return 1
+
+
+def run(argv):
     global BASE_OVERRIDE
     if len(argv) >= 3 and argv[0] == '--check' and argv[1] == '--base':
         BASE_OVERRIDE = argv[2]
@@ -1584,21 +1674,21 @@ def main(argv):
         return 0
     if argv[0] == '--bank':
         rows = bank_passive()
-        print(f'prose ratchet: {len(rows)} rows written to {PASSIVE_BASELINE}')
+        print(f'prose ratchet: {len(rows)} passive rows written to {BASELINE}')
         return 0
     if argv[0] == '--init-passive':
         # Once, by milestone 952. A second run would reset every ceiling to today's count, which
         # is the raise the baseline exists to refuse.
-        if os.path.exists(PASSIVE_BASELINE):
-            print(f'prose ratchet: {PASSIVE_BASELINE} exists, and it is written once; '
-                  f'--bank lowers it', file=sys.stderr)
+        if read_passive_baseline(read_baseline()):
+            print(f'prose ratchet: {BASELINE} holds passive rows, and they are written once; '
+                  f'--bank lowers them', file=sys.stderr)
             return 1
         rows = bank_passive(initialize=True)
-        print(f'prose ratchet: {len(rows)} rows written to {PASSIVE_BASELINE}')
+        print(f'prose ratchet: {len(rows)} passive rows written to {BASELINE}')
         return 0
     if argv[0] == '--remeasure-passive':
         moved = remeasure_passive()
-        print(f'prose ratchet: re-measured {len(moved)} passive rows under measure {PASSIVE_MEASURE}')
+        print(f'prose ratchet: re-measured {len(moved)} passive rows in {BASELINE}')
         return 0
     print(__doc__.split('\n\n')[1], file=sys.stderr)
     return 2
