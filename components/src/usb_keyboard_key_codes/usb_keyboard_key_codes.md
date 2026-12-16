@@ -74,11 +74,13 @@ names settle.
 
 # Cross-check
 
-The test `the_table_matches_its_linux_cross_check` compares the table with Linux's `hid_keyboard[]`
-and fails when the table changes, so a changed row reruns it. It reads that array's entries for
-usages 0x04 to 0x8b and 0xe0 to 0xe7 as numbers and compares them with [`evdev_code`], a hole in
-the table matching `unk` (`KEY_UNKNOWN`), which an unmapped entry holds there. The module copies no
-Linux driver text, so the test pins the result instead: a fingerprint of the 144 numbers
+A test, `the_table_matches_its_linux_cross_check`, records a comparison with Linux's `hid_keyboard[]`
+and fails when the table changes, so a changed row reruns it. The test's comment gives the revision
+and the result. The module copies no Linux driver text.
+
+The comparison reads that array's entries for usages 0x04 to 0x8b and 0xe0 to 0xe7 as numbers and
+compares them with [`evdev_code`], a hole in the table matching `unk` (`KEY_UNKNOWN`), which an
+unmapped entry holds there. The test pins the result instead: a fingerprint of the 144 numbers
 (`0x4435_0d80`, FNV-1a over each code's two little-endian bytes in usage order, a hole as 0). A
 changed row fails it, and whoever changes the row reruns the comparison and writes its result in
 the test's comment. Where the two differ, the Usage Tables decide, unless someone shows them wrong.

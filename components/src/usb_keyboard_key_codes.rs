@@ -1,4 +1,4 @@
-#![doc = include_str!("usb_keyboard_key_codes.md")]
+#![doc = include_str!("usb_keyboard_key_codes/usb_keyboard_key_codes.md")]
 //! Name: provisional, minted 2026-12-16 (UTC) by lane/evdev-key-code-table-in-driver.
 
 /// The usage id of the first modifier key, left control; the eight modifiers are usages 0xe0 to
