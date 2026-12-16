@@ -363,32 +363,7 @@ pub(super) fn run_image(nav: &mut Nav, spec: ParsedInvocation) {
     if let Some(w) = &set_grant {
         send_grant_page(w);
     }
-    // **The child's region and exit, as any held job's** (`spawn_protocol::HELD_BIT`): the caller
-    // pays for the child (the image-bound ruling of 2026-12-09 UTC), so the progenitor builds it
-    // from this shell's budget rather than a pool of its own. An image declares no share view.
-    delegate(held.region, moho_abi::rights::ALL);
-    delegate(
-        held.exit,
-        moho_abi::rights::READ
-            | moho_abi::rights::WRITE
-            | moho_abi::rights::GRANT
-            | moho_abi::rights::ENUMERATE,
-    );
-    if let Some(slot) = mem_slot {
-        // Every right: the progenitor builds the child from it, and since milestone 824 (a retype
-        // mints no right its budget lacks) what it builds carries the budget's rights. Kept, as a
-        // held job's budget is, and destroyed with the job's region.
-        delegate(slot, moho_abi::rights::ALL);
-    }
-    // **The session ledger page, the last capability**, after the machine page's place in a plain
-    // spawn (`spawn_protocol::LEDGER_BIT`): passed only when the bytes declared the interface.
-    delegate_ledger_page(ledger);
-    // **The presentation, last** (`spawn_protocol::RUN_UNVOUCHED_BIT`): one word on the endpoint only a
-    // holder can reach. Sent on every image request this session makes, vouched or not, because
-    // the shell cannot know the verdict and the progenitor is waiting for it either way.
-    if holds_run_unvouched {
-        send(spawn_protocol::RUN_UNVOUCHED_SLOT, 0, 0, 0);
-    }
+    send_image_capabilities(held, mem_slot, ledger, holds_run_unvouched);
 
     let (answer, label, w2) = receive(RESULT);
     // The frames are spent once the progenitor answers: the child was built from them, or will not
@@ -421,6 +396,44 @@ pub(super) fn run_image(nav: &mut Nav, spec: ParsedInvocation) {
     }
     if let Some(a) = argv {
         release_argv(a, false);
+    }
+}
+
+/// **Send the capabilities an image request promised**, in protocol order after the frames and
+/// grants: the child's region and exit, any `--mem` budget, the session ledger page when the bytes
+/// declared it, and last the unvouched presentation.
+///
+/// The child's region and exit are as any held job's (`spawn_protocol::HELD_BIT`): the caller pays
+/// for the child (the image-bound ruling of 2026-12-09 UTC), so the progenitor builds it from this
+/// shell's budget rather than a pool of its own. An image declares no share view.
+fn send_image_capabilities(
+    held: Minted,
+    mem_slot: Option<u64>,
+    ledger: bool,
+    holds_run_unvouched: bool,
+) {
+    delegate(held.region, moho_abi::rights::ALL);
+    delegate(
+        held.exit,
+        moho_abi::rights::READ
+            | moho_abi::rights::WRITE
+            | moho_abi::rights::GRANT
+            | moho_abi::rights::ENUMERATE,
+    );
+    if let Some(slot) = mem_slot {
+        // Every right: the progenitor builds the child from it, and since milestone 824 (a retype
+        // mints no right its budget lacks) what it builds carries the budget's rights. Kept, as a
+        // held job's budget is, and destroyed with the job's region.
+        delegate(slot, moho_abi::rights::ALL);
+    }
+    // **The session ledger page, the last capability**, after the machine page's place in a plain
+    // spawn (`spawn_protocol::LEDGER_BIT`): passed only when the bytes declared the interface.
+    delegate_ledger_page(ledger);
+    // **The presentation, last** (`spawn_protocol::RUN_UNVOUCHED_BIT`): one word on the endpoint
+    // only a holder can reach. Sent on every image request this session makes, vouched or not,
+    // because the shell cannot know the verdict and the progenitor is waiting for it either way.
+    if holds_run_unvouched {
+        send(spawn_protocol::RUN_UNVOUCHED_SLOT, 0, 0, 0);
     }
 }
 
@@ -486,7 +499,7 @@ fn plan_image(nav: &mut Nav, spec: ParsedInvocation) -> Option<PlannedImage> {
             return None;
         }
     };
-    let ledger = image_passes_ledger_page(declared.ledger_page);
+    let ledger = image_is_passed_ledger_page(declared.ledger_page);
     let m = declared.manifest.unwrap_or(program_table::NO_NOTE_MANIFEST);
     if !program_table::image_can_carry(&m) {
         nav.close(handle);

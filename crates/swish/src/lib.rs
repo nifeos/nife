@@ -52,7 +52,7 @@ use grant_plan::line::{self, Line};
 use grant_plan::navigation::{self, PathError};
 use grant_plan::{CommandLine, Endowment, Error, ParsedInvocation, ShellHoldings, Streams};
 pub use ledger_pass::{
-    LEDGER_PAGE_PASS_LIST, declares_ledger_page, image_passes_ledger_page, passes_ledger_page,
+    LEDGER_PAGE_PASS_LIST, declares_ledger_page, image_is_passed_ledger_page, passes_ledger_page,
 };
 use moho_abi::environment::ConfigurationPage;
 use moho_abi::file_system::directory;

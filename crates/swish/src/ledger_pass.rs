@@ -48,7 +48,7 @@ pub fn declares_ledger_page(declared: &Interfaces<'_>) -> bool {
 ///
 /// Name: provisional, minted 2026-12-16 (UTC) by lane/4873-ledger-pages.
 #[must_use]
-pub fn image_passes_ledger_page(declares: bool, holds_page: bool) -> bool {
+pub fn image_is_passed_ledger_page(declares: bool, holds_page: bool) -> bool {
     declares && holds_page
 }
 
@@ -59,7 +59,7 @@ mod tests {
     use super::*;
 
     /// `moho_abi`, which every program declares.
-    const ABI: DeclaredInterface = DeclaredInterface {
+    const SYSTEM_CALLS: DeclaredInterface = DeclaredInterface {
         id: moho_abi::INTERFACE_ID,
         version: moho_abi::VERSION,
     };
@@ -92,7 +92,7 @@ mod tests {
     #[test]
     fn a_packaged_free_is_passed_the_page_it_declares() {
         let bytes: [u8; descriptor_size_bytes(4)] = encode_interfaces(&[
-            ABI,
+            SYSTEM_CALLS,
             DeclaredInterface {
                 id: machine_statistics_contract::INTERFACE_ID,
                 version: machine_statistics_contract::VERSION,
@@ -108,8 +108,11 @@ mod tests {
         ]);
         let list = Interfaces::decode(&bytes).expect("the list the encoder wrote");
         assert!(declares_ledger_page(&list), "free declares the page");
-        assert!(image_passes_ledger_page(declares_ledger_page(&list), true));
-        assert!(!image_passes_ledger_page(
+        assert!(image_is_passed_ledger_page(
+            declares_ledger_page(&list),
+            true
+        ));
+        assert!(!image_is_passed_ledger_page(
             declares_ledger_page(&list),
             false
         ));
@@ -118,9 +121,9 @@ mod tests {
     /// **A packaged `slabtop` is passed the page it declares**, and a session that holds none
     /// passes none whatever the bytes declare.
     #[test]
-    fn a_packaged_slabtop_is_passed_the_page_it_declares() {
+    fn a_packaged_second_reader_is_passed_the_page_it_declares() {
         let bytes: [u8; descriptor_size_bytes(3)] = encode_interfaces(&[
-            ABI,
+            SYSTEM_CALLS,
             DeclaredInterface {
                 id: moho_abi::byte_sink::INTERFACE_ID,
                 version: moho_abi::byte_sink::VERSION,
@@ -132,8 +135,11 @@ mod tests {
         ]);
         let list = Interfaces::decode(&bytes).expect("the list the encoder wrote");
         assert!(declares_ledger_page(&list), "slabtop declares the page");
-        assert!(image_passes_ledger_page(declares_ledger_page(&list), true));
-        assert!(!image_passes_ledger_page(
+        assert!(image_is_passed_ledger_page(
+            declares_ledger_page(&list),
+            true
+        ));
+        assert!(!image_is_passed_ledger_page(
             declares_ledger_page(&list),
             false
         ));
@@ -144,7 +150,7 @@ mod tests {
     #[test]
     fn a_package_that_declares_no_ledger_page_is_passed_none() {
         let bytes: [u8; descriptor_size_bytes(2)] = encode_interfaces(&[
-            ABI,
+            SYSTEM_CALLS,
             DeclaredInterface {
                 id: moho_abi::byte_sink::INTERFACE_ID,
                 version: moho_abi::byte_sink::VERSION,
@@ -152,6 +158,9 @@ mod tests {
         ]);
         let list = Interfaces::decode(&bytes).expect("the list the encoder wrote");
         assert!(!declares_ledger_page(&list));
-        assert!(!image_passes_ledger_page(declares_ledger_page(&list), true));
+        assert!(!image_is_passed_ledger_page(
+            declares_ledger_page(&list),
+            true
+        ));
     }
 }

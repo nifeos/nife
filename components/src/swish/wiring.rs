@@ -152,8 +152,8 @@ pub(super) fn passes_ledger_page(program: Program) -> bool {
 /// (nifeos/nife#4873).
 ///
 /// Name: provisional, minted 2026-12-16 (UTC) by lane/4873-ledger-pages.
-pub(super) fn image_passes_ledger_page(declares: bool) -> bool {
-    swish::image_passes_ledger_page(
+pub(super) fn image_is_passed_ledger_page(declares: bool) -> bool {
+    swish::image_is_passed_ledger_page(
         declares,
         HOLDS_LEDGER_PAGE.load(core::sync::atomic::Ordering::Relaxed) != NO_LEDGER_PAGE,
     )
