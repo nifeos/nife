@@ -1,0 +1,21 @@
+Falsifies `kernel::sched::rendezvous::tests::a_delegation_with_slot_zero_held_is_filed_in_slot_one`.
+
+Architecture: aarch64
+
+The defect: the reservation is one slot too high, so a delivery wastes slot 1 and lands in
+slot 2 beside a held slot 0.
+
+Expected to fail: "a delegation beside a held slot 0 was not filed in slot 1".
+
+diff --git a/kernel/src/sched/rendezvous.rs b/kernel/src/sched/rendezvous.rs
+--- a/kernel/src/sched/rendezvous.rs
++++ b/kernel/src/sched/rendezvous.rs
+@@ -350,7 +350,7 @@
+ 
+ /// The lowest slot a delivered capability is filed in. Slot 0 is left to the receiver, so `0` in a
+ /// `RECEIVE_CAPABILITY`'s word 1 is a refusal and never a delivered slot (nifeos/nife#4828).
+-pub(super) const FIRST_DELIVERY_SLOT: u64 = 1;
++pub(super) const FIRST_DELIVERY_SLOT: u64 = 2;
+ 
+ /// **A `CALL` met a receiver parked in plain `RECEIVE`** (§246 (a plain `RECEIVE` never takes a
+ /// capability), PROVISIONAL number; calef's ruling A, 2026-10-04 UTC). The receiver gets the

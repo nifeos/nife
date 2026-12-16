@@ -467,8 +467,9 @@ pub enum Delivered {
 /// Whether a `RECEIVE_CAPABILITY`'s six words are a refusal: an [`moho_abi::Error`] code in word 0 and
 /// zero in words 1 to 5. A refused system call answers its error in word 0 and zeroes the rest
 /// (`moho_abi`'s crate documentation, "On a refusal word 0 is the Error"; decision 1128 step 10), so
-/// word 1 is not a slot there, though `0` reads as one. A delegation into slot 0 from an unbadged
-/// sender whose first word is an error code has the same words and reads as a refusal too (#4828).
+/// word 1 is not a slot there, though `0` reads as one. The kernel never files a delivered capability
+/// in slot 0 (`kernel/src/sched/rendezvous.rs`, `deliver_capability`, nifeos/nife#4828), so a
+/// delivery always answers a nonzero word 1 and this test cannot mistake a delegation for a refusal.
 fn is_refusal(registers: &[u64; 6]) -> bool {
     moho_abi::Error::try_from(registers[0] as i64).is_ok() && registers[1..].iter().all(|&w| w == 0)
 }
@@ -586,10 +587,17 @@ mod tests {
     }
 
     #[test]
-    fn a_slot_zero_delivery_that_is_not_refusal_shaped_stays_a_delegation() {
-        for registers in [[5, 0, 0, 0, 0, 0], [(-3i64) as u64, 0, 0, 7, 0, 0]] {
-            assert_eq!(Delivered::decode(&registers), Delivered::Delegation(0));
-            assert_eq!(delivered_slot(&registers), 0);
+    fn a_delivery_that_is_not_refusal_shaped_stays_a_delegation() {
+        // The kernel files every delivery at or above slot 1, so a delegation whose first word is
+        // an error code is not refusal-shaped (nifeos/nife#4828).
+        for (registers, slot) in [
+            ([5, 1, 0, 0, 0, 0], 1),
+            ([5, 2, 0, 0, 0, 0], 2),
+            ([(-3i64) as u64, 1, 0, 0, 0, 0], 1),
+            ([(-3i64) as u64, 1, 0, 7, 0, 0], 1),
+        ] {
+            assert_eq!(Delivered::decode(&registers), Delivered::Delegation(slot));
+            assert_eq!(delivered_slot(&registers), slot);
         }
     }
 

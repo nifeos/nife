@@ -381,6 +381,21 @@ impl Model {
         self.resolve(a, key).and_then(|s| self.tables[a][s])
     }
 
+    /// File a capability an IPC delivered in actor `a`'s table: the first free slot at or above
+    /// slot 1, because the kernel never files a delivery in slot 0 (nifeos/nife#4828,
+    /// `deliver_capability`), so word 1 of a capability receive is never 0. A table with only
+    /// slot 0 free is full for a delivery.
+    fn deliver(&mut self, a: usize, c: ModelCapability) -> u64 {
+        match self.tables[a][1..].iter().position(Option::is_none) {
+            Some(s) => {
+                let s = s + 1;
+                self.tables[a][s] = Some(c);
+                self.key(a, s)
+            }
+            None => NO_CAPABILITY,
+        }
+    }
+
     fn step(&mut self, a: usize, op: Op) -> Verdict {
         let mut v = Verdict {
             me: None,
@@ -568,7 +583,7 @@ impl Model {
             // `plain_receive`).
             Some(receiver) => {
                 let s = match self.plain_receive(receiver) {
-                    false => self.insert(receiver, delegated),
+                    false => self.deliver(receiver, delegated),
                     true => 0,
                 };
                 self.park[receiver] = Park::Idle;
@@ -608,7 +623,7 @@ impl Model {
                 return refuse(Error::Gone);
             }
             Some(receiver) => {
-                let s = self.insert(receiver, reply_of(a));
+                let s = self.deliver(receiver, reply_of(a));
                 self.park[receiver] = Park::Idle;
                 woken[receiver] = Some(Answer::msg([a0, s, a1, capability.badge, reply_tag(s)]));
                 self.park[a] = Park::AwaitReply;
@@ -774,7 +789,7 @@ impl Model {
                 woken[sender] = Some(Answer::ok(0));
                 if with_capability {
                     let s = match capability {
-                        Some(c) => self.insert(a, c),
+                        Some(c) => self.deliver(a, c),
                         None => NO_CAPABILITY,
                     };
                     Answer::msg([data, s, 0, badge, 0])
@@ -787,7 +802,7 @@ impl Model {
             Park::Call { msg, badge, .. } => {
                 self.park[sender] = Park::AwaitReply;
                 if with_capability {
-                    let s = self.insert(a, reply_of(sender));
+                    let s = self.deliver(a, reply_of(sender));
                     Answer::msg([msg[0], s, msg[1], badge, reply_tag(s)])
                 } else {
                     // §246: a plain RECEIVE answers the caller Gone (see `plain_receive`).

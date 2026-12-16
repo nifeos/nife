@@ -1,0 +1,21 @@
+Falsifies `kernel::sched::rendezvous::tests::a_delegation_that_would_take_slot_zero_is_filed_in_slot_one`.
+
+Architecture: aarch64
+
+The defect: the delivery slot is not reserved, so a delegation lands in slot 0 and answers
+the same six words as a refusal.
+
+Expected to fail: "a delegation that would take slot 0 was not filed in slot 1".
+
+diff --git a/kernel/src/sched/rendezvous.rs b/kernel/src/sched/rendezvous.rs
+--- a/kernel/src/sched/rendezvous.rs
++++ b/kernel/src/sched/rendezvous.rs
+@@ -599,7 +599,7 @@
+ ) -> u64 {
+     table
+         .lock()
+-        .insert_at_or_above(FIRST_DELIVERY_SLOT, capability)
++        .insert(capability)
+         .map_or(NO_CAPABILITY, capability_table::Key::bits)
+ }
+ 
