@@ -1,0 +1,3 @@
+#!/bin/sh
+# pre-merge-commit: refuse a commit in a worktree whose lane another owner holds; lane-owner says how.
+exec "$(dirname "$0")/lane-owner" pre-merge-commit
