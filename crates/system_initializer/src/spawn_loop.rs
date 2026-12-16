@@ -182,11 +182,11 @@ pub(super) struct Channels {
     /// boot and launch.
     pub(super) screen: GraphicalTerminalCapabilities,
     /// **Messages the spawn endpoint carried before this loop ran** (milestone 811 (the boot
-    /// services leave the kernel)), `(badge, w0, w1)`: whatever came while the progenitor waited for
-    /// the file service to be ready, taken first, as if it had come now.
+    /// services leave the kernel)), `(badge, w0, w1, w2)`: whatever came while the progenitor waited
+    /// for the file service to be ready, taken first, as if it had come now.
     ///
     /// Name: provisional, minted 2026-11-29 (UTC) by lane/811-supervision-on-boot.
-    pub(super) early: [Option<(u64, u64, u64)>; EARLY_MAXIMUM],
+    pub(super) early: [Option<(u64, u64, u64, u64)>; EARLY_MAXIMUM],
     /// **The kernel's version pair** (decision 1128 step 9), as the kernel handed it to the
     /// progenitor in start word 3. An image whose `INTERFACES` note declares a system call
     /// interface this pair does not serve is refused (`endowed_image`).
@@ -241,8 +241,8 @@ pub(super) fn spawn_service(
         disk_mapped: false,
         spawn: SpawnEndpoint::new(spawn_ep, files, lease),
     };
-    for (badge, w0, w1) in service.c.early.into_iter().flatten() {
-        service.spawn.take_early(badge, w0, w1);
+    for (badge, w0, w1, w2) in service.c.early.into_iter().flatten() {
+        service.spawn.take_early(badge, w0, w1, w2);
     }
     loop {
         service.serve();
