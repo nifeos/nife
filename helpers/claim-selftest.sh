@@ -335,6 +335,11 @@ signed 9 'DeepSeek V4.1 Flash' '' '' "hermes@$host/$hermes_uuid" "hermes@$host/$
 [ "$(grep . "$work/msg" | tail -1)" = "Co-Authored-By: DeepSeek V4.1 Flash <noreply@deepseek.com>" ] || fail "signed 9: wrong trailer ($(cat "$work/msg"))"
 signed 10 'DeepSeek V4.1 Flash' '' '' '' "hermes@$host/ses_hermes" ses_hermes
 [ "$(grep . "$work/msg" | tail -1)" = "Co-Authored-By: DeepSeek V4.1 Flash <noreply@deepseek.com>" ] || fail "signed 10: wrong trailer ($(cat "$work/msg"))"
+# The opencode launcher supplies the snapshot trailer, whole or by its name alone.
+signed 11 'DeepSeek V4.1 Flash 1214 <noreply@deepseek.com>' '' 1 '' "opencode@$host/ses_selftest"
+[ "$(grep . "$work/msg" | tail -1)" = "Co-Authored-By: DeepSeek V4.1 Flash 1214 <noreply@deepseek.com>" ] || fail "signed 11: wrong trailer ($(cat "$work/msg"))"
+signed 12 'DeepSeek V4.1 Flash 1214' '' 1 '' "opencode@$host/ses_selftest"
+[ "$(grep . "$work/msg" | tail -1)" = "Co-Authored-By: DeepSeek V4.1 Flash 1214 <noreply@deepseek.com>" ] || fail "signed 12: wrong trailer ($(cat "$work/msg"))"
 rm -f "$work/called"
 # A top-level session's owner string names its session as the id.
 signed 7 'Claude Opus 5.5' 1 '' "claude-code@$host/session-0b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d" "claude-code@$host/session-0b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d"

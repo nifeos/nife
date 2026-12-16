@@ -287,6 +287,7 @@ claim_trailers='Claude Opus 5.5 <noreply@anthropic.com>
 Claude Sonnet 5.5 <noreply@anthropic.com>
 Claude Haiku 5.5 <noreply@anthropic.com>
 DeepSeek V4.1 Flash <noreply@deepseek.com>
+DeepSeek V4.1 Flash 1214 <noreply@deepseek.com>
 GLM 5.3 <noreply@z.ai>
 OpenRouter Free Models Router <noreply@openrouter.ai>'
 
