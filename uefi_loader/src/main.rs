@@ -29,7 +29,9 @@
 //! - **Nothing checks the UEFI table CRCs or what it hands over**: firmware and build are trusted.
 //! - **AP bring-up under UEFI is proved on OVMF only** (milestone 195 (finish the UEFI boot path)).
 //! - **The command line is what this binary decided** (`handoff::cmdline`: screen, slot key,
-//!   `boot_slot::medium::NVME`, `SCREEN_HOLD`); nothing reads a configuration file off the stick.
+//!   `boot_slot::medium::NVME`, `SCREEN_HOLD`, the settle token), with one narrow exception: on
+//!   `x86_64` the loader reads a digits only `\EFI\BOOT\usb_settle_microseconds.txt` off the boot volume and
+//!   forwards the number it names. Every other input is decided here, not read off the stick.
 //! - **The screen is taken as the firmware left it**, and aarch64 and riscv64 do not hand it over.
 //! - **A `PixelBitMask` or `PixelBltOnly` adapter gets no screen** on `x86_64`; the loader says so.
 

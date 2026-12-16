@@ -2,6 +2,8 @@ Falsifies `system_tests::user::ext4_crash_tests::ext4_crash_a_kill_mid_transacti
 
 Architecture: aarch64, riscv64, x86_64
 
+Replay: cargo xtask ext4-crash {arch}
+
 The defect is a missing flush: `ext4_server_program` replies to each request without committing
 the journal first (`Server::handle` in place of `Server::handle_and_commit`). The driver's first
 write is acknowledged while it lives only in the server's memory, so the kill loses it and the

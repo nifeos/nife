@@ -166,8 +166,9 @@ dependencies = [
 
 [[package]]
 name = "capability_table"
-version = "0.1.0-pre.3"
-source = "git+https://github.com/partsfoundry/capability_table?rev=2046879e5986f5107c05bdbdca49b2dbe377d9d4#2046879e5986f5107c05bdbdca49b2dbe377d9d4"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "303edd76fff7178edb568c3eedfd6b1554de362c7b5e411cddf38cf963e5f1af"
 
 [[package]]
 name = "capability_witness_contract"
@@ -789,16 +790,18 @@ source = "git+https://github.com/partsfoundry/jh7110_entropy?rev=d7ec947cdb0634f
 
 [[package]]
 name = "jh7110_pci_express"
-version = "0.1.0-pre.2"
-source = "git+https://github.com/partsfoundry/jh7110_pci_express?rev=808d7f977f32afc97d2722f6512eb87e100a26a9#808d7f977f32afc97d2722f6512eb87e100a26a9"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "31b799be51d7ec657cb9de461ee1c9b291196af222848aa0cccdef03b7f521e1"
 dependencies = [
  "pci_configuration_space",
 ]
 
 [[package]]
 name = "jh7110_watchdog"
-version = "0.1.0-pre.1"
-source = "git+https://github.com/partsfoundry/jh7110_watchdog?rev=90a955afd6b7b46782006cb56a62dc7ec252a4d7#90a955afd6b7b46782006cb56a62dc7ec252a4d7"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9c943d8af8dceaa760f8ce53b580fcff814c14322e7dffa54af443e481e0e901"
 dependencies = [
  "device_tree_blob",
  "jh7110_clock_and_reset",
@@ -806,9 +809,9 @@ dependencies = [
 
 [[package]]
 name = "jiff"
-version = "1.1.0"
+version = "1.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "379ed44bd4e16d3926160e2b3a78b79ca0952ef5c037f124f554842ba272ef92"
+checksum = "9d5393684dfd5427b4d4082e58d89fcbf1d7ed781ccb099fa4abd2274a77c2ec"
 dependencies = [
  "jiff-core",
  "jiff-static",
@@ -818,18 +821,18 @@ dependencies = [
 
 [[package]]
 name = "jiff-core"
-version = "1.1.0"
+version = "1.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0df46fc314b4f458aee614afcd8676ed6cb3637413aa359d47d2646cbc038b79"
+checksum = "b1f918f02a7e79250969f68b51dd20caaf737427f9d48d66067690338cbce62c"
 dependencies = [
  "log",
 ]
 
 [[package]]
 name = "jiff-static"
-version = "1.1.0"
+version = "1.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "27b729c549d3efb5855b3c80b0ee8ee1850d56330a127382fe2760965741c1f3"
+checksum = "b59343d353d716f83000dd6cb7aad197cdb44001e4ada78d71f93d4e57bb851b"
 dependencies = [
  "jiff-core",
  "proc-macro2",
@@ -1131,9 +1134,9 @@ version = "0.1.0"
 
 [[package]]
 name = "object"
-version = "0.41.0"
+version = "0.41.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "11dbdb66876026054e4ffc8d757d862bdf5df5aebd5c0b95a41f17832a94f7d2"
+checksum = "61d294bc254b94d6535104c15fed6c315463ff2fd097f2c8ee4786c70431001b"
 dependencies = [
  "crc32fast",
  "hashbrown",
@@ -1175,8 +1178,9 @@ dependencies = [
 
 [[package]]
 name = "pci_configuration_space"
-version = "0.1.0-pre.2"
-source = "git+https://github.com/partsfoundry/pci_configuration_space?rev=50485b72c84376250084f55a5c497b2bc95e1c17#50485b72c84376250084f55a5c497b2bc95e1c17"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4dca777482a03121edf160b9a1dde52f1ff2fe48e6ad6b69b65f951f22645068"
 
 [[package]]
 name = "periodic_deadline"
@@ -1552,6 +1556,8 @@ dependencies = [
  "documentation",
  "grant_plan",
  "installed_programs",
+ "ledger_page_contract",
+ "machine_statistics_contract",
  "moho_abi",
  "program_table",
  "std_runtime_contract",

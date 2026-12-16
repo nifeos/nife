@@ -90,6 +90,16 @@ The maintainer side of the same queue is in [the maintainer](../maintainer/SKILL
   and CI, so it never replaces `script/lint`. Run the full lint once when the work is done, read
   every failure it names (it runs all sections and lists them all at the end), and fix them
   together.
+- **Never `pkill`, `killall` or `kill` a process you did not start.** Cleanup is the one place a
+  lane reaches past its own worktree, and every agent runs as one user on one machine, so a name
+  or a pid found by searching may be another lane's gate or a person's program. The rule hook
+  refuses both forms (`kill-by-name` and `kill-foreign`, nifeos/agent_workflow
+  `script/hooks/refuse-rule-breaks`). Stop your own by the record its start wrote: `kill $!` in
+  the command that started it, `kill "$(cat <your pid file>)"`, the harness's own stop for a
+  background task, or `kill -- -"$(cat <your process group file>)"` for a group you started. A
+  process with no such record belongs to another lane or to a person: report it with its command
+  line and its parent, and leave it running. [qemu-hygiene](../qemu-hygiene/SKILL.md) and
+  `helpers/qemu-bounded.sh` carry the QEMU side of the rule, with `--pidfile` and `--stop`.
 
 A developer's final report opens with its `From: <agent uuid> · To: <parent uuid>` line, as
 "Agent IDs" in the [nifeos/agent_workflow README](https://github.com/nifeos/agent_workflow#agent-ids)

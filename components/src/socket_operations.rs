@@ -5,9 +5,10 @@
 
 use super::*;
 
-/// **The longest any one wait in `net_stack` lasts**: 15 s, far beyond any slirp round trip and
-/// well under the kernel's 60 s watchdog. A `RECEIVE`, `CONNECT` or `ACCEPT` that asks for less
-/// (`moho_abi::socket::wait_bound`) ends sooner.
+/// **The wait a request that names no bound gets**: 15 s, far beyond any slirp round trip and well
+/// under the kernel's 60 s watchdog. A `RECEIVE`, `CONNECT` or `ACCEPT` that names a bound
+/// (`moho_abi::socket::wait_bound`) waits exactly that long instead: the caller's timeout is the
+/// one that applies, so a longer one is never cut short here.
 ///
 /// Name: provisional (lane/4820-socket-wait-bound, 2026-12-13 UTC).
 pub(crate) const STACK_WAIT_BOUND_MILLISECONDS: u32 = 15_000;
@@ -15,7 +16,7 @@ pub(crate) const STACK_WAIT_BOUND_MILLISECONDS: u32 = 15_000;
 /// Drive the poll loop until `cond` holds, servicing the NIC on each wakeup. Bounded so a stuck
 /// exchange returns rather than spinning forever; a genuinely lost packet still relies on the
 /// QEMU-level timeout, the disk driver's discipline. `bound` is the request's wait bound, and
-/// `None` means the stack's own.
+/// `None` means the stack's own, [`STACK_WAIT_BOUND_MILLISECONDS`].
 pub(crate) fn service_until(
     iface: &mut Interface,
     dev: &mut Nic,
@@ -23,17 +24,16 @@ pub(crate) fn service_until(
     bound: Option<core::num::NonZeroU32>,
     mut cond: impl FnMut(&mut SocketSet) -> bool,
 ) -> bool {
-    // A stuck exchange still returns rather than blocking a hart forever: the wait ends at the
-    // smaller of the caller's bound and `STACK_WAIT_BOUND_MILLISECONDS`, which is far beyond any
-    // slirp round trip yet well under the 60 s watchdog. The wait below ends by it too, so it holds
-    // when nothing arrives at all. The disk driver's bounded discipline. `instant()` drops the
-    // fraction of a millisecond, so without the extra millisecond a wake in the last partial
-    // millisecond could end the wait up to 1 ms before the bound.
+    // A stuck exchange still returns rather than blocking a hart forever: a request that names no
+    // bound waits `STACK_WAIT_BOUND_MILLISECONDS`, which is far beyond any slirp round trip yet
+    // well under the 60 s watchdog, and one that names a bound waits exactly that. The wait below
+    // ends by the same deadline too, so it holds when nothing arrives at all. The disk driver's
+    // bounded discipline. `instant()` drops the fraction of a millisecond, so without the extra
+    // millisecond a wake in the last partial millisecond could end the wait up to 1 ms before the
+    // bound.
     let deadline = instant().total_millis()
         + 1
-        + i64::from(bound.map_or(STACK_WAIT_BOUND_MILLISECONDS, |asked| {
-            asked.get().min(STACK_WAIT_BOUND_MILLISECONDS)
-        }));
+        + i64::from(bound.map_or(STACK_WAIT_BOUND_MILLISECONDS, |asked| asked.get()));
     loop {
         let started = receive_trace::microseconds();
         iface.poll(instant(), dev, sockets);
@@ -240,8 +240,8 @@ pub(crate) fn tcp_listen(
 /// The handshaken smoltcp socket becomes a connection in a free entry with a new badge, never the
 /// listener in place; the listener keeps its badge and port and is re-armed on a fresh socket
 /// before this returns. Returns the connection's entry, or `REPLY_ERROR` for a full table, a socket
-/// that is not a listener, or no peer within its wait bound (the request's, at most
-/// `STACK_WAIT_BOUND_MILLISECONDS`). See
+/// that is not a listener, or no peer within its wait bound (the request's, or
+/// `STACK_WAIT_BOUND_MILLISECONDS` when it names none). See
 /// nifeos/record:notes/net/the-inbound-half.md.
 ///
 /// BUGS: the backlog is one connection deep (smoltcp has no accept queue), so a peer arriving

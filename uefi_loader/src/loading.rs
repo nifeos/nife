@@ -106,9 +106,26 @@ pub(crate) fn load(
     #[cfg(not(target_arch = "x86_64"))]
     let on_nvme = false;
 
+    // The USB host probe settle wait the boot volume asks for, if it asks for one. Absent or
+    // malformed means `None`, which forwards no token and leaves the kernel at its default wait.
+    // x86_64 only, because the PVH handoff is the only UEFI handoff with a command line.
+    #[cfg(target_arch = "x86_64")]
+    let usb_settle_microseconds = usb_settle_microseconds_from_boot_file(handle, table, services);
+    #[cfg(not(target_arch = "x86_64"))]
+    let usb_settle_microseconds: Option<u32> = None;
+
     // --- 5. The architecture's handover, which ends in the kernel or in an error ---
     arch::hand_over(
-        handle, table, services, found, &kernel, module, boot_file, from_slot, on_nvme,
+        handle,
+        table,
+        services,
+        found,
+        &kernel,
+        module,
+        boot_file,
+        from_slot,
+        on_nvme,
+        usb_settle_microseconds,
     )
 }
 

@@ -26,17 +26,19 @@
 /// [`isolated_child`](crate::isolated_child) is where they live, and every name is re-exported
 /// here so a caller reads the protocol in one place.
 pub use crate::isolated_child::{
-    ALL_PASSABLE, PASSABLE, SHELL_ARGUMENTS_PAGE, SHELL_CHILD_BUDGET_PAGES, SHELL_CHILD_FAILED,
-    SHELL_CHILD_FIXED_PAGES, SHELL_CHILD_HEADROOM_PAGES, SHELL_CHILD_JOB_PAGES, SHELL_CHILD_REGION,
-    SHELL_CHILD_ROLE, SHELL_CHILD_SLOTS, SHELL_CHILD_STARTED, SHELL_REQUEST_BADGE,
-    SHELL_STATUS_BADGE, SPAWN_ACTIVATION_DIRECTORY_NOT_IN_A_CHILD, SPAWN_CATALOG_NOT_IN_A_CHILD,
+    ALL_PASSABLE, PASSABLE, PassList, SHELL_ARGUMENTS_PAGE, SHELL_CHILD_BUDGET_PAGES,
+    SHELL_CHILD_FAILED, SHELL_CHILD_FIXED_PAGES, SHELL_CHILD_HEADROOM_PAGES, SHELL_CHILD_JOB_PAGES,
+    SHELL_CHILD_MAXIMUM_PAGES, SHELL_CHILD_MINIMUM_PAGES, SHELL_CHILD_REGION, SHELL_CHILD_ROLE,
+    SHELL_CHILD_SLOTS, SHELL_CHILD_STARTED, SHELL_REQUEST_BADGE, SHELL_STATUS_BADGE,
+    SPAWN_ACTIVATION_DIRECTORY_NOT_IN_A_CHILD, SPAWN_CATALOG_NOT_IN_A_CHILD,
     SPAWN_CHILD_BELOW_ROOT, SPAWN_CLOCK_NOT_PASSED, SPAWN_CONFIGURATION_NOT_PASSED,
     SPAWN_DOMAIN_NOT_PASSED, SPAWN_ENTROPY_NOT_PASSED, SPAWN_INDEX_STORE_NOT_IN_A_CHILD,
     SPAWN_INSTALLER_NOT_IN_A_CHILD, SPAWN_NETWORK_NOT_PASSED, SPAWN_NOT_IN_A_CHILD,
     SPAWN_REBOOT_NOT_PASSED, SPAWN_SYNC_NOT_PASSED, ShellChildSlots, fits_in_isolated_child,
-    is_not_in_a_child, is_not_passed, is_shell_child_answer, owners_console_refusal, pass_bit,
-    pass_ceiling, pass_set, shell_child_region_label, shell_child_region_word, shell_request_badge,
-    shell_request_label, shell_status_badge, shell_status_label,
+    is_isolated_child_slice, is_not_in_a_child, is_not_passed, is_shell_child_answer,
+    isolated_child_job_pages, owners_console_refusal, pass_bit, pass_ceiling, pass_list,
+    shell_child_region_label, shell_child_region_word, shell_request_badge, shell_request_label,
+    shell_status_badge, shell_status_label,
 };
 /// **The session ledger page's slots**, which live in [`crate::ledger_page`] and are re-exported here so
 /// a caller reads the protocol in one place, as it does [`crate::isolated_child`]'s words.
@@ -238,9 +240,11 @@ const SHELL_CHILD_BIT: u64 = 1 << 49;
 /// **The session ledger page follows as one `SEND_CAPABILITY`, after every other delegated
 /// capability, the machine statistics page included** (nifeos/nife#4824, fork 9a ruled D on 2026-12-13 (UTC)). Set by a shell that holds its
 /// session's page ([`ledger_page::SHELL_SLOT`], or `SHELL_CHILD_SLOTS.ledger` in an isolated child)
-/// for a program on its pass list, never from the program's manifest: the spawner decides what it
-/// passes. The progenitor places it at [`ledger_page::SLOT`] with `READ` alone and maps it read-only
-/// at `ledger_page_contract::PAGE_VIRTUAL_ADDRESS`, then deletes its copy.
+/// for a built-in program on its pass list, or for a program run from bytes whose `INTERFACES` note
+/// declares the page's interface (nifeos/nife#4873), never from the manifest's grant declarations:
+/// the spawner decides what it passes. The progenitor places it at [`ledger_page::SLOT`] with
+/// `READ` alone and maps it read-only at `ledger_page_contract::PAGE_VIRTUAL_ADDRESS`, then deletes
+/// its copy.
 ///
 /// Name: provisional, minted 2026-12-13 (UTC) by lane/session-ledger-page.
 const LEDGER_BIT: u64 = 1 << 50;
@@ -906,8 +910,9 @@ pub struct Wiring {
     /// budget is the last delegated capability, and [`SHELL_CHILD_SLOTS`] says what it is given.
     /// See `SHELL_CHILD_BIT`.
     pub shell_child: bool,
-    /// **The session ledger page follows as the last delegated capability** (fork 9a), after the machine page. See
-    /// `LEDGER_BIT`.
+    /// **The session ledger page follows as the last delegated capability** (fork 9a), after the machine page. A
+    /// built-in program is put here by the shell's pass list, and a program run from bytes by its
+    /// `INTERFACES` declaration (nifeos/nife#4873). See `LEDGER_BIT`.
     pub ledger: bool,
 }
 

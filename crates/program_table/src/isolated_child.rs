@@ -6,8 +6,8 @@
 //! of their own so it stays under §266 (a Rust source file stays under 2,000 lines). Both sides of
 //! the exchange read them, so they live beside the rest of the protocol and move with it.
 //!
-//! The pass set is here too: what a child's parent passed it (ruled 2026-12-12 (UTC),
-//! nifeos/nife#4771).
+//! The pass list is here too: what a child's parent passed it, and the size of its slice (ruled
+//! 2026-12-12 (UTC), nifeos/nife#4771).
 //!
 //! Name: provisional (milestone 52's lane, 2026-12-11 UTC).
 
@@ -17,11 +17,12 @@ use crate::STD_REGION_PAGES;
 /// pages (milestone 52 (subshells without `fork`)). Measured on nifeos/nife#4773 under
 /// `script/swish-check --arch x86_64`, reading the budget's usage at each step: 9 for the shell's
 /// heap and that heap's tables, 34 for the image window's page tables (`IMAGE_TABLE_PAGES` in the
-/// shell, split once a shell and never given back), 1 for the page a job's arguments travel on, and
-/// 1 for the exit endpoint a held job reports on.
+/// shell, split once a shell and never given back), 1 for the page a job's arguments travel on, 1
+/// for the exit endpoint a held job reports on, and 1 for the session ledger page the spawn service
+/// retypes from the budget (nifeos/nife#4824, fork 9a).
 ///
 /// Name: provisional.
-pub const SHELL_CHILD_FIXED_PAGES: u64 = 9 + 34 + 1 + 1;
+pub const SHELL_CHILD_FIXED_PAGES: u64 = 9 + 34 + 1 + 1 + 1;
 
 /// **What an isolated child's budget holds beyond its fixed cost and one `std` region**, in pages:
 /// room for a redirection's or a pipeline's rendezvous region, a words grant's page or a small
@@ -29,61 +30,89 @@ pub const SHELL_CHILD_FIXED_PAGES: u64 = 9 + 34 + 1 + 1;
 /// memory its parent cannot use while the child runs.
 ///
 /// Name: provisional.
-pub const SHELL_CHILD_HEADROOM_PAGES: u64 = 19;
+pub const SHELL_CHILD_HEADROOM_PAGES: u64 = 18;
 
-/// **The budget an isolated child shell is split from its parent**, in pages (milestone 52,
-/// DECISIONS §160 (what a subshell copies)). The parent splits it off its own untyped and delegates
-/// it with every right, so the child's heap, its pipes, the region of each job it holds and any
-/// `--mem` it grants come from memory that is the parent's; destroying the child's subtree returns
+/// **An isolated child's default slice**, in pages (milestone 52, DECISIONS §160 (what a subshell
+/// copies)): the one a `--pass` list with no `memory=` item gives. The parent asks the spawn
+/// service for it, which charges it to the session's ceiling (fork 2 A of nifeos/nife#4784), and
+/// delegates it with every right, so the child's heap, its pipes, the region of each job it holds
+/// and any `--mem` it grants come from the parent's slice; destroying the child's subtree returns
 /// what is left.
 ///
-/// Three terms, so a change to any of them moves the budget with it:
+/// Three terms, so a change to any of them moves the slice with it:
 ///
-/// - [`SHELL_CHILD_FIXED_PAGES`] (45), what the child holds before its first job's region;
+/// - [`SHELL_CHILD_FIXED_PAGES`] (46), what the child holds before its first job's region;
 /// - [`STD_REGION_PAGES`] (384), the largest job region a child is meant to hold, a `std` program
 ///   named from the table ([`crate::job_region_pages`]); every native region, 98 at most, fits in
 ///   it;
-/// - [`SHELL_CHILD_HEADROOM_PAGES`] (19), for a redirection or a `--mem` grant beside that job.
+/// - [`SHELL_CHILD_HEADROOM_PAGES`] (18), for a redirection or a `--mem` grant beside that job.
 ///
 /// 448 pages. What needs more is refused by the child before anything is split
 /// ([`fits_in_isolated_child`]): an installer verb, whose region adds two packages
 /// ([`crate::named_std_region_pages`]), and a file run by its path whose region and staging exceed
-/// [`SHELL_CHILD_JOB_PAGES`]. The parent's own budget is at least
-/// [`SHELL_BUDGET_PAGES`](crate::spawn_protocol::SHELL_BUDGET_PAGES), and the 1,024 pages of it set
-/// aside for the frames of a program it runs cover this.
+/// [`SHELL_CHILD_JOB_PAGES`].
 ///
-/// This is the child's reservation, split whole for as long as the child runs, until the spawn
-/// service brokers memory with a ceiling for each session (ruled 2026-12-12 (UTC); a milestone of
-/// its own). Under the broker the same number is a child's default ceiling, and the pages are taken
-/// only as the child uses them.
+/// The parent asks the spawn service for the slice, which charges it whole to the console's
+/// ceiling while the child runs; it is freed when the parent destroys it (fork 2 A of
+/// nifeos/nife#4784).
 ///
 /// Name: provisional.
 pub const SHELL_CHILD_BUDGET_PAGES: u64 =
     SHELL_CHILD_FIXED_PAGES + STD_REGION_PAGES + SHELL_CHILD_HEADROOM_PAGES;
 
-/// **The most one job of an isolated child may take of its budget**, in pages: the budget less
-/// [`SHELL_CHILD_FIXED_PAGES`]. Its region, any `--mem` grant and, for a file run by its path, the
-/// staging frames it is sent through, all count.
+/// **The most one job of an isolated child may take of the default slice**, in pages
+/// ([`SHELL_CHILD_BUDGET_PAGES`] less [`SHELL_CHILD_FIXED_PAGES`]). Its region, any `--mem` grant
+/// and, for a file run by its path, the staging frames it is sent through, all count.
 ///
 /// Name: provisional.
 pub const SHELL_CHILD_JOB_PAGES: u64 = SHELL_CHILD_BUDGET_PAGES - SHELL_CHILD_FIXED_PAGES;
 
-// The parent pays for the child out of the 1,024 pages of its own budget set aside for the frames
-// of a program it runs (`SHELL_BUDGET_PAGES`), beside the 128 for grants and pipes and the job
-// pool it keeps for its own jobs.
-const _: () = assert!(
-    SHELL_CHILD_BUDGET_PAGES + 128 + crate::JOB_POOL_PAGES
-        <= crate::spawn_protocol::SHELL_BUDGET_PAGES
-);
+/// **The least slice an isolated child may be given**, in pages: [`SHELL_CHILD_FIXED_PAGES`] and
+/// the largest native job region ([`crate::DIRECTORY_JOB_REGION_PAGES`]), so every native job fits
+/// in any slice. A `--pass memory=<pages>` entry below it is malformed.
+///
+/// Name: provisional, minted 2026-12-13 (UTC) by lane/swish-child-ceiling-slice.
+pub const SHELL_CHILD_MINIMUM_PAGES: u64 =
+    SHELL_CHILD_FIXED_PAGES + crate::DIRECTORY_JOB_REGION_PAGES;
 
-/// **Whether a job that takes `job_pages` of an isolated child's budget fits in it**
-/// ([`SHELL_CHILD_JOB_PAGES`]). The child asks before it splits anything, and refuses a job that
-/// does not fit with a sentence naming the program, rather than failing partway.
+/// **The most a slice may ask**, in pages: the bound the region request already applies to a
+/// count ([`crate::spawn_protocol::region_request`]). A `--pass memory=<pages>` entry above it is
+/// malformed.
+///
+/// Name: provisional, minted 2026-12-13 (UTC) by lane/swish-child-ceiling-slice.
+pub const SHELL_CHILD_MAXIMUM_PAGES: u64 = u32::MAX as u64;
+
+/// **What one job of an isolated child may take of the slice `slice_pages`**: the slice less
+/// [`SHELL_CHILD_FIXED_PAGES`], or 0 when the slice is smaller than the fixed cost.
+///
+/// Name: provisional, minted 2026-12-13 (UTC) by lane/swish-child-ceiling-slice.
+#[must_use]
+pub const fn isolated_child_job_pages(slice_pages: u64) -> u64 {
+    slice_pages.saturating_sub(SHELL_CHILD_FIXED_PAGES)
+}
+
+/// **Whether a job that takes `job_pages` of a slice fits in it**: `job_pages` no more than
+/// [`isolated_child_job_pages`] of `slice_pages`. The child asks before it splits anything, passing
+/// its own slice's size, and refuses a job that does not fit with a sentence naming the program,
+/// rather than failing partway.
 ///
 /// Name: provisional.
 #[must_use]
-pub const fn fits_in_isolated_child(job_pages: u64) -> bool {
-    job_pages <= SHELL_CHILD_JOB_PAGES
+pub const fn fits_in_isolated_child(slice_pages: u64, job_pages: u64) -> bool {
+    job_pages <= isolated_child_job_pages(slice_pages)
+}
+
+/// **Whether a child request names a slice the spawn service may take**: the page count is in
+/// bounds ([`SHELL_CHILD_MINIMUM_PAGES`] to [`SHELL_CHILD_MAXIMUM_PAGES`]) and the delegated region
+/// is exactly that size. The service checks both, so a slice it accepts was granted, and charged,
+/// by `grant_region`.
+///
+/// Name: provisional, minted 2026-12-13 (UTC) by lane/swish-child-ceiling-slice.
+#[must_use]
+pub const fn is_isolated_child_slice(memory_pages: u64, size_pages: u64) -> bool {
+    memory_pages >= SHELL_CHILD_MINIMUM_PAGES
+        && memory_pages <= SHELL_CHILD_MAXIMUM_PAGES
+        && size_pages == memory_pages
 }
 
 /// **What the spawn service answers a request that would reach a part only the owner's console
@@ -181,7 +210,9 @@ pub struct ShellChildSlots {
     /// `READ` on a result endpoint minted for this child: where the spawn service answers the
     /// programs the child runs, and nothing else.
     pub result: u64,
-    /// The child's untyped, split from the parent's own budget ([`SHELL_CHILD_BUDGET_PAGES`]).
+    /// The child's slice: a region its parent asked the spawn service for and delegated,
+    /// [`SHELL_CHILD_BUDGET_PAGES`] unless `--pass memory=<pages>` named another size. The child
+    /// reads its size here.
     pub budget: u64,
     /// `WRITE` on the caretaker that serves the directory the child stands in, with the file
     /// service's page mapped at the shell's usual window.
@@ -452,6 +483,9 @@ const RETIRED_JOB_BUDGET_NOT_PASSED: u64 = u64::MAX - 20;
 /// that asks for one is refused by [`owners_console_refusal`]'s word for it (step 3 fork A of
 /// nifeos/nife#4829).
 ///
+/// One entry of a `--pass` list is not an authority: `memory=<pages>` names the child's slice, and
+/// [`pass_list`] reads it.
+///
 /// Name: provisional, minted 2026-12-13 (UTC) by lane/swish-c-pass.
 pub const PASSABLE: [(&[u8], u64); 7] = [
     (b"clock", SPAWN_CLOCK_NOT_PASSED),
@@ -486,18 +520,78 @@ pub const fn pass_bit(refusal: u64) -> u64 {
     0
 }
 
-/// **The pass set a `--pass` list names**, or `None` when the list is empty or any comma-separated
-/// item is empty or not a name in [`PASSABLE`]. A name repeated is counted once.
+/// **What a `--pass` list names**: the authorities the child is passed, as [`PASSABLE`]'s bits, and
+/// the child's slice in pages. [`pass_list`] reads it.
 ///
-/// Name: provisional, minted 2026-12-13 (UTC) by lane/swish-c-pass.
-#[must_use]
-pub fn pass_set(names: &[u8]) -> Option<u64> {
-    let mut set = 0;
-    for item in names.split(|&b| b == b',') {
-        let i = PASSABLE.iter().position(|(name, _)| *name == item)?;
-        set |= 1 << i;
+/// Name: provisional, minted 2026-12-13 (UTC) by lane/swish-child-ceiling-slice.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct PassList {
+    /// The authorities the child is passed, one bit per [`PASSABLE`] entry, 0 for none.
+    pub authorities: u64,
+    /// The child's slice, in pages: [`SHELL_CHILD_BUDGET_PAGES`] when the list names no
+    /// `memory=<pages>`.
+    pub slice_pages: u64,
+}
+
+impl Default for PassList {
+    fn default() -> Self {
+        PassList {
+            authorities: 0,
+            slice_pages: SHELL_CHILD_BUDGET_PAGES,
+        }
     }
-    Some(set)
+}
+
+/// **The pass list a `--pass` list names**, or `None` when the list is empty or any comma-separated
+/// item is empty or names nothing. An item that is a name in [`PASSABLE`] sets that authority's
+/// bit, and a name repeated is counted once. The one item that is not an authority is
+/// `memory=<pages>`, which sets the child's slice in decimal pages: it must be
+/// [`SHELL_CHILD_MINIMUM_PAGES`] or more and [`SHELL_CHILD_MAXIMUM_PAGES`] or less, and a list may
+/// name it once. With no `memory=` item the slice is [`SHELL_CHILD_BUDGET_PAGES`].
+///
+/// Name: provisional, minted 2026-12-13 (UTC) by lane/swish-child-ceiling-slice.
+#[must_use]
+pub fn pass_list(names: &[u8]) -> Option<PassList> {
+    if names.is_empty() {
+        return None;
+    }
+    let mut list = PassList::default();
+    let mut named_slice = false;
+    for item in names.split(|&b| b == b',') {
+        if item.is_empty() {
+            return None;
+        }
+        if let Some((_, refusal)) = PASSABLE.iter().find(|(name, _)| *name == item) {
+            list.authorities |= pass_bit(*refusal);
+            continue;
+        }
+        let digits = item.strip_prefix(b"memory=")?;
+        if named_slice {
+            return None;
+        }
+        named_slice = true;
+        list.slice_pages = slice_pages(digits)?;
+    }
+    Some(list)
+}
+
+/// **The slice a `memory=<pages>` entry's `digits` name**, in decimal, or `None` when there are no
+/// digits, any byte is not `b'0'..=b'9'`, there are more than 10, or the value is outside
+/// [`SHELL_CHILD_MINIMUM_PAGES`] to [`SHELL_CHILD_MAXIMUM_PAGES`].
+fn slice_pages(digits: &[u8]) -> Option<u64> {
+    if digits.is_empty() || digits.len() > 10 {
+        return None;
+    }
+    let mut value = 0_u64;
+    for &byte in digits {
+        if !byte.is_ascii_digit() {
+            return None;
+        }
+        value = value * 10 + u64::from(byte - b'0');
+    }
+    (SHELL_CHILD_MINIMUM_PAGES..=SHELL_CHILD_MAXIMUM_PAGES)
+        .contains(&value)
+        .then_some(value)
 }
 
 /// **What the service answers a parent when its isolated child ends without a status** (milestone

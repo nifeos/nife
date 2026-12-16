@@ -4,7 +4,9 @@
 # script/claim touches git, the disk or the network. `git` and `gh` are stubs on PATH that record
 # being called and fail, so a refusal that regresses fails this test instead of making a real claim
 # (the first falsification of this file, run without the stubs, opened draft #1898 and pushed its
-# branch, 2026-10-10 UTC). The refusals are the point: a claim that
+# branch, 2026-10-10 UTC). The cases after the `--continue` ones run a copy of the script in a
+# scratch clone with a local bare origin, where a claim can go through: they hold what a claim
+# makes, and how a stopped one is resumed. The refusals are the point: a claim that
 # accepts an unclassified lane looks the same as one that cannot (calef's ruling R1 on #1894,
 # 2026-10-10 UTC: exactly one of --debt-paydown or --new-work; nifeos/record:notes/debt-paydown.md).
 #
@@ -20,12 +22,12 @@ export NIFE_WORKTREES="$work/worktrees"
 # The claim commit's trailer follows NIFE_CLAIM_MODEL and the caller's agent variables, so the cases
 # below fix both rather than read the caller's environment.
 export NIFE_CLAIM_MODEL='Claude Opus 5.5'
-# The lane owner follows NIFE_CLAIM_OWNER, this machine's host and the harness (CLAUDECODE or
-# OPENCODE), so these are fixed too (nifeos/agent_workflow#22).
+# The lane owner follows NIFE_CLAIM_OWNER, this machine's host and the harness (CLAUDECODE,
+# OPENCODE or HERMES_SESSION_ID), so these are fixed too (nifeos/agent_workflow#22).
 host="$(hostname | cut -d. -f1 | tr '[:upper:]' '[:lower:]')"
 export NIFE_CLAIM_OWNER="claude-code@$host/selftest"
 export CLAUDECODE=1
-unset OPENCODE OPENCODE_SESSION_ID
+unset OPENCODE OPENCODE_SESSION_ID HERMES_SESSION_ID
 real_git=$(command -v git)
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
 mkdir "$work/bin"
@@ -79,6 +81,11 @@ expect "classified, bad name" 1 "does not parse" milestone-1-x --debt-paydown
 (NIFE_CLAIM_OWNER=not-an-owner; export NIFE_CLAIM_OWNER; expect "a malformed owner" 2 "not-an-owner" "$branch" --new-work) || exit 1
 (NIFE_CLAIM_OWNER=claude-code@another-host/a1; export NIFE_CLAIM_OWNER; expect "another host's owner" 2 "another-host" "$branch" --new-work) || exit 1
 (NIFE_CLAIM_OWNER="opencode@$host/a1"; OPENCODE=; export NIFE_CLAIM_OWNER OPENCODE; expect "a harness mismatch" 2 "harness" "$branch" --new-work) || exit 1
+# A hermes owner needs HERMES_SESSION_ID in this shell, and an owner for another harness is refused
+# under Hermes alone. The fixed per-agent uuid is the string a Hermes lane passes.
+hermes_uuid=79d53cf9-ed3d-4823-a5a2-96ded2b3f82e
+(NIFE_CLAIM_OWNER="hermes@$host/$hermes_uuid"; CLAUDECODE='' HERMES_SESSION_ID=''; export NIFE_CLAIM_OWNER CLAUDECODE HERMES_SESSION_ID; expect "a hermes owner without the session variable" 2 "HERMES_SESSION_ID" "$branch" --new-work) || exit 1
+(NIFE_CLAIM_OWNER="opencode@$host/a1"; CLAUDECODE='' OPENCODE='' HERMES_SESSION_ID=ses_selftest; export NIFE_CLAIM_OWNER CLAUDECODE OPENCODE HERMES_SESSION_ID; expect "an opencode owner under hermes alone" 2 "opencode harness" "$branch" --new-work) || exit 1
 
 # A milestone number an open pull request holds is refused before git is touched. `gh pr list`
 # answers from $work/prs; every other gh call, and every git call, still records and fails. #1901's
@@ -281,13 +288,19 @@ rm "$work/bin/python3"
 # The claim commit is signed with the caller's model, never the tool. gh is the stub, so each run
 # fails at the draft after the commit; the commit is what is read.
 signed() {
-    n=$1 model=$2 agent=$3 opencode=$4 owner=$5 want=$6
+    n=$1 model=$2 agent=$3 opencode=$4 owner=$5 want=$6 hermes=${7:-}
     set +e
     (GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com \
         NIFE_CLAIM_MODEL=$model CLAUDECODE=$agent OPENCODE=$opencode OPENCODE_SESSION_ID=${opencode:+ses_selftest} \
-        NIFE_CLAIM_OWNER=$owner \
+        HERMES_SESSION_ID=$hermes NIFE_CLAIM_OWNER=$owner \
         sh "$work/clone/script/claim" "lane/signed-$n" --new-work --worktree "$work/signed-$n" >"$work/out" 2>&1)
+    st=$?
     set -e
+    # The stub gh fails at the draft, so every case ends nonzero; a run that never reached gh
+    # stopped earlier (a rejected push, say) and holds no draft to read. Say which, so a case does
+    # not blame the owner line for a run that never got that far.
+    [ "$st" -ne 0 ] || fail "signed $n: the claim exited 0; the stub gh fails at the draft ($(cat "$work/out"))"
+    [ -e "$work/called" ] || fail "signed $n: the claim stopped before the draft, exit $st ($(cat "$work/out"))"
     "$real_git" -C "$work/signed-$n" log -1 --format=%B > "$work/msg" || fail "signed $n: no claim commit ($(cat "$work/out"))"
     head -1 "$work/msg" | grep -q '^claim: ' || fail "signed $n: HEAD is not the claim commit ($(cat "$work/msg"))"
     grep -q "Claude Code" "$work/msg" && fail "signed $n: the message names the tool ($(cat "$work/msg"))"
@@ -297,6 +310,10 @@ signed() {
     rm -f "$work/called"
     "$real_git" -C "$work/clone" worktree remove --force "$work/signed-$n"
     "$real_git" -C "$work/clone" branch -D "lane/signed-$n" >/dev/null
+    # The case's branch goes from the scratch origin as well, so a case never inherits another's
+    # pushed commit: a branch left there refuses the next run on that name as a non-fast-forward,
+    # and the case then fails before the draft it means to read.
+    "$real_git" -C "$work/clone" push -q origin --delete "lane/signed-$n" >/dev/null 2>&1 || true
 }
 signed 1 'Claude Opus 5.5' 1 '' "$NIFE_CLAIM_OWNER" "$NIFE_CLAIM_OWNER"
 [ "$(grep . "$work/msg" | tail -1)" = "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>" ] || fail "signed 1: wrong trailer ($(cat "$work/msg"))"
@@ -311,7 +328,194 @@ signed 5 'DeepSeek V4.1 Flash' '' 1 '' "opencode@$host/ses_selftest"
 [ "$(grep . "$work/msg" | tail -1)" = "Co-Authored-By: DeepSeek V4.1 Flash <noreply@deepseek.com>" ] || fail "signed 5: wrong trailer ($(cat "$work/msg"))"
 signed 6 'OpenRouter Free Models Router <noreply@openrouter.ai>' '' 1 '' "opencode@$host/ses_selftest"
 [ "$(grep . "$work/msg" | tail -1)" = "Co-Authored-By: OpenRouter Free Models Router <noreply@openrouter.ai>" ] || fail "signed 6: wrong trailer ($(cat "$work/msg"))"
+# A Hermes lane passes its fixed per-agent owner, and a session id is the fallback when it names none.
+# These take 9 and 10 because the top-level session case below keeps the 7 it has always had: two
+# cases on one number share a branch, and the second one's push to the scratch origin is refused.
+signed 9 'DeepSeek V4.1 Flash' '' '' "hermes@$host/$hermes_uuid" "hermes@$host/$hermes_uuid" ses_fixed
+[ "$(grep . "$work/msg" | tail -1)" = "Co-Authored-By: DeepSeek V4.1 Flash <noreply@deepseek.com>" ] || fail "signed 9: wrong trailer ($(cat "$work/msg"))"
+signed 10 'DeepSeek V4.1 Flash' '' '' '' "hermes@$host/ses_hermes" ses_hermes
+[ "$(grep . "$work/msg" | tail -1)" = "Co-Authored-By: DeepSeek V4.1 Flash <noreply@deepseek.com>" ] || fail "signed 10: wrong trailer ($(cat "$work/msg"))"
 rm -f "$work/called"
+# A top-level session's owner string names its session as the id.
+signed 7 'Claude Opus 5.5' 1 '' "claude-code@$host/session-0b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d" "claude-code@$host/session-0b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d"
+[ "$(grep . "$work/msg" | tail -1)" = "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>" ] || fail "signed 7: wrong trailer ($(cat "$work/msg"))"
+
+# A repository whose label set lacks debt-paydown no longer stops the claim (nife#4932): the label
+# is asked about before git, and the draft opens without it, with a warning. The cases from here to
+# H run a copy of the script in the scratch clone, where a claim can go through. gh is a stub over
+# $work/labels and $work/called, `git` on PATH is the real one, and `python3` is real except in H.
+cat > "$work/bin/gh" <<'GH_STUB'
+#!/bin/sh
+work=$(cd "$(dirname "$0")/.." && pwd)
+case "$1 $2" in
+"label list")
+    cat "$work/labels"
+    exit 0 ;;
+"pr create")
+    echo "gh $*" >> "$work/called"
+    prev=
+    for a in "$@"; do
+        if [ "$prev" = --label ] && ! grep -qxF -- "$a" "$work/labels"; then
+            echo "could not add label: '$a' not found" >&2
+            exit 1
+        fi
+        prev=$a
+    done
+    if [ -e "$work/pr-fail" ]; then rm -f "$work/pr-fail"; exit 1; fi
+    echo https://github.com/o/r/pull/9
+    exit 0 ;;
+esac
+echo "gh $*" >> "$work/called"
+exit 97
+GH_STUB
+chmod +x "$work/bin/gh"
+
+claim_case() {
+    GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com \
+        GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com \
+        sh "$work/clone/script/claim" "$@"
+}
+drop_case() {
+    "$real_git" -C "$work/clone" worktree remove --force "$work/$1" >/dev/null 2>&1 || true
+    "$real_git" -C "$work/clone" branch -D "lane/$1" >/dev/null 2>&1 || true
+}
+
+# A, a repository with no label: the draft opens without it.
+printf 'bug\n' > "$work/labels"
+: > "$work/called"
+set +e; out=$(claim_case lane/nolabel --debt-paydown --worktree "$work/nolabel" 2>&1); st=$?; set -e
+[ "$st" -eq 0 ] || fail "A: a repository without the label exited $st ($out)"
+printf '%s' "$out" | grep -q "has no debt-paydown label" || fail "A: no warning about the missing label ($out)"
+draft="$(grep '^gh pr create ' "$work/called" 2>/dev/null || true)"
+[ -n "$draft" ] || fail "A: no draft was opened ($out)"
+printf '%s' "$draft" | grep -q -- '--label' && fail "A: the draft asked for a label ($draft)"
+drop_case nolabel
+
+# B, a repository with the label: the draft asks for it.
+printf 'debt-paydown\n' > "$work/labels"
+: > "$work/called"
+set +e; out=$(claim_case lane/withlabel --debt-paydown --worktree "$work/withlabel" 2>&1); st=$?; set -e
+[ "$st" -eq 0 ] || fail "B: the claim exited $st ($out)"
+printf '%s' "$out" | grep -q "has no debt-paydown label" && fail "B: warned about a label the repository has ($out)"
+grep -q -- '--label debt-paydown' "$work/called" || fail "B: the draft did not ask for the label ($(cat "$work/called"))"
+drop_case withlabel
+
+# C, the draft failed, run again: the worktree is resumed, with no second claim commit.
+printf 'debt-paydown\n' > "$work/labels"
+: > "$work/called"
+touch "$work/pr-fail"
+set +e; out=$(claim_case lane/draftfail --debt-paydown --worktree "$work/draftfail" 2>&1); st=$?; set -e
+[ "$st" -ne 0 ] || fail "C: a failed draft exited 0 ($out)"
+marker="$("$real_git" -C "$work/draftfail" rev-parse --absolute-git-dir)/nife-claim-pending"
+[ "$(cat "$marker" 2>/dev/null)" = lane/draftfail ] || fail "C: no marker naming the branch at $marker"
+c_before="$("$real_git" -C "$work/draftfail" rev-parse HEAD)"
+set +e; out=$(claim_case lane/draftfail --debt-paydown --worktree "$work/draftfail" 2>&1); st=$?; set -e
+[ "$st" -eq 0 ] || fail "C: the second run exited $st ($out)"
+printf '%s' "$out" | grep -q "resuming the claim" || fail "C: the second run did not say it resumed ($out)"
+[ "$("$real_git" -C "$work/draftfail" rev-parse HEAD)" = "$c_before" ] || fail "C: the second run made another claim commit"
+[ "$("$real_git" -C "$work/draftfail" rev-list --count refs/remotes/origin/main..HEAD)" = 1 ] \
+    || fail "C: the branch is not one commit beyond origin/main"
+[ "$("$real_git" --git-dir "$work/o/r.git" rev-parse refs/heads/lane/draftfail)" = "$c_before" ] \
+    || fail "C: origin's branch is not the claim commit"
+[ "$(grep -c '^gh pr create ' "$work/called" || true)" = 2 ] || fail "C: drafts opened: $(grep -c '^gh pr create ' "$work/called" || true), wanted 2"
+[ ! -e "$marker" ] || fail "C: the marker survived the open draft"
+drop_case draftfail
+
+# D, the push failed, run again: the commit it left is pushed, not remade.
+printf '#!/bin/sh\nexit 1\n' > "$work/o/r.git/hooks/pre-receive"
+chmod +x "$work/o/r.git/hooks/pre-receive"
+printf 'debt-paydown\n' > "$work/labels"
+: > "$work/called"
+set +e; out=$(claim_case lane/pushfail --new-work --worktree "$work/pushfail" 2>&1); st=$?; set -e
+[ "$st" -ne 0 ] || fail "D: a refused push exited 0 ($out)"
+grep -q '^gh pr create ' "$work/called" && fail "D: a draft was opened after the push failed"
+[ "$("$real_git" -C "$work/pushfail" rev-list --count refs/remotes/origin/main..HEAD)" = 1 ] \
+    || fail "D: the worktree does not hold one claim commit"
+d_before="$("$real_git" -C "$work/pushfail" rev-parse HEAD)"
+rm -f "$work/o/r.git/hooks/pre-receive"
+set +e; out=$(claim_case lane/pushfail --new-work --worktree "$work/pushfail" 2>&1); st=$?; set -e
+[ "$st" -eq 0 ] || fail "D: the second run exited $st ($out)"
+[ "$("$real_git" -C "$work/pushfail" rev-parse HEAD)" = "$d_before" ] || fail "D: the second run made another commit"
+[ "$("$real_git" -C "$work/pushfail" rev-list --count refs/remotes/origin/main..HEAD)" = 1 ] \
+    || fail "D: the branch is not one commit beyond origin/main"
+[ "$("$real_git" --git-dir "$work/o/r.git" rev-parse refs/heads/lane/pushfail)" = "$d_before" ] \
+    || fail "D: origin's branch is not HEAD"
+[ "$(grep -c '^gh pr create ' "$work/called" || true)" = 1 ] || fail "D: drafts opened: $(grep -c '^gh pr create ' "$work/called" || true), wanted 1"
+drop_case pushfail
+
+# E, more than a claim commit: refused, and nothing is removed.
+touch "$work/pr-fail"
+set +e; out=$(claim_case lane/extra --debt-paydown --worktree "$work/extra" 2>&1); st=$?; set -e
+[ "$st" -ne 0 ] || fail "E: the first run exited 0 ($out)"
+printf 'x\n' > "$work/extra/x"
+"$real_git" -C "$work/extra" add x
+GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com \
+    "$real_git" -C "$work/extra" commit -q -m x
+e_before="$(grep -c '^gh pr create ' "$work/called" || true)"
+set +e; out=$(claim_case lane/extra --debt-paydown --worktree "$work/extra" 2>&1); st=$?; set -e
+[ "$st" -eq 1 ] || fail "E: a worktree with work in it exited $st ($out)"
+printf '%s' "$out" | grep -q "beyond a claim commit" || fail "E: no refusal naming the extra commits ($out)"
+[ "$(grep -c '^gh pr create ' "$work/called" || true)" = "$e_before" ] || fail "E: a draft was opened"
+[ -e "$work/extra" ] || fail "E: the worktree was removed"
+[ "$("$real_git" -C "$work/extra" rev-list --count refs/remotes/origin/main..HEAD)" = 2 ] || fail "E: the commits were removed"
+drop_case extra
+
+# F, one commit that is not the claim's: the subject check refuses it.
+"$real_git" -C "$work/clone" worktree add -q "$work/other" -b lane/other origin/main
+printf 'y\n' > "$work/other/y"
+"$real_git" -C "$work/other" add y
+GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com \
+    "$real_git" -C "$work/other" commit -q -m y
+f_marker="$("$real_git" -C "$work/other" rev-parse --absolute-git-dir)/nife-claim-pending"
+printf 'lane/other\n' > "$f_marker"
+f_before="$(grep -c '^gh pr create ' "$work/called" || true)"
+set +e; out=$(claim_case lane/other --new-work --worktree "$work/other" 2>&1); st=$?; set -e
+[ "$st" -eq 1 ] || fail "F: a marker over another commit exited $st ($out)"
+printf '%s' "$out" | grep -q "not this claim's empty commit" || fail "F: no refusal naming the commit ($out)"
+[ "$(grep -c '^gh pr create ' "$work/called" || true)" = "$f_before" ] || fail "F: a draft was opened"
+drop_case other
+
+# G, what is refused as before: a dirty worktree, a worktree with no marker, and another branch's.
+touch "$work/pr-fail"
+set +e; out=$(claim_case lane/dirty --debt-paydown --worktree "$work/dirty" 2>&1); st=$?; set -e
+[ "$st" -ne 0 ] || fail "G: the first run exited 0 ($out)"
+printf 'z\n' > "$work/dirty/z"
+set +e; out=$(claim_case lane/dirty --debt-paydown --worktree "$work/dirty" 2>&1); st=$?; set -e
+[ "$st" -eq 1 ] || fail "G: a dirty worktree exited $st ($out)"
+printf '%s' "$out" | grep -q "uncommitted changes" || fail "G: no refusal for uncommitted changes ($out)"
+set +e; out=$(claim_case lane/nomark --new-work --no-claim --worktree "$work/nomark" 2>&1); st=$?; set -e
+[ "$st" -eq 0 ] || fail "G: --no-claim exited $st ($out)"
+set +e; out=$(claim_case lane/nomark --new-work --worktree "$work/nomark" 2>&1); st=$?; set -e
+[ "$st" -eq 1 ] || fail "G: a worktree with no marker exited $st ($out)"
+printf '%s' "$out" | grep -q "already exists" || fail "G: no refusal for a worktree with no marker ($out)"
+set +e; out=$(claim_case lane/notdirty --new-work --worktree "$work/dirty" 2>&1); st=$?; set -e
+[ "$st" -eq 1 ] || fail "G: another branch's worktree exited $st ($out)"
+printf '%s' "$out" | grep -q "already exists" || fail "G: no refusal for another branch's worktree ($out)"
+drop_case dirty
+drop_case nomark
+
+# H, with an issue, run again: the claim goes back on the first run, and the resumed one links the
+# draft. python3 is a stub that records each helper step and answers 55 for a claim.
+printf '#!/bin/sh\nshift\necho "$*" >> "%s/steps"\n[ "$1" != claim ] || echo 55\n' "$work" > "$work/bin/python3"
+chmod +x "$work/bin/python3"
+: > "$work/steps"
+touch "$work/pr-fail"
+printf 'debt-paydown\n' > "$work/labels"
+set +e; out=$(claim_case lane/issued --debt-paydown --issue 12 --worktree "$work/issued" 2>&1); st=$?; set -e
+[ "$st" -ne 0 ] || fail "H: a failed draft exited 0 ($out)"
+grep -qx "drop --issue 12 --comment 55" "$work/steps" || fail "H: the issue claim was not given back ($(cat "$work/steps"))"
+set +e; out=$(claim_case lane/issued --debt-paydown --issue 12 --worktree "$work/issued" 2>&1); st=$?; set -e
+[ "$st" -eq 0 ] || fail "H: the second run exited $st ($out)"
+[ "$(grep -c '^claim --issue 12 --branch lane/issued' "$work/steps" || true)" = 2 ] \
+    || fail "H: the issue was not claimed twice ($(cat "$work/steps"))"
+[ "$(grep -c '^link --issue 12 --comment 55 --pull-request https://github.com/o/r/pull/9$' "$work/steps" || true)" = 1 ] \
+    || fail "H: the draft was not linked ($(cat "$work/steps"))"
+rm -f "$work/bin/python3"
+drop_case issued
+
+printf '#!/bin/sh\necho "gh $*" >> "%s/called"\nexit 97\n' "$work" > "$work/bin/gh"
+chmod +x "$work/bin/gh"
+rm -f "$work/called" "$work/labels" "$work/pr-fail"
 
 # A copy of this script in another repository (record carries one, byte for byte) names its lane
 # root for its own checkout, with no flag, and a bare --issue N asks about that checkout's origin

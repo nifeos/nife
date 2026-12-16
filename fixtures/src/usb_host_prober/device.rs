@@ -66,12 +66,6 @@ const MAXIMUM_REPORT_BYTES: u16 = 64;
 /// How long one transfer of the `INQUIRY` may take.
 const INQUIRY_TIMEOUT_MILLISECONDS: u64 = 5000;
 
-/// How long the probe waits after `SET_CONFIGURATION` before a storage device's first class request.
-/// Linux's `usb_storage` waits `delay_use`, one second by default, before its first class request,
-/// and a drive that times out on `GET_MAX_LUN` sent at once is what
-/// `partsfoundry/universal_serial_bus_host#80` tests.
-const MASS_STORAGE_SETTLE_MILLISECONDS: u64 = 1000;
-
 /// Where pipes' transfers land: a report or the inquiry data, and the status.
 const DATA_OFFSET: u64 = direct_memory_access::REPORT_BUFFERS * PAGE_BYTES + 512;
 const STATUS_OFFSET: u64 = direct_memory_access::REPORT_BUFFERS * PAGE_BYTES + 1024;
@@ -336,8 +330,11 @@ fn exchange(host: &mut Host, d: usize, path: Path, found: &Found) {
         );
     }
     if let Some(storage) = found.storage {
-        sleep_milliseconds(MASS_STORAGE_SETTLE_MILLISECONDS);
-        line!("exchange {path} mass_storage waited {MASS_STORAGE_SETTLE_MILLISECONDS} ms");
+        crate::host::sleep_microseconds(u64::from(host.settle_microseconds));
+        line!(
+            "exchange {path} mass_storage waited {} us",
+            host.settle_microseconds
+        );
         inquire(host, d, path, storage);
     }
     if let Some(serial) = found.serial {

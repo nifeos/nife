@@ -1,0 +1,24 @@
+Falsifies `kernel::storage_bench_steps::tests::is_card_present_reads_only_bit_zero_of_card_detect`.
+
+Architecture: aarch64, riscv64, x86_64
+
+The defect reads the card detect line backwards: `is_card_present` tests bit 0 for set instead of
+for clear, so an empty slot reads as present and a card in the slot reads as absent.
+
+Expected to fail: `assert!(is_card_present(0))`.
+Confirmed red on 2026-12-14 (UTC) on riscv64 with `script/test --arch riscv64 --test
+is_card_present_reads_only_bit_zero_of_card_detect`: "assertion failed: is_card_present(0)"
+(1 of 1).
+
+diff --git a/kernel/src/storage_bench_steps.rs b/kernel/src/storage_bench_steps.rs
+--- a/kernel/src/storage_bench_steps.rs
++++ b/kernel/src/storage_bench_steps.rs
+@@ -109,7 +109,7 @@ pub(crate) const fn queue_count(status: u32) -> u32 {
+ /// Name: provisional, minted 2026-12-14 (UTC) by lane/storage-emmc-identification-log. A
+ /// question over the reading, as the driver's own method is named.
+ pub(crate) const fn is_card_present(card_detect: u32) -> bool {
+-    card_detect & 1 == 0
++    card_detect & 1 != 0
+ }
+
+ /// **Where the data FIFO is**, given `VERID`: the databook puts it at `0x200` from release 2.40a

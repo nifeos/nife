@@ -522,7 +522,7 @@ fn scanout_check(arch: &str, test_args: &[&str], inbound_wanted: bool) -> bool {
         );
     }
     let scanout = referee.report(filtered);
-    let inbound = prober.is_none_or(|prober| prober.report());
+    let inbound = prober.is_none_or(|prober| prober.report(filtered));
     let (lines, exited) = watch.finish();
     let image = test_args
         .iter()
