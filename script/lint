@@ -4000,7 +4000,21 @@ echo "==> CI job wall-time budgets"
 # The three are nife's merge-group workflows; the engine is crate-workflows', vendored.
 # lint-scope: code
 python3 vendor/crate-workflows/helpers/job_budget.py --selftest >/dev/null
-python3 vendor/crate-workflows/helpers/job_budget.py lint .github/workflows/ci.yml .github/workflows/verify.yml .github/workflows/mutation-gate.yml
+# The engine reads its workflows and budgets file from its own tree, resolved from its path, so
+# nife passes this tree as the root and keeps the job names it judges.
+python3 - "$PWD" <<'PY'
+import runpy
+import sys
+
+engine = runpy.run_path("vendor/crate-workflows/helpers/job_budget.py")
+problems = engine["lint"](root=sys.argv[1],
+                          workflows=[".github/workflows/ci.yml",
+                                     ".github/workflows/verify.yml",
+                                     ".github/workflows/mutation-gate.yml"])
+for problem in problems:
+    print(problem)
+sys.exit(1 if problems else 0)
+PY
 # Every `script/ci-build` step in ci.yml runs under helpers/hang_evidence.py and its job uploads
 # what that leaves, so a hung step reports before timeout-minutes discards the job's log
 # (lane ci/hung-shard-leaves-evidence, provisional; #2413 kept no log of its hang).
@@ -5047,7 +5061,7 @@ case "$kani_pin" in
     exit 1
     ;;
 esac
-kani_stray="$(git grep -n 'cargo install[^#]*kani-verifier' -- ':!script/kani-install' ':!script/kani-bump' ':!design' ':!notes' ':!script/lint' | grep -v '^[^:]*:[0-9]*:[[:space:]]*#' || true)"
+kani_stray="$(git grep -n 'cargo install[^#]*kani-verifier' -- ':!script/kani-install' ':!script/kani-bump' ':!design' ':!notes' ':!script/lint' ':!vendor' | grep -v '^[^:]*:[0-9]*:[[:space:]]*#' || true)"
 if [ -n "$kani_stray" ]; then
     echo "lint: a Kani install bypasses script/kani-install (and so .kani-version):" >&2
     printf '%s\n' "$kani_stray" | sed 's/^/  /' >&2
