@@ -1005,8 +1005,8 @@ impl SpawnEndpoint {
     /// message read here carries its label in `x0` and no capability
     /// (`spawn_protocol::UNDERTAKER_BADGE` has the layout). Another sender's first message is a plain
     /// `SEND` and is kept, as [`receive`](SpawnEndpoint::receive) keeps it. Another sender's message
-    /// is stashed with all three words, so a release kept here still names its label: word 0
-    /// carries the label and word 2 the bit that marks it released. No capability
+    /// is stashed with all three words, so a release kept here keeps its release bit and is still
+    /// read as a release. No capability
     /// once the request is abandoned.
     pub(super) fn receive_capability(&mut self) -> (u64, u64, u64) {
         loop {
