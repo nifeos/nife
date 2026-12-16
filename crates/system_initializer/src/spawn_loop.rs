@@ -246,6 +246,9 @@ pub(super) fn spawn_service(
     }
     loop {
         service.serve();
+        // The slots the request finished with (nifeos/nife#4884): freed here, outside `serve`, so
+        // the endpoint's own steps make no system call and a host test runs them all.
+        service.spawn.sweep();
     }
 }
 
@@ -1886,8 +1889,14 @@ impl Service<'_> {
             // One answer, the label with it, then the job's `ThreadControlBlock` as the one message
             // after a good one, which the shell takes first (§309), so this `SEND` cannot strand.
             let (w0, w1, w2) = if ok {
-                // Its shell, and no other sender, may release it from now on (nifeos/nife#4883).
-                self.spawn.hold_label(label, req.badge);
+                // Its shell, and no other sender, may release it from now on (nifeos/nife#4883),
+                // and only once the job's region is back (nifeos/nife#4884): the endpoint keeps
+                // the request's capability on that region to ask the kernel.
+                if let Some(region) = region
+                    && self.spawn.hold_label(label, req.badge, region)
+                {
+                    req.delegated.region_kept.set(true);
+                }
                 spawn_protocol::held_answer(label)
             } else {
                 failure
