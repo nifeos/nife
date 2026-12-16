@@ -86,9 +86,12 @@ paths = ["vendor/README.md", "vendor/upstream-status.md"]
 [[home]]
 status = "undecided"
 reason = "the build and gates follow the integrating repository, not yet named"
-# vendor/crate-workflows is the template's naming gates, which helpers/ runs.
+# vendor/crate-workflows is the template's naming gates, which helpers/ runs; the separate
+# crate-workflows-names pin is the shared `Name:` reader that helpers/name_provenance.py imports.
 paths = ["script/", "helpers/", ".github/", ".githooks/", ".claude/", ".agents/", "vendor/crate-workflows/",
-         "vendor/crate-workflows.pin", "vendor/crate-workflows.divergence.patch"]
+         "vendor/crate-workflows.pin", "vendor/crate-workflows.divergence.patch",
+         "vendor/crate-workflows-names/", "vendor/crate-workflows-names.pin",
+         "vendor/crate-workflows-names.divergence.patch"]
 
 [[home]]
 status = "undecided"

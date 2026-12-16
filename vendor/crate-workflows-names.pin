@@ -1,0 +1,27 @@
+# Pin metadata for vendor/crate-workflows-names, read by script/vendor-verify and
+# script/vendor-watch. Format as vendor/crate-workflows.pin; this is a second pin of the same
+# repository, at the commit that added the shared `Name:` reader, so adopting that reader does not
+# move the pin every other vendored helper rides (partsfoundry/crate-workflows#305).
+#
+# The reader is `helpers/name_block.py`, the one implementation of the block grammar that
+# `nifeos/record:design/naming/provenance.md` defines. `helpers/name_provenance.py` imports it and
+# keeps only nife's side: the refusal index, the census discovery, and the `#` surface.
+
+name = crate-workflows-names
+version = 6a8a7c8
+
+source = git
+
+url = https://github.com/partsfoundry/crate-workflows/archive/6a8a7c84dd658c3a584a23f17283fcd6ca8e45e8.tar.gz
+sha256 = dda74948061f1ea63c82711a20ab0a63b7c8c08931dc9814f0aa7149d7e7152e
+
+vcs = 6a8a7c84dd658c3a584a23f17283fcd6ca8e45e8
+
+divergence = vendor/crate-workflows-names.divergence.patch
+
+vcs_url = https://github.com/partsfoundry/crate-workflows
+vcs_branch = main
+
+include = helpers/name_block.py LICENSE-APACHE LICENSE-MIT
+
+registry = none

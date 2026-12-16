@@ -21,6 +21,14 @@ are.
 `recorded` citation leads anywhere. That is `script/names`' own recorded limit and it is not
 closeable by a script: a reason is prose, and prose is checked by reading.
 
+**The block, the state and the date are the shared reader's** (`partsfoundry/crate-workflows#305`).
+`name_block.py` in the template reads the grammar `nifeos/record:design/naming/provenance.md`
+defines, and this module imports it from `vendor/crate-workflows-names/`, pinned at the commit
+`vendor/crate-workflows-names.pin` names. One reader decides what a block says; what stays here is
+what the template does not carry: the refusal index (a refusal is not a ratification), the discovery
+of item and documentation blocks (nife's census), and the local `#` surface for scripts and Cargo
+manifests.
+
 Name: provisional, minted by milestone 276's lane on 2026-09-11. It is a shared python module under
 `helpers/`, which `script/names` puts out of its own scope, so it carries no `Name:` block of its
 own and this paragraph is the record instead. `provenance` alone was considered and reads as the
@@ -101,116 +109,74 @@ STRAY_MARKER = 'marker'   # a comment marker other than this surface's block pre
 STRAY_SECOND = 'second'   # it parses; it is simply not the first, so nothing reads it
 
 
-def _head(prefix):
-    """The one header spelling this module reads: the prefix, at most one space, then `Name:`.
+# ---- the shared reader decides the block, the state and the date -------------------------------
+#
+# `name_block` is partsfoundry/crate-workflows' reader for the grammar
+# `nifeos/record:design/naming/provenance.md` defines, vendored at the commit
+# `vendor/crate-workflows-names.pin` names. The grammar lines that used to sit here are gone: a
+# change to what a block may say is one change, in the template, and this tree moves its pin.
+#
+# What stays here is what the template does not carry: the refusal index (a refusal is not a
+# ratification), the discovery of item and documentation blocks (nife's census, which the issue that
+# adopted this reader says is not shared), and one local rule kept rather than flattened: a
+# `script/` entry point and a Cargo manifest carry a `#` block, where the template read Rust
+# comments only.
 
-    One definition, used by `block` to find the header and by `strays` to say why a line is not it.
-    Two copies of this pattern is how a gate and the thing it gates stop agreeing.
-    """
-    return re.compile(rf"^{re.escape(prefix)} ?Name:\s*(.*)$")
+import os
+import sys
+
+sys.path.insert(0, os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+    "vendor", "crate-workflows-names", "helpers"))
+import name_block  # noqa: E402
+
+# The `#` surface, registered on the shared reader rather than read by a second copy of it.
+name_block.COMMENT_MARKERS = dict(name_block.COMMENT_MARKERS, **{"#": ("#",)})
+
+STATUSES = ["ratified", "recorded", "provisional", "unrecorded"]
+
+NO_STATUS = name_block.NO_STATUS
+NO_DATE = name_block.NO_DATE
+NO_CITATION = name_block.NO_CITATION
+NO_CALENDAR = name_block.NO_CALENDAR
+NO_FUTURE = name_block.NO_FUTURE
+STRAY_MARKUP = name_block.STRAY_MARKUP
+STRAY_INDENT = name_block.STRAY_INDENT
+STRAY_MARKER = name_block.STRAY_MARKER
+STRAY_SECOND = name_block.STRAY_SECOND
+
+_head = name_block.head
+stray_reason = name_block.stray_reason
+strays = name_block.strays
 
 
 def block(text, prefix):
-    """The provenance block inside one file's text: the `Name:` line and its continuations, joined.
-
-    A continuation is the next comment line at the same prefix, **across paragraph breaks**: an empty
-    comment line is a break, and the end of the comment run is the terminator.
-
-    **It used to stop at the first empty comment line, and that hid refusals** (DECISIONS §155's
-    sibling finding, 2026-09-18). A block written as one paragraph per argument, which is how the
-    tree's best ones are written, put every refusal after the first break and therefore out of
-    reach: `crates/screen_console` recorded four and `script/names --refused` could see none of
-    them. That defeats the one query milestone 115 exists to serve, *has this name been refused
-    before*, whose worked example is milestone 63 having already refused `system_builder` for a
-    reason nobody could find.
-
-    **The widening was measured before it was made**, because this parse is shared with
-    `script/metrics` and a change here moves a dashboard as well as a gate. Across all 165 surfaces
-    carrying a block, the wider read changes **no** status, date or well-formedness verdict, and
-    makes **91** more refusals visible in `.rs` surfaces alone.
-
-    The cost is that a block now runs to the end of its comment run, so prose after it is read as
-    part of it. Four files put a heading after their block and were moved to the tree's own
-    convention (139 of 143 already had the block last); `script/lint` fails a `Refused` written
-    outside what this reads, which is the remaining shape.
-
-    Returns None when the file carries no `Name:` line at all, which every caller reports as a
-    problem rather than as a status: a surface with no block has not answered, and reading silence
-    as `unrecorded` would invent the one claim this record exists to make explicit.
-    """
-    lines = text.split("\n")
-    head = _head(prefix)
-    cont = re.compile(rf"^{re.escape(prefix)} (\S.*)$")
-    empty = re.compile(rf"^{re.escape(prefix)}\s*$")
-
-    for i, line in enumerate(lines):
-        m = head.match(line)
-        if not m:
-            continue
-        parts = [m.group(1).strip()]
-        for later in lines[i + 1:]:
-            if empty.match(later):
-                parts.append("\n")   # a paragraph break: kept, because it bounds a clause
-                continue
-            c = cont.match(later)
-            if not c:
-                break                 # the comment run ended, and so does the block
-            parts.append(c.group(1).strip())
-        joined = " ".join(p for p in parts if p)
-        # Collapse the runs a kept break leaves, so the newline is exactly the boundary and never
-        # stray whitespace inside a sentence.
-        return re.sub(r" *\n *", "\n", joined).strip()
-    return None
+    """The provenance block inside one file's text, or None: `name_block.first_block` without
+    the line number, which is the shape every caller here already held."""
+    found = name_block.first_block(text, prefix)
+    return found[1] if found else None
 
 
 def headers(text, prefix):
-    """Every `(line number, line)` a reader would take as this file's provenance header. 1-based.
+    """Every `(line number, line)` a reader would take as this surface's header. 1-based."""
+    return name_block.header_lines(text, prefix)
 
-    Wider than `block` on purpose, and the width is the whole point: a comment line whose content,
-    after the marker and any leading markdown, begins `Name:`. That is the question a person answers
-    by looking at the file, and it is the question the gate had never asked.
+
+def parse(text):
+    """(status, date, [refused names]). Form only: this cannot judge a reason."""
+    status, date = name_block.parse(text)
+    return status, date, refused_in(text)
+
+
+def classify(text):
+    """(status, date, refused, problem) for one block's text; `problem` is None when well formed.
+
+    The block, the state and the date are the shared reader's, including its stricter date rule: a
+    `ratified` day the calendar does not have, or one after this run, is form this tree now refuses
+    too. The refusal list is nife's, because a refusal is not a ratification.
     """
-    out = []
-    markers = COMMENT_MARKERS[prefix]
-    for number, line in enumerate(text.split("\n"), 1):
-        bare = line.lstrip()
-        marker = next((m for m in markers if bare.startswith(m)), None)
-        if marker is None:
-            continue
-        if _MARKUP.sub("", bare[len(marker):]).startswith("Name:"):
-            out.append((number, line))
-    return out
-
-
-def stray_reason(line, prefix):
-    """Why `block` could not have read this header-shaped line, as one of the `STRAY_*` tokens."""
-    if not line.startswith(prefix):
-        return STRAY_INDENT if line.lstrip().startswith(prefix) else STRAY_MARKER
-    rest = line[len(prefix):]
-    if _head(prefix).match(line):
-        return STRAY_SECOND
-    return STRAY_INDENT if rest.lstrip().startswith("Name:") else STRAY_MARKUP
-
-
-def strays(text, prefix):
-    """Header-shaped lines that are not the one `block` read: `(line number, line, why)`.
-
-    **Empty is the only healthy answer**, and that is the rule this makes a gate rather than a
-    convention 205 files happen to follow: one provenance block per file, in the spelling the parse
-    reads. A second one is unreachable by construction, since `block` stops at the first, and a
-    first one the parse cannot see hands its file's whole record to whatever is below it.
-
-    Template lines are dropped (`_TEMPLATE`); the line `block` read is never a stray against itself.
-    """
-    lines = text.split("\n")
-    head = _head(prefix)
-    read = next((i for i, line in enumerate(lines, 1) if head.match(line)), None)
-    out = []
-    for number, line in headers(text, prefix):
-        if number == read or _TEMPLATE.search(line):
-            continue
-        out.append((number, line, stray_reason(line, prefix)))
-    return out
+    status, date, problem = name_block.classify(text)
+    return status, date, refused_in(text), problem
 
 
 def refused_in(text):
@@ -298,59 +264,6 @@ def refusals_outside(text, prefix):
     return out
 
 
-def parse(text):
-    """(status, date, [refused names]). Form only: this cannot judge a reason."""
-    m = _HEAD.match(text)
-    status = m.group(1) if m else None
-    date = None
-    if status == "ratified":
-        d = _DATE.match(text)
-        date = d.group(1) if d else None
-    return status, date, refused_in(text)
-
-
-# What a block can be wrong about, as a token rather than a sentence, because the two callers say it
-# differently: `script/names --check` prints a paragraph telling a contributor how to fix it, and
-# `script/metrics` only needs to know that this surface's status did not parse and so counts toward
-# no column. The messages stay at the caller; the judgement is here.
-NO_STATUS = 'status'        # the block does not start with one of the four words
-NO_DATE = 'date'            # `ratified` without a date is a ratification nobody can place
-NO_CITATION = 'citation'    # `recorded` without a citation has not made its own claim
-
-
-def classify(text):
-    """(status, date, refused, problem) for one block's text; `problem` is None when it is well formed.
-
-    The two refinements are the reason this is a function rather than a call to `parse`. A
-    ratification carries a date because a ratification nobody can place is prose, and a `recorded`
-    carries a citation because the claim IS that the reasoning is somewhere else. A block failing
-    either has not said which of the four it is, so it holds no status for anyone to count.
-    """
-    status, date, refused = parse(text)
-    if status is None:
-        return None, None, refused, NO_STATUS
-    if status == "ratified" and date is None:
-        return None, None, refused, NO_DATE
-    if status == "recorded" and not CITED.match(text):
-        return None, None, refused, NO_CITATION
-    return status, date, refused, None
-
-
-# ---- the kinds that are not a file's header: Rust items and documentation directories ------------
-#
-# Added 2026-09-24, when calef asked that provisional names enter a queue rather than reach him one
-# at a time. His authority covers public functions since 2026-08-23, and lanes had been minting
-# function, constant, module and appendix-directory names all day with nothing the worklist could
-# see: the four surfaces above are one-name-per-file, and these are many-names-per-file.
-#
-# **The grammar is the same `Name:` block.** What is new is only WHERE a block may sit and what it
-# is attached to, so `classify` judges every one of them unchanged. A lane minting a name writes the
-# marker; a name without one is simply not tracked. That is deliberate: thousands of `pub fn`s exist
-# with no record of why, and failing them would be the wall milestone 115 (the names that were
-# ratified, and the ones that were refused) refused to build.
-
-# An item a doc comment can sit on, after its attributes. `const fn` is a function, so the keyword
-# list is scanned for the LAST keyword before the identifier.
 # The keyword ends at a word boundary, or a field such as `pub structure: u32` reads as a struct.
 _ITEM = re.compile(
     r"^\s*(?:pub(?:\s*\([^)]*\))?\s+)?"

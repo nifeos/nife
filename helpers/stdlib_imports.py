@@ -38,8 +38,9 @@ import subprocess
 import sys
 import tempfile
 
-SCAN = ("helpers", "script", ".githooks", "vendor/crate-workflows/helpers")
-LOCAL = ("helpers", "vendor/crate-workflows/helpers")
+SCAN = ("helpers", "script", ".githooks", "vendor/crate-workflows/helpers",
+        "vendor/crate-workflows-names/helpers")
+LOCAL = ("helpers", "vendor/crate-workflows/helpers", "vendor/crate-workflows-names/helpers")
 HEREDOC = re.compile(
     r"python3?\b[^\n]*?\s-(?:\s[^\n]*)?<<-?\s*(['\"]?)(\w+)\1[^\n]*\n(.*?)\n[ \t]*\2[ \t]*$",
     re.S | re.M)
