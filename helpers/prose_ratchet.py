@@ -35,8 +35,8 @@ which is §212's half alone.
 carries a marked exception for that measure's decision. A document is held to the limits outright,
 new or old: the baselines the word, sentence and bold measures once had emptied, and were removed.
 
-**The passive-voice half** (milestone 952, §213 rule 6, ruled 2026-10-25 UTC: implement
-option A). `vendor/crate-workflows/helpers/passive_voice.py` counts passives over the prose the sentence limits read (blocks,
+**The passive-voice half** (milestone 952 (a passive-voice ratchet in lint), §213 rule 6, ruled
+2026-10-25 UTC: implement option A). `vendor/crate-workflows/helpers/passive_voice.py` counts passives over the prose the sentence limits read (blocks,
 quotes out, inline code one word). A document of at least 200 prose words over 2 per 1,000 fails,
 unless `lint/ratchet.tsv` holds a `passive` row for it, and then its count may not rise above the
 row nor above its count at the merge base. That is the tree's one baseline, holding a row for each
