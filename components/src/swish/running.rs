@@ -290,10 +290,12 @@ static IMAGE_TABLES: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU
 ///
 /// Sends the file's frames on the spawn endpoint under `IMAGE_BIT`; a digest the progenitor does
 /// not find runs only under [`HOLDS_RUN_UNVOUCHED`], presented last. The line is bound against the
-/// manifest note [`read_manifest_note`] finds (milestone 597 (a program carries its manifest in an
+/// manifest note [`read_declared_notes`] finds (milestone 597 (a program carries its manifest in an
 /// ELF note)), or `program_table::NO_NOTE_MANIFEST`, and every refusal sends nothing. The staging
-/// region is destroyed once the answer is in, revoking the frames from both address spaces. See
-/// `nifeos/record:notes/swish-language/running.md` and `spawn_protocol`'s BUGS.
+/// region is destroyed once the answer is in, revoking the frames from both address spaces. The
+/// session ledger page follows the last capability when the bytes' `INTERFACES` note declares it
+/// (nifeos/nife#4873). See `nifeos/record:notes/swish-language/running.md` and `spawn_protocol`'s
+/// BUGS.
 pub(super) fn run_image(nav: &mut Nav, spec: ParsedInvocation) {
     let Some(PlannedImage {
         t,
@@ -301,6 +303,7 @@ pub(super) fn run_image(nav: &mut Nav, spec: ParsedInvocation) {
         size,
         m,
         e,
+        ledger,
     }) = plan_image(nav, spec)
     else {
         return;
@@ -338,6 +341,9 @@ pub(super) fn run_image(nav: &mut Nav, spec: ParsedInvocation) {
             directory_grant: set_grant.is_some(),
             nameset: set_grant.is_some_and(|w| w.set),
             held: true,
+            // **The page the bytes declared** (nifeos/nife#4873), where a built-in program is
+            // passed it from the shell's list instead.
+            ledger,
             ..spawn_protocol::Wiring::default()
         },
     );
@@ -357,29 +363,7 @@ pub(super) fn run_image(nav: &mut Nav, spec: ParsedInvocation) {
     if let Some(w) = &set_grant {
         send_grant_page(w);
     }
-    // **The child's region and exit, as any held job's** (`spawn_protocol::HELD_BIT`): the caller
-    // pays for the child (the image-bound ruling of 2026-12-09 UTC), so the progenitor builds it
-    // from this shell's budget rather than a pool of its own. An image declares no share view.
-    delegate(held.region, moho_abi::rights::ALL);
-    delegate(
-        held.exit,
-        moho_abi::rights::READ
-            | moho_abi::rights::WRITE
-            | moho_abi::rights::GRANT
-            | moho_abi::rights::ENUMERATE,
-    );
-    if let Some(slot) = mem_slot {
-        // Every right: the progenitor builds the child from it, and since milestone 824 (a retype
-        // mints no right its budget lacks) what it builds carries the budget's rights. Kept, as a
-        // held job's budget is, and destroyed with the job's region.
-        delegate(slot, moho_abi::rights::ALL);
-    }
-    // **The presentation, last** (`spawn_protocol::RUN_UNVOUCHED_BIT`): one word on the endpoint only a
-    // holder can reach. Sent on every image request this session makes, vouched or not, because
-    // the shell cannot know the verdict and the progenitor is waiting for it either way.
-    if holds_run_unvouched {
-        send(spawn_protocol::RUN_UNVOUCHED_SLOT, 0, 0, 0);
-    }
+    send_image_capabilities(held, mem_slot, ledger, holds_run_unvouched);
 
     let (answer, label, w2) = receive(RESULT);
     // The frames are spent once the progenitor answers: the child was built from them, or will not
@@ -412,6 +396,44 @@ pub(super) fn run_image(nav: &mut Nav, spec: ParsedInvocation) {
     }
     if let Some(a) = argv {
         release_argv(a, false);
+    }
+}
+
+/// **Send the capabilities an image request promised**, in protocol order after the frames and
+/// grants: the child's region and exit, any `--mem` budget, the session ledger page when the bytes
+/// declared it, and last the unvouched presentation.
+///
+/// The child's region and exit are as any held job's (`spawn_protocol::HELD_BIT`): the caller pays
+/// for the child (the image-bound ruling of 2026-12-09 UTC), so the progenitor builds it from this
+/// shell's budget rather than a pool of its own. An image declares no share view.
+fn send_image_capabilities(
+    held: Minted,
+    mem_slot: Option<u64>,
+    ledger: bool,
+    holds_run_unvouched: bool,
+) {
+    delegate(held.region, moho_abi::rights::ALL);
+    delegate(
+        held.exit,
+        moho_abi::rights::READ
+            | moho_abi::rights::WRITE
+            | moho_abi::rights::GRANT
+            | moho_abi::rights::ENUMERATE,
+    );
+    if let Some(slot) = mem_slot {
+        // Every right: the progenitor builds the child from it, and since milestone 824 (a retype
+        // mints no right its budget lacks) what it builds carries the budget's rights. Kept, as a
+        // held job's budget is, and destroyed with the job's region.
+        delegate(slot, moho_abi::rights::ALL);
+    }
+    // **The session ledger page, the last capability**, after the machine page's place in a plain
+    // spawn (`spawn_protocol::LEDGER_BIT`): passed only when the bytes declared the interface.
+    delegate_ledger_page(ledger);
+    // **The presentation, last** (`spawn_protocol::RUN_UNVOUCHED_BIT`): one word on the endpoint
+    // only a holder can reach. Sent on every image request this session makes, vouched or not,
+    // because the shell cannot know the verdict and the progenitor is waiting for it either way.
+    if holds_run_unvouched {
+        send(spawn_protocol::RUN_UNVOUCHED_SLOT, 0, 0, 0);
     }
 }
 
@@ -450,24 +472,25 @@ fn image_outcome(_: Program, e: Endowment, answer: u64) {
 }
 
 /// What [`plan_image`] read and decided: the open file, its size, the manifest the line was bound
-/// against, and the endowment.
+/// against, the endowment, and whether a spawn sends the session's ledger page.
 struct PlannedImage {
     t: Tree,
     handle: u64,
     size: u64,
     m: moho_abi::grant::Manifest,
     e: Endowment,
+    ledger: bool,
 }
 
-/// [`run_image`]'s first half: open the file, read its note, and bind the line against the manifest
-/// it carries. Each refusal closes the file and says why, and the answer is `None`.
+/// [`run_image`]'s first half: open the file, read its notes, and bind the line against the
+/// manifest it carries. Each refusal closes the file and says why, and the answer is `None`.
 fn plan_image(nav: &mut Nav, spec: ParsedInvocation) -> Option<PlannedImage> {
     if nav.dir.is_none() {
         say(Say::NoDirectory);
         return None;
     }
     let (t, handle, size) = open_for_bytes(nav, spec.program())?;
-    let declared = match read_manifest_note(t.slot, handle, size) {
+    let declared = match read_declared_notes(t.slot, handle, size) {
         Ok(d) => d,
         Err(r) => {
             nav.close(handle);
@@ -476,7 +499,8 @@ fn plan_image(nav: &mut Nav, spec: ParsedInvocation) -> Option<PlannedImage> {
             return None;
         }
     };
-    let m = declared.unwrap_or(program_table::NO_NOTE_MANIFEST);
+    let ledger = image_is_passed_ledger_page(declared.ledger_page);
+    let m = declared.manifest.unwrap_or(program_table::NO_NOTE_MANIFEST);
     if !program_table::image_can_carry(&m) {
         nav.close(handle);
         refused();
@@ -519,6 +543,7 @@ fn plan_image(nav: &mut Nav, spec: ParsedInvocation) -> Option<PlannedImage> {
         size,
         m,
         e,
+        ledger,
     })
 }
 
@@ -645,17 +670,37 @@ static mut NOTE_HEAD: [u8; moho_abi::file_system::PAGE_BYTES] =
 static mut NOTE_SEGMENT: [u8; moho_abi::file_system::PAGE_BYTES] =
     [0; moho_abi::file_system::PAGE_BYTES];
 
+/// **What the open file's notes say that a spawn decides from**: the manifest the line is bound
+/// against, and whether the bytes' `INTERFACES` note declares the session ledger page
+/// (nifeos/nife#4873).
+pub(super) struct DeclaredNotes {
+    pub(super) manifest: Option<moho_abi::grant::Manifest>,
+    pub(super) ledger_page: bool,
+}
+
 /// **The manifest the open file `handle` carries in its own bytes** (milestone 597 (a program
-/// carries its manifest in an ELF note)), read the way the progenitor reads its copy: `PT_NOTE`
-/// headers from the first page, each note segment searched whole, decoded by
-/// `capability_manifest_note::decode`. `Ok(None)` is no manifest note, and also a first page that
-/// is not an ELF header holding its program headers. A note that cannot be read, or a note segment
-/// over one page, is `Err`. See `nifeos/record:notes/swish-language/running.md`, "The manifest note".
+/// carries its manifest in an ELF note)), or `None`. See [`read_declared_notes`].
 pub(super) fn read_manifest_note(
     dir: u64,
     handle: u64,
     size: u64,
 ) -> Result<Option<moho_abi::grant::Manifest>, program_table::ImageRefusal> {
+    Ok(read_declared_notes(dir, handle, size)?.manifest)
+}
+
+/// **The manifest and the ledger page declaration the open file `handle` carries in its own
+/// bytes**, read the way the progenitor reads its copy: `PT_NOTE` headers from the first page, each
+/// note segment searched whole, decoded by `capability_manifest_note::decode` and
+/// `moho_abi::interfaces_note::Interfaces::decode`. A first page that is not an ELF header holding
+/// its program headers declares neither. A note that cannot be read, or a note segment over one
+/// page, is `Err`. An `INTERFACES` note that does not decode declares no ledger page here; the
+/// loader refuses the bytes, so the shell sends them and lets that refusal be the one a person
+/// reads. See `nifeos/record:notes/swish-language/running.md`, "The manifest note".
+pub(super) fn read_declared_notes(
+    dir: u64,
+    handle: u64,
+    size: u64,
+) -> Result<DeclaredNotes, program_table::ImageRefusal> {
     use program_table::ImageRefusal::Unreadable;
     // SAFETY: this shell is one thread, and these two statics are used here and nowhere else, so
     // no other reference to either is live.
@@ -666,30 +711,44 @@ pub(super) fn read_manifest_note(
     if read_at(dir, handle, 0, &mut head[..head_len]).is_none() {
         return Err(Unreadable);
     }
-    let Ok(segs) = static_elf::NoteSegments::from_head(&head[..head_len]) else {
-        return Ok(None);
-    };
-    let mut search = static_elf::NoteSearch::new(
-        capability_manifest_note::OWNER,
-        capability_manifest_note::MANIFEST,
-    );
-    let mut found = None;
-    for seg in segs {
-        let r = seg.range(size as usize).map_err(|_| Unreadable)?;
-        let len = r.len();
-        if len > seg_buf.len()
-            || read_at(dir, handle, r.start as u64, &mut seg_buf[..len]).is_none()
-        {
-            return Err(Unreadable);
-        }
-        if let Some(d) = search
-            .segment(&seg_buf[..len], seg.alignment())
-            .map_err(|_| Unreadable)?
-        {
-            found = Some(capability_manifest_note::decode(d).map_err(|_| Unreadable)?);
+    let mut manifest = None;
+    let mut ledger_page = false;
+    if let Ok(segs) = static_elf::NoteSegments::from_head(&head[..head_len]) {
+        let mut manifest_search = static_elf::NoteSearch::new(
+            capability_manifest_note::OWNER,
+            capability_manifest_note::MANIFEST,
+        );
+        let mut interfaces_search = static_elf::NoteSearch::new(
+            capability_manifest_note::OWNER,
+            moho_abi::interfaces_note::INTERFACES,
+        );
+        for seg in segs {
+            let r = seg.range(size as usize).map_err(|_| Unreadable)?;
+            let len = r.len();
+            if len > seg_buf.len()
+                || read_at(dir, handle, r.start as u64, &mut seg_buf[..len]).is_none()
+            {
+                return Err(Unreadable);
+            }
+            if let Some(d) = manifest_search
+                .segment(&seg_buf[..len], seg.alignment())
+                .map_err(|_| Unreadable)?
+            {
+                manifest = Some(capability_manifest_note::decode(d).map_err(|_| Unreadable)?);
+            }
+            if let Some(d) = interfaces_search
+                .segment(&seg_buf[..len], seg.alignment())
+                .map_err(|_| Unreadable)?
+            {
+                ledger_page = moho_abi::interfaces_note::Interfaces::decode(d)
+                    .is_ok_and(|declared| swish::declares_ledger_page(&declared));
+            }
         }
     }
-    Ok(found)
+    Ok(DeclaredNotes {
+        manifest,
+        ledger_page,
+    })
 }
 
 /// Fill `out` from the open file `handle` starting at byte `offset`, through the shared file page.

@@ -240,9 +240,11 @@ const SHELL_CHILD_BIT: u64 = 1 << 49;
 /// **The session ledger page follows as one `SEND_CAPABILITY`, after every other delegated
 /// capability, the machine statistics page included** (nifeos/nife#4824, fork 9a ruled D on 2026-12-13 (UTC)). Set by a shell that holds its
 /// session's page ([`ledger_page::SHELL_SLOT`], or `SHELL_CHILD_SLOTS.ledger` in an isolated child)
-/// for a program on its pass list, never from the program's manifest: the spawner decides what it
-/// passes. The progenitor places it at [`ledger_page::SLOT`] with `READ` alone and maps it read-only
-/// at `ledger_page_contract::PAGE_VIRTUAL_ADDRESS`, then deletes its copy.
+/// for a built-in program on its pass list, or for a program run from bytes whose `INTERFACES` note
+/// declares the page's interface (nifeos/nife#4873), never from the manifest's grant declarations:
+/// the spawner decides what it passes. The progenitor places it at [`ledger_page::SLOT`] with
+/// `READ` alone and maps it read-only at `ledger_page_contract::PAGE_VIRTUAL_ADDRESS`, then deletes
+/// its copy.
 ///
 /// Name: provisional, minted 2026-12-13 (UTC) by lane/session-ledger-page.
 const LEDGER_BIT: u64 = 1 << 50;
@@ -908,8 +910,9 @@ pub struct Wiring {
     /// budget is the last delegated capability, and [`SHELL_CHILD_SLOTS`] says what it is given.
     /// See `SHELL_CHILD_BIT`.
     pub shell_child: bool,
-    /// **The session ledger page follows as the last delegated capability** (fork 9a), after the machine page. See
-    /// `LEDGER_BIT`.
+    /// **The session ledger page follows as the last delegated capability** (fork 9a), after the machine page. A
+    /// built-in program is put here by the shell's pass list, and a program run from bytes by its
+    /// `INTERFACES` declaration (nifeos/nife#4873). See `LEDGER_BIT`.
     pub ledger: bool,
 }
 
