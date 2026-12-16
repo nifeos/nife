@@ -5,12 +5,10 @@
 #     . helpers/end-descendants.sh
 #     end_descendants          # in a trap's handler, with HUP, INT and TERM already ignored
 #
-# helpers/lint-sections.sh and helpers/pre-push-fleet.sh call it. Their selftests hold it.
+# A caller's lint sections and its pre-push check source it. Their selftests hold it.
 #
 # BUGS: a process that moved itself under pid 1 before the call is not a descendant any more and
 # keeps running.
-#
-# Name: provisional, minted 2026-12-03 (UTC) by lane/pre-push-signal, for the file and its functions.
 
 # Every process this run started: the descendants of $$, read in one `ps` while the parent links are
 # whole. The `ps` and this pipeline are among them and are gone by the time anything signals them.

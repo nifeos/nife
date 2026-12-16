@@ -1,0 +1,875 @@
+# The reusable check workflow: what runs on every pull request to a crate repository, including a
+# mutation run over the lines the pull request changed.
+
+# Every third-party action is pinned to a full commit SHA (the comment carries the tag), the same
+# rule nife's supply-chain gate enforces on its own workflows. A caller adopting a release pins
+# THESE files, and Dependabot bumps the pins from the outside.
+
+name: check
+
+on:
+  workflow_call:
+    inputs:
+      manifest-path:
+        description: Path to the crate's Cargo.toml, for a repository holding more than one.
+        type: string
+        default: Cargo.toml
+      targets:
+        description: Space-separated bare-metal targets to lint and build for, besides the host.
+        type: string
+        default: ''
+      exclude-features:
+        description: >-
+          Space-separated features the all-features clippy pass leaves out, for features that
+          cannot be combined. Empty (the default) lints with every feature.
+        type: string
+        default: ''
+      toolchain:
+        description: The toolchain the pull request gates on; drift is weekly's business.
+        type: string
+        default: stable
+      coverage-floor:
+        description: Per-file line coverage floor, in percent.
+        type: number
+        default: 85
+      allow-unpublished:
+        description: Let the crate carry publish = false (fixture crates only).
+        type: boolean
+        default: false
+      mutation-diff-exempt-author:
+        description: >-
+          An app's login (`<app>[bot]`) whose pull requests from a branch starting with
+          mutation-diff-exempt-branch-prefix pass mutation-diff without mutating, for the merges of
+          another project's history that the caller's own automation opens. Both inputs must be
+          set; empty (the default) exempts nothing. See helpers/mutation-diff-exempt.sh.
+        type: string
+        default: ''
+      mutation-diff-exempt-branch-prefix:
+        description: >-
+          The head branch prefix of the pull requests mutation-diff-exempt-author opens.
+        type: string
+        default: ''
+      mutation-diff-test-tool:
+        description: What runs each mutant's tests in mutation-diff, `cargo` or `nextest`; mutation.yml's
+          `test-tool` says how to choose. A caller passes both the same value, so a pull request
+          and the full run judge a mutant with the same tests.
+        type: string
+        default: cargo
+      mutation-diff-mutants-per-shard:
+        description: >-
+          The most mutants one mutation-diff job tests before the changed lines are split over
+          another, up to mutation-diff-most-shards jobs, whose shares then grow past it. A crate whose
+          mutants are slow to build or test lowers it, so a share ends well inside the 20-minute cap.
+        type: number
+        default: 32
+      mutation-diff-most-shards:
+        description: >-
+          The most jobs mutation-diff splits the changed lines' mutants over. A diff with more than
+          this many times mutation-diff-mutants-per-shard mutants gets shares above that figure, which
+          can pass the 20-minute cap; a crate whose mutants are slow raises this so a large diff still
+          fits. Each shard pays the build and the unmutated baseline again, so the default stays small.
+        type: number
+        default: 8
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.workflow }}-${{ github.ref }}${{ (inputs.manifest-path != 'Cargo.toml' && inputs.manifest-path != './Cargo.toml') && format('-{0}', inputs.manifest-path) || '' }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/heads/') }}
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  MANIFEST: ${{ inputs.manifest-path }}
+  TOOLCHAIN: ${{ inputs.toolchain }}
+  TARGETS: ${{ inputs.targets }}
+  EXCLUDE_FEATURES: ${{ inputs.exclude-features }}
+
+jobs:
+  # The first job of every reusable workflow: a call behind the newest release is red before
+  # anything else runs. No checkout of the caller here; the check is a few gh api calls.
+  lag:
+    name: lag (template release)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: clock
+        run: echo "JOB_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .crate-workflows
+          persist-credentials: false
+      - run: .crate-workflows/helpers/lag-check.sh
+        env:
+          JOB_WORKFLOW_SHA: ${{ job.workflow_sha }}
+          GH_TOKEN: ${{ github.token }}
+      - name: budget
+        if: always()
+        run: python3 .crate-workflows/helpers/job_budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  fmt:
+    name: fmt
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: clock
+        run: echo "JOB_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .crate-workflows
+          persist-credentials: false
+      - run: rustup toolchain install "$TOOLCHAIN" --profile minimal --component rustfmt
+      - run: cargo +"$TOOLCHAIN" fmt --all --manifest-path "$MANIFEST" -- --check
+      # A crate's fuzz/ is its own workspace, so the check above does not reach it.
+      - name: fmt (fuzz crate)
+        run: |
+          set -e
+          fuzz="$(dirname "$MANIFEST")/fuzz/Cargo.toml"
+          if [ -f "$fuzz" ]; then
+            cargo +"$TOOLCHAIN" fmt --all --manifest-path "$fuzz" -- --check
+          fi
+      - name: budget
+        if: always()
+        run: python3 .crate-workflows/helpers/job_budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
+
+  clippy:
+    name: clippy
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: clock
+        run: echo "JOB_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .crate-workflows
+          persist-credentials: false
+      - run: |
+          rustup toolchain install "$TOOLCHAIN" --profile minimal --component clippy
+          for t in $TARGETS; do rustup +"$TOOLCHAIN" target add "$t"; done
+      # The host, then each bare-metal target the crate names. The host lints every target of the
+      # crate, tests included. A bare-metal target has no `test` crate, so its unit-test and
+      # example targets cannot compile there; it lints the library and binaries only.
+      - run: |
+          set -e
+          cargo +"$TOOLCHAIN" clippy --manifest-path "$MANIFEST" --all-targets -- -D warnings
+          for t in $TARGETS; do
+            echo "==> clippy: $t"
+            cargo +"$TOOLCHAIN" clippy --manifest-path "$MANIFEST" --target "$t" --lib --bins -- -D warnings
+          done
+      # The same again with every feature on, so the dead_code lint and clippy see code behind
+      # non-default features, on the host and on each target. Features that cannot be combined are
+      # named in the caller's `exclude-features`; the default is none.
+      - name: clippy (all features)
+        run: |
+          set -e
+          read -ra excluded <<< "$EXCLUDE_FEATURES"
+          read -ra flags <<< "$(python3 .crate-workflows/helpers/feature_args.py "$MANIFEST" "${excluded[@]}")"
+          echo "==> clippy: host, ${flags[*]}"
+          cargo +"$TOOLCHAIN" clippy --manifest-path "$MANIFEST" "${flags[@]}" --all-targets -- -D warnings
+          for t in $TARGETS; do
+            echo "==> clippy: $t, ${flags[*]}"
+            cargo +"$TOOLCHAIN" clippy --manifest-path "$MANIFEST" --target "$t" "${flags[@]}" --lib --bins -- -D warnings
+          done
+      # The proof harnesses, which only `--cfg kani` compiles. The shim is enough of Kani's API for
+      # clippy to type-check them; a clean pass here is not a proof, and proofs.yml is the thing
+      # that proves. Taken from nife, whose measured reason (13 undocumented unsafe sites that no
+      # other gate saw) is written in helpers/kani-lint-shim/kani.rs.
+      - name: clippy (--cfg kani)
+        run: |
+          set -e
+          # Absolute: cargo resolves a relative --extern against the manifest's directory, and the
+          # shim is not the manifest's neighbor.
+          shim="$PWD/.crate-workflows/target/kani-lint-shim"
+          mkdir -p "$shim"
+          attrs=$(rustc --print file-names --crate-type proc-macro --crate-name kani_attributes \
+              .crate-workflows/helpers/kani-lint-shim/kani_attributes.rs)
+          rustc --edition 2024 --crate-type proc-macro --crate-name kani_attributes \
+              .crate-workflows/helpers/kani-lint-shim/kani_attributes.rs --out-dir "$shim"
+          rustc --edition 2024 --crate-type lib --crate-name kani \
+              .crate-workflows/helpers/kani-lint-shim/kani.rs \
+              --extern kani_attributes="$shim/$attrs" --out-dir "$shim"
+          cargo +"$TOOLCHAIN" clippy --manifest-path "$MANIFEST" --all-targets -- \
+              --cfg kani --extern "kani=$shim/libkani.rlib" -L "$shim" -D warnings
+      - name: budget
+        if: always()
+        run: python3 .crate-workflows/helpers/job_budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
+
+  tests:
+    name: tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: clock
+        run: echo "JOB_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .crate-workflows
+          persist-credentials: false
+      - run: rustup toolchain install "$TOOLCHAIN" --profile minimal
+      - run: cargo +"$TOOLCHAIN" test --manifest-path "$MANIFEST"
+      - name: budget
+        if: always()
+        run: python3 .crate-workflows/helpers/job_budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
+
+  # Compiles every test binary for Miri and interprets only the test listing (`-- --list`), so a
+  # change that stops the tests from compiling under Miri is seen on the pull request instead of
+  # at the next weekly run. `cargo miri test --no-run` is not enough: it writes a stub per test
+  # binary and never runs rustc on the test crates. Doc tests are not compiled here; only the
+  # weekly run covers them. The run itself stays in weekly.yml. If the nightly toolchain cannot be
+  # installed with the miri component (the component is missing that day, or the network failed),
+  # that is a notice and the job passes, so a nightly outage never blocks a merge. A build error
+  # is red.
+  miri-build:
+    name: miri build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: clock
+        run: echo "JOB_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .crate-workflows
+          persist-credentials: false
+      - name: install nightly with miri
+        id: toolchain
+        run: |
+          if rustup toolchain install nightly --profile minimal --component miri; then
+            echo "installed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::could not install nightly with the miri component (missing that day, or a network failure); the Miri build check is skipped"
+          fi
+      - name: build the tests for Miri
+        if: steps.toolchain.outputs.installed == 'true'
+        run: cargo +nightly miri test --manifest-path "$MANIFEST" -- --list
+      - name: budget
+        if: always()
+        run: python3 .crate-workflows/helpers/job_budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
+
+  coverage:
+    name: coverage
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: clock
+        run: echo "JOB_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .crate-workflows
+          persist-credentials: false
+      - uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
+        with:
+          tool: cargo-llvm-cov
+      - run: rustup toolchain install "$TOOLCHAIN" --profile minimal --component llvm-tools
+      # The floor is per file, not an average: a clean average hides one untested file behind nine
+      # tested ones. The report goes to the step summary and the artifact either way, so a red run
+      # still carries its numbers.
+      - run: |
+          set -e
+          # From the crate's directory: cargo-llvm-cov's own plumbing (cargo locate-project) runs
+          # against the working directory, and a crate one level down has no manifest at the root.
+          crate_dir=$(dirname "$MANIFEST")
+          cd "$crate_dir"
+          cargo +"$TOOLCHAIN" llvm-cov --no-report
+          # The report directory is llvm-cov's to fill, not to create.
+          mkdir -p target/llvm-cov
+          cargo llvm-cov report --lcov --output-path target/llvm-cov/lcov.info
+          cargo llvm-cov report --summary-only | tee -a "$GITHUB_STEP_SUMMARY"
+          # Exported, not expressed: GitHub's expression language has no dirname, and a path built
+          # by concatenating the manifest path points through the manifest file itself.
+          echo "COVERAGE_DIR=$(pwd)/target/llvm-cov" >> "$GITHUB_ENV"
+      - run: .crate-workflows/helpers/coverage-floor.sh "${{ inputs.coverage-floor }}" "$COVERAGE_DIR/lcov.info" "$GITHUB_WORKSPACE/.github/coverage-exemptions"
+      # One call for each crate lands in one run, and two artifacts of one name in a run collide.
+      - run: echo "ARTIFACT_SUFFIX=$(.crate-workflows/helpers/crate-slug.sh "$MANIFEST")" >> "$GITHUB_ENV"
+        if: always()
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: coverage${{ env.ARTIFACT_SUFFIX }}
+          path: ${{ env.COVERAGE_DIR }}
+      - name: budget
+        if: always()
+        run: python3 .crate-workflows/helpers/job_budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
+
+  # A published crate's docs, files, vocabulary and source shape. This is nife's
+  # script/crate-standalone turned inward: the checks run in the crate's own repository, so nife's
+  # vocabulary cannot creep back in.
+  standalone:
+    name: standalone
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: clock
+        run: echo "JOB_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .crate-workflows
+          persist-credentials: false
+      - run: rustup toolchain install "$TOOLCHAIN" --profile minimal
+      - name: rustdoc (broken links are errors)
+        run: |
+          set -e
+          export RUSTDOCFLAGS="-D rustdoc::broken_intra_doc_links -D rustdoc::invalid_html_tags"
+          cargo +"$TOOLCHAIN" doc --manifest-path "$MANIFEST" --no-deps
+      - name: standalone (files, manifest, vocabulary, rustfmt channel, README headings)
+        run: |
+          set -e
+          crate_dir=$(dirname "$MANIFEST")
+          # One file per argument is the point; shellcheck wants quoting everywhere otherwise.
+          # shellcheck disable=SC2086
+          flag=${{ inputs.allow-unpublished && '--allow-unpublished' || '' }}
+          # A repository that carries another project's crate declares the fork in
+          # .github/fork-upstream.toml; standalone.py then holds the crate to upstream's license and
+          # lint table and to every other check. A missing file is not a fork.
+          python3 .crate-workflows/helpers/standalone.py --manifest-dir "$crate_dir" $flag \
+            --fork-file "$GITHUB_WORKSPACE/.github/fork-upstream.toml"
+      - name: prose caps (README, CHANGELOG, docs)
+        run: |
+          set -e
+          # The crate's own prose, not the caller repository's root: a crate can live one level
+          # down (this template's sample does), and the template's README is nobody's crate. A
+          # document under docs/ is prose a reader reads as sentences, so it is capped beside the
+          # README; a cap it cannot pay today is a row with its reason in
+          # .github/prose-caps-baseline (helpers/prose_caps.py has the form).
+          crate_dir=$(dirname "$MANIFEST")
+          # One file per argument is the point; shellcheck wants quoting everywhere otherwise.
+          # shellcheck disable=SC2086
+          files=$(ls "$crate_dir"/README* "$crate_dir"/CHANGELOG.md "$crate_dir"/docs/*.md 2>/dev/null || true)
+          # shellcheck disable=SC2086
+          [ -z "$files" ] || python3 .crate-workflows/helpers/prose_caps.py \
+            --baseline "$GITHUB_WORKSPACE/.github/prose-caps-baseline" $files
+      - name: passive voice and history phrases (README, CHANGELOG, docs)
+        run: |
+          set -e
+          crate_dir=$(dirname "$MANIFEST")
+          # Passive voice reads the files prose caps reads, docs/ included, and only the
+          # CHANGELOG's Unreleased section (helpers/passive_voice.py cuts it). History
+          # phrases skip the CHANGELOG, the one file whose subject is history.
+          # One file per argument is the point; shellcheck wants quoting everywhere otherwise.
+          # shellcheck disable=SC2086
+          prose=$(ls "$crate_dir"/README* "$crate_dir"/CHANGELOG.md "$crate_dir"/docs/*.md 2>/dev/null || true)
+          # shellcheck disable=SC2086
+          past=$(ls "$crate_dir"/README* "$crate_dir"/docs/*.md 2>/dev/null || true)
+          # shellcheck disable=SC2086
+          [ -z "$prose" ] || python3 .crate-workflows/helpers/passive_voice.py $prose
+          # shellcheck disable=SC2086
+          [ -z "$past" ] || python3 .crate-workflows/helpers/history_phrases.py $past
+      # Two prose gates, ceiling 0 and no baseline file. Acronyms: two or more capitals are expanded
+      # at the file's first use or sit on helpers/prose_acronyms.toml. Figures: the phrases in
+      # helpers/prose_figures.toml, each with its plain replacement. Both read the README, the
+      # CHANGELOG, docs/*.md and Rust doc comments. A first use in code another project owns may be
+      # listed, one token in one file with its reason, in the caller's .github/acronym-exemptions. A
+      # step of this job, so the required check names do not change.
+      - name: acronyms and banned figures (README, CHANGELOG, docs, doc comments)
+        run: |
+          set -e
+          crate_dir=$(dirname "$MANIFEST")
+          # One file per argument is the point; shellcheck wants quoting everywhere otherwise.
+          # shellcheck disable=SC2086
+          md=$(ls "$crate_dir"/README* "$crate_dir"/CHANGELOG.md "$crate_dir"/docs/*.md 2>/dev/null || true)
+          # shellcheck disable=SC2086
+          rs=$(git ls-files -- "$crate_dir" | grep '[.]rs$' || true)
+          # shellcheck disable=SC2086
+          [ -z "$md$rs" ] || python3 .crate-workflows/helpers/prose_acronyms.py \
+            --exemptions "$GITHUB_WORKSPACE/.github/acronym-exemptions" $md $rs
+          # shellcheck disable=SC2086
+          [ -z "$md$rs" ] || python3 .crate-workflows/helpers/prose_figures.py $md $rs
+      # A README states the command that runs the tests, never how many there are: a count in prose
+      # goes stale and nothing ties it to the source. helpers/readme_test_counts.py refuses a stated
+      # count and names the fix; exemptions, each with a reason, are in
+      # helpers/readme_test_counts.toml. Ceiling 0, no baseline. A step of this job, so the required
+      # check names do not change.
+      - name: README states no test count
+        run: |
+          set -e
+          crate_dir=$(dirname "$MANIFEST")
+          # One file per argument is the point; shellcheck wants quoting everywhere otherwise.
+          # shellcheck disable=SC2086
+          readme=$(ls "$crate_dir"/README* 2>/dev/null || true)
+          # shellcheck disable=SC2086
+          [ -z "$readme" ] || python3 .crate-workflows/helpers/readme_test_counts.py $readme
+      # A README's `## How it differs from` section names each crate it makes claims about at the
+      # version read, and docs/compared-crates.toml beside it records that version and the date
+      # (helpers/compared_crates.py): every crate the section names is listed, every listed crate is
+      # named at its version, and a version changed in one place fails until the other agrees.
+      # Ceiling 0, no baseline. weekly / compared crates asks crates.io when one has moved on.
+      - name: README comparison names the versions read
+        run: python3 .crate-workflows/helpers/compared_crates.py check --crate-dir "$(dirname "$MANIFEST")"
+      - name: file and comment ratchets
+        run: |
+          set -e
+          crate_dir=$(dirname "$MANIFEST")
+          # One file per argument is the point; shellcheck wants quoting everywhere otherwise.
+          # shellcheck disable=SC2086
+          rs=$(git ls-files -- "$crate_dir" | grep '[.]rs$' || true)
+          # shellcheck disable=SC2086
+          [ -z "$rs" ] || python3 .crate-workflows/helpers/file_length.py \
+            --exemptions "$GITHUB_WORKSPACE/.github/file-length-exemptions" $rs
+          # shellcheck disable=SC2086
+          [ -z "$rs" ] || python3 .crate-workflows/helpers/comment_blocks.py $rs
+          # shellcheck disable=SC2086
+          [ -z "$rs" ] || python3 .crate-workflows/helpers/function_length.py \
+            --exemptions "$GITHUB_WORKSPACE/.github/function-length-exemptions" $rs
+      # The naming rules, held after a crate leaves the tree that named it: every name the crate
+      # defines spells out the ruled words and its units, follows the register rules, uses American spelling, claims no Unix
+      # service model, and a function answering yes or no is named like a question; a contract
+      # crate is spelled `_contract`. A crate carries no provenance block, so a name kept from a
+      # datasheet, a specification or the standard library says so at the item
+      # (helpers/rust_names.py has the form). Ceiling 0, no baseline file. A step of this job, so
+      # the required check names do not change. Code another project owns, which a fork sends
+      # upstream and so keeps that project's names, is listed in the caller's
+      # .github/naming-exempt-paths with a reason; helpers/naming_exempt_paths.py drops those files
+      # here and fails on an entry that covers none.
+      - name: naming (spelled-out words, units, registers, spelling, service model, contracts, questions)
+        run: |
+          set -e
+          crate_dir=$(dirname "$MANIFEST")
+          # The word itself, in prose and comments: Cargo.lock is generated, a binary has no lines.
+          # One file per argument is the point; shellcheck wants quoting everywhere otherwise.
+          # shellcheck disable=SC2046
+          files=$(python3 .crate-workflows/helpers/naming_exempt_paths.py \
+            $(git ls-files -- "$crate_dir" | grep -v 'Cargo[.]lock$'))
+          rs=$(printf '%s\n' "$files" | grep '[.]rs$' || true)
+          if [ -n "$rs" ]; then
+            for check in spelled_out unit_symbols register_names british_spelling service_model contract_names question_shape; do
+              # shellcheck disable=SC2086
+              python3 ".crate-workflows/helpers/$check.py" --manifest "$MANIFEST" $rs
+            done
+          fi
+          # shellcheck disable=SC2086
+          [ -z "$files" ] || python3 .crate-workflows/helpers/service_model.py --prose $files
+      # The record a crate's names carry: the crate's own `Name:` block from its root docs, and every
+      # block in the crate's own files, read as form (helpers/name_block.py). REPORT ONLY: a
+      # malformed block, an ad-hoc marker, a second block and a block that claims its neighbors go
+      # to this job's summary and its log, and the step exits 0 on every finding. A merge is never
+      # refused for a missing block, because a merge-time presence gate would fail every public item
+      # in every crate at once and hold unrelated merges behind a review nobody can hurry. The
+      # publish is the one enforcement point, and it refuses an unratified name there. It exits 2
+      # only on a file list it cannot read, which is a broken caller rather than a name.
+      - name: name blocks (report only, in the job summary)
+        run: |
+          set -e
+          crate_dir=$(dirname "$MANIFEST")
+          rs=$(git ls-files -- "$crate_dir" | grep '[.]rs$' || true)
+          # One file per argument is the point; shellcheck wants quoting everywhere otherwise.
+          # shellcheck disable=SC2086
+          python3 .crate-workflows/helpers/name_block.py check --manifest "$MANIFEST" \
+            --summary "$GITHUB_STEP_SUMMARY" $rs
+      # Every component of every name the crate defines that is not an English word, a technical
+      # word or an accepted one (helpers/abbreviations.py). REPORT ONLY: the findings go to this
+      # job's summary and its log, and the step never fails on them. It fails only on a malformed
+      # .github/accepted-words or .github/abbreviations-ceiling, which is a broken configuration
+      # rather than a finding. The ceiling is read and reported, not enforced.
+      - name: abbreviations (report only, in the job summary)
+        run: |
+          set -e
+          crate_dir=$(dirname "$MANIFEST")
+          rs=$(git ls-files -- "$crate_dir" | grep '[.]rs$' || true)
+          # One file per argument is the point; shellcheck wants quoting everywhere otherwise.
+          # shellcheck disable=SC2086
+          python3 .crate-workflows/helpers/abbreviations.py --manifest "$MANIFEST" \
+            --summary "$GITHUB_STEP_SUMMARY" $rs
+      # The badge row directly under the README's title (helpers/readme_badges.py): the check and
+      # proofs status of this repository's own caller workflows on main, the license and the
+      # minimum Rust version, each in the one form the helper's header states, so a badge that
+      # links another repository or a minimum Rust version that disagrees with `rust-version` is a
+      # finding, and a finding fails this job, a required check. The crates.io and docs.rs pair
+      # belongs to a crate that is on crates.io and to no other, so the step asks crates.io; trouble
+      # reaching it prints a notice and leaves the pair unjudged for the run, never a red job
+      # (weekly / crates.io badges judges the pair again and does fail). A crate that may not be
+      # published is not asked about, and a fork (.github/fork-upstream.toml) is judged unpublished.
+      - name: README badge row
+        run: |
+          mode=lookup
+          if [ "$(python3 .crate-workflows/helpers/crate_info.py published "$MANIFEST" || true)" = no ]; then
+            mode=no
+          fi
+          python3 .crate-workflows/helpers/readme_badges.py --crate-dir "$(dirname "$MANIFEST")" \
+            --repository "$GITHUB_REPOSITORY" --published "$mode" --on-lookup-failure skip \
+            --fork-file "$GITHUB_WORKSPACE/.github/fork-upstream.toml" --summary "$GITHUB_STEP_SUMMARY"
+      # A crate carrying publish = false may hold a git source, or a path with no version, on
+      # purpose while it waits for a sibling's first release. cargo publish cannot package such a
+      # dependency, and nothing says so on its pull requests until someone rehearses a release, so
+      # this step prints one notice for each while the crate is held, naming the dependency and
+      # saying it is held until the crate is publishable (helpers/publishable_dependencies.py).
+      # A crate that may be published gets the same list from the release gate, before its tag, and
+      # this step says nothing for it. NOTICE ONLY: the helper answers 0 whatever it finds, and a
+      # manifest it cannot read is a notice too, so the step never fails the job.
+      - name: dependencies held until this crate is publishable (notice only)
+        run: python3 .crate-workflows/helpers/publishable_dependencies.py held "$MANIFEST"
+      # Three README checks, over the README and the crate root's doc comment: an acronym used before
+      # the text defines it (helpers/readme_acronyms.py), rhetorical or inflated wording from
+      # helpers/inflated_wording.toml (helpers/inflated_wording.py), and the README's sections in
+      # the one order every crate shares (helpers/readme_sections.py). REPORT ONLY, as the
+      # abbreviations step: findings go to the job summary and the log, and the step fails only on a
+      # malformed configuration. Each reads its own ceiling file under .github/ and reports against
+      # it without enforcing it.
+      - name: README acronyms, wording and section order (report only, in the job summary)
+        run: |
+          set -e
+          crate_dir=$(dirname "$MANIFEST")
+          for check in readme_acronyms inflated_wording readme_sections; do
+            python3 ".crate-workflows/helpers/$check.py" --crate-dir "$crate_dir" \
+              --summary "$GITHUB_STEP_SUMMARY"
+          done
+      # House style is American spelling, and typos with the en-us locale is the tool that knows the
+      # misspellings and the locale both. The tool is installed by taiki-e/install-action at an
+      # exact version, which checks the release archive against the checksum its manifest holds at
+      # the pinned action commit; a bump is a new version here and a new action pin together.
+      # helpers/typos_gate.sh refuses a crate without its own _typos.toml or with another locale.
+      - uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
+        with:
+          tool: typos@1.51.1
+      - name: typos (en-us spelling over the tree)
+        run: sh .crate-workflows/helpers/typos_gate.sh "$(dirname "$MANIFEST")"
+      - name: orphan modules
+        run: |
+          python3 .crate-workflows/helpers/orphan_modules.py \
+            --root "$(dirname "$MANIFEST")" \
+            --exemptions "$GITHUB_WORKSPACE/.github/orphan-modules-exemptions"
+      - name: markdown links resolve
+        run: |
+          # shellcheck disable=SC2046  # one file per argument is the point
+          python3 .crate-workflows/helpers/check_links.py $(git ls-files '*.md')
+      - name: shellcheck and sh -n
+        run: |
+          set -e
+          for f in $(git ls-files '*.sh'); do
+            shellcheck --severity=warning "$f"
+            if grep -q '#!/bin/sh' <<< "$(head -1 "$f")"; then sh -n "$f"; fi
+          done
+      - name: tracked-but-ignored files
+        run: sh .crate-workflows/helpers/tracked_litter.sh
+      - name: budget
+        if: always()
+        run: python3 .crate-workflows/helpers/job_budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
+
+  supply-chain:
+    name: supply-chain
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - name: clock
+        run: echo "JOB_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          # Full history: the empty-diff check below reads the merge ref's two parents.
+          fetch-depth: 0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .crate-workflows
+          persist-credentials: false
+      # A draft is a claim that a named thing has not happened yet, and a claim with no name in it
+      # is a hedge that auto-merge cannot see and a reviewer cannot judge. The step reads the body
+      # and the draft state the event carries, never the API (helpers/draft_blocked_on.py states
+      # the form). A pull request that is not a draft always passes, and off a pull request there
+      # is no draft state to judge, so the step is a no-op. It runs before the job's own work so a
+      # draft that says nothing fails in seconds, whatever else the job would find.
+      - name: a draft says what it is blocked on
+        if: github.event_name == 'pull_request'
+        env:
+          PR_DRAFT: ${{ github.event.pull_request.draft }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: printf '%s' "$PR_BODY" | python3 .crate-workflows/helpers/draft_blocked_on.py --draft "$PR_DRAFT"
+      # The caller's own workflow files: a `uses:` carries a full 40-hex SHA and, in a trailing
+      # comment, the release that SHA is (`@<SHA> # v3`). Local `./` actions are in this tree and
+      # exempt. Dependabot bumps the SHA and the comment together.
+      - name: actions pinned to a SHA
+        run: |
+          set -e
+          unpinned="$(git grep -nE '^[[:space:]]*(-[[:space:]]+)?uses:[[:space:]]' -- .github \
+              | grep -vE 'uses:[[:space:]]+\./' \
+              | grep -vE 'uses:[[:space:]]+[^@[:space:]]+@[0-9a-f]{40}[[:space:]]+#[[:space:]]+v?[0-9]' || true)"
+          [ -z "$unpinned" ] || {
+            echo "$unpinned"
+            echo "Pin each line above to a full commit SHA with its release in a trailing comment:"
+            echo "  uses: <owner>/<repository>[/<path>]@<40-hex SHA> # v<N>"
+            exit 1
+          }
+      - uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
+        with:
+          tool: cargo-deny@0.20.2
+      # nife's policy without its exceptions: no rayon skip, no advisory ignore, no vendored tree.
+      - name: cargo-deny
+        run: cargo deny --manifest-path "$MANIFEST" --config deny.toml --all-features check advisories bans licenses sources
+      - name: cargo-machete (unused dependencies)
+        run: |
+          set -e
+          cargo install --locked cargo-machete
+          cargo machete
+      # A merge that changes no file is refused, same as nife: the PR's own merge ref is fetched and
+      # its two parents' trees compared. On a push event there is nothing to check.
+      # A dispatch off main has no pull request to compare, and must not pass for one that does.
+      - name: a dispatch off main compares no pull request
+        if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+        run: |
+          echo "A dispatch of this workflow counts on main only. This run has no pull request to compare."
+          exit 1
+      - name: empty diff
+        if: github.event_name == 'pull_request'
+        run: |
+          set -e
+          git fetch --no-tags origin "refs/pull/${{ github.event.pull_request.number }}/merge"
+          merge=$(git rev-parse FETCH_HEAD)
+          first=$(git rev-parse "$merge^1")
+          if [ "$(git rev-parse "$merge^{tree}")" = "$(git rev-parse "$first^{tree}")" ]; then
+            echo "the merge changes no file"; exit 1
+          fi
+      # A category of its own for a crate not at the repository root: one call for each crate lands
+      # in one run, and two scans in one category on one commit overwrite each other's results.
+      - name: CodeQL category
+        run: |
+          suffix=$(.crate-workflows/helpers/crate-slug.sh "$MANIFEST")
+          [ -z "$suffix" ] || echo "CODEQL_CATEGORY=/crate:${suffix#-}" >> "$GITHUB_ENV"
+      # A merge group build names no pull request, and the CodeQL action resolves its ref through
+      # the REST API, which does not serve refs/heads/gh-readonly-queue/..., while the same content
+      # was scanned on each entry's own pull request run. cargo deny and cargo machete still run on
+      # the group, so the required check still judges dependency policy on the batch head.
+      - name: CodeQL (Rust, build-mode none)
+        if: github.event_name != 'merge_group'
+        uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4
+        with:
+          languages: rust
+          build-mode: none
+      # The analyze action uploads its own SARIF; nife's split-job retry exists for its four-language
+      # matrix, and one language in one job does not need it.
+      - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4
+        if: github.event_name != 'merge_group'
+        with:
+          category: ${{ env.CODEQL_CATEGORY }}
+      - name: budget
+        if: always()
+        run: python3 .crate-workflows/helpers/job_budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
+
+  # The changed lines of a pull request or of a queued entry, mutated (helpers/mutation-diff.sh): a
+  # survivor or a timeout on a line the change touched fails unless .github/mutants-exempts lists
+  # it with a reason. mutation-diff-plan counts the mutants, `mutation-diff` tests one shard each,
+  # and mutation-diff-verdict judges the plan and every shard together. The verdict job carries the
+  # name `mutation-diff`, so `check / mutation-diff` stays the one required check. The shard job
+  # keeps the id `mutation-diff`, so a caller's budget line for it still applies.
+  #
+  # A merge group runs the same three jobs for the entry the queue built. That commit is not a pull
+  # request, so its base and head come from github.event.merge_group (base_sha, head_sha) through
+  # helpers/mutation-diff-base.sh, which refuses a checkout that is not that merge; the diff and
+  # every shard then read the tree that would land. Without it the queue merged an entry whose
+  # required check reported Skipped, and a skipped required check counts as passed.
+  #
+  # Each shard's cargo-mutants run has a 20-minute cap. Reaching it fails unless the caller's full
+  # mutation workflow (mutation.yml) has a green run at the change's exact head commit, which judged
+  # every mutant; the failure names the dispatch command. The run listing is read with the job's
+  # token, which reads a public repository's Actions runs with contents: read (the mutation plan and
+  # the release gate read them the same way), so the caller grants nothing more.
+  #
+  # On a push or a dispatch on main there is no diff, so all three jobs are skipped. A dispatch
+  # anywhere else fails the verdict: a skip would count as passed for a pull request with that head.
+  # A pull request that the caller's own app opened from the caller's exempt branch prefix
+  # (mutation-diff-exempt-author and mutation-diff-exempt-branch-prefix;
+  # helpers/mutation-diff-exempt.sh holds the conditions) passes without mutating: the plan says so
+  # and why in its log, the shards are skipped, and the verdict still runs and ends green.
+  mutation-diff-plan:
+    name: mutation-diff plan (count the mutants)
+    if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      decision: ${{ steps.exemption.outputs.exempt == 'true' && 'exempt' || steps.plan.outputs.decision }}
+      count: ${{ steps.plan.outputs.count || '0' }}
+      shards: ${{ steps.plan.outputs.shards || '[0]' }}
+    env:
+      RUSTUP_TOOLCHAIN: ${{ inputs.toolchain }}
+    steps:
+      - name: clock
+        run: echo "JOB_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
+      # Full history: the diff's base is the merge ref's first parent, or the base_sha a merge group
+      # names, and both commits must be here.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .crate-workflows
+          persist-credentials: false
+      # The revision the diff is read against, and the refusal of a checkout that is not the merge
+      # group's commit: helpers/mutation-diff-base.sh holds both decisions.
+      - name: the diff's base
+        id: base
+        env:
+          BASE_SHA: ${{ github.event.merge_group.base_sha }}
+          HEAD_SHA: ${{ github.event.merge_group.head_sha }}
+        run: |
+          set -e
+          base="$(.crate-workflows/helpers/mutation-diff-base.sh "$GITHUB_EVENT_NAME" "$BASE_SHA" "$HEAD_SHA")"
+          echo "rev=$base" >>"$GITHUB_OUTPUT"
+      - name: upstream merge exemption
+        id: exemption
+        run: .crate-workflows/helpers/mutation-diff-exempt.sh
+        env:
+          EXEMPT_AUTHOR: ${{ inputs.mutation-diff-exempt-author }}
+          EXEMPT_BRANCH_PREFIX: ${{ inputs.mutation-diff-exempt-branch-prefix }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+          AUTHOR_TYPE: ${{ github.event.pull_request.user.type }}
+          HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
+          BASE_REPOSITORY: ${{ github.event.pull_request.base.repo.full_name }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+      - if: steps.exemption.outputs.exempt != 'true'
+        run: rustup toolchain install "$TOOLCHAIN" --profile minimal
+      - if: steps.exemption.outputs.exempt != 'true'
+        uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
+        with:
+          tool: cargo-mutants@27.1.0
+      # A pull request's checkout with one parent cannot say what changed, and fails rather than
+      # guesses. A merge group's head_sha may be such a commit by design, and helpers/mutation-diff-base.sh
+      # has already refused a checkout that is not that commit, so the test is the pull request's.
+      - name: count the changed lines' mutants
+        id: plan
+        if: steps.exemption.outputs.exempt != 'true'
+        env:
+          PER_SHARD: ${{ inputs.mutation-diff-mutants-per-shard }}
+          MOST_SHARDS: ${{ inputs.mutation-diff-most-shards }}
+        run: |
+          set -e
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            parents=$(( $(git rev-list --parents -n 1 HEAD | wc -w) - 1 ))
+            if [ "$parents" -ne 2 ]; then
+              echo "::error::the checkout has $parents parent(s), not a pull request's merge; no diff to mutate"
+              exit 1
+            fi
+          fi
+          .crate-workflows/helpers/mutation-diff-plan.sh "$MANIFEST" "${{ steps.base.outputs.rev }}" "$PER_SHARD" "$MOST_SHARDS"
+      # The changed-lines run cannot call an exemption stale. A failure here fails this job, and
+      # with it the verdict. An upstream merge skips it, as it skips the rest of the job.
+      - name: every mutation exemption names its mutant
+        if: steps.exemption.outputs.exempt != 'true'
+        run: |
+          python3 .crate-workflows/helpers/mutants_exempts_moved.py "$MANIFEST" "${{ steps.base.outputs.rev }}" .github/mutants-exempts
+          .crate-workflows/helpers/mutants-exempts-listed.sh "$MANIFEST" .github/mutants-exempts
+      - name: budget
+        if: always()
+        run: python3 .crate-workflows/helpers/job_budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
+
+  mutation-diff:
+    name: mutation-diff shard ${{ matrix.shard }} of ${{ needs.mutation-diff-plan.outputs.count }}
+    needs: mutation-diff-plan
+    if: needs.mutation-diff-plan.outputs.decision == 'shards'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.mutation-diff-plan.outputs.shards) }}
+    env:
+      RUSTUP_TOOLCHAIN: ${{ inputs.toolchain }}
+    steps:
+      - name: clock
+        run: echo "JOB_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
+      # Full history: the diff's base is the merge ref's first parent, or the base_sha a merge group
+      # names, and both commits must be here.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .crate-workflows
+          persist-credentials: false
+      # The revision the diff is read against (helpers/mutation-diff-base.sh). A merge group's
+      # checkout is its own commit, and the shard mutates the tree the queue would land.
+      - name: the diff's base
+        id: base
+        env:
+          BASE_SHA: ${{ github.event.merge_group.base_sha }}
+          HEAD_SHA: ${{ github.event.merge_group.head_sha }}
+        run: |
+          set -e
+          base="$(.crate-workflows/helpers/mutation-diff-base.sh "$GITHUB_EVENT_NAME" "$BASE_SHA" "$HEAD_SHA")"
+          echo "rev=$base" >>"$GITHUB_OUTPUT"
+      - run: rustup toolchain install "$TOOLCHAIN" --profile minimal
+      - uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
+        with:
+          tool: cargo-mutants@27.1.0
+      - if: inputs.mutation-diff-test-tool == 'nextest'
+        uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
+        with:
+          tool: cargo-nextest@0.9.152
+      # Debug information is off (CARGO_PROFILE_*_DEBUG), as in mutation.yml: nothing reads it here,
+      # and writing it costs build time.
+      - name: mutate this shard of the changed lines (20-minute cap)
+        run: .crate-workflows/helpers/mutation-diff.sh "$MANIFEST" "${{ steps.base.outputs.rev }}" "$GITHUB_WORKSPACE/.github/mutants-exempts" 20
+        env:
+          CARGO_PROFILE_DEV_DEBUG: 0
+          CARGO_PROFILE_TEST_DEBUG: 0
+          MUTATION_DIFF_SHARD: ${{ matrix.shard }}/${{ needs.mutation-diff-plan.outputs.count }}
+          MUTATION_DIFF_TEST_TOOL: ${{ inputs.mutation-diff-test-tool }}
+          GH_TOKEN: ${{ github.token }}
+          MUTATION_DIFF_REPOSITORY: ${{ github.repository }}
+          MUTATION_DIFF_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
+          MUTATION_DIFF_HEAD_REF: ${{ github.event.pull_request.head.ref }}
+      - name: budget
+        if: always()
+        run: python3 .crate-workflows/helpers/job_budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
+
+  # It runs on always(), so a failed or cancelled plan or shard makes this job red rather than
+  # skipped, since a skipped job would satisfy a required status. A merge group runs it too: the
+  # plan and the shards judge the entry, and their absence there would count as a pass.
+  mutation-diff-verdict:
+    name: mutation-diff
+    needs: [mutation-diff-plan, mutation-diff]
+    if: always() && (github.event_name == 'pull_request' || github.event_name == 'merge_group' || (github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: clock
+        run: echo "JOB_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .crate-workflows
+          persist-credentials: false
+      - name: a dispatch off main judges no pull request
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          echo "A dispatch of this workflow counts on main only. This run has no pull request diff to mutate."
+          exit 1
+      - name: the plan and every shard passed
+        env:
+          PLAN: ${{ needs.mutation-diff-plan.result }}
+          DECISION: ${{ needs.mutation-diff-plan.outputs.decision }}
+          SHARDS: ${{ needs.mutation-diff.result }}
+          COUNT: ${{ needs.mutation-diff-plan.outputs.count }}
+        run: .crate-workflows/helpers/mutation-diff-verdict.sh "$PLAN" "$DECISION" "$SHARDS" "$COUNT"
+      - name: budget
+        if: always()
+        run: python3 .crate-workflows/helpers/job_budget.py check "${{ github.job }}" "$JOB_STARTED_AT"

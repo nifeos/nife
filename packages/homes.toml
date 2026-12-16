@@ -248,4 +248,5 @@ paths = ["notes/generational-names.md", "notes/generational-table-and-existing-c
 status = "undecided"
 reason = "lint baselines and tool data; they leave with the lint that reads them, whose repository is not yet named"
 paths = ["lint/ratchet.tsv",
-         "lint/module-block-baseline.txt", "lint/naming-rule-baseline.txt", "lint/removed.tsv"]
+         "lint/module-block-baseline.txt", "lint/naming-rule-baseline.txt", "lint/removed.tsv",
+         "lint/prose-caps-baseline.tsv"]
