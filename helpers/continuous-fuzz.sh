@@ -66,8 +66,12 @@
 # verdict is a row of windows.tsv, defined in helpers/fuzz_windows.py: replay-expired, replay-clean
 # (finished, or ended with no budget expiry, which can be another fault), or replay-unconfirmed (an
 # infrastructure result, or a host not quiet in 3 tries). The replay's log goes to
-# logs/quiet-replay/ and is not held. Only the selftest runs it until the supervisor drains its
-# slots for it (#4923); never run it beside the unit.
+# logs/quiet-replay/ and is not held. The supervisor looks for a window that waits at most every
+# 300 s, and runs a drain when one does and one is due: it sets `state/follow-drain`, each slot
+# stops after its current window, and it runs the replays before starting itself again from its
+# commit, as it does after a move; the drain a move to main already makes runs them too. A stop
+# ends a drain between replays and writes no verdict for the replay it cuts short. While a drain
+# runs no slot runs, so `script/fuzz-status --host` can read its slot iteration check as stale.
 #
 # **A stop is not a failure.** TERM (or INT) to the supervisor, which is what `systemctl stop` sends,
 # ends it with status 0 once every worker and the bounded runs under it have ended. The supervisor
@@ -117,8 +121,9 @@
 # `has_room`, `bound_target` and `state/toolchain-<slot>`: provisional, minted 2026-11-23 (UTC) by lane
 # fuzz-host-disk-bound. No architect has ruled on them.
 # `replay_seed`, `host_quiet`, `wait_quiet`, `replay_due`, `pending_replays`, `count_try`,
-# `replay_one`, `quiet_replays`, `--quiet-replay`, `NIFE_FUZZ_REPLAY_EVERY_SECONDS`,
-# `NIFE_FUZZ_QUIET_WAIT_SECONDS`, `NIFE_FUZZ_LOADAVG`, `work/quiet-replay`,
+# `replay_one`, `quiet_replays`, `run_replays`, `--quiet-replay`,
+# `NIFE_FUZZ_REPLAY_EVERY_SECONDS`, `NIFE_FUZZ_QUIET_WAIT_SECONDS`, `NIFE_FUZZ_LOADAVG`,
+# `replay_look_every`, `work/quiet-replay`,
 # `state/quiet-replay-tries`, `state/quiet-replay-last`, `state/quiet-replay-pending` and
 # `logs/quiet-replay/`: provisional, minted 2026-12-14 (UTC) by lane lane/quiet-replay-run. No
 # architect has ruled on them.
@@ -161,6 +166,9 @@ loadavg="${NIFE_FUZZ_LOADAVG:-/proc/loadavg}"
 replays_per_drain=4
 replay_tries=3
 replay_horizon_days=7
+# How often, at most, the supervisor looks for a held budget expiry that waits for a replay
+# (seconds). The drain itself runs at most once an hour (replay_every).
+replay_look_every=300
 tab="$(printf '\t')"
 # Seconds between the supervisor's looks at its workers, and a slot's back-off after a failed window.
 tick="${NIFE_FUZZ_TICK:-10}"
@@ -687,6 +695,15 @@ quiet_replays() {
     rm -f "$state/quiet-replay-pending"
 }
 
+# Run one replay drain in the background, as a worker runs, so that the stop trap reaches it and
+# its children through `pids`, and wait for it.
+run_replays() {
+    # signal-trap-continues: quiet_replays reads the flag and ends without a verdict
+    (trap 'stopped=1' TERM INT; stopped=0; quiet_replays) &
+    pids="$!"
+    wait "$pids" || true
+}
+
 # Print the pids of every process below $1.
 # shellcheck disable=SC2329  # called from the stop trap
 list_descendants() {
@@ -863,6 +880,7 @@ done
 # (`wait -n` is not POSIX; poll instead.)
 [ "$follow_every" -eq 0 ] || [ "$follow_every" -ge "$tick" ] || tick="$follow_every"
 last_look=0
+last_replay_look=0
 last_said=""
 low=0
 alive=1
@@ -884,6 +902,19 @@ while [ "$alive" -eq 1 ]; do
         low=1
         continue
     fi
+    # A held budget expiry waits for its quiet replay: drain every slot, replay, and start again
+    # from this commit as after a move, so every slot restarts through sync_slots.
+    if [ $(($(date +%s) - last_replay_look)) -ge "$replay_look_every" ]; then
+        last_replay_look="$(date +%s)" || true
+        if replay_due && [ -n "$(pending_replays)" ]; then
+            echo "continuous-fuzz: a held budget expiry waits for its quiet replay; each slot stops after its current window"
+            : > "$drain"
+            wait $pids || true
+            run_replays
+            rm -f "$drain"
+            exec "$root/helpers/continuous-fuzz.sh"
+        fi
+    fi
     [ "$follow_every" -gt 0 ] || continue
     [ $(($(date +%s) - last_look)) -ge "$follow_every" ] || continue
     # `|| true` as at the tick sleep: a stop that kills `date` must reach the TERM trap, not set -e.
@@ -892,6 +923,8 @@ while [ "$alive" -eq 1 ]; do
         echo "continuous-fuzz: main is at $said with its required checks green; each slot stops after its current window"
         : > "$drain"
         wait $pids || true
+        # The drain for the move is the replay's too, when one is due.
+        if replay_due && [ -n "$(pending_replays)" ]; then run_replays; fi
         python3 -I "$root/helpers/fuzz-follow-main.py" apply "$said" || {
             rm -f "$drain"
             echo "continuous-fuzz: the move to $said was refused; exiting so systemd restarts the supervisor at the commit it has" >&2

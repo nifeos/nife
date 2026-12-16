@@ -18,6 +18,9 @@
 #   5. a CSV file that cannot be written leaves the verdict and the output alone;
 #   6. below four jobs, the lanes whose sections carry a target directory run as the one lane `main`
 #      and a section that waits for one of them waits for `main`.
+# Items 7 and 8 have their own fixtures: the job count and the per-section cargo width follow the
+# memory reported through NIFE_LINT_MEMORY_MIB, the caller's NIFE_LINT_JOBS and CARGO_BUILD_JOBS
+# still win, and a section the kernel kills with SIGKILL says so in the run's output (#4968).
 # No tree and no real cargo: it runs in milliseconds, and in `script/lint --no-cargo`.
 
 set -eu
@@ -336,4 +339,103 @@ for jobs in 1 4; do
     if process_is_live_after 5 "$(cat "$OUT/s2.pid")"; then fail "a TERM left a section running"; fi
     [ -z "$(ls "$work/tmp")" ] || fail "a TERM left $(ls "$work/tmp")"
 done
+# 7. The section count and the width each section's cargo gets follow the memory the run may use,
+#    which NIFE_LINT_MEMORY_MIB poses as any size. 4096 MiB pays for four compiler processes at
+#    1024 MiB each, so at most four sections; a huge machine runs the quarter-of-the-cores count
+#    with each section getting its share of every core. The caller's NIFE_LINT_JOBS still sets the
+#    section count, and the caller's CARGO_BUILD_JOBS still sets the width.
+cat >"$work/lint-jobs" <<'FIXTURE'
+set -e
+echo "==> j1"
+echo "cargo jobs $CARGO_BUILD_JOBS"
+echo "==> j2"
+echo "cargo jobs $CARGO_BUILD_JOBS"
+echo "==> j3"
+echo "cargo jobs $CARGO_BUILD_JOBS"
+FIXTURE
+cpus=$(getconf _NPROCESSORS_ONLN 2>/dev/null) || cpus=1
+case $cpus in '' | *[!0-9]* | 0) cpus=1 ;; esac
+quarter=$((cpus / 4))
+[ "$quarter" -ge 1 ] || quarter=1
+[ "$quarter" -le 16 ] || quarter=16
+
+# What 4096 MiB pays for, and so what the run may spend: four compiler processes at 1024 MiB each,
+# which is the core count too on a four-core runner. There the line says the cores, because memory
+# cuts nothing, and on a larger machine it says one compiler process each. The expected line carries
+# whichever the script prints, so this test asserts the width on any host, the four-core runner CI
+# uses included. The width is what remains of that budget, not a constant four.
+by_memory=4
+rustc_total=$cpus
+if [ "$by_memory" -lt "$rustc_total" ]; then
+    rustc_total=$by_memory
+    mem_rule="4096 MiB to use, one compiler process each"
+else
+    mem_rule="4096 MiB to use, all $cpus cores"
+fi
+unset NIFE_LINT_JOBS CARGO_BUILD_JOBS
+want_jobs=$quarter
+[ "$want_jobs" -le "$rustc_total" ] || want_jobs=$rustc_total
+want_cargo=$((rustc_total / want_jobs))
+[ "$want_cargo" -ge 1 ] || want_cargo=1
+at_once="up to $want_jobs sections at once"
+[ "$want_jobs" -gt 1 ] || at_once="one section at a time"
+out="$(NIFE_LINT_MEMORY_MIB=4096 sh helpers/lint-sections.sh "$work/lint-jobs" all 2>&1)" \
+    || fail "the 4096 MiB run failed: $out"
+printf '%s\n' "$out" | grep -q \
+    "^lint: $at_once (a quarter of $cpus cores, at most 16, and $mem_rule); cargo $want_cargo per section\$" \
+    || fail "4096 MiB did not size the run to $want_jobs sections of $want_cargo cargo jobs: $out"
+[ "$(printf '%s\n' "$out" | grep -c "^cargo jobs $want_cargo\$")" -eq 3 ] \
+    || fail "a section did not see CARGO_BUILD_JOBS=$want_cargo at 4096 MiB: $out"
+
+want_jobs=$quarter
+want_cargo=$((cpus / want_jobs))
+[ "$want_cargo" -ge 1 ] || want_cargo=1
+# The line says "one section at a time" below two sections, which a four-core host's quarter is.
+at_once="up to $want_jobs sections at once"
+[ "$want_jobs" -gt 1 ] || at_once="one section at a time"
+out="$(NIFE_LINT_MEMORY_MIB=1048576 sh helpers/lint-sections.sh "$work/lint-jobs" all 2>&1)" \
+    || fail "the 1048576 MiB run failed: $out"
+printf '%s\n' "$out" | grep -q "^lint: $at_once .*; cargo $want_cargo per section\$" \
+    || fail "1048576 MiB did not size the run to $want_jobs sections of $want_cargo cargo jobs: $out"
+[ "$(printf '%s\n' "$out" | grep -c "^cargo jobs $want_cargo\$")" -eq 3 ] \
+    || fail "a section did not see CARGO_BUILD_JOBS=$want_cargo at 1048576 MiB: $out"
+
+out="$(NIFE_LINT_MEMORY_MIB=4096 NIFE_LINT_JOBS=2 sh helpers/lint-sections.sh "$work/lint-jobs" all 2>&1)" \
+    || fail "NIFE_LINT_JOBS=2 at 4096 MiB failed: $out"
+want_cargo=$((rustc_total / 2))
+[ "$want_cargo" -ge 1 ] || want_cargo=1
+printf '%s\n' "$out" | grep -q \
+    "^lint: up to 2 sections at once (NIFE_LINT_JOBS, over $mem_rule); cargo $want_cargo per section\$" \
+    || fail "an explicit NIFE_LINT_JOBS did not set the count and the width: $out"
+[ "$(printf '%s\n' "$out" | grep -c "^cargo jobs $want_cargo\$")" -eq 3 ] \
+    || fail "an explicit NIFE_LINT_JOBS did not reach the sections with width $want_cargo: $out"
+
+out="$(NIFE_LINT_MEMORY_MIB=4096 CARGO_BUILD_JOBS=7 sh helpers/lint-sections.sh "$work/lint-jobs" all 2>&1)" \
+    || fail "CARGO_BUILD_JOBS=7 at 4096 MiB failed: $out"
+printf '%s\n' "$out" | grep -q '; cargo 7 per section, from the environment$' \
+    || fail "an explicit CARGO_BUILD_JOBS was overridden in the count line: $out"
+[ "$(printf '%s\n' "$out" | grep -c '^cargo jobs 7$')" -eq 3 ] \
+    || fail "an explicit CARGO_BUILD_JOBS did not reach the sections: $out"
+
+# 8. A section the kernel kills with SIGKILL is named as a memory kill, not left to read as a clippy
+#    finding about the diff.
+cat >"$work/lint-signal" <<'FIXTURE'
+set -e
+echo "==> a passing one"
+true
+echo "==> killed for memory"
+kill -KILL $$
+FIXTURE
+set +e
+out="$(NIFE_LINT_JOBS=1 NIFE_LINT_MEMORY_MIB=4096 sh helpers/lint-sections.sh "$work/lint-signal" all 2>&1)"
+signal_status=$?
+set -e
+[ "$signal_status" -ne 0 ] || fail "a section killed with SIGKILL did not fail the run"
+printf '%s\n' "$out" | grep -q '^lint-section: killed for memory was killed with SIGKILL' \
+    || fail "a SIGKILLed section said nothing about memory: $out"
+printf '%s\n' "$out" | grep -q 'killed for memory (exit 137)' \
+    || fail "the summary did not carry the SIGKILLed section's 137: $out"
+printf '%s\n' "$out" | grep -q '^==> a passing one' \
+    || fail "the section before the SIGKILLed one did not run: $out"
+
 echo "lint-sections-selftest: ok"

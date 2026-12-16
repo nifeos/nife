@@ -203,7 +203,9 @@ covers every worktree at once, the case that motivated the first hook.
   `gh` or network.
 - `pre-commit`, `pre-merge-commit` and `pre-push` call `.githooks/lane-owner`, which refuses a
   commit or push when the lane's pull request names another owner than the worktree's
-  `lane.owner` (nifeos/agent_workflow#22).
+  `lane.owner` (nifeos/agent_workflow#22). That file and its two wrappers are relative symlinks
+  into `vendor/crate-workflows/scaffold/.githooks/`, so nife keeps no second copy of them and
+  `script/lint` runs the vendored `helpers/lane-owner-selftest.sh` against `.githooks/`.
 
 An existing clone installs it by rerunning `script/setup`, or by hand with the config line above.
 
