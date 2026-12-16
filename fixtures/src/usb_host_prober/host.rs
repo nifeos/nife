@@ -192,6 +192,9 @@ pub(crate) struct Host {
     events: EventRing,
     /// By device page. The walk puts a device at its depth below its root port.
     pub(crate) devices: [Option<Device>; DEVICES],
+    /// The settle wait after `SET_CONFIGURATION` before a storage device's first class request,
+    /// in microseconds (lane/ultra-settle-ladder).
+    pub(crate) settle_microseconds: u32,
 }
 
 /// Every root port number of a controller with `maximum` ports, from 1.
@@ -211,6 +214,17 @@ pub(crate) fn past(deadline: u64) -> bool {
 pub(crate) fn sleep_milliseconds(milliseconds: u64) {
     let end = deadline(milliseconds);
     while !past(end) {
+        core::hint::spin_loop();
+    }
+}
+
+/// Spin for `microseconds`.
+///
+/// Name: provisional, minted 2026-12-14 (UTC) by lane/ultra-settle-ladder.
+pub(crate) fn sleep_microseconds(microseconds: u64) {
+    const NANOSECONDS_PER_MICROSECOND: u64 = 1_000;
+    let end = monotonic_nanoseconds().saturating_add(microseconds * NANOSECONDS_PER_MICROSECOND);
+    while monotonic_nanoseconds() < end {
         core::hint::spin_loop();
     }
 }
@@ -710,7 +724,7 @@ impl Host {
 
     /// **Halt, reset, lay out, run.** The controller is the driver's from here; the kernel only
     /// found it, took it from the firmware and confined it.
-    pub(crate) fn bring_up(h: Handoff) -> Result<Host, BringUpFail> {
+    pub(crate) fn bring_up(h: Handoff, settle_microseconds: u32) -> Result<Host, BringUpFail> {
         let capabilities = Capabilities::decode(
             mapped(&REGS)
                 .read_volatile::<u32>(registers::CAPABILITY_REGISTERS_LENGTH_BYTES_REGISTER),
@@ -734,6 +748,7 @@ impl Host {
             ),
 
             devices: [None; DEVICES],
+            settle_microseconds,
         };
         host.halt_and_reset(h.direct_memory_access_pages)?;
         host.lay_out();

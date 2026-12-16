@@ -100,6 +100,8 @@ fn initialize_from_device_tree() {
         dtb.boot_arguments().expect("cannot read /chosen"),
         dtb.root().property(b"model"),
     );
+    #[cfg(feature = "usb_host_probe")]
+    crate::usb_host_probe::record(dtb.boot_arguments().expect("cannot read /chosen"));
     if let Some(image) = dtb.initial_ramdisk().expect("cannot read /chosen") {
         INITIAL_RAMDISK_START.store(
             image.start() as usize,
