@@ -5,9 +5,10 @@
 # HOOKS_DIR holds `lane-owner`, `pre-commit`, `pre-merge-commit` and `pre-push`. Every case runs
 # against a repository this script makes, with a `gh` stub first on PATH that answers from files,
 # so nothing here touches the network or the caller's repository. The table covers when the hook
-# allows and when it refuses (the first line of a pull request body naming another owner), the
-# 300-second cache and its expiry; the last cases run the hooks through git itself: a commit, a
-# push and a merge commit.
+# allows and when it refuses (the first line of a pull request body naming another owner), one case
+# per place `lane.owner` can sit (the worktree, the clone's shared `.git/config`, the global
+# config), the 300-second cache and its expiry; the last cases run the hooks through git itself: a
+# commit, a push and a merge commit.
 #
 # Exit 0 and `lane-owner-selftest: ok` when every case holds, 1 on the first that does not, 2 on
 # bad usage.
@@ -77,6 +78,17 @@ run() {
 reset
 run "unset" 0 0
 
+# A lane.owner in the clone's shared .git/config is read by every worktree of the clone, so it
+# names no lane: with no worktree value the hook runs nothing, whatever it says, and the reported
+# stray `none` cannot refuse a worktree that has no owner of its own (nifeos/agent_workflow#59).
+git config --local lane.owner none
+reset; set_line "$(lane_line "$OTHER")"
+run "shared config, the stray none" 0 0
+git config --local lane.owner "$OTHER"
+reset; set_line "$(lane_line "$OWN")"
+run "shared config, another owner's string" 0 0
+git config --local --unset lane.owner
+
 git config --worktree lane.owner "$OWN"
 
 reset
@@ -100,9 +112,22 @@ run "own" 0 1
 
 reset; set_line "$(lane_line "$OTHER")"
 run "other" 1 1
-for want in "$OTHER" "$OWN" "The owner line"; do
+for want in "$OTHER" "$OWN" "config.worktree" "The owner line"; do
     grep -qF -- "$want" "$work/err" || fail "other: stderr lacks '$want' ($(cat "$work/err"))"
 done
+
+# The worktree's value wins over the clone's shared one, and a refusal names both: the config it
+# read, and the shared value it ignored with the command that removes it (agent_workflow#59).
+git config --local lane.owner "$OTHER"
+reset; set_line "$(lane_line "$OWN")"
+run "worktree value wins over a shared one" 0 1
+reset; set_line "$(lane_line "$OTHER")"
+run "worktree value refuses a shared owner's line" 1 1
+for want in "config.worktree" "$OWN" ".git/config" "$OTHER" "git config --local --unset lane.owner"; do
+    grep -qF -- "$want" "$work/err" \
+        || fail "worktree value refuses: stderr lacks '$want' ($(cat "$work/err"))"
+done
+git config --local --unset lane.owner
 
 reset; echo 1 >"$work/gh-status"
 run "offline" 0 1
@@ -111,6 +136,17 @@ reset
 git checkout -q --detach
 run "detached" 0 0
 git checkout -q lane/x
+
+# A lane.owner in the global config names no lane either.
+printf '[lane]\n\towner = %s\n' "$OTHER" >"$work/global.cfg"
+git config --worktree --unset lane.owner
+reset; set_line "$(lane_line "$OTHER")"
+GIT_CONFIG_GLOBAL="$work/global.cfg"
+export GIT_CONFIG_GLOBAL
+run "global config only" 0 0
+GIT_CONFIG_GLOBAL=/dev/null
+export GIT_CONFIG_GLOBAL
+git config --worktree lane.owner "$OWN"
 
 reset; set_line "$(lane_line "$OWN")"
 run "cached allow" 0 1
@@ -145,5 +181,18 @@ reset; set_line "$(lane_line "$OTHER")"
 git commit -q --allow-empty -m x || fail "commit: refused with no lane.owner"
 git push -q local HEAD:lane/x 2>/dev/null || fail "push: refused with no lane.owner"
 git merge --no-ff side -m m >/dev/null 2>&1 || fail "merge: refused with no lane.owner"
+
+# The reported shape end to end: only the clone's shared .git/config names an owner, and the
+# commit, the push and the merge all pass (nifeos/agent_workflow#59).
+git branch side2
+git checkout -q side2
+git commit -q --allow-empty -m side2
+git checkout -q lane/x
+git config --local lane.owner none
+reset; set_line "$(lane_line "$OTHER")"
+git commit -q --allow-empty -m y || fail "commit: refused with only a shared lane.owner"
+git push -q local HEAD:lane/x 2>/dev/null || fail "push: refused with only a shared lane.owner"
+git merge --no-ff side2 -m m2 >/dev/null 2>&1 || fail "merge: refused with only a shared lane.owner"
+git config --local --unset lane.owner
 
 echo "lane-owner-selftest: ok"

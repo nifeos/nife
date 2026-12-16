@@ -29,8 +29,8 @@ printf 'NAME="Ubuntu"\nVERSION_CODENAME=resolute\n' > "$work/os-release"
 run() {
     : > "$work/calls"
     set +e
-    out=$(PATH="$work/bin:$PATH" CALLS="$work/calls" NIFE_APT_DIR="$work/$1/apt" \
-        NIFE_OS_RELEASE="$work/os-release" NIFE_APT_KEYRING=/k/ubuntu-archive-keyring.gpg \
+    out=$(PATH="$work/bin:$PATH" CALLS="$work/calls" APT_INSTALL_DIR="$work/$1/apt" \
+        APT_INSTALL_OS_RELEASE="$work/os-release" APT_INSTALL_KEYRING=/k/ubuntu-archive-keyring.gpg \
         "$helper" clang 2>&1)
     rc=$?
     set -e
@@ -44,7 +44,7 @@ run deb822
 [ "$rc" -eq 0 ] || fail "deb822: exit $rc ($out)"
 printf '%s' "$out" | grep -q "no Ubuntu archive source found" || fail "deb822: no plain message ($out)"
 printf '%s' "$out" | grep -q "unreachable" && fail "deb822: blamed an unreachable archive ($out)"
-f="$work/deb822/apt/sources.list.d/nife-ubuntu-fallback.sources"
+f="$work/deb822/apt/sources.list.d/ci-ubuntu-fallback.sources"
 [ -f "$f" ] || fail "deb822: no source written ($out)"
 grep -qx 'URIs: http://mirrors.edge.kernel.org/ubuntu/' "$f" || fail "deb822: wrong URIs"
 grep -qx 'Suites: resolute resolute-updates resolute-security' "$f" || fail "deb822: wrong suites"
@@ -56,7 +56,7 @@ mkdir -p "$work/oneline/apt"
 echo 'deb https://example.invalid/debian stable main' > "$work/oneline/apt/sources.list"
 run oneline
 [ "$rc" -eq 0 ] || fail "oneline: exit $rc ($out)"
-f="$work/oneline/apt/sources.list.d/nife-ubuntu-fallback.list"
+f="$work/oneline/apt/sources.list.d/ci-ubuntu-fallback.list"
 [ -f "$f" ] || fail "oneline: no source written ($out)"
 grep -qx 'deb \[signed-by=/k/ubuntu-archive-keyring.gpg\] http://mirrors.edge.kernel.org/ubuntu/ resolute-security main universe restricted multiverse' "$f" \
     || fail "oneline: wrong entry"
@@ -66,7 +66,7 @@ mkdir -p "$work/known/apt"
 echo 'deb http://azure.archive.ubuntu.com/ubuntu resolute main' > "$work/known/apt/sources.list"
 run known
 printf '%s' "$out" | grep -q "no Ubuntu archive source found" && fail "known: claimed no source ($out)"
-[ ! -e "$work/known/apt/sources.list.d/nife-ubuntu-fallback.list" ] || fail "known: wrote a source it did not need"
+[ ! -e "$work/known/apt/sources.list.d/ci-ubuntu-fallback.list" ] || fail "known: wrote a source it did not need"
 
 # 4. no codename: refuse loudly.
 printf 'NAME="Ubuntu"\n' > "$work/os-release"

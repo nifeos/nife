@@ -31,13 +31,17 @@ import sys
 import tempfile
 import os
 
-# The lexer handles line comments, nested block comments, doc versus plain, strings, raw strings,
-# byte strings, and char literals versus lifetimes; "good enough to decide" is its bar. A comment
-# that begins after code on its line is kind 'trailing', whatever its markers.
+# `comment_spans` is the walk: it handles line comments, nested block comments, doc versus plain,
+# strings, raw strings, byte strings, and char literals versus lifetimes; "good enough to decide"
+# is its bar, and a comment that begins after code on its line is trailing. `comment_blocks.py`
+# reads comments through it too, so the two helpers cannot drift.
 
-def lex_comment_spans(src):
-    """[(kind, start_line, end_line)], 1-based, in source order. kind is 'doc' or 'plain', or
-    'trailing' for a comment that begins after code on its line, whatever its markers."""
+def comment_spans(src):
+    """[(start, end, first_line, last_line, trailing)], in source order.
+
+    `start` and `end` are character offsets, `end` one past the span's last character (for a line
+    comment, the offset of its newline or the end of the text); lines are 1-based; `trailing` is
+    True when the span begins after code on its line. The name is provisional."""
     i, n = 0, len(src)
     spans = []
     line = 1
@@ -58,9 +62,7 @@ def lex_comment_spans(src):
             j = src.find('\n', i)
             if j < 0:
                 j = n
-            text = src[i:j]
-            doc = (text.startswith('///') and not text.startswith('////')) or text.startswith('//!')
-            spans.append(('trailing' if trailing else 'doc' if doc else 'plain', line, line))
+            spans.append((i, j, line, line, trailing))
             code = trailing
             i = j
             continue
@@ -68,6 +70,7 @@ def lex_comment_spans(src):
             depth = 0
             j = i
             sl = line
+            closed = False
             while j < n:
                 if src.startswith('/*', j):
                     depth += 1
@@ -77,15 +80,15 @@ def lex_comment_spans(src):
                     depth -= 1
                     j += 2
                     if depth == 0:
+                        closed = True
                         break
                     continue
                 if src[j] == '\n':
                     line += 1
                 j += 1
-            text = src[i:j]
-            doc = ((text.startswith('/**') and not text.startswith('/***') and text != '/**/')
-                   or text.startswith('/*!'))
-            spans.append(('trailing' if trailing else 'doc' if doc else 'plain', sl, line))
+            if not closed and src[i:j].endswith('\n'):
+                line -= 1
+            spans.append((i, j, sl, line, trailing))
             code = trailing and sl == line
             i = j
             continue
@@ -131,6 +134,19 @@ def lex_comment_spans(src):
         i += 1
     return spans
 
+
+def lex_comment_spans(src):
+    """[(kind, start_line, end_line)], 1-based, in source order. kind is 'doc' or 'plain', or
+    'trailing' for a comment that begins after code on its line, whatever its markers."""
+    out = []
+    for start, end, first_line, last_line, trailing in comment_spans(src):
+        text = src[start:end]
+        doc = ((text.startswith('///') and not text.startswith('////'))
+               or text.startswith('//!')
+               or (text.startswith('/**') and not text.startswith('/***') and text != '/**/')
+               or text.startswith('/*!'))
+        out.append(('trailing' if trailing else 'doc' if doc else 'plain', first_line, last_line))
+    return out
 
 
 def fn_body_ranges(src):
@@ -267,6 +283,8 @@ def selftest():
            lex_comment_spans('/* a */ f(); /* b */ // c\n/* d */ // e\n'),
            [('plain', 1, 1), ('trailing', 1, 1), ('trailing', 1, 1), ('plain', 2, 2),
             ('plain', 2, 2)])
+    expect('an unterminated block comment ends at its last text line',
+           lex_comment_spans('/*\n' + 'a\n' * 40), [('plain', 1, 41)])
     # The in-body count: plain lines in fn bodies, nested closures in, SAFETY out, signatures and
     # fn-pointer types are not bodies, and a { inside a string is not a brace.
     body = ('/// doc\nfn a(x: fn(u8) -> u8) -> impl Fn() {\n    // one\n    // two\n'

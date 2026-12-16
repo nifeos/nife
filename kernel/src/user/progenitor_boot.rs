@@ -22,14 +22,22 @@ pub const PROGENITOR_ENTRY: &str = measured_boot::PROGENITOR;
 /// stack is larger than an ordinary process's one page. The ELF child builders and the riscv64
 /// serial driver share this constant and are far shallower.
 ///
-/// Fourteen pages (56 KiB), from `crate::progenitor_stack`'s measured peaks on
+/// Fifteen pages (60 KiB), from `crate::progenitor_stack`'s measured peaks on
 /// `script/swish-check`. Debug is the deep build, at 42 to 44 KB after `jig rollback` on all three
 /// architectures, and the gauge's floor (`progenitor_stack::HEADROOM_FLOOR`, 8 KiB) is what fails
 /// `swish-check`. nifeos/record:notes/stack/progenitor-stack.md has the frames and the tables.
 ///
+/// **Fifteen since nifeos/nife#4884**: the spawn endpoint keeps each held job's region capability
+/// (a third word per held label) and a `retired` table of the slots a release, a reap or an
+/// eviction gives up, and those two tables live in the endpoint, which lives in this stack's
+/// frame. The measured aarch64 peak went from 47992 to 50040 bytes of a 57344-byte stack after
+/// `jig install ./seeker.nifepkg`, 7304 spare, under the 8192-byte floor the gauge keeps; the
+/// first fourteen pages were sized for the 42-44 KB peaks above. Fifteen pages leave that peak
+/// 11400 bytes, so the floor is a floor again rather than the ceiling.
+///
 /// Name: ratified 2026-10-18, replacing `INIT_STACK_PAGES`.
 #[cfg_attr(not(any(test, feature = "system_tests")), allow(dead_code))]
-pub const PROGENITOR_STACK_PAGES: u64 = 14;
+pub const PROGENITOR_STACK_PAGES: u64 = 15;
 
 /// The page tables the progenitor's own address space spends on the windows it resets a direct
 /// device through: `process_builder::device_reset::TABLE_PAGES`, which the kernel does not link.

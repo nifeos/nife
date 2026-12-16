@@ -35,7 +35,7 @@ run() {
     printf '%s\n' "$@" > "$work/plan"
     rm -f "$work/plan.n"
     set +e
-    out=$(PATH="$work/bin:$PATH" PLAN="$work/plan" NIFE_RUSTUP_ATTEMPTS=3 NIFE_RUSTUP_BACKOFF=0 \
+    out=$(PATH="$work/bin:$PATH" PLAN="$work/plan" RUSTUP_RETRY_ATTEMPTS=3 RUSTUP_RETRY_BACKOFF=0 \
         GITHUB_ACTIONS=true "$helper" toolchain install 2>&1)
     rc=$?
     set -e

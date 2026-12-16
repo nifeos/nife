@@ -143,7 +143,7 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 dir="$(mktemp -d "${TMPDIR:-/tmp}/lint-sections.XXXXXX")" || exit 1
 # A section holds the heavy-job slot and ledger ticket on descriptors it inherited, so ending this
 # shell alone would keep both until the section ended.
-. "$root/helpers/end-descendants.sh"
+. "$root/vendor/crate-workflows/helpers/end-descendants.sh"
 on_signal() {
     trap '' HUP INT TERM
     end_descendants
