@@ -294,7 +294,13 @@ signed() {
         NIFE_CLAIM_MODEL=$model CLAUDECODE=$agent OPENCODE=$opencode OPENCODE_SESSION_ID=${opencode:+ses_selftest} \
         HERMES_SESSION_ID=$hermes NIFE_CLAIM_OWNER=$owner \
         sh "$work/clone/script/claim" "lane/signed-$n" --new-work --worktree "$work/signed-$n" >"$work/out" 2>&1)
+    st=$?
     set -e
+    # The stub gh fails at the draft, so every case ends nonzero; a run that never reached gh
+    # stopped earlier (a rejected push, say) and holds no draft to read. Say which, so a case does
+    # not blame the owner line for a run that never got that far.
+    [ "$st" -ne 0 ] || fail "signed $n: the claim exited 0; the stub gh fails at the draft ($(cat "$work/out"))"
+    [ -e "$work/called" ] || fail "signed $n: the claim stopped before the draft, exit $st ($(cat "$work/out"))"
     "$real_git" -C "$work/signed-$n" log -1 --format=%B > "$work/msg" || fail "signed $n: no claim commit ($(cat "$work/out"))"
     head -1 "$work/msg" | grep -q '^claim: ' || fail "signed $n: HEAD is not the claim commit ($(cat "$work/msg"))"
     grep -q "Claude Code" "$work/msg" && fail "signed $n: the message names the tool ($(cat "$work/msg"))"
@@ -304,6 +310,10 @@ signed() {
     rm -f "$work/called"
     "$real_git" -C "$work/clone" worktree remove --force "$work/signed-$n"
     "$real_git" -C "$work/clone" branch -D "lane/signed-$n" >/dev/null
+    # The case's branch goes from the scratch origin as well, so a case never inherits another's
+    # pushed commit: a branch left there refuses the next run on that name as a non-fast-forward,
+    # and the case then fails before the draft it means to read.
+    "$real_git" -C "$work/clone" push -q origin --delete "lane/signed-$n" >/dev/null 2>&1 || true
 }
 signed 1 'Claude Opus 5.5' 1 '' "$NIFE_CLAIM_OWNER" "$NIFE_CLAIM_OWNER"
 [ "$(grep . "$work/msg" | tail -1)" = "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>" ] || fail "signed 1: wrong trailer ($(cat "$work/msg"))"
@@ -319,10 +329,12 @@ signed 5 'DeepSeek V4.1 Flash' '' 1 '' "opencode@$host/ses_selftest"
 signed 6 'OpenRouter Free Models Router <noreply@openrouter.ai>' '' 1 '' "opencode@$host/ses_selftest"
 [ "$(grep . "$work/msg" | tail -1)" = "Co-Authored-By: OpenRouter Free Models Router <noreply@openrouter.ai>" ] || fail "signed 6: wrong trailer ($(cat "$work/msg"))"
 # A Hermes lane passes its fixed per-agent owner, and a session id is the fallback when it names none.
-signed 7 'DeepSeek V4.1 Flash' '' '' "hermes@$host/$hermes_uuid" "hermes@$host/$hermes_uuid" ses_fixed
-[ "$(grep . "$work/msg" | tail -1)" = "Co-Authored-By: DeepSeek V4.1 Flash <noreply@deepseek.com>" ] || fail "signed 7: wrong trailer ($(cat "$work/msg"))"
-signed 8 'DeepSeek V4.1 Flash' '' '' '' "hermes@$host/ses_hermes" ses_hermes
-[ "$(grep . "$work/msg" | tail -1)" = "Co-Authored-By: DeepSeek V4.1 Flash <noreply@deepseek.com>" ] || fail "signed 8: wrong trailer ($(cat "$work/msg"))"
+# These take 9 and 10 because the top-level session case below keeps the 7 it has always had: two
+# cases on one number share a branch, and the second one's push to the scratch origin is refused.
+signed 9 'DeepSeek V4.1 Flash' '' '' "hermes@$host/$hermes_uuid" "hermes@$host/$hermes_uuid" ses_fixed
+[ "$(grep . "$work/msg" | tail -1)" = "Co-Authored-By: DeepSeek V4.1 Flash <noreply@deepseek.com>" ] || fail "signed 9: wrong trailer ($(cat "$work/msg"))"
+signed 10 'DeepSeek V4.1 Flash' '' '' '' "hermes@$host/ses_hermes" ses_hermes
+[ "$(grep . "$work/msg" | tail -1)" = "Co-Authored-By: DeepSeek V4.1 Flash <noreply@deepseek.com>" ] || fail "signed 10: wrong trailer ($(cat "$work/msg"))"
 rm -f "$work/called"
 # A top-level session's owner string names its session as the id.
 signed 7 'Claude Opus 5.5' 1 '' "claude-code@$host/session-0b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d" "claude-code@$host/session-0b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d"
