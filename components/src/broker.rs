@@ -116,7 +116,7 @@ fn start(_a0: u64, _a1: u64, _a2: u64) -> ! {
         let user_mode_runtime::Received::Message(req) = got else {
             continue; // the signal itself carries nothing; the page is the message
         };
-        let (operation, arg) = (req.w0, req.w2);
+        let (operation, arg) = (req.w0, req.w1);
         // The contract says CALL. Anything but the kernel's Reply has nobody to answer, and a
         // delegation is deleted rather than kept (milestone 706 (a `CALL` server can tell a Reply
         // from a delegation)).

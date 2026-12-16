@@ -4,6 +4,7 @@
 //! Name: provisional (milestone 843's lane, 2026-10-11 UTC).
 
 use super::*;
+use crate::delegated::{is_region_gone, kept_and_slot};
 
 // -------------------------------------------------------------------------------------------
 // An image request: the executable's bytes as frames the caller owns (DECISIONS §219 option D,
@@ -311,18 +312,6 @@ const HELD_LABELS_PER_HOLDER: usize = 16;
 ///
 /// Name: provisional, minted 2026-12-13 (UTC) by lane/release-notice-holder-fix.
 const HELD_LABELS_MAXIMUM: usize = HELD_LABELS_PER_HOLDER * (SHELL_CHILDREN_MAXIMUM + 1);
-
-/// **Whether the kernel no longer resolves `region`**: `true` for [`moho_abi::Error::Gone`], the
-/// answer a capability whose region was reclaimed gives, and for [`moho_abi::Error::NoSuchSlot`],
-/// and `false` for a live region or any other answer. A release is believed only on `true`, so a
-/// probe refused for another reason (a right the capability lacks, a call the kernel faults)
-/// keeps the job's window, grants and reply held rather than freeing what a live job still uses.
-///
-/// Name: provisional, minted 2026-12-16 (UTC) by lane/4884-release-believed.
-fn is_region_gone(region: u64) -> bool {
-    let answer = user_mode_runtime::memory_region_usage(region, moho_abi::usage::SIZE_PAGES);
-    answer == moho_abi::Error::Gone as i64 || answer == moho_abi::Error::NoSuchSlot as i64
-}
 
 impl SpawnEndpoint {
     pub(super) fn new(ep: u64, files: Option<u64>, lease: Lease) -> Self {
@@ -1011,23 +1000,21 @@ impl SpawnEndpoint {
         }
     }
 
-    /// The served sender's next delegation, `(w0, slot, w1)` as `RECEIVE_CAPABILITY` returns them, with
-    /// every reaped message before it taken out of the way. A reaped message read here carries its
-    /// label in `x0` and no capability (`spawn_protocol::UNDERTAKER_BADGE` has the layout). Another
-    /// sender's first message is a plain `SEND` and is kept, as [`receive`](SpawnEndpoint::receive)
-    /// keeps it. No capability once the request is abandoned.
+    /// The served sender's next delegation, `(w0, slot, w1)`: the sender's words 0 and 1 and the slot
+    /// the capability landed in, with every reaped message before it taken out of the way. A reaped
+    /// message read here carries its label in `x0` and no capability
+    /// (`spawn_protocol::UNDERTAKER_BADGE` has the layout). Another sender's first message is a plain
+    /// `SEND` and is kept, as [`receive`](SpawnEndpoint::receive) keeps it. Another sender's message
+    /// is stashed with all three words, so a release kept here keeps its release bit and is still
+    /// read as a release. No capability
+    /// once the request is abandoned.
     pub(super) fn receive_capability(&mut self) -> (u64, u64, u64) {
         loop {
             if self.abandoned {
                 return (0, moho_abi::rendezvous::NO_CAPABILITY, 0);
             }
-            let Message {
-                w0,
-                w1: slot,
-                w2: w1,
-                badge,
-                ..
-            } = receive_capability_message(self.ep).into_message();
+            let ((w0, w1, w2, badge), slot) =
+                kept_and_slot(receive_capability_message(self.ep).into_message());
             if matches!(
                 badge,
                 spawn_protocol::UNDERTAKER_BADGE
@@ -1051,7 +1038,7 @@ impl SpawnEndpoint {
                 if slot != moho_abi::rendezvous::NO_CAPABILITY {
                     capability_delete(slot);
                 }
-                let _ = self.stash((w0, w1, 0, badge));
+                let _ = self.stash((w0, w1, w2, badge));
                 continue;
             }
             return (w0, slot, w1);
@@ -1430,9 +1417,13 @@ const fn forwarded_status(status: u64) -> u64 {
 #[cfg(test)]
 mod tests {
     use moho_abi::interfaces_note::{DeclaredInterface, InterfacesNote, note_size_bytes};
-    use program_table::spawn_protocol::{SHELL_CHILD_FAILED, is_shell_child_answer};
+    use moho_abi::rendezvous::NO_CAPABILITY;
+    use program_table::spawn_protocol::{
+        SHELL_CHILD_FAILED, is_shell_child_answer, release, released_label,
+    };
 
-    use super::{forwarded_status, serves_declared_interfaces};
+    use super::{Delivered, Message, forwarded_status, serves_declared_interfaces};
+    use crate::delegated::kept_and_slot;
     extern crate std;
     use std::vec;
     use std::vec::Vec;
@@ -1964,5 +1955,35 @@ mod tests {
             assert!(!is_shell_child_answer(word));
             assert_eq!(forwarded_status(word), SHELL_CHILD_FAILED);
         }
+    }
+
+    /// A release stashed from a capability receive keeps its label in the third word, so a sender
+    /// not being served does not lose it.
+    ///
+    /// Falsification: replayable `crates/system_initializer/falsifications/image_request.tests.a_release_stashed_from_a_capability_receive_keeps_its_label.patch`
+    #[test]
+    fn a_release_stashed_from_a_capability_receive_keeps_its_label() {
+        let (w0, w1, w2) = release(41);
+        let (kept, slot) = kept_and_slot(Message {
+            w0,
+            w1,
+            w2,
+            badge: 9,
+            label: 0,
+            delivered: Delivered::Nothing,
+        });
+        assert_eq!(released_label(kept.0, kept.2), Some(41));
+        assert_eq!(kept.3, 9);
+        assert_eq!(slot, NO_CAPABILITY);
+
+        let (_, slot) = kept_and_slot(Message {
+            w0: 0,
+            w1: 0,
+            w2: 0,
+            badge: 0,
+            label: 0,
+            delivered: Delivered::Delegation(5),
+        });
+        assert_eq!(slot, 5);
     }
 }

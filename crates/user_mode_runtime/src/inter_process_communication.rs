@@ -150,13 +150,13 @@ pub fn badge(slot: u64, badge: u64) -> i64 {
 /// The fields are the registers the kernel wrote, so each receive is one projection of the same
 /// words rather than its own return shape:
 ///
-/// | field | register | meaning |
-/// |---|---|---|
-/// | `w0` | `x0` | the sender's first word |
-/// | `w1` | `x1` | the sender's second word, or the capability slot of a [`receive_capability_message`] |
-/// | `w2` | `x2` | the sender's third word |
-/// | `badge` | `x3` | the sender's badge, `0` when unbadged |
-/// | `label` | `x5` | a death message's label (`moho_abi::fault`), `0` otherwise |
+/// | field | `receive_message` | `receive_capability_message` | meaning |
+/// |---|---|---|---|
+/// | `w0` | `x0` | `x0` | the sender's word 0 |
+/// | `w1` | `x1` | `x2` | the sender's word 1 |
+/// | `w2` | `x2` | `x5`, `0` when a capability came | the sender's word 2 |
+/// | `badge` | `x3` | `x3` | the sender's badge, `0` when unbadged |
+/// | `label` | `x5` | none, always `0` | a death message's label (`moho_abi::fault`), `0` otherwise |
 ///
 /// A death message from a supervision endpoint (`moho_abi::fault`) is the same words read another way:
 /// `w0` is the event, `w1` the thread id, `w2` the program counter and `badge` the faulting address.
@@ -164,20 +164,23 @@ pub fn badge(slot: u64, badge: u64) -> i64 {
 /// Name: ratified 2026-11-20 (UTC); first minted, minted 2026-11-15 (UTC) by lane/1112-outside-review-fixes.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Message {
-    /// `x0`: the sender's first word, or a death message's event.
+    /// The sender's word 0, or a death message's event.
     pub w0: u64,
-    /// `x1`: the sender's second word, or a capability message's slot, or a death message's thread id.
+    /// The sender's word 1, or a death message's thread id.
     pub w1: u64,
-    /// `x2`: the sender's third word, or a death message's program counter.
+    /// The sender's word 2 (always `0` after `receive_capability_message` when a capability came),
+    /// or a death message's program counter.
     pub w2: u64,
     /// `x3`: the badge on the capability the sender invoked, `0` when unbadged, or a death
     /// message's faulting address.
     pub badge: u64,
-    /// `x5`: the dead child's label, which a supervisor resolves by asking the kernel, `0` when unbadged or
-    /// unstamped. The typed call zeroes the register on the way in, so any other receive reads `0`.
+    /// The dead child's label (`x5` of a plain receive), which a supervisor resolves by asking the
+    /// kernel; `0` when unbadged or unstamped, and always `0` after `receive_capability_message`,
+    /// whose `x5` is word 2.
     pub label: u64,
-    /// What `w1` is, told by the kernel-written `x4`: a [`Reply`], a delegated capability or
-    /// nothing. Always [`Delivered::Nothing`] after a plain [`receive_message`].
+    /// The capability that came with the message, from `x1`, told apart by the kernel-written `x4`:
+    /// a [`Reply`], a delegated capability or nothing. Always [`Delivered::Nothing`] after a plain
+    /// [`receive_message`].
     pub delivered: Delivered,
 }
 
@@ -238,28 +241,36 @@ pub fn receive_message(slot: u64) -> Received {
     }
 }
 
-/// **`RECEIVE_CAPABILITY` on the endpoint capability in `slot`, every word the kernel returns**:
-/// [`receive_message`] for a message that may carry a capability. `w1` is where the capability
-/// landed (or [`moho_abi::rendezvous::NO_CAPABILITY`]), and `delivered` types it by the kernel's `x4`,
-/// as [`receive_request`] does for a `CALL` server. A refusal is a message whose `w0` is the error and
-/// whose `delivered` is [`Delivered::Nothing`].
-///
-/// Name: ratified 2026-11-20 (UTC); first minted, minted 2026-11-15 (UTC) by lane/1112-outside-review-fixes.
-pub fn receive_capability_message(slot: u64) -> Received {
-    // SAFETY: forwarded from `trap_call`'s contract; RECEIVE_CAPABILITY returns up to six words.
-    let registers = unsafe { trap_call(typed::rendezvous::receive_capability(slot)) };
+/// **The six words `RECEIVE_CAPABILITY` returns, as a [`Received`]**: kept apart from the trap so
+/// a host test can hold the register-to-field mapping.
+fn received_from_capability_registers(registers: &[u64; 6]) -> Received {
     if registers[4] == moho_abi::notification::BOUND {
         Received::Notification(registers[1])
     } else {
         Received::Message(Message {
             w0: registers[0],
-            w1: registers[1],
-            w2: registers[2],
+            w1: registers[2],
+            w2: registers[5],
             badge: registers[3],
-            label: 0, // x5 is word 2 here, not a label: nifeos/nife#4906 reads it.
-            delivered: Delivered::decode(&registers),
+            label: 0,
+            delivered: Delivered::decode(registers),
         })
     }
+}
+
+/// **`RECEIVE_CAPABILITY` on the endpoint capability in `slot`, every word the kernel returns**:
+/// [`receive_message`] for a message that may carry a capability. `w0`, `w1` and `w2` are the
+/// sender's three words (`x0`, `x2` and `x5`), and `w2` is `0` whenever a capability came, since the
+/// kernel then has no register left for word 2. The capability, if one came, is only in `delivered`,
+/// typed by the kernel's `x4`, as [`receive_request`] does for a `CALL` server. A refusal is a message
+/// whose `w0` is the error, whose `w1`, `w2` and `badge` are `0` and whose `delivered` is
+/// [`Delivered::Nothing`].
+///
+/// Name: ratified 2026-11-20 (UTC); first minted, minted 2026-11-15 (UTC) by lane/1112-outside-review-fixes.
+pub fn receive_capability_message(slot: u64) -> Received {
+    // SAFETY: forwarded from `trap_call`'s contract; RECEIVE_CAPABILITY returns up to six words.
+    let registers = unsafe { trap_call(typed::rendezvous::receive_capability(slot)) };
+    received_from_capability_registers(&registers)
 }
 
 /// `Notification::SIGNAL`: OR `bits` into the notification in `slot`. Never blocks. `0`, or a
@@ -611,5 +622,48 @@ mod tests {
             Delivered::decode(&[1, NO_CAPABILITY, 0, 0, 0, 0]),
             Delivered::Nothing
         );
+    }
+
+    /// A capability receive reads the sender's words 1 and 2 from `x2` and `x5`, so `Message` means
+    /// the same after either receive.
+    ///
+    /// Falsification: replayable `crates/user_mode_runtime/falsifications/inter_process_communication.tests.a_capability_receive_reads_words_1_and_2_from_x2_and_x5.patch`
+    #[test]
+    fn a_capability_receive_reads_words_1_and_2_from_x2_and_x5() {
+        for (registers, w2, delivered) in [
+            ([10, 7, 11, 3, 0, 0], 0, Delivered::Delegation(7)),
+            (
+                [10, 4, 11, 3, REPLY_DELIVERED, 0],
+                0,
+                Delivered::Reply(Reply(4)),
+            ),
+            ([10, NO_CAPABILITY, 11, 3, 0, 12], 12, Delivered::Nothing),
+        ] {
+            let Received::Message(message) = received_from_capability_registers(&registers) else {
+                panic!("a message, not a notification");
+            };
+            assert_eq!(message.w0, 10);
+            assert_eq!(message.w1, 11);
+            assert_eq!(message.w2, w2);
+            assert_eq!(message.badge, 3);
+            assert_eq!(message.label, 0);
+            assert_eq!(message.delivered, delivered);
+        }
+        assert_eq!(
+            received_from_capability_registers(&[0, 9, 0, 0, moho_abi::notification::BOUND, 0]),
+            Received::Notification(9)
+        );
+        let error = moho_abi::Error::TableFull as i64 as u64;
+        let Received::Message(refusal) =
+            received_from_capability_registers(&[error, 0, 0, 0, 0, 0])
+        else {
+            panic!("a refusal is a message");
+        };
+        assert_eq!(refusal.w0, error);
+        assert_eq!(refusal.w1, 0);
+        assert_eq!(refusal.w2, 0);
+        assert_eq!(refusal.badge, 0);
+        assert_eq!(refusal.label, 0);
+        assert_eq!(refusal.delivered, Delivered::Nothing);
     }
 }
