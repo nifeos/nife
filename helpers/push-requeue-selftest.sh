@@ -46,6 +46,18 @@ case "$*" in
 	f=.; prev=; for a in "$@"; do [ "$prev" = --jq ] && f=$a; prev=$a; done
 	get jobs | jq -r "$f" ;;
 "api repos/"*"/actions/jobs/9/logs") get joblog ;;
+"api repos/"*"/actions/workflows/"*)
+	# A workflow's runs at a head: $d/workflow-runs-<workflow_id> holds the JSON; absent exits 1.
+	id="$(printf '%s' "$2" | sed -n 's#.*/actions/workflows/\([0-9][0-9]*\)/runs.*#\1#p')"
+	[ -n "$id" ] && [ -e "$d/workflow-runs-$id" ] || exit 1
+	f=.; prev=; for a in "$@"; do [ "$prev" = --jq ] && f=$a; prev=$a; done
+	jq -r "$f" <"$d/workflow-runs-$id" ;;
+"api repos/"*"/actions/runs/"*)
+	# One workflow run: $d/run-<run_id> holds the JSON; absent exits 1.
+	id="$(printf '%s' "$2" | sed -n 's#.*/actions/runs/\([0-9][0-9]*\)$#\1#p')"
+	[ -n "$id" ] && [ -e "$d/run-$id" ] || exit 1
+	f=.; prev=; for a in "$@"; do [ "$prev" = --jq ] && f=$a; prev=$a; done
+	jq -r "$f" <"$d/run-$id" ;;
 *timelineItems*)
 	f=.; prev=; for a in "$@"; do [ "$prev" = --jq ] && f=$a; prev=$a; done
 	# GitHub returns only the newest `last:N` removals, so the stub does too.
@@ -137,7 +149,7 @@ state() { # queued auto labels draft
 	rm -f "$tmp/log" "$tmp/noPR"
 	printf '%s\n' "$1" >"$tmp/queued"; printf '%s\n' "$2" >"$tmp/auto"
 	printf '%s\n' "$3" >"$tmp/labels"; printf '%s\n' "$4" >"$tmp/draft"
-	rm -f "$tmp/merged" "$tmp/lint" "$tmp/removals" "$tmp/runlog" "$tmp/body" "$tmp"/issue-*
+	rm -f "$tmp/merged" "$tmp/lint" "$tmp/removals" "$tmp/runlog" "$tmp/body" "$tmp"/issue-* "$tmp"/run-* "$tmp"/workflow-runs-*
 }
 logged() { grep -qF -- "$1" "$tmp/log" 2>/dev/null; }
 check() { # name command-that-must-succeed
@@ -352,6 +364,26 @@ state false false "" false; lint '[{"id":2,"status":"queued","conclusion":null}]
 run "lint running, no skip, arms" 0 "armed" -- "$root/helpers/arm.sh" 42
 state true false "" false; lint '[]'
 run "requeue after a push still re-arms" 0 "armed" -- "$root/script/push" --requeue
+# A cancelled newest lint check is not a verdict when a later run of the same workflow exists at the
+# same head (issue #4982): it arms along the no-lint-yet path and names the run that supersedes it.
+# With no later run at the head, or a failed lookup, it still refuses.
+C='{"id":21,"status":"completed","conclusion":"cancelled","details_url":"https://github.com/nifeos/nife/actions/runs/500/job/900"}'
+state false false "" false; lint "[$C]"
+printf '{"id":500,"workflow_id":77}\n' >"$tmp/run-500"
+printf '{"workflow_runs":[{"id":400,"head_sha":"h1"},{"id":500,"head_sha":"h1"},{"id":600,"head_sha":"h1"}]}\n' >"$tmp/workflow-runs-77"
+run "cancelled lint, a later run at the same head arms" 0 "run 600 at the same head supersedes it" -- "$root/helpers/arm.sh" 42
+check "cancelled lint, later run: merge called" logged "pr merge 42 --auto --merge"
+check "cancelled lint, later run: read the cancelled run" logged "api repos/{owner}/{repo}/actions/runs/500"
+check "cancelled lint, later run: listed the workflow's runs at this head" logged "actions/workflows/77/runs?head_sha=h1&per_page=100"
+state false false "" false; lint "[$C]"
+printf '{"id":500,"workflow_id":77}\n' >"$tmp/run-500"
+printf '{"workflow_runs":[{"id":400,"head_sha":"h1"},{"id":500,"head_sha":"h1"}]}\n' >"$tmp/workflow-runs-77"
+run "cancelled lint, no later run at the head refused" nonzero "is cancelled" -- "$root/helpers/arm.sh" 42
+check "cancelled lint, no later run: merge never called" sh -c "! grep -q 'pr merge' '$tmp/log'"
+state false false "" false; lint "[$C]"
+printf '{"id":500,"workflow_id":77}\n' >"$tmp/run-500"
+run "cancelled lint, the workflow-runs lookup fails refused" nonzero "NOT ARMED. could not read workflow 77" -- "$root/helpers/arm.sh" 42
+check "cancelled lint, lookup fails: merge never called" sh -c "! grep -q 'pr merge' '$tmp/log'"
 # 13. A `Held on` line holds arming until every target merged, in this repository or another; the
 # check is the vendored one the required `architect hold` runs.
 state false false "" false; printf 'x\nHeld on nifeos/record#132\n' >"$tmp/body"
