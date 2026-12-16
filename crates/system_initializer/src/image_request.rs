@@ -183,10 +183,10 @@ pub(super) struct SpawnEndpoint {
     /// host test, where no system call can.
     retired: [Option<u64>; HELD_LABELS_MAXIMUM],
     /// **How the endpoint asks the kernel whether a job's region is gone** (nifeos/nife#4884):
-    /// the boot answers with [`region_gone`], and a host test stands in for the kernel there.
+    /// the boot answers with [`is_region_gone`], and a host test stands in for the kernel there.
     ///
     /// Name: provisional, minted 2026-12-16 (UTC) by lane/4884-release-believed.
-    region_gone: fn(u64) -> bool,
+    is_region_gone: fn(u64) -> bool,
     /// The label the next job's supervision capability carries (DECISIONS §148 (resolves by asking
     /// the kernel)). Never `0`, which is "unlabeled".
     next_label: u64,
@@ -319,7 +319,7 @@ const HELD_LABELS_MAXIMUM: usize = HELD_LABELS_PER_HOLDER * (SHELL_CHILDREN_MAXI
 /// keeps the job's window, grants and reply held rather than freeing what a live job still uses.
 ///
 /// Name: provisional, minted 2026-12-16 (UTC) by lane/4884-release-believed.
-fn region_gone(region: u64) -> bool {
+fn is_region_gone(region: u64) -> bool {
     let answer = user_mode_runtime::memory_region_usage(region, moho_abi::usage::SIZE_PAGES);
     answer == moho_abi::Error::Gone as i64 || answer == moho_abi::Error::NoSuchSlot as i64
 }
@@ -339,7 +339,7 @@ impl SpawnEndpoint {
             replies: [None; INSTALLER_HOLDERS],
             holders: [None; HELD_LABELS_MAXIMUM],
             retired: [None; HELD_LABELS_MAXIMUM],
-            region_gone,
+            is_region_gone,
             next_label: 1,
             resolver: None,
             lease,
@@ -728,9 +728,9 @@ impl SpawnEndpoint {
     /// one.
     ///
     /// Name: provisional, minted 2026-12-16 (UTC) by lane/4884-release-believed.
-    fn gone(&self, label: u64) -> bool {
+    fn is_gone(&self, label: u64) -> bool {
         match self.holders.iter().flatten().find(|&&(l, ..)| l == label) {
-            Some(&(_, _, region)) => (self.region_gone)(region),
+            Some(&(_, _, region)) => (self.is_region_gone)(region),
             None => self.children.iter().flatten().any(|r| r.label == label),
         }
     }
@@ -744,7 +744,7 @@ impl SpawnEndpoint {
     ///
     /// Name: provisional, minted 2026-12-13 (UTC) by lane/release-notice-holder-fix.
     pub(super) fn release_from(&mut self, holder: u64, label: u64) -> bool {
-        if !self.holds(holder, label) || !self.gone(label) {
+        if !self.holds(holder, label) || !self.is_gone(label) {
             return false;
         }
         self.reaped(label);
@@ -1428,6 +1428,9 @@ const fn forwarded_status(status: u64) -> u64 {
 }
 
 #[cfg(test)]
+mod release_tests;
+
+#[cfg(test)]
 mod tests {
     use moho_abi::interfaces_note::{DeclaredInterface, InterfacesNote, note_size_bytes};
     use program_table::spawn_protocol::{SHELL_CHILD_FAILED, is_shell_child_answer};
@@ -1853,7 +1856,7 @@ mod tests {
             },
         );
         // Every job's region is back, so each release here is one a live boot would believe.
-        spawn.region_gone = |_| true;
+        spawn.is_region_gone = |_| true;
         // Child 3 of the boot shell.
         assert!(spawn.hold_child(3, (40, 0), false, 0));
         spawn.fill_child(3, 41);
@@ -1952,122 +1955,6 @@ mod tests {
                 .filter(|&&(_, h, _)| h == 0)
                 .count(),
             HELD_LABELS_PER_HOLDER
-        );
-    }
-
-    /// Every window the pool still has free; each is taken as it is seen, so a test that wants to
-    /// look twice asks once.
-    fn free_windows(spawn: &mut super::SpawnEndpoint) -> Vec<u64> {
-        let mut out = Vec::new();
-        let mut label = 1_000;
-        while let Some(w) = spawn.windows.take(label) {
-            out.push(w);
-            label += 1;
-        }
-        out
-    }
-
-    /// **A holder's release is believed once the job's region is back** (nifeos/nife#4884): the
-    /// kernel no longer resolves the region the endpoint kept, so the job's file-service window
-    /// comes free and its label stops being held, as at a reap.
-    #[test]
-    fn a_release_after_the_region_is_back_frees_the_job() {
-        use super::{Lease, SpawnEndpoint};
-        let mut spawn = SpawnEndpoint::new(
-            7,
-            None,
-            Lease {
-                console: 9,
-                resolver: None,
-            },
-        );
-        // The job's region was reclaimed, which is what its shell's release follows.
-        spawn.region_gone = |_| true;
-        assert!(spawn.hold_label(4, 0, 40));
-        let w = spawn.windows.take(4).expect("a window");
-
-        assert!(
-            spawn.release_from(0, 4),
-            "the holder's release of a gone job was refused"
-        );
-        assert!(!spawn.holds(0, 4));
-        assert!(
-            free_windows(&mut spawn).contains(&w),
-            "the released job's window did not come back"
-        );
-        assert_eq!(
-            spawn.retired.iter().flatten().copied().collect::<Vec<_>>(),
-            vec![40],
-            "the region the release finished with is freed by the sweep"
-        );
-    }
-
-    /// **A release of a live job's label frees nothing** (nifeos/nife#4884): the kernel still
-    /// resolves the job's region, so its holder's word is no proof the job ended, and its window
-    /// stays taken for the job that holds it.
-    ///
-    /// Falsification: replayable `crates/system_initializer/falsifications/image_request.tests.a_release_of_a_live_jobs_label_frees_nothing.patch`
-    #[test]
-    fn a_release_of_a_live_jobs_label_frees_nothing() {
-        use super::{Lease, SpawnEndpoint};
-        let mut spawn = SpawnEndpoint::new(
-            7,
-            None,
-            Lease {
-                console: 9,
-                resolver: None,
-            },
-        );
-        // The job still runs: the endpoint kept its region, and the kernel still resolves it.
-        spawn.region_gone = |_| false;
-        assert!(spawn.hold_label(4, 0, 40));
-        let w = spawn.windows.take(4).expect("a window");
-
-        assert!(
-            !spawn.release_from(0, 4),
-            "a live job's own holder freed its window"
-        );
-        assert!(spawn.holds(0, 4), "the live job's label stopped being held");
-        assert!(
-            !free_windows(&mut spawn).contains(&w),
-            "the live job's window was handed to the next job"
-        );
-        assert!(spawn.retired.iter().all(Option::is_none));
-    }
-
-    /// **A holder that sends the same release twice frees the job once** (nifeos/nife#4884): the
-    /// first release retires the label and its region, and the second finds neither, so it frees
-    /// nothing and the window comes back exactly once.
-    #[test]
-    fn a_release_sent_twice_frees_the_job_once() {
-        use super::{Lease, SpawnEndpoint};
-        let mut spawn = SpawnEndpoint::new(
-            7,
-            None,
-            Lease {
-                console: 9,
-                resolver: None,
-            },
-        );
-        spawn.region_gone = |_| true;
-        assert!(spawn.hold_label(4, 0, 40));
-        let w = spawn.windows.take(4).expect("a window");
-
-        assert!(spawn.release_from(0, 4));
-        assert!(
-            !spawn.release_from(0, 4),
-            "the holder's second release was believed"
-        );
-        assert!(!spawn.holds(0, 4));
-        assert_eq!(
-            free_windows(&mut spawn).iter().filter(|&&x| x == w).count(),
-            1,
-            "the window came back more than once"
-        );
-        assert_eq!(
-            spawn.retired.iter().flatten().copied().collect::<Vec<_>>(),
-            vec![40],
-            "the second release retired the region again"
         );
     }
 
