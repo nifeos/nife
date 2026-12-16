@@ -1178,11 +1178,81 @@ fn udp_ok(sock: &UdpSocket) -> bool {
 /// Name: provisional (lane/4820-socket-wait-bound, 2026-12-13 UTC).
 const READ_TIMEOUT_PROBE: Duration = Duration::from_secs(1);
 
-/// **`connect_timeout` and `set_read_timeout` ride the net server's wait bound** (nifeos/nife#4820).
-/// A zero timeout is refused as `InvalidInput`; a connect with a timeout reaches the echo peer;
-/// and a read on a stream nobody writes to ends in `TimedOut` after at least
-/// [`READ_TIMEOUT_PROBE`] and well before the stack's own 15 s. A connect that expires is not
-/// tested here: the only silent peer is outside the emulator, and this transcript stays offline.
+/// **The bound a connect that must expire asks for**: 16 s, one second over the net server's own
+/// 15 s, so a stack that ends every wait at its own bound answers one second before this test's
+/// mark.
+///
+/// Name: provisional (lane/4870-timeout-bound, 2026-12-16 UTC).
+const EXPIRING_CONNECT_BOUND: Duration = Duration::from_secs(16);
+
+/// **A peer that never answers a connect**: 192.0.2.1 (RFC 5737), which slirp routes nowhere, so
+/// the wait runs out rather than being refused.
+const SILENT_PEER: &str = "192.0.2.1:9";
+
+/// **A peer that resets a connect**: the gateway's port 1, where nothing on slirp's host listens,
+/// so the refusal settles in milliseconds.
+const REFUSED_PEER: &str = "10.0.2.2:1";
+
+/// **A connect that expires ends at the bound asked for, as `TimedOut`** (nifeos/nife#4870).
+///
+/// Nothing answers [`SILENT_PEER`], so the wait is the whole [`EXPIRING_CONNECT_BOUND`]. A stack
+/// that caps every wait at its own 15 s answers first, and the wait then measured under the
+/// timeout asked for reads as `ConnectionRefused`, which is the pair of defects this test exists
+/// to catch.
+fn connect_expires() {
+    let silent: SocketAddr = SILENT_PEER.parse().expect("the silent peer is an address");
+    let started = Instant::now();
+    let expired = TcpStream::connect_timeout(&silent, EXPIRING_CONNECT_BOUND);
+    let waited = started.elapsed();
+    let e = expired.expect_err("a connect to a silent peer succeeded");
+    assert_eq!(
+        e.kind(),
+        ErrorKind::TimedOut,
+        "the silent connect failed with {:?}, not TimedOut",
+        e.kind()
+    );
+    assert!(
+        waited >= EXPIRING_CONNECT_BOUND,
+        "the silent connect ended after {waited:?}, before the {EXPIRING_CONNECT_BOUND:?} it asked for"
+    );
+}
+
+/// **A connect a peer resets is refused, not timed out** (nifeos/nife#4870).
+///
+/// [`REFUSED_PEER`] answers with a reset within milliseconds, which is a different answer from a
+/// wait that ran out, and the error has to say so.
+fn connect_refused() {
+    let refused: SocketAddr = REFUSED_PEER
+        .parse()
+        .expect("the refused peer is an address");
+    let refused = TcpStream::connect_timeout(&refused, Duration::from_secs(5))
+        .expect_err("a connect to a closed port succeeded");
+    assert_eq!(
+        refused.kind(),
+        ErrorKind::ConnectionRefused,
+        "the refused connect failed with {:?}, not ConnectionRefused",
+        refused.kind()
+    );
+}
+
+/// **A connect a peer answers completes** (nifeos/nife#4870), and the stream it returns carries
+/// the connection that was made.
+fn connect_completes() -> TcpStream {
+    let peer: SocketAddr = ECHO_PEER
+        .parse()
+        .expect("the echo peer is a socket address");
+    TcpStream::connect_timeout(&peer, Duration::from_secs(5))
+        .expect("connect_timeout to the echo peer failed")
+}
+
+/// **`connect_timeout` and `set_read_timeout` ride the net server's wait bound, and a connect says
+/// why it failed** (nifeos/nife#4820, #4870).
+///
+/// A zero timeout is refused as `InvalidInput`. A connect the echo peer answers completes
+/// ([`connect_completes`]), one a peer resets is `ConnectionRefused` ([`connect_refused`]), and
+/// one nobody answers ends at the bound it asked for with `TimedOut` ([`connect_expires`]). A read
+/// on a stream nobody writes to ends in `TimedOut` after at least [`READ_TIMEOUT_PROBE`] and well
+/// before the stack's own 15 s.
 fn timeouts_hold() {
     let peer: SocketAddr = ECHO_PEER
         .parse()
@@ -1194,8 +1264,8 @@ fn timeouts_hold() {
         ErrorKind::InvalidInput,
         "a zero connect timeout was not InvalidInput"
     );
-    let stream = TcpStream::connect_timeout(&peer, Duration::from_secs(5))
-        .expect("connect_timeout to the echo peer failed");
+    let stream = connect_completes();
+    connect_refused();
     let zero = stream
         .set_read_timeout(Some(Duration::ZERO))
         .expect_err("a zero read timeout must be refused");
@@ -1234,6 +1304,8 @@ fn timeouts_hold() {
         waited < Duration::from_secs(15),
         "the silent read ended after {waited:?}: the net server waited its own 15 s bound, not the read timeout"
     );
+    // Last, because it is the one wait here that runs to a bound over the stack's own.
+    connect_expires();
 }
 
 /// Connect to the echo peer over TCP, send a payload, and read the echo back whole.
