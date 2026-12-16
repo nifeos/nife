@@ -941,6 +941,15 @@ fn fill_own_table(
     (slots, filled)
 }
 
+/// Free the highest slot [`fill_own_table`] filled: with the kernel never filing a delivery in slot
+/// 0 (nifeos/nife#4828), it is the lowest slot a delivery can take once a full table has room.
+fn free_a_delivery_slot(
+    slots: &[u64; crate::capability_object::CAPABILITY_TABLE_SLOTS],
+    filled: usize,
+) {
+    super::delete_current_capability(slots[filled - 1]).expect("free a slot");
+}
+
 /// **A `CALL` whose Reply has no room in the server's table is refused at the server, and the
 /// caller waits** (architect ruling, 2026-12-09 UTC, option B), whichever side parks first.
 ///
@@ -994,7 +1003,7 @@ fn a_call_into_a_full_server_table_is_refused_and_the_caller_waits() {
             "the refused caller returned"
         );
 
-        super::delete_current_capability(slots[0]).expect("free a slot");
+        free_a_delivery_slot(&slots, filled);
         let request = super::inter_process_communication_receive_capability(ep);
         assert!(
             !super::take_ipc_aborted(),
@@ -1016,7 +1025,7 @@ fn a_call_into_a_full_server_table_is_refused_and_the_caller_waits() {
             8,
             "the caller got another answer"
         );
-        for &slot in &slots[1..filled] {
+        for &slot in &slots[..filled - 1] {
             super::delete_current_capability(slot).expect("drop the filler");
         }
     }
@@ -1090,7 +1099,7 @@ fn a_delegation_into_a_full_table_is_refused_and_a_plain_send_still_arrives() {
             "the plain send did not arrive as sent"
         );
 
-        super::delete_current_capability(slots[0]).expect("free a slot");
+        free_a_delivery_slot(&slots, filled);
         let delivered = super::inter_process_communication_receive_capability(ep);
         assert!(
             !super::take_ipc_aborted(),
@@ -1104,10 +1113,110 @@ fn a_delegation_into_a_full_table_is_refused_and_a_plain_send_still_arrives() {
                 && !crate::sched::is_thread_present(plain_sender)),
             "the senders never finished"
         );
-        for &slot in &slots[1..filled] {
+        for &slot in &slots[..filled - 1] {
             super::delete_current_capability(slot).expect("drop the filler");
         }
     }
+    crate::sched::reclaim_region(region).expect("test region would not reclaim");
+}
+
+/// **A delegation that would take slot 0 is filed in slot 1** (nifeos/nife#4828). A refusal answers
+/// its error code in word 0 and zeroes words 1 to 5, so a delegation filed in slot 0 from an
+/// unbadged sender whose first word is an error code answers exactly a refusal's six words and no
+/// reader can tell them apart. The kernel files every delivery at or above slot 1, so this receiver
+/// reads a slot, and slot 0 stays empty.
+///
+/// Falsification: replayable `kernel/falsifications/sched.rendezvous.tests.a_delegation_that_would_take_slot_zero_is_filed_in_slot_one.patch`
+#[test_case]
+fn a_delegation_that_would_take_slot_zero_is_filed_in_slot_one() {
+    let region = crate::memory_region::create(1).expect("no region for the test rendezvous");
+    let ep = super::create_rendezvous_from(region).expect("no rendezvous");
+    let error_word = moho_abi::Error::NoSuchSlot as i64 as u64;
+    let used_before = super::current_capability_slots().0;
+
+    let delegator = super::spawn(move || {
+        super::inter_process_communication_send_capability(
+            ep,
+            error_word,
+            crate::capability_object::rendezvous_capability(
+                ep,
+                crate::capability_object::INTERFACE_RIGHTS,
+            ),
+            0,
+        );
+    })
+    .expect("spawn the delegator");
+
+    let delivered = super::inter_process_communication_receive_capability(ep);
+    assert!(!super::take_ipc_aborted(), "the delegation was refused");
+    assert_eq!(delivered[0], error_word, "the delegation's word 0 changed");
+    assert_eq!(
+        crate::capability_object::slot_index(capability_table::Key::from_bits(delivered[1])),
+        1,
+        "a delegation that would take slot 0 was not filed in slot 1"
+    );
+    assert_eq!(
+        super::current_capability_slots().0,
+        used_before + 1,
+        "the delegation took a slot beside the one it was filed in"
+    );
+    super::current_capability(delivered[1]).expect("the delegation was not filed");
+    super::delete_current_capability(delivered[1]).expect("drop the delegation");
+    assert!(
+        wait_for(|| !crate::sched::is_thread_present(delegator)),
+        "the delegator never finished"
+    );
+    crate::sched::reclaim_region(region).expect("test region would not reclaim");
+}
+
+/// **With slot 0 already held, a delegation is filed in the first free slot above it, never in
+/// slot 0** (nifeos/nife#4828): the reservation costs a receiver that uses its slot 0 nothing, and
+/// word 1 stays nonzero for every delivery.
+///
+/// Falsification: replayable `kernel/falsifications/sched.rendezvous.tests.a_delegation_with_slot_zero_held_is_filed_in_slot_one.patch`
+#[test_case]
+fn a_delegation_with_slot_zero_held_is_filed_in_slot_one() {
+    let region = crate::memory_region::create(1).expect("no region for the test rendezvous");
+    let ep = super::create_rendezvous_from(region).expect("no rendezvous");
+    let held = super::grant(crate::capability_object::rendezvous_capability(
+        ep,
+        crate::capability_object::INTERFACE_RIGHTS,
+    ))
+    .expect("hold slot 0");
+    assert_eq!(
+        crate::capability_object::slot_index(capability_table::Key::from_bits(held)),
+        0,
+        "the receiver's slot 0 was not the first free slot"
+    );
+
+    let delegator = super::spawn(move || {
+        super::inter_process_communication_send_capability(
+            ep,
+            5,
+            crate::capability_object::rendezvous_capability(
+                ep,
+                crate::capability_object::INTERFACE_RIGHTS,
+            ),
+            0,
+        );
+    })
+    .expect("spawn the delegator");
+
+    let delivered = super::inter_process_communication_receive_capability(ep);
+    assert!(!super::take_ipc_aborted(), "the delegation was refused");
+    assert_eq!(delivered[0], 5, "the collected send is not the delegation");
+    assert_eq!(
+        crate::capability_object::slot_index(capability_table::Key::from_bits(delivered[1])),
+        1,
+        "a delegation beside a held slot 0 was not filed in slot 1"
+    );
+    super::current_capability(delivered[1]).expect("the delegation was not filed");
+    super::delete_current_capability(delivered[1]).expect("drop the delegation");
+    super::delete_current_capability(held).expect("drop the held capability");
+    assert!(
+        wait_for(|| !crate::sched::is_thread_present(delegator)),
+        "the delegator never finished"
+    );
     crate::sched::reclaim_region(region).expect("test region would not reclaim");
 }
 
@@ -1245,7 +1354,7 @@ fn a_plain_send_overtakes_a_refused_call_and_the_call_goes_through_once() {
         "the refused caller returned"
     );
 
-    super::delete_current_capability(slots[0]).expect("free a slot");
+    free_a_delivery_slot(&slots, filled);
     let request = super::inter_process_communication_receive_capability(ep);
     assert!(
         !super::take_ipc_aborted(),
@@ -1281,7 +1390,7 @@ fn a_plain_send_overtakes_a_refused_call_and_the_call_goes_through_once() {
         wait_for(|| !crate::sched::is_thread_present(later)),
         "the later sender never finished"
     );
-    for &slot in &slots[1..filled] {
+    for &slot in &slots[..filled - 1] {
         super::delete_current_capability(slot).expect("drop the filler");
     }
     crate::sched::reclaim_region(region).expect("test region would not reclaim");
@@ -1355,7 +1464,7 @@ fn a_full_table_is_refused_only_while_every_sender_needs_a_slot() {
         "the last arrival that needs no slot was not taken first"
     );
 
-    super::delete_current_capability(slots[0]).expect("free a slot");
+    free_a_delivery_slot(&slots, filled);
     let request = super::inter_process_communication_receive_capability(ep);
     assert!(
         !super::take_ipc_aborted(),
@@ -1368,7 +1477,7 @@ fn a_full_table_is_refused_only_while_every_sender_needs_a_slot() {
     );
     super::ipc_reply(request[1], [8, 0]).expect("answer the call");
 
-    super::delete_current_capability(slots[1]).expect("free a second slot");
+    super::delete_current_capability(slots[filled - 2]).expect("free a second slot");
     let delivered = super::inter_process_communication_receive_capability(ep);
     assert!(
         !super::take_ipc_aborted(),
@@ -1394,7 +1503,7 @@ fn a_full_table_is_refused_only_while_every_sender_needs_a_slot() {
         "the caller got another answer"
     );
     assert!(SENT.load(Ordering::SeqCst), "the delegator never returned");
-    for &slot in &slots[2..filled] {
+    for &slot in &slots[..filled - 2] {
         super::delete_current_capability(slot).expect("drop the filler");
     }
     crate::sched::reclaim_region(region).expect("test region would not reclaim");
@@ -1483,7 +1592,7 @@ fn a_delegation_revoked_while_queued_reaches_a_full_receiver() {
         "the older delegation did not keep its place"
     );
 
-    super::delete_current_capability(slots[0]).expect("free a slot");
+    free_a_delivery_slot(&slots, filled);
     let delivered = super::inter_process_communication_receive_capability(ep);
     assert!(
         !super::take_ipc_aborted(),
@@ -1498,7 +1607,7 @@ fn a_delegation_revoked_while_queued_reaches_a_full_receiver() {
         "the delegators never finished"
     );
     assert_eq!(SENT.load(Ordering::SeqCst), 2, "a delegator never returned");
-    for &slot in &slots[1..filled] {
+    for &slot in &slots[..filled - 1] {
         super::delete_current_capability(slot).expect("drop the filler");
     }
     crate::sched::reclaim_region(region).expect("test region would not reclaim");
