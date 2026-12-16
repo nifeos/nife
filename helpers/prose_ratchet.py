@@ -5,6 +5,7 @@ as their enforcement and no gate built, and the budget slipped twice on 2026-09-
 checked it: a lane moved facts into notes already over the cap and each note grew. This is the gate.
 
     python3 helpers/prose_ratchet.py --appendices     # what script/lint runs: only the orphan check
+    python3 helpers/prose_ratchet.py --classes        # the document classes, their counts and overlaps
     python3 helpers/prose_ratchet.py --documents      # what script/lint runs: the document list, NUL-separated
     python3 helpers/prose_ratchet.py --check          # every measure below, and the orphan check
     python3 helpers/prose_ratchet.py --report PATH..  # one document's measures, and why
@@ -250,26 +251,27 @@ def _flat(text):
 
 # --- scope -------------------------------------------------------------------------------------
 #
-# The document scope, which `script/metrics`' writing-standards chart reads from here so the gate
-# and the chart cannot drift: every `.md` directly under these directories, plus
-# `AGENTS.md`. Directly under, so `design/audit-reports/` and `design/journeys/` are out, as the
-# ratified figures had them.
-#
-# `design/roadmap/proposals/` is named outright (ruled 2026-10-06, UTC: proposals
-# have the 3000 word limit and the exemption is eliminated). It was out, so a proposal could grow
-# past every limit and its promotion then needed a marked exception to land as a block. Those
-# exceptions are gone with it: a proposal meets the limits when it is written, and promotion is a
-# rename that the ratchet already reads as no new prose (`promotion_masked`).
-#
-# Appendices are added to it, because §212 puts them "under the same cap". Directly under alone
-# would miss every one: `notes/benchmarks/` and `design/fatal-risks/` sit one directory down.
-#
-# `notes/coes/` is named outright (2026-10-03, UTC): a correction-of-error record is a document in
-# its own right with no `notes/coes.md` parent, so the appendix rule never reached it and a 3,291-word
-# COE passed lint.
-PROSE_DIRS = ('design/', 'design/decisions/', 'design/roadmap/', 'design/roadmap/proposals/', 'notes/',
-              'notes/coes/', 'briefs/')
-PROSE_ROOT_FILES = ('AGENTS.md',)
+# Where this tree keeps prose, by class, in one place. `documents()` reads this and no other list.
+# A pattern ending in '/**' is every markdown file anywhere below that directory; a pattern ending
+# in '/' is the files directly under it; anything else is that path. A path is claimed by at most
+# one pattern; `--classes` refuses a path two patterns claim. A tracked markdown path no pattern
+# claims is outside the scope, unless `appendix_parent()` reaches it, and `--classes` names it in
+# its count. The reason beside each class is why the class is measured or excluded, not a comment.
+DOCUMENT_CLASSES = (
+    ('a note or a decision, the form §212 and §213 were written for',
+     'design/', 'design/decisions/', 'design/roadmap/', 'design/roadmap/proposals/',
+     'notes/', 'notes/coes/', 'briefs/'),
+    ('a root file, read before a first pull request',
+     'AGENTS.md'),
+)
+
+EXCLUDED_CLASSES = (
+    ('third-party text at a pinned revision, which this tree does not edit; and build output',
+     'vendor/**', 'target/**'),
+    ('a second name for a document: CLAUDE.md is a symlink to AGENTS.md, dropped by its literal path',
+     'CLAUDE.md'),
+)
+
 PROSE_CAP = 3000
 
 # §212's permitted exception to parent-named siting: a thematic directory whose appendices are
@@ -285,9 +287,22 @@ FAMILY = {'words': 'prose-budget', 'median': 'writing-standards', 'longest': 'wr
           'bold_lead': 'writing-standards', 'bold_inline': 'writing-standards'}
 
 
-def _direct(path):
-    return path in PROSE_ROOT_FILES or (
-        '/' in path and path.rsplit('/', 1)[0] + '/' in PROSE_DIRS)
+def _class_of(path, document_classes=DOCUMENT_CLASSES, excluded_classes=EXCLUDED_CLASSES):
+    """`(kind, reason)` for the class row that claims `path`, or None. Kind is `measured` or
+    `excluded`; the two tables are the only place a pattern is matched."""
+    for kind, table in (('measured', document_classes), ('excluded', excluded_classes)):
+        for row in table:
+            reason, patterns = row[0], row[1:]
+            for pattern in patterns:
+                if pattern.endswith('/**'):
+                    hit = path.startswith(pattern[:-2])
+                elif pattern.endswith('/'):
+                    hit = path.startswith(pattern) and '/' not in path[len(pattern):]
+                else:
+                    hit = path == pattern
+                if hit:
+                    return kind, reason
+    return None
 
 
 def appendix_parent(path, all_paths):
@@ -298,19 +313,26 @@ def appendix_parent(path, all_paths):
     parts = path.split('/')
     for i in range(len(parts) - 1, 0, -1):
         candidate = '/'.join(parts[:i]) + '.md'
-        if candidate in all_paths and (_direct(candidate) or appendix_parent(candidate, all_paths)):
+        cls = _class_of(candidate)
+        if candidate in all_paths and ((cls is not None and cls[0] == 'measured')
+                                       or appendix_parent(candidate, all_paths)):
             return candidate
     return None
 
 
 def documents(all_paths):
-    """Every markdown path the prose rules apply to: the directories above plus appendices."""
+    """Every markdown path the prose rules apply to: the measured classes plus appendices."""
     paths = set(all_paths)
     out = []
     for p in sorted(paths):
-        if not p.endswith('.md') or p.startswith(('vendor/', 'target/')):
+        if not p.endswith('.md'):
             continue
-        if _direct(p) or appendix_parent(p, paths):
+        cls = _class_of(p)
+        if cls is not None:
+            if cls[0] == 'measured':
+                out.append(p)
+            continue
+        if appendix_parent(p, paths):
             out.append(p)
     return out
 
@@ -1307,6 +1329,57 @@ def appendices(paths=None):
     return 0
 
 
+def classes(paths=None, document_classes=DOCUMENT_CLASSES, excluded_classes=EXCLUDED_CLASSES):
+    """`--classes`: the declared document classes and their counts over the tracked markdown
+    paths (or `paths`, for the selftest), the paths only an appendix rule reaches, and the count
+    outside the scope. A path two patterns claim, and a declared row whose patterns claim no
+    path, are named on standard error, and the exit is 1; otherwise 0."""
+    if paths is None:
+        paths = tracked()
+    docs = {p for p in paths if p.endswith('.md')}
+    errors = []
+
+    def claims(path):
+        out = []
+        for kind, table in (('measured', document_classes), ('excluded', excluded_classes)):
+            for row in table:
+                if kind == 'measured':
+                    hit = _class_of(path, document_classes=(row,), excluded_classes=()) is not None
+                else:
+                    hit = _class_of(path, document_classes=(), excluded_classes=(row,)) is not None
+                if hit:
+                    out.append((kind, row[0]))
+        return out
+
+    claims_by_path = {p: claims(p) for p in sorted(docs)}
+    for kind, table in (('measured', document_classes), ('excluded', excluded_classes)):
+        for row in table:
+            reason = row[0]
+            claimed = sum(1 for c in claims_by_path.values() if (kind, reason) in c)
+            print(f'{kind}: {claimed} {reason}')
+            if claimed == 0:
+                errors.append(f'a class row claims no tracked markdown file: {reason}')
+    appendix_only = []
+    outside = []
+    for p in sorted(docs):
+        cs = claims_by_path[p]
+        if len(cs) > 1:
+            named = ' and '.join(f'{k} row "{r}"' for k, r in cs)
+            errors.append(f'{p}: claimed by two patterns: {named}')
+        elif cs:
+            continue
+        elif appendix_parent(p, docs):
+            appendix_only.append(p)
+        else:
+            outside.append(p)
+    print(f'appendix-only: {len(appendix_only)}' +
+          (': ' + ' '.join(appendix_only) if appendix_only else ''))
+    print(f'outside the scope: {len(outside)}')
+    for error in errors:
+        print(error, file=sys.stderr)
+    return 1 if errors else 0
+
+
 def document_list(paths=None):
     """`--documents`: `documents()` over the tracked tree (or `paths`, for the selftest), sorted,
     as the bytes script/lint hands to xargs -0: each path ends in a NUL byte."""
@@ -1517,6 +1590,37 @@ def selftest():
     # `--documents` lists the parent and its appendix, NUL-separated and sorted.
     if document_list({'notes/x.md', 'notes/x/a.md', 'notes/other/b.md'}) != 'notes/x.md\0notes/x/a.md\0':
         failed.append('--documents: a note and its appendix are both documents, NUL-terminated and sorted')
+    # `--classes`: an unclaimed appendix path exits 0 and is named in the appendix count; a path
+    # two patterns claim, and a declared row that claims nothing, exit 1 and are named.
+    def run_classes(paths=None, **kwargs):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = classes(paths, **kwargs)
+        return code, out.getvalue(), err.getvalue()
+
+    note_row = (('a note', 'notes/'),)
+    code, out, err = run_classes({'notes/x.md', 'notes/x/a.md'}, document_classes=note_row,
+                                 excluded_classes=())
+    if (code != 0 or err or 'appendix-only: 1: notes/x/a.md' not in out
+            or 'notes/x/a.md' not in documents({'notes/x.md', 'notes/x/a.md'})):
+        failed.append('--classes: an appendix path no pattern claims must exit 0 and be counted')
+    code, out, err = run_classes({'notes/x.md'},
+                                 document_classes=(('the notes row', 'notes/'),
+                                                   ('the wider notes row', 'notes/**')),
+                                 excluded_classes=())
+    if (code != 1 or 'notes/x.md' not in err or 'the notes row' not in err
+            or 'the wider notes row' not in err):
+        failed.append('--classes: a path two patterns claim must exit 1 and name both rows')
+    code, out, err = run_classes({'notes/x.md'},
+                                 document_classes=(('the notes row', 'notes/'),
+                                                   ('the empty row', 'nowhere/')),
+                                 excluded_classes=())
+    if code != 1 or 'a class row claims no tracked markdown file: the empty row' not in err:
+        failed.append('--classes: a declared row that claims nothing must exit 1 and name its reason')
+    code, out, err = run_classes({'notes/x.md'}, document_classes=note_row,
+                                 excluded_classes=(('the empty excluded row', 'missing/**'),))
+    if code != 1 or 'a class row claims no tracked markdown file: the empty excluded row' not in err:
+        failed.append('--classes: an empty excluded row must exit 1 and name its reason')
     grant = '<!-- prose-budget: exception. 1,234 words against a 3,000-word cap. 2026-09-24. Reason: x -->'
     if granted_words(grant) != 1234 or granted_words('`' + grant + '`') is not None:
         failed.append('the marker\'s granted word count')
@@ -1658,6 +1762,8 @@ def run(argv):
         return 0
     if argv[0] == '--appendices':
         return appendices()
+    if argv[0] == '--classes':
+        return classes()
     if argv[0] == '--documents':
         sys.stdout.write(document_list())
         return 0
