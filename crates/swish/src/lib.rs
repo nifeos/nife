@@ -51,7 +51,9 @@ use grant_plan::expansion::{Expansion, NameSet};
 use grant_plan::line::{self, Line};
 use grant_plan::navigation::{self, PathError};
 use grant_plan::{CommandLine, Endowment, Error, ParsedInvocation, ShellHoldings, Streams};
-pub use ledger_pass::{LEDGER_PAGE_PASS_LIST, passes_ledger_page};
+pub use ledger_pass::{
+    LEDGER_PAGE_PASS_LIST, declares_ledger_page, image_passes_ledger_page, passes_ledger_page,
+};
 use moho_abi::environment::ConfigurationPage;
 use moho_abi::file_system::directory;
 use moho_abi::grant::{OutputDeclaration, ProgramArgumentDeclaration};

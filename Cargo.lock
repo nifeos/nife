@@ -1556,6 +1556,8 @@ dependencies = [
  "documentation",
  "grant_plan",
  "installed_programs",
+ "ledger_page_contract",
+ "machine_statistics_contract",
  "moho_abi",
  "program_table",
  "std_runtime_contract",
