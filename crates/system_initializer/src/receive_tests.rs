@@ -5,10 +5,13 @@
 //! Name: provisional, minted 2026-12-16 (UTC) by lane/4928-refused-capability-receive.
 
 use moho_abi::rendezvous::NO_CAPABILITY;
-use program_table::spawn_protocol::{release, released_label};
+use program_table::spawn_protocol::{
+    region_request, region_request_pages, release, released_label,
+};
 use user_mode_runtime::{Delivered, Message};
 
 use crate::delegated::{CapabilityReceipt, capability_receipt, kept_and_slot};
+use crate::image_request::{Lease, SpawnEndpoint};
 
 /// A capability receive's refusal is not a message, a badged message is never a refusal, and a
 /// sender's delegation keeps its slot.
@@ -62,6 +65,27 @@ fn a_refused_capability_receive_is_never_a_request() {
         }),
         CapabilityReceipt::Message((1, 2, 0, 0), 5)
     );
+}
+
+/// An early message keeps word 2, so a region request taken before the loop ran is still read as
+/// a region request.
+///
+/// Falsification: replayable `crates/system_initializer/falsifications/receive_tests.an_early_message_keeps_its_third_word.patch`
+#[test]
+fn an_early_message_keeps_its_third_word() {
+    let mut spawn = SpawnEndpoint::new(
+        7,
+        None,
+        Lease {
+            console: 9,
+            resolver: None,
+        },
+    );
+    let (w0, w1, w2) = region_request(4);
+    spawn.take_early(0, w0, w1, w2);
+    let frame = spawn.request();
+    assert_eq!(frame, (w0, w1, w2, 0));
+    assert_eq!(region_request_pages(w0, frame.2), Some(4));
 }
 
 /// A release stashed from a capability receive keeps its label in the third word, so a sender

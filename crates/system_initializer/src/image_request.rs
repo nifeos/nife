@@ -915,12 +915,13 @@ impl SpawnEndpoint {
     }
 
     /// **Take a message that came before the loop ran** as [`request`](SpawnEndpoint::request)
-    /// would have: out of the way, or kept as the next request.
+    /// would have: out of the way, or kept as the next request. All three words are kept: word 2 is
+    /// what tells a region request or an activation from a spawn.
     ///
     /// Name: provisional, minted 2026-11-29 (UTC) by lane/811-supervision-on-boot.
-    pub(super) fn take_early(&mut self, badge: u64, w0: u64, w1: u64) {
+    pub(super) fn take_early(&mut self, badge: u64, w0: u64, w1: u64, w2: u64) {
         if !self.aside(badge, w0, w1) {
-            let _ = self.stash((w0, w1, 0, badge));
+            let _ = self.stash((w0, w1, w2, badge));
         }
     }
 
