@@ -324,7 +324,8 @@ NAME_STATUSES = name_provenance.STATUSES
 MODEL_SLUGS = ['opus_5', 'opus_5_5', 'opus_4_8', 'sonnet_5', 'fable_5', 'fable_5_1', 'sonnet_5_5',
                'haiku_4_5', 'glm_5_3', 'glm_5_3_flash', 'deepseek_v4_1_flash',
                'openrouter_free_models_router', 'opus_4_5', 'sonnet_4_6',
-               'deepseek_v4_1_flash_1017', 'nemotron_3_5_super_vl', 'other_models']
+               'deepseek_v4_1_flash_1017', 'deepseek_v4_1_flash_1214', 'nemotron_3_5_super_vl',
+               'other_models']
 
 # Every trailer spelling on main either has a row here or counts under its own name in
 # `other_models`; a row is added where it carries knowledge. On 2026-09-24, 2,934 of the 5,487
@@ -350,10 +351,12 @@ MODEL_SLUGS = ['opus_5', 'opus_5_5', 'opus_4_8', 'sonnet_5', 'fable_5', 'fable_5
 # under their own name in `other_models`, so the row is an optimization and not a requirement.
 # Every other spelling on main folds by what the trailer names and not by what probably ran
 # (https://github.com/nifeos/nife/issues/4920). `Claude Opus 4.5`,
-# `Claude Sonnet 4.6`, `DeepSeek V4.1 Flash 1017` and `nemotron-3.5-super-vl` each name a version
+# `Claude Sonnet 4.6`, `DeepSeek V4.1 Flash 1017`, `DeepSeek V4.1 Flash 1214` and
+# `nemotron-3.5-super-vl` each name a version
 # no other column counts, so each has its own. `1017` names a snapshot; the unsuffixed trailer
 # does not show which snapshot ran (the launcher signs the 1017 snapshot unsuffixed;
 # nifeos/agent_workflow#96), so folding the named one into it could merge two versions.
+# `1214` is a snapshot trailer with its own column, for the same reason as `1017`.
 # `DeepSeek V4.1 Flash Free` adds a price, not a version, so it shares the unsuffixed column, as a
 # context window shares Opus 5's. An address that names another provider than the name, such as
 # `<noreply@opencode.ai>` on the DeepSeek and Nemotron spellings, is the gateway's and says
@@ -383,6 +386,7 @@ MODEL_TRAILERS = {
     'Claude Opus 4.5': 'opus_4_5',
     'Claude Sonnet 4.6': 'sonnet_4_6',
     'DeepSeek V4.1 Flash 1017': 'deepseek_v4_1_flash_1017',
+    'DeepSeek V4.1 Flash 1214': 'deepseek_v4_1_flash_1214',
     'nemotron-3.5-super-vl': 'nemotron_3_5_super_vl',
     'Claude Code': 'other_models',
     'OpenCode': 'other_models',
@@ -2937,6 +2941,7 @@ MODEL_HUES = {
     'glm_5_3_flash': ('#a99fe6', '#5848b8'),
     'deepseek_v4_1_flash': ('#7d9a12', '#a8c43a'),
     'deepseek_v4_1_flash_1017': ('#3f4a08', '#e2ec9c'),
+    'deepseek_v4_1_flash_1214': ('#5f7a18', '#d4e88a'),
     'nemotron_3_5_super_vl': ('#782a86', '#cf8ad8'),
     'openrouter_free_models_router': ('#b8323a', '#f0868c'),
 }
@@ -4166,7 +4171,7 @@ def selftest():
          ['Opus 5', 'Opus 5.5', 'Opus 4.8', 'Sonnet 5', 'Fable 5', 'Fable 5.1', 'Sonnet 5.5',
           'Haiku 4.5', 'GLM 5.3', 'GLM 5.3 Flash', 'DeepSeek V4.1 Flash',
           'OpenRouter Free Models Router', 'Opus 4.5', 'Sonnet 4.6', 'DeepSeek V4.1 Flash 1017',
-          'nemotron-3.5-super-vl']),
+          'DeepSeek V4.1 Flash 1214', 'nemotron-3.5-super-vl']),
         ('a missing record is empty, not an error', absent, {}),
         ('the record names map to columns',
          [MODEL_TRAILERS[recorded[s]] for s in ('a' * 40, 'b' * 40)], ['glm_5_3', 'glm_5_3_flash']),
