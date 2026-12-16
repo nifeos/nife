@@ -12,8 +12,9 @@
 # A zombie holds no memory and runs no code.
 #
 # Callers: helpers/continuous-fuzz-selftest.sh, helpers/lint-sections-selftest.sh,
-# helpers/preflight-arm-check-selftest.sh, helpers/pre-push-fleet-selftest.sh and
-# helpers/pre-push-selftest.sh. helpers/live-process-selftest.sh holds it.
+# helpers/preflight-arm-check-selftest.sh, helpers/pre-push-fleet-selftest.sh,
+# helpers/pre-push-selftest.sh and helpers/qemu-bounded-selftest.sh.
+# helpers/live-process-selftest.sh holds it.
 #
 # BUGS: a pid the system reuses between the signal and the question reads as live. Neither function
 # can tell; the bounded wait makes the window seconds, not the run.
