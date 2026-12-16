@@ -359,17 +359,30 @@ quarter=$((cpus / 4))
 [ "$quarter" -ge 1 ] || quarter=1
 [ "$quarter" -le 16 ] || quarter=16
 
+# What 4096 MiB pays for, and so what the run may spend: four compiler processes at 1024 MiB each,
+# which is the core count too on a four-core runner. There the line says the cores, because memory
+# cuts nothing, and on a larger machine it says one compiler process each. The expected line carries
+# whichever the script prints, so this test asserts the width on any host, the four-core runner CI
+# uses included. The width is what remains of that budget, not a constant four.
+by_memory=4
+rustc_total=$cpus
+if [ "$by_memory" -lt "$rustc_total" ]; then
+    rustc_total=$by_memory
+    mem_rule="4096 MiB to use, one compiler process each"
+else
+    mem_rule="4096 MiB to use, all $cpus cores"
+fi
 unset NIFE_LINT_JOBS CARGO_BUILD_JOBS
 want_jobs=$quarter
-[ "$want_jobs" -le 4 ] || want_jobs=4
-want_cargo=$((4 / want_jobs))
+[ "$want_jobs" -le "$rustc_total" ] || want_jobs=$rustc_total
+want_cargo=$((rustc_total / want_jobs))
 [ "$want_cargo" -ge 1 ] || want_cargo=1
 at_once="up to $want_jobs sections at once"
 [ "$want_jobs" -gt 1 ] || at_once="one section at a time"
 out="$(NIFE_LINT_MEMORY_MIB=4096 sh helpers/lint-sections.sh "$work/lint-jobs" all 2>&1)" \
     || fail "the 4096 MiB run failed: $out"
 printf '%s\n' "$out" | grep -q \
-    "^lint: $at_once (a quarter of $cpus cores, at most 16, and 4096 MiB to use, one compiler process each); cargo $want_cargo per section\$" \
+    "^lint: $at_once (a quarter of $cpus cores, at most 16, and $mem_rule); cargo $want_cargo per section\$" \
     || fail "4096 MiB did not size the run to $want_jobs sections of $want_cargo cargo jobs: $out"
 [ "$(printf '%s\n' "$out" | grep -c "^cargo jobs $want_cargo\$")" -eq 3 ] \
     || fail "a section did not see CARGO_BUILD_JOBS=$want_cargo at 4096 MiB: $out"
@@ -377,16 +390,25 @@ printf '%s\n' "$out" | grep -q \
 want_jobs=$quarter
 want_cargo=$((cpus / want_jobs))
 [ "$want_cargo" -ge 1 ] || want_cargo=1
+# The line says "one section at a time" below two sections, which a four-core host's quarter is.
+at_once="up to $want_jobs sections at once"
+[ "$want_jobs" -gt 1 ] || at_once="one section at a time"
 out="$(NIFE_LINT_MEMORY_MIB=1048576 sh helpers/lint-sections.sh "$work/lint-jobs" all 2>&1)" \
     || fail "the 1048576 MiB run failed: $out"
-printf '%s\n' "$out" | grep -q "^lint: up to $want_jobs sections at once .*; cargo $want_cargo per section\$" \
+printf '%s\n' "$out" | grep -q "^lint: $at_once .*; cargo $want_cargo per section\$" \
     || fail "1048576 MiB did not size the run to $want_jobs sections of $want_cargo cargo jobs: $out"
+[ "$(printf '%s\n' "$out" | grep -c "^cargo jobs $want_cargo\$")" -eq 3 ] \
+    || fail "a section did not see CARGO_BUILD_JOBS=$want_cargo at 1048576 MiB: $out"
 
 out="$(NIFE_LINT_MEMORY_MIB=4096 NIFE_LINT_JOBS=2 sh helpers/lint-sections.sh "$work/lint-jobs" all 2>&1)" \
     || fail "NIFE_LINT_JOBS=2 at 4096 MiB failed: $out"
+want_cargo=$((rustc_total / 2))
+[ "$want_cargo" -ge 1 ] || want_cargo=1
 printf '%s\n' "$out" | grep -q \
-    '^lint: up to 2 sections at once (NIFE_LINT_JOBS, over 4096 MiB to use, one compiler process each); cargo 2 per section$' \
+    "^lint: up to 2 sections at once (NIFE_LINT_JOBS, over $mem_rule); cargo $want_cargo per section\$" \
     || fail "an explicit NIFE_LINT_JOBS did not set the count and the width: $out"
+[ "$(printf '%s\n' "$out" | grep -c "^cargo jobs $want_cargo\$")" -eq 3 ] \
+    || fail "an explicit NIFE_LINT_JOBS did not reach the sections with width $want_cargo: $out"
 
 out="$(NIFE_LINT_MEMORY_MIB=4096 CARGO_BUILD_JOBS=7 sh helpers/lint-sections.sh "$work/lint-jobs" all 2>&1)" \
     || fail "CARGO_BUILD_JOBS=7 at 4096 MiB failed: $out"
