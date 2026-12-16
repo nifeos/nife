@@ -7,11 +7,14 @@ released.
 
 Expected to fail: the test's `released_label` assertion, with `None` against `Some(41)`.
 
-diff --git a/crates/system_initializer/src/image_request.rs b/crates/system_initializer/src/image_request.rs
-index c9b3048350..68193b7f94 100644
---- a/crates/system_initializer/src/image_request.rs
-+++ b/crates/system_initializer/src/image_request.rs
-@@ -315,7 +315,7 @@ fn kept_and_slot(message: Message) -> ((u64, u64, u64, u64), u64) {
+The helper moved to `delegated.rs` when `image_request.rs` passed the file-length ceiling, so the
+hunk is anchored there; the weakening and the assertion it produces are unchanged.
+
+diff --git a/crates/system_initializer/src/delegated.rs b/crates/system_initializer/src/delegated.rs
+index 089000aa52..1441bc0812 100644
+--- a/crates/system_initializer/src/delegated.rs
++++ b/crates/system_initializer/src/delegated.rs
+@@ -178,7 +178,7 @@ pub(crate) fn kept_and_slot(message: Message) -> ((u64, u64, u64, u64), u64) {
          Delivered::Reply(reply) => reply.slot(),
          Delivered::Nothing => moho_abi::rendezvous::NO_CAPABILITY,
      };
@@ -19,4 +22,4 @@ index c9b3048350..68193b7f94 100644
 +    ((w0, w1, 0, badge), slot)
  }
  
- impl SpawnEndpoint {
+ /// **Whether the kernel no longer resolves `region`**: `true` for [`moho_abi::Error::Gone`], the
