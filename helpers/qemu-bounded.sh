@@ -81,7 +81,9 @@
 #
 # stops such a run from another shell: TERM to each recorded process, two seconds, KILL to what is
 # left. That is how a lane cleans up a run whose wrapper it has lost, including the case a SIGKILL
-# to the wrapper and the killer leaves behind, which nothing else in this script can reach.
+# to the wrapper and the killer leaves behind, which nothing else in this script can reach. A run
+# refuses to start at all when it cannot write its record, so it can never be a run with nothing
+# to stop it with.
 #
 # **A recorded pid is a candidate only while its start time still matches.** Both Linux and macOS
 # reuse pids, and a record outlives the run that wrote it, so the stop compares `ps -o lstart=`
@@ -221,6 +223,13 @@ if [ -n "$STOP" ]; then
     exit 0
 fi
 
+# A run proves its scope from its record, so a record it cannot write is a refusal before the
+# child exists. Without this the run would start a child and then have nothing to stop it with.
+if ! printf '' > "$RECORD" 2>/dev/null; then
+    echo "qemu-bounded.sh: cannot write the record $RECORD" >&2
+    exit 2
+fi
+
 SECONDS_LIMIT="$1"
 shift
 
@@ -296,7 +305,9 @@ exec 3<&0
 CHILD=$!
 exec 3<&-
 PARENT=$$
-record_pid "$CHILD"
+# The record is known writable here, and the killer records the tree itself before it signals
+# anything, so a failure on this line must not end the wrapper before the killer exists.
+record_pid "$CHILD" || true
 
 # The killer. Detached, so it survives even if the shell is in a pipeline whose reader
 # (`head`, say) exits early. That exact case is what leaked processes before.
