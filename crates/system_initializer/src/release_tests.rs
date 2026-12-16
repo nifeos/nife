@@ -23,6 +23,23 @@ fn endpoint() -> SpawnEndpoint {
     )
 }
 
+/// **The endpoint's tables stay inside the stack frame they live in** (nifeos/nife#4884): the
+/// endpoint is a field of the spawn service, which is a local of `spawn_service`, so every table
+/// it holds is spent out of the progenitor's stack on every request. This lane's region word per
+/// held label and its `retired` table grew that frame by 2048 bytes, which took the measured peak
+/// past the stack gauge's 8 KiB floor on aarch64 (`script/swish-check`, after
+/// `jig install ./seeker.nifepkg`) and moved `PROGENITOR_STACK_PAGES` to fifteen. This is the host
+/// half of that measurement: a lane that adds a table here finds it out at `cargo test` rather
+/// than in a boot, and the number to compare against is the peak the gauge prints.
+///
+/// The bound is what the endpoint measures at the fifteen pages this lane asked for; it is a
+/// ratchet, not a target. Before this lane the same measurement was 3600 bytes.
+#[test]
+fn the_endpoints_tables_fit_the_stack_the_peak_was_measured_on() {
+    let bytes = core::mem::size_of::<SpawnEndpoint>();
+    assert_eq!(bytes, 5_528, "the endpoint's frame moved");
+}
+
 /// Every window the pool still has free; each is taken as it is seen, so a test that wants to
 /// look twice asks once.
 fn free_windows(spawn: &mut SpawnEndpoint) -> Vec<u64> {
