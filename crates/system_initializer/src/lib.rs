@@ -59,6 +59,7 @@ mod session_ledger;
 mod shell_child;
 mod spawn_loop;
 mod std_layout;
+mod wants;
 
 use core::sync::atomic::AtomicU16;
 use core::sync::atomic::Ordering::Relaxed;
@@ -104,3 +105,4 @@ use user_mode_runtime::{
     receive, receive_capability_message, receive_message, retype_into_kernel_object,
     retype_into_page_frame, send, send_capability, slice_page_frame,
 };
+use wants::Wants;
