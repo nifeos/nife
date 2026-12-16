@@ -351,12 +351,12 @@ echo "==> the rustup retry (a dropped CDN connection retries; a real error does 
 # lint-scope: code
 # A stub rustup, no network. The retry only runs during a CDN outage, which no green CI run
 # exercises, so this is the only place its classifier and its bound are ever seen to work.
-helpers/rustup-retry-selftest.sh >/dev/null
+sh vendor/crate-workflows/helpers/rustup-retry-selftest.sh >/dev/null
 
 echo "==> apt-install writes a mirror source when the image has no Ubuntu source"
 # lint-scope: code
 # A stub apt-get and a scratch apt directory: run 48369081293 had no source the helper recognized.
-helpers/apt-install-selftest.sh >/dev/null
+sh vendor/crate-workflows/helpers/apt-install-selftest.sh >/dev/null
 
 echo "==> the continuous fuzz supervisor: its toolchain install, its stop and its windows.tsv rows"
 # lint-scope: code
@@ -1490,7 +1490,7 @@ echo "==> no [patch] section reaches main"
 # and is a local development aid, so none lands, in any manifest or .cargo/config.toml. The one entry
 # allowed is a path into vendor/, code this tree carries. helpers/patch-section-check-selftest.sh
 # plants each form and a clean tree.
-helpers/patch-section-check-selftest.sh >/dev/null
+sh vendor/crate-workflows/helpers/patch-section-check-selftest.sh >/dev/null
 helpers/patch-section-check.sh
 
 echo "==> the riscv64 Kani pin holds the stock Kani release"
@@ -3715,7 +3715,7 @@ echo "==> the prose ratchet (§212 words, §213 sentences, bold and passives)"
 # unlinked appendix is a lost document), so `--appendices` runs its orphan check alone.
 python3 helpers/prose_ratchet.py --selftest
 python3 helpers/prose_ratchet.py --appendices
-prose_documents | xargs -0 python3 vendor/crate-workflows/helpers/prose_caps.py
+prose_documents | xargs -0 python3 vendor/crate-workflows/helpers/prose_caps.py --baseline lint/prose-caps-baseline.tsv
 echo "==> the removed-files index (lint/removed.tsv: each path absent, each sha real, no retired number returns)"
 # lint-scope: both
 # lint-quick
@@ -4029,7 +4029,12 @@ echo "==> no base-token job checks out a head"
 # lint-quick
 python3 helpers/base_token_head_check.py --selftest >/dev/null
 python3 helpers/base_token_head_check.py
-helpers/open-kvm-selftest.sh
+sh vendor/crate-workflows/helpers/open-kvm-selftest.sh
+# The engine's selftest scans the template's workflows; nife's own must carry no copy of the recipe.
+if git grep -n '99-kvm4all' -- .github/workflows; then
+    echo "lint: a workflow holds a copy of the udev recipe: run helpers/open-kvm.sh instead" >&2
+    exit 1
+fi
 # Milestone 640 (a gate is not evidence until somebody has watched it fail), provisional: every
 # workflow cites a run where it went red (or fired) for the reason it exists, or says `never`, and
 # only a workflow main already had when this landed (2026-10-04) may say `never`, which is read from

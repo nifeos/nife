@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """A CI job has a wall-time budget, and nothing may exceed it quietly.
 
-    helpers/job_budget.py check <job> <started-epoch>   # the last step of the heavy jobs
+    helpers/job_budget.py check <job> <started-epoch>
+                                                        # the last step of the heavy jobs
     helpers/job_budget.py lint [WORKFLOW...]            # script/lint: every job carries the check
                                                         # (the workflows default to this template's)
     helpers/job_budget.py --selftest
@@ -21,16 +22,19 @@ until a budget with a warning line existed. The same creep happens on a crate's 
 
 - Every heavy job in this template's workflows opens with a step that records `JOB_STARTED_AT`,
   and closes with an `if: always()` step that runs `check`.
-- `check` warns at 85% of the budget (17 of 20 minutes) and fails above it. The warning never
-  changes the exit status; it is one line on the run, beside the step summary below.
+- `check` warns at 85% of the job's budget and fails above it: `falsify` warns at 25.5 minutes of 30
+  and the gate at 76.5 of 90. The warning never changes the exit status; it is one line on the run,
+  beside the step summary below.
 - `check` also writes the job's time against its budget to the run's step summary, when
   `GITHUB_STEP_SUMMARY` names one, so a reader of a run starts from the number.
-- The budget is `BUDGET_MINUTES` unless `.github/ci-job-budgets` raises it for that job. A line there
-  is `<job> <minutes> <reason>`, and a line without a reason is refused, so a budget grows only by
-  saying why in the diff that grows it.
+- The budget is `default_minutes(job)`: the measured default in `BUDGET_DEFAULTS` for a job the table
+  names, and `BUDGET_MINUTES` for every other job. A caller's `.github/ci-job-budgets` holds one
+  `<job> <minutes> <reason>` line only for a job measured above its default, and a line without a
+  reason, or one at or below the default, is refused, so a budget grows only by saying why in the
+  diff that grows it.
 - `timeout-minutes` is set on every job and is at most the budget plus `MARGIN_MINUTES`, so creep
-  ends a job at 25 minutes rather than burning an hour. A job with no `timeout-minutes` gets
-  GitHub's six hours, which is how nife's old bound was never a bound.
+  ends a 30-minute job at 35 and the 90-minute gate at 95 rather than burning an hour. A job with no
+  `timeout-minutes` gets GitHub's six hours, which is how nife's old bound was never a bound.
 - A job with no `actions/checkout` has no `helpers/` to run, so it is exempt from the two steps and
   still needs the timeout.
 
@@ -39,13 +43,13 @@ budget does not depend on anyone remembering to give the next job one.
 
 # BUGS
 
-- A crate repository has no merge-group medians to tune against, so the 20-minute default and the
-  85% warning line arrive by adoption from nife, not by measurement. `.github/ci-job-budgets` in
-  the caller is where a measured correction lands.
+- The defaults are the estate's measurements, each one read from the runs of the job it covers, and
+  a job this table does not fit takes one line with its reason in `.github/ci-job-budgets` in the
+  caller. `BUDGET_MINUTES` at 20 stays the fallback for every job the table does not name.
 - The clock starts at the job's first step, so runner provisioning and image setup before it are not
   counted. That is seconds, not minutes, on hosted runners.
 - A job that hits `timeout-minutes` is killed before its last step runs, so it reports the timeout
-  rather than the budget. At 25 against 20 that is the intended behavior.
+  rather than the budget. At 35 against 30, or 95 against 90, that is the intended behavior.
 """
 
 import os
@@ -54,6 +58,20 @@ import sys
 import time
 
 BUDGET_MINUTES = 20
+# The measured default for each job that needs more than the fallback. BUDGET_DEFAULTS is a
+# provisional name, as AGENTS.md asks beside a minted name.
+BUDGET_DEFAULTS = {
+    "falsify": 30,
+    "drift": 30,
+    "msrv": 30,
+    "semver": 30,
+    "miri": 60,
+    "fuzz": 30,
+    "publish": 30,
+    "mutation": 60,
+    "mutation-diff": 30,
+    "gate": 90,
+}
 WARN_FRACTION = 0.85
 MARGIN_MINUTES = 5
 WORKFLOWS = [".github/workflows/check.yml", ".github/workflows/proofs.yml",
@@ -61,8 +79,20 @@ WORKFLOWS = [".github/workflows/check.yml", ".github/workflows/proofs.yml",
              ".github/workflows/release.yml", ".github/workflows/mutation.yml"]
 RATCHET = ".github/ci-job-budgets"
 
+# The root of the tree this helper ships in, from the helper's own path so it does not depend on the
+# working directory. The selftest runs `lint` and the two budgets-file checks over this template's
+# own files, and must give the same verdict wherever it is called from. `check` still reads a
+# caller's budgets file from the working directory, because that is the checkout the caller runs in.
+TEMPLATE_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
 START_MARK = "JOB_STARTED_AT"
 CHECK_MARK = "helpers/job_budget.py check"
+
+
+def default_minutes(job):
+    """The job's measured default: its `BUDGET_DEFAULTS` entry, or `BUDGET_MINUTES`. A provisional
+    name, as AGENTS.md asks beside a minted name."""
+    return BUDGET_DEFAULTS.get(job, BUDGET_MINUTES)
 
 
 def parse_ratchet(text):
@@ -77,9 +107,9 @@ def parse_ratchet(text):
             problems.append("%s:%d: want `<job> <minutes> <reason>`, got %r" % (RATCHET, n, line))
             continue
         job, minutes, reason = parts[0], int(parts[1]), parts[2]
-        if minutes <= BUDGET_MINUTES:
+        if minutes <= default_minutes(job):
             problems.append("%s:%d: %s is raised to %d, which is not above the default %d"
-                            % (RATCHET, n, job, minutes, BUDGET_MINUTES))
+                            % (RATCHET, n, job, minutes, default_minutes(job)))
         if not reason.strip():
             problems.append("%s:%d: %s has no reason" % (RATCHET, n, job))
         budgets[job] = minutes
@@ -87,7 +117,8 @@ def parse_ratchet(text):
 
 
 def budget_for(job, ratchet):
-    return ratchet.get(job, BUDGET_MINUTES)
+    """The job's budget: the caller's ratchet line, or its default."""
+    return ratchet.get(job, default_minutes(job))
 
 
 def check(job, started, now, ratchet):
@@ -203,7 +234,11 @@ def lint_workflow(path, text, ratchet):
     return problems
 
 
-def lint(root=".", workflows=WORKFLOWS):
+def lint(root=None, workflows=WORKFLOWS):
+    # A caller passes its own tree (the selftest does, over a temporary one); with no root, read this
+    # template's, resolved from the helper's path so the verdict does not depend on the working
+    # directory.
+    root = TEMPLATE_ROOT if root is None else root
     ratchet_text = ""
     try:
         with open(os.path.join(root, RATCHET)) as f:
@@ -254,9 +289,31 @@ def selftest():
             ok = False
             print("FAIL %s: got %r want %r" % (label, got, want), file=sys.stderr)
 
-    # check(): quiet under 17, warns from 17 (85%, §254), fails above 20, and a ratchet moves both
-    # lines. Milestone 808's exit criterion 4: fires above the line, silent below, never changes
-    # the exit status.
+    # The measured default for each job that needs more than the fallback. The literal is what pins
+    # each number: comparing the table with itself would pass whatever it held.
+    expect("the measured defaults",
+           {j: budget_for(j, {}) for j in
+            ("falsify", "drift", "msrv", "semver", "miri", "fuzz", "publish", "mutation",
+             "mutation-diff", "gate")},
+           {"falsify": 30, "drift": 30, "msrv": 30, "semver": 30, "miri": 60, "fuzz": 30,
+            "publish": 30, "mutation": 60, "mutation-diff": 30, "gate": 90})
+    expect("every other job keeps the 20-minute fallback",
+           {j: budget_for(j, {}) for j in ("clippy", "tests", "kani", "loom", "standalone")},
+           {"clippy": 20, "tests": 20, "kani": 20, "loom": 20, "standalone": 20})
+
+    # falsify defaults to 30 now: at 25 minutes it passes, where the old 20-minute default failed.
+    expect("falsify at 25 minutes passes its 30-minute default", check("falsify", 0, 25 * 60, {})[0], 0)
+    expect("falsify just over 30 minutes fails", check("falsify", 0, 30 * 60 + 1, {})[0], 1)
+    expect("miri at 59 minutes passes its 60-minute default", check("miri", 0, 59 * 60, {})[0], 0)
+    expect("miri over 3600 seconds fails", check("miri", 0, 3601, {})[0], 1)
+    expect("falsify warns at 25.5 minutes", check("falsify", 0, 1530, {})[1].startswith("::warning::"), True)
+    expect("falsify at 25.4 minutes is quiet", check("falsify", 0, 1524, {})[1][:3], "==>")
+    expect("falsify summary line", summary_line("falsify", 0, 17 * 60, {}),
+           "| `falsify` | 17.0 | 30 | 57% | |")
+
+    # check() over a job the table does not name: quiet under 17, warns from 17 (85%, §254), fails
+    # above 20, and a ratchet moves both lines. Milestone 808's exit criterion 4: fires above the
+    # line, silent below, never changes the exit status.
     expect("quiet", (check("j", 0, 14 * 60, {})[0], check("j", 0, 14 * 60, {})[1][:3]), (0, "==>"))
     expect("quiet at 15 (the old 75% line)", check("j", 0, 15 * 60, {})[1][:3], "==>")
     expect("quiet just under 17", check("j", 0, 17 * 60 - 1, {})[1][:3], "==>")
@@ -271,6 +328,17 @@ def selftest():
     expect("summary line", summary_line("j", 0, 17 * 60, {}), "| `j` | 17.0 | 20 | 85% | warning |")
     expect("summary line quiet", summary_line("j", 0, 6 * 60, {}), "| `j` | 6.0 | 20 | 30% | |")
 
+    # The gate's 90-minute default covers the 80-minute mutation wait its job bounds.
+    expect("a gate at the 80-minute mutation wait passes", check("gate", 0, 80 * 60, {})[0], 0)
+    expect("a gate over 90 minutes fails", check("gate", 0, 91 * 60, {})[0], 1)
+    expect("a caller's raise wins above the default", check("gate", 0, 100 * 60, {"gate": 120})[0], 0)
+    expect("the gate summary line", summary_line("gate", 0, 45 * 60, {}),
+           "| `gate` | 45.0 | 90 | 50% | |")
+
+    # kani is not in the table: line_editor's measured 25 is a raise above the 20-minute fallback.
+    expect("kani at 25 minutes fails the 20-minute fallback", check("kani", 0, 25 * 60, {})[0], 1)
+    expect("kani raised to 25 passes", check("kani", 0, 25 * 60, {"kani": 25})[0], 0)
+
     # The ratchet file refuses a raise with no reason, a non-raise, and junk.
     _, p = parse_ratchet("cpu-matrix 24\n")
     expect("no reason refused", len(p), 1)
@@ -278,6 +346,16 @@ def selftest():
     expect("not a raise refused", len(p), 1)
     b, p = parse_ratchet("# c\n\ncpu-matrix 24 split is owed\n")
     expect("good ratchet", (b, p), ({"cpu-matrix": 24}, []))
+
+    # A raise at or below its job's default is refused as raising nothing, and the message names
+    # that default; a raise above it is accepted.
+    for line in ("falsify 30 one shard", "miri 60 slow", "mutation 60 one shard",
+                 "mutation-diff 30 one shard", "gate 90 the wait", "drift 20 two channels"):
+        _, p = parse_ratchet(line + "\n")
+        expect("at or below its default refused: %s" % line.split()[0], len(p), 1)
+    for line in ("falsify 31 one shard", "kani 25 measured here"):
+        _, p = parse_ratchet(line + "\n")
+        expect("above its default accepted: %s" % line.split()[0], p, [])
 
     # lint(): the good fixture passes, and each wrong form is named.
     expect("good fixture", lint_workflow("f", GOOD, {}), [])
@@ -291,6 +369,13 @@ def selftest():
     bad = GOOD.replace("    timeout-minutes: 25\n", "")
     expect("timeout missing", len(lint_workflow("f", bad, {})), 1)
     expect("gate with no checkout is exempt from the steps", [p for p in lint_workflow("f", GOOD, {}) if "gate" in p], [])
+
+    # lint_workflow reads the same table: miri's 65-minute timeout is its 60-minute budget plus the
+    # margin, and 66 is one problem. Against a 20-minute default, 65 would already be one.
+    miri = GOOD.replace("  quick:", "  miri:").replace("timeout-minutes: 25", "timeout-minutes: 65")
+    expect("miri at 65 minutes passes its 60-minute default", lint_workflow("f", miri, {}), [])
+    over = miri.replace("timeout-minutes: 65", "timeout-minutes: 66")
+    expect("miri at 66 minutes is over the budget plus the margin", len(lint_workflow("f", over, {})), 1)
 
     # lint() reads the workflows it is given, not only this template's.
     import tempfile
@@ -306,6 +391,16 @@ def selftest():
         with open(other, "w") as f:
             f.write(no_budget)
         expect("other workflow, no budget step", bool(lint(tmp, [".github/workflows/other.yml"])), True)
+
+    # The shipped workflows pass the lint on the defaults alone, which fails if a default the tree's
+    # timeouts rely on is missing (miri's 60 beside its 60-minute timeout is the sharpest). Neither
+    # budgets file is left behind.
+    expect("the shipped workflows pass the budget lint", lint(), [])
+    # Both existence checks read this template's own tree rather than the working directory, so the
+    # case gives the same verdict wherever the selftest is called from.
+    expect("no budgets file in the template", os.path.exists(os.path.join(TEMPLATE_ROOT, RATCHET)), False)
+    expect("no budgets file in the scaffold",
+           os.path.exists(os.path.join(TEMPLATE_ROOT, "scaffold", RATCHET)), False)
 
     print("job-budget selftest: %s" % ("ok" if ok else "FAILED"))
     return 0 if ok else 1

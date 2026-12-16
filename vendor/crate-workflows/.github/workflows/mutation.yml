@@ -1,0 +1,440 @@
+# The reusable full mutation run: cargo-mutants over the whole crate, in shards, judged against the
+# caller's .github/mutants-exempts.
+
+# The caller's thin workflow carries the schedule (its own weekday, three tries inside 08:00-13:00
+# UTC: `python3 helpers/mutation_plan.py schedule <repository>` prints the line) and
+# workflow_dispatch. Every run records what it did in the name of its `mutation-record` job, which
+# the next run and the release gate read.
+
+# A red scheduled or dispatched run files one issue in the caller's repository, labeled
+# `mutation-survivors`, and a later green full run closes it (the `mutation-issue` job). For that
+# the caller grants `issues: write` on its mutation job; a caller that does not still runs, and the
+# filing ends in a warning.
+
+name: mutation
+
+on:
+  workflow_call:
+    inputs:
+      manifest-path:
+        type: string
+        default: Cargo.toml
+      mutants-per-shard:
+        description: The most mutants one mutation shard tests. The run is split into
+          ceil(mutants / this) shards, so a crate under the figure runs as one shard.
+          At about 15 seconds a mutant, two at a time, 200 mutants take 25 minutes against the
+          mutation job's 60; a crate whose tests are slower lowers it.
+        type: number
+        default: 200
+      max-parallel:
+        description: The most mutation shards that run at once. Each holds one hosted runner, so
+          a large crate raises it only when the organization has runners to spare.
+        type: number
+        default: 2
+      test-tool:
+        description: What runs each mutant's tests, `cargo` (cargo test) or `nextest` (cargo
+          nextest). nextest runs the test binaries side by side instead of one after another and
+          stops at the first failure, which cuts the time of a crate whose tests are spread over
+          many binaries. It does not run doctests, so a crate whose doctests catch mutants keeps
+          `cargo`.
+        type: string
+        default: cargo
+      skip-unchanged:
+        description: Test nothing when the newest full run on this branch was green for the same
+          fingerprint (helpers/mutation_plan.py). Off for the template's own selftest.
+        type: boolean
+        default: true
+      stagger:
+        description: Defer a scheduled run that starts outside 08:00-13:00 UTC, and fail one on
+          another weekday than the repository's own. Off for the template's own selftest.
+        type: boolean
+        default: true
+
+# No top-level permissions: every job below names its own, contents: read, except mutation-issue,
+# which takes what the caller grants (see that job). A top-level block would bind mutation-issue
+# too, and a job here that asked for issues: write by name would fail the caller's whole run at
+# startup whenever the caller had not granted it (helpers/workflow_shape.py, INHERITS_CALLER).
+
+concurrency:
+  group: mutation-${{ github.workflow }}-${{ github.ref }}${{ (inputs.manifest-path != 'Cargo.toml' && inputs.manifest-path != './Cargo.toml') && format('-{0}', inputs.manifest-path) || '' }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  MANIFEST: ${{ inputs.manifest-path }}
+
+jobs:
+  lag:
+    name: lag (template release)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 5
+    steps:
+      - name: clock
+        run: echo "JOB_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .crate-workflows
+          persist-credentials: false
+      - run: .crate-workflows/helpers/lag-check.sh
+        env:
+          JOB_WORKFLOW_SHA: ${{ job.workflow_sha }}
+          GH_TOKEN: ${{ github.token }}
+      - name: budget
+        if: always()
+        run: python3 .crate-workflows/helpers/job_budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
+
+  # Mutation testing in shards. A large crate has thousands of mutants, which one hosted job cannot
+  # test inside its timeout, so mutation-plan counts them, `mutation` tests one shard each, and
+  # mutation-verdict judges every shard's outcomes together. The verdict job carries the name
+  # `mutation`, so `mutation / mutation` is the one status a caller reads (the caller's job id is
+  # `mutation`). The shard job keeps the id `mutation`, so a caller's existing budget line for it
+  # still applies.
+  #
+  # Before counting, the plan decides whether to test at all (helpers/mutation_plan.py has the
+  # rules): a scheduled run outside 08:00-13:00 UTC is deferred, a later try the same day is a
+  # repeat, and a tree whose fingerprint matches the newest full run, when that run was green, is
+  # unchanged. Each of those exits green in seconds with a notice, and the shards are skipped.
+  mutation-plan:
+    name: mutation plan (decide, then count the mutants)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 10
+    outputs:
+      mode: ${{ steps.window.outputs.mode == 'deferred' && 'deferred' || steps.compare.outputs.mode }}
+      record: ${{ steps.window.outputs.mode == 'deferred' && 'deferred' || steps.compare.outputs.record }}
+      shards: ${{ steps.plan.outputs.shards || '[0]' }}
+      count: ${{ steps.plan.outputs.count || '1' }}
+    steps:
+      # The run window is judged on this step's clock, the moment the plan job started.
+      - name: clock
+        run: |
+          echo "JOB_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
+          echo "RUN_CLOCK=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .crate-workflows
+          persist-credentials: false
+      - name: the run window and this repository's weekday
+        id: window
+        env:
+          EVENT: ${{ github.event_name }}
+          STAGGER: ${{ inputs.stagger }}
+        run: |
+          python3 .crate-workflows/helpers/mutation_plan.py window --event "$EVENT" \
+            --repository "$GITHUB_REPOSITORY" --now "$RUN_CLOCK" --stagger "$STAGGER"
+      - uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
+        if: steps.window.outputs.mode == 'run'
+        with:
+          tool: cargo-mutants@27.1.0
+      - name: fingerprint, and the newest full run's
+        id: compare
+        if: steps.window.outputs.mode == 'run'
+        env:
+          EVENT: ${{ github.event_name }}
+          WORKFLOW_REF: ${{ github.workflow_ref }}
+          SKIP_UNCHANGED: ${{ inputs.skip-unchanged }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          fp=$(python3 .crate-workflows/helpers/mutation_plan.py fingerprint \
+            --crate-dir "$(dirname "$MANIFEST")" --template-dir .crate-workflows)
+          echo "==> fingerprint $fp"
+          python3 .crate-workflows/helpers/mutation_plan.py compare --event "$EVENT" \
+            --repository "$GITHUB_REPOSITORY" --workflow-ref "$WORKFLOW_REF" \
+            --branch "$GITHUB_REF_NAME" --run-id "$GITHUB_RUN_ID" --now "$RUN_CLOCK" \
+            --fingerprint "$fp" --skip-unchanged "$SKIP_UNCHANGED" --manifest-path "$MANIFEST"
+      # The shard count is ceil(mutants / mutants-per-shard), at least one. A matrix holds at most
+      # 256 jobs, so a count above that is refused with the input that fixes it.
+      - id: plan
+        if: steps.compare.outputs.mode == 'full'
+        env:
+          PER_SHARD: ${{ inputs.mutants-per-shard }}
+        run: |
+          set -e
+          case "$PER_SHARD" in '' | *[!0-9]* | 0)
+            echo "::error::mutants-per-shard must be a whole number above zero, got '$PER_SHARD'"
+            exit 1
+          esac
+          cd "$(dirname "$MANIFEST")"
+          mutants=$("$GITHUB_WORKSPACE/.crate-workflows/helpers/cargo-mutants.sh" --list --json | jq length)
+          shards=$(( (mutants + PER_SHARD - 1) / PER_SHARD ))
+          [ "$shards" -ge 1 ] || shards=1
+          if [ "$shards" -gt 256 ]; then
+            echo "::error::$mutants mutants at $PER_SHARD a shard is $shards shards, over the 256 a matrix holds; raise mutants-per-shard"
+            exit 1
+          fi
+          echo "==> $mutants mutants in $shards shard(s) of at most $PER_SHARD"
+          echo "count=$shards" >> "$GITHUB_OUTPUT"
+          echo "shards=$(jq -cn --argjson n "$shards" '[range($n)]')" >> "$GITHUB_OUTPUT"
+      - name: budget
+        if: always()
+        run: python3 .crate-workflows/helpers/job_budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
+
+  mutation:
+    name: mutation shard ${{ matrix.shard }} of ${{ needs.mutation-plan.outputs.count }}
+    needs: mutation-plan
+    if: needs.mutation-plan.outputs.mode == 'full'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 60
+    # At most max-parallel shards at once (default two): a caller that raises it holds that many
+    # of the organization's hosted runners while other repositories' pull requests wait.
+    strategy:
+      fail-fast: false
+      max-parallel: ${{ inputs.max-parallel }}
+      matrix:
+        shard: ${{ fromJSON(needs.mutation-plan.outputs.shards) }}
+    steps:
+      - name: clock
+        run: echo "JOB_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .crate-workflows
+          persist-credentials: false
+      - uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
+        with:
+          tool: cargo-mutants@27.1.0
+      - if: inputs.test-tool == 'nextest'
+        uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
+        with:
+          tool: cargo-nextest@0.9.152
+      # cargo-mutants exits 2 when a mutant survives and 3 when one times out. Both are verdicts
+      # for mutation-verdict to judge against the exemptions once every shard is in, so this step
+      # swallows exactly those two codes and no other. Round-robin spreads each file's mutants
+      # over every shard, so one slow file does not land on one shard.
+      #
+      # Each mutant's test timeout is three times the shard's own unmutated test run, measured on
+      # the same runner, rather than a flat figure: a flat 300 seconds sat below a normal pass of a
+      # slow suite on a slow runner, so a surviving mutant was reported as a timeout and the
+      # unmutated run itself could time out, while a fast suite waited 300 seconds on a real hang.
+      # Debug information is off (CARGO_PROFILE_*_DEBUG): nothing reads it here, and writing it
+      # costs build time and disk. Debug assertions and overflow checks stay on.
+      # helpers/cargo-mutants.sh holds each test process to a share of the runner's memory, so a
+      # mutant that allocates without end fails its test instead of taking the runner down.
+      - env:
+          SHARD: ${{ matrix.shard }}
+          SHARDS: ${{ needs.mutation-plan.outputs.count }}
+          TEST_TOOL: ${{ inputs.test-tool }}
+          CARGO_PROFILE_DEV_DEBUG: 0
+          CARGO_PROFILE_TEST_DEBUG: 0
+        run: |
+          cd "$(dirname "$MANIFEST")"
+          echo "MUTANTS_OUT=$(pwd)/mutants.out" >> "$GITHUB_ENV"
+          tool=()
+          case "$TEST_TOOL" in
+            cargo) ;;
+            # nextest stops at the first failure on its own; immediate also ends the tests still
+            # running then, rather than waiting for them.
+            nextest) tool=(--test-tool nextest --cargo-test-arg=--max-fail=1:immediate) ;;
+            *)
+              echo "::error::test-tool is $TEST_TOOL; it takes cargo or nextest"
+              exit 1
+              ;;
+          esac
+          # --output keeps mutants.out here: cargo-mutants otherwise writes it at the workspace root.
+          "$GITHUB_WORKSPACE/.crate-workflows/helpers/cargo-mutants.sh" --output "$(pwd)" --jobs 2 --timeout-multiplier 3 "${tool[@]}" --shard "$SHARD/$SHARDS" --sharding round-robin || rc=$?
+          case "${rc:-0}" in
+            0 | 2 | 3) ;;
+            *) exit "$rc" ;;
+          esac
+      # One call of this workflow for each crate lands in one run, and two artifacts of one name
+      # in a run collide, so a crate not at the repository root puts its directory in the name.
+      - run: echo "ARTIFACT_SUFFIX=$(.crate-workflows/helpers/crate-slug.sh "$MANIFEST")" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: mutants${{ env.ARTIFACT_SUFFIX }}-shard-${{ matrix.shard }}
+          path: ${{ env.MUTANTS_OUT }}
+      - name: budget
+        if: always()
+        run: python3 .crate-workflows/helpers/job_budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
+
+  # A report with a tooth: a survivor or a timeout in any shard fails the run unless the caller's
+  # .github/mutants-exempts lists it, one entry per line with its reason. It runs on always(), so
+  # a failed plan or shard makes this job red rather than skipped, since a skipped job would
+  # satisfy a required status.
+  #
+  # When the plan decided to test nothing (deferred, repeat, unchanged), the shards are skipped and
+  # this job passes at once, repeating the plan's notice; a plan that failed is red here.
+  mutation-verdict:
+    name: mutation
+    needs: [mutation-plan, mutation]
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 10
+    steps:
+      - name: clock
+        run: echo "JOB_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .crate-workflows
+          persist-credentials: false
+      - name: every shard ran
+        id: ran
+        env:
+          PLAN: ${{ needs.mutation-plan.result }}
+          MODE: ${{ needs.mutation-plan.outputs.mode }}
+          RECORD: ${{ needs.mutation-plan.outputs.record }}
+          SHARDS: ${{ needs.mutation.result }}
+        run: |
+          if [ "$PLAN" = success ] && [ "$MODE" != full ]; then
+            case "$MODE" in
+              deferred | repeat | unchanged) ;;
+              *) echo "::error::mutation plan passed with no decision ('$MODE')"; exit 1 ;;
+            esac
+            echo "::notice::mutation: nothing tested in this run ($RECORD)"
+            echo "judge=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ "$PLAN" != success ] || [ "$SHARDS" != success ]; then
+            echo "::error::mutation plan was $PLAN and the shards were $SHARDS; the failing job's log says why"
+            exit 1
+          fi
+          echo "judge=true" >> "$GITHUB_OUTPUT"
+      - name: this crate's artifact names
+        run: echo "ARTIFACT_SUFFIX=$(.crate-workflows/helpers/crate-slug.sh "$MANIFEST")" >> "$GITHUB_ENV"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        if: steps.ran.outputs.judge == 'true'
+        with:
+          pattern: mutants${{ env.ARTIFACT_SUFFIX }}-shard-*
+          path: ${{ runner.temp }}/mutants-shards
+      # Named, with an annotation of its own, so a refusal reads as the gate's and not as the
+      # download step above it, whose echoed inputs include the words `digest-mismatch: error`.
+      - name: judge the survivors against the exemptions
+        if: steps.ran.outputs.judge == 'true'
+        env:
+          SHARDS: ${{ needs.mutation-plan.outputs.count }}
+          OUT: ${{ runner.temp }}/mutants-shards
+        run: |
+          set -e
+          # One shard downloads with outcomes.json in $OUT itself, several into a subdirectory
+          # each; the gate counts both layouts and refuses a count other than $SHARDS.
+          # cargo-mutants names a file from the workspace root, so a crate in a directory of its
+          # own is `<crate>/src/lib.rs:16` in the exemptions, and only the entries under this
+          # crate's directory can be called stale by this crate's run.
+          prefix=$(python3 .crate-workflows/helpers/crate_info.py prefix "$MANIFEST")
+          # --findings keeps what the gate refused for mutation-issue, which lists it in the issue.
+          if ! python3 .crate-workflows/helpers/mutants_gate.py --shards "$SHARDS" --prefix "$prefix" \
+            --findings "$RUNNER_TEMP/mutation-findings.json" \
+            "$OUT" "$GITHUB_WORKSPACE/.github/mutants-exempts"; then
+            echo "::error::the mutation gate refused this run: each SURVIVOR, TIMEOUT or stale exemption it names is above"
+            exit 1
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always() && steps.ran.outputs.judge == 'true'
+        with:
+          name: mutation-findings${{ env.ARTIFACT_SUFFIX }}
+          path: ${{ runner.temp }}/mutation-findings.json
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: budget
+        if: always()
+        run: python3 .crate-workflows/helpers/job_budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
+
+  # The run's record, in this job's name, which is where the fingerprint is kept: the jobs API
+  # returns it to any token that can read this repository's Actions runs, and it lasts as long as
+  # the run, past the expiry of logs and artifacts. The next run and the release gate read it
+  # (helpers/mutation_plan.py lists the four forms). It runs on always() so a red run is on record
+  # too; whether a run counts is read from the run's own conclusion, never from this job.
+  mutation-record:
+    # A crate not at the repository root names itself in brackets, so a repository of several crates
+    # keeps one record for each in one run (helpers/mutation_plan.py, THE RECORD).
+    name: 'mutation record${{ (inputs.manifest-path != ''Cargo.toml'' && inputs.manifest-path != ''./Cargo.toml'') && format('' [{0}]'', inputs.manifest-path) || '''' }}: ${{ needs.mutation-plan.outputs.record }}'
+    needs: [mutation-plan, mutation-verdict]
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 5
+    steps:
+      - env:
+          RECORD: ${{ needs.mutation-plan.outputs.record }}
+          VERDICT: ${{ needs.mutation-verdict.result }}
+        run: |
+          echo "==> record: ${RECORD:-none (the plan did not decide)}; verdict: $VERDICT"
+          # The backticks are literal markdown, not command substitution.
+          # shellcheck disable=SC2016
+          printf '### Mutation record\n\n`%s` (verdict: %s)\n' "${RECORD:-none}" "$VERDICT" >> "$GITHUB_STEP_SUMMARY"
+
+  # The crate's issue for a red full run (helpers/mutation_issue.py has the rules): a red verdict
+  # opens it, or rewrites the open one and comments with the run's link; a green full run comments
+  # and closes it. Scheduled and dispatched runs only: this workflow is not a pull request gate.
+  #
+  # A cancelled run (`gh run cancel`) leaves the plan or the shards `cancelled`, which turns the
+  # verdict red although nothing was found; helpers/mutation_issue.py then leaves the issue as it
+  # is, neither opening, rewriting nor closing it. A plan or shard that failed still files.
+  #
+  # Filing never sets the run's conclusion. Every API refusal is a warning and exit 0, and
+  # continue-on-error keeps any other fault here off the run's conclusion, so the verdict job alone
+  # decides red or green.
+  #
+  # This job names no permissions, so it holds exactly what the caller's mutation job grants. It
+  # needs `issues: write`; a caller that grants only `contents: read` still runs, and this job ends
+  # in a warning that names the missing permission. Each crate of a repository of several has an
+  # issue of its own, told apart by its manifest path, since the calls run at the same time.
+  mutation-issue:
+    name: mutation issue
+    needs: [mutation-plan, mutation, mutation-verdict]
+    # The default branch only: a run dispatched on a pull request's branch (check / mutation-diff
+    # names that command) must neither open the issue nor close it.
+    if: >-
+      always() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+      && github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: true
+    steps:
+      - name: clock
+        run: echo "JOB_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .crate-workflows
+          persist-credentials: false
+      - name: this crate's artifact names
+        run: echo "ARTIFACT_SUFFIX=$(.crate-workflows/helpers/crate-slug.sh "$MANIFEST")" >> "$GITHUB_ENV"
+      # Absent when the judge never ran (the plan or a shard failed first, or nothing was tested);
+      # the issue then says the judge did not run, so a missing file is not this job's failure.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        if: needs.mutation-verdict.result == 'failure' || needs.mutation-plan.outputs.mode == 'full'
+        continue-on-error: true
+        with:
+          name: mutation-findings${{ env.ARTIFACT_SUFFIX }}
+          path: ${{ runner.temp }}/mutation-findings
+      - name: open, update or close the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERDICT: ${{ needs.mutation-verdict.result }}
+          PLAN: ${{ needs.mutation-plan.result }}
+          SHARDS: ${{ needs.mutation.result }}
+          MODE: ${{ needs.mutation-plan.outputs.mode }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          python3 .crate-workflows/helpers/mutation_issue.py file --verdict "$VERDICT" --mode "$MODE" \
+            --plan-result "$PLAN" --shards-result "$SHARDS" \
+            --manifest-path "$MANIFEST" --findings "$RUNNER_TEMP/mutation-findings/mutation-findings.json" \
+            --repository "$GITHUB_REPOSITORY" --run-url "$RUN_URL" --branch "$GITHUB_REF_NAME" --sha "$GITHUB_SHA"
+      - name: budget
+        if: always()
+        run: python3 .crate-workflows/helpers/job_budget.py check "${{ github.job }}" "$JOB_STARTED_AT"

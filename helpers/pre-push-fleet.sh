@@ -61,7 +61,7 @@ esac
 #
 # The hook ends this half with a TERM when the text checks fail or the push is interrupted. lint-fleet
 # is waited for rather than run in the foreground, where the trap would not start until it ended.
-. "$root/helpers/end-descendants.sh"
+. "$root/vendor/crate-workflows/helpers/end-descendants.sh"
 out=
 on_signal() {
     trap '' HUP INT TERM
