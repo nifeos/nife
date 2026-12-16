@@ -4,8 +4,9 @@
 //!
 //! # BUGS
 //!
-//! - **The ledger page's pass list is built in** ([`swish::LEDGER_PAGE_PASS_LIST`]), so a package's
-//!   program cannot be added to it without a new build.
+//! - **The built-in ledger page's pass list is built in** ([`swish::LEDGER_PAGE_PASS_LIST`]), so a
+//!   built-in program cannot be added to it without a new build. A program run from bytes is passed
+//!   the page from its own `INTERFACES` declaration instead (nifeos/nife#4873).
 //!
 //! Name: provisional (lane maintainer/split-parents-to-zero, 2026-10-13 UTC).
 
@@ -142,6 +143,18 @@ pub(super) const NO_LEDGER_PAGE: u64 = 0;
 pub(super) fn passes_ledger_page(program: Program) -> bool {
     swish::passes_ledger_page(
         program,
+        HOLDS_LEDGER_PAGE.load(core::sync::atomic::Ordering::Relaxed) != NO_LEDGER_PAGE,
+    )
+}
+
+/// **Whether a spawn of a program run from bytes sends the ledger page**: the bytes'
+/// `INTERFACES` note declares the page (`declares`), and this session holds one
+/// (nifeos/nife#4873).
+///
+/// Name: provisional, minted 2026-12-16 (UTC) by lane/4873-ledger-pages.
+pub(super) fn image_is_passed_ledger_page(declares: bool) -> bool {
+    swish::image_is_passed_ledger_page(
+        declares,
         HOLDS_LEDGER_PAGE.load(core::sync::atomic::Ordering::Relaxed) != NO_LEDGER_PAGE,
     )
 }

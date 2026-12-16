@@ -3,7 +3,8 @@
 //! runs them against a fake card on every architecture and their order of operations, which is the
 //! safety argument, is tested before it is first tried on the card the board boots from.
 //! [`identify_card`] identifies the card, so the bench can print what it found before anything
-//! reads the card, and for an eMMC [`read_extended_card_specific_data`] reads its `EXT_CSD`.
+//! reads the card, and the driver keeps an eMMC's `EXT_CSD` on the card it returns, which the
+//! bench prints as fields and bytes.
 //! [`run_read_only_probe`] then reads sector 0, parses the MBR, reads the first partition's boot
 //! sector and times a sequential read from its start. None of them sends a command that writes.
 //! [`run_scratch_write_test`] writes only inside `MasterBootRecord::scratch_sector_range`'s range, after reading what
@@ -14,8 +15,7 @@
 //! Name: provisional. `bench` is the ratified word for the physical test bench (#3135), and the
 //! module that holds these steps for the bench is named for that role, `storage_bench_steps`.
 
-use designware_mobile_storage::command::{self, Command, Data, Response};
-use designware_mobile_storage::host_controller::{self, HostController, RegisterWindowAndClock};
+use designware_mobile_storage::host_controller::{HostController, RegisterWindowAndClock};
 use designware_mobile_storage::internal_direct_memory_access::DirectMemoryAccessRegion;
 use designware_mobile_storage::sd::{
     self, BLOCK_BYTES, BlockTransferError, BusWidth, Card, InitializationError,
@@ -82,6 +82,15 @@ pub(crate) const CURRENT_BUFFER_PHYSICAL_ADDRESS_REGISTER: u32 = 0x098;
 /// reads it straight after each read, for its transcript, and [`TransferWatch`] times its bits.
 pub(crate) const RAW_INTERRUPT_STATUS_REGISTER: u32 = 0x044;
 
+/// **Card Detect Register** (OpenBSD's `SDMMC_CDETECT`, the databook's `CDETECT`, offset `0x050`):
+/// bit 0 clear means a card is in the slot. The bench reads it raw for its transcript, before and
+/// after identification, and [`is_card_present`] turns that reading into present or absent.
+///
+/// Name: provisional, minted 2026-12-14 (UTC) by lane/storage-emmc-identification-log. The
+/// databook's register, spelled out, as the driver's own private copy is.
+#[doc(alias = "CDETECT")]
+pub(crate) const CARD_DETECT_REGISTER: u32 = 0x050;
+
 /// **FIFO full** (`STATUS_FIFO_FULL`, the databook's `fifo_full`, which `dwmmc-host` keeps): the
 /// FIFO is full.
 #[cfg(feature = "storage_read_matrix")]
@@ -91,6 +100,16 @@ const STATUS_QUEUE_FULL: u32 = 1 << 3;
 /// words are filled, bits 29:17 of `STATUS_REGISTER`.
 pub(crate) const fn queue_count(status: u32) -> u32 {
     (status >> 17) & 0x1fff
+}
+
+/// **Is a card in the slot**, from a raw `CDETECT` reading: bit 0 clear means present (active
+/// low, slot 0 of the databook). This is the driver's own `is_card_present` reading, taken over a
+/// value the bench has already read for its transcript.
+///
+/// Name: provisional, minted 2026-12-14 (UTC) by lane/storage-emmc-identification-log. A
+/// question over the reading, as the driver's own method is named.
+pub(crate) const fn is_card_present(card_detect: u32) -> bool {
+    card_detect & 1 == 0
 }
 
 /// **Where the data FIFO is**, given `VERID`: the databook puts it at `0x200` from release 2.40a
@@ -242,79 +261,36 @@ pub fn identify_card<R: RegisterWindowAndClock, D: DirectMemoryAccessRegion>(
     sd::identify(host, maximum_bus_width(bus_width))
 }
 
-/// The fields of an eMMC's extended card-specific data register (`EXT_CSD`) the bench prints. Byte
-/// offsets are JEDEC JESD84-B51's.
+/// **The capacity `sector_count` names, in mebibytes**: `sector_count` blocks of 512 bytes,
+/// divided by 2^20 and rounded down, as the bench's transcript has always printed it. A count
+/// under one mebibyte therefore reads as zero here, and the sector count beside it stays exact.
 ///
-/// Name: provisional. The register's name spelled out, then what the value holds.
-#[doc(alias = "EXT_CSD")]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ExtendedCardSpecificDataFields {
-    /// `SEC_COUNT`, bytes 212 to 215, little-endian: the sector count, the one field the driver
-    /// reads.
-    pub sector_count: u32,
-    /// `EXT_CSD_REV`, byte 192.
-    pub revision: u8,
-    /// `DEVICE_TYPE`, byte 196: the bus speed modes the device supports.
-    pub device_type: u8,
-    /// `BUS_WIDTH`, byte 183: 0 one line, 1 four, 2 eight, 5 and 6 the double data rate widths.
-    pub bus_width: u8,
-    /// `HS_TIMING`, byte 185.
-    pub high_speed_timing: u8,
-    /// `PARTITION_CONFIG`, byte 179: which partition boots and which one access reaches.
-    pub partition_config: u8,
-    /// `BOOT_SIZE_MULT`, byte 226: each boot partition in 128 KiB units.
-    pub boot_size_multiplier: u8,
-    /// `RPMB_SIZE_MULT`, byte 168: the replay-protected partition in 128 KiB units.
-    pub replay_protected_size_multiplier: u8,
+/// Name: provisional, minted 2026-12-14 (UTC) by lane/storage-emmc-identification-log. The
+/// register's name spelled out, then the unit spelled out.
+pub(crate) const fn extended_card_specific_data_capacity_mebibytes(sector_count: u64) -> u64 {
+    sector_count * BLOCK_BYTES as u64 / (1 << 20)
 }
 
-impl ExtendedCardSpecificDataFields {
-    /// Decode the fields from the register's 512 bytes.
-    ///
-    /// Name: provisional. The `from_` constructor of the standard library, named for its input.
-    #[must_use]
-    pub const fn from_register(r: &[u8; BLOCK_BYTES]) -> Self {
-        Self {
-            sector_count: u32::from_le_bytes([r[212], r[213], r[214], r[215]]),
-            revision: r[192],
-            device_type: r[196],
-            bus_width: r[183],
-            high_speed_timing: r[185],
-            partition_config: r[179],
-            boot_size_multiplier: r[226],
-            replay_protected_size_multiplier: r[168],
-        }
+/// **The bus mode `bus_width_byte` selects**, JEDEC JESD84-B51 Table 145 read over bits 3:0 of
+/// byte 183 (bit 7 is the enhanced strobe flag, bits 6:4 are reserved): 0 is 1-bit, 1 is 4-bit,
+/// 2 is 8-bit, 5 is 4-bit double data rate and 6 is 8-bit double data rate. Any other low nibble
+/// is reserved and reads as such; the raw byte is printed beside this, so a reserved or strobe
+/// value still shows in the transcript.
+///
+/// The crate decodes the same nibble to its own enum; the bench keeps these strings because they
+/// are the transcript's evidence, and a crate rename must not move them unnoticed.
+///
+/// Name: provisional, minted 2026-12-14 (UTC) by lane/storage-emmc-identification-log. The
+/// register and field spelled out, then what the value holds.
+pub(crate) const fn extended_card_specific_data_bus_width_mode(bus_width_byte: u8) -> &'static str {
+    match bus_width_byte & 0x0f {
+        0 => "1-bit",
+        1 => "4-bit",
+        2 => "8-bit",
+        5 => "4-bit DDR",
+        6 => "8-bit DDR",
+        _ => "reserved value",
     }
-}
-
-/// **Read an eMMC's `EXT_CSD`** with `CMD8` (`SEND_EXT_CSD`), a read of one 512-byte block, as
-/// `sd::identify` does to size the card. The driver keeps the register's bytes to itself, so the
-/// bench reads them again to print. Call only on a `CardKind::MultimediaCard` in the transfer
-/// state; on an SD card `CMD8` is `SEND_IF_COND` and moves no data.
-///
-/// Returns the fields and the card's `R1` status word, which the bench prints beside them, since
-/// an error bit there means the bytes are not the register.
-///
-/// # Errors
-///
-/// The host's error from the command or its data phase, unchanged.
-///
-/// Name: provisional. A verb phrase; the register's name spelled out.
-pub fn read_extended_card_specific_data<R: RegisterWindowAndClock, D: DirectMemoryAccessRegion>(
-    host: &mut HostController<R, D>,
-    register: &mut [u8; BLOCK_BYTES],
-) -> Result<(ExtendedCardSpecificDataFields, u32), host_controller::Error> {
-    let command = Command::with_data(
-        command::SEND_INTERFACE_CONDITION,
-        0,
-        Response::R1,
-        Data::read(BLOCK_BYTES as u32, 1),
-    );
-    let r1 = host.read_data(&command, register)?;
-    Ok((
-        ExtendedCardSpecificDataFields::from_register(register),
-        r1[0],
-    ))
 }
 
 /// **The read-only probe**, on a card [`identify_card`] identified. `buffer` is the transfer buffer
@@ -923,31 +899,65 @@ mod tests {
         });
     }
 
-    /// The `EXT_CSD` fields come from their JESD84 byte offsets, the sector count little-endian.
+    /// A raw `CDETECT` reading says a card is present exactly when bit 0 is clear, whatever the
+    /// other bits hold: 0 reads present, every odd value absent, every even value present.
+    ///
+    /// Falsification: replayable `kernel/falsifications/storage_bench_steps.tests.is_card_present_reads_only_bit_zero_of_card_detect.patch`
     #[test_case]
-    fn the_extended_card_specific_data_fields_are_read_from_their_offsets() {
-        let mut r = [0u8; BLOCK_BYTES];
-        r[212..216].copy_from_slice(&0x01d2_0000u32.to_le_bytes());
-        r[192] = 8;
-        r[196] = 0x57;
-        r[183] = 2;
-        r[185] = 1;
-        r[179] = 0x48;
-        r[226] = 32;
-        r[168] = 4;
+    fn is_card_present_reads_only_bit_zero_of_card_detect() {
+        assert!(is_card_present(0));
+        assert!(!is_card_present(1));
+        assert!(is_card_present(2));
+        assert!(!is_card_present(3));
+        assert!(is_card_present(0xffff_fffe));
+        assert!(!is_card_present(u32::MAX));
+    }
+
+    /// The capacity in mebibytes is the sector count in 512 byte blocks, rounded down: nothing
+    /// under 2048 sectors reaches one mebibyte, 2048 is exactly one, and the largest count a
+    /// register can hold does not overflow.
+    ///
+    /// Falsification: replayable `kernel/falsifications/storage_bench_steps.tests.the_extended_capacity_in_mebibytes_rounds_down_at_its_boundaries.patch`
+    #[test_case]
+    fn the_extended_capacity_in_mebibytes_rounds_down_at_its_boundaries() {
+        assert_eq!(extended_card_specific_data_capacity_mebibytes(0), 0);
+        assert_eq!(extended_card_specific_data_capacity_mebibytes(1), 0);
+        assert_eq!(extended_card_specific_data_capacity_mebibytes(2047), 0);
+        assert_eq!(extended_card_specific_data_capacity_mebibytes(2048), 1);
+        assert_eq!(extended_card_specific_data_capacity_mebibytes(2049), 1);
         assert_eq!(
-            ExtendedCardSpecificDataFields::from_register(&r),
-            ExtendedCardSpecificDataFields {
-                sector_count: 0x01d2_0000,
-                revision: 8,
-                device_type: 0x57,
-                bus_width: 2,
-                high_speed_timing: 1,
-                partition_config: 0x48,
-                boot_size_multiplier: 32,
-                replay_protected_size_multiplier: 4,
-            }
+            extended_card_specific_data_capacity_mebibytes(u64::from(u32::MAX)),
+            2_097_151
         );
+    }
+
+    /// Every bus mode `BUS_WIDTH` can name, every reserved low nibble, and the enhanced strobe
+    /// bit (bit 7) set over both a named mode and a reserved one: the mode follows bits 3:0.
+    ///
+    /// Falsification: replayable `kernel/falsifications/storage_bench_steps.tests.the_extended_bus_width_mode_follows_its_low_nibble.patch`
+    #[test_case]
+    fn the_extended_bus_width_mode_follows_its_low_nibble() {
+        for (byte, mode) in [
+            (0x00, "1-bit"),
+            (0x01, "4-bit"),
+            (0x02, "8-bit"),
+            (0x05, "4-bit DDR"),
+            (0x06, "8-bit DDR"),
+            (0x80, "1-bit"),
+            (0x86, "8-bit DDR"),
+            (0x03, "reserved value"),
+            (0x04, "reserved value"),
+            (0x07, "reserved value"),
+            (0x0f, "reserved value"),
+            (0x87, "reserved value"),
+            (0xff, "reserved value"),
+        ] {
+            assert_eq!(
+                extended_card_specific_data_bus_width_mode(byte),
+                mode,
+                "byte {byte:#04x}"
+            );
+        }
     }
 
     /// The timed read says which block it stopped at: the start of the command that failed.

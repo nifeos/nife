@@ -13,8 +13,9 @@ use crate::session_ledger::AtCeiling;
 impl Service<'_> {
     /// **Grant the console's job a region of `pages` pages** from the console's arena, or refuse.
     /// The answer goes to the asker's result endpoint, and the checks run in this order:
-    /// 1. An isolated child (`badge != 0`) is refused with `SPAWN_FAILED`: its ceiling is its slice
-    ///    of its parent's, which J7 of nifeos/nife#4824 gives it.
+    /// 1. An isolated child (`badge != 0`) is refused with `SPAWN_FAILED`: its memory is the slice
+    ///    its parent asked for and delegated (J7 of nifeos/nife#4824), and the child splits its
+    ///    jobs from that.
     /// 2. A count of 0, or over `u32::MAX`, is refused with `SPAWN_FAILED`.
     /// 3. A request past the ceiling is refused with
     ///    [`at_ceiling`](spawn_protocol::at_ceiling): the pages left and the pages asked, with
@@ -27,8 +28,8 @@ impl Service<'_> {
     pub(super) fn grant_region(&mut self, badge: u64, pages: u64) {
         let answer = self.spawn.answer_to(badge, self.c.result_ep);
         let failed = || (spawn_protocol::SPAWN_FAILED, 0, 0);
-        // An isolated child's own ceiling is its slice of its parent's, which J7 of
-        // nifeos/nife#4824 gives it.
+        // An isolated child never asks: its memory is the slice its parent asked for and
+        // delegated (J7 of nifeos/nife#4824), and the child splits its jobs from that.
         if badge != 0 || pages == 0 || pages > u64::from(u32::MAX) {
             let (r0, r1, r2) = failed();
             send(answer, r0, r1, r2);

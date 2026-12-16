@@ -2,8 +2,8 @@
 //! provisional).
 //!
 //! [`run`] replaces the hand-over: for the microSD slot and then the eMMC socket it reports the
-//! clocks, the controller and the card as found (for an eMMC, its `EXT_CSD` fields too) before it
-//! reads a block, then runs the read-only probe and a timed read (and,
+//! clocks, the controller and the card as found (for an eMMC, its `EXT_CSD` fields and raw bytes
+//! too) before it reads a block, then runs the read-only probe and a timed read (and,
 //! only in a `NIFE_STORAGE_BENCH_WRITE=scratch` build, the scratch write test on the microSD slot),
 //! repeats them through the IDMAC and the EL0 block server, and prints a `storage-bench:` verdict.
 //! After the verdict, so neither can hide it, it runs two steps from milestone 1050
@@ -663,9 +663,13 @@ fn print_identity(slot: &Slot, id: &Identity, depth: u32) {
     );
 }
 
-/// Print what identification found, and for an eMMC the `EXT_CSD` fields, before the probe reads
-/// any block. `CDETECT` is read again here, with the card identified, so a transcript shows whether
-/// the line follows the card.
+/// Print what identification found, and for an eMMC the `EXT_CSD` fields and raw bytes, before the
+/// probe reads any block. The raw CID and CSD words go out in the driver's own word order beside
+/// the decoded identification, so the fields the driver does not expose stay readable from the
+/// transcript. `CDETECT` is read again here, raw, with the card identified, so a transcript shows
+/// whether the line follows the card. The `EXT_CSD` fields and bytes are the register that
+/// identification read, which the driver keeps on the card; the bench issues no second read, so the
+/// line carries no `R1` status word.
 fn print_card(slot: &Slot, host: &mut HostController<Window>, c: &Card) {
     let card_id = c.card_id();
     let name = card_id
@@ -689,10 +693,26 @@ fn print_card(slot: &Slot, host: &mut HostController<Window>, c: &Card) {
         c.clock_hertz(),
         c.operation_conditions(),
     );
+    let (card_id_raw, card_specific_data_raw) = (c.card_id_raw(), c.card_specific_data_raw());
     say!(
         slot,
-        "card detect after identification: CDETECT says {}",
-        if host.is_card_present() {
+        "CID raw {:#010x} {:#010x} {:#010x} {:#010x}, CSD raw {:#010x} {:#010x} {:#010x} {:#010x}, RCA {:#06x}",
+        card_id_raw[0],
+        card_id_raw[1],
+        card_id_raw[2],
+        card_id_raw[3],
+        card_specific_data_raw[0],
+        card_specific_data_raw[1],
+        card_specific_data_raw[2],
+        card_specific_data_raw[3],
+        c.relative_card_address(),
+    );
+    let card_detect = host.registers_mut().read(bench::CARD_DETECT_REGISTER);
+    say!(
+        slot,
+        "card detect after identification: CDETECT {:#x} says {}",
+        card_detect,
+        if bench::is_card_present(card_detect) {
             "present"
         } else {
             "absent"
@@ -705,24 +725,50 @@ fn print_card(slot: &Slot, host: &mut HostController<Window>, c: &Card) {
         slot,
         "an eMMC answered; this boot reads it and never writes it"
     );
-    let mut register = [0u8; BLOCK_BYTES];
-    match bench::read_extended_card_specific_data(host, &mut register) {
-        Ok((e, r1)) => say!(
+    if let (Some(fields), Some(register)) = (
+        c.extended_card_specific_data(),
+        c.extended_card_specific_data_raw(),
+    ) {
+        say!(
             slot,
-            "EXT_CSD: SEC_COUNT {} ({} MiB), EXT_CSD_REV {}, DEVICE_TYPE {:#04x}, BUS_WIDTH {}, HS_TIMING {}, PARTITION_CONFIG {:#04x}, BOOT_SIZE_MULT {} ({} KiB per boot partition), RPMB_SIZE_MULT {}, R1 {:#010x}",
-            e.sector_count,
-            u64::from(e.sector_count) * BLOCK_BYTES as u64 / (1 << 20),
-            e.revision,
-            e.device_type,
-            e.bus_width,
-            e.high_speed_timing,
-            e.partition_config,
-            e.boot_size_multiplier,
-            u32::from(e.boot_size_multiplier) * 128,
-            e.replay_protected_size_multiplier,
-            r1,
-        ),
-        Err(e) => say!(slot, "EXT_CSD read failed: {e:?}"),
+            "EXT_CSD: SEC_COUNT {} ({} MiB), EXT_CSD_REV {}, DEVICE_TYPE {:#04x}, BUS_WIDTH {} ({}), HS_TIMING {}, PARTITION_CONFIG {:#04x}, BOOT_SIZE_MULT {} ({} KiB per boot partition), RPMB_SIZE_MULT {}",
+            fields.sector_count(),
+            bench::extended_card_specific_data_capacity_mebibytes(fields.sector_count()),
+            fields.revision(),
+            fields.device_type(),
+            fields.bus_width(),
+            bench::extended_card_specific_data_bus_width_mode(fields.bus_width()),
+            fields.high_speed_timing(),
+            fields.partition_configuration(),
+            fields.boot_size_multiplier(),
+            u32::from(fields.boot_size_multiplier()) * 128,
+            fields.replay_protected_size_multiplier(),
+        );
+        print_extended_card_specific_data_bytes(slot, register);
+    } else {
+        say!(slot, "EXT_CSD: the card carries no register");
+    }
+}
+
+/// Print one `EXT_CSD` register as sixteen lines of thirty-two lowercase hex bytes, the register
+/// that identification read and the driver keeps on the card. The decoded fields on the line above
+/// come from the same bytes.
+fn print_extended_card_specific_data_bytes(slot: &Slot, register: &[u8; BLOCK_BYTES]) {
+    for (index, chunk) in register.chunks(32).enumerate() {
+        crate::print!(
+            "storage-bench: slot {} ({}): EXT_CSD bytes {}..{}: ",
+            slot.index,
+            slot.board_role(),
+            index * 32,
+            index * 32 + chunk.len(),
+        );
+        for (at, byte) in chunk.iter().enumerate() {
+            if at > 0 {
+                crate::print!(" ");
+            }
+            crate::print!("{byte:02x}");
+        }
+        println!();
     }
 }
 

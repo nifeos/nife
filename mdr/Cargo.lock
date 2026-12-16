@@ -37,7 +37,7 @@ source = "git+https://github.com/partsfoundry/memory_address_kinds?rev=708ac40ed
 [[package]]
 name = "moho_abi"
 version = "0.1.0-pre.2"
-source = "git+https://github.com/nifeos/moho_abi?rev=0e12eb9723522a22e31bea525afa8da3cdfd6c0c#0e12eb9723522a22e31bea525afa8da3cdfd6c0c"
+source = "git+https://github.com/nifeos/moho_abi?rev=45c95bc7cbb8afb28e9792c7b3fe5f0edf5f03e3#45c95bc7cbb8afb28e9792c7b3fe5f0edf5f03e3"
 dependencies = [
  "memory_address_kinds",
 ]

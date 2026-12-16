@@ -54,8 +54,9 @@
 # `--new-work`, and this refuses to run with neither or both (ruling R1 on #1894,
 # 2026-10-10 UTC). An optional flag counted only the lanes whose briefer remembered it; a required
 # one is asked of every lane at the moment it knows its own purpose best. `--debt-paydown` opens
-# the draft with the `debt-paydown` label on; `--new-work` adds no label, and the draft's body
-# records which was chosen. nifeos/record:notes/debt-paydown.md has the definition. The name `debt-paydown`, as
+# the draft with the `debt-paydown` label on where the repository has one, and without it, with a
+# warning, where it has none (the label is never created here); `--new-work` adds no label, and
+# the draft's body records which was chosen. nifeos/record:notes/debt-paydown.md has the definition. The name `debt-paydown`, as
 # label and flag, was ratified on 2026-10-10 (UTC); `--new-work` is provisional.
 # helpers/claim-selftest.sh, run by script/lint-fleet, holds the refusal to that.
 #
@@ -83,8 +84,22 @@
 # the lane's owner and the worktree records it (`git config --worktree lane.owner`), and the git
 # hooks in .githooks refuse a commit or push under another owner. The line's format is defined in
 # nifeos/agent_workflow, skills/queue/SKILL.md, "The owner line". Under opencode, which sets
-# OPENCODE_SESSION_ID in its shell, the owner is derived from it when NIFE_CLAIM_OWNER is unset; a
-# person's claim writes `none`. The variable's name, NIFE_CLAIM_OWNER, is provisional.
+# OPENCODE_SESSION_ID in its shell, the owner is derived from it when NIFE_CLAIM_OWNER is unset;
+# under Hermes, which sets HERMES_SESSION_ID, the same fallback derives one. A Hermes lane's owner
+# is fixed per agent rather than per session, so its normal path is to pass that string in
+# NIFE_CLAIM_OWNER and treat the derived one as the fallback. A person's claim writes `none`. The
+# variable's name, NIFE_CLAIM_OWNER, is provisional.
+#
+# # Why a stopped claim can be run again
+#
+# A claim that stopped between cutting its worktree and opening its draft (a push refused, a draft
+# gh would not open) left a worktree, a branch and perhaps a pushed claim commit, and the same
+# command run again refused all three (nife#4932, 2026-12-14 UTC). The worktree a claim cuts holds
+# a marker, `nife-claim-pending` in its own git directory, until the draft is open. A run that finds
+# its worktree with that marker, naming its branch and checked out on it, clean, and holding at most
+# the one empty claim commit, resumes there: it makes the commit only if it is missing, pushes, and
+# opens the draft. Anything else at that path is refused as before. The marker's name is
+# provisional.
 #
 # See notes/scripts.md.
 
@@ -111,6 +126,8 @@ usage: script/claim <branch-name> (--debt-paydown | --new-work) [--worktree <dir
                      `record-worktrees` for record's copy of this script); $NIFE_WORKTREES replaces it.
                      A lane worktree leaves .claude/skills/ unchecked-out (helpers/sparse-skills.sh); a lane
                      that edits it runs git sparse-checkout disable first.
+                     A worktree that an earlier run of the same claim cut and stopped in before its draft
+                     opened is resumed, not refused.
   --title <text>    the draft pull request's title, and the text after "claim: " in the empty
                      commit. Default: the branch name itself; `gh pr edit` renames the pull
                      request later if a better title turns up mid-work.
@@ -127,7 +144,8 @@ usage: script/claim <branch-name> (--debt-paydown | --new-work) [--worktree <dir
                      .cargo/config.toml.
   --debt-paydown    the work repairs, cleans up, fixes a record or brings the tree up to a
                      standard it already has (nifeos/record:notes/debt-paydown.md); the draft gets the
-                     debt-paydown label. Exactly one of this or --new-work is required.
+                     debt-paydown label where the repository has one (a warning where not).
+                     Exactly one of this or --new-work is required.
   --new-work        anything else: a capability, a milestone's first build, a proposal, a
                      measurement. No label. Exactly one of this or --debt-paydown is required.
   --no-claim        stop once the branch and worktree exist. Skip the empty commit, the push, and
@@ -151,8 +169,11 @@ Environment:
   NIFE_CLAIM_OWNER  the lane owner the draft's first line names and the worktree records.
                      Required of a Claude Code agent: the string `: lane-owner` answers, e.g.
                      'claude-code@<host>/<agent id>'. An opencode session's is derived from
-                     OPENCODE_SESSION_ID when unset. A person's claim writes `none`. Checked for
-                     form, for this machine's host and for the harness (provisional name).
+                     OPENCODE_SESSION_ID when unset, and a Hermes session's from HERMES_SESSION_ID.
+                     A Hermes lane's owner is fixed per agent, e.g. 'hermes@<host>/<uuid>', and it
+                     normally passes that string rather than relying on the derivation. A person's
+                     claim writes `none`. Checked for form, for this machine's host and for the
+                     harness (provisional name).
 EOF
 }
 
@@ -164,6 +185,8 @@ label=""
 kind=""
 issue=""
 repo_dir=""
+resume=no
+claim_marker=""
 
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -264,6 +287,7 @@ claim_trailers='Claude Opus 5.5 <noreply@anthropic.com>
 Claude Sonnet 5.5 <noreply@anthropic.com>
 Claude Haiku 5.5 <noreply@anthropic.com>
 DeepSeek V4.1 Flash <noreply@deepseek.com>
+DeepSeek V4.1 Flash 1214 <noreply@deepseek.com>
 GLM 5.3 <noreply@z.ai>
 OpenRouter Free Models Router <noreply@openrouter.ai>'
 
@@ -313,9 +337,16 @@ if [ "$make_claim" = yes ]; then
     if [ -z "$owner" ] && [ "${OPENCODE:-}" = 1 ] && [ -n "${OPENCODE_SESSION_ID:-}" ]; then
         owner="opencode@$host/$OPENCODE_SESSION_ID"
     fi
+    # Hermes is the shell's harness when its session id is set and no other harness is declared.
+    # The owner a Hermes lane uses is fixed per agent, so this derivation covers a shell that named
+    # no owner; the fixed string reaches here through NIFE_CLAIM_OWNER above.
+    if [ -z "$owner" ] && [ "${CLAUDECODE:-}" != 1 ] && [ "${OPENCODE:-}" != 1 ] &&
+        [ -n "${HERMES_SESSION_ID:-}" ]; then
+        owner="hermes@$host/$HERMES_SESSION_ID"
+    fi
     if [ -n "$owner" ]; then
-        printf '%s\n' "$owner" | grep -Eq '^(claude-code|opencode)@[a-z0-9][a-z0-9-]*/[A-Za-z0-9._-]+$' || {
-            echo "claim: NIFE_CLAIM_OWNER '$owner' is not <claude-code|opencode>@<host>/<id>, e.g. claude-code@$host/<agent id>" >&2
+        printf '%s\n' "$owner" | grep -Eq '^(claude-code|opencode|hermes)@[a-z0-9][a-z0-9-]*/[A-Za-z0-9._-]+$' || {
+            echo "claim: NIFE_CLAIM_OWNER '$owner' is not <claude-code|opencode|hermes>@<host>/<id>, e.g. claude-code@$host/<agent id>" >&2
             exit 2
         }
         owner_host="${owner#*@}"
@@ -324,11 +355,15 @@ if [ "$make_claim" = yes ]; then
             echo "claim: NIFE_CLAIM_OWNER names host $owner_host, and this machine is $host" >&2
             exit 2
         }
+        harness=""
         case "$owner" in
-            claude-code@*) [ "${CLAUDECODE:-}" = 1 ] ;;
-            *) [ "${OPENCODE:-}" = 1 ] ;;
+            claude-code@*) harness=claude-code; [ "${CLAUDECODE:-}" = 1 ] ;;
+            opencode@*) harness=opencode; [ "${OPENCODE:-}" = 1 ] ;;
+            hermes@*) harness=hermes; [ -n "${HERMES_SESSION_ID:-}" ] ;;
         esac || {
-            echo "claim: NIFE_CLAIM_OWNER '$owner' names a harness this shell is not running under (CLAUDECODE=${CLAUDECODE:-}, OPENCODE=${OPENCODE:-})" >&2
+            echo "claim: NIFE_CLAIM_OWNER '$owner' names the $harness harness, and this shell is not running under it (CLAUDECODE=${CLAUDECODE:-}, OPENCODE=${OPENCODE:-}, HERMES_SESSION_ID=${HERMES_SESSION_ID:-})" >&2
+            [ "$harness" != hermes ] ||
+                echo "claim: a hermes@ owner needs HERMES_SESSION_ID set in this shell" >&2
             exit 2
         }
         claim_owner="$owner"
@@ -429,6 +464,20 @@ milestone/[0-9]*-*)
     ;;
 esac
 
+# A repository with no such label (the partsfoundry crates have none) made `gh pr create --label`
+# fail after the claim commit was pushed, and the claim stopped there (nife#4932). The label is
+# asked about before git is touched; when the repository has none, or gh cannot say, the draft
+# opens without it and the body still records the classification. The label is never created here:
+# it is the repository's setting, not the claim's.
+if [ -n "$label" ] && [ "$make_claim" = yes ]; then
+    repo_labels="$(cd "$target" && gh label list ${target_repo:+--repo "$target_repo"} --search "$label" \
+        --limit 100 --json name --jq '.[].name' 2>/dev/null)" || repo_labels=""
+    if ! printf '%s\n' "$repo_labels" | grep -qx -- "$label"; then
+        echo "claim: warning: ${target_repo:-this repository} has no $label label (or gh could not list its labels); the draft opens without it, and its body still records $label" >&2
+        label=""
+    fi
+fi
+
 # The issue is checked and claimed here, before git, so a held issue costs one retyped command and
 # a lost race costs nothing. The claim comment is taken back if the script dies before the draft.
 issue_comment=""
@@ -494,12 +543,27 @@ if [ -z "$worktree" ]; then
     if [ -n "$target_repo" ]; then worktree="$default_root/$slug"; else worktree="${NIFE_WORKTREES:-$default_root}/$slug"; fi
 fi
 
+# A claim this script stopped partway (a push or a draft that failed) left its worktree, its branch
+# and perhaps its claim commit, and the same command run again refused them (nife#4932). The worktree
+# a claim cuts carries a marker, in its own git directory, until the draft is open; a worktree that
+# has it, names this branch and is checked out on it is resumed instead. What it holds is checked
+# after the fetch below.
 if [ -e "$worktree" ]; then
-    echo "claim: $worktree already exists; pass --worktree <dir> to pick another" >&2
-    exit 1
+    if [ "$kind" != --continue ] && [ "$make_claim" = yes ] &&
+        [ "$(git -C "$worktree" rev-parse --show-toplevel 2>/dev/null)" = "$(cd "$worktree" && pwd -P)" ] &&
+        [ "$(git -C "$worktree" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" = \
+            "$(git -C "$target" rev-parse --path-format=absolute --git-common-dir)" ] &&
+        [ "$(git -C "$worktree" symbolic-ref -q HEAD 2>/dev/null)" = "refs/heads/$branch" ] &&
+        claim_marker="$(git -C "$worktree" rev-parse --absolute-git-dir)/nife-claim-pending" &&
+        [ "$(cat "$claim_marker" 2>/dev/null)" = "$branch" ]; then
+        resume=yes
+    else
+        echo "claim: $worktree already exists; pass --worktree <dir> to pick another (a claim is resumed only in the worktree it cut itself, on $branch)" >&2
+        exit 1
+    fi
 fi
 
-if [ "$kind" != --continue ] && git -C "$target" rev-parse --verify --quiet "refs/heads/$branch" >/dev/null 2>&1; then
+if [ "$kind" != --continue ] && [ "$resume" = no ] && git -C "$target" rev-parse --verify --quiet "refs/heads/$branch" >/dev/null 2>&1; then
     echo "claim: branch '$branch' already exists locally" >&2
     exit 1
 fi
@@ -507,6 +571,31 @@ fi
 echo "==> fetching origin, so the branch starts from the real tip rather than a stale local main"
 git -C "$target" fetch origin
 
+# A resumed worktree holds nothing but what the stopped claim made: no changes, and no commit beyond
+# origin's main other than the one empty claim commit, which is reused rather than made twice.
+claim_commits=0
+if [ "$resume" = yes ]; then
+    echo "==> resuming the claim that stopped partway in $worktree"
+    if [ -n "$(git -C "$worktree" status --porcelain)" ]; then
+        echo "claim: $worktree has uncommitted changes; a stopped claim is resumed only from a clean worktree" >&2
+        exit 1
+    fi
+    claim_commits="$(git -C "$worktree" rev-list --count refs/remotes/origin/main..HEAD)"
+    case "$claim_commits" in
+        0) ;;
+        1)
+            [ "$(git -C "$worktree" rev-parse 'HEAD^{tree}')" = "$(git -C "$worktree" rev-parse 'HEAD~1^{tree}')" ] &&
+                [ "$(git -C "$worktree" log -1 --format=%s HEAD)" = "claim: ${title:-$branch}" ] || {
+                echo "claim: $worktree holds a commit that is not this claim's empty commit; not resumed" >&2
+                exit 1
+            } ;;
+        *)
+            echo "claim: $worktree holds commits beyond a claim commit; not resumed" >&2
+            exit 1 ;;
+    esac
+fi
+
+if [ "$resume" = no ]; then
 echo "==> creating worktree at $worktree on branch $branch"
 created_branch=""
 if [ "$kind" = --continue ]; then
@@ -523,6 +612,12 @@ if [ "$kind" = --continue ]; then
     fi
 else
     git -C "$target" worktree add "$worktree" -b "$branch" origin/main
+    # The marker that lets a run stopped before its draft be resumed (above); removed once the draft is open.
+    if [ "$make_claim" = yes ]; then
+        claim_marker="$(git -C "$worktree" rev-parse --absolute-git-dir)/nife-claim-pending"
+        printf '%s\n' "$branch" >"$claim_marker"
+    fi
+fi
 fi
 
 # A lane worktree leaves .claude/skills/ unchecked-out: Claude Code loads that directory the first
@@ -530,7 +625,7 @@ fi
 # skills, so each worktree's copy added seven entries to every listing (nifeos/agent_workflow#40).
 # nife's skills are listed once, from the main checkout. The call is guarded by the helper's
 # presence because nifeos/record copies this script byte for byte and does not carry it yet.
-if [ -x "$repo_root/helpers/sparse-skills.sh" ]; then
+if [ "$resume" = no ] && [ -x "$repo_root/helpers/sparse-skills.sh" ]; then
     "$repo_root/helpers/sparse-skills.sh" "$worktree" ||
         echo "claim: warning: .claude/skills stays checked out in $worktree (helpers/sparse-skills.sh failed)" >&2
 fi
@@ -614,9 +709,11 @@ echo "==> claim: empty commit, push, draft pull request"
     # Co-Authored-By trailer, and the trailer names a model, never a tool: the trailer is computed
     # above from $NIFE_CLAIM_MODEL, and an agent that sets none is refused before this point. A
     # person's claim needs no trailer and gets none.
-    git commit --allow-empty -m "claim: $claim_text${claim_trailer:+
+    if [ "$claim_commits" = 0 ]; then
+        git commit --allow-empty -m "claim: $claim_text${claim_trailer:+
 
 $claim_trailer}"
+    fi
     git push -u origin HEAD
     closes=""
     [ -n "$issue_number" ] && closes="
@@ -625,6 +722,7 @@ Closes $issue_ref"
 
 Claim commit only so far. Classified at claim: \`${kind#--}\`.$closes")"
     echo "$pr_url"
+    [ -z "$claim_marker" ] || rm -f "$claim_marker"
     # The worktree records who holds the lane, and the git hooks compare it with the draft's line.
     if [ "$claim_owner" != none ]; then
         git config extensions.worktreeConfig true

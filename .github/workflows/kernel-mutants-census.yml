@@ -124,7 +124,9 @@ jobs:
     # The registration trigger above never reaches a job: schedule and dispatch are the only
     # events that run one.
     if: ${{ github.event_name != 'pull_request' }}
-    runs-on: ubuntu-26.04-arm
+    # The plan lists the corpus, which needs cargo-mutants but builds nothing, so it takes the
+    # cheap x86_64 runner: the project publishes a release archive for that architecture only.
+    runs-on: ubuntu-26.04
     timeout-minutes: 20
     outputs:
       matrix: ${{ steps.windows.outputs.matrix }}
@@ -145,13 +147,11 @@ jobs:
       - name: Install the pinned toolchain
         run: rustup show active-toolchain || helpers/rustup-retry.sh toolchain install
 
-      # cargo-mutants publishes no aarch64 Linux release asset (every upstream release ships
-      # x86_64 only), so taiki-e/install-action has no aarch64_linux entry for the pinned
-      # version and every install of it here falls through cargo-binstall to an unpinned
-      # third-party build. This downloads the QuickInstall build of exactly the pinned version
-      # and checks it against the digest in .cargo-mutants-sha256, whose comments carry the URL
-      # and provenance: same bytes every run, and a version bump without a new digest fails
-      # here rather than drifting.
+      # The project publishes x86_64 Linux release archives only, which is why this job runs on
+      # the x86_64 runner. The archive is uploaded once with its release tag and never rebuilt,
+      # so the digest in .cargo-mutants-sha256 (whose comments carry the URL and provenance) pins
+      # bytes that stay the same every run; QuickInstall rebuilt an asset under a fixed tag and
+      # broke the same install in kernel-mutants-diff.yml on every run from 2026-12-16.
       - name: Install the pinned cargo-mutants
         run: |
           version="$(cat .cargo-mutants-version)"
@@ -160,7 +160,7 @@ jobs:
             echo "==> .cargo-mutants-sha256 must hold exactly one 64-hex digest line" >&2
             exit 2
           fi
-          url="https://github.com/cargo-bins/cargo-quickinstall/releases/download/cargo-mutants-${version}/cargo-mutants-${version}-aarch64-unknown-linux-gnu.tar.gz"
+          url="https://github.com/sourcefrog/cargo-mutants/releases/download/v${version}/cargo-mutants-x86_64-unknown-linux-gnu.tar.gz"
           curl --fail --silent --show-error --location --retry 3 \
             --output "$RUNNER_TEMP/cargo-mutants.tgz" "$url"
           echo "${sum}  $RUNNER_TEMP/cargo-mutants.tgz" | sha256sum --check --strict -

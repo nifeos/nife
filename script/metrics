@@ -315,37 +315,58 @@ NAME_STATUSES = name_provenance.STATUSES
 # is stripped. `Claude Fable 5.1` keeps its own column, because a version is a different model and
 # folding it into `Claude Fable 5` would be exactly the silent merge this table exists to prevent.
 #
-# **A name this table has never seen is counted in `other_models` AND printed by name on every
-# run.** It is not dropped and it does not quietly become an existing model. That is this tree's
-# recurring "checked nothing, found nothing" failure (MILESTONE_STATUSES above carries the same
-# scar: a status missing from a list was counted as zero for five days), and the difference here is
-# that the bucket is visible in the CSV, the value is named on stderr, and the invariant still
-# balances, so the reader is told rather than reassured.
+# **A name with no row is counted under its own name in `other_models`, and the run says nothing
+# about it.** The table is open by default: models are released faster than a row can be written
+# for each, so absence of a row means "no knowledge to add", never "something is wrong". A name is
+# never folded into another model's column, and the bucket stays visible in the CSV, so the
+# invariant still balances. MILESTONE_STATUSES above carries the opposite scar, a status missing
+# from a list counted as zero for five days; here a missing row costs a fold, never a count.
 MODEL_SLUGS = ['opus_5', 'opus_5_5', 'opus_4_8', 'sonnet_5', 'fable_5', 'fable_5_1', 'sonnet_5_5',
                'haiku_4_5', 'glm_5_3', 'glm_5_3_flash', 'deepseek_v4_1_flash',
-               'openrouter_free_models_router', 'other_models']
+               'openrouter_free_models_router', 'opus_4_5', 'sonnet_4_6',
+               'deepseek_v4_1_flash_1017', 'deepseek_v4_1_flash_1214', 'nemotron_3_5_super_vl',
+               'other_models']
 
-# Every trailer value this repository has ever carried, mapped to its column. Checked 2026-09-24
-# against all 5,487 commits: 2,934 carry a trailer and these seven spellings are all of them.
+# Every trailer spelling on main either has a row here or counts under its own name in
+# `other_models`; a row is added where it carries knowledge. On 2026-09-24, 2,934 of the 5,487
+# commits carried a trailer, in seven spellings.
 # `Claude Opus 5.5` joined the same day, when the tree switched to it: until it had a row here every
-# commit it signed fell into `other_models`, which is the warning below doing its job.
+# commit it signed fell under its own name in `other_models`.
 # `Claude Code` is the tool rather than a model. It is the default `script/claim` signs its empty
 # claim commit with, and those land in the `claim` bucket, never here; the one non-empty commit it
 # signs predates the convention. `OpenCode (GLM)` (normalized to `OpenCode`) signed 100 commits on
 # 2026-10-15 and 10-16 UTC and names a harness and a vendor but no version, and nothing in the
 # tree says which ran: `commit-models.csv` holds none of those shas and `effort.csv` has no GLM row
 # for 2026W42. Choosing `glm_5_3` or `glm_5_3_flash` would be the silent merge the next paragraph
-# forbids, so both tool names land in `other_models` as decisions rather than as unrecognized
-# values warned about on every run. `GLM-5.3-Flash` is a spelling of `GLM 5.3 Flash`, the same
+# forbids, so both tool names land in `other_models` as decisions rather than as a fold into a
+# model nobody can show ran. `GLM-5.3-Flash` is a spelling of `GLM 5.3 Flash`, the same
 # model, and shares its column.
-# `DeepSeek V4.1 Flash` is the default junior under opencode. `OpenRouter Free Models Router` is the
-# trailer the launcher supplies for a junior on OpenRouter's free router, which does not say which
-# model answered, so the column counts the router and not a model (nifeos/agent_workflow#92). The
-# older spelling `Free Models Router <noreply@anthropic.com>` has no row: no commit in this
-# repository carries it, and one that did would mean its launcher did not supply the trailer,
-# which the warning below reports. The other spellings still warned about
-# (`DeepSeek V4.1 Flash Free`, `Auto Router` and others) wait on
-# https://github.com/nifeos/nife/issues/4920.
+# `DeepSeek V4.1 Flash` is the default junior under opencode. `OpenRouter Free Models Router` and
+# its shorter spelling `Free Models Router` are the trailer the launcher supplies for a junior on
+# OpenRouter's free router, which does not report the model that answered, so the column counts the
+# router and not a model (nifeos/agent_workflow#92). Sixteen commits on main sign the shorter
+# spelling. A router names no single build, so it has no snapshot form and the row names none: a
+# trailer states the build that ran where one answers, the rule nifeos/agent_workflow#96 records.
+# The shorter row folds the spelling into that column; without it the same commits would count
+# under their own name in `other_models`, so the row is an optimization and not a requirement.
+# Every other spelling on main folds by what the trailer names and not by what probably ran
+# (https://github.com/nifeos/nife/issues/4920). `Claude Opus 4.5`,
+# `Claude Sonnet 4.6`, `DeepSeek V4.1 Flash 1017`, `DeepSeek V4.1 Flash 1214` and
+# `nemotron-3.5-super-vl` each name a version
+# no other column counts, so each has its own. `1017` names a snapshot; the unsuffixed trailer
+# does not show which snapshot ran (the launcher signs the 1017 snapshot unsuffixed;
+# nifeos/agent_workflow#96), so folding the named one into it could merge two versions.
+# `1214` is a snapshot trailer with its own column, for the same reason as `1017`.
+# `DeepSeek V4.1 Flash Free` adds a price, not a version, so it shares the unsuffixed column, as a
+# context window shares Opus 5's. An address that names another provider than the name, such as
+# `<noreply@opencode.ai>` on the DeepSeek and Nemotron spellings, is the gateway's and says
+# nothing about which model ran. `Auto Router` and `openrouter/auto` are OpenRouter's auto router,
+# which does not say which model answered, and `Claude Sonnet` names no version, so all three are
+# decisions filed under `other_models`, as `OpenCode` is; a column for the auto router itself
+# would need a ruling like the free router's. `sonnet` and `claude-opus-5-5` sign only claim
+# commits, which `models_by_week` buckets before it reads a trailer, so they have no row: one
+# would fold what signs only claims, and a non-empty commit signed so counts under its own name
+# in `other_models` like any other row-less name.
 MODEL_TRAILERS = {
     'Claude Opus 5': 'opus_5',
     'Claude Opus 5.5': 'opus_5_5',
@@ -359,9 +380,19 @@ MODEL_TRAILERS = {
     'GLM 5.3 Flash': 'glm_5_3_flash',
     'GLM-5.3-Flash': 'glm_5_3_flash',
     'DeepSeek V4.1 Flash': 'deepseek_v4_1_flash',
+    'DeepSeek V4.1 Flash Free': 'deepseek_v4_1_flash',
     'OpenRouter Free Models Router': 'openrouter_free_models_router',
+    'Free Models Router': 'openrouter_free_models_router',
+    'Claude Opus 4.5': 'opus_4_5',
+    'Claude Sonnet 4.6': 'sonnet_4_6',
+    'DeepSeek V4.1 Flash 1017': 'deepseek_v4_1_flash_1017',
+    'DeepSeek V4.1 Flash 1214': 'deepseek_v4_1_flash_1214',
+    'nemotron-3.5-super-vl': 'nemotron_3_5_super_vl',
     'Claude Code': 'other_models',
     'OpenCode': 'other_models',
+    'Auto Router': 'other_models',
+    'openrouter/auto': 'other_models',
+    'Claude Sonnet': 'other_models',
 }
 MODEL_UNKNOWN = 'other_models'
 
@@ -892,6 +923,45 @@ def merges_by_week(rev):
     return counts
 
 
+def trailer_warnings(signed):
+    """The lines `models_by_week` prints on stderr about trailers, from each attributed commit.
+
+    `signed` holds one `(sha, names)` pair per commit counted under a model column, with `names`
+    normalized and in trailer order. The one line names each commit that carries more than one
+    trailer: it is counted once, under its first, so every later name is counted nowhere. A first
+    trailer with no `MODEL_TRAILERS` row prints nothing: it counts under its own name in
+    `other_models`, and a row carries knowledge rather than being required.
+    """
+    multiple = []
+    for sha, names in signed:
+        if len(names) > 1:
+            multiple.append('%s (%s)' % (sha[:10], ', '.join(names)))
+    lines = []
+    if multiple:
+        lines.append('metrics: %d commit(s) carry more than one Co-Authored-By trailer, each '
+                     'counted once under its first: %s' % (len(multiple), '; '.join(sorted(multiple))))
+    return lines
+
+
+def first_seen_names(signed, weeks, newest):
+    """`[(name, week)]`, sorted: names with no `MODEL_TRAILERS` row first counted in `newest`.
+
+    `signed` is `models_by_week`'s `(sha, names)` list, `weeks` maps sha to ISO week, and `newest`
+    is the week this run reports. A name outside `newest` is counted under its own name in
+    `other_models` and prints nothing, so the notice marks a model new to the tree once rather than
+    listing every row-less name on every run.
+    """
+    first = {}
+    for sha, names in signed:
+        name = names[0]
+        if name in MODEL_TRAILERS:
+            continue
+        week = weeks[sha]
+        if name not in first or week < first[name]:
+            first[name] = week
+    return sorted((name, week) for name, week in first.items() if week == newest)
+
+
 def models_by_week(rev):
     """Commits and lines by the model that signed them, per ISO week, from git alone.
 
@@ -944,7 +1014,7 @@ def models_by_week(rev):
     """
     slugs = MODEL_SLUGS + MODEL_EXTRA
     weeks = {}
-    unknown = {}
+    signed = []
 
     def bucket(week):
         return weeks.setdefault(week, {s: 0 for s in slugs})
@@ -978,8 +1048,10 @@ def models_by_week(rev):
         if names and sha not in merge_parents and (first_trailer is None or when < first_trailer):
             first_trailer = when
 
+    weeks_by_sha = {}
     for sha, tree, parents, when, names, churn in records:
         week = week_of(when)
+        weeks_by_sha[sha] = week
         row = bucket(week)
         row['_commits'] = row.get('_commits', 0) + 1
         if sha in merge_parents:
@@ -989,18 +1061,13 @@ def models_by_week(rev):
             row['claim'] += 1
             continue
         if names:
-            # **A commit with more than one trailer is counted once, under the first, and named on
-            # stderr.** Counting it twice would break the invariant this function asserts, and
-            # splitting a commit in half would put a fraction in a column of counts. Measured
-            # 2026-09-24: no commit in this repository carries two, so the rule has never fired and
-            # the warning is what would tell us it started to.
-            if len(names) > 1:
-                unknown.setdefault('(%d trailers on one commit) %s' % (len(names), sha), 0)
-                unknown['(%d trailers on one commit) %s' % (len(names), sha)] += 1
-            slug = MODEL_TRAILERS.get(names[0])
-            if slug is None:
-                unknown[names[0]] = unknown.get(names[0], 0) + 1
-                slug = MODEL_UNKNOWN
+            # **A commit with more than one trailer is counted once, under the first.** Counting
+            # it twice would break the invariant this function asserts, and splitting a commit in
+            # half would put a fraction in a column of counts. Four commits on main carry two
+            # (measured 2026-12-14 UTC); `trailer_warnings` names each on a line of its own,
+            # since every name after the first is counted nowhere.
+            signed.append((sha, names))
+            slug = MODEL_TRAILERS.get(names[0], MODEL_UNKNOWN)
             row[slug] += 1
             row[_model_col('lines', slug)] = row.get(_model_col('lines', slug), 0) + churn
         elif first_trailer is not None and when < first_trailer:
@@ -1010,11 +1077,14 @@ def models_by_week(rev):
             row['unattributed'] += 1
             row['model_lines_unattributed'] = row.get('model_lines_unattributed', 0) + churn
 
-    if unknown:
-        # Named, never swallowed. See MODEL_TRAILERS.
-        print('metrics: %d commit trailer value(s) this script has never seen, counted in '
-              'other_models: %s' % (sum(unknown.values()),
-                                    '; '.join('%s (%d)' % (k, v) for k, v in sorted(unknown.items()))),
+    # Named, never swallowed. See MODEL_TRAILERS and `first_seen_names`.
+    for line in trailer_warnings(signed):
+        print(line, file=sys.stderr)
+    newest = week_of(git('show', '-s', '--format=%cI', rev).decode().strip())
+    fresh = first_seen_names(signed, weeks_by_sha, newest)
+    if fresh:
+        print('metrics: %d trailer name(s) with no row, counted under other_models, first seen '
+              'in %s: %s' % (len(fresh), newest, '; '.join(name for name, _ in fresh)),
               file=sys.stderr)
 
     out = {}
@@ -2831,11 +2901,11 @@ def series_of(rows, weeks, columns, scale=1.0, hues=None):
 # folded into a grey band (ruled 2026-10-03 UTC: label the other models in W40; 302 commits of 730
 # sat in `other models`). The label is the model's first spelling in MODEL_TRAILERS (see
 # `model_label`), so only the colour needs a row here, and a slug in MODEL_SLUGS with no row is a
-# SystemExit at import rather than a hidden band: the same loud-not-quiet rule as MODEL_TRAILERS.
-# `other_models` stays out of this table; it is the one bucket that means "a name this tree has not
-# classified", and it keeps its own band and its own warning.
+# SystemExit at import rather than a hidden band, because a band with no color cannot be drawn.
+# `other_models` stays out of this table; it is the one bucket that means "a name no row folds",
+# and it keeps its own band.
 #
-# One hue per family, a darker and a lighter step for the versions inside it, so 12 models read as 7
+# One hue per family, a darker and a lighter step for the versions inside it, so 16 models read as 8
 # families. Stack order is this table's order. (light, dark) pairs, chosen for each surface like
 # PALETTE_LIGHT. The blue, green, amber, pink and slate reuse validated palette hexes; the rest are
 # new. Checked 2026-10-03 UTC with an OKLab script, NOT the dataviz skill's six-check validator:
@@ -2848,13 +2918,20 @@ def series_of(rows, weeks, columns, scale=1.0, hues=None):
 # OpenRouter crimson, checked the same way 2026-12-14 UTC, keep every stack-adjacent pair 11.6 or
 # more apart in both modes (OpenRouter against `other models` is 12.9 in dark mode, the closest);
 # the nearest non-adjacent pair they make is DeepSeek V4.1 Flash and Sonnet 5 in light mode, at
-# 10.4. The shared palette has eight slots and this chart needs up to seventeen series, so it
+# 10.4. Opus 4.5, Sonnet 4.6 and the DeepSeek 1017 snapshot take a step in their family, and the
+# Nemotron plum starts a family; checked the same way 2026-12-14 UTC, every stack-adjacent pair they
+# make is 12.0 or more apart in both modes (Nemotron against the OpenRouter crimson in dark mode,
+# the closest), and the nearest non-adjacent pairs they make are Sonnet 4.6 and before the
+# convention in light mode, at 10.0, and Fable 5.1 and DeepSeek V4.1 Flash 1017 in dark mode, at
+# 9.4. The shared palette has eight slots and this chart needs up to twenty-one series, so it
 # carries its own hues the way the fatal-risks colours chart does, rather than cycling or widening
 # the eight that nine other charts depend on.
 MODEL_HUES = {
+    'opus_4_5':      ('#0b2a5e', '#c2dafa'),
     'opus_4_8':      ('#8fb8ec', '#2c5ea8'),
     'opus_5':        ('#2a78d6', '#3987e5'),
     'opus_5_5':      ('#174a94', '#7db3f5'),
+    'sonnet_4_6':    ('#8fd9b6', '#0a5236'),
     'sonnet_5':      ('#1baf7a', '#199e70'),
     'sonnet_5_5':    ('#0b6b47', '#58d0a2'),
     'fable_5':       ('#eda100', '#c98500'),
@@ -2863,6 +2940,9 @@ MODEL_HUES = {
     'glm_5_3':       ('#4a3aa7', '#9085e9'),
     'glm_5_3_flash': ('#a99fe6', '#5848b8'),
     'deepseek_v4_1_flash': ('#7d9a12', '#a8c43a'),
+    'deepseek_v4_1_flash_1017': ('#3f4a08', '#e2ec9c'),
+    'deepseek_v4_1_flash_1214': ('#5f7a18', '#d4e88a'),
+    'nemotron_3_5_super_vl': ('#782a86', '#cf8ad8'),
     'openrouter_free_models_router': ('#b8323a', '#f0868c'),
 }
 MODEL_BAND_HUES = {
@@ -3821,6 +3901,34 @@ def _drift_restate_cases():
     ]
 
 
+def _trailer_warning_cases():
+    """`trailer_warnings` names only a commit with more than one trailer, never an unlisted name."""
+    opus, sonnet, unseen = 'Claude Opus 5.5', 'Claude Sonnet 5.5', 'Unlisted Model 9'
+    multiple = ('metrics: 1 commit(s) carry more than one Co-Authored-By trailer, each counted '
+                'once under its first: ')
+    return [
+        ('a commit with two known trailers is on the multiple-trailer line only',
+         trailer_warnings([('a' * 40, [opus, sonnet])]),
+         [multiple + 'aaaaaaaaaa (Claude Opus 5.5, Claude Sonnet 5.5)']),
+        ('a name with no row prints nothing',
+         trailer_warnings([('b' * 40, [unseen])]), []),
+        ('an unlisted first trailer on a two-trailer commit is on the multiple line only',
+         trailer_warnings([('c' * 40, [unseen, opus])]),
+         [multiple + 'cccccccccc (Unlisted Model 9, Claude Opus 5.5)']),
+        ('known single trailers print nothing',
+         trailer_warnings([('d' * 40, [opus]), ('e' * 40, [sonnet])]), []),
+        ('a name with no row is counted in other_models and is not a finding',
+         (MODEL_TRAILERS.get('Model Nobody Rows') is None, MODEL_UNKNOWN,
+          trailer_warnings([('f' * 40, ['Model Nobody Rows'])])),
+         (True, 'other_models', [])),
+        ('a name with no row is announced once, in the week it is first seen',
+         first_seen_names([('a' * 40, ['Old Model']), ('b' * 40, ['New Model']),
+                           ('b' * 40, ['Free Models Router'])],
+                          {'a' * 40: '2026W01', 'b' * 40: '2026W02'}, '2026W02'),
+         [('New Model', '2026W02')]),
+    ]
+
+
 def selftest():
     rows = {}
     chain = [('2026W01', {'kernel_code_lines': '100'}),
@@ -4029,13 +4137,41 @@ def selftest():
         ('the OpenRouter free router has its own column, as the launcher signs it',
          MODEL_TRAILERS[normalize_model('OpenRouter Free Models Router <noreply@openrouter.ai>')],
          'openrouter_free_models_router'),
-        ('the older Free Models Router spelling has no row and stays a warned name',
-         normalize_model('Free Models Router <noreply@anthropic.com>') in MODEL_TRAILERS, False),
+        ('the shorter Free Models Router spelling takes the router column',
+         MODEL_TRAILERS[normalize_model('Free Models Router <noreply@openrouter.ai>')],
+         'openrouter_free_models_router'),
+        ('Claude Opus 4.5 has its own column, as signed in git',
+         MODEL_TRAILERS[normalize_model('Claude Opus 4.5 <noreply@anthropic.com>')], 'opus_4_5'),
+        ('Claude Sonnet 4.6 has its own column, as signed in git',
+         MODEL_TRAILERS[normalize_model('Claude Sonnet 4.6 <noreply@anthropic.com>')],
+         'sonnet_4_6'),
+        ('the DeepSeek V4.1 Flash 1017 snapshot has its own column, not the unsuffixed one',
+         MODEL_TRAILERS[normalize_model('DeepSeek V4.1 Flash 1017 <noreply@deepseek.com>')],
+         'deepseek_v4_1_flash_1017'),
+        ('nemotron through opencode has its own column, the address being the gateway\'s',
+         MODEL_TRAILERS[normalize_model('nemotron-3.5-super-vl <noreply@opencode.ai>')],
+         'nemotron_3_5_super_vl'),
+        ('DeepSeek V4.1 Flash Free shares the unsuffixed column, under either address',
+         [MODEL_TRAILERS[normalize_model('DeepSeek V4.1 Flash Free <noreply@%s>' % a)]
+          for a in ('opencode.ai', 'deepseek.com')],
+         ['deepseek_v4_1_flash', 'deepseek_v4_1_flash']),
+        ('the auto router and a versionless Claude Sonnet are decisions filed under other_models',
+         [MODEL_TRAILERS[normalize_model(t)] for t in (
+             'Auto Router <noreply@openrouter.ai>',
+             'Auto Router (openrouter) <noreply@openrouter.ai>',
+             'openrouter/auto <noreply@openrouter.ai>',
+             'Claude Sonnet <noreply@anthropic.com>')],
+         ['other_models'] * 4),
+        ('the spellings that sign only claim commits have no row',
+         [normalize_model(t) in MODEL_TRAILERS for t in (
+             'sonnet <noreply@anthropic.com>', 'claude-opus-5-5 <noreply@anthropic.com>')],
+         [False, False]),
         ('every model column is labeled by its trailer',
          [model_label(s) for s in MODEL_SLUGS if s != 'other_models'],
          ['Opus 5', 'Opus 5.5', 'Opus 4.8', 'Sonnet 5', 'Fable 5', 'Fable 5.1', 'Sonnet 5.5',
           'Haiku 4.5', 'GLM 5.3', 'GLM 5.3 Flash', 'DeepSeek V4.1 Flash',
-          'OpenRouter Free Models Router']),
+          'OpenRouter Free Models Router', 'Opus 4.5', 'Sonnet 4.6', 'DeepSeek V4.1 Flash 1017',
+          'DeepSeek V4.1 Flash 1214', 'nemotron-3.5-super-vl']),
         ('a missing record is empty, not an error', absent, {}),
         ('the record names map to columns',
          [MODEL_TRAILERS[recorded[s]] for s in ('a' * 40, 'b' * 40)], ['glm_5_3', 'glm_5_3_flash']),
@@ -4078,6 +4214,7 @@ def selftest():
     cases += _fatal_risk_cases()
     cases += _decision_cases()
     cases += _ratchet_debt_cases()
+    cases += _trailer_warning_cases()
     failed = [(name, got, want) for name, got, want in cases if got != want]
     for name, got, want in failed:
         print('metrics selftest: %s\n  got  %r\n  want %r' % (name, got, want), file=sys.stderr)

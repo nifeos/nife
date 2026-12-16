@@ -2,8 +2,6 @@
 # Prove helpers/open-kvm.sh ends at once, without sudo, when the device is writable; reaches for the
 # udev recipe when it is not; and that every workflow step which opens KVM runs the script and no
 # copy of the recipe.
-#
-# Name: provisional, minted by lane/open-kvm-script.
 
 set -u
 cd "$(dirname "$0")/.." || exit 2

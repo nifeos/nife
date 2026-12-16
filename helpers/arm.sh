@@ -25,9 +25,11 @@
 # back: armed means a merge queue entry exists or `autoMergeRequest` is not null. Neither is exit 1
 # and a line saying so.
 #
-# It also refuses a head whose newest `lint` check run is skipped, failed or cancelled, or is still
-# running beside a skipped one, since GitHub counts a draft run's skip as passed. And it refuses a
-# head that the merge queue has removed for failed checks, unless a failed merge-group job's log
+# It also refuses a head whose newest `lint` check run is skipped or failed, whose newest is
+# cancelled with no later run of the same workflow on the head, or that is still running beside a
+# skipped one, since GitHub counts a draft run's skip as passed. A cancelled newest lint check whose
+# workflow has a later run at the same head (issue #4982) arms and waits for that run's lint, naming
+# the run it read. And it refuses a head that the merge queue has removed for failed checks, unless a failed merge-group job's log
 # (`gh run view <run> --log-failed`) matches a signature in helpers/known-flakes.tsv (ARM_KNOWN_FLAKES
 # replaces the list, for the selftest only); `--despite-failed-checks "<why>"` overrides after posting
 # the reason. After the conflict check it lints the pull request over the
@@ -204,14 +206,23 @@ fi
 # **A skipped lint is not a passed lint.** A draft's CI run skips `lint`, and GitHub counts a
 # skipped required check as passed, so a pull request armed the moment it is marked ready enters the
 # queue on the draft's skip, before the ready run's `lint` has started (#3320 and #3427, 2026-11).
-# The newest `lint` check run on the head decides: success arms; skipped, failed or cancelled
-# refuses (a draft's `lint` fails with "draft: lint not run", so right after `ready_for_review`
-# the newest is that failure until the ready run's `lint` exists); unfinished refuses only when a skipped one also sits on this head, because then GitHub
+# The newest `lint` check run on the head decides: success arms; skipped or failed refuses (a
+# draft's `lint` fails with "draft: lint not run", so right after `ready_for_review` the newest is
+# that failure until the ready run's `lint` exists); unfinished refuses only when a skipped one also sits on this head, because then GitHub
 # may already count the check as passed. A head with no `lint` yet (just pushed, not a draft) arms:
 # GitHub waits for a required check that has not posted, and that is what lets `script/push
 # --requeue` re-arm right after its push.
+#
+# A cancelled newest lint check is not a verdict when a later run of the same workflow exists at
+# the same head (#4982): `ci.yml` cancels the run in progress on a new event for the same ref, so
+# after a push and a ready the newest lint check on a green head is the cancelled one until the
+# later run posts its own. Its `details_url` names the workflow run, whose `workflow_id` lists the
+# workflow's runs at this head; a run with a greater id supersedes it, and that is the no-lint-yet
+# path above (GitHub waits for the required check the new run posts), naming the run it read. With
+# no later run the refusal stands, as the draft-guard case requires; a failed read refuses too,
+# since a could-not-tell never arms.
 if ! runs="$(gh api "repos/{owner}/{repo}/commits/$head/check-runs?check_name=lint&filter=all&per_page=100" \
-	--jq '[.check_runs[] | {id, status, conclusion}]' 2>/dev/null)"; then
+	--jq '[.check_runs[] | {id, status, conclusion, details_url}]' 2>/dev/null)"; then
 	echo "$me: NOT ARMED. could not read the lint check on #$pr's head $head." >&2
 	exit 1
 fi
@@ -221,6 +232,34 @@ lint_verdict="$(printf '%s' "$runs" | jq -r '
 	| if $new == null then "none"
 	  elif $new.status != "completed" then (if $skip then "unfinished-after-skip" else "unfinished" end)
 	  else $new.conclusion end')"
+if [ "$lint_verdict" = cancelled ]; then
+	details="$(printf '%s' "$runs" | jq -r 'sort_by(.id) | last | .details_url // ""')"
+	run_id="$(printf '%s' "$details" | sed -n 's#.*/actions/runs/\([0-9][0-9]*\).*#\1#p')"
+	if [ -z "$run_id" ]; then
+		echo "$me: NOT ARMED. the newest lint check on #$pr's head $head is cancelled and its details URL names no workflow run (\"$details\"), so whether a later run supersedes it is unknown." >&2
+		exit 1
+	fi
+	if ! workflow_id="$(gh api "repos/{owner}/{repo}/actions/runs/$run_id" --jq '.workflow_id' 2>/dev/null)"; then
+		echo "$me: NOT ARMED. could not read the cancelled lint check's workflow run $run_id on #$pr's head $head." >&2
+		exit 1
+	fi
+	case "$workflow_id" in
+	'' | null | *[!0-9]*)
+		echo "$me: NOT ARMED. the cancelled lint check's workflow run $run_id on #$pr's head $head names no workflow id ('$workflow_id')." >&2
+		exit 1
+		;;
+	esac
+	if ! workflow_runs="$(gh api "repos/{owner}/{repo}/actions/workflows/$workflow_id/runs?head_sha=$head&per_page=100" \
+		--jq '.workflow_runs' 2>/dev/null)" || [ -z "$workflow_runs" ] || [ "$workflow_runs" = null ]; then
+		echo "$me: NOT ARMED. could not read workflow $workflow_id's runs at #$pr's head $head, so whether a later run supersedes the cancelled lint check is unknown." >&2
+		exit 1
+	fi
+	later="$(printf '%s' "$workflow_runs" | jq -r --argjson id "$run_id" '[.[] | select(.id > $id) | .id] | max // empty')"
+	if [ -n "$later" ]; then
+		echo "$me: the newest lint check on $head is cancelled; run $later at the same head supersedes it, so arming and waiting for its lint."
+		lint_verdict=none
+	fi
+fi
 case "$lint_verdict" in
 success | none | unfinished) ;;
 unfinished-after-skip)

@@ -20,7 +20,7 @@ confinement_attackers = []
 
 [dependencies]
 # Each window is a pair page, checked at compile time against the address-space map.
-moho_abi = { version = "0.1.0-pre.2", git = "https://github.com/nifeos/moho_abi", rev = "0e12eb9723522a22e31bea525afa8da3cdfd6c0c" }
+moho_abi = { version = "0.1.0-pre.2", git = "https://github.com/nifeos/moho_abi", rev = "45c95bc7cbb8afb28e9792c7b3fe5f0edf5f03e3" }
 # The JH7110 Ethernet control process's handoff and report carry the driver crate's types.
 designware_ethernet_quality_of_service = { version = "0.1.0-pre.6", git = "https://github.com/partsfoundry/designware_ethernet_quality_of_service", rev = "d23ec063cceda915d5aef493a7ced98754c4871c" }
 # The Ethernet control report carries the link in the shared vocabulary, as the driver crate does.
@@ -33,7 +33,7 @@ designware_inter_integrated_circuit = { version = "0.1.0", path = "../designware
 # The NVMe handoff's doorbell stride bound is checked against the crate's doorbell arithmetic.
 non_volatile_memory_express = { version = "0.1.0-pre.8", git = "https://github.com/partsfoundry/non_volatile_memory_express", rev = "680f433d8c6216fb44cb932f7e31355d6a2e1927" }
 # The virtio window is drawn from the function's capability list, which `pci` walks.
-pci_configuration_space = { version = "0.1.0-pre.2", git = "https://github.com/partsfoundry/pci_configuration_space", rev = "50485b72c84376250084f55a5c497b2bc95e1c17" }
+pci_configuration_space = "0.1.0"
 # The processor-address type `moho_abi::layout` takes and returns, and the bus address the driver
 # crate asks a test region for.
 memory_address_kinds = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/memory_address_kinds", rev = "708ac40ed8bbff77d27d8727938f4d90e5e0404d" }

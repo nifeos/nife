@@ -182,15 +182,15 @@ and priced it is notes/redoxfs-audit.md).
   `script/vendor-verify` asks the different question those cannot: not "does it still build" but
   "is this tree what we say it is".
 
-## crate-workflows, at upstream commit 92aec34c63b1
+## crate-workflows, at upstream commit ec196a00c673
 
 The naming gates every repository shares, from `partsfoundry/crate-workflows`, the template that crate
 and package repositories call. A gate that is not specific to nife lives once, there; nife carries
 a pinned copy so it runs the same words as the crates do, and the two cannot drift.
 
-- **Source:** GitHub's archive of upstream commit `92aec34c63b12f234a264d6a7c19ef6195cd1123` (main, release v24). The
+- **Source:** GitHub's archive of upstream commit `ec196a00c673373b5742e5a981f18b3d9901b2f1` (main). The
   pin's sha256 is of the archive's uncompressed tar stream,
-  `b04bf7f8d97950cc3cf71fd05875d636fbc4e72ce771f80386c451aca0266f62`.
+  `ebf84d03c18c92e38838d5da557b56a0b915b294514b14dab8a1bdb1a5ab2f96`.
 - **What is vendored:** only the pin's `include` list: `helpers/naming_words.toml` (the words),
   `helpers/rust_names.py` (the Rust lexer), the checks `helpers/spelled_out.py`,
   `helpers/unit_symbols.py`, `helpers/british_spelling.py`, `helpers/service_model.py`,
@@ -203,7 +203,7 @@ a pinned copy so it runs the same words as the crates do, and the two cannot dri
   `helpers/deny-each-lockfile.sh`; the job budget check `helpers/job_budget.py` and the file-length check
   `helpers/file_length.py` (which imports `helpers/exemptions_file.py`), with the files nife passes them; the CI helpers `helpers/scope-merge-base.sh`, `helpers/scope-merge-base-selftest.sh`,
   `helpers/empty-diff-check.sh` and `helpers/empty-diff-selftest.sh`; the passive-voice counter `helpers/passive_voice.py`; the prose and spelling checks `helpers/prose_caps.py`, `helpers/typos_gate.sh`, `helpers/typos_counts.py` and `helpers/imperial_units.py`; the comment and function checks `helpers/comment_blocks.py`, `helpers/in_body_comments.py` and `helpers/function_length.py`; the opt-in ratchet `helpers/ratchet.py`, which holds `lint/ratchet.tsv`; the module-wide dead-code check `helpers/dead_code_suppression.py` and the shell signal-trap check `helpers/signal_traps.py`, with the files nife passes them; the triage-ledger survivor model `helpers/mutation_ledger.py`, with the settings file `notes/project-metrics/mutation-ledger.toml` nife passes it; the clippy shim for `--cfg kani` (`helpers/kani-lint-shim/kani.rs` and
-  `kani_attributes.rs`); the loom runner `helpers/loom-check.sh`; and the two licences. `script/vendor-verify` fails a file under `vendor/crate-workflows/` that the
+  `kani_attributes.rs`); the loom runner `helpers/loom-check.sh`; the lane owner hooks `scaffold/.githooks/lane-owner`, `scaffold/.githooks/pre-commit` and `scaffold/.githooks/pre-merge-commit`, with `helpers/lane-owner-selftest.sh`; the generic CI engines `helpers/apt-install.sh`, `helpers/rustup-retry.sh`, `helpers/open-kvm.sh`, `helpers/memory-bounded-runner.sh`, `helpers/memory_fence.py`, `helpers/end-descendants.sh`, `helpers/under-each-sh.sh`, `helpers/patch-section-check.sh`, `helpers/base_token_head_check.py`, `helpers/workflow_parses.py`, `helpers/workflow_checkout_retry.py`, `helpers/issue_forms.py` and `helpers/clippy_record.py`, with their selftests, for which nife keeps a thin wrapper where a caller's path or root is nife's; the six workflows `job_budget.py`'s selftest reads from its own tree; and the two licences. `script/vendor-verify` fails a file under `vendor/crate-workflows/` that the
   list does not name, as it fails any unrecorded edit. No registry carries the template, so the pin
   says `registry = none` and `script/vendor-watch` reports its commits as the releases.
 - **Divergence from upstream, exhaustively:** none. The patch is empty. A change to a word or a
@@ -220,6 +220,7 @@ a pinned copy so it runs the same words as the crates do, and the two cannot dri
   the first four of them (the merge base a scope check diffs against, the empty-diff check and their selftests), and
   `helpers/prose_ratchet.py` imports the counter.
 - **The proof helpers:** script/lint builds its harness-clippy shim from vendor/crate-workflows/helpers/kani-lint-shim/, and script/interleaving-check runs vendor/crate-workflows/helpers/loom-check.sh once per crate. The crate list and the heavy-job slot stay in nife.
+- **The lane owner hooks:** `.githooks/lane-owner`, `.githooks/pre-commit` and `.githooks/pre-merge-commit` are relative symlinks to `vendor/crate-workflows/scaffold/.githooks/`, and `script/lint` runs `vendor/crate-workflows/helpers/lane-owner-selftest.sh` against `.githooks/`. nife keeps no copy of its own, so the hook a commit runs is the pinned template's file; a fix goes to `partsfoundry/crate-workflows` and the pin moves to it. The hook refuses a commit, merge commit or push in a worktree whose lane's open pull request names another owner than the worktree's `lane.owner` (nifeos/agent_workflow#22).
 - **The survivor model:** `helpers/mutation_ledger.py` holds the triage ledger's rules (the inflow check, the diff gate, the census check). nife keeps its data (`notes/project-metrics/mutation-triage.csv` and its files), both mutation workflows, `script/mutation`, and the check that a `gap` row's home exists in the design record (`helpers/mutation_survivor_rows.py`); the workflows, `script/lint` and the helpers call the module with `--settings notes/project-metrics/mutation-ledger.toml`.
 - **What nife adds beside it** (`helpers/vendored_name_gates.py`), because the template has no
   counterpart: the ceilings and the net-growth half of the `cap` and unit ratchets, the tables of
