@@ -52,6 +52,8 @@ mod layout;
 mod ledger_page_source;
 mod measurement;
 mod non_volatile_memory_express_tree;
+#[cfg(test)]
+mod receive_tests;
 mod refusal_console;
 mod region_grant;
 #[cfg(test)]

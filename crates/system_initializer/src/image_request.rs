@@ -4,7 +4,7 @@
 //! Name: provisional (milestone 843's lane, 2026-10-11 UTC).
 
 use super::*;
-use crate::delegated::{is_region_gone, kept_and_slot};
+use crate::delegated::{CapabilityReceipt, capability_receipt, is_region_gone};
 
 // -------------------------------------------------------------------------------------------
 // An image request: the executable's bytes as frames the caller owns (DECISIONS §219 option D,
@@ -139,6 +139,13 @@ pub(super) fn copy_args(
 /// - A slot that found no room in `retired` before [`SpawnEndpoint::sweep`] ran is never freed,
 ///   since the endpoint itself makes no system call. The table holds one entry per held label and
 ///   the loop sweeps after each request, so it fills only if that loop stops sweeping.
+/// - A full capability table fails the frame in hand rather than waiting for a reap to free a slot:
+///   the waiting sender's message is taken without its capability, and the requester is refused
+///   as if it had sent none. A wait that skips senders carrying a capability would need a receive
+///   the kernel does not have.
+/// - An unbadged plain message of an error code and two zero words, sent where a capability is
+///   awaited, reads as a refusal. Read as `TableFull`, it is dropped and the plain receive that
+///   follows waits for the next message. The shell sends none (nifeos/nife#4828).
 ///
 /// **The approvals one boot's table holds** (milestone 911): the delegated badges this boot
 /// can place, each a name the store's file is read by. A ninth is refused at spawn, as a fifth
@@ -1007,14 +1014,30 @@ impl SpawnEndpoint {
     /// `SEND` and is kept, as [`receive`](SpawnEndpoint::receive) keeps it. Another sender's message
     /// is stashed with all three words, so a release kept here keeps its release bit and is still
     /// read as a release. No capability
-    /// once the request is abandoned.
+    /// once the request is abandoned. A receive the kernel refuses for want of room (`TableFull`)
+    /// takes the oldest waiting sender with a plain receive instead, so its message arrives without
+    /// its capability, as if none had been sent. Any other refusal is a frame with no capability. A
+    /// refusal is never kept as a request.
     pub(super) fn receive_capability(&mut self) -> (u64, u64, u64) {
         loop {
             if self.abandoned {
                 return (0, moho_abi::rendezvous::NO_CAPABILITY, 0);
             }
             let ((w0, w1, w2, badge), slot) =
-                kept_and_slot(receive_capability_message(self.ep).into_message());
+                match capability_receipt(receive_capability_message(self.ep).into_message()) {
+                    CapabilityReceipt::Message(kept, slot) => (kept, slot),
+                    // The refused sender is still queued: take it now, without its capability, or the next
+                    // plain receive takes it as something it is not (nifeos/nife#4928).
+                    CapabilityReceipt::NoRoom => {
+                        let Message {
+                            w0, w1, w2, badge, ..
+                        } = receive_message(self.ep).into_message();
+                        ((w0, w1, w2, badge), moho_abi::rendezvous::NO_CAPABILITY)
+                    }
+                    CapabilityReceipt::Refused(error) => {
+                        return (error, moho_abi::rendezvous::NO_CAPABILITY, 0);
+                    }
+                };
             if matches!(
                 badge,
                 spawn_protocol::UNDERTAKER_BADGE
@@ -1417,13 +1440,9 @@ const fn forwarded_status(status: u64) -> u64 {
 #[cfg(test)]
 mod tests {
     use moho_abi::interfaces_note::{DeclaredInterface, InterfacesNote, note_size_bytes};
-    use moho_abi::rendezvous::NO_CAPABILITY;
-    use program_table::spawn_protocol::{
-        SHELL_CHILD_FAILED, is_shell_child_answer, release, released_label,
-    };
+    use program_table::spawn_protocol::{SHELL_CHILD_FAILED, is_shell_child_answer};
 
-    use super::{Delivered, Message, forwarded_status, serves_declared_interfaces};
-    use crate::delegated::kept_and_slot;
+    use super::{forwarded_status, serves_declared_interfaces};
     extern crate std;
     use std::vec;
     use std::vec::Vec;
@@ -1955,35 +1974,5 @@ mod tests {
             assert!(!is_shell_child_answer(word));
             assert_eq!(forwarded_status(word), SHELL_CHILD_FAILED);
         }
-    }
-
-    /// A release stashed from a capability receive keeps its label in the third word, so a sender
-    /// not being served does not lose it.
-    ///
-    /// Falsification: replayable `crates/system_initializer/falsifications/image_request.tests.a_release_stashed_from_a_capability_receive_keeps_its_label.patch`
-    #[test]
-    fn a_release_stashed_from_a_capability_receive_keeps_its_label() {
-        let (w0, w1, w2) = release(41);
-        let (kept, slot) = kept_and_slot(Message {
-            w0,
-            w1,
-            w2,
-            badge: 9,
-            label: 0,
-            delivered: Delivered::Nothing,
-        });
-        assert_eq!(released_label(kept.0, kept.2), Some(41));
-        assert_eq!(kept.3, 9);
-        assert_eq!(slot, NO_CAPABILITY);
-
-        let (_, slot) = kept_and_slot(Message {
-            w0: 0,
-            w1: 0,
-            w2: 0,
-            badge: 0,
-            label: 0,
-            delivered: Delivered::Delegation(5),
-        });
-        assert_eq!(slot, 5);
     }
 }

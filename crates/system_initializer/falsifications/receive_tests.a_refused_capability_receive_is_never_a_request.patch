@@ -1,0 +1,21 @@
+Falsifies `system_initializer::receive_tests::a_refused_capability_receive_is_never_a_request`.
+
+The defect: a refused capability receive read as the shell's message. Stashed while another
+sender was served, it was later served as a request, and the refused sender, still queued, was
+taken by the next plain receive one step late.
+
+Expected to fail: the test's first assertion, `Message((18446744073709551598, 0, 0, 0), 18446744073709551615)` against `NoRoom`.
+
+diff --git a/crates/system_initializer/src/delegated.rs b/crates/system_initializer/src/delegated.rs
+index 595c54f8ea..eafc1226de 100644
+--- a/crates/system_initializer/src/delegated.rs
++++ b/crates/system_initializer/src/delegated.rs
+@@ -205,7 +205,7 @@ pub(crate) fn capability_receipt(message: Message) -> CapabilityReceipt {
+     // A refusal's words, as `user_mode_runtime` leaves them: an error in `w0` and nothing else.
+     // `Message` does not keep `x1`, so an unbadged plain `SEND` of `(error code, 0, 0)` has the
+     // same words and reads as a refusal (nifeos/nife#4828).
+-    if message.badge == 0
++    if message.badge == u64::MAX
+         && message.w1 == 0
+         && message.w2 == 0
+         && message.label == 0

@@ -181,6 +181,46 @@ pub(crate) fn kept_and_slot(message: Message) -> ((u64, u64, u64, u64), u64) {
     ((w0, w1, w2, badge), slot)
 }
 
+/// **What one capability receive gave the spawn endpoint** (nifeos/nife#4928): a message, or the
+/// kernel's refusal, which is never a message and is never kept as a request.
+///
+/// Name: provisional.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum CapabilityReceipt {
+    /// A sender's message: the four words a stash holds and the slot, as [`kept_and_slot`] gives
+    /// them.
+    Message((u64, u64, u64, u64), u64),
+    /// `TableFull`: every waiting sender carries a capability this table has no room for, and the
+    /// kernel keeps them queued, so the oldest is taken with a plain receive.
+    NoRoom,
+    /// Any other refusal, with its error word: nothing was taken off the endpoint.
+    Refused(u64),
+}
+
+/// **Read one capability receive's message as the spawn endpoint must**: a refusal (an error in
+/// `w0`, every other word 0, no badge and nothing delivered) apart from a message.
+///
+/// Name: provisional.
+pub(crate) fn capability_receipt(message: Message) -> CapabilityReceipt {
+    // A refusal's words, as `user_mode_runtime` leaves them: an error in `w0` and nothing else.
+    // `Message` does not keep `x1`, so an unbadged plain `SEND` of `(error code, 0, 0)` has the
+    // same words and reads as a refusal (nifeos/nife#4828).
+    if message.badge == 0
+        && message.w1 == 0
+        && message.w2 == 0
+        && message.label == 0
+        && message.delivered == Delivered::Nothing
+        && let Ok(error) = moho_abi::Error::try_from(message.w0 as i64)
+    {
+        if error == moho_abi::Error::TableFull {
+            return CapabilityReceipt::NoRoom;
+        }
+        return CapabilityReceipt::Refused(message.w0);
+    }
+    let (kept, slot) = kept_and_slot(message);
+    CapabilityReceipt::Message(kept, slot)
+}
+
 /// **Whether the kernel no longer resolves `region`**: `true` for [`moho_abi::Error::Gone`], the
 /// answer a capability whose region was reclaimed gives, and for [`moho_abi::Error::NoSuchSlot`],
 /// and `false` for a live region or any other answer. A release is believed only on `true`, so a
