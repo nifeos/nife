@@ -2,19 +2,25 @@ Falsifies `system_tests::user::process_tests::a_stranded_resident_reports_the_en
 
 Architecture: aarch64, riscv64, x86_64
 
-The defect: a resident the reclaim finishes itself tells nobody.
+The defect: a member the region's pass finishes tells nobody. The report a finished
+member makes of its process's end moved from the finish phase in `region_reaping.rs` to
+`process::reap_region`'s `end_members`, which runs first, so the old patch removed a call
+that was no longer the one making the report.
 
 Expected to fail: "a stranded resident was finished with no report".
 
-diff --git a/kernel/src/sched/region_reaping.rs b/kernel/src/sched/region_reaping.rs
---- a/kernel/src/sched/region_reaping.rs
-+++ b/kernel/src/sched/region_reaping.rs
-@@ -283,7 +283,7 @@
-             .map(|t| t.id);
-         let Some(tid) = doomed else { break };
-         finish_blocked_resident(sched, tid);
--        process::report_if_ended(sched, tid);
-+        // Falsified here: no report is made.
-     }
- }
- 
+Re-pointed 2026-12-16 (UTC) after `a697dbcb4d` moved the report into `end_members`; the
+patch had targeted the finish phase's `report_if_ended`, which by then had nothing left
+to do.
+
+diff --git a/kernel/src/sched/process.rs b/kernel/src/sched/process.rs
+--- a/kernel/src/sched/process.rs
++++ b/kernel/src/sched/process.rs
+@@ -350,7 +350,6 @@ fn end_members(
+         match action {
+             MemberEnd::Finish => {
+                 finish_blocked_resident(sched, tid);
+-                report_if_supervised(sched, tid);
+             }
+             MemberEnd::Kill => {
+                 if let Some(t) = sched.threads.get_mut(tid) {

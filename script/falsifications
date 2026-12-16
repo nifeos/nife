@@ -283,6 +283,11 @@
 #   the replay, because some claims hold on a machine the default runner does not build: AMD-Vi
 #   exists only when `helpers/qemu-runner-x86_64.sh` is asked for it. Only `NIFE_` runner variables
 #   are accepted, so the line can change the emulated machine and never the build.
+# - **A record whose fixture only one boot attaches names that boot** (`Replay:`, PROVISIONAL,
+#   2026-12-16). `Replay: cargo xtask ext4-crash {arch}` in the patch head runs in place of
+#   `cargo xtask test --test <name>`, which cannot attach the ext4 crash disk and makes the test
+#   skip. The command is held to `cargo xtask ...` and to exactly one `{arch}`, which the sweep
+#   fills with the leg. Absent, nothing changes.
 # - **A kernel record's red is checked for shape, not for the assertion it names.** The sweep
 #   requires the kernel to have booted and selected exactly one test (`running 1 of N`) before it
 #   will call a non-zero exit red, which is what keeps a patch that does not compile, or a boot that
@@ -371,6 +376,7 @@ import json
 import os
 import platform
 import re
+import shlex
 import signal
 import subprocess
 import sys
@@ -450,6 +456,13 @@ LEG_KEY = re.compile(
 # change the build rather than the machine.
 ENV_DECL = re.compile(r"^Environment:\s*(.+?)\s*$", re.M)
 ENV_PAIR = re.compile(r"^NIFE_[A-Z0-9_]+=[A-Za-z0-9_.,-]+$")
+
+# `Replay: cargo xtask ext4-crash {arch}` in a kernel patch's prose head (PROVISIONAL name): the
+# command that runs this one record, when `cargo xtask test --test <name>` cannot. A record whose
+# fixture only one boot attaches names that boot here; the sweep substitutes `{arch}` for each leg.
+# The command is held to `cargo xtask ...` so a patch cannot name an arbitrary program, and it must
+# carry `{arch}` once, because a replay that ignored the leg would prove the wrong boot.
+REPLAY_DECL = re.compile(r"^Replay:\s*(.+?)\s*$", re.M)
 
 # **A swish-check record** (milestone 742, provisional): a `Falsification:` block above a function
 # in the harness, replayed by booting `script/swish-check`. The harness is `swish_check.rs` and the
@@ -952,6 +965,34 @@ def architecture_problem(body):
     return None
 
 
+def replay_problem(body):
+    """Why a patch's `Replay:` line cannot be used, or None. Absent is fine: the record then
+    replays through `cargo xtask test --test <name>` as every other kernel record does.
+
+    The command is `cargo xtask ...` with one `{arch}` placeholder, which the sweep fills with the
+    leg it boots. Holding it to `cargo xtask` is what keeps a patch from naming a program of its
+    own, and the placeholder is what keeps a replay about the architecture it claims.
+
+    Name: provisional, minted 2026-12-16 (UTC) by lane/4880-four-records.
+    """
+    said = REPLAY_DECL.findall(prose_head(body))
+    if not said:
+        return None
+    if len(said) > 1:
+        return "has %d `Replay:` lines; one command replays one record" % len(said)
+    line = said[0].strip()
+    if line.count("{arch}") != 1:
+        return ("says `Replay: %s`; the command needs one `{arch}` placeholder, which the sweep "
+                "fills with the leg it boots" % line)
+    try:
+        argv = shlex.split(line.replace("{arch}", "aarch64"))
+    except ValueError as e:
+        return "says `Replay: %s`; it is not a command shlex can read (%s)" % (line, e)
+    if len(argv) < 2 or argv[0] != "cargo" or argv[1] != "xtask":
+        return "says `Replay: %s`; a replay is a `cargo xtask ...` command" % line
+    return None
+
+
 class KernelTest(Harness):
     """A kernel `#[test_case]` carrying a `Falsification:` block (milestone 305).
 
@@ -1006,14 +1047,31 @@ class KernelTest(Harness):
         hit = ENV_DECL.search(body.split("diff --git")[0])
         return hit.group(1).split() if hit else []
 
+    @property
+    def replay_command(self):
+        """The `Replay:` command in the patch's prose head, or None.
+
+        None is the ordinary record: `cargo xtask test --test <name>` boots the suite with the
+        fixture every boot has. A record whose one test needs a boot of its own names that boot
+        here, and the sweep runs it in place of the filtered suite.
+        """
+        path = self.patch
+        if not path or not os.path.exists(os.path.join(root, path)):
+            return None
+        body = open(os.path.join(root, path), errors="replace").read()
+        said = REPLAY_DECL.findall(prose_head(body))
+        return said[0].strip() if said else None
+
     def replay_argv(self, arch):
         """What runs this ONE test and nothing else: milestone 210's filter, on one architecture.
 
         The filter is the bare function name rather than the qualified path. Both work (the runner
         matches a substring of the full test path) and the short one is what a reader would type,
         which matters because this string is also the command a person re-runs by hand after the
-        sweep reports a survivor.
+        sweep reports a survivor. A `Replay:` command, when the patch carries one, runs instead.
         """
+        if self.replay_command:
+            return shlex.split(self.replay_command.replace("{arch}", arch))
         return ["cargo", "xtask", "test", "--arch", arch, "--test", self.name]
 
 
@@ -1541,6 +1599,21 @@ def selftest():
             print("falsifications --selftest: Architecture line, %s: wanted %d problem(s), got %r alone "
                   "and %r beside a good line" % (what, want, alone, beside))
             bad_heads += 1
+    for what, head, want in [
+        ("no Replay line", "Architecture: aarch64\n", 0),
+        ("a replay of the ext4 boot", "Replay: cargo xtask ext4-crash {arch}\n", 0),
+        ("a replay with no placeholder", "Replay: cargo xtask ext4-crash aarch64\n", 1),
+        ("two placeholders", "Replay: cargo xtask ext4-crash {arch} {arch}\n", 1),
+        ("a program that is not cargo", "Replay: bash helpers/x.sh {arch}\n", 1),
+        ("a cargo subcommand that is not xtask", "Replay: cargo test {arch}\n", 1),
+        ("an unreadable quote", "Replay: cargo xtask 'ext4-crash {arch}\n", 1),
+        ("two Replay lines", "Replay: cargo xtask a {arch}\nReplay: cargo xtask b {arch}\n", 1),
+    ]:
+        problem = replay_problem(head)
+        if (problem is not None) != bool(want):
+            print("falsifications --selftest: Replay line, %s: wanted %d problem(s), got %r"
+                  % (what, want, problem))
+            bad_heads += 1
     if bad_heads or compile_selftest() or check_selftest():
         return 1
     old = "#[test_case]\nfn an_old_claim() {}\n"
@@ -1808,9 +1881,10 @@ def check(hs, pkgs, kts=()):
     for t in kts:
         if (t.kind != "host test" and t.state == "replayable" and t.patch
                 and os.path.exists(os.path.join(root, t.patch))):
-            bad = architecture_problem(open(os.path.join(root, t.patch), errors="replace").read())
-            if bad:
-                problems.append("%s:%d: `%s` %s" % (t.rel, t.line, t.patch, bad))
+            body = open(os.path.join(root, t.patch), errors="replace").read()
+            for bad in (architecture_problem(body), replay_problem(body)):
+                if bad:
+                    problems.append("%s:%d: `%s` %s" % (t.rel, t.line, t.patch, bad))
     for t in kts:
         if t.kind == "kernel test" and t.state == "replayable" and t.patch:
             for bad in t.environment_problems():

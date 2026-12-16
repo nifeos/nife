@@ -1,0 +1,160 @@
+[    0.364273] usbcore: registered new interface driver usbfs
+[    0.364273] usbcore: registered new interface driver hub
+[    0.364273] usbcore: registered new device driver usb
+[    0.643027] ahci 0000:00:17.0: flags: 64bit ncq sntf pm led clo only pio slum part ems deso sadm sds apst 
+[    0.643568] scsi host0: ahci
+[    0.643860] scsi host1: ahci
+[    0.644116] scsi host2: ahci
+[    0.644300] scsi host3: ahci
+[    0.646685] usb usb1: New USB device found, idVendor=1d6b, idProduct=0002, bcdDevice= 6.19
+[    0.646689] usb usb1: New USB device strings: Mfr=3, Product=2, SerialNumber=1
+[    0.646691] usb usb1: Product: xHCI Host Controller
+[    0.646693] usb usb1: Manufacturer: Linux 6.19.10-300.fc44.x86_64 xhci-hcd
+[    0.649022] usb usb2: New USB device found, idVendor=1d6b, idProduct=0003, bcdDevice= 6.19
+[    0.649028] usb usb2: New USB device strings: Mfr=3, Product=2, SerialNumber=1
+[    0.649031] usb usb2: Product: xHCI Host Controller
+[    0.649032] usb usb2: Manufacturer: Linux 6.19.10-300.fc44.x86_64 xhci-hcd
+[    0.649777] usb: port power management may be unreliable
+[    0.650415] usbcore: registered new interface driver usbserial_generic
+[    0.650422] usbserial: USB Serial support registered for generic
+[    0.667097] usbcore: registered new interface driver usbhid
+[    0.667099] usbhid: USB HID core driver
+[    0.886648] usb 1-2: new high-speed USB device number 2 using xhci_hcd
+[    1.019726] usb 1-2: New USB device found, idVendor=0bda, idProduct=5411, bcdDevice= 1.01
+[    1.019730] usb 1-2: New USB device strings: Mfr=1, Product=2, SerialNumber=0
+[    1.019733] usb 1-2: Product: USB2.1 Hub
+[    1.019734] usb 1-2: Manufacturer: Generic
+[    1.125980] usb 2-7: new SuperSpeed USB device number 2 using xhci_hcd
+[    1.145133] usb 2-7: New USB device found, idVendor=0bda, idProduct=0411, bcdDevice= 1.01
+[    1.145139] usb 2-7: New USB device strings: Mfr=1, Product=2, SerialNumber=0
+[    1.145141] usb 2-7: Product: USB3.2 Hub
+[    1.145143] usb 2-7: Manufacturer: Generic
+[    1.253654] usb 1-4: new high-speed USB device number 3 using xhci_hcd
+[    1.331510] systemd[1]: Listening on iscsid.socket - Open-iSCSI iscsid Socket.
+[    1.331549] systemd[1]: Listening on iscsiuio.socket - Open-iSCSI iscsiuio Socket.
+[    1.389437] usb 1-4: New USB device found, idVendor=0781, idProduct=5530, bcdDevice= 1.00
+[    1.389443] usb 1-4: New USB device strings: Mfr=1, Product=2, SerialNumber=3
+[    1.389445] usb 1-4: Product: Cruzer
+[    1.389447] usb 1-4: Manufacturer: SanDisk
+[    1.462705] usb 1-2.2: new high-speed USB device number 4 using xhci_hcd
+[    1.579390] iscsi: registered transport (tcp)
+[    1.615481] iscsi: registered transport (qla4xxx)
+[    1.666565] iscsi: registered transport (cxgb3i)
+[    1.746985] iscsi: registered transport (cxgb4i)
+[    1.774557] iscsi: registered transport (bnx2i)
+[    1.793195] iscsi: registered transport (be2iscsi)
+[    1.793199] In beiscsi_module_init, tt=00000000ac100e82
+[    1.981648] usb 2-7.4: new SuperSpeed USB device number 3 using xhci_hcd
+[    2.004028] usb 2-7.4: New USB device found, idVendor=05dc, idProduct=a838, bcdDevice=11.00
+[    2.004034] usb 2-7.4: New USB device strings: Mfr=1, Product=2, SerialNumber=3
+[    2.004036] usb 2-7.4: Product: USB Flash Drive
+[    2.004038] usb 2-7.4: Manufacturer: Lexar
+[    2.052504] usb 1-2.2: New USB device found, idVendor=046d, idProduct=0ab7, bcdDevice= 0.20
+[    2.052509] usb 1-2.2: New USB device strings: Mfr=3, Product=1, SerialNumber=2
+[    2.052511] usb 1-2.2: Product: Blue Microphones
+[    2.052513] usb 1-2.2: Manufacturer: Generic
+[    2.079010] input: Generic Blue Microphones Consumer Control as /devices/pci0000:00/0000:00:14.0/usb1/1-2/1-2.2/1-2.2:1.3/0003:046D:0AB7.0001/input/input3
+[    2.100844] usb-storage 1-4:1.0: USB Mass Storage device detected
+[    2.101139] scsi host4: usb-storage 1-4:1.0
+[    2.101215] usb-storage 2-7.4:1.0: USB Mass Storage device detected
+[    2.102676] scsi host5: usb-storage 2-7.4:1.0
+[    2.102810] usbcore: registered new interface driver usb-storage
+[    2.108497] usbcore: registered new interface driver uas
+[    2.110784] usb 1-5: new low-speed USB device number 5 using xhci_hcd
+[    2.130885] input: Generic Blue Microphones as /devices/pci0000:00/0000:00:14.0/usb1/1-2/1-2.2/1-2.2:1.3/0003:046D:0AB7.0001/input/input4
+[    2.131099] hid-generic 0003:046D:0AB7.0001: input,hiddev96,hidraw0: USB HID v1.11 Device [Generic Blue Microphones] on usb-0000:00:14.0-2.2/input3
+[    2.236576] usb 1-5: New USB device found, idVendor=30fa, idProduct=0400, bcdDevice= 1.00
+[    2.236581] usb 1-5: New USB device strings: Mfr=0, Product=1, SerialNumber=0
+[    2.236583] usb 1-5: Product: USB Optical Mouse 
+[    2.240145] input: USB Optical Mouse  as /devices/pci0000:00/0000:00:14.0/usb1/1-5/1-5:1.0/0003:30FA:0400.0002/input/input5
+[    2.240239] hid-generic 0003:30FA:0400.0002: input,hidraw1: USB HID v1.11 Mouse [USB Optical Mouse ] on usb-0000:00:14.0-5/input0
+[    2.352679] usb 1-7: new low-speed USB device number 6 using xhci_hcd
+[    2.481331] usb 1-7: New USB device found, idVendor=c0f4, idProduct=08f5, bcdDevice= 1.00
+[    2.481336] usb 1-7: New USB device strings: Mfr=1, Product=2, SerialNumber=0
+[    2.481339] usb 1-7: Product: Usb KeyBoard
+[    2.481340] usb 1-7: Manufacturer: Usb KeyBoard
+[    2.492192] input: Usb KeyBoard Usb KeyBoard as /devices/pci0000:00/0000:00:14.0/usb1/1-7/1-7:1.0/0003:C0F4:08F5.0003/input/input6
+[    2.587788] hid-generic 0003:C0F4:08F5.0003: input,hidraw2: USB HID v1.11 Keyboard [Usb KeyBoard Usb KeyBoard] on usb-0000:00:14.0-7/input0
+[    2.622805] input: Usb KeyBoard Usb KeyBoard Consumer Control as /devices/pci0000:00/0000:00:14.0/usb1/1-7/1-7:1.1/0003:C0F4:08F5.0004/input/input7
+[    2.699823] input: Usb KeyBoard Usb KeyBoard System Control as /devices/pci0000:00/0000:00:14.0/usb1/1-7/1-7:1.1/0003:C0F4:08F5.0004/input/input8
+[    2.711825] input: Usb KeyBoard Usb KeyBoard Keyboard as /devices/pci0000:00/0000:00:14.0/usb1/1-7/1-7:1.1/0003:C0F4:08F5.0004/input/input9
+[    2.721704] hid-generic 0003:C0F4:08F5.0004: input,hidraw3: USB HID v1.11 Keyboard [Usb KeyBoard Usb KeyBoard] on usb-0000:00:14.0-7/input1
+[    2.838668] usb 1-9: new full-speed USB device number 7 using xhci_hcd
+[    2.973648] usb 1-9: New USB device found, idVendor=8087, idProduct=0a2b, bcdDevice= 0.10
+[    2.973653] usb 1-9: New USB device strings: Mfr=0, Product=0, SerialNumber=0
+[    3.167235] scsi 4:0:0:0: Direct-Access     SanDisk  Cruzer           1.00 PQ: 0 ANSI: 6
+[    3.309141] scsi 5:0:0:0: Direct-Access     Lexar    USB Flash Drive  1100 PQ: 0 ANSI: 6
+[    3.309397] sd 5:0:0:0: Attached scsi generic sg0 type 0
+[    3.309579] sd 4:0:0:0: Attached scsi generic sg1 type 0
+[    3.310600] sd 4:0:0:0: [sdb] 245039104 512-byte logical blocks: (125 GB/117 GiB)
+[    3.311503] sd 5:0:0:0: [sda] 31258624 512-byte logical blocks: (16.0 GB/14.9 GiB)
+[    3.312162] sd 5:0:0:0: [sda] Write Protect is off
+[    3.312166] sd 5:0:0:0: [sda] Mode Sense: 43 00 00 00
+[    3.312833] sd 5:0:0:0: [sda] Write cache: enabled, read cache: enabled, doesn't support DPO or FUA
+[    3.313247] sd 4:0:0:0: [sdb] Write Protect is off
+[    3.313251] sd 4:0:0:0: [sdb] Mode Sense: 43 00 00 00
+[    3.313615] sd 4:0:0:0: [sdb] Write cache: disabled, read cache: enabled, doesn't support DPO or FUA
+[    3.743365]  sda: sda1
+[    3.743483] sd 5:0:0:0: [sda] Attached SCSI removable disk
+[    3.759946]  sdb: sdb1 sdb2
+[    3.760181] sd 4:0:0:0: [sdb] Attached SCSI removable disk
+[    5.945739] Modules linked in: i915 drm_buddy e1000e nvme ttm i2c_algo_bit ghash_clmulni_intel drm_display_helper cec intel_oc_wdt video pinctrl_sunrisepoint wmi nvme_tcp nvme_fabrics nvme_core nvme_keyring nvme_auth hkdf uas usb_storage sunrpc be2iscsi bnx2i cnic uio cxgb4i cxgb4 tls cxgb3i cxgb3 mdio libcxgbi libcxgb qla4xxx iscsi_boot_sysfs iscsi_tcp libiscsi_tcp libiscsi scsi_transport_iscsi loop fuse i2c_dev nfnetlink
+[    5.945926] Modules linked in: i915 drm_buddy e1000e nvme ttm i2c_algo_bit ghash_clmulni_intel drm_display_helper cec intel_oc_wdt video pinctrl_sunrisepoint wmi nvme_tcp nvme_fabrics nvme_core nvme_keyring nvme_auth hkdf uas usb_storage sunrpc be2iscsi bnx2i cnic uio cxgb4i cxgb4 tls cxgb3i cxgb3 mdio libcxgbi libcxgb qla4xxx iscsi_boot_sysfs iscsi_tcp libiscsi_tcp libiscsi scsi_transport_iscsi loop fuse i2c_dev nfnetlink
+[    5.946070] Modules linked in: i915 drm_buddy e1000e nvme ttm i2c_algo_bit ghash_clmulni_intel drm_display_helper cec intel_oc_wdt video pinctrl_sunrisepoint wmi nvme_tcp nvme_fabrics nvme_core nvme_keyring nvme_auth hkdf uas usb_storage sunrpc be2iscsi bnx2i cnic uio cxgb4i cxgb4 tls cxgb3i cxgb3 mdio libcxgbi libcxgb qla4xxx iscsi_boot_sysfs iscsi_tcp libiscsi_tcp libiscsi scsi_transport_iscsi loop fuse i2c_dev nfnetlink
+[    5.947274] Modules linked in: i915 drm_buddy e1000e nvme ttm i2c_algo_bit ghash_clmulni_intel drm_display_helper cec intel_oc_wdt video pinctrl_sunrisepoint wmi nvme_tcp nvme_fabrics nvme_core nvme_keyring nvme_auth hkdf uas usb_storage sunrpc be2iscsi bnx2i cnic uio cxgb4i cxgb4 tls cxgb3i cxgb3 mdio libcxgbi libcxgb qla4xxx iscsi_boot_sysfs iscsi_tcp libiscsi_tcp libiscsi scsi_transport_iscsi loop fuse i2c_dev nfnetlink
+[   30.363667] systemd[1]: iscsi-starter.service skipped, unmet condition check ConditionDirectoryNotEmpty=/var/lib/iscsi/nodes
+[   30.545805] systemd[1]: iscsi-onboot.service - Special handling of early boot iSCSI sessions skipped, unmet condition check ConditionDirectoryNotEmpty=/sys/class/iscsi_session
+[   36.540749] usbcore: registered new interface driver btusb
+[   36.972214] usbcore: registered new interface driver snd-usb-audio
+[  330.929941] usb 1-3: new full-speed USB device number 8 using xhci_hcd
+[  331.059593] usb 1-3: New USB device found, idVendor=0403, idProduct=6001, bcdDevice= 6.00
+[  331.059606] usb 1-3: New USB device strings: Mfr=1, Product=2, SerialNumber=3
+[  331.059611] usb 1-3: Product: FT232R USB UART
+[  331.059615] usb 1-3: Manufacturer: FTDI
+[  331.109786] usbcore: registered new interface driver ftdi_sio
+[  331.109814] usbserial: USB Serial support registered for FTDI USB Serial Device
+[  331.109943] usb 1-3: Detected FT232R
+[  331.110559] usb 1-3: FTDI USB Serial Device converter now attached to ttyUSB0
+[  421.514869] usb 1-3: USB disconnect, device number 8
+[  445.401260] usb 1-2: USB disconnect, device number 2
+[  445.401270] usb 1-2.2: USB disconnect, device number 4
+[  445.476943] usb 2-7: USB disconnect, device number 2
+[  445.476949] usb 2-7.4: USB disconnect, device number 3
+[ 1100.381792] usb 1-3: new full-speed USB device number 9 using xhci_hcd
+[ 1100.507058] usb 1-3: New USB device found, idVendor=1a86, idProduct=55d3, bcdDevice= 4.45
+[ 1100.507072] usb 1-3: New USB device strings: Mfr=0, Product=2, SerialNumber=3
+[ 1100.507077] usb 1-3: Product: USB Single Serial
+[ 1100.546281] usbcore: registered new interface driver cdc_acm
+[ 1142.488982] usb 1-1: new high-speed USB device number 10 using xhci_hcd
+[ 1142.613042] usb 1-1: New USB device found, idVendor=0781, idProduct=556c, bcdDevice= 1.26
+[ 1142.613054] usb 1-1: New USB device strings: Mfr=1, Product=2, SerialNumber=3
+[ 1142.613059] usb 1-1: Product: Ultra
+[ 1142.613064] usb 1-1: Manufacturer: SanDisk
+[ 1142.615276] usb-storage 1-1:1.0: USB Mass Storage device detected
+[ 1142.617102] scsi host5: usb-storage 1-1:1.0
+[ 1143.646980] scsi 5:0:0:0: Direct-Access     SanDisk  Ultra            1.26 PQ: 0 ANSI: 5
+[ 1143.647674] sd 5:0:0:0: Attached scsi generic sg0 type 0
+[ 1143.657986] sd 5:0:0:0: [sda] 31266816 512-byte logical blocks: (16.0 GB/14.9 GiB)
+[ 1143.659287] sd 5:0:0:0: [sda] Write Protect is off
+[ 1143.659291] sd 5:0:0:0: [sda] Mode Sense: 43 00 00 00
+[ 1143.660905] sd 5:0:0:0: [sda] Write cache: disabled, read cache: enabled, doesn't support DPO or FUA
+[ 1143.676846]  sda: sda1
+[ 1143.676973] sd 5:0:0:0: [sda] Attached SCSI removable disk
+[ 1398.353351] usb 1-1: USB disconnect, device number 10
+[ 1398.355928] device offline error, dev sda, sector 2049 op 0x1:(WRITE) flags 0x800000 phys_seg 1 prio class 2
+[ 1398.355939] Buffer I/O error on dev sda1, logical block 1, lost async page write
+[ 1679.821045] usb 1-1: new high-speed USB device number 11 using xhci_hcd
+[ 1679.944891] usb 1-1: New USB device found, idVendor=0781, idProduct=556c, bcdDevice= 1.26
+[ 1679.944903] usb 1-1: New USB device strings: Mfr=1, Product=2, SerialNumber=3
+[ 1679.944908] usb 1-1: Product: Ultra
+[ 1679.944912] usb 1-1: Manufacturer: SanDisk
+[ 1679.947161] usb-storage 1-1:1.0: USB Mass Storage device detected
+[ 1679.949119] scsi host5: usb-storage 1-1:1.0
+[ 1679.950874] scsi 5:0:0:0: Direct-Access     SanDisk  Ultra            1.26 PQ: 0 ANSI: 5
+[ 1679.951163] sd 5:0:0:0: Attached scsi generic sg0 type 0
+[ 1679.961441] sd 5:0:0:0: [sda] 31266816 512-byte logical blocks: (16.0 GB/14.9 GiB)
+[ 1679.962717] sd 5:0:0:0: [sda] Write Protect is off
+[ 1679.962721] sd 5:0:0:0: [sda] Mode Sense: 43 00 00 00
+[ 1679.964859] sd 5:0:0:0: [sda] Write cache: disabled, read cache: enabled, doesn't support DPO or FUA
+[ 1679.985786]  sda: sda1
+[ 1679.985949] sd 5:0:0:0: [sda] Attached SCSI removable disk

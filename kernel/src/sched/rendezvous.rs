@@ -348,6 +348,10 @@ pub fn ipc_receive(ep: RendezvousId) -> [u64; 5] {
 /// `moho_abi::rendezvous::NO_CAPABILITY`; kept here too so the scheduler names it without reaching into the ABI.
 pub(super) const NO_CAPABILITY: u64 = u64::MAX;
 
+/// The lowest slot a delivered capability is filed in. Slot 0 is left to the receiver, so `0` in a
+/// `RECEIVE_CAPABILITY`'s word 1 is a refusal and never a delivered slot (nifeos/nife#4828).
+pub(super) const FIRST_DELIVERY_SLOT: u64 = 1;
+
 /// **A `CALL` met a receiver parked in plain `RECEIVE`** (§246 (a plain `RECEIVE` never takes a
 /// capability), PROVISIONAL number; calef's ruling A, 2026-10-04 UTC). The receiver gets the
 /// request's words exactly as it would had the caller parked first (`ipc_receive`'s collect), and
@@ -576,6 +580,13 @@ pub(super) fn inter_process_communication_send_capability_from(
 /// **Out of line, one copy for the three delivering paths** (`inter_process_communication_send_capability`, `ipc_call`'s hand-off
 /// to a waiting server, and `inter_process_communication_receive_capability`'s collect): inlined, the second lock's mask, rank
 /// check and release grew both fastpath closures past their band. Name provisional.
+///
+/// **Never slot 0** (nifeos/nife#4828). A refusal answers its `moho_abi::Error` in word 0 and zeroes
+/// words 1 to 5, so word 1 is `0` there; a delivery filed in slot 0 would answer the same `0` and
+/// nothing reading the six words could tell the two apart, even though a delegation from an unbadged
+/// sender whose first word is an error code is exactly that shape. Filing every delivery at or above
+/// slot 1 makes `0` in word 1 mean a refusal for certain. A table with only slot 0 free is therefore
+/// full for a delivery, and the refusal is the same `NO_CAPABILITY` a full table already answers.
 #[inline(never)]
 // In the pinned hot section: milestone 796 (pin the hot trap path's placement).
 #[cfg_attr(
@@ -588,7 +599,7 @@ pub(super) fn deliver_capability(
 ) -> u64 {
     table
         .lock()
-        .insert(capability)
+        .insert_at_or_above(FIRST_DELIVERY_SLOT, capability)
         .map_or(NO_CAPABILITY, capability_table::Key::bits)
 }
 
@@ -638,8 +649,8 @@ pub(super) fn file_next_senders_capability(
 
 /// **Finish a receive that collected `sender`**, whose capability (if it carried one) is already
 /// filed at `slot` by [`file_next_senders_capability`]. Returns the six words as
-/// `RECEIVE_CAPABILITY` returns them: `x0` word 0, `x1` the slot, `x2` word 1 (0 for a
-/// `SEND_CAPABILITY`), `x3` the sender's badge (milestone 599), and `x4`
+/// `RECEIVE_CAPABILITY` returns them: `x0` word 0, `x1` the slot (never 0, nifeos/nife#4828),
+/// `x2` word 1 (0 for a `SEND_CAPABILITY`), `x3` the sender's badge (milestone 599), and `x4`
 /// `moho_abi::rendezvous::REPLY_DELIVERED` exactly when `x1` is this caller's Reply (milestone
 /// 706), else 0. `x5` is the sender's word 2 when no capability came, and `0` when one did
 /// (nifeos/nife#4889).
@@ -694,7 +705,8 @@ pub(super) fn collected_sender_delivery(
 
 /// **Receive a data word and, if one was sent, a capability.** The mirror of [`inter_process_communication_send_capability`], and
 /// the receiver's half of delegation. Returns `[data, received_slot, w1, badge, tag, w2]`, where
-/// `received_slot` is where an incoming capability landed in *our* capability table, or [`NO_CAPABILITY`]
+/// `received_slot` is where an incoming capability landed in *our* capability table (never 0, so a
+/// refusal's 0 is unambiguous: nifeos/nife#4828), or [`NO_CAPABILITY`]
 /// if the message carried none, and `badge` is the badge on the endpoint capability the sender
 /// invoked (milestone 599, provisional; 0 when the sender's capability was unbadged). `w2` is the
 /// sender's word 2 when the message carried no capability, and 0 otherwise (nifeos/nife#4889).

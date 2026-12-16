@@ -174,7 +174,7 @@ impl Driver {
             // A plain SEND: nobody waits for an answer.
             return;
         };
-        let request = match Request::decode(message.w0, message.w2) {
+        let request = match Request::decode(message.w0, message.w1) {
             Ok(request) => request,
             Err(error) => {
                 let (r0, r1) = refusal(error.code());

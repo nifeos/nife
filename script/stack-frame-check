@@ -168,6 +168,13 @@ EXCEPT = {
         "boot stack: called by roster_page below, before its sched::spawn",
     "kernel::user::disk_service::roster_page":
         "boot stack: both callers (start, start_probe) run it before their sched::spawn",
+    "kernel::storage_bench_recovery_and_busy::busy_step_into::<kernel::storage_bench_fake_card::FakeCard>":
+        "boot stack: called only by run_busy_step from storage_bench::run in boot.rs and by its "
+        "test, which runs on the boot stack; the card it identifies is 584 bytes since it keeps "
+        "EXT_CSD",
+    "kernel::storage_bench_recovery_and_busy::run_recovery_step::<kernel::storage_bench_fake_card::FakeCard>":
+        "boot stack: called only by storage_bench::run in boot.rs and by test bodies, which run on "
+        "the boot stack; the card it identifies is 584 bytes since it keeps EXT_CSD",
 }
 
 

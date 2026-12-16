@@ -530,6 +530,12 @@ def census(paths, read, british=None):
                 name_provenance.NO_CITATION:
                     f"{kind} {name}: `recorded` must cite where (recorded (milestone 46)), "
                     f"because the claim IS that the reasoning is somewhere else",
+                name_provenance.NO_CALENDAR:
+                    f"{kind} {name}: the date on its `ratified` block is not a day the calendar "
+                    f"has, so the ruling cannot be placed",
+                name_provenance.NO_FUTURE:
+                    f"{kind} {name}: the date on its `ratified` block is after this run, and a "
+                    f"ruling cannot be recorded before it is made",
             }[problem])
             missing += 1
             continue

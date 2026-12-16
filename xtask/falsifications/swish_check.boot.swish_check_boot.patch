@@ -34,6 +34,10 @@ serves.
 Re-cut by lane/requester-held-to-holdings, when every request's pass set came from `pass_ceiling`
 and `Wants::of` built its literal without locals; each removed the lines a hunk quoted.
 
+Re-cut by lane/4882-wants-at-root (2026-12-16 UTC): `Wants` now lives in
+`crates/system_initializer/src/wants.rs`, so the hunk that weakens `Wants::of` names that file, and
+the hunks below it in `spawn_loop.rs` sit at the lines the move left.
+
 diff --git a/crates/system_initializer/src/spawn_loop.rs b/crates/system_initializer/src/spawn_loop.rs
 --- a/crates/system_initializer/src/spawn_loop.rs
 +++ b/crates/system_initializer/src/spawn_loop.rs
@@ -45,20 +49,7 @@ diff --git a/crates/system_initializer/src/spawn_loop.rs b/crates/system_initial
  }
  
  impl Resolved {
-@@ -352,10 +353,10 @@ impl Wants {
-     /// Read each declaration from the program's own manifest, never from the request: a person
-     /// designates none of these, so no bit on the wire carries them. See
-     /// nifeos/record:notes/system-initializer/the-spawn-service.md, "What a manifest declares that no command line can".
--    fn of(manifest: Option<moho_abi::grant::Manifest>) -> Wants {
-+    fn of(manifest: Option<moho_abi::grant::Manifest>, unvouched: bool) -> Wants {
-         Wants {
-             clock: manifest.is_some_and(|m| m.clock),
--            domain: manifest.is_some_and(|m| m.domain),
-+            domain: manifest.is_some_and(|m| m.domain) || unvouched,
-             config: manifest.is_some_and(|m| m.configuration),
-             entropy: manifest.is_some_and(|m| m.entropy),
-             network: manifest.is_some_and(|m| m.network),
-@@ -637,7 +638,7 @@ impl Service<'_> {
+@@ -576,7 +577,7 @@ impl Service<'_> {
              req.badge,
              self.spawn.child_of(req.badge).map(|r| r.passed),
          );
@@ -67,7 +58,7 @@ diff --git a/crates/system_initializer/src/spawn_loop.rs b/crates/system_initial
              send(req.answer, word, 0, 0);
              return;
          }
-@@ -944,6 +945,7 @@ impl Service<'_> {
+@@ -883,6 +884,7 @@ impl Service<'_> {
              verb_len,
              within,
              within_len,
@@ -75,7 +66,7 @@ diff --git a/crates/system_initializer/src/spawn_loop.rs b/crates/system_initial
          }
      }
  
-@@ -1013,7 +1015,7 @@ impl Service<'_> {
+@@ -952,7 +954,7 @@ impl Service<'_> {
      fn spawn_job(&mut self, req: &Request, job: &Resolved, program: Option<Buildable>) {
          let own_ut = self.c.own_ut;
          let manifest = job.manifest;
@@ -84,3 +75,19 @@ diff --git a/crates/system_initializer/src/spawn_loop.rs b/crates/system_initial
          // The region comes before any grant: a directory grant's caretaker is built from the same
          // region as the program it serves (§92 (a caretaker is supervised by the client it serves)).
          let std_layout =
+diff --git a/crates/system_initializer/src/wants.rs b/crates/system_initializer/src/wants.rs
+--- a/crates/system_initializer/src/wants.rs
++++ b/crates/system_initializer/src/wants.rs
+@@ -23,10 +23,10 @@ impl Wants {
+     /// Read each declaration from the program's own manifest, never from the request: a person
+     /// designates none of these, so no bit on the wire carries them. See
+     /// nifeos/record:notes/system-initializer/the-spawn-service.md, "What a manifest declares that no command line can".
+-    pub(crate) fn of(manifest: Option<moho_abi::grant::Manifest>) -> Wants {
++    pub(crate) fn of(manifest: Option<moho_abi::grant::Manifest>, unvouched: bool) -> Wants {
+         Wants {
+             clock: manifest.is_some_and(|m| m.clock),
+-            domain: manifest.is_some_and(|m| m.domain),
++            domain: manifest.is_some_and(|m| m.domain) || unvouched,
+             config: manifest.is_some_and(|m| m.configuration),
+             entropy: manifest.is_some_and(|m| m.entropy),
+             network: manifest.is_some_and(|m| m.network),

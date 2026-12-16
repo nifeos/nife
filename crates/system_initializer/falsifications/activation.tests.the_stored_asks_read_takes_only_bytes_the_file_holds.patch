@@ -1,0 +1,32 @@
+Falsifies `system_initializer::activation::tests::the_stored_asks_read_takes_only_bytes_the_file_holds`.
+
+The defect: the length a note segment claims is no longer held to the bytes the file service
+returned. A segment that starts past the file's end reads zero bytes, and a segment the file ends
+inside reads fewer than it claims; either now answers `true`, so the delegated rollback restores a
+row whose stored asks nothing read. That is the fail-open the issue names, and it is one edit away
+from the code as it stands: the refusal and the read are one condition.
+
+Expected to fail: the test's second assertion, `a note past the file's end is a short read`, over a
+segment at offset 4096 of a 120-byte image. The zero-filled page parses as no note, so the read
+answers `true` and the rollback would proceed. Red on the host, no boot.
+
+diff --git a/crates/system_initializer/src/activation.rs b/crates/system_initializer/src/activation.rs
+--- a/crates/system_initializer/src/activation.rs
++++ b/crates/system_initializer/src/activation.rs
+@@ -946,11 +946,13 @@ fn note_asks_within(
+         let Ok(len) = usize::try_from(note_segment.file_size_bytes()) else {
+             return false;
+         };
+-        if len > segment.len()
+-            || files.read_at(handle, note_segment.offset(), &mut segment[..len]) != Some(len)
+-        {
++        if len > segment.len() {
+             return false;
+         }
++        // The defect: a read the file cannot satisfy in full now answers true.
++        if files.read_at(handle, note_segment.offset(), &mut segment[..len]) != Some(len) {
++            return true;
++        }
+         match search.segment(&segment[..len], note_segment.alignment()) {
+             Ok(None) => {}
+             Ok(Some(descriptor)) => {

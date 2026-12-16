@@ -16,21 +16,21 @@ ms: net_stack waited its own 15 s bound, not the 1 s the client asked for". Conf
 --no-host --test an_accept_nobody_answers_ends_at_the_stacks_bound`; green with the patch reverted
 in 1.28 s.
 
-Re-cut on 2026-12-13 (UTC) after `service_until`'s deadline gained its extra millisecond, and
-confirmed red again at `system_tests/src/user/network_tests.rs:214`: "the accept was refused after
-15198 ms: net_stack waited its own 15 s bound, not the 1 s the client asked for".
+Re-cut on 2026-12-16 (UTC) after nifeos/nife#4870 stopped `service_until` capping a named bound at
+`STACK_WAIT_BOUND_MILLISECONDS`, so the ignored-bound defect now reads `|_|` in its single
+argument. Confirmed red again at `system_tests/src/user/network_tests.rs:214` with
+`script/test --arch aarch64 --test an_accept_nobody_answers_ends_at_the_stacks_bound`: "the accept
+was refused after 15258 ms: net_stack waited its own 15 s bound, not the 1 s the client asked for".
 
 diff --git a/components/src/socket_operations.rs b/components/src/socket_operations.rs
-index 3783471a8b..af47fe7087 100644
+index 6fc284496e..bf6d44a5a3 100644
 --- a/components/src/socket_operations.rs
 +++ b/components/src/socket_operations.rs
-@@ -31,9 +31,7 @@ pub(crate) fn service_until(
-     // millisecond could end the wait up to 1 ms before the bound.
+@@ -33,7 +33,7 @@ pub(crate) fn service_until(
+     // bound.
      let deadline = instant().total_millis()
          + 1
--        + i64::from(bound.map_or(STACK_WAIT_BOUND_MILLISECONDS, |asked| {
--            asked.get().min(STACK_WAIT_BOUND_MILLISECONDS)
--        }));
+-        + i64::from(bound.map_or(STACK_WAIT_BOUND_MILLISECONDS, |asked| asked.get()));
 +        + i64::from(bound.map_or(STACK_WAIT_BOUND_MILLISECONDS, |_| STACK_WAIT_BOUND_MILLISECONDS));
      loop {
          let started = receive_trace::microseconds();

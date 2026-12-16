@@ -15,8 +15,11 @@
 # first; `script/lint --section <id|name>` runs one section by its `# lint-id:` slug or exact name;
 # `script/lint --no-cargo` is the pre-push hook's set; `script/lint --clippy` stops after the last
 # clippy section; `script/lint --list` names every section. Sections run side by side, up to NIFE_LINT_JOBS at once (a quarter of
-# the cores, at most 16; 1 gives the old one-at-a-time loop). A section opts into the scheduler
-# with comment lines (`# lint-lane:`, `# lint-waits-for:`, `# lint-target-dir:`, `# lint-quick`)
+# the cores, at most 16, and no more than the machine's available memory pays for, one compiler
+# process per GiB after a reserve, so each section's cargo gets a share of the cores; 1 gives the
+# old one-at-a-time loop). The run's first line names the count and where it came from. A section
+# opts into the scheduler with comment lines (`# lint-lane:`, `# lint-waits-for:`,
+# `# lint-target-dir:`, `# lint-quick`)
 # that helpers/lint-no-cargo.awk reads and helpers/lint-sections.sh's header explains. Every
 # section runs and the verdict is the same at any job count. Every section also carries
 # `# lint-scope: record|code|both`, what it reads (helpers/lint-no-cargo.awk's header); no mode
@@ -238,14 +241,16 @@ echo "==> the lane-owner git hooks (a commit or push under another lane owner is
 # `pre-push` refuse a commit or push in a worktree whose lane's pull request names another owner,
 # through `.githooks/lane-owner`. A hook that is deleted or loses its executable bit stops gating
 # with no signal, so the absence of any of them fails here, and the behavior is proved against a
-# scratch repository with a stub `gh` (no cargo, no network). helpers/lane-owner-selftest.sh says more.
+# scratch repository with a stub `gh` (no cargo, no network). The three files are symlinks, so nife
+# keeps no second copy of them: they are `scaffold/.githooks/` and `helpers/lane-owner-selftest.sh`
+# in vendor/crate-workflows, and a broken link fails here as a deleted hook does.
 for lane_owner_hook in lane-owner pre-commit pre-merge-commit; do
     [ -x "$lint_root/.githooks/$lane_owner_hook" ] || {
-        echo "lint: .githooks/$lane_owner_hook is missing or not executable, so a commit under another lane owner is no longer refused" >&2
+        echo "lint: .githooks/$lane_owner_hook is missing, dangling or not executable, so a commit under another lane owner is no longer refused" >&2
         exit 1
     }
 done
-helpers/lane-owner-selftest.sh .githooks >/dev/null
+vendor/crate-workflows/helpers/lane-owner-selftest.sh .githooks >/dev/null
 
 # The partition `--no-cargo` relies on, proved against fixtures (no tree, no cargo).
 helpers/lint-no-cargo-selftest.sh >/dev/null
@@ -349,12 +354,12 @@ echo "==> the rustup retry (a dropped CDN connection retries; a real error does 
 # lint-scope: code
 # A stub rustup, no network. The retry only runs during a CDN outage, which no green CI run
 # exercises, so this is the only place its classifier and its bound are ever seen to work.
-helpers/rustup-retry-selftest.sh >/dev/null
+sh vendor/crate-workflows/helpers/rustup-retry-selftest.sh >/dev/null
 
 echo "==> apt-install writes a mirror source when the image has no Ubuntu source"
 # lint-scope: code
 # A stub apt-get and a scratch apt directory: run 48369081293 had no source the helper recognized.
-helpers/apt-install-selftest.sh >/dev/null
+sh vendor/crate-workflows/helpers/apt-install-selftest.sh >/dev/null
 
 echo "==> the continuous fuzz supervisor: its toolchain install, its stop and its windows.tsv rows"
 # lint-scope: code
@@ -1488,7 +1493,7 @@ echo "==> no [patch] section reaches main"
 # and is a local development aid, so none lands, in any manifest or .cargo/config.toml. The one entry
 # allowed is a path into vendor/, code this tree carries. helpers/patch-section-check-selftest.sh
 # plants each form and a clean tree.
-helpers/patch-section-check-selftest.sh >/dev/null
+sh vendor/crate-workflows/helpers/patch-section-check-selftest.sh >/dev/null
 helpers/patch-section-check.sh
 
 echo "==> the riscv64 Kani pin holds the stock Kani release"
@@ -3713,7 +3718,7 @@ echo "==> the prose ratchet (§212 words, §213 sentences, bold and passives)"
 # unlinked appendix is a lost document), so `--appendices` runs its orphan check alone.
 python3 helpers/prose_ratchet.py --selftest
 python3 helpers/prose_ratchet.py --appendices
-prose_documents | xargs -0 python3 vendor/crate-workflows/helpers/prose_caps.py
+prose_documents | xargs -0 python3 vendor/crate-workflows/helpers/prose_caps.py --baseline lint/prose-caps-baseline.tsv
 echo "==> the removed-files index (lint/removed.tsv: each path absent, each sha real, no retired number returns)"
 # lint-scope: both
 # lint-quick
@@ -3998,7 +4003,21 @@ echo "==> CI job wall-time budgets"
 # The three are nife's merge-group workflows; the engine is crate-workflows', vendored.
 # lint-scope: code
 python3 vendor/crate-workflows/helpers/job_budget.py --selftest >/dev/null
-python3 vendor/crate-workflows/helpers/job_budget.py lint .github/workflows/ci.yml .github/workflows/verify.yml .github/workflows/mutation-gate.yml
+# The engine reads its workflows and budgets file from its own tree, resolved from its path, so
+# nife passes this tree as the root and keeps the job names it judges.
+python3 - "$PWD" <<'PY'
+import runpy
+import sys
+
+engine = runpy.run_path("vendor/crate-workflows/helpers/job_budget.py")
+problems = engine["lint"](root=sys.argv[1],
+                          workflows=[".github/workflows/ci.yml",
+                                     ".github/workflows/verify.yml",
+                                     ".github/workflows/mutation-gate.yml"])
+for problem in problems:
+    print(problem)
+sys.exit(1 if problems else 0)
+PY
 # Every `script/ci-build` step in ci.yml runs under helpers/hang_evidence.py and its job uploads
 # what that leaves, so a hung step reports before timeout-minutes discards the job's log
 # (lane ci/hung-shard-leaves-evidence, provisional; #2413 kept no log of its hang).
@@ -4027,7 +4046,12 @@ echo "==> no base-token job checks out a head"
 # lint-quick
 python3 helpers/base_token_head_check.py --selftest >/dev/null
 python3 helpers/base_token_head_check.py
-helpers/open-kvm-selftest.sh
+sh vendor/crate-workflows/helpers/open-kvm-selftest.sh
+# The engine's selftest scans the template's workflows; nife's own must carry no copy of the recipe.
+if git grep -n '99-kvm4all' -- .github/workflows; then
+    echo "lint: a workflow holds a copy of the udev recipe: run helpers/open-kvm.sh instead" >&2
+    exit 1
+fi
 # Milestone 640 (a gate is not evidence until somebody has watched it fail), provisional: every
 # workflow cites a run where it went red (or fired) for the reason it exists, or says `never`, and
 # only a workflow main already had when this landed (2026-10-04) may say `never`, which is read from
@@ -5040,7 +5064,7 @@ case "$kani_pin" in
     exit 1
     ;;
 esac
-kani_stray="$(git grep -n 'cargo install[^#]*kani-verifier' -- ':!script/kani-install' ':!script/kani-bump' ':!design' ':!notes' ':!script/lint' | grep -v '^[^:]*:[0-9]*:[[:space:]]*#' || true)"
+kani_stray="$(git grep -n 'cargo install[^#]*kani-verifier' -- ':!script/kani-install' ':!script/kani-bump' ':!design' ':!notes' ':!script/lint' ':!vendor' | grep -v '^[^:]*:[0-9]*:[[:space:]]*#' || true)"
 if [ -n "$kani_stray" ]; then
     echo "lint: a Kani install bypasses script/kani-install (and so .kani-version):" >&2
     printf '%s\n' "$kani_stray" | sed 's/^/  /' >&2

@@ -6,10 +6,11 @@
 #
 #     helpers/held-on-rerun.sh <owner>/<repo> [workflow-file]
 #
-# The scheduled job in hold.yml runs this every 15 minutes in a repository without a merge queue,
-# where nothing else reruns the check once a target merges, so an armed pull request would wait
-# forever behind its own old red run. helpers/hold-rerun.sh does the rerun, and declines a pull
-# request still wearing a hold label. Exit 0 unless the open pull requests could not be listed.
+# The scheduled job in hold.yml runs this every 15 minutes: nothing else reruns the check once a
+# target merges, because the merge queue runs only after every required check passes, so an armed
+# pull request would wait forever behind its own old red run. helpers/hold-rerun.sh does the
+# rerun, and declines a pull request still wearing a hold label. Exit 0 unless the open pull
+# requests could not be listed.
 
 set -u
 here="$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)"

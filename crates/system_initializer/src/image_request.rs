@@ -4,6 +4,7 @@
 //! Name: provisional (milestone 843's lane, 2026-10-11 UTC).
 
 use super::*;
+use crate::delegated::{is_region_gone, kept_and_slot};
 
 // -------------------------------------------------------------------------------------------
 // An image request: the executable's bytes as frames the caller owns (DECISIONS §219 option D,
@@ -135,6 +136,9 @@ pub(super) fn copy_args(
 ///   the holder's newer releases are lost, a long-running job can be the oldest, and its release
 ///   at its end is then ignored: its window, its mounted tree's window and its resolver grants
 ///   stay taken for the rest of the boot (nifeos/nife#4884).
+/// - A slot that found no room in `retired` before [`SpawnEndpoint::sweep`] ran is never freed,
+///   since the endpoint itself makes no system call. The table holds one entry per held label and
+///   the loop sweeps after each request, so it fills only if that loop stops sweeping.
 ///
 /// **The approvals one boot's table holds** (milestone 911): the delegated badges this boot
 /// can place, each a name the store's file is read by. A ninth is refused at spawn, as a fifth
@@ -167,12 +171,23 @@ pub(super) struct SpawnEndpoint {
     /// (`moho_abi::grant::INSTALLER_REPLY_SLOT`). Ours is `WRITE`; the holder's is `READ`. Deleted at
     /// the holder's reap.
     replies: [Option<(u64, u64, &'static str)>; INSTALLER_HOLDERS],
-    /// **Who may release each held job's label** (nifeos/nife#4883): `(label, holder)`, where
-    /// `holder` is the badge of the request that built the job, `0` for the boot shell or an
-    /// isolated child's request badge. Filed when the job is answered with its label, and
-    /// cleared at its release, or when its holder, a child, is reaped. An isolated child's own
-    /// label is not here: its route's [`parent`](ShellChildRoute::parent) holds it.
-    holders: [Option<(u64, u64)>; HELD_LABELS_MAXIMUM],
+    /// **Who may release each held job's label, and the region that proves it gone**
+    /// (nifeos/nife#4883, nifeos/nife#4884): `(label, holder, region)`, where `holder` is the
+    /// badge of the request that built the job, `0` for the boot shell or an isolated child's
+    /// request badge, and `region` is the capability on the job's region that request delegated.
+    /// Filed when the job is answered with its label, and cleared at its release, or when its
+    /// holder, a child, is reaped. An isolated child's own label is not here: its route's
+    /// [`parent`](ShellChildRoute::parent) holds it.
+    holders: [Option<(u64, u64, u64)>; HELD_LABELS_MAXIMUM],
+    /// **The capability slots the endpoint has finished with** (nifeos/nife#4884), freed by
+    /// [`sweep`](SpawnEndpoint::sweep) and never inside a request, so every step here runs in a
+    /// host test, where no system call can.
+    pub(super) retired: [Option<u64>; HELD_LABELS_MAXIMUM],
+    /// **How the endpoint asks the kernel whether a job's region is gone** (nifeos/nife#4884):
+    /// the boot answers with [`is_region_gone`], and a host test stands in for the kernel there.
+    ///
+    /// Name: provisional, minted 2026-12-16 (UTC) by lane/4884-release-believed.
+    pub(super) is_region_gone: fn(u64) -> bool,
     /// The label the next job's supervision capability carries (DECISIONS §148 (resolves by asking
     /// the kernel)). Never `0`, which is "unlabeled".
     next_label: u64,
@@ -312,6 +327,8 @@ impl SpawnEndpoint {
             abandoned: false,
             replies: [None; INSTALLER_HOLDERS],
             holders: [None; HELD_LABELS_MAXIMUM],
+            retired: [None; HELD_LABELS_MAXIMUM],
+            is_region_gone,
             next_label: 1,
             resolver: None,
             lease,
@@ -631,14 +648,16 @@ impl SpawnEndpoint {
         holder == 0 || self.child_of(holder).is_some()
     }
 
-    /// **File `label` as held by `holder`**, when [`has_held_room`](Self::has_held_room) allows
-    /// it; `false`, filing nothing, otherwise. A holder that already holds
-    /// [`HELD_LABELS_PER_HOLDER`] labels gives up its oldest, the lowest label, so that lost
-    /// releases never refuse a later held spawn. The oldest is not always a job whose release
-    /// was lost (the `BUGS` list above [`APPROVALS_MAXIMUM`]).
+    /// **File `label` as held by `holder`, with the capability on the job's region**, when
+    /// [`has_held_room`](Self::has_held_room) allows it; `false`, filing nothing, otherwise. A
+    /// holder that already holds [`HELD_LABELS_PER_HOLDER`] labels gives up its oldest, the
+    /// lowest label, so that lost releases never refuse a later held spawn. The oldest is not
+    /// always a job whose release was lost (the `BUGS` list above [`APPROVALS_MAXIMUM`]), and a
+    /// label given up this way has no region left to prove it gone, so its own release then
+    /// frees nothing (nifeos/nife#4884).
     ///
     /// Name: provisional, minted 2026-12-13 (UTC) by lane/release-notice-holder-fix.
-    pub(super) fn hold_label(&mut self, label: u64, holder: u64) -> bool {
+    pub(super) fn hold_label(&mut self, label: u64, holder: u64, region: u64) -> bool {
         if label == 0 || !self.has_held_room(holder) {
             return false;
         }
@@ -646,19 +665,24 @@ impl SpawnEndpoint {
             .holders
             .iter()
             .flatten()
-            .filter(|&&(_, h)| h == holder)
+            .filter(|&&(_, h, _)| h == holder)
             .count();
         let slot = if held < HELD_LABELS_PER_HOLDER {
-            self.holders.iter_mut().find(|e| e.is_none())
+            self.holders.iter().position(Option::is_none)
         } else {
             self.holders
-                .iter_mut()
-                .filter(|e| e.is_some_and(|(_, h)| h == holder))
-                .min_by_key(|e| e.map_or(u64::MAX, |(l, _)| l))
+                .iter()
+                .enumerate()
+                .filter(|(_, e)| e.is_some_and(|(_, h, _)| h == holder))
+                .min_by_key(|(_, e)| e.map_or(u64::MAX, |(l, _, _)| l))
+                .map(|(at, _)| at)
         };
         match slot {
-            Some(entry) => {
-                *entry = Some((label, holder));
+            Some(at) => {
+                if let Some((_, _, old)) = self.holders[at] {
+                    self.retire(old);
+                }
+                self.holders[at] = Some((label, holder, region));
                 true
             }
             None => false,
@@ -671,8 +695,11 @@ impl SpawnEndpoint {
     /// labeled `0`.
     ///
     /// Name: provisional, minted 2026-12-13 (UTC) by lane/release-notice-holder-fix.
-    fn holds(&self, holder: u64, label: u64) -> bool {
-        self.holders.iter().flatten().any(|&e| e == (label, holder))
+    pub(super) fn holds(&self, holder: u64, label: u64) -> bool {
+        self.holders
+            .iter()
+            .flatten()
+            .any(|&(l, h, _)| l == label && h == holder)
             || self
                 .children
                 .iter()
@@ -680,18 +707,63 @@ impl SpawnEndpoint {
                 .any(|r| r.label == label && r.parent == holder)
     }
 
+    /// **Whether job `label` is gone** (nifeos/nife#4884): the kernel no longer resolves the
+    /// region the endpoint kept for it, so the job's memory is back and its release may be
+    /// believed. A label whose region the endpoint no longer holds answers `false`, and so does
+    /// one holding no region at all, so a release with nothing to prove it frees nothing.
+    ///
+    /// An isolated child's own label has no entry here: only its parent releases it, only the
+    /// boot shell may start a child, and the kernel stamps the badge, so no other sender can name
+    /// one.
+    ///
+    /// Name: provisional, minted 2026-12-16 (UTC) by lane/4884-release-believed.
+    fn is_gone(&self, label: u64) -> bool {
+        match self.holders.iter().flatten().find(|&&(l, ..)| l == label) {
+            Some(&(_, _, region)) => (self.is_region_gone)(region),
+            None => self.children.iter().flatten().any(|r| r.label == label),
+        }
+    }
+
     /// **A release of `label` from `holder`** (milestone 933's release request): the label's
-    /// resources are freed, as at a reap, only when `holder` holds it. `false`, freeing nothing,
-    /// for any other sender: a label is a counter any badge can name, and freeing another job's
-    /// window would hand it to the next job while that job still holds it.
+    /// resources are freed, as at a reap, only when `holder` holds it **and the job is gone**
+    /// (nifeos/nife#4884). `false`, freeing nothing, for any other sender, and for a holder that
+    /// releases a job whose region the kernel still resolves: a label is a counter any badge can
+    /// name, and freeing a live job's window hands it to the next job while that job still holds
+    /// it.
     ///
     /// Name: provisional, minted 2026-12-13 (UTC) by lane/release-notice-holder-fix.
     pub(super) fn release_from(&mut self, holder: u64, label: u64) -> bool {
-        if !self.holds(holder, label) {
+        if !self.holds(holder, label) || !self.is_gone(label) {
             return false;
         }
         self.reaped(label);
         true
+    }
+
+    /// **Record capability slot `slot` for [`sweep`](Self::sweep) to free**: a region the
+    /// endpoint has finished with. `retired` holds one entry per held label, and the serve loop
+    /// sweeps after every request, so it cannot fill. A slot that found no room is left taken for
+    /// the rest of the boot (the `BUGS` list above [`APPROVALS_MAXIMUM`]).
+    ///
+    /// Name: provisional, minted 2026-12-16 (UTC) by lane/4884-release-believed.
+    fn retire(&mut self, slot: u64) {
+        if let Some(entry) = self.retired.iter_mut().find(|e| e.is_none()) {
+            *entry = Some(slot);
+        }
+    }
+
+    /// **Free the capability slots the endpoint has finished with** (nifeos/nife#4884): the
+    /// regions of released labels, and of the labels a reap or an eviction gave up. The serve
+    /// loop calls this after each request, so the endpoint's own steps make no system call and a
+    /// host test runs them all.
+    ///
+    /// Name: provisional, minted 2026-12-16 (UTC) by lane/4884-release-believed.
+    pub(super) fn sweep(&mut self) {
+        for entry in &mut self.retired {
+            if let Some(slot) = entry.take() {
+                capability_delete(slot);
+            }
+        }
     }
 
     /// **Serve now the releases `holder` sent that wait in the stash**: at the reap of the child
@@ -735,10 +807,20 @@ impl SpawnEndpoint {
     /// Name: provisional, minted 2026-12-13 (UTC) by lane/release-notice-holder-fix.
     fn forget_holdings(&mut self, label: u64) {
         let child = spawn_protocol::shell_request_badge(label);
+        let mut retired = [0; HELD_LABELS_PER_HOLDER];
+        let mut n = 0;
         for entry in &mut self.holders {
-            if entry.is_some_and(|(l, h)| l == label || h == child) {
+            if let Some((l, h, region)) = *entry
+                && (l == label || h == child)
+            {
+                retired[n] = region;
+                n += 1;
                 *entry = None;
             }
+        }
+        // After the walk: `retire` borrows the same table the entries came from.
+        for &region in &retired[..n] {
+            self.retire(region);
         }
     }
 
@@ -918,23 +1000,21 @@ impl SpawnEndpoint {
         }
     }
 
-    /// The served sender's next delegation, `(w0, slot, w1)` as `RECEIVE_CAPABILITY` returns them, with
-    /// every reaped message before it taken out of the way. A reaped message read here carries its
-    /// label in `x0` and no capability (`spawn_protocol::UNDERTAKER_BADGE` has the layout). Another
-    /// sender's first message is a plain `SEND` and is kept, as [`receive`](SpawnEndpoint::receive)
-    /// keeps it. No capability once the request is abandoned.
+    /// The served sender's next delegation, `(w0, slot, w1)`: the sender's words 0 and 1 and the slot
+    /// the capability landed in, with every reaped message before it taken out of the way. A reaped
+    /// message read here carries its label in `x0` and no capability
+    /// (`spawn_protocol::UNDERTAKER_BADGE` has the layout). Another sender's first message is a plain
+    /// `SEND` and is kept, as [`receive`](SpawnEndpoint::receive) keeps it. Another sender's message
+    /// is stashed with all three words, so a release kept here keeps its release bit and is still
+    /// read as a release. No capability
+    /// once the request is abandoned.
     pub(super) fn receive_capability(&mut self) -> (u64, u64, u64) {
         loop {
             if self.abandoned {
                 return (0, moho_abi::rendezvous::NO_CAPABILITY, 0);
             }
-            let Message {
-                w0,
-                w1: slot,
-                w2: w1,
-                badge,
-                ..
-            } = receive_capability_message(self.ep).into_message();
+            let ((w0, w1, w2, badge), slot) =
+                kept_and_slot(receive_capability_message(self.ep).into_message());
             if matches!(
                 badge,
                 spawn_protocol::UNDERTAKER_BADGE
@@ -958,7 +1038,7 @@ impl SpawnEndpoint {
                 if slot != moho_abi::rendezvous::NO_CAPABILITY {
                     capability_delete(slot);
                 }
-                let _ = self.stash((w0, w1, 0, badge));
+                let _ = self.stash((w0, w1, w2, badge));
                 continue;
             }
             return (w0, slot, w1);
@@ -1337,9 +1417,13 @@ const fn forwarded_status(status: u64) -> u64 {
 #[cfg(test)]
 mod tests {
     use moho_abi::interfaces_note::{DeclaredInterface, InterfacesNote, note_size_bytes};
-    use program_table::spawn_protocol::{SHELL_CHILD_FAILED, is_shell_child_answer};
+    use moho_abi::rendezvous::NO_CAPABILITY;
+    use program_table::spawn_protocol::{
+        SHELL_CHILD_FAILED, is_shell_child_answer, release, released_label,
+    };
 
-    use super::{forwarded_status, serves_declared_interfaces};
+    use super::{Delivered, Message, forwarded_status, serves_declared_interfaces};
+    use crate::delegated::kept_and_slot;
     extern crate std;
     use std::vec;
     use std::vec::Vec;
@@ -1759,15 +1843,17 @@ mod tests {
                 resolver: None,
             },
         );
+        // Every job's region is back, so each release here is one a live boot would believe.
+        spawn.is_region_gone = |_| true;
         // Child 3 of the boot shell.
         assert!(spawn.hold_child(3, (40, 0), false, 0));
         spawn.fill_child(3, 41);
         let child = shell_request_badge(3);
 
         // The boot shell's held job 9 with a window, and child 3's held job 11.
-        assert!(spawn.hold_label(9, 0));
+        assert!(spawn.hold_label(9, 0, 900));
         let w = spawn.windows.take(9).expect("a window");
-        assert!(spawn.hold_label(11, child));
+        assert!(spawn.hold_label(11, child, 901));
 
         // Refused releases: a child naming the owner's job, a child naming its own label, the
         // owner naming a child's job, an installer holder, a child with no route, a label nobody
@@ -1814,13 +1900,13 @@ mod tests {
         assert_eq!(spawn.windows.take(filler), Some(w));
 
         // A reaped child's holdings go.
-        assert!(spawn.hold_label(13, child));
+        assert!(spawn.hold_label(13, child, 902));
         spawn.forget_holdings(3);
         assert!(!spawn.holds(child, 13));
 
         // A release stashed before the child's reap is served at it, and the others stay, in
         // arrival order, from the front.
-        assert!(spawn.hold_label(15, child));
+        assert!(spawn.hold_label(15, child, 903));
         assert!(spawn.stash((1, 2, 3, 0)));
         let (a, b, c) = release(15);
         assert!(spawn.stash((a, b, c, child)));
@@ -1836,15 +1922,15 @@ mod tests {
         // Room: only the boot shell and a live child have any, and each has its own share.
         assert!(!spawn.has_held_room(shell_request_badge(5)));
         assert!(!spawn.has_held_room(installer_badge(1)));
-        assert!(!spawn.hold_label(0, 0));
-        assert!(spawn.hold_label(17, child));
+        assert!(!spawn.hold_label(0, 0, 904));
+        assert!(spawn.hold_label(17, child, 905));
         for l in 200..200 + HELD_LABELS_PER_HOLDER as u64 {
-            assert!(spawn.hold_label(l, 0), "{l}");
+            assert!(spawn.hold_label(l, 0, 1000 + l), "{l}");
         }
         // At its share the owner still holds one more, in place of its oldest, and the child's
         // entry is untouched.
         assert!(spawn.has_held_room(0));
-        assert!(spawn.hold_label(300, 0));
+        assert!(spawn.hold_label(300, 0, 1300));
         assert!(spawn.holds(0, 300));
         assert!(!spawn.holds(0, 200), "the oldest gave way");
         assert!(spawn.holds(0, 201));
@@ -1854,7 +1940,7 @@ mod tests {
                 .holders
                 .iter()
                 .flatten()
-                .filter(|&&(_, h)| h == 0)
+                .filter(|&&(_, h, _)| h == 0)
                 .count(),
             HELD_LABELS_PER_HOLDER
         );
@@ -1869,5 +1955,35 @@ mod tests {
             assert!(!is_shell_child_answer(word));
             assert_eq!(forwarded_status(word), SHELL_CHILD_FAILED);
         }
+    }
+
+    /// A release stashed from a capability receive keeps its label in the third word, so a sender
+    /// not being served does not lose it.
+    ///
+    /// Falsification: replayable `crates/system_initializer/falsifications/image_request.tests.a_release_stashed_from_a_capability_receive_keeps_its_label.patch`
+    #[test]
+    fn a_release_stashed_from_a_capability_receive_keeps_its_label() {
+        let (w0, w1, w2) = release(41);
+        let (kept, slot) = kept_and_slot(Message {
+            w0,
+            w1,
+            w2,
+            badge: 9,
+            label: 0,
+            delivered: Delivered::Nothing,
+        });
+        assert_eq!(released_label(kept.0, kept.2), Some(41));
+        assert_eq!(kept.3, 9);
+        assert_eq!(slot, NO_CAPABILITY);
+
+        let (_, slot) = kept_and_slot(Message {
+            w0: 0,
+            w1: 0,
+            w2: 0,
+            badge: 0,
+            label: 0,
+            delivered: Delivered::Delegation(5),
+        });
+        assert_eq!(slot, 5);
     }
 }

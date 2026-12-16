@@ -405,7 +405,7 @@ version = "0.1.0"
 [[package]]
 name = "designware_mobile_storage"
 version = "0.1.0-pre.8"
-source = "git+https://github.com/partsfoundry/designware_mobile_storage?rev=f3cf970a9ca91fefb106b0cb8901552ca9e7112d#f3cf970a9ca91fefb106b0cb8901552ca9e7112d"
+source = "git+https://github.com/partsfoundry/designware_mobile_storage?rev=c7f4b5b990955db50d93b8943d6e53355231f699#c7f4b5b990955db50d93b8943d6e53355231f699"
 
 [[package]]
 name = "device_tree_blob"
@@ -1088,7 +1088,7 @@ dependencies = [
 [[package]]
 name = "moho_abi"
 version = "0.1.0-pre.2"
-source = "git+https://github.com/nifeos/moho_abi?rev=0e12eb9723522a22e31bea525afa8da3cdfd6c0c#0e12eb9723522a22e31bea525afa8da3cdfd6c0c"
+source = "git+https://github.com/nifeos/moho_abi?rev=45c95bc7cbb8afb28e9792c7b3fe5f0edf5f03e3#45c95bc7cbb8afb28e9792c7b3fe5f0edf5f03e3"
 dependencies = [
  "memory_address_kinds",
 ]
@@ -1534,7 +1534,7 @@ checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 [[package]]
 name = "subtree_scope"
 version = "0.1.0"
-source = "git+https://github.com/nifeos/subtree_scope?rev=24fba1776ed49c85ab9ca0f000a212e7bfcae89a#24fba1776ed49c85ab9ca0f000a212e7bfcae89a"
+source = "git+https://github.com/nifeos/subtree_scope?rev=fdf2ee7e00ed97f43a62b526acf5e91a7a495623#fdf2ee7e00ed97f43a62b526acf5e91a7a495623"
 dependencies = [
  "moho_abi",
 ]
@@ -1556,6 +1556,8 @@ dependencies = [
  "documentation",
  "grant_plan",
  "installed_programs",
+ "ledger_page_contract",
+ "machine_statistics_contract",
  "moho_abi",
  "program_table",
  "std_runtime_contract",

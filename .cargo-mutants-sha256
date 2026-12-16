@@ -1,14 +1,20 @@
-# The sha256 of the aarch64-unknown-linux-gnu build of cargo-mutants at the version in
-# .cargo-mutants-version. .github/workflows/kernel-mutants-diff.yml downloads that build and
-# fails the job when its digest differs from the one hex line below.
+# The sha256 of the x86_64-unknown-linux-gnu release archive of cargo-mutants at the version in
+# .cargo-mutants-version. The jobs that run the tool, kernel-mutants-diff.yml's plan and
+# kernel-mutants-census.yml's plan, download that archive and fail when its digest differs from
+# the one hex line below.
 #
-# cargo-mutants publishes no aarch64 Linux release asset (every upstream release ships x86_64
-# only), so the bytes are QuickInstall's rebuild of the crates.io package:
-# cargo-bins/cargo-quickinstall release tag cargo-mutants-27.1.0, asset
-# cargo-mutants-27.1.0-aarch64-unknown-linux-gnu.tar.gz,
-# https://github.com/cargo-bins/cargo-quickinstall/releases/download/cargo-mutants-27.1.0/cargo-mutants-27.1.0-aarch64-unknown-linux-gnu.tar.gz
-# Pinned 2026-10-28 (UTC): the asset's minisign signature verified against that repository's
-# minisign.pub (key 6B2490DA9B769EDD), then this digest computed from the verified bytes. Bump
-# this digest in the same commit as .cargo-mutants-version; a version whose build is not
-# re-pinned fails the workflow's install step rather than drifting.
-f1f2e2dd680ac281467b39d43a6cbc9d6a9d367362ca4450158120a811cb1994
+# The asset is the project's own release archive, uploaded once with the tag and never rebuilt:
+# https://github.com/sourcefrog/cargo-mutants/releases/download/v27.1.0/cargo-mutants-x86_64-unknown-linux-gnu.tar.gz
+# Every upstream release up to this one publishes x86_64 Linux only, with no aarch64 asset. The
+# aarch64 shard jobs therefore never install cargo-mutants: the plan job generates their patches
+# with this x86_64 copy, and script/falsifications applies them, so the architecture of the binary
+# that lists is not the architecture of the boot that runs. That is why both listing jobs run on
+# ubuntu-26.04.
+#
+# QuickInstall was the source until 2026-12-16: it rebuilds an asset under a fixed tag, so the
+# digest of that tag is not a stable fact and the pin failed on every run from 2026-12-16. A
+# release archive from the project's own releases replaces it. Pinned 2026-12-16 (UTC) from the
+# bytes of that archive, 3233206 bytes. Bump this digest in the same commit as
+# .cargo-mutants-version; a version whose archive is not re-pinned fails the install step rather
+# than drifting.
+dfe6dc37d0342c891d2829b5a695aa57c2d0edecef7e7d0399a30cc6e206411e

@@ -1,0 +1,21 @@
+Falsifies `system_initializer::release_tests::a_release_of_a_live_jobs_label_frees_nothing`.
+
+The defect: `release_from` drops the region liveness test and believes any badge that holds
+the label, so a holder that releases its own live job frees the window, grants and reply the
+job still uses (nifeos/nife#4884). Everything else is unchanged and compiles.
+
+Expected to fail: the release of a live job that the test sends, which then frees the job's
+window and lets the next job take it ("a live job's own holder freed its window").
+
+diff --git a/crates/system_initializer/src/image_request.rs b/crates/system_initializer/src/image_request.rs
+--- a/crates/system_initializer/src/image_request.rs
++++ b/crates/system_initializer/src/image_request.rs
+@@ -744,7 +744,7 @@
+     ///
+     /// Name: provisional, minted 2026-12-13 (UTC) by lane/release-notice-holder-fix.
+     pub(super) fn release_from(&mut self, holder: u64, label: u64) -> bool {
+-        if !self.holds(holder, label) || !self.is_gone(label) {
++        if !self.holds(holder, label) {
+             return false;
+         }
+         self.reaped(label);

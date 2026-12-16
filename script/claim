@@ -84,8 +84,11 @@
 # the lane's owner and the worktree records it (`git config --worktree lane.owner`), and the git
 # hooks in .githooks refuse a commit or push under another owner. The line's format is defined in
 # nifeos/agent_workflow, skills/queue/SKILL.md, "The owner line". Under opencode, which sets
-# OPENCODE_SESSION_ID in its shell, the owner is derived from it when NIFE_CLAIM_OWNER is unset; a
-# person's claim writes `none`. The variable's name, NIFE_CLAIM_OWNER, is provisional.
+# OPENCODE_SESSION_ID in its shell, the owner is derived from it when NIFE_CLAIM_OWNER is unset;
+# under Hermes, which sets HERMES_SESSION_ID, the same fallback derives one. A Hermes lane's owner
+# is fixed per agent rather than per session, so its normal path is to pass that string in
+# NIFE_CLAIM_OWNER and treat the derived one as the fallback. A person's claim writes `none`. The
+# variable's name, NIFE_CLAIM_OWNER, is provisional.
 #
 # # Why a stopped claim can be run again
 #
@@ -166,8 +169,11 @@ Environment:
   NIFE_CLAIM_OWNER  the lane owner the draft's first line names and the worktree records.
                      Required of a Claude Code agent: the string `: lane-owner` answers, e.g.
                      'claude-code@<host>/<agent id>'. An opencode session's is derived from
-                     OPENCODE_SESSION_ID when unset. A person's claim writes `none`. Checked for
-                     form, for this machine's host and for the harness (provisional name).
+                     OPENCODE_SESSION_ID when unset, and a Hermes session's from HERMES_SESSION_ID.
+                     A Hermes lane's owner is fixed per agent, e.g. 'hermes@<host>/<uuid>', and it
+                     normally passes that string rather than relying on the derivation. A person's
+                     claim writes `none`. Checked for form, for this machine's host and for the
+                     harness (provisional name).
 EOF
 }
 
@@ -281,6 +287,7 @@ claim_trailers='Claude Opus 5.5 <noreply@anthropic.com>
 Claude Sonnet 5.5 <noreply@anthropic.com>
 Claude Haiku 5.5 <noreply@anthropic.com>
 DeepSeek V4.1 Flash <noreply@deepseek.com>
+DeepSeek V4.1 Flash 1214 <noreply@deepseek.com>
 GLM 5.3 <noreply@z.ai>
 OpenRouter Free Models Router <noreply@openrouter.ai>'
 
@@ -330,9 +337,16 @@ if [ "$make_claim" = yes ]; then
     if [ -z "$owner" ] && [ "${OPENCODE:-}" = 1 ] && [ -n "${OPENCODE_SESSION_ID:-}" ]; then
         owner="opencode@$host/$OPENCODE_SESSION_ID"
     fi
+    # Hermes is the shell's harness when its session id is set and no other harness is declared.
+    # The owner a Hermes lane uses is fixed per agent, so this derivation covers a shell that named
+    # no owner; the fixed string reaches here through NIFE_CLAIM_OWNER above.
+    if [ -z "$owner" ] && [ "${CLAUDECODE:-}" != 1 ] && [ "${OPENCODE:-}" != 1 ] &&
+        [ -n "${HERMES_SESSION_ID:-}" ]; then
+        owner="hermes@$host/$HERMES_SESSION_ID"
+    fi
     if [ -n "$owner" ]; then
-        printf '%s\n' "$owner" | grep -Eq '^(claude-code|opencode)@[a-z0-9][a-z0-9-]*/[A-Za-z0-9._-]+$' || {
-            echo "claim: NIFE_CLAIM_OWNER '$owner' is not <claude-code|opencode>@<host>/<id>, e.g. claude-code@$host/<agent id>" >&2
+        printf '%s\n' "$owner" | grep -Eq '^(claude-code|opencode|hermes)@[a-z0-9][a-z0-9-]*/[A-Za-z0-9._-]+$' || {
+            echo "claim: NIFE_CLAIM_OWNER '$owner' is not <claude-code|opencode|hermes>@<host>/<id>, e.g. claude-code@$host/<agent id>" >&2
             exit 2
         }
         owner_host="${owner#*@}"
@@ -341,11 +355,15 @@ if [ "$make_claim" = yes ]; then
             echo "claim: NIFE_CLAIM_OWNER names host $owner_host, and this machine is $host" >&2
             exit 2
         }
+        harness=""
         case "$owner" in
-            claude-code@*) [ "${CLAUDECODE:-}" = 1 ] ;;
-            *) [ "${OPENCODE:-}" = 1 ] ;;
+            claude-code@*) harness=claude-code; [ "${CLAUDECODE:-}" = 1 ] ;;
+            opencode@*) harness=opencode; [ "${OPENCODE:-}" = 1 ] ;;
+            hermes@*) harness=hermes; [ -n "${HERMES_SESSION_ID:-}" ] ;;
         esac || {
-            echo "claim: NIFE_CLAIM_OWNER '$owner' names a harness this shell is not running under (CLAUDECODE=${CLAUDECODE:-}, OPENCODE=${OPENCODE:-})" >&2
+            echo "claim: NIFE_CLAIM_OWNER '$owner' names the $harness harness, and this shell is not running under it (CLAUDECODE=${CLAUDECODE:-}, OPENCODE=${OPENCODE:-}, HERMES_SESSION_ID=${HERMES_SESSION_ID:-})" >&2
+            [ "$harness" != hermes ] ||
+                echo "claim: a hermes@ owner needs HERMES_SESSION_ID set in this shell" >&2
             exit 2
         }
         claim_owner="$owner"

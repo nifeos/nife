@@ -183,8 +183,6 @@ typos	helpers/needs-maintainer-selftest.sh	7
 typos	helpers/observed_failing.py	1
 typos	helpers/open-lane.sh	1
 typos	helpers/prose_ratchet.py	2
-typos	helpers/qemu-bounded-selftest.sh	4
-typos	helpers/qemu-bounded.sh	8
 typos	helpers/qemu-runner-aarch64.sh	1
 typos	helpers/qemu-stick.sh	1
 typos	helpers/qemu-uefi-x86_64.sh	1

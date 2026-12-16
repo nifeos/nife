@@ -155,7 +155,7 @@ PULL_URL = re.compile(r"^https://github\.com/([A-Za-z0-9._-]+/[A-Za-z0-9._-]+)/p
 # The lane's owner is on its pull request's first line (nifeos/agent_workflow#22, ruled 2026-12-13
 # UTC); the format's home is nifeos/agent_workflow, skills/queue/SKILL.md, "The owner line".
 OWNER_FIELD = re.compile(r"\*\*Owner:\*\*\s*`?([^`\s]+)`?")
-OWNER_FORM = re.compile(r"^(claude-code|opencode)@[a-z0-9][a-z0-9-]*/[A-Za-z0-9._-]+$")
+OWNER_FORM = re.compile(r"^(claude-code|opencode|hermes)@[a-z0-9][a-z0-9-]*/[A-Za-z0-9._-]+$")
 
 
 class Claim:
@@ -1086,7 +1086,8 @@ def selftest_owner_line():
     assert not owner_takeable(other, me), "another live owner is not takeable"
     for good in ("claude-code@example-host/a648788a6cd708341",
                  "claude-code@example-host/session-0b0e4f2a-1c3d-4e5f-8a9b-0c1d2e3f4a5b",
-                 "opencode@example-host/ses_4f2a"):
+                 "opencode@example-host/ses_4f2a",
+                 "hermes@example-host/79d53cf9-ed3d-4823-a5a2-96ded2b3f82e"):
         assert OWNER_FORM.match(good), good
     for bad in ("none", "person@example-host/x", "claude-code@Example-host/a1", "claude-code@example-host/"):
         assert not OWNER_FORM.match(bad), bad

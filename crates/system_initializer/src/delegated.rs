@@ -33,6 +33,10 @@ pub(super) struct Delegated {
     /// budget stays in this service's table as the capability its ledger page is read from, so
     /// [`release`](Delegated::release) leaves it for [`SpawnEndpoint::forget_child`].
     pub(super) budget_kept: core::cell::Cell<bool>,
+    /// **Whether the held region is now a held label's** (nifeos/nife#4884): the endpoint keeps
+    /// it as the capability that proves the job gone, so [`release`](Delegated::release) leaves
+    /// it for [`SpawnEndpoint::release_from`] and its reap.
+    pub(super) region_kept: core::cell::Cell<bool>,
 }
 
 impl Delegated {
@@ -60,6 +64,9 @@ impl Delegated {
     pub(super) fn release(&self) {
         for s in self.arrived() {
             if self.budget_kept.get() && Some(s) == self.budget {
+                continue;
+            }
+            if self.region_kept.get() && Some(s) == self.held.map(|(region, _)| region) {
                 continue;
             }
             capability_delete(s);
@@ -150,5 +157,38 @@ pub(super) fn receive_delegated(
         machine_page,
         ledger_page,
         budget_kept: core::cell::Cell::new(false),
+        region_kept: core::cell::Cell::new(false),
     }
+}
+
+/// **A capability receive's message as the spawn endpoint keeps it**: the four words a stash holds,
+/// `(w0, w1, w2, badge)` in the order [`SpawnEndpoint::receive`] stashes them, and the slot the
+/// capability landed in, [`moho_abi::rendezvous::NO_CAPABILITY`] when none came, a refusal included.
+pub(crate) fn kept_and_slot(message: Message) -> ((u64, u64, u64, u64), u64) {
+    let Message {
+        w0,
+        w1,
+        w2,
+        badge,
+        delivered,
+        ..
+    } = message;
+    let slot = match delivered {
+        Delivered::Delegation(slot) => slot,
+        Delivered::Reply(reply) => reply.slot(),
+        Delivered::Nothing => moho_abi::rendezvous::NO_CAPABILITY,
+    };
+    ((w0, w1, w2, badge), slot)
+}
+
+/// **Whether the kernel no longer resolves `region`**: `true` for [`moho_abi::Error::Gone`], the
+/// answer a capability whose region was reclaimed gives, and for [`moho_abi::Error::NoSuchSlot`],
+/// and `false` for a live region or any other answer. A release is believed only on `true`, so a
+/// probe refused for another reason (a right the capability lacks, a call the kernel faults)
+/// keeps the job's window, grants and reply held rather than freeing what a live job still uses.
+///
+/// Name: provisional, minted 2026-12-16 (UTC) by lane/4884-release-believed.
+pub(crate) fn is_region_gone(region: u64) -> bool {
+    let answer = user_mode_runtime::memory_region_usage(region, moho_abi::usage::SIZE_PAGES);
+    answer == moho_abi::Error::Gone as i64 || answer == moho_abi::Error::NoSuchSlot as i64
 }

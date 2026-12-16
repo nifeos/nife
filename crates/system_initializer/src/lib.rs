@@ -25,9 +25,10 @@
 //! - Native slot 1 is the source or the `--mem` budget, safe only while no manifest has both.
 //! - No boot shows a base digest refusal's UART line: the kernel halts first; host tests cover it.
 //! - `refusal_console` copies `console`'s polled transmit per architecture rather than sharing it.
+//! - A root with fewer pages left than its growth margin halts in silence: `start_keystroke_sources`
+//!   deleted both UARTs, so `refusal_console::say` has nothing to write, and the boot prints no
+//!   reason. `script/swish-check` sees it as a boot that never printed its claims.
 //! - A grant the resolver refuses fails the spawn without saying why: nothing writes a line here.
-//! - No host test holds `activation::stored_asks_within` closed on a short read, since `activation`
-//!   has no host harness.
 //!
 //! Name: ratified 2026-08-04 (calef). `BootEndowment` ratified the same day.
 
@@ -53,12 +54,15 @@ mod measurement;
 mod non_volatile_memory_express_tree;
 mod refusal_console;
 mod region_grant;
+#[cfg(test)]
+mod release_tests;
 mod self_test;
 mod served_interfaces;
 mod session_ledger;
 mod shell_child;
 mod spawn_loop;
 mod std_layout;
+mod wants;
 
 use core::sync::atomic::AtomicU16;
 use core::sync::atomic::Ordering::Relaxed;
@@ -100,7 +104,8 @@ use std_layout::{NO_RESOLVERS, Resolvers, StdGrants, StdLayout};
 // The tree's only loader, named here rather than qualified at every call.
 use supervision_contract::{ChildEndowment, Retention};
 use user_mode_runtime::{
-    Message, address_space_layout_into, call, capability_delete, is_granted, map_page_frame,
-    receive, receive_capability_message, receive_message, retype_into_kernel_object,
-    retype_into_page_frame, send, send_capability, slice_page_frame,
+    Delivered, Message, address_space_layout_into, call, capability_delete, is_granted,
+    map_page_frame, receive, receive_capability_message, receive_message,
+    retype_into_kernel_object, retype_into_page_frame, send, send_capability, slice_page_frame,
 };
+use wants::Wants;

@@ -421,3 +421,12 @@ week,crate,breaking,additions,commits,commits_crossing
 2026W50,socket_contract,40,0,4,3
 2026W50,std_runtime_contract,0,0,19,19
 2026W50,supervision_contract,6,4,23,20
+2026W51,capability_manifest_note,0,0,2,1
+2026W51,capability_plan,0,0,1,1
+2026W51,capability_witness_contract,0,0,1,1
+2026W51,grant_plan,0,0,1,1
+2026W51,hot_swap_contract,0,0,1,1
+2026W51,login_contract,0,0,1,1
+2026W51,machine_statistics_contract,0,0,1,1
+2026W51,std_runtime_contract,0,0,1,1
+2026W51,supervision_contract,0,0,1,1

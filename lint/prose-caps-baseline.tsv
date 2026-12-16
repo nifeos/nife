@@ -1,0 +1,4 @@
+# Prose findings the tree has not paid yet, one row per finding, read by the vendored
+# prose_caps.py: <path> <cap> <measured> <reason>. A row leaves when the finding does.
+AGENTS.md near-cap 2803 the split into docs/ is a change of its own, not this move's
+briefs/session-start.md near-cap 2923 the split into docs/ is a change of its own, not this move's
