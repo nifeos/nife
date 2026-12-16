@@ -33,6 +33,10 @@ pub(super) struct Delegated {
     /// budget stays in this service's table as the capability its ledger page is read from, so
     /// [`release`](Delegated::release) leaves it for [`SpawnEndpoint::forget_child`].
     pub(super) budget_kept: core::cell::Cell<bool>,
+    /// **Whether the held region is now a held label's** (nifeos/nife#4884): the endpoint keeps
+    /// it as the capability that proves the job gone, so [`release`](Delegated::release) leaves
+    /// it for [`SpawnEndpoint::release_from`] and its reap.
+    pub(super) region_kept: core::cell::Cell<bool>,
 }
 
 impl Delegated {
@@ -60,6 +64,9 @@ impl Delegated {
     pub(super) fn release(&self) {
         for s in self.arrived() {
             if self.budget_kept.get() && Some(s) == self.budget {
+                continue;
+            }
+            if self.region_kept.get() && Some(s) == self.held.map(|(region, _)| region) {
                 continue;
             }
             capability_delete(s);
@@ -150,5 +157,6 @@ pub(super) fn receive_delegated(
         machine_page,
         ledger_page,
         budget_kept: core::cell::Cell::new(false),
+        region_kept: core::cell::Cell::new(false),
     }
 }

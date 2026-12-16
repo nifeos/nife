@@ -246,6 +246,7 @@ pub(super) fn spawn_service(
     }
     loop {
         service.serve();
+        service.spawn.sweep();
     }
 }
 
@@ -1825,8 +1826,12 @@ impl Service<'_> {
             // One answer, the label with it, then the job's `ThreadControlBlock` as the one message
             // after a good one, which the shell takes first (§309), so this `SEND` cannot strand.
             let (w0, w1, w2) = if ok {
-                // Its shell, and no other sender, may release it from now on (nifeos/nife#4883).
-                self.spawn.hold_label(label, req.badge);
+                // Only its shell may release it, and only once its region is back (nifeos/nife#4884).
+                if let Some(r) = region
+                    && self.spawn.hold_label(label, req.badge, r)
+                {
+                    req.delegated.region_kept.set(true);
+                }
                 spawn_protocol::held_answer(label)
             } else {
                 failure
