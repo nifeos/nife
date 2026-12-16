@@ -41,6 +41,11 @@ fn wait_seconds(seconds: u64, mut cond: impl FnMut() -> bool) -> bool {
 /// thread out before its first instruction, neither would count at all, while the core went on
 /// taking ticks and switching.
 ///
+/// The record names x86_64 alone: the held tick is taken before the thread's first instruction
+/// only there, while the emulated aarch64 and riscv64 timers deliver it a period later. The test
+/// still runs on every architecture; only the falsification is bounded to the leg where the
+/// fixture exists.
+///
 /// Name: provisional, minted 2026-12-08 (UTC) by lane/teardown-lost-wake.
 ///
 /// Falsification: replayable `system_tests/falsifications/user.slow_switch_tests.a_thread_switched_in_with_a_tick_pending_still_runs.patch`
