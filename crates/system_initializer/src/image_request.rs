@@ -4,6 +4,7 @@
 //! Name: provisional (milestone 843's lane, 2026-10-11 UTC).
 
 use super::*;
+use crate::delegated::{is_region_gone, kept_and_slot};
 
 // -------------------------------------------------------------------------------------------
 // An image request: the executable's bytes as frames the caller owns (DECISIONS §219 option D,
@@ -311,38 +312,6 @@ const HELD_LABELS_PER_HOLDER: usize = 16;
 ///
 /// Name: provisional, minted 2026-12-13 (UTC) by lane/release-notice-holder-fix.
 const HELD_LABELS_MAXIMUM: usize = HELD_LABELS_PER_HOLDER * (SHELL_CHILDREN_MAXIMUM + 1);
-
-/// **A capability receive's message as the spawn endpoint keeps it**: the four words a stash holds,
-/// `(w0, w1, w2, badge)` in the order [`SpawnEndpoint::receive`] stashes them, and the slot the
-/// capability landed in, [`moho_abi::rendezvous::NO_CAPABILITY`] when none came, a refusal included.
-fn kept_and_slot(message: Message) -> ((u64, u64, u64, u64), u64) {
-    let Message {
-        w0,
-        w1,
-        w2,
-        badge,
-        delivered,
-        ..
-    } = message;
-    let slot = match delivered {
-        Delivered::Delegation(slot) => slot,
-        Delivered::Reply(reply) => reply.slot(),
-        Delivered::Nothing => moho_abi::rendezvous::NO_CAPABILITY,
-    };
-    ((w0, w1, w2, badge), slot)
-}
-
-/// **Whether the kernel no longer resolves `region`**: `true` for [`moho_abi::Error::Gone`], the
-/// answer a capability whose region was reclaimed gives, and for [`moho_abi::Error::NoSuchSlot`],
-/// and `false` for a live region or any other answer. A release is believed only on `true`, so a
-/// probe refused for another reason (a right the capability lacks, a call the kernel faults)
-/// keeps the job's window, grants and reply held rather than freeing what a live job still uses.
-///
-/// Name: provisional, minted 2026-12-16 (UTC) by lane/4884-release-believed.
-fn is_region_gone(region: u64) -> bool {
-    let answer = user_mode_runtime::memory_region_usage(region, moho_abi::usage::SIZE_PAGES);
-    answer == moho_abi::Error::Gone as i64 || answer == moho_abi::Error::NoSuchSlot as i64
-}
 
 impl SpawnEndpoint {
     pub(super) fn new(ep: u64, files: Option<u64>, lease: Lease) -> Self {
@@ -1453,7 +1422,8 @@ mod tests {
         SHELL_CHILD_FAILED, is_shell_child_answer, release, released_label,
     };
 
-    use super::{Delivered, Message, forwarded_status, kept_and_slot, serves_declared_interfaces};
+    use super::{Delivered, Message, forwarded_status, serves_declared_interfaces};
+    use crate::delegated::kept_and_slot;
     extern crate std;
     use std::vec;
     use std::vec::Vec;
