@@ -18,10 +18,6 @@
 //! - It re-initializes the card U-Boot booted from, so it halts rather than hand the card back.
 //! - The eMMC socket is probed read-only, always: the recovery step runs there, the busy step
 //!   never does, so an eMMC's busy durations are not measured.
-//! - `designware_mobile_storage` at the rev this tree pins exposes no `EXT_CSD` accessor and keeps
-//!   none of the register it reads to size an eMMC, so the bench reads the register again with
-//!   `CMD8`, decodes the fields it prints in `storage_bench_steps`, and prints the raw bytes from
-//!   that read. Exposing the register is work for a lane in `partsfoundry/designware_mobile_storage`.
 //! - The busy step measures the polled FIFO path only, from the driver's own polls, so each figure
 //!   is late by up to one poll; `review::BusySample` says what the method cannot separate.
 //! - The EL0 block server step is refused, and the boot says so on a `disk: REFUSED` line, unless
@@ -671,7 +667,9 @@ fn print_identity(slot: &Slot, id: &Identity, depth: u32) {
 /// probe reads any block. The raw CID and CSD words go out in the driver's own word order beside
 /// the decoded identification, so the fields the driver does not expose stay readable from the
 /// transcript. `CDETECT` is read again here, raw, with the card identified, so a transcript shows
-/// whether the line follows the card.
+/// whether the line follows the card. The `EXT_CSD` fields and bytes are the register that
+/// identification read, which the driver keeps on the card; the bench issues no second read, so the
+/// line carries no `R1` status word.
 fn print_card(slot: &Slot, host: &mut HostController<Window>, c: &Card) {
     let card_id = c.card_id();
     let name = card_id
@@ -727,34 +725,34 @@ fn print_card(slot: &Slot, host: &mut HostController<Window>, c: &Card) {
         slot,
         "an eMMC answered; this boot reads it and never writes it"
     );
-    let mut register = [0u8; BLOCK_BYTES];
-    match bench::read_extended_card_specific_data(host, &mut register) {
-        Ok((e, r1)) => {
-            say!(
-                slot,
-                "EXT_CSD: SEC_COUNT {} ({} MiB), EXT_CSD_REV {}, DEVICE_TYPE {:#04x}, BUS_WIDTH {} ({}), HS_TIMING {}, PARTITION_CONFIG {:#04x}, BOOT_SIZE_MULT {} ({} KiB per boot partition), RPMB_SIZE_MULT {}, R1 {:#010x}",
-                e.sector_count,
-                bench::extended_card_specific_data_capacity_mebibytes(e.sector_count),
-                e.revision,
-                e.device_type,
-                e.bus_width,
-                bench::extended_card_specific_data_bus_width_mode(e.bus_width),
-                e.high_speed_timing,
-                e.partition_config,
-                e.boot_size_multiplier,
-                u32::from(e.boot_size_multiplier) * 128,
-                e.replay_protected_size_multiplier,
-                r1,
-            );
-            print_extended_card_specific_data_bytes(slot, &register);
-        }
-        Err(e) => say!(slot, "EXT_CSD read failed: {e:?}"),
+    if let (Some(fields), Some(register)) = (
+        c.extended_card_specific_data(),
+        c.extended_card_specific_data_raw(),
+    ) {
+        say!(
+            slot,
+            "EXT_CSD: SEC_COUNT {} ({} MiB), EXT_CSD_REV {}, DEVICE_TYPE {:#04x}, BUS_WIDTH {} ({}), HS_TIMING {}, PARTITION_CONFIG {:#04x}, BOOT_SIZE_MULT {} ({} KiB per boot partition), RPMB_SIZE_MULT {}",
+            fields.sector_count(),
+            bench::extended_card_specific_data_capacity_mebibytes(fields.sector_count()),
+            fields.revision(),
+            fields.device_type(),
+            fields.bus_width(),
+            bench::extended_card_specific_data_bus_width_mode(fields.bus_width()),
+            fields.high_speed_timing(),
+            fields.partition_configuration(),
+            fields.boot_size_multiplier(),
+            u32::from(fields.boot_size_multiplier()) * 128,
+            fields.replay_protected_size_multiplier(),
+        );
+        print_extended_card_specific_data_bytes(slot, register);
+    } else {
+        say!(slot, "EXT_CSD: the card carries no register");
     }
 }
 
-/// Print one `EXT_CSD` register as sixteen lines of thirty-two lowercase hex bytes, the bytes the
-/// bench read with `CMD8` in [`print_card`]. The driver keeps none of the register, so these lines
-/// are the transcript copy of it, beside the fields decoded from the same bytes.
+/// Print one `EXT_CSD` register as sixteen lines of thirty-two lowercase hex bytes, the register
+/// that identification read and the driver keeps on the card. The decoded fields on the line above
+/// come from the same bytes.
 fn print_extended_card_specific_data_bytes(slot: &Slot, register: &[u8; BLOCK_BYTES]) {
     for (index, chunk) in register.chunks(32).enumerate() {
         crate::print!(
