@@ -19,13 +19,16 @@
 //! (notes/net/the-inbound-half.md). The listener re-arms inside `ACCEPT`, so connections are served
 //! one after another, and a second peer arriving while this program is busy gets a RST.
 
-//! ## Timeouts are the net server's wait bound
+//! ## Timeouts are the caller's
 //!
 //! `connect_timeout` and `set_read_timeout` ride the wait bound of `CONNECT` and `RECEIVE`
-//! (`moho_abi::socket::wait_bound`), rounded up to whole milliseconds. The net server waits no
-//! longer than its own 15 s (`net_stack`'s `STACK_WAIT_BOUND_MILLISECONDS`), so a longer timeout
-//! ends there. A read reports `TimedOut`. A connect reports `TimedOut` when it waited at least its
-//! timeout, and `ConnectionRefused` otherwise. A zero timeout is `InvalidInput`.
+//! (`moho_abi::socket::wait_bound`), rounded up to whole milliseconds, and the net server waits
+//! exactly that long: a timeout longer than 15 s is never cut short. A read whose bound runs out
+//! reports `TimedOut`. A connect whose bound runs out reports `TimedOut`, and a peer that resets
+//! reports `ConnectionRefused`; the wire carries one answer for both (`ConnectOutcome::REFUSED`),
+//! so this PAL tells them apart by whether the wait ran out, which is only sound because the stack
+//! keeps the whole bound asked for. A plain `connect` asks for [`STACK_WAIT`] so that its expiry is
+//! told apart the same way. A zero timeout is `InvalidInput`.
 
 //! ## What is Unsupported, and why
 //!
@@ -47,11 +50,11 @@
 //!   `try_clone` refuses with `Unsupported`. notes/std/net.md has the account.
 //! - **An expired connect and a refused one are one answer on the wire**
 //!   (`ConnectOutcome::REFUSED`). `connect_timeout` tells them apart by the time it waited, so a
-//!   refusal that arrives after the timeout has run reads as `TimedOut`.
-//! - **A timeout longer than 15 s ends at 15 s.** The net server caps every wait at its own bound
-//!   (`STACK_WAIT_BOUND_MILLISECONDS`). A read then reports `TimedOut`, and a connect to a silent
-//!   peer reports `ConnectionRefused`, because the wire has one answer for an expired connect and
-//!   a refused one. nifeos/nife#4870 tracks a separate answer.
+//!   refusal that arrives after the timeout has run reads as `TimedOut`. nifeos/nife#4870 tracks
+//!   a separate answer, which is a change to interface 19.
+//! - **A plain `connect` names a wait this PAL picks**, [`STACK_WAIT`], because the contract has
+//!   no way to ask the net server what its own bound is. If the stack's default changes, this
+//!   copy has to change with it.
 
 #![allow(dead_code)]
 
@@ -364,9 +367,16 @@ fn v4(addr: &SocketAddr) -> io::Result<(Ipv4Addr, u16)> {
     }
 }
 
+/// **The wait a plain `connect` asks for**: 15 s.
+///
+/// It is the net server's own wait, `net_stack`'s `STACK_WAIT_BOUND_MILLISECONDS`
+/// (`components/src/socket_operations.rs`), asked for by name so that an expiry is measured
+/// against a bound this PAL knows. The contract carries no way to read that number back, so the
+/// two copies have to agree.
+const STACK_WAIT: Duration = Duration::from_secs(15);
+
 /// The `wait_bound` word for a std timeout: whole milliseconds rounded up, so a wait never ends
-/// before the caller's duration, up to the net server's own 15 s, and at most `u32::MAX`. The net
-/// server caps it at its own bound.
+/// before the caller's duration, and at most `u32::MAX`.
 fn wait_bound_of(timeout: Duration) -> u64 {
     wait_bound(timeout.as_nanos().div_ceil(1_000_000).min(u32::MAX as u128) as u32)
 }
@@ -401,7 +411,7 @@ impl TcpStream {
     pub fn connect<A: ToSocketAddrs>(addr: A) -> io::Result<TcpStream> {
         let mut last = None;
         for addr in addr.to_socket_addrs()? {
-            match TcpStream::connect_one(&addr, None) {
+            match TcpStream::connect_one(&addr, STACK_WAIT) {
                 Ok(s) => return Ok(s),
                 Err(e) => last = Some(e),
             }
@@ -411,7 +421,7 @@ impl TcpStream {
         }))
     }
 
-    fn connect_one(addr: &SocketAddr, timeout: Option<Duration>) -> io::Result<TcpStream> {
+    fn connect_one(addr: &SocketAddr, timeout: Duration) -> io::Result<TcpStream> {
         let (ip, port) = v4(addr)?;
         let id = open(true)?;
         set_dst(id, ip, port);
@@ -419,7 +429,7 @@ impl TcpStream {
         let (r0, _) = rt::call(
             socket_of(id),
             request(Operation::CONNECT),
-            timeout.map_or(0, wait_bound_of),
+            wait_bound_of(timeout),
         );
         if is_system_call_err(r0) {
             abandon(id);
@@ -429,7 +439,9 @@ impl TcpStream {
             ConnectOutcome::ESTABLISHED => Ok(TcpStream { id, peer: *addr }),
             ConnectOutcome::REFUSED => {
                 abandon(id);
-                if timeout.is_some_and(|t| started.elapsed() >= t) {
+                // The stack keeps the whole bound asked for, so a wait that ran out is the mark
+                // of an expiry. A peer's reset settles in milliseconds.
+                if started.elapsed() >= timeout {
                     return Err(io::const_error!(io::ErrorKind::TimedOut, "connection timed out"));
                 }
                 Err(io::const_error!(io::ErrorKind::ConnectionRefused, "connection refused"))
@@ -445,7 +457,7 @@ impl TcpStream {
         if timeout.is_zero() {
             return Err(zero_timeout());
         }
-        TcpStream::connect_one(addr, Some(timeout))
+        TcpStream::connect_one(addr, timeout)
     }
 
     pub fn set_read_timeout(&self, t: Option<Duration>) -> io::Result<()> {
