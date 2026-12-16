@@ -4,7 +4,7 @@
 //!
 //! Name: provisional, minted 2026-12-16 (UTC) by lane/4884-release-believed.
 
-use super::SpawnEndpoint;
+use crate::image_request::SpawnEndpoint;
 
 extern crate std;
 use std::vec;
@@ -16,7 +16,7 @@ fn endpoint() -> SpawnEndpoint {
     SpawnEndpoint::new(
         7,
         None,
-        super::Lease {
+        crate::image_request::Lease {
             console: 9,
             resolver: None,
         },
@@ -66,7 +66,7 @@ fn a_release_after_the_region_is_back_frees_the_job() {
 /// resolves the job's region, so its holder's word is no proof the job ended, and its window
 /// stays taken for the job that holds it.
 ///
-/// Falsification: replayable `crates/system_initializer/falsifications/image_request.release_tests.a_release_of_a_live_jobs_label_frees_nothing.patch`
+/// Falsification: replayable `crates/system_initializer/falsifications/release_tests.a_release_of_a_live_jobs_label_frees_nothing.patch`
 #[test]
 fn a_release_of_a_live_jobs_label_frees_nothing() {
     let mut spawn = endpoint();

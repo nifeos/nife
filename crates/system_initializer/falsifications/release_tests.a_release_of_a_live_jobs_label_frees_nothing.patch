@@ -1,4 +1,4 @@
-Falsifies `system_initializer::image_request::release_tests::a_release_of_a_live_jobs_label_frees_nothing`.
+Falsifies `system_initializer::release_tests::a_release_of_a_live_jobs_label_frees_nothing`.
 
 The defect: `release_from` drops the region liveness test and believes any badge that holds
 the label, so a holder that releases its own live job frees the window, grants and reply the

@@ -181,12 +181,12 @@ pub(super) struct SpawnEndpoint {
     /// **The capability slots the endpoint has finished with** (nifeos/nife#4884), freed by
     /// [`sweep`](SpawnEndpoint::sweep) and never inside a request, so every step here runs in a
     /// host test, where no system call can.
-    retired: [Option<u64>; HELD_LABELS_MAXIMUM],
+    pub(super) retired: [Option<u64>; HELD_LABELS_MAXIMUM],
     /// **How the endpoint asks the kernel whether a job's region is gone** (nifeos/nife#4884):
     /// the boot answers with [`is_region_gone`], and a host test stands in for the kernel there.
     ///
     /// Name: provisional, minted 2026-12-16 (UTC) by lane/4884-release-believed.
-    is_region_gone: fn(u64) -> bool,
+    pub(super) is_region_gone: fn(u64) -> bool,
     /// The label the next job's supervision capability carries (DECISIONS §148 (resolves by asking
     /// the kernel)). Never `0`, which is "unlabeled".
     next_label: u64,
@@ -706,7 +706,7 @@ impl SpawnEndpoint {
     /// labeled `0`.
     ///
     /// Name: provisional, minted 2026-12-13 (UTC) by lane/release-notice-holder-fix.
-    fn holds(&self, holder: u64, label: u64) -> bool {
+    pub(super) fn holds(&self, holder: u64, label: u64) -> bool {
         self.holders
             .iter()
             .flatten()
@@ -1426,9 +1426,6 @@ const fn forwarded_status(status: u64) -> u64 {
         spawn_protocol::SHELL_CHILD_FAILED
     }
 }
-
-#[cfg(test)]
-mod release_tests;
 
 #[cfg(test)]
 mod tests {
