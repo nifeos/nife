@@ -25,6 +25,9 @@
 //! - Native slot 1 is the source or the `--mem` budget, safe only while no manifest has both.
 //! - No boot shows a base digest refusal's UART line: the kernel halts first; host tests cover it.
 //! - `refusal_console` copies `console`'s polled transmit per architecture rather than sharing it.
+//! - A root with fewer pages left than its growth margin halts in silence: `start_keystroke_sources`
+//!   deleted both UARTs, so `refusal_console::say` has nothing to write, and the boot prints no
+//!   reason. `script/swish-check` sees it as a boot that never printed its claims.
 //! - A grant the resolver refuses fails the spawn without saying why: nothing writes a line here.
 //!
 //! Name: ratified 2026-08-04 (calef). `BootEndowment` ratified the same day.
