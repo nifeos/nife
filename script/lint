@@ -3718,6 +3718,7 @@ echo "==> the prose ratchet (§212 words, §213 sentences, bold and passives)"
 # unlinked appendix is a lost document), so `--appendices` runs its orphan check alone.
 python3 helpers/prose_ratchet.py --selftest
 python3 helpers/prose_ratchet.py --appendices
+python3 helpers/prose_ratchet.py --classes
 prose_documents | xargs -0 python3 vendor/crate-workflows/helpers/prose_caps.py --baseline lint/prose-caps-baseline.tsv
 echo "==> the removed-files index (lint/removed.tsv: each path absent, each sha real, no retired number returns)"
 # lint-scope: both
