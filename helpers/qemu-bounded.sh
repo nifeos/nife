@@ -16,7 +16,7 @@
 # of development, burning a combined 729% CPU, the oldest with almost eight hours of CPU
 # time on it. Every "bounded" run had leaked.
 #
-# QEMU *does* honour SIGTERM, so that's what we use: start the child, start a killer in
+# QEMU *does* honor SIGTERM, so that's what we use: start the child, start a killer in
 # the background, and make sure the killer dies with us.
 #
 # Note the stdin plumbing on the child: a backgrounded command's stdin is otherwise redirected to
@@ -43,7 +43,7 @@
 # and **QEMU is inherited by pid 1 and runs forever**. It then holds the write lock on a
 # disk image, and the *next* run fails with QEMU's `Failed to get "write" lock`, which names
 # a file and nothing about the process holding it. Milestone 127's EL2 lane lost time to
-# that twice in one session before recognising the shape.
+# that twice in one session before recognizing the shape.
 #
 # So the killer now has two reasons to fire, and they are the two ways this run can be over:
 #
@@ -54,7 +54,7 @@
 #
 # and it also fires on its own death:
 #
-# 3. **The killer itself was signalled** (SIGTERM or SIGHUP, which is what `pkill -f
+# 3. **The killer itself was signaled** (SIGTERM or SIGHUP, which is what `pkill -f
 #    qemu-bounded` and a hangup send). Its trap kills the child on the way out, so the one
 #    process that knows the child's pid never takes that knowledge with it.
 #
@@ -74,7 +74,7 @@
 # for the child and for every process this run finds beneath it, written before the first signal.
 # Its path is `--pidfile`, else `$QEMU_BOUNDED_PIDFILE`, else
 # `${TMPDIR:-/tmp}/qemu-bounded.<pid>.pid`, where `<pid>` is this wrapper's own pid, the one a
-# caller's `$!` names. A run that ends by itself removes its record; one that is signalled leaves
+# caller's `$!` names. A run that ends by itself removes its record; one that is signaled leaves
 # it, which is exactly when the next reader needs it.
 #
 #     helpers/qemu-bounded.sh --stop <scratch>/qemu.pids
@@ -108,7 +108,7 @@
 #
 # **The parent-alive poll can be fooled by pid reuse.** If the wrapper dies abnormally and its
 # pid is reused within the bound, the killer waits out the full bound instead of firing early,
-# which is exactly the old behaviour and never worse than it. It cannot go the other way: a
+# which is exactly the old behavior and never worse than it. It cannot go the other way: a
 # live wrapper's pid is not reused.
 #
 # **The poll costs a `sleep` and a `kill -0` per second**, so a very long bound spends a few
@@ -184,7 +184,7 @@ recorded_pids() {
     done < "$RECORD"
 }
 
-# record_tree ROOT: record ROOT and everything beneath it before any of them is signalled, since a
+# record_tree ROOT: record ROOT and everything beneath it before any of them is signaled, since a
 # killed parent re-parents its children and `pgrep -P` then cannot find them.
 record_tree() {
     # shellcheck disable=SC2046,SC2086 # a list of pids, split on purpose
@@ -271,12 +271,12 @@ report_lock_holders() {
     done
 }
 
-# The child and everything beneath it, leaves included. Signalling only `$CHILD` bounds the process
+# The child and everything beneath it, leaves included. Signaling only `$CHILD` bounds the process
 # this script started, and that is QEMU only when the command execs it. `cargo xtask shell` is
 # cargo, then xtask, then the runner that execs QEMU; `helpers/qemu-runner-x86_64.sh` is a shell
 # with QEMU beneath it. In both, a TERM to the child alone ends the child and leaves QEMU running
 # under pid 1 (found 2026-09-24: three bounded `cargo xtask shell` runs in a row, three orphans).
-# So the list is taken before anything is signalled, because a killed parent re-parents its
+# So the list is taken before anything is signaled, because a killed parent re-parents its
 # children to pid 1 and `pgrep -P` then cannot find them. `echo` before recursing, not after:
 # the loop variable is global in sh, and the recursive call overwrites it.
 descendants() {
@@ -309,7 +309,7 @@ record_pid "$CHILD"
     # `wait` on a killed sleep returns non-zero, and the poll's whole job is to survive that.
     set +e
     SLEEPER=""
-    # Signalled: kill the child on the way out. Nothing else knows its pid.
+    # Signaled: kill the child on the way out. Nothing else knows its pid.
     trap 'kill "$SLEEPER" 2>/dev/null; signal_tree TERM "$CHILD"; exit 0' TERM HUP
     # Stood down by the parent, which means the child finished on its own. The record goes with
     # it: whichever of the two shells runs last removes it, so a stale file cannot outlive the
@@ -329,7 +329,7 @@ record_pid "$CHILD"
         waited=$((waited + 1))
     done
 
-    # Snapshot the tree into the record first: a signalled parent re-parents its children, and
+    # Snapshot the tree into the record first: a signaled parent re-parents its children, and
     # `pgrep -P` cannot find them afterwards. The stop then reads the record, never the table.
     record_tree "$CHILD"
     stop_recorded TERM
@@ -339,7 +339,7 @@ record_pid "$CHILD"
 ) >/dev/null 2>&1 &
 KILLER=$!
 
-# Signalled while waiting: take the child down now rather than making the killer notice.
+# Signaled while waiting: take the child down now rather than making the killer notice.
 trap 'signal_tree TERM "$CHILD"; kill -TERM "$KILLER" 2>/dev/null; exit 143' TERM HUP INT
 
 set +e
@@ -363,7 +363,7 @@ kill -USR1 "$KILLER" 2>/dev/null || true
 kill "$KILLER" 2>/dev/null || true
 
 # The child finished, so the run stopped everything it started and the record has done its job.
-# A signalled or orphaned run never reaches this line, and its record survives for `--stop`.
+# A signaled or orphaned run never reaches this line, and its record survives for `--stop`.
 rm -f "$RECORD"
 
 if [ "$STATUS" -ne 0 ]; then

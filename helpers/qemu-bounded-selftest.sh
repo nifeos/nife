@@ -29,7 +29,7 @@
 # 2. **the bound fires on a real QEMU.** The original job.
 # 3. **`perl -e 'alarm'` still does not.** The constraint the whole script exists for, checked
 #    against the QEMU actually installed rather than against the note that records it.
-# 4. **an orphan is not left when the wrapper is killed** (milestone 226). Both the signalled
+# 4. **an orphan is not left when the wrapper is killed** (milestone 226). Both the signaled
 #    case, where the killer's trap fires, and the SIGKILLed-wrapper case, where only the poll
 #    can save it.
 # 5. **a pipeline whose reader exits early still gets its emulator killed.** The reason the
@@ -39,16 +39,16 @@
 # 8. **and does not name a mere reader**, which is what made the first version of that diagnostic
 #    fire on a green `script/test`.
 # 9. **the bound reaches an emulator that is not the child** (2026-09-24). `cargo xtask shell` and
-#    the x86_64 runner both put QEMU below the process this script starts, and signalling only
+#    the x86_64 runner both put QEMU below the process this script starts, and signaling only
 #    that process left QEMU under pid 1 every time.
 # 10. **a run that started nothing stops nothing.** An empty record is not an error and no
-#     process is signalled, which is the scope the record gives a lane.
+#     process is signaled, which is the scope the record gives a lane.
 # 11. **a run that started one stops one and only one.** The recorded child goes, and a decoy the
 #     test started beside it, which the run never recorded, stays.
 # 12. **no script here reaches for a name.** The kill-by-name path does not exist to be refused:
 #     neither this file nor `qemu-bounded.sh` runs `pkill`, `killall`, `killall5` or `skill`.
 # 13. **a recorded pid whose start stamp no longer matches is not a candidate.** A stale or
-#     forged record line, or a pid the system reused, is left alone rather than signalled.
+#     forged record line, or a pid the system reused, is left alone rather than signaled.
 #
 # Cases 10 to 13 are the scope, not the bound. A lane's cleanup used to be as broad as a name or
 # a search, and the rule hook refused it rather than removing the possibility; these hold the
@@ -66,7 +66,7 @@
 # that ignored `-pidfile` would make a case fail for the wrong reason, never kill another lane's.
 #
 # **The record is trusted once its start stamp matches.** A process that a record names, carrying
-# the stamp the record holds, is signalled; nothing here can tell that line from one the run
+# the stamp the record holds, is signaled; nothing here can tell that line from one the run
 # wrote, and nothing needs to, since only the run and the lane that started it write there.
 #
 # **aarch64 only.** The script under test is architecture-blind, so this checks the property on
@@ -171,7 +171,7 @@ qpid="$(emulator_pid "$mark")"
 [ -z "$qpid" ] || kill -TERM "$qpid" 2>/dev/null || true
 
 # Kill the wrapper and see whether the emulator outlives it. `signal` goes to the wrapper;
-# `kill_killer` says whether the detached killer is signalled too, which is what a `pkill -f`
+# `kill_killer` says whether the detached killer is signaled too, which is what a `pkill -f`
 # from a person does and what a dying process group does.
 orphan_case() {
     signal="$1"
@@ -206,7 +206,7 @@ orphan_case() {
 }
 
 echo "==> 4. an emulator does not outlive the wrapper that started it"
-orphan_case TERM yes "wrapper and killer both signalled (a name-wide kill from outside)"
+orphan_case TERM yes "wrapper and killer both signaled (a name-wide kill from outside)"
 orphan_case KILL no "wrapper SIGKILLed, only the poll can notice"
 
 echo "==> 5. a pipeline whose reader exits early still gets its emulator killed"
@@ -302,9 +302,9 @@ set +e
 status=$?
 set -e
 if [ "$status" -eq 0 ] && process_is_live "$decoy"; then
-    pass "an empty record signalled nothing and exited 0"
+    pass "an empty record signaled nothing and exited 0"
 else
-    fail "an empty record exited $status, or signalled a process the run never started"
+    fail "an empty record exited $status, or signaled a process the run never started"
 fi
 kill -TERM "$decoy" 2>/dev/null || true
 wait "$decoy" 2>/dev/null || true
@@ -367,7 +367,7 @@ printf '%s %s\n' "$decoy" "Thu Jan  1 00:00:00 1970" > "$rec"
 if process_is_live "$decoy"; then
     pass "a pid the record cannot vouch for was left alone"
 else
-    fail "a pid whose start stamp did not match was signalled"
+    fail "a pid whose start stamp did not match was signaled"
 fi
 kill -TERM "$decoy" 2>/dev/null || true
 wait "$decoy" 2>/dev/null || true
