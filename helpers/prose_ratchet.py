@@ -1190,6 +1190,8 @@ def orphans(paths):
     bad = []
     all_paths = set(paths)
     for p in documents(all_paths):
+        if _class_of(p) is not None:
+            continue            # measured because of its class, not because it is an appendix
         parent = appendix_parent(p, all_paths)
         if not parent:
             continue
@@ -1587,6 +1589,22 @@ def selftest():
             failed.append('--appendices: an unlinked appendix must exit 1 and be named on stderr')
         if code2 != 0 or out2 != 'prose ratchet: every appendix linked\n' or err2:
             failed.append('--appendices: a linked appendix must exit 0 and print the one line')
+    # The orphan check skips a document measured by class, even where appendix_parent() reaches it:
+    # notes/coes/a.md is below notes/coes.md and claimed by the notes/coes/ class row, with no link.
+    with tempfile.TemporaryDirectory() as tmp:
+        os.makedirs(os.path.join(tmp, 'notes', 'coes'))
+        for rel in ('notes/coes.md', 'notes/coes/a.md'):
+            with open(os.path.join(tmp, rel), 'w') as fh:
+                fh.write('A record.\n')
+        try:
+            os.chdir(tmp)
+            paths = {'notes/coes.md', 'notes/coes/a.md'}
+            if appendix_parent('notes/coes/a.md', paths) != 'notes/coes.md':
+                failed.append('orphans setup: appendix_parent must reach notes/coes/a.md')
+            if orphans(paths) != []:
+                failed.append('orphans: a document measured by class must be skipped, not checked as an appendix')
+        finally:
+            os.chdir(here)
     # `--documents` lists the parent and its appendix, NUL-separated and sorted.
     if document_list({'notes/x.md', 'notes/x/a.md', 'notes/other/b.md'}) != 'notes/x.md\0notes/x/a.md\0':
         failed.append('--documents: a note and its appendix are both documents, NUL-terminated and sorted')
