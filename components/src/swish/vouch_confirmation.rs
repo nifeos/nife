@@ -13,15 +13,18 @@ static mut ZONES: [[u8; capability_manifest_note::MAXIMUM_ZONE_BYTES];
 static mut ZONE_LENGTHS: [u8; capability_manifest_note::MAXIMUM_ZONES] =
     [0; capability_manifest_note::MAXIMUM_ZONES];
 
-/// **Print the asks of the open file `handle` named `path`**, returning whether there were any. A
-/// manifest or `OWNER_GRANTS` note that cannot be read is refused, as an image's is. The zones are
-/// copied into this module's static table before the segment buffer is overwritten.
-pub(super) fn print_asks(
-    dir: u64,
-    handle: u64,
-    size: u64,
-    path: &[u8],
-) -> Result<bool, program_table::ImageRefusal> {
+/// What the notes of the open file asked: the manifest's network and service, its zones (in
+/// [`ZONES`]) and the owner-granted fields, with the two notes merged as an image's are.
+struct Asked {
+    network: bool,
+    service: bool,
+    zone_count: usize,
+    owner: capability_manifest_note::OwnerGrants,
+}
+
+/// Read the notes of the open file `handle` into [`Asked`], refusing a note that cannot be read as
+/// an image's is.
+fn read_asks(dir: u64, handle: u64, size: u64) -> Result<Asked, program_table::ImageRefusal> {
     use program_table::ImageRefusal::Unreadable;
     // SAFETY: this shell is one thread, and these statics are used here and nowhere else, so no
     // other reference to any of them is live.
@@ -82,16 +85,27 @@ pub(super) fn print_asks(
     }
     let mut m = manifest.unwrap_or(program_table::NO_NOTE_MANIFEST);
     owner.merge(&mut m);
-    let any = m.network
-        || service
-        || zone_count > 0
-        || owner.reboot
-        || owner.sync
-        || owner.installer
-        || owner.catalog
-        || owner.index_store != moho_abi::grant::IndexStoreDeclaration::Forbidden
-        || owner.activation_directory
-        || owner.console_input;
+    Ok(Asked {
+        network: m.network,
+        service,
+        zone_count,
+        owner,
+    })
+}
+
+/// **Print the asks of the open file `handle` named `path`**, returning whether there were any. A
+/// manifest or `OWNER_GRANTS` note that cannot be read is refused, as an image's is. The zones are
+/// copied into this module's static table before the segment buffer is overwritten.
+pub(super) fn print_asks(
+    dir: u64,
+    handle: u64,
+    size: u64,
+    path: &[u8],
+) -> Result<bool, program_table::ImageRefusal> {
+    let asked = read_asks(dir, handle, size)?;
+    let zones = unsafe { &*core::ptr::addr_of!(ZONES) };
+    let lengths = unsafe { &*core::ptr::addr_of!(ZONE_LENGTHS) };
+    let any = asked.network || asked.service || asked.zone_count > 0 || !asked.owner.is_empty();
     if !any {
         return Ok(false);
     }
@@ -103,29 +117,29 @@ pub(super) fn print_asks(
         installed_programs::write_grant(what, &mut print);
         print(b"\n");
     };
-    if m.network {
+    if asked.network {
         line(installed_programs::Granted::Network);
     }
-    for at in 0..zone_count {
+    for at in 0..asked.zone_count {
         let zone = core::str::from_utf8(&zones[at][..lengths[at] as usize]).unwrap_or("");
         line(installed_programs::Granted::Zone(zone));
     }
-    if service {
+    if asked.service {
         line(installed_programs::Granted::Service);
     }
-    if owner.reboot {
+    if asked.owner.reboot {
         line(installed_programs::Granted::Reboot);
     }
-    if owner.sync {
+    if asked.owner.sync {
         line(installed_programs::Granted::Sync);
     }
-    if owner.installer {
+    if asked.owner.installer {
         line(installed_programs::Granted::Installer);
     }
-    if owner.catalog {
+    if asked.owner.catalog {
         line(installed_programs::Granted::Catalog);
     }
-    match owner.index_store {
+    match asked.owner.index_store {
         moho_abi::grant::IndexStoreDeclaration::Forbidden => {}
         moho_abi::grant::IndexStoreDeclaration::ReadOnly => {
             line(installed_programs::Granted::IndexStore(
@@ -138,10 +152,10 @@ pub(super) fn print_asks(
             ));
         }
     }
-    if owner.activation_directory {
+    if asked.owner.activation_directory {
         line(installed_programs::Granted::ActivationDirectory);
     }
-    if owner.console_input {
+    if asked.owner.console_input {
         line(installed_programs::Granted::ConsoleInput);
     }
     Ok(true)

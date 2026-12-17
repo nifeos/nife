@@ -7,9 +7,10 @@ note at run time, with nothing said at build time.
 Expected to fail: the harness expects a panic and none comes.
 
 diff --git a/src/lib.rs b/src/lib.rs
+index 914b668de0..a4d88a0eea 100644
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -335,10 +335,6 @@ pub const fn encode(m: &Manifest) -> [u8; DESCRIPTOR_BYTES] {
+@@ -322,10 +322,6 @@ pub const fn encode(m: &Manifest) -> [u8; DESCRIPTOR_BYTES] {
          maximum_pages: maximum,
      } = m.memory_grant
      {
