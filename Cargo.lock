@@ -512,6 +512,7 @@ source = "git+https://github.com/partsfoundry/ethernet_link_state?rev=d608c86cd4
 [[package]]
 name = "ext4_server"
 version = "0.0.0"
+source = "git+https://github.com/nifeos/ext4?rev=76eab710873836b3645a57c8875c2ae5c785fc62#76eab710873836b3645a57c8875c2ae5c785fc62"
 dependencies = [
  "moho_abi",
  "subtree_scope",
@@ -2065,6 +2066,7 @@ dependencies = [
  "capability_manifest_note",
  "compositor",
  "documentation",
+ "ext4_server",
  "file_allocation_table",
  "file_system_fixture",
  "globally_unique_id_partition_table",

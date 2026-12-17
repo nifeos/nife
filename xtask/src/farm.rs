@@ -55,6 +55,29 @@ pub(crate) use stamp::std_inputs_stamp;
 use stamp::*;
 use toolchain::*;
 
+
+/// The directory of the package `name` in this workspace's dependency graph, from `cargo
+/// metadata`. A package that has left the tree resolves to Cargo's checkout of its pin.
+pub(crate) fn package_directory(name: &str) -> Result<PathBuf, String> {
+    let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
+    let manifest = workspace_root().join("Cargo.toml");
+    let out = Command::new(&cargo)
+        .args(["metadata", "--format-version", "1", "--manifest-path"])
+        .arg(&manifest)
+        .output()
+        .map_err(|e| format!("cannot run cargo metadata: {e}"))?;
+    if !out.status.success() {
+        return Err(format!(
+            "cargo metadata failed: {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        ));
+    }
+    let text = String::from_utf8(out.stdout)
+        .map_err(|_| "cargo metadata printed something other than UTF-8".to_string())?;
+    let mut directories = package_directories(&text, &[name])?;
+    Ok(directories.remove(name).expect("package_directories returned the requested name"))
+}
+
 /// std's reply-word classifier, compiled on the host against the `moho_abi` it copies, for
 /// [`reply_word_tests`]. The overlay file names its codes as `super::service_error`.
 #[cfg(test)]

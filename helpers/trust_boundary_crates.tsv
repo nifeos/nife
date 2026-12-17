@@ -79,7 +79,6 @@ entropy_protocol	shared	retired
 environment_contract	shared	retired
 environment_proto	shared	retired
 environment_protocol	shared	retired
-ext4_server	host	-
 extensible_host_controller_interface	shared	retired
 extensible_host_controller_interface_contract	shared	retired
 file_allocation_table	userspace	retired
@@ -174,7 +173,6 @@ program_table	shared	components,fixtures,jig,kernel,std_exerciser
 ps	userspace	components,fixtures
 queue_lock	kernel	kernel
 regions	kernel	retired
-rsext4_volume	host	-
 screen_console	shared	components,fixtures,kernel,uefi_loader
 sealed_pair	host	-
 self_test_contract	shared	components,fixtures,kernel

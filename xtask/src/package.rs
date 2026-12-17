@@ -330,9 +330,9 @@ fn program_path(
         ),
         (
             Source::Elf(format!(
-                "tools/ext4_server_program/target/{triple}/release/{name}"
+                "target/ext4-pin/{triple}/release/{name}"
             )),
-            format!("tools/ext4_server_program/target/{triple}/release/{name}"),
+            format!("target/ext4-pin/{triple}/release/{name}"),
         ),
     ];
     let mut tried = Vec::new();

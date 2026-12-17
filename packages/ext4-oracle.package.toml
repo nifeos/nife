@@ -21,6 +21,6 @@
 
 name = "ext4-oracle"
 kind = "test"
-home = { repo = "ext4", status = "provisional" }
+home = { repo = "ext4", status = "ratified", date = 2026-12-17 }
 crates = ["ext4_oracle", "ext4_oracle_fuzz"]
 depends = ["ext4"]

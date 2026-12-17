@@ -81,7 +81,6 @@ members = [
     "crates/primitive_benchmark_contract",
     "crates/walk_pricing",
     "crates/write_log_damage",
-    "crates/ext4_server",
     "crates/domain_name_resolution_fixture",
     "crates/line_editor_component",
     "crates/loaded_image_check",
@@ -135,9 +134,8 @@ members = [
 # every directory in the tree that is a package and is not ours to build in the ordinary way. A
 # crate that is to leave for a repository of its own keeps its fuzz targets in its own `fuzz/`
 # directory, so they leave with it; each of those is excluded here for the same reason.
-# `crates/rsext4_volume` links `rsext4`, which only graphs that serve ext4 may hold, so it is a
-# workspace root of its own, as tools/ext4_oracle is (deny.toml has the rule); and so is
-# `tools/ext4_server_program`, the EL0 program built on it.
+# The ext4 package and its oracle live in `nifeos/ext4`; the crates this workspace still
+# builds from it are pinned as git dependencies in `xtask/Cargo.toml`.
 exclude = [
     "vendor/redoxfs",
     "vendor/talc",
@@ -146,9 +144,6 @@ exclude = [
     "crates/memory_region_heap/fuzz",
     "crates/master_boot_record/fuzz",
     "crates/domain_name_resolution_contract/fuzz",
-    "tools/ext4_oracle_fuzz",
-    "crates/rsext4_volume",
-    "tools/ext4_server_program",
 ]
 
 # Shared package metadata. Each member opts in with `license.workspace = true`, so the

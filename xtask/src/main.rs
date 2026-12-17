@@ -76,6 +76,7 @@ use crate::boot_check::boot_check;
 use crate::disk::{file_servers_build, make_file_disk, mkdisk};
 use crate::farm::{std_aborts, std_exerciser, std_inputs_stamp, std_src};
 use crate::host::cargo;
+use ext4_server as _;
 use crate::icount::icount;
 use crate::inspect::{gdb, image, objdump};
 use crate::manual::{manual_store, tree_apropos};
