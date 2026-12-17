@@ -68,11 +68,15 @@ import gzip
 import io
 import pathlib
 import re
+import subprocess
 import sys
+import tarfile
+import tempfile
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "vendor/crate-workflows/helpers"))
 import mutation_ledger as mi  # noqa: E402
+import qualified_paths  # noqa: E402
 import record_root  # noqa: E402
 
 SETTINGS = mi.load_settings(pathlib.Path(__file__).resolve().parents[1] / "notes/project-metrics/mutation-ledger.toml")
@@ -338,6 +342,21 @@ def outputs(census, root="."):
     return render_csv(rows), render_report(meta, rows, gone), meta, rows, gone
 
 
+def pinned_nife_root(tmp, pin):
+    """Extract the crates and mutation data at nife's pin into `tmp`, for the record-pin check."""
+    dirs = subprocess.run(("git", "ls-tree", "-d", "--name-only", pin), capture_output=True,
+                          text=True, check=True).stdout.split()
+    paths = ["crates", "notes/project-metrics"]
+    for d in dirs:
+        if subprocess.run(("git", "cat-file", "-e", f"{pin}:{d}/Cargo.toml"),
+                           capture_output=True).returncode == 0:
+            paths.append(d)
+    archive = subprocess.run(("git", "archive", pin, "--", *paths),
+                             capture_output=True, check=True).stdout
+    with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
+        tar.extractall(tmp, filter="data")
+
+
 def main(argv):
     if argv[:1] == ["--selftest"]:
         return selftest()
@@ -362,7 +381,16 @@ def main(argv):
         print(f"mutation_real_holes: census {meta['census']}: {total['missed']} missed, "
               f"{real(total)} real holes{left}")
         return 0
-    stale = [str(p) for p, text in ((CLASSES_CSV, csv_text), (report, md_text))
+    expected = md_text
+    if record is None and not record_root.here(record_root.work_tree()):
+        # The record at its pin goes with the nife commit basalt pins beside it; regenerate the
+        # report from that commit's data, so a nife change after the pin does not fail this gate.
+        pin = qualified_paths._pins().get("nife")
+        if pin:
+            with tempfile.TemporaryDirectory() as tmp:
+                pinned_nife_root(tmp, pin)
+                expected = outputs(census, root=tmp)[1]
+    stale = [str(p) for p, text in ((CLASSES_CSV, csv_text), (report, expected))
              if not p.exists() or p.read_text() != text]
     for p in stale:
         print(f"mutation_real_holes: {p} differs from a regeneration; run "

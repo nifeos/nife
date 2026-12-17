@@ -25,11 +25,15 @@ Name: provisional, minted by the lane that wrote the index; naming is an archite
 import collections
 import csv
 import pathlib
+import io
 import re
+import subprocess
 import sys
+import tarfile
 import tempfile
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import qualified_paths
 import record_root
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -147,14 +151,44 @@ def splice(readme, table):
     return readme[:a] + table + readme[b:]
 
 
+def pinned_nife_root(tmp, pin):
+    """Extract the crates and mutation data at nife's pin into `tmp`, for the record-pin check."""
+    dirs = subprocess.run(("git", "ls-tree", "-d", "--name-only", pin), capture_output=True,
+                          text=True, check=True).stdout.split()
+    paths = ["crates", "notes/project-metrics"]
+    for d in dirs:
+        if subprocess.run(("git", "cat-file", "-e", f"{pin}:{d}/Cargo.toml"),
+                           capture_output=True).returncode == 0:
+            paths.append(d)
+    archive = subprocess.run(("git", "archive", pin, "--", *paths),
+                             capture_output=True, check=True).stdout
+    with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
+        tar.extractall(tmp, filter="data")
+
+
 def run(root, mode, record=None):
+    explicit_record = record is not None
     if record is None:
         if record_root.here(str(root)):
             record = root
         else:
             record = pathlib.Path(record_root.path(top=str(root)))
     readme = record / "notes/mutation-testing/README.md"
-    new = splice(readme.read_text(), build(root, record))
+    temp = None
+    try:
+        data_root = root
+        if mode == "check" and not explicit_record and not record_root.here(str(root)):
+            # The record at its pin goes with the nife commit basalt pins beside it; build from
+            # that commit's data so a nife change after the pin does not fail the table check.
+            pin = qualified_paths._pins().get("nife")
+            if pin:
+                temp = tempfile.TemporaryDirectory()
+                pinned_nife_root(temp.name, pin)
+                data_root = pathlib.Path(temp.name)
+        new = splice(readme.read_text(), build(data_root, record))
+    finally:
+        if temp is not None:
+            temp.cleanup()
     if new is None:
         print("mutation_ledger_index: the README has no crate-table markers", file=sys.stderr)
         return 2
@@ -204,6 +238,10 @@ if __name__ == "__main__":
     args = sys.argv[1:]
     if args and args[0] in ("write", "check"):
         record = args[args.index("--record") + 1] if "--record" in args else None
+        if args[0] == "write" and record is None and not record_root.here(str(ROOT)):
+            print("mutation_ledger_index: the README lives in nifeos/record; pass --record DIR",
+                  file=sys.stderr)
+            sys.exit(2)
         sys.exit(run(ROOT, args[0], record))
     print(__doc__)
     sys.exit(2)
