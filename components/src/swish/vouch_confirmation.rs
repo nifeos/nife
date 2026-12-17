@@ -103,7 +103,9 @@ pub(super) fn print_asks(
     path: &[u8],
 ) -> Result<bool, program_table::ImageRefusal> {
     let asked = read_asks(dir, handle, size)?;
+    // SAFETY: this shell is one thread, and no other reference to either static is live here.
     let zones = unsafe { &*core::ptr::addr_of!(ZONES) };
+    // SAFETY: as above, for the zone lengths.
     let lengths = unsafe { &*core::ptr::addr_of!(ZONE_LENGTHS) };
     let any = asked.network || asked.service || asked.zone_count > 0 || !asked.owner.is_empty();
     if !any {

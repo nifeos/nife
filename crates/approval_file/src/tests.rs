@@ -146,20 +146,14 @@ fn the_owner_granted_keys_reach_their_grants_in_order() {
         installed_programs::extras(&m.allows, &[Granted::IndexStore(DirectoryRights::RW)]).count(),
         0
     );
-    assert_eq!(
-        installed_programs::covers(
-            Granted::IndexStore(DirectoryRights::R),
-            Granted::IndexStore(DirectoryRights::RW)
-        ),
-        false
-    );
-    assert_eq!(
-        installed_programs::covers(
-            Granted::IndexStore(DirectoryRights::RW),
-            Granted::IndexStore(DirectoryRights::R)
-        ),
-        true
-    );
+    assert!(!installed_programs::covers(
+        Granted::IndexStore(DirectoryRights::R),
+        Granted::IndexStore(DirectoryRights::RW)
+    ));
+    assert!(installed_programs::covers(
+        Granted::IndexStore(DirectoryRights::RW),
+        Granted::IndexStore(DirectoryRights::R)
+    ));
     // A bad index store value and a bad activation right are refused.
     for text in [
         "approval = \"r\"\n[package.m]\nindex_store = \"rwx\"\nupdate = true\nremove = false\n",

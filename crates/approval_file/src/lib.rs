@@ -376,10 +376,10 @@ impl<'a> Building<'a> {
             "sync" => self.sync = boolean(value).ok_or_else(|| err(Why::BadValue))?,
             "catalog" => self.catalog = boolean(value).ok_or_else(|| err(Why::BadValue))?,
             "activation_directory" => {
-                self.activation_directory = boolean(value).ok_or_else(|| err(Why::BadValue))?
+                self.activation_directory = boolean(value).ok_or_else(|| err(Why::BadValue))?;
             }
             "console_input" => {
-                self.console_input = boolean(value).ok_or_else(|| err(Why::BadValue))?
+                self.console_input = boolean(value).ok_or_else(|| err(Why::BadValue))?;
             }
             "index_store" => {
                 let bare = value
