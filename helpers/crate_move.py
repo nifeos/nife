@@ -285,10 +285,11 @@ def stale_organization(texts):
             if any(spot.search(line) for spot in ORGANIZATION_SPOTS)]
 
 
-def caller_workflow(text, sha, targets, cron=None):
+def caller_workflow(text, sha, targets, cron=None, tag=None):
     """A scaffold caller with its pin filled in; `ci.yml` also gets its targets and the soak flag,
-    and `mutation.yml` its cron line when `cron` is given."""
-    text = text.replace('@PINS@', '@' + sha)
+    and `mutation.yml` its cron line when `cron` is given. A release tag goes in the trailing
+    comment the template's unpinned-action check requires."""
+    text = text.replace('@PINS@', '@' + sha + (f' # {tag}' if tag else ''))
     if cron is not None:
         text = text.replace('@MUTATION_CRON@', cron)
     if "targets: ''" in text:
@@ -833,7 +834,7 @@ def template_tree(args, work):
     return tree, sha, rev
 
 
-def stage(root, crate, into, tree, sha, report):
+def stage(root, crate, into, tree, sha, report, tag=None):
     """Build the crate repository's first tree in `into`. Returns the manifest as parsed."""
     files = subprocess.run(['git', '-C', root, 'ls-files', f'crates/{crate}'], capture_output=True,
                            text=True, check=True).stdout.split()
@@ -866,7 +867,7 @@ def stage(root, crate, into, tree, sha, report):
             os.makedirs(os.path.dirname(to), exist_ok=True)
             text = in_organization(open(os.path.join(dirpath, name)).read())
             if dest.startswith('.github/workflows/'):
-                text = caller_workflow(text, sha, targets, cron)
+                text = caller_workflow(text, sha, targets, cron, tag)
             open(to, 'w').write(text)
             shutil.copymode(os.path.join(dirpath, name), to)
             added += 1
@@ -1433,7 +1434,7 @@ def main(argv):
     print(f'crate-move: {args.crate}, a dry run into {into}')
     tree, sha, rev = template_tree(args, work)
     report('ok', 'template', f'{TEMPLATE_URL} at {rev} ({sha})')
-    manifest, targets, moved, own = stage(root, args.crate, into, tree, sha, report)
+    manifest, targets, moved, own = stage(root, args.crate, into, tree, sha, report, rev if RELEASE_TAG.match(rev) else None)
     texts = {}
     for dirpath, dirs, names in os.walk(into):
         dirs[:] = [d for d in dirs if d not in ('.git', 'target')]
