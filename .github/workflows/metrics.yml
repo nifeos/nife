@@ -209,7 +209,7 @@ jobs:
         id: interface
         if: steps.interfacetool.outcome == 'success'
         continue-on-error: true  # outcome: re-raised
-        run: python3 helpers/interface_stability.py --update
+        run: python3 helpers/interface_stability.py --update --record record
 
       # The merge queue's daily record and the debt-paydown labels are fetched by fleet-metrics.yml
       # since milestone 889 (the tree's gates stop depending on the fleet tooling), provisional: they
@@ -410,8 +410,8 @@ jobs:
         working-directory: record
         run: |
           set -e
-          if git diff --quiet -- notes/project-metrics.md; then
-            echo "The page's generated lines did not move; no pull request in nifeos/record."
+          if git diff --quiet -- notes/project-metrics.md notes/project-metrics/interface-stability.md notes/project-metrics/baseline-drift.md; then
+            echo "The record's generated files did not move; no pull request in nifeos/record."
             exit 0
           fi
           branch="metrics/weekly"
@@ -419,7 +419,7 @@ jobs:
           git config user.name  "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -b "$branch"
-          git add notes/project-metrics.md
+          git add notes/project-metrics.md notes/project-metrics/interface-stability.md notes/project-metrics/baseline-drift.md
           git commit -m "metrics: the page's generated lines for $week
 
           Written by nifeos/nife's scheduled metrics workflow. Only the generated lines move; the

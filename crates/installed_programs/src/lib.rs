@@ -8,7 +8,7 @@
 //! ([`parse_current`], [`format_current`]). Any malformed line makes the whole table
 //! [`Error::Malformed`]: a half-parsed table would vouch for whatever survived. The line format,
 //! rows keyed on digest, pointers and the `answered` line, is in
-//! notes/packages/installed-programs.md. [`approval`] is the compiled approval: what `jig approve`
+//! nifeos/record:notes/packages/installed-programs.md. [`approval`] is the compiled approval: what `jig approve`
 //! sends, what the progenitor stores beside the generations, and what a delegated holder's
 //! requests are checked against (milestone 911 (scripted installs grant only what the owner's
 //! approval file allows)).

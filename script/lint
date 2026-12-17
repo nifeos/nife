@@ -4087,7 +4087,7 @@ python3 helpers/mutation_real_holes.py --selftest >/dev/null
 echo "==> the survivor classification is current"
 # lint-scope: both
 python3 helpers/mutation_real_holes.py check
-# The crate-to-file table in notes/mutation-testing/README.md is generated from the ledgers'
+# The crate-to-file table in nifeos/record:notes/mutation-testing/README.md is generated from the ledgers'
 # headings and the triage file, so it must equal a regeneration.
 python3 helpers/mutation_ledger_index.py --selftest >/dev/null
 echo "==> the mutation ledger crate table is current"

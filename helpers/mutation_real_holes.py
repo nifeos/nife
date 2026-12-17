@@ -7,14 +7,16 @@ exclusive OR over operands that share no bit, a value shifted by zero or zero sh
 that matters is the real holes, the survivors that no algebraic argument answers. This script
 computes it from the census's survivor list and the triage file, so the number can be regenerated.
 
-    python3 helpers/mutation_real_holes.py write [--census DATE]   # regenerate the two committed outputs
-    python3 helpers/mutation_real_holes.py check [--census DATE]   # fail when they differ from a regeneration
+    python3 helpers/mutation_real_holes.py write [--census DATE] [--record DIR]  # regenerate the two committed outputs
+    python3 helpers/mutation_real_holes.py check [--census DATE] [--record DIR]  # fail when they differ from a regeneration
     python3 helpers/mutation_real_holes.py --selftest              # fixtures only; script/lint
 
 Inputs are the ones vendor/crate-workflows/helpers/mutation_ledger.py reads, under its key and rename table: the committed
 survivor list notes/project-metrics/mutation-survivors/DATE.csv.gz (default: the newest) and
 notes/project-metrics/mutation-triage.csv. Outputs: notes/project-metrics/mutation-survivor-classes.csv
-(one row per survivor key) and notes/mutation-testing/survivor-classification.md (the per-crate table).
+(one row per survivor key) and `nifeos/record:notes/mutation-testing/survivor-classification.md` (the per-crate
+table). The record page is read at the commit basalt pins through `helpers/record_root.py`; `--record DIR`
+names a checkout of `nifeos/record` to write or compare it in.
 
 THE SHAPE comes from the mutation text alone: `replace | with ^` is an `or_xor` swap, `replace << with
 >>` or the reverse is a `shift`, and so on. Text cannot say whether the operands share a bit or the
@@ -71,6 +73,7 @@ import sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "vendor/crate-workflows/helpers"))
 import mutation_ledger as mi  # noqa: E402
+import record_root  # noqa: E402
 
 SETTINGS = mi.load_settings(pathlib.Path(__file__).resolve().parents[1] / "notes/project-metrics/mutation-ledger.toml")
 SURVIVORS = pathlib.Path("notes/project-metrics/mutation-survivors")
@@ -78,6 +81,16 @@ TRIAGE = pathlib.Path("notes/project-metrics/mutation-triage.csv")
 RENAMES = pathlib.Path("notes/project-metrics/mutation-census-renames.csv")
 CLASSES_CSV = pathlib.Path("notes/project-metrics/mutation-survivor-classes.csv")
 REPORT_MD = pathlib.Path("notes/mutation-testing/survivor-classification.md")
+
+
+def report_path(record=None):
+    """Where the per-crate table lives: the `--record` checkout, or the record at its pin."""
+    if record is not None:
+        return pathlib.Path(record) / REPORT_MD
+    if record_root.here(record_root.work_tree()):
+        return REPORT_MD
+    return pathlib.Path(record_root.path("notes", "mutation-testing",
+                                         "survivor-classification.md"))
 
 FIELDS = ["crate", "function", "mutation", "count", "shape", "disposition", "kind", "class", "copied"]
 REAL = ("gap", "stale_killed", "unrowed", "caller", "harness")
@@ -332,18 +345,24 @@ def main(argv):
         print(__doc__.split("\n")[0], file=sys.stderr)
         return 2
     census = argv[argv.index("--census") + 1] if "--census" in argv else None
+    record = argv[argv.index("--record") + 1] if "--record" in argv else None
+    report = report_path(record)
     csv_text, md_text, meta, rows, gone = outputs(census)
     total = collections.Counter()
     for c in per_crate(rows).values():
         total.update(c)
     if argv[0] == "write":
+        if record is None and not record_root.here(record_root.work_tree()):
+            print("mutation_real_holes: the report lives in nifeos/record; pass --record DIR",
+                  file=sys.stderr)
+            return 2
         CLASSES_CSV.write_text(csv_text)
-        REPORT_MD.write_text(md_text)
+        report.write_text(md_text)
         left = f", {sum(gone.values())} left out (no longer packages)" if gone else ""
         print(f"mutation_real_holes: census {meta['census']}: {total['missed']} missed, "
               f"{real(total)} real holes{left}")
         return 0
-    stale = [str(p) for p, text in ((CLASSES_CSV, csv_text), (REPORT_MD, md_text))
+    stale = [str(p) for p, text in ((CLASSES_CSV, csv_text), (report, md_text))
              if not p.exists() or p.read_text() != text]
     for p in stale:
         print(f"mutation_real_holes: {p} differs from a regeneration; run "
