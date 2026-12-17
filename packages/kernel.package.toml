@@ -9,10 +9,9 @@ kind = "base"
 home = { repo = "kernel", status = "provisional" }
 crates = [
     "kernel",
-    # `capability_table` and `jh7110_watchdog` live in their own repositories under `partsfoundry` and
-    # are not listed here; the kernel names `capability_table` at the version crates.io publishes and
-    # `jh7110_watchdog` by revision.
-    "page_tables",
+    # `capability_table`, `jh7110_watchdog` and `page_tables` live in their own repositories under
+    # `partsfoundry` and are not listed here; the kernel names `capability_table` at the version
+    # crates.io publishes and `jh7110_watchdog` and `page_tables` by revision.
     "page_frames",
     "address_space_id",
     "cpu_set",

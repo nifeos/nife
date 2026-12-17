@@ -132,9 +132,6 @@ package_index abbreviations 17
 package_index prose_acronyms 9
 package_index readme_acronyms 1
 package_index register_names 13
-page_tables abbreviations 136
-page_tables prose_acronyms 55
-page_tables register_names 22
 periodic_deadline abbreviations 2
 periodic_deadline prose_acronyms 2
 pgrep abbreviations 9

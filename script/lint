@@ -2716,10 +2716,6 @@ REGISTRY = {
         'how many Kani proof harnesses crates/memory_regions carries',
         lambda: _harness_hits().get('memory_regions', 0),
     ),
-    'page-tables-harnesses': (
-        'how many Kani proof harnesses crates/page_tables carries',
-        lambda: _harness_hits().get('page_tables', 0),
-    ),
     'page-frames-harnesses': (
         'how many Kani proof harnesses crates/page_frames carries',
         lambda: _harness_hits().get('page_frames', 0),

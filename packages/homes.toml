@@ -215,11 +215,6 @@ paths = ["notes/vl805-behind-jh7110-port-zero.md"]
 
 [[home]]
 status = "undecided"
-reason = "about crates/page_tables alone; it leaves with that crate (§315)"
-paths = ["notes/paging.md", "notes/verification/paging-blocks.md"]
-
-[[home]]
-status = "undecided"
 reason = "about crates/periodic_deadline alone; it leaves with that crate (§315)"
 paths = ["notes/periodic-deadline-proofs.md"]
 

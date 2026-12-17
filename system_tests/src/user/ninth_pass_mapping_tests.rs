@@ -1,7 +1,7 @@
 //! **The map gate admits only the aligned low half, and no mapping path yields a writable
 //! executable page** (a ninth outsider pass at the confinement claim, claims 10 and 11).
 //!
-//! `crates/page_tables` proves both claims per page-table format
+//! `page_tables` proves both claims per page-table format
 //! (`the_user_va_gate_admits_only_the_aligned_low_half`,
 //! `no_encoded_leaf_is_both_writable_and_executable`). These attack them one layer up, through the
 //! live dispatcher, from a confined caller holding an ordinary memory budget. Nothing blocks or

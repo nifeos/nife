@@ -126,8 +126,6 @@ package_index,version::weight,replace + with *,1,arithmetic,equivalent,unclassif
 page_frames,PageFrameAllocator<'a>::alloc,replace + with *,1,arithmetic,equivalent,unclassified,algebraic,
 page_frames,PageFrameAllocator<'a>::alloc_contiguous,replace || with &&,1,logic,equivalent,unclassified,algebraic,yes
 page_frames,PageFrameAllocator<'a>::largest_free_run,replace > with >=,1,comparison,equivalent,unclassified,algebraic,
-page_tables,,replace | with ^,1,or_xor,equivalent,algebraic,algebraic,
-page_tables,Flags::user_device_read_only,replace | with ^,1,or_xor,equivalent,algebraic,noise,
 pgrep,,replace | with ^,3,or_xor,equivalent,unclassified,noise,
 program_table,Windows::is_bound,replace < with <=,1,comparison,equivalent,algebraic,algebraic,
 program_table,Windows::take,replace + with *,1,arithmetic,equivalent,algebraic,algebraic,

@@ -57,7 +57,6 @@ members = [
     "crates/jh7110_clock_and_reset_devices",
     "crates/job_mix",
     "crates/machine_discovery",
-    "crates/page_tables",
     "crates/timetable_store",
     "crates/sealed_pair",
     "crates/screen_console",
