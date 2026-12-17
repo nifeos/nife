@@ -1706,6 +1706,7 @@ dependencies = [
 [[package]]
 name = "test_and_set_lock"
 version = "0.1.0"
+source = "git+https://github.com/partsfoundry/test_and_set_lock?rev=a70da7a832b2e3f93b13030d016c410df52f7cf9#a70da7a832b2e3f93b13030d016c410df52f7cf9"
 dependencies = [
  "loom",
 ]
