@@ -8,7 +8,8 @@
 
 #![no_std]
 
-use installed_programs::Granted;
+use capability_manifest_note::OwnerGrants;
+use installed_programs::{DirectoryRights, Granted};
 
 /// **Why a program's note could not be read**, as opposed to the program having none.
 ///
@@ -44,21 +45,38 @@ pub fn checked_asked_grants_of<'b>(
         capability_manifest_note::OWNER,
         capability_manifest_note::MANIFEST,
     );
+    let mut owner_search = static_elf::NoteSearch::new(
+        capability_manifest_note::OWNER,
+        capability_manifest_note::OWNER_GRANTS,
+    );
     let mut note = None;
+    let mut owner = None;
     for seg in static_elf::NoteSegments::from_head(bytes).map_err(UnreadableNote::Elf)? {
         let range = seg.range(bytes.len()).map_err(UnreadableNote::Elf)?;
         if let Some(d) = search
-            .segment(&bytes[range], seg.alignment())
+            .segment(&bytes[range.clone()], seg.alignment())
             .map_err(UnreadableNote::Elf)?
         {
             note = Some(d);
+        }
+        if let Some(d) = owner_search
+            .segment(&bytes[range], seg.alignment())
+            .map_err(UnreadableNote::Elf)?
+        {
+            owner = Some(d);
         }
     }
     let decoded = match note {
         None => None,
         Some(d) => Some(decoded_of_note(d)?),
     };
-    Ok(grants_of_decoded(decoded))
+    let owner = match owner {
+        None => OwnerGrants::NONE,
+        Some(d) => {
+            capability_manifest_note::decode_owner_grants(d).map_err(UnreadableNote::Manifest)?
+        }
+    };
+    Ok(grants_of_decoded(decoded).chain(owner_grants_of(owner)))
 }
 
 /// A note's descriptor, decoded: the network ask, the zones and the service ask. The one decoding
@@ -98,6 +116,47 @@ pub fn checked_asked_grants_of_note(
     Ok(grants_of_decoded(Some(decoded_of_note(descriptor)?)))
 }
 
+/// **What an [`OWNER_GRANTS`](capability_manifest_note::OWNER_GRANTS) descriptor asks for**, or
+/// why it cannot be read: the reboot object, sync, the installer, the catalog, the index store,
+/// the activation directory and console input, each present only when its flag or right is set,
+/// in the manifest's field order. It is the second half of a program's asks, beside
+/// [`checked_asked_grants_of_note`].
+///
+/// Name: provisional, minted 2026-12-17 (UTC) by lane/4830-vouched-asks. calef names public items.
+pub fn checked_asked_grants_of_owner_grants(
+    descriptor: &[u8],
+) -> Result<impl Iterator<Item = Granted<'static>>, UnreadableNote> {
+    let grants = capability_manifest_note::decode_owner_grants(descriptor)
+        .map_err(UnreadableNote::Manifest)?;
+    Ok(owner_grants_of::<'static>(grants))
+}
+
+/// The asks an [`OwnerGrants`] carries, in the manifest's field order. Shared by both readers, so
+/// they cannot disagree about what the note says.
+fn owner_grants_of<'a>(grants: OwnerGrants) -> impl Iterator<Item = Granted<'a>> + use<'a> {
+    let index_store = if grants.index_store_is_forbidden() {
+        None
+    } else if grants.index_store_is_writable() {
+        Some(Granted::IndexStore(DirectoryRights::RW))
+    } else {
+        Some(Granted::IndexStore(DirectoryRights::R))
+    };
+    grants
+        .reboot
+        .then_some(Granted::Reboot)
+        .into_iter()
+        .chain(grants.sync.then_some(Granted::Sync))
+        .chain(grants.installer.then_some(Granted::Installer))
+        .chain(grants.catalog.then_some(Granted::Catalog))
+        .chain(index_store)
+        .chain(
+            grants
+                .activation_directory
+                .then_some(Granted::ActivationDirectory),
+        )
+        .chain(grants.console_input.then_some(Granted::ConsoleInput))
+}
+
 /// The grants a decoded note asks for, in the record's order. Shared by the spawn-path reading and
 /// the checked one, so the two cannot disagree about what a note says.
 fn grants_of_decoded<'b>(
@@ -130,7 +189,8 @@ fn grants_of_decoded<'b>(
 pub fn asked_grants_of<'b>(
     p: &package_archive::Program<'b>,
 ) -> impl Iterator<Item = Granted<'b>> + use<'b> {
-    let note = static_elf::Elf::parse(p.bytes).ok().and_then(|elf| {
+    let parsed = static_elf::Elf::parse(p.bytes).ok();
+    let note = parsed.as_ref().and_then(|elf| {
         elf.note(
             capability_manifest_note::OWNER,
             capability_manifest_note::MANIFEST,
@@ -138,6 +198,18 @@ pub fn asked_grants_of<'b>(
         .ok()
         .flatten()
     });
+    let owner = parsed
+        .as_ref()
+        .and_then(|elf| {
+            elf.note(
+                capability_manifest_note::OWNER,
+                capability_manifest_note::OWNER_GRANTS,
+            )
+            .ok()
+            .flatten()
+        })
+        .and_then(|d| capability_manifest_note::decode_owner_grants(d).ok())
+        .unwrap_or(OwnerGrants::NONE);
     grants_of_decoded(note.and_then(|d| {
         Some((
             capability_manifest_note::decode(d).ok()?.network,
@@ -145,6 +217,7 @@ pub fn asked_grants_of<'b>(
             capability_manifest_note::asks_service(d).ok()?,
         ))
     }))
+    .chain(owner_grants_of(owner))
 }
 
 #[cfg(test)]

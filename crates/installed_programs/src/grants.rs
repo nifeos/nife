@@ -41,6 +41,34 @@ pub enum Granted<'a> {
     ///
     /// Name: provisional, minted 2026-10-28 (UTC) by milestone/911-scripted-installs-approval-file.
     Installer,
+    /// **The reboot object** (decision 339, F2 A): a manifest asks for it with `Manifest::reboot`.
+    ///
+    /// Name: provisional, minted 2026-12-17 (UTC) by lane/4830-vouched-asks.
+    Reboot,
+    /// **A sync-only file-server capability** (decision 339, F2 A): `Manifest::sync`.
+    ///
+    /// Name: provisional, minted 2026-12-17 (UTC) by lane/4830-vouched-asks.
+    Sync,
+    /// **A read-only copy of the image's package catalog** (decision 339, F2 A):
+    /// `Manifest::catalog`.
+    ///
+    /// Name: provisional, minted 2026-12-17 (UTC) by lane/4830-vouched-asks.
+    Catalog,
+    /// **The index store** (decision 339, F2 A): `Manifest::index_store`, with the rights it asks
+    /// for. Writing it decides what an install by name accepts.
+    ///
+    /// Name: provisional, minted 2026-12-17 (UTC) by lane/4830-vouched-asks.
+    IndexStore(DirectoryRights),
+    /// **The activation directory, read only** (decision 339, F2 A):
+    /// `Manifest::activation_directory`.
+    ///
+    /// Name: provisional, minted 2026-12-17 (UTC) by lane/4830-vouched-asks.
+    ActivationDirectory,
+    /// **The console's input** (decision 339, F2 A): `Manifest::console_input`. Reading what the
+    /// owner types while it runs.
+    ///
+    /// Name: provisional, minted 2026-12-17 (UTC) by lane/4830-vouched-asks.
+    ConsoleInput,
 }
 
 /// **The rights a [`Granted::Directory`] grant carries**, as the approval file spells
@@ -117,10 +145,55 @@ pub fn covers(allowed: Granted<'_>, ask: Granted<'_>) -> bool {
     match (allowed, ask) {
         (Granted::Network, Granted::Network)
         | (Granted::Service, Granted::Service)
-        | (Granted::Installer, Granted::Installer) => true,
+        | (Granted::Installer, Granted::Installer)
+        | (Granted::Reboot, Granted::Reboot)
+        | (Granted::Sync, Granted::Sync)
+        | (Granted::Catalog, Granted::Catalog)
+        | (Granted::ActivationDirectory, Granted::ActivationDirectory)
+        | (Granted::ConsoleInput, Granted::ConsoleInput) => true,
+        (Granted::IndexStore(ar), Granted::IndexStore(br)) => br.is_within(ar),
         (Granted::Zone(a), Granted::Zone(b)) => a == b,
         (Granted::Directory(an, ar), Granted::Directory(bn, br)) => an == bn && br.is_within(ar),
         _ => false,
+    }
+}
+
+/// **One [`Granted`] in the words both confirmations print it in**: `jig install` and `vouch`
+/// call this so a person reads one vocabulary at either door (decision 339, F3 A). The root zone
+/// and the authorities only built-in programs held before decision 339 print in capitals; the
+/// rest stay plain, as they read before it.
+///
+/// Name: provisional, minted 2026-12-17 (UTC) by lane/4830-vouched-asks.
+pub fn write_grant(what: Granted<'_>, out: &mut dyn FnMut(&[u8])) {
+    match what {
+        Granted::Network => out(b"reaches the network (connects out)"),
+        Granted::Zone("") => out(b"LOOKS UP ANY NAME AT ALL (the root zone)"),
+        Granted::Zone(zone) => {
+            out(b"looks up names in ");
+            out(zone.as_bytes());
+        }
+        Granted::Service => out(b"runs as a service, now and at every boot"),
+        Granted::Directory(name, rights) => {
+            out(b"holds ");
+            out(name.as_bytes());
+            out(b" (");
+            out(rights.spell().as_bytes());
+            out(b")");
+        }
+        Granted::Installer => out(b"MAY INSTALL AND REMOVE PACKAGES WITHIN AN APPROVAL"),
+        Granted::Reboot => {
+            out(b"MAY RESTART THIS MACHINE AT ANY TIME, WITH OR WITHOUT SAVING YOUR FILES")
+        }
+        Granted::Sync => out(b"FLUSHES THE WRITABLE FILESYSTEM"),
+        Granted::Catalog => out(b"READS THE IMAGE'S PACKAGE CATALOG"),
+        Granted::IndexStore(DirectoryRights::R) => out(b"READS THE INDEX STORE"),
+        Granted::IndexStore(DirectoryRights::RW) => {
+            out(b"WRITES THE INDEX STORE, WHICH DECIDES WHAT AN INSTALL BY NAME ACCEPTS")
+        }
+        Granted::ActivationDirectory => {
+            out(b"READS THE ACTIVATION DIRECTORY, WHICH SHOWS WHAT IS INSTALLED")
+        }
+        Granted::ConsoleInput => out(b"READS EVERYTHING YOU TYPE WHILE IT RUNS"),
     }
 }
 

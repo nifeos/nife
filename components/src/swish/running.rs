@@ -665,9 +665,9 @@ fn carve_image_grants(
 /// The first page of a file whose manifest note is being read, and the note segment it points at.
 /// Statics rather than locals because two pages on the stack would take
 /// the frame past the guard page `script/stack-frame-check` holds every frame to.
-static mut NOTE_HEAD: [u8; moho_abi::file_system::PAGE_BYTES] =
+pub(super) static mut NOTE_HEAD: [u8; moho_abi::file_system::PAGE_BYTES] =
     [0; moho_abi::file_system::PAGE_BYTES];
-static mut NOTE_SEGMENT: [u8; moho_abi::file_system::PAGE_BYTES] =
+pub(super) static mut NOTE_SEGMENT: [u8; moho_abi::file_system::PAGE_BYTES] =
     [0; moho_abi::file_system::PAGE_BYTES];
 
 /// **What the open file's notes say that a spawn decides from**: the manifest the line is bound
@@ -690,10 +690,12 @@ pub(super) fn read_manifest_note(
 
 /// **The manifest and the ledger page declaration the open file `handle` carries in its own
 /// bytes**, read the way the progenitor reads its copy: `PT_NOTE` headers from the first page, each
-/// note segment searched whole, decoded by `capability_manifest_note::decode` and
-/// `moho_abi::interfaces_note::Interfaces::decode`. A first page that is not an ELF header holding
-/// its program headers declares neither. A note that cannot be read, or a note segment over one
-/// page, is `Err`. An `INTERFACES` note that does not decode declares no ledger page here; the
+/// note segment searched whole, decoded by `capability_manifest_note::decode`,
+/// `capability_manifest_note::decode_owner_grants` and `moho_abi::interfaces_note::Interfaces::decode`.
+/// An `OWNER_GRANTS` note is merged into the manifest, and a manifest note absent beside an
+/// `OWNER_GRANTS` note starts from `NO_NOTE_MANIFEST`. A first page that is not an ELF header
+/// holding its program headers declares neither. A note that cannot be read, or a note segment over
+/// one page, is `Err`. An `INTERFACES` note that does not decode declares no ledger page here; the
 /// loader refuses the bytes, so the shell sends them and lets that refusal be the one a person
 /// reads. See `nifeos/record:notes/swish-language/running.md`, "The manifest note".
 pub(super) fn read_declared_notes(
@@ -712,11 +714,16 @@ pub(super) fn read_declared_notes(
         return Err(Unreadable);
     }
     let mut manifest = None;
+    let mut owner_grants = capability_manifest_note::OwnerGrants::NONE;
     let mut ledger_page = false;
     if let Ok(segs) = static_elf::NoteSegments::from_head(&head[..head_len]) {
         let mut manifest_search = static_elf::NoteSearch::new(
             capability_manifest_note::OWNER,
             capability_manifest_note::MANIFEST,
+        );
+        let mut owner_search = static_elf::NoteSearch::new(
+            capability_manifest_note::OWNER,
+            capability_manifest_note::OWNER_GRANTS,
         );
         let mut interfaces_search = static_elf::NoteSearch::new(
             capability_manifest_note::OWNER,
@@ -736,6 +743,13 @@ pub(super) fn read_declared_notes(
             {
                 manifest = Some(capability_manifest_note::decode(d).map_err(|_| Unreadable)?);
             }
+            if let Some(d) = owner_search
+                .segment(&seg_buf[..len], seg.alignment())
+                .map_err(|_| Unreadable)?
+            {
+                owner_grants =
+                    capability_manifest_note::decode_owner_grants(d).map_err(|_| Unreadable)?;
+            }
             if let Some(d) = interfaces_search
                 .segment(&seg_buf[..len], seg.alignment())
                 .map_err(|_| Unreadable)?
@@ -745,6 +759,11 @@ pub(super) fn read_declared_notes(
             }
         }
     }
+    if !owner_grants.is_empty() {
+        let mut m = manifest.unwrap_or(program_table::NO_NOTE_MANIFEST);
+        owner_grants.merge(&mut m);
+        manifest = Some(m);
+    }
     Ok(DeclaredNotes {
         manifest,
         ledger_page,
@@ -753,7 +772,7 @@ pub(super) fn read_declared_notes(
 
 /// Fill `out` from the open file `handle` starting at byte `offset`, through the shared file page.
 /// `None` if the file ends or a read fails before `out` is full.
-fn read_at(dir: u64, handle: u64, offset: u64, out: &mut [u8]) -> Option<()> {
+pub(super) fn read_at(dir: u64, handle: u64, offset: u64, out: &mut [u8]) -> Option<()> {
     let mut done = 0usize;
     while done < out.len() {
         let want = (out.len() - done).min(PAGE as usize) as u64;
@@ -922,6 +941,26 @@ pub(super) fn vouch(nav: &mut Nav, path: Option<&[u8]>) {
     let Some((t, handle, size)) = open_for_bytes(nav, path) else {
         return;
     };
+    // **The owner sees what the note asks before vouching** (decision 339, F3 A): the same list
+    // and the same words `jig install` prints, then one yes. An isolated child cannot vouch and
+    // sends its request to be refused by the service, so it asks nothing.
+    if !SINK_MODE.load(core::sync::atomic::Ordering::Relaxed) {
+        match vouch_confirmation::print_asks(t.slot, handle, size, path) {
+            Err(r) => {
+                nav.close_in(t, handle);
+                refused();
+                print(swish::image_refusal_sentence(r));
+                return;
+            }
+            Ok(true) if !ask_owner(nav, b"grant these and vouch? [y/N] ") => {
+                nav.close_in(t, handle);
+                refused();
+                print(b"  not vouched; nothing was granted\n");
+                return;
+            }
+            Ok(_) => {}
+        }
+    }
     let pages = spawn_protocol::image_pages(size);
     let staging = if prime_image_window() {
         memory_region_split(pages)
