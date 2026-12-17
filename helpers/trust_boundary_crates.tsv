@@ -222,7 +222,7 @@ uptime	userspace	components,fixtures
 usb_keyboard_report	shared	retired
 user_heap	userspace	retired
 user_mode_heap	userspace	retired
-user_mode_runtime	userspace	c_library,components,cryptography_exerciser,fixtures,jig,mdr,pinned_tls_exerciser,redoxfs_server,std_exerciser
+user_mode_runtime	userspace	retired
 user_rt	userspace	retired
 video_terminal	shared	components,fixtures,kernel
 vmstat	userspace	components,fixtures

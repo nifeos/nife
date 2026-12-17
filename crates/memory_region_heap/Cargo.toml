@@ -35,4 +35,4 @@ moho_abi = { version = "0.1.0-pre.2", git = "https://github.com/nifeos/moho_abi"
 # `[patch.crates-io]` may build it from a vendored copy that carries upstream's fix SFBdragon/talc#57
 # until a release does. Without such a patch the crate builds crates.io's 5.1.1 unpatched.
 talc = { version = "5.1.1", default-features = false }
-user_mode_runtime = { version = "0.1.0", path = "../user_mode_runtime" }
+user_mode_runtime = { version = "0.1.0", git = "https://github.com/nifeos/user_mode_runtime", rev = "bc0dd11a76e2b9df9319b50ab0588aca899e6420" }

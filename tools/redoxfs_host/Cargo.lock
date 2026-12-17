@@ -551,6 +551,7 @@ checksum = "e6e4313cd5fcd3dad5cafa179702e2b244f760991f45397d14d4ebf38247da75"
 [[package]]
 name = "user_mode_runtime"
 version = "0.1.0"
+source = "git+https://github.com/nifeos/user_mode_runtime?rev=bc0dd11a76e2b9df9319b50ab0588aca899e6420#bc0dd11a76e2b9df9319b50ab0588aca899e6420"
 dependencies = [
  "memory_address_kinds",
  "moho_abi",
