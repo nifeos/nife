@@ -784,6 +784,7 @@ dependencies = [
 [[package]]
 name = "write_log_damage"
 version = "0.1.0"
+source = "git+https://github.com/nifeos/write_log_damage?rev=befa8fce7117633ea931bf94e58ab5409f292cac#befa8fce7117633ea931bf94e58ab5409f292cac"
 
 [[package]]
 name = "xts-mode"

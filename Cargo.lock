@@ -2052,10 +2052,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "write_log_damage"
-version = "0.1.0"
-
-[[package]]
 name = "xtask"
 version = "0.1.0"
 dependencies = [
