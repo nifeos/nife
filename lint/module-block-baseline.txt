@@ -6091,11 +6091,8 @@ crates/uptime/src/lib.rs::as_bytes
 crates/uptime/src/lib.rs::format
 
 
-crates/user_mode_runtime/src/child_stub.rs::SEND_THEN_EXIT
 
-crates/user_mode_runtime/src/child_stub.rs::SEND_THEN_EXIT
 
-crates/user_mode_runtime/src/child_stub.rs::SEND_THEN_EXIT
 
 
 
@@ -6103,73 +6100,44 @@ crates/user_mode_runtime/src/child_stub.rs::SEND_THEN_EXIT
 
 
 
-crates/user_mode_runtime/src/clock.rs::current_cpu
 
 
-crates/user_mode_runtime/src/clock.rs::monotonic_nanoseconds
 
 
 
 
 
 
-crates/user_mode_runtime/src/entropy.rs
 
-crates/user_mode_runtime/src/inter_process_communication.rs::Delivered
 
-crates/user_mode_runtime/src/inter_process_communication.rs::Received
 
-crates/user_mode_runtime/src/inter_process_communication.rs::Reply
 
-crates/user_mode_runtime/src/inter_process_communication.rs::Request
 
-crates/user_mode_runtime/src/inter_process_communication.rs::badge
 
-crates/user_mode_runtime/src/inter_process_communication.rs::call
 
-crates/user_mode_runtime/src/inter_process_communication.rs::call_receiving
 
 
-crates/user_mode_runtime/src/inter_process_communication.rs::into_reply
 
 
-crates/user_mode_runtime/src/inter_process_communication.rs::notification_bind
 
-crates/user_mode_runtime/src/inter_process_communication.rs::notification_poll
 
-crates/user_mode_runtime/src/inter_process_communication.rs::notification_signal
 
-crates/user_mode_runtime/src/inter_process_communication.rs::notification_wait
 
 
-crates/user_mode_runtime/src/inter_process_communication.rs::receive
 
-crates/user_mode_runtime/src/inter_process_communication.rs::receive_request
 
-crates/user_mode_runtime/src/inter_process_communication.rs::reply
 
-crates/user_mode_runtime/src/inter_process_communication.rs::reply_capability
 
-crates/user_mode_runtime/src/inter_process_communication.rs::retype_sleeper
 
-crates/user_mode_runtime/src/inter_process_communication.rs::send
 
-crates/user_mode_runtime/src/inter_process_communication.rs::sleep_until
 
-crates/user_mode_runtime/src/inter_process_communication.rs::slot
 
-crates/user_mode_runtime/src/inter_process_communication.rs::survey
 
-crates/user_mode_runtime/src/inter_process_communication.rs::timer_arm
 
-crates/user_mode_runtime/src/inter_process_communication.rs::timer_cancel
 
-crates/user_mode_runtime/src/mapped_window.rs
 
-crates/user_mode_runtime/src/mapped_window.rs::MappedWindow
 
 
-crates/user_mode_runtime/src/mapped_window.rs::new
 
 
 
@@ -6181,31 +6149,20 @@ crates/user_mode_runtime/src/mapped_window.rs::new
 
 
 
-crates/user_mode_runtime/src/objects.rs::map_page_frame
 
-crates/user_mode_runtime/src/objects.rs::slice_page_frame
 
-crates/user_mode_runtime/src/process.rs::exit
 
-crates/user_mode_runtime/src/process.rs::trap
 
-crates/user_mode_runtime/src/process.rs::yield_now
 
-crates/user_mode_runtime/src/socket_frame.rs::Frame
 
 
 
-crates/user_mode_runtime/src/socket_frame.rs::new
 
-crates/user_mode_runtime/src/socket_frame.rs::payload_read
 
-crates/user_mode_runtime/src/socket_frame.rs::payload_write
 
 
 
-crates/user_mode_runtime/src/system_call.rs::invoke
 
-crates/user_mode_runtime/src/virtual_io.rs
 
 crates/video_terminal/src/cell.rs::Attr
 

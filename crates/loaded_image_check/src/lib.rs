@@ -19,7 +19,7 @@
 //! fixtures need it and AGENTS.md rule 7 admits no `#[path]` module. Refused `self_check` (a verb
 //! phrase, and `self` names the caller rather than the thing checked). Refused `image_check`
 //! ("image" is as often a disk image here: `target/nifefs.img`). Refused putting it in
-//! `crates/user_mode_runtime` (a diagnostic nothing in a running system calls does not belong in
+//! `user_mode_runtime` (a diagnostic nothing in a running system calls does not belong in
 //! that surface, and a crate depending on it cannot build for the host).
 
 #![no_std]

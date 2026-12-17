@@ -523,25 +523,12 @@ cargo clippy --workspace --exclude kernel --exclude system_tests $bare_excludes 
     --all-targets -- \
     --cfg kani --extern "kani=$shim/libkani.rlib" -L "$shim" -D warnings
 
-# `user_mode_runtime` has a host test target (milestone 1112 (`user_mode_runtime`: what an outside maintainer would fix before it leaves), item 4), so its tests are linted on
-# the host, where libtest exists. The host-excluded set above keeps it out of the workspace passes
-# because its system calls fault without a kernel; its tests never execute one. The bare-metal passes
-# below lint its library alone (`--lib`), since `--all-targets` would build the test harness for a
-# target that has no libtest.
-echo "==> clippy: user_mode_runtime tests (host)"
-# lint-scope: code
-# lint-lane: host
-# lint-target-dir: host
-cargo clippy -p user_mode_runtime --all-targets -- -D warnings
-
-echo "==> clippy: kernel + user + user_mode_runtime (aarch64)"
+echo "==> clippy: kernel + user (aarch64)"
 # lint-scope: code
 # lint-lane: aarch64
 # lint-target-dir: aarch64
 python3 helpers/clippy_record.py aarch64 cargo clippy -p kernel -p components -p fixtures \
     --target aarch64-unknown-none-softfloat --all-targets -- -D warnings
-python3 helpers/clippy_record.py aarch64_user_mode_runtime cargo clippy -p user_mode_runtime \
-    --target aarch64-unknown-none-softfloat --lib -- -D warnings
 
 # The system-test image (milestone 609 (the system tests leave the kernel crate)), in its own
 # invocation and never beside `-p kernel`: it turns on the kernel's `system_tests` feature, cargo
@@ -713,18 +700,16 @@ cargo clippy -p components --features xhci_port_probe --target x86_64-unknown-no
 
 # And userspace on the third architecture (milestone 161, item 4's hand-off). Held to the SAME bar
 # as the aarch64 pass above, with no `-A dead_code` and no narrowings, because there is nothing
-# partial about it: every program in `user/` compiles for this target and `crates/user_mode_runtime` has arms
-# for all three ISAs.
+# partial about it: every program in `user/` compiles for this target.
 #
 # This is the pass that keeps parity honest for the programs rather than for the kernel. Without
 # it, a lane could add an aarch64/riscv64 pair to a user program and never learn that x86 fell
 # through to nothing until `cargo xtask test --arch x86_64` failed to pack an archive.
-echo "==> clippy: user + user_mode_runtime (x86_64)"
+echo "==> clippy: user (x86_64)"
 # lint-scope: code
 # lint-lane: x86_64_user
 # lint-target-dir: x86_64_user
 cargo clippy -p components -p fixtures --target x86_64-unknown-none --all-targets -- -D warnings
-cargo clippy -p user_mode_runtime --target x86_64-unknown-none --lib -- -D warnings
 
 # The kernel's build-mode features (bench, soak_test, cycle_counter_grant) each compile
 # DIFFERENT code in and out:
@@ -1064,7 +1049,7 @@ echo "rule 1: no asm outside kernel/src/arch/"
 # A program enters through `user_mode_runtime::program_entry!`, never a hand-written `_start`. On
 # x86_64 the kernel enters a thread with `rsp % 16 == 0` and the psABI promises `rsp % 16 == 8`, so
 # a plain `extern "C" fn _start` misplaces every 16-byte-aligned local; the macro's one-`call` shim
-# is the fix (crates/user_mode_runtime/docs/design.md, "Entering a process"). `loaded_image_check` proves the
+# is the fix (the `user_mode_runtime` crate's design notes, "Entering a process"). `loaded_image_check` proves the
 # alignment at run time for one program; this holds every other one to the same entry. `$$` for
 # the reason rule 1 gives above.
 echo "==> programs enter through program_entry!"

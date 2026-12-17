@@ -2,7 +2,7 @@
 # helpers/host-excluded-crates.sh: which workspace crates cannot compile for the host, derived
 # from cargo's own dependency graph rather than listed by hand.
 #
-# A crate that reaches `crates/user_mode_runtime` cannot compile for the host: `svc` and `ecall`
+# A crate that reaches the `user_mode_runtime` crate cannot compile for the host: `svc` and `ecall`
 # there are EL0 system calls, and with no nife kernel under them they fault. `cargo tree -i` answers
 # exactly that question of the graph itself, so the answer moves when a dependency moves and
 # cannot lag behind one. This file is the tree's single derivation of that set (roadmap 393). Its
@@ -37,14 +37,15 @@ tree=$(cargo tree -i user_mode_runtime --prefix none)
 
 case "${1:-names}" in
 names)
-    # The first line of an inverted tree is its root, `user_mode_runtime` itself, and the set
-    # keeps it: no system call may run on the host, so the crate stays out of the workspace passes. Its
-    # own tests run in a pass of their own (xtask's host tests and script/lint's host clippy name it).
-    printf '%s\n' "$tree" | awk '{print $1}' | sort -u
+    # The first line of an inverted tree is its root, `user_mode_runtime` itself, which now lives in
+    # its own repository and is no longer a workspace member: workspace `--exclude` flags name
+    # members only, so the root is dropped and its in-tree dependents stay.
+    printf '%s\n' "$tree" | awk '$1 != "user_mode_runtime" {print $1}' | sort -u
     ;;
 paths)
     root=$(pwd -P)
     printf '%s\n' "$tree" | awk -v root="$root" '
+        $1 == "user_mode_runtime" {next}
         {
             sub(/ \(\*\)$/, "")         # cargo tree marks a repeated package after the path
             path = $0

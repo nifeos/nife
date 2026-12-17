@@ -1,7 +1,7 @@
 //! An EL0 component gets the userspace linker script, and it must NOT be the kernel's.
 //!
 //! `cargo:rustc-link-arg` is per-package, which is the whole reason the EL0 programs are their own
-//! packages rather than more binaries in `kernel/`. The script lives in `crates/user_mode_runtime`,
+//! packages rather than more binaries in `kernel/`. The script lives in the `user_mode_runtime` crate,
 //! the runtime that supplies `_start`'s ABI and the panic handler to every program, because
 //! `components` and `fixtures` link the identical EL0 layout: a copy in each would be two places to
 //! be wrong about the image base with nothing comparing them.
