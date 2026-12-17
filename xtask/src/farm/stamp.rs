@@ -34,14 +34,19 @@ pub(crate) fn std_inputs_stamp() -> u64 {
     // The crate files `std_generate_modules` copies, from the same directories it reads them in.
     // A failure to find them is hashed too, so the stamp cannot match a built farm and `std_src`
     // goes on to the copy, which names the failure.
-    let empty = BTreeMap::new();
-    let packages = match copied_package_directories() {
-        Ok(directories) => directories,
+    let mut packages = match copied_package_directories() {
+        Ok(directories) => directories.clone(),
         Err(e) => {
             h = fnv(h, e.as_bytes());
-            &empty
+            BTreeMap::new()
         }
     };
+    let talc = talc_package();
+    if let Ok((directory, _)) = &talc {
+        packages.insert(TALC.to_owned(), directory.clone());
+    } else if let Err(e) = &talc {
+        h = fnv(h, e.as_bytes());
+    }
     let mut files: Vec<PathBuf> = COPIED_FILES
         .iter()
         .filter_map(|copied| Some(packages.get(copied.package)?.join(copied.file)))
@@ -62,15 +67,17 @@ pub(crate) fn std_inputs_stamp() -> u64 {
         }
     }
     collect_files(&root.join("patches/std-nife/overlay"), &mut files);
-    // The heap's crate, vendored, which `std_generate_talc` copies from.
-    collect_files(&talc_source_dir().join("src"), &mut files);
+    // The heap's crate, from Cargo's checkout of the pin, which `std_generate_talc` copies from.
+    if let Ok((directory, _)) = &talc {
+        collect_files(&directory.join("src"), &mut files);
+    }
     files.sort();
     for f in files {
         // Hash a name that does not depend on where the checkout lives (`stamp_name`): the stamp
         // answers "are the farm's inputs unchanged", and where the checkout lives is not an input.
         // An absolute path would make two trees with identical inputs never match, and `std_src`
         // would rebuild the farm every time, at minutes a rebuild.
-        h = fnv(h, stamp_name(&f, &root, packages).as_bytes());
+        h = fnv(h, stamp_name(&f, &root, &packages).as_bytes());
         if let Ok(bytes) = std::fs::read(&f) {
             h = fnv(h, &bytes);
         }

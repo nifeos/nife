@@ -238,31 +238,6 @@ a pinned copy so it runs the same words as the crates do, and the two cannot dri
   its archive, and run `script/vendor-verify` and `script/lint`. A new word in the list can fail
   names nife has; the fix is a rename or a `KEPT` entry beside the wrapper, never an edit here.
 
-## talc 5.1.1
-
-The heap algorithm under every nife program (milestone 784 (reuse what the tree wrote), item d):
-`memory_region_heap` builds against this tree through `[patch.crates-io]` in each workspace whose
-graph holds talc, and `cargo xtask std-src` generates std's heap from it.
-
-- **Source:** the published crates.io package `talc-5.1.1.crate`, sha256
-  `53f8ad14fa1c1b8635114abf9721076fe1e869572a5f26a52690f407292c80dc`, upstream git sha
-  `15b2758a45388f8a5c9efd4dd7f7493d09284e19` (`.cargo_vcs_info.json`; the crate is the repository's
-  `talc/` directory).
-- **Divergence from the published package, exhaustively:** one, SFBdragon/talc#57 ("Fix fit check
-  overflows"), applied exactly as upstream wrote it. Two fit checks compared addresses where they
-  meant sizes: `full_search_bin` stepped a pointer past the gap with `add` before comparing it, and
-  the in-place grow compared a wrapping end. The first is undefined behavior Miri reports through
-  `allocation_cache`'s host test; both can hand out overlapping memory where addresses wrap at
-  2^32, which nife's 64-bit targets never reach. The pull request's new test,
-  `tests/wasm_top_of_memory.rs`, comes with it and builds only for `wasm32`.
-- **Drops when** a talc release carries #57. Then the pin goes: `memory_region_heap` and
-  `allocation_cache` take that release from crates.io, the `[patch.crates-io]` tables go, and
-  `std_generate_talc` reads the crate cargo unpacks for the `Cargo.lock` pin instead. The pin's
-  `upstream_fix` makes `script/vendor-watch` report the pull request's state each month.
-- **Not a workspace member:** the root `Cargo.toml` excludes it, as it does `vendor/redoxfs`, so our
-  clippy and rustfmt gates stay off upstream code. calef ruled to carry it, 2026-10-21 (UTC), on
-  nifeos/nife#2498.
-
 ## relibc, seeded at 893a3b9133ac (not a pin)
 
 The C library's relibc half, for milestone 835 (a C library, stage 1: files, clock and memory) and
@@ -396,7 +371,7 @@ it is mechanical**, which is why nothing automates past the first step:
 1. Raise `version`, `url` and `sha256` in the pin. (`script/vendor-watch --write` does this much
    for a published release, and stops there.) A pin with `source = git` names a commit instead:
    put the full sha in `vcs` and in the archive `url`, and hash the archive's uncompressed tar.
-2. Re-apply the divergences. talc's one drops when a release carries it. RedoxFS's numbers 1, 2, 6, 7 and 8 above drop the day upstream ships them; 3, 4, 5 and 9 are
+2. Re-apply the divergences. RedoxFS's numbers 1, 2, 6, 7 and 8 above drop the day upstream ships them; 3, 4, 5 and 9 are
    re-applied forever and are where the work is.
 3. Regenerate the patch: `script/vendor-verify --write-patch`.
 4. Extend this file's divergence list, which claims to be exhaustive and has been wrong once.
@@ -412,26 +387,19 @@ vendored upstream as it stands and take the upgrade when upstream makes it; we d
 manifest to move its dependencies for it (architect ruling, 2026-10-31 UTC, on #2958). Dependabot
 follows a path dependency into the vendored `Cargo.toml` and edits it, which `script/vendor-verify`
 fails by construction, so the bump is held with an `ignore` in `.github/dependabot.yml` (EXCEPTION
-(§81)). The only hold today is `lock_api` 0.5 for talc, named by `held_dependency` in
-`vendor/talc.pin`.
+(§81)). No pin carries a `held_dependency` today.
 
-`script/vendor-watch` reports the day the hold can lift: its status file says **Held dependency:
+`script/vendor-watch` reports the day a hold can lift: its status file says **Held dependency:
 lifts** when a published release newer than the pin asks for a range that allows the held version,
 and the run exits 1 (behind). Then:
 
-Lag is a signal. While a bump is held, the run prints (to stderr, never the status file, which carries no dates) how many days the held version has
-been out and how old the package's newest release is. It fails nothing; the architect weighs it
-when deciding to keep, replace or fork a dependency, because a package that stops taking its own
-dependencies' releases is less reliable. Offline, the report says the lag was not checked.
-
 1. Take the release as in "Bumping a pin": raise `version`, `url` and `sha256` in the pin and the
    `vcs` sha, and re-vendor the package.
-2. Re-apply `vendor/talc.divergence.patch`, or drop it if the release carries #57, and regenerate it
-   with `script/vendor-verify --write-patch`.
-3. Remove the `lock_api` entries from `ignore` in `.github/dependabot.yml` (the root, the ten
-   workspaces and the three RedoxFS ones) and the pin's `held_dependency` line.
-4. Take the `lock_api` bump in each lockfile that holds it (`cargo update -p lock_api` in the root,
-   `jig`, `fuzz`, `redoxfs_server` and `tools/redoxfs_host`), then run `script/test` and
+2. Re-apply `vendor/<name>.divergence.patch`, or drop it if the release carries the fix, and
+   regenerate it with `script/vendor-verify --write-patch`.
+3. Remove the dependency's entries from `ignore` in `.github/dependabot.yml` and the pin's
+   `held_dependency` line.
+4. Take the bumped dependency in each lockfile that holds it, then run `script/test` and
    `script/supply-chain`.
 
 ### BUGS
