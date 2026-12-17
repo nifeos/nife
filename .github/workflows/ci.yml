@@ -2404,7 +2404,7 @@ jobs:
   #
   # The crash sweeps of milestones 190 and 997, on the x86_64 leg only: `ext4_oracle_crash` records
   # a workload through `rsext4`, then cuts, tears, reorders within each flush interval and drops its
-  # writes with the damage model in crates/write_log_damage, and judges each image with `e2fsck`
+  # writes with the damage model in the `write_log_damage` crate, and judges each image with `e2fsck`
   # and `debugfs`, held to tools/ext4_oracle/crash-expected.txt. A merge group and `main` run the
   # full sweep, 1,286 points; a pull request runs a seeded subset of 170, held to
   # tools/ext4_oracle/crash-quick-expected.txt. Measured at 16 seconds for the full sweep and 3 for
@@ -2486,7 +2486,7 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
         run: |
           case "${{ github.event_name }}" in pull_request | merge_group) ;; *) exit 0 ;; esac
-          if git diff --quiet "$BASE_SHA" HEAD -- tools/ext4_oracle tools/ext4_oracle_fuzz crates/rsext4_volume crates/ext4_server crates/write_log_damage .github/workflows/ci.yml; then
+          if git diff --quiet "$BASE_SHA" HEAD -- tools/ext4_oracle tools/ext4_oracle_fuzz crates/rsext4_volume crates/ext4_server .github/workflows/ci.yml; then
               echo "skip=true" >> "$GITHUB_OUTPUT"
               echo "==> ext4-read-oracle: nothing the oracle builds or reads changed"
           fi

@@ -133,7 +133,7 @@ user_mode_runtime = { version = "0.1.0", git = "https://github.com/nifeos/user_m
 memory_region_heap = { version = "0.1.0", git = "https://github.com/nifeos/memory_region_heap", rev = "cf4399200aeff9c05bd84995392fb0d165237e1d", optional = true }
 # Host-only, optional (behind `hosttest`): the crash injector's damage model (`crash`), which knows
 # nothing about RedoxFS, so the ext4 oracle links the same model.
-write_log_damage = { version = "0.1.0", path = "../crates/write_log_damage", optional = true }
+write_log_damage = { version = "0.1.0", git = "https://github.com/nifeos/write_log_damage", rev = "befa8fce7117633ea931bf94e58ab5409f292cac", optional = true }
 
 # cargo-machete (script/lint) reports `redox_syscall` unused here and is wrong: the crate's LIB name
 # is `syscall`, so every real use reads `use syscall::error::...` and a name-based scan cannot see
