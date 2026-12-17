@@ -22,9 +22,9 @@ ship a note its own readers will refuse.
 A manifest note is an ordinary ELF note. Its header is the three 4-byte words `namesz`, `descsz` and
 `type`, then the owner string `OWNER` and its terminating null (NUL) byte, padded to 8 bytes, then
 the descriptor. The owner string is the name of the operating system that defines these notes, as
-`FreeBSD`, `GNU` and `FDO` are the owners of theirs. Note types are numbered per owner, so the three
+`FreeBSD`, `GNU` and `FDO` are the owners of theirs. Note types are numbered per owner, so the four
 types below collide with no one else's. The `moho_abi::interfaces_note` module's note, which lists the binary
-interfaces a program links, has the same owner and header, and this crate's tests hold the two to
+interfaces a program links (type 4), has the same owner and header, and this crate's tests hold the two to
 the same bytes.
 
 | type | constant | carried by | descriptor |
@@ -32,6 +32,7 @@ the same bytes.
 | 1 | `MANIFEST` | every program that asks for authority | a manifest, in one of three versions |
 | 2 | `SUBTREE_GRANTS` | a file server that enforces subtree grants itself | a version word, then the scope crate it enforces them through |
 | 3 | `VERBS` | a program whose words after its name each get their own grants | a sorted table of verbs and the grants each one is given |
+| 5 | `OWNER_GRANTS` | a program that asks for an owner-granted field | a version word, a flag byte and the index store's rights |
 
 Every descriptor opens with a little-endian version word. A reader refuses a version it does not
 know (`Error::UnknownVersion`) and never skips past one, because a later version may mean a
@@ -55,10 +56,16 @@ version 2, not in place of it, so that the notes of programs already built keep 
 manifest that asks for zones and no service is still version 2, and its digest does not change.
 The service ask is the one thing only version 3 can say.
 
-Some authorities have no byte at all. A grant that only the owner of the machine may hand out
-(rebooting it, installing software, the package catalog) cannot be asked for in a note, so `encode`
-fails the build on a manifest that asks for one. A program that wants one gets it from the owner
-directly, and a note can never be the way it got it.
+### The owner-grants note
+
+Seven authorities have no byte in the manifest descriptor: `reboot`, `sync`, `installer`,
+`catalog`, `index_store`, `activation_directory` and `console_input`. They travel in the
+`OWNER_GRANTS` note of their own, version 1's six-byte descriptor: a version word, a flag byte with
+bit 0 `reboot`, bit 1 `sync`, bit 2 `installer`, bit 3 `catalog`, bit 4 `activation_directory`
+and bit 5 `console_input`, and an index-store rights byte (`0` forbidden, `1` read only, `2` read
+and write). Descriptor versions 1 to 3 of `MANIFEST` stay as they were, and a program that asks
+for none of these carries no `OWNER_GRANTS` note. A descriptor whose flags and rights are all zero
+is refused, so one set of asks has one encoding.
 
 ### The verb table
 
@@ -139,14 +146,18 @@ capability_manifest_note::carry!(ASKS, zones = &["example.net"], service = true)
 ```
 
 Use one of the three forms, once: a second use is a duplicate symbol. The macro places a `Note`,
-`ZonedNote` or `ServicedNote` in a named section of the program's data. Rust emits it as an
-ordinary data section, so the program's linker script must put that section in a `PT_NOTE` segment;
-`carry!`'s source names the section. A build that cannot use the macro can write `Note::of(&ASKS)`
-into an object file of its own and link that.
+`ZonedNote` or `ServicedNote` in a named section of the program's data. A program that asks for an
+owner-granted field adds `carry_owner_grants!(ASKS)` beside it, which places an `OwnerGrantsNote`.
+Rust emits them as ordinary data sections, so the program's linker script must put those sections
+in a `PT_NOTE` segment; `carry!`'s source names the section. A build that cannot use the macro can
+write `Note::of(&ASKS)` or `OwnerGrantsNote::of(&ASKS)` into an object file of its own and link
+that.
 
 To read a note, use any ELF reader to find the `PT_NOTE` entry whose owner is `OWNER` and whose
 type is `MANIFEST`, then pass its descriptor to `decode`, `zones` and `asks_service`. A note of type
-`VERBS` goes to `decode_verbs`, and one of type `SUBTREE_GRANTS` to `decode_subtree_grants`.
+`VERBS` goes to `decode_verbs`, one of type `SUBTREE_GRANTS` to `decode_subtree_grants`, and one of
+type `OWNER_GRANTS` to `decode_owner_grants`, whose fields merge into the manifest with
+`OwnerGrants::merge`.
 
 ## What is proven
 
