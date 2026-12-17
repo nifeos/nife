@@ -130,7 +130,7 @@ globally_unique_id_partition_table = { version = "0.1.0", path = "../crates/glob
 user_mode_runtime = { version = "0.1.0", git = "https://github.com/nifeos/user_mode_runtime", rev = "bc0dd11a76e2b9df9319b50ab0588aca899e6420", optional = true }
 # The heap the EL0 binaries allocate from. The host build takes it too (`hosttest`), for the
 # `second_mount` repro, which runs the engine under this heap over a host page source.
-memory_region_heap = { version = "0.1.0", git = "https://github.com/nifeos/memory_region_heap", rev = "76ffed41e9efda8fa2b64b5625b0b0c963a44d3e", optional = true }
+memory_region_heap = { version = "0.1.0", git = "https://github.com/nifeos/memory_region_heap", rev = "cf4399200aeff9c05bd84995392fb0d165237e1d", optional = true }
 # Host-only, optional (behind `hosttest`): the crash injector's damage model (`crash`), which knows
 # nothing about RedoxFS, so the ext4 oracle links the same model.
 write_log_damage = { version = "0.1.0", path = "../crates/write_log_damage", optional = true }
@@ -142,8 +142,3 @@ write_log_damage = { version = "0.1.0", path = "../crates/write_log_damage", opt
 [package.metadata.cargo-machete]
 ignored = ["redox_syscall"]
 
-# talc 5.1.1 with upstream's fit-check fix, SFBdragon/talc#57, vendored until a release carries it
-# (calef, 2026-10-21 UTC, on #2498). Every workspace whose graph holds talc patches it the same way,
-# so no build links the unpatched crate. vendor/README.md has the drop condition.
-[patch.crates-io]
-talc = { path = "../vendor/talc" }
