@@ -261,6 +261,10 @@ fn every_value_of_every_field_round_trips() {
 /// that asks for nothing is refused, as is a bit or right outside the layout.
 #[test]
 fn owner_grants_travel_in_their_own_note() {
+    assert_eq!(
+        OWNER_GRANTS_NOTE_BYTES, 28,
+        "header, owner and descriptor rounded to four bytes"
+    );
     let all = Manifest {
         reboot: true,
         sync: true,
@@ -351,7 +355,68 @@ fn owner_grants_travel_in_their_own_note() {
         decode_owner_grants(&[1, 0, 0, 0, 1]),
         Err(Error::WrongLength)
     );
+    assert_eq!(
+        decode_owner_grants(&[1, 0, 0, 0]),
+        Err(Error::WrongLength),
+        "a version word alone is too short for the descriptor"
+    );
     assert_eq!(decode_owner_grants(&[1, 0]), Err(Error::NoVersion));
+}
+
+/// **Emptiness and the index store's two questions answer each field on its own**: `NONE` is
+/// empty, any one field set makes it non-empty, and the forbidden and writable predicates hold
+/// for exactly the declarations they name.
+#[test]
+fn owner_grants_answer_emptiness_and_the_index_store_questions() {
+    let none = OwnerGrants::NONE;
+    assert!(none.is_empty());
+    assert!(none.index_store_is_forbidden());
+    assert!(!none.index_store_is_writable());
+    for grants in [
+        OwnerGrants {
+            reboot: true,
+            ..none
+        },
+        OwnerGrants { sync: true, ..none },
+        OwnerGrants {
+            installer: true,
+            ..none
+        },
+        OwnerGrants {
+            catalog: true,
+            ..none
+        },
+        OwnerGrants {
+            index_store: IndexStoreDeclaration::ReadOnly,
+            ..none
+        },
+        OwnerGrants {
+            index_store: IndexStoreDeclaration::ReadWrite,
+            ..none
+        },
+        OwnerGrants {
+            activation_directory: true,
+            ..none
+        },
+        OwnerGrants {
+            console_input: true,
+            ..none
+        },
+    ] {
+        assert!(!grants.is_empty(), "{grants:?} asks for something");
+    }
+    let read_only = OwnerGrants {
+        index_store: IndexStoreDeclaration::ReadOnly,
+        ..none
+    };
+    assert!(!read_only.index_store_is_forbidden());
+    assert!(!read_only.index_store_is_writable());
+    let read_write = OwnerGrants {
+        index_store: IndexStoreDeclaration::ReadWrite,
+        ..none
+    };
+    assert!(!read_write.index_store_is_forbidden());
+    assert!(read_write.index_store_is_writable());
 }
 
 #[test]

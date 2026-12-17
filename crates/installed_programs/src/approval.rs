@@ -595,6 +595,31 @@ mod tests {
         );
     }
 
+    /// **The owner-granted allow lines read back as the grants they spell**: one line each for
+    /// the reboot object, sync, the catalog, console input, the read-only activation directory
+    /// and the index store at each of its rights.
+    #[test]
+    fn the_owner_granted_allow_lines_read_back() {
+        let digest = "1".repeat(64);
+        let text = format!(
+            "approval r sha256:{digest}\npackage m\nallow activation r\nallow catalog\nallow console\nallow indexes r\nallow indexes rw\nallow reboot\nallow sync\nupdate true\nremove false\n"
+        );
+        let doc = Document::parse(&text).unwrap();
+        let m = doc.entry("m").unwrap().unwrap();
+        assert_eq!(
+            m.allows().map(|a| a.unwrap()).collect::<Vec<_>>(),
+            [
+                Granted::ActivationDirectory,
+                Granted::Catalog,
+                Granted::ConsoleInput,
+                Granted::IndexStore(DirectoryRights::R),
+                Granted::IndexStore(DirectoryRights::RW),
+                Granted::Reboot,
+                Granted::Sync,
+            ]
+        );
+    }
+
     /// **One ask at a time is what a section covers**, the delegated check's per-request test: a
     /// directory ask within the section's rights is covered and one wider is not, and an ask the
     /// section does not name at all is not.

@@ -154,6 +154,12 @@ fn the_owner_granted_keys_reach_their_grants_in_order() {
         Granted::IndexStore(DirectoryRights::RW),
         Granted::IndexStore(DirectoryRights::R)
     ));
+    // `index_store = false` grants no index store.
+    let none = File::parse(
+        "approval = \"r\"\n[package.m]\nindex_store = false\nupdate = true\nremove = false\n",
+    )
+    .unwrap();
+    assert_eq!(none.entry("m").unwrap().allows, []);
     // A bad index store value and a bad activation right are refused.
     for text in [
         "approval = \"r\"\n[package.m]\nindex_store = \"rwx\"\nupdate = true\nremove = false\n",
