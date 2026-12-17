@@ -183,7 +183,7 @@ extensible_host_controller_interface = { version = "0.1.0-pre.8", git = "https:/
 static_elf = { version = "0.1.0-pre.2", git = "https://github.com/partsfoundry/static_elf", rev = "f71cf3405824b9a0a0942b8b34ca79a1c5f6a432" }
 page_frames = { version = "0.1.0", path = "../crates/page_frames" }
 intrusive_queue = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/intrusive_queue", rev = "cee2b5935d74fafbf10c62e7b9e8adb2c89570bd" }
-inter_process_communication = { version = "0.1.0", path = "../crates/inter_process_communication" }
+inter_process_communication = { version = "0.1.0", git = "https://github.com/nifeos/inter_process_communication", rev = "6f3a75ff3aa15e865e291dad8c6183ba7ff2ad97" }
 # What machine is this (milestone 60). The kernel reads the device tree and the ID registers; every
 # decoding of what it finds lives in the crate, host-tested against a real device tree and against
 # words a real part reports, because a parser proved only inside a booting kernel is a parser proved
