@@ -149,7 +149,7 @@ moho_abi	shared	retired
 moho_partition_types	host	-
 name_resolution_protocol	userspace	retired
 network_stack	userspace	components,fixtures
-network_time_protocol	userspace	components,fixtures
+network_time_protocol	userspace	retired
 nifefs	shared	components,fixtures,kernel
 non_volatile_memory_express	shared	retired
 non_volatile_memory_express_contract	shared	retired
