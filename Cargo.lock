@@ -512,7 +512,7 @@ source = "git+https://github.com/partsfoundry/ethernet_link_state?rev=d608c86cd4
 [[package]]
 name = "ext4_server"
 version = "0.0.0"
-source = "git+https://github.com/nifeos/ext4?rev=76eab710873836b3645a57c8875c2ae5c785fc62#76eab710873836b3645a57c8875c2ae5c785fc62"
+source = "git+https://github.com/nifeos/ext4?rev=50e98ac58403f4ed107ab2f5d6f0ce81af08c7a9#50e98ac58403f4ed107ab2f5d6f0ce81af08c7a9"
 dependencies = [
  "moho_abi",
  "subtree_scope",
