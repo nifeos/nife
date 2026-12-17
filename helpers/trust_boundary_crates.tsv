@@ -143,7 +143,7 @@ mdns_config	userspace	retired
 mdns_proto	userspace	retired
 measured_boot	shared	components,fixtures,jig,kernel,pinned_tls_client,pinned_tls_exerciser,uefi_loader
 memory_corruption_canary_gate	kernel	kernel
-memory_region_heap	userspace	components,fixtures,redoxfs_server
+memory_region_heap	userspace	retired
 memory_regions	kernel	kernel
 moho_abi	shared	retired
 moho_partition_types	host	-

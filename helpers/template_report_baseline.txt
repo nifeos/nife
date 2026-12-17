@@ -116,7 +116,6 @@ measured_boot prose_acronyms 7
 measured_boot readme_acronyms 1
 measured_boot register_names 3
 memory_corruption_canary_gate abbreviations 2
-memory_region_heap abbreviations 2
 memory_regions abbreviations 23
 moho_partition_types abbreviations 3
 nifefs abbreviations 30
