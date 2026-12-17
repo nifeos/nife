@@ -512,7 +512,6 @@ sealed_pair	41	a digest is found in a kernel image exactly when it is there, at 
 network_stack	254	the ephemeral cursor never moves back, hands out no held port and clears every earlier stack
 jh7110_audio_output	1	the range check under the DMA chain of the JH7110 audio output: it accepts exactly the ranges that fit their region
 direct_memory_access_validator	113	the DMA-confinement validator, no descriptor escapes the grant
-network_time_protocol	19	the 1900-epoch era pivot, and no hostile packet moves the clock
 globally_unique_id_partition_table	190	the CRC-32 of the partition table, its round trips, and partitions that overlap
 master_boot_record	8	the MBR parse reads each entry from its own bytes, and the scratch range never touches a partition or sector 0
 small_computer_system_interface_commands	6	every SCSI reply parser is total, accepts exactly what its layout allows and reads each field from its own offset

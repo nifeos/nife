@@ -120,7 +120,6 @@ memory_corruption_canary_gate abbreviations 2
 memory_region_heap abbreviations 2
 memory_regions abbreviations 23
 moho_partition_types abbreviations 3
-network_time_protocol abbreviations 13
 nifefs abbreviations 30
 nifefs prose_acronyms 4
 nifefs readme_acronyms 2
