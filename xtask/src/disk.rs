@@ -89,9 +89,25 @@ pub(crate) fn file_servers_build(triple: &str) -> bool {
 
 /// The root of the `nifeos/ext4` checkout Cargo fetched for the pin.
 fn ext4_checkout_root() -> Option<std::path::PathBuf> {
-    match crate::farm::package_directory("ext4_server") {
-        Ok(directory) => directory
-            .parent()
+    let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
+    let manifest = workspace_root().join("Cargo.toml");
+    let out = std::process::Command::new(&cargo)
+        .args(["metadata", "--format-version", "1", "--manifest-path"])
+        .arg(&manifest)
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        eprintln!(
+            "ext4: cargo metadata failed: {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        );
+        return None;
+    }
+    let text = String::from_utf8(out.stdout).ok()?;
+    match crate::farm::copied::package_directories(&text, &["ext4_server"]) {
+        Ok(directories) => directories
+            .get("ext4_server")
+            .and_then(|directory| directory.parent())
             .and_then(std::path::Path::parent)
             .map(std::path::Path::to_path_buf),
         Err(error) => {
