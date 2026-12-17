@@ -277,8 +277,8 @@ fn owner_grants_travel_in_their_own_note() {
         u32::from_le_bytes(note.0[8..12].try_into().unwrap()),
         OWNER_GRANTS
     );
-    let desc = &note.0[HEADER_BYTES + NAME_FIELD_BYTES..][..OWNER_GRANTS_BYTES];
-    let grants = decode_owner_grants(desc).unwrap();
+    let descriptor = &note.0[HEADER_BYTES + NAME_FIELD_BYTES..][..OWNER_GRANTS_BYTES];
+    let grants = decode_owner_grants(descriptor).unwrap();
     assert!(grants.reboot && grants.sync && grants.installer && grants.catalog);
     assert_eq!(grants.index_store, IndexStoreDeclaration::ReadWrite);
     assert!(grants.activation_directory && grants.console_input);

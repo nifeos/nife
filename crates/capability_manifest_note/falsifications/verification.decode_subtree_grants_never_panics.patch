@@ -6,10 +6,9 @@ of four to seven bytes that names the right version is read past its end.
 Expected to fail: an index out of bounds in `decode_subtree_grants`.
 
 diff --git a/src/lib.rs b/src/lib.rs
-index 914b668de0..0db9690226 100644
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -1129,9 +1129,6 @@ pub fn decode_subtree_grants(d: &[u8]) -> Result<Scope, Error> {
+@@ -1110,9 +1110,6 @@
      {
          return Err(Error::UnknownVersion);
      }

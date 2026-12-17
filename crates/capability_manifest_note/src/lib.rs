@@ -69,36 +69,17 @@
 //!
 //! # The descriptor, version 3: the service ask
 //!
-//! The owner grants a program at install what its manifest asks for, and running as a service is
-//! one of those asks. Version 3 is version 2's layout with the zone count allowed to be zero and
-//! one byte after the zones:
-//!
-//! | offset | size | field | values |
-//! |---|---|---|---|
-//! | 56 | 1 | zone count | 0 to [`MAXIMUM_ZONES`] |
-//! | 57 | 1 + *n* | each zone, as version 2's | |
-//! | after | 1 | service | `0` or `1` |
-//!
-//! A manifest that asks for zones and no service stays version 2, so no existing digest changes;
-//! the service ask is the one thing only version 3 can say. Nothing here starts a service.
+//! Version 3 is version 2's layout with an empty zone count allowed and one service byte after
+//! the zones ([`encode_serviced`], [`asks_service`]). A manifest with zones and no service stays
+//! version 2, so no existing digest changes; the service ask is the one thing only version 3 can
+//! say.
 //!
 //! # The owner-grants note, type 5
 //!
-//! The fields only the owner's console's own parts name have no byte in the manifest descriptor:
-//! `reboot`, `sync`, `installer`, `catalog`, `index_store`, `activation_directory` and
-//! `console_input`. They travel in a note of their own, [`OWNER_GRANTS`] = 5, so the three
-//! manifest descriptor versions stay unchanged. Version 1 of its descriptor is six bytes:
-//!
-//! | offset | size | field | values |
-//! |---|---|---|---|
-//! | 0 | 4 | version | `1` |
-//! | 4 | 1 | flags | bit 0 `reboot`, bit 1 `sync`, bit 2 `installer`, bit 3 `catalog`, bit 4 `activation_directory`, bit 5 `console_input`; bits 6 and 7 zero |
-//! | 5 | 1 | index store | `0` forbidden, `1` read only, `2` read and write |
-//!
-//! One manifest keeps one encoding: a program that asks for none of these carries no
-//! [`OWNER_GRANTS`] note, and [`decode_owner_grants`] refuses a descriptor whose flags and rights
-//! are all zero. `encode` ignores these fields because the manifest descriptor has no byte for
-//! them; a program asks for them by carrying an [`OwnerGrantsNote`] beside its manifest note.
+//! The seven fields with no byte in the manifest descriptor travel in [`OWNER_GRANTS`] = 5: a
+//! version word, a flag byte and the index-store rights byte. Its layout and one-encoding rule
+//! are in the README and at [`decode_owner_grants`]; a program asking for none carries no such
+//! note.
 //!
 //! Name: ratified 2026-10-18. The descriptor is the capabilities
 //! a program requests ("manifest" in the Android sense), and "note" separates the ELF-note encoding

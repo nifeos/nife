@@ -7,10 +7,9 @@ so a line naming that verb is granted nothing while the iterator lists its grant
 Expected to fail: the assertion that `grants_for` finds each decoded verb.
 
 diff --git a/src/lib.rs b/src/lib.rs
-index 914b668de0..9bdfb68fe5 100644
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -1444,9 +1444,6 @@ pub fn decode_verbs(d: &[u8]) -> Result<Verbs<'_>, Error> {
+@@ -1425,9 +1425,6 @@
                  at + moho_abi::grant::MAXIMUM_VERB_BYTES + 2,
              ));
          }

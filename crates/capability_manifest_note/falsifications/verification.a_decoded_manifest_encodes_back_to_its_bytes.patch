@@ -7,28 +7,10 @@ them. The fields still decode correctly, which is why no host test built from re
 Expected to fail: the assertion that `encode` of the decoded manifest is the descriptor again.
 
 diff --git a/src/lib.rs b/src/lib.rs
-index 914b668de0..c5f20a20d7 100644
+index 20e9260727..a8436335a7 100644
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -66,7 +66,7 @@
- //! version 1, so a version 2 count of 0 is refused, and the zones are canonical ([`zones`] says
- //! how). Zones are what the program asks for; the owner grants them at install, one zone to each
- //! badge the resolver hands out, and nothing here grants anything.
--//!
-+
- //! # The descriptor, version 3: the service ask
- //!
- //! The owner grants a program at install what its manifest asks for, and running as a service is
-@@ -81,7 +81,7 @@
- //!
- //! A manifest that asks for zones and no service stays version 2, so no existing digest changes;
- //! the service ask is the one thing only version 3 can say. Nothing here starts a service.
--//!
-+
- //! # The owner-grants note, type 5
- //!
- //! The fields only the owner's console's own parts name have no byte in the manifest descriptor:
-@@ -488,7 +488,6 @@ pub fn decode(d: &[u8]) -> Result<Manifest, Error> {
+@@ -469,7 +469,6 @@
      let output = decode_output(d)?;
      let input = decode_input(d)?;
      let startup = decode_startup(d)?;

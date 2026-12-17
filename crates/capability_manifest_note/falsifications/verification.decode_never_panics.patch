@@ -8,10 +8,9 @@ slices the fixed fields after; the patch removes both.
 Expected to fail: an index out of bounds in `decode`.
 
 diff --git a/src/lib.rs b/src/lib.rs
-index 914b668de0..d3858067af 100644
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -458,7 +458,6 @@ pub fn decode(d: &[u8]) -> Result<Manifest, Error> {
+@@ -439,7 +439,6 @@
          return Err(Error::NoVersion);
      }
      match u32::from_le_bytes([d[0], d[1], d[2], d[3]]) {
@@ -19,7 +18,7 @@ index 914b668de0..d3858067af 100644
          BARE_VERSION => {}
          ZONED_VERSION => {
              check_zones(d)?;
-@@ -468,7 +467,6 @@ pub fn decode(d: &[u8]) -> Result<Manifest, Error> {
+@@ -449,7 +448,6 @@
          }
          _ => return Err(Error::UnknownVersion),
      }
