@@ -704,7 +704,7 @@ memory_region_heap = { version = "0.1.0", git = "https://github.com/nifeos/memor
 # The three crates `network_time_test_server` and `unwritable_clock_witness` need (milestone 290),
 # which arrived with them when the `ntp` binary's test-only roles moved out of `components/`. All
 # three are already in the shipping graph through `components`; nothing external was taken.
-network_time_protocol = { version = "0.1.0", path = "../crates/network_time_protocol" }
+network_time_protocol = { version = "0.1.0", git = "https://github.com/partsfoundry/network_time_protocol", rev = "85f872623e5a05e98b628c482b716108b141b5a9" }
 socket_fixture = { version = "0.1.0", path = "../crates/socket_fixture" }
 # The name resolver's contract, and the boot test's cases, which `name_resolver_test_client` and the
 # kernel's test must agree on (milestone 384, provisional names).

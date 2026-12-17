@@ -1110,6 +1110,7 @@ version = "0.1.0"
 [[package]]
 name = "network_time_protocol"
 version = "0.1.0"
+source = "git+https://github.com/partsfoundry/network_time_protocol?rev=85f872623e5a05e98b628c482b716108b141b5a9#85f872623e5a05e98b628c482b716108b141b5a9"
 
 [[package]]
 name = "nifefs"

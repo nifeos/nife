@@ -39,7 +39,7 @@ driver_process_contract = { version = "0.1.0", path = "../crates/driver_process_
 # The kernel's NTP tests read the request the client actually put on the wire, so the version, mode
 # and port they assert on come from the same definition the client serialised from rather than from
 # three copies of section 7.3 of RFC 5905.
-network_time_protocol = { version = "0.1.0", path = "../crates/network_time_protocol" }
+network_time_protocol = { version = "0.1.0", git = "https://github.com/partsfoundry/network_time_protocol", rev = "85f872623e5a05e98b628c482b716108b141b5a9" }
 # The process listing (milestone 126 (the `procps` package)). The kernel's survey tests drive
 # `ps::collect`, the real program's real loop, against the real `endpoint::SURVEY`, so the cursor
 # protocol is proved end to end rather than by a second copy of the walk written in a test. Same
