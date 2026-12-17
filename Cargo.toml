@@ -93,7 +93,6 @@ members = [
     "crates/driver_process_contract",
     "crates/work_steal_slot",
     "crates/allocation_cache",
-    "crates/user_mode_runtime",
     "crates/memory_region_heap",
     "crates/thread_wake_handshake",
     "crates/test_and_set_lock",

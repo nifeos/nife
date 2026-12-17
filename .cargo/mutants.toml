@@ -4,7 +4,7 @@
 # in the tree links against cargo-mutants, it only reads our source and runs our tests.
 #
 # The host-excluded set is NOT recorded here. Every workspace crate that reaches
-# crates/user_mode_runtime cannot build for the host, and script/mutation derives that set from
+# the user_mode_runtime crate cannot build for the host, and script/mutation derives that set from
 # helpers/host-excluded-crates.sh and passes it to cargo-mutants on the command line, the same
 # derivation script/coverage and script/lint's clippy passes consume. What is listed below is
 # judgment, each entry with its reason. For the host census it stays limited to things that
@@ -15,7 +15,7 @@
 
 exclude_globs = [
     # `kernel` itself: no_std, QEMU-only, bare metal, and it takes no dependency on
-    # `crates/user_mode_runtime`, so the derivation's dependency-graph walk cannot name it. It does
+    # `the user_mode_runtime crate`, so the derivation's dependency-graph walk cannot name it. It does
     # not compile for the host at all.
     "kernel/**",
 

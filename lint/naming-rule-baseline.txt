@@ -155,8 +155,6 @@ crates/timetable/src/contract.rs::E_CONFIG spelled-out
 crates/timetable/src/contract.rs::STORE_PAGE_VA spelled-out
 
 
-crates/user_mode_runtime/src/objects.rs::map_page_frame question-shape
-
 crates/video_terminal/src/cell.rs::reverse question-shape
 
 crates/video_terminal/src/keymap.rs::shift question-shape

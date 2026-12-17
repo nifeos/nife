@@ -127,7 +127,7 @@ globally_unique_id_partition_table = { version = "0.1.0", path = "../crates/glob
 # EL0-only, optional (behind `el0`): the system call runtime. It does not compile for the host, so it is
 # absent from the host test build. (`abi` went with milestone 706 (a `CALL` server can tell a Reply
 # from a delegation): the server's one raw `REPLY` became `user_mode_runtime::reply`.)
-user_mode_runtime = { version = "0.1.0", path = "../crates/user_mode_runtime", optional = true }
+user_mode_runtime = { version = "0.1.0", git = "https://github.com/nifeos/user_mode_runtime", rev = "bc0dd11a76e2b9df9319b50ab0588aca899e6420", optional = true }
 # The heap the EL0 binaries allocate from. The host build takes it too (`hosttest`), for the
 # `second_mount` repro, which runs the engine under this heap over a host page source.
 memory_region_heap = { version = "0.1.0", path = "../crates/memory_region_heap", optional = true }
