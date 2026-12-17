@@ -182,16 +182,16 @@ pub fn write_grant(what: Granted<'_>, out: &mut dyn FnMut(&[u8])) {
         }
         Granted::Installer => out(b"MAY INSTALL AND REMOVE PACKAGES WITHIN AN APPROVAL"),
         Granted::Reboot => {
-            out(b"MAY RESTART THIS MACHINE AT ANY TIME, WITH OR WITHOUT SAVING YOUR FILES")
+            out(b"MAY RESTART THIS MACHINE AT ANY TIME, WITH OR WITHOUT SAVING YOUR FILES");
         }
         Granted::Sync => out(b"FLUSHES THE WRITABLE FILESYSTEM"),
         Granted::Catalog => out(b"READS THE IMAGE'S PACKAGE CATALOG"),
         Granted::IndexStore(DirectoryRights::R) => out(b"READS THE INDEX STORE"),
         Granted::IndexStore(DirectoryRights::RW) => {
-            out(b"WRITES THE INDEX STORE, WHICH DECIDES WHAT AN INSTALL BY NAME ACCEPTS")
+            out(b"WRITES THE INDEX STORE, WHICH DECIDES WHAT AN INSTALL BY NAME ACCEPTS");
         }
         Granted::ActivationDirectory => {
-            out(b"READS THE ACTIVATION DIRECTORY, WHICH SHOWS WHAT IS INSTALLED")
+            out(b"READS THE ACTIVATION DIRECTORY, WHICH SHOWS WHAT IS INSTALLED");
         }
         Granted::ConsoleInput => out(b"READS EVERYTHING YOU TYPE WHILE IT RUNS"),
     }
