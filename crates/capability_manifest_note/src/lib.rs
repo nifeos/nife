@@ -1522,6 +1522,8 @@ pub struct OwnerGrants {
 
 impl OwnerGrants {
     /// No owner-granted field asked for: what a program with no [`OWNER_GRANTS`] note asks.
+    ///
+    /// Name: provisional, minted 2026-12-17 (UTC) by lane/4830-vouched-asks.
     pub const NONE: OwnerGrants = OwnerGrants {
         reboot: false,
         sync: false,
@@ -1533,6 +1535,8 @@ impl OwnerGrants {
     };
 
     /// Whether these ask for no owner-granted field, which no [`OWNER_GRANTS`] note may spell.
+    ///
+    /// Name: provisional, minted 2026-12-17 (UTC) by lane/4830-vouched-asks.
     pub const fn is_empty(self) -> bool {
         !self.reboot
             && !self.sync
@@ -1545,6 +1549,8 @@ impl OwnerGrants {
 
     /// **These grants written into `m`**, the way a reader merges an [`OWNER_GRANTS`] note into the
     /// manifest its `MANIFEST` note carries.
+    ///
+    /// Name: provisional, minted 2026-12-17 (UTC) by lane/4830-vouched-asks.
     pub const fn merge(self, m: &mut Manifest) {
         m.reboot = self.reboot;
         m.sync = self.sync;
@@ -1556,11 +1562,15 @@ impl OwnerGrants {
     }
 
     /// Whether these grants ask for none of the index store.
+    ///
+    /// Name: provisional, minted 2026-12-17 (UTC) by lane/4830-vouched-asks.
     pub const fn index_store_is_forbidden(self) -> bool {
         matches!(self.index_store, IndexStoreDeclaration::Forbidden)
     }
 
     /// Whether these grants ask to write the index store.
+    ///
+    /// Name: provisional, minted 2026-12-17 (UTC) by lane/4830-vouched-asks.
     pub const fn index_store_is_writable(self) -> bool {
         matches!(self.index_store, IndexStoreDeclaration::ReadWrite)
     }
