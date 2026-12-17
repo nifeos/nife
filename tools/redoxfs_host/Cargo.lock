@@ -291,6 +291,7 @@ source = "git+https://github.com/partsfoundry/memory_address_kinds?rev=708ac40ed
 [[package]]
 name = "memory_region_heap"
 version = "0.1.0"
+source = "git+https://github.com/nifeos/memory_region_heap?rev=76ffed41e9efda8fa2b64b5625b0b0c963a44d3e#76ffed41e9efda8fa2b64b5625b0b0c963a44d3e"
 dependencies = [
  "moho_abi",
  "talc",

@@ -700,7 +700,7 @@ primitive_benchmark_contract = { version = "0.1.0", path = "../crates/primitive_
 timetable_store = { version = "0.1.0", path = "../crates/timetable_store" }
 user_mode_runtime = { version = "0.1.0", git = "https://github.com/nifeos/user_mode_runtime", rev = "bc0dd11a76e2b9df9319b50ab0588aca899e6420" }
 # The heap, for the programs that name one (a program that names none links neither it nor `alloc`).
-memory_region_heap = { version = "0.1.0", path = "../crates/memory_region_heap" }
+memory_region_heap = { version = "0.1.0", git = "https://github.com/nifeos/memory_region_heap", rev = "76ffed41e9efda8fa2b64b5625b0b0c963a44d3e" }
 # The three crates `network_time_test_server` and `unwritable_clock_witness` need (milestone 290),
 # which arrived with them when the `ntp` binary's test-only roles moved out of `components/`. All
 # three are already in the shipping graph through `components`; nothing external was taken.

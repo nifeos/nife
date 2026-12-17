@@ -130,7 +130,7 @@ globally_unique_id_partition_table = { version = "0.1.0", path = "../crates/glob
 user_mode_runtime = { version = "0.1.0", git = "https://github.com/nifeos/user_mode_runtime", rev = "bc0dd11a76e2b9df9319b50ab0588aca899e6420", optional = true }
 # The heap the EL0 binaries allocate from. The host build takes it too (`hosttest`), for the
 # `second_mount` repro, which runs the engine under this heap over a host page source.
-memory_region_heap = { version = "0.1.0", path = "../crates/memory_region_heap", optional = true }
+memory_region_heap = { version = "0.1.0", git = "https://github.com/nifeos/memory_region_heap", rev = "76ffed41e9efda8fa2b64b5625b0b0c963a44d3e", optional = true }
 # Host-only, optional (behind `hosttest`): the crash injector's damage model (`crash`), which knows
 # nothing about RedoxFS, so the ext4 oracle links the same model.
 write_log_damage = { version = "0.1.0", path = "../crates/write_log_damage", optional = true }
