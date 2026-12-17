@@ -131,7 +131,10 @@ pub(crate) fn ext4_manifest(name: &str) -> Option<String> {
 
 /// Where the pinned ext4 build puts its artifacts under this workspace.
 pub(crate) fn ext4_target_dir() -> String {
-    workspace_root().join("target/ext4-pin").display().to_string()
+    workspace_root()
+        .join("target/ext4-pin")
+        .display()
+        .to_string()
 }
 
 /// Build the ext4 server program for `triple` from the pinned `nifeos/ext4` checkout.

@@ -67,6 +67,8 @@ mod update;
 mod usage;
 mod vt_replay;
 
+use ext4_server as _;
+
 use crate::archive::{
     has_initial_ramdisk_aarch64, has_initial_ramdisk_riscv64, has_initial_ramdisk_x86,
 };
@@ -76,7 +78,6 @@ use crate::boot_check::boot_check;
 use crate::disk::{file_servers_build, make_file_disk, mkdisk};
 use crate::farm::{std_aborts, std_exerciser, std_inputs_stamp, std_src};
 use crate::host::cargo;
-use ext4_server as _;
 use crate::icount::icount;
 use crate::inspect::{gdb, image, objdump};
 use crate::manual::{manual_store, tree_apropos};
