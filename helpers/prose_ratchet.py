@@ -13,9 +13,9 @@ checked it: a lane moved facts into notes already over the cap and each note gre
     python3 helpers/prose_ratchet.py --init-passive   # write the passive rows once
     python3 helpers/prose_ratchet.py --remeasure-passive  # raise or add passive rows to today's counts
 
-The passive rows live in `lint/ratchet.tsv`, the one baseline crate-workflows' `ratchet.py` holds
-every measure of; `script/lint` checks that file, so a row these modes write is a row the gate
-reads.
+The passive rows live in `lint/prose-baseline.tsv`, beside the typos and in-body rows in
+`lint/ratchet.tsv`; `script/lint` checks both baselines, so a row these modes write is a row the
+gate reads.
 
 Name: provisional, minted by milestone 586's lane on 2026-09-24. A shared python module under
 `helpers/`, which `script/names` puts out of its own scope, so its provenance is this paragraph
@@ -33,20 +33,20 @@ which is §212's half alone.
 | passive constructions per 1,000 words | 2 | §213 rule 6, held to a baseline that only falls |
 
 **The rule.** A measure at or under its limit passes. A measure over it fails, unless the document
-carries a marked exception for that measure's decision. A document is held to the limits outright,
-new or old: the baselines the word, sentence and bold measures once had emptied, and were removed.
+carries a marked exception for that measure's decision or the tree has banked the finding in
+`lint/prose-caps-baseline.tsv` (nifeos/nife#4995); a row there leaves when the document meets its
+cap. A document is held to the limits outright, new or old.
 
 **The passive-voice half** (milestone 952 (a passive-voice ratchet in lint), §213 rule 6, ruled
 2026-10-25 UTC: implement option A). `vendor/crate-workflows/helpers/passive_voice.py` counts passives over the prose the sentence limits read (blocks,
 quotes out, inline code one word). A document of at least 200 prose words over 2 per 1,000 fails,
-unless `lint/ratchet.tsv` holds a `passive` row for it, and then its count may not rise above the
-row nor above its count at the merge base. That is the tree's one baseline, holding a row for each
-measure crate-workflows' `ratchet.py` checks (`passive`, `typos`, `in-body`), and `script/lint`
-runs `ratchet.py check` over the whole file. `--init-passive` writes the passive rows once,
-`--bank` lowers them, and `--remeasure-passive` raises them to a counter's new counts. A missing
-file is a refusal naming it, never an empty baseline. No touch rule applies, unlike bold: ruling A
-holds an existing document to a count that only falls, and a document gains no allowance by being
-edited.
+unless `lint/prose-baseline.tsv` holds a `passive` row for it, and then its count may not rise above
+the row nor above its count at the merge base. The passive rows live in their own baseline,
+`lint/prose-baseline.tsv`, beside the typos and in-body rows in `lint/ratchet.tsv`; `script/lint`
+runs `ratchet.py check` over both files. `--init-passive` writes the passive rows once, `--bank`
+lowers them, and `--remeasure-passive` raises them to a counter's new counts. A missing file is a
+refusal naming it, never an empty baseline. No touch rule applies, unlike bold: ruling A holds an
+existing document to a count that only falls, and a document gains no allowance by being edited.
 
 **Exceptions** are HTML comments in the document, where a reader meets them, and they need a date
 and a `Reason:` so that an exception says out loud that it is one (AGENTS.md's ladder):
@@ -254,15 +254,24 @@ def _flat(text):
 # Where this tree keeps prose, by class, in one place. `documents()` reads this and no other list.
 # A pattern ending in '/**' is every markdown file anywhere below that directory; a pattern ending
 # in '/' is the files directly under it; anything else is that path. A path is claimed by at most
-# one pattern; `--classes` refuses a path two patterns claim. A tracked markdown path no pattern
-# claims is outside the scope, unless `appendix_parent()` reaches it, and `--classes` names it in
-# its count. The reason beside each class is why the class is measured or excluded, not a comment.
+# one pattern; `--classes` refuses a path two patterns claim. Every tracked markdown path is either
+# claimed by a row or reached by `appendix_parent()`; `--classes` refuses one that is neither, so an
+# unmeasured class cannot appear by default. The reason beside each class is why the class is
+# measured or excluded, not a comment.
 DOCUMENT_CLASSES = (
     ('a note or a decision, the form §212 and §213 were written for',
      'design/', 'design/decisions/', 'design/roadmap/', 'design/roadmap/proposals/',
      'notes/', 'notes/coes/', 'briefs/'),
     ('a root file, read before a first pull request',
-     'AGENTS.md'),
+     'AGENTS.md', 'README.md', 'CONTRIBUTING.md', 'SECURITY.md', 'CODE_OF_CONDUCT.md',
+     'ARCHITECTS.md'),
+    ('a crate document, its design and README beside its code', 'crates/**'),
+    ('a bench result record, whose caveats are part of the result', 'bench/**'),
+    ('a note beside code, the long form of a doc comment',
+     'kernel/**', 'components/**', 'tools/**', 'system_tests/**'),
+    ('a skill every session is routed through', 'notes/skills/**'),
+    ('a repository page, read before a first contribution',
+     '.github/**', 'c_library/**', 'fuzz/**', 'patches/**'),
 )
 
 EXCLUDED_CLASSES = (
@@ -1007,13 +1016,13 @@ def fmt(v):
 
 # --- the baseline the passive rows live in (milestone 952) -------------------------------------
 #
-# One file holds every ratchet row: `<measure>\t<key>\t<count>`, crate-workflows' format. The
-# `passive` rows are this module's; the others belong to `typos_counts.py` and
-# `in_body_comments.py`. `script/lint` runs `ratchet.py check --baseline lint/ratchet.tsv`, so a
-# row written here is a row the gate reads, and every mode below refuses when the file is absent
-# rather than reading an empty baseline, which fails every document over the limit.
+# The passive rows live in their own baseline, `<measure>\t<key>\t<count>`, crate-workflows'
+# format; the typos and in-body rows stay in `lint/ratchet.tsv`. `script/lint` runs `ratchet.py
+# check` over both files, so a row written here is a row the gate reads, and every mode below
+# refuses when the file is absent rather than reading an empty baseline, which fails every document
+# over the limit.
 
-BASELINE = 'lint/ratchet.tsv'
+BASELINE = 'lint/prose-baseline.tsv'
 PASSIVE = 'passive'
 PASSIVE_PER_1000 = 2
 PASSIVE_FAMILY = 'writing-standards'
@@ -1335,7 +1344,8 @@ def classes(paths=None, document_classes=DOCUMENT_CLASSES, excluded_classes=EXCL
     """`--classes`: the declared document classes and their counts over the tracked markdown
     paths (or `paths`, for the selftest), the paths only an appendix rule reaches, and the count
     outside the scope. A path two patterns claim, and a declared row whose patterns claim no
-    path, are named on standard error, and the exit is 1; otherwise 0."""
+    path, are named on standard error, a tracked markdown path no pattern claims and no appendix
+    rule reaches is refused too, and the exit is 1; otherwise 0."""
     if paths is None:
         paths = tracked()
     docs = {p for p in paths if p.endswith('.md')}
@@ -1377,6 +1387,8 @@ def classes(paths=None, document_classes=DOCUMENT_CLASSES, excluded_classes=EXCL
     print(f'appendix-only: {len(appendix_only)}' +
           (': ' + ' '.join(appendix_only) if appendix_only else ''))
     print(f'outside the scope: {len(outside)}')
+    for p in outside:
+        errors.append(f'{p}: no class row claims it and it is not an appendix')
     for error in errors:
         print(error, file=sys.stderr)
     return 1 if errors else 0
@@ -1639,6 +1651,10 @@ def selftest():
                                  excluded_classes=(('the empty excluded row', 'missing/**'),))
     if code != 1 or 'a class row claims no tracked markdown file: the empty excluded row' not in err:
         failed.append('--classes: an empty excluded row must exit 1 and name its reason')
+    code, out, err = run_classes({'notes/y/b.md'}, document_classes=note_row, excluded_classes=())
+    if code != 1 or 'notes/y/b.md' not in err:
+        failed.append('--classes: a path no pattern claims and no appendix reaches must exit 1 '
+                      'and be named')
     grant = '<!-- prose-budget: exception. 1,234 words against a 3,000-word cap. 2026-09-24. Reason: x -->'
     if granted_words(grant) != 1234 or granted_words('`' + grant + '`') is not None:
         failed.append('the marker\'s granted word count')
@@ -1682,8 +1698,8 @@ def selftest():
     for name, m, row, was, fails in verdicts:
         if (passive_verdict('x.md', m, row, was) is not None) != fails:
             failed.append(f'the passive verdict: {name}')
-    # The four baseline modes read and write one file, lint/ratchet.tsv, and a missing file is a
-    # refusal naming it and the command that writes it (nifeos/nife#4962), never an empty baseline.
+    # The four baseline modes read and write one file, lint/prose-baseline.tsv, and a missing file
+    # is a refusal naming it and the command that writes it (nifeos/nife#4962), never an empty baseline.
     cwd = os.getcwd()
     with tempfile.TemporaryDirectory() as tmp:
         os.makedirs(os.path.join(tmp, 'lint'))
@@ -1694,7 +1710,7 @@ def selftest():
             fh.write(body)
         count = measured(page, body)['passives']
         typos = 'typos\tnotes/x.md\t3\n'
-        with open(os.path.join(tmp, 'lint', 'ratchet.tsv'), 'w') as fh:
+        with open(os.path.join(tmp, BASELINE), 'w') as fh:
             fh.write('# Rows that only fall.\n' + typos + f'{PASSIVE}\t{page}\t{count + 2}\n')
 
         def mode(args):
@@ -1704,7 +1720,7 @@ def selftest():
             return code, out.getvalue(), err.getvalue()
 
         def baseline_text():
-            with open('lint/ratchet.tsv') as fh:
+            with open(BASELINE) as fh:
                 return fh.read()
 
         try:
@@ -1715,7 +1731,7 @@ def selftest():
             code, out, err = mode(['--bank'])
             if code != 0 or f'{PASSIVE}\t{page}\t{count}\n' not in baseline_text() \
                     or typos not in baseline_text():
-                failed.append('--bank: the lowered passive row must land in lint/ratchet.tsv '
+                failed.append('--bank: the lowered passive row must land in lint/prose-baseline.tsv '
                               'beside the rows the other ratchets hold')
             # The file present, and the check passes: the row holds the document.
             code, out, err = mode(['--check'])
@@ -1729,9 +1745,9 @@ def selftest():
             code, out, err = mode(['--remeasure-passive'])
             if code != 0 or typos not in baseline_text() \
                     or f'{PASSIVE}\t{page}\t' not in baseline_text():
-                failed.append('--remeasure-passive: the write must land in lint/ratchet.tsv')
+                failed.append('--remeasure-passive: the write must land in lint/prose-baseline.tsv')
             # The file absent: every mode refuses, naming the file and the command that writes it.
-            os.unlink('lint/ratchet.tsv')
+            os.unlink(BASELINE)
             for flag in ('--check', '--bank', '--init-passive', '--remeasure-passive'):
                 code, out, err = mode([flag])
                 if code != 1 or BASELINE not in err or 'ratchet.py init' not in err:
