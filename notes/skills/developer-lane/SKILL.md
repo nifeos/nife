@@ -51,7 +51,7 @@ The maintainer side of the same queue is in [the maintainer](../maintainer/SKILL
 - **A lane on an issue claims the issue first, with `script/claim <branch> --new-work --issue N`**
   (`owner/repo#N` for an issue in another repository; decided 2026-11-25 UTC, flag name
   provisional). It refuses an issue that is held: a standing claim comment, any assignee, or an
-  open pull request that closes it. `agent-ready` beside your own login's assignment is an offer. A refusal ends the claim there. Never steal a held issue, and
+  open pull request that closes it. `triaged` beside your own login's assignment is an offer. A refusal ends the claim there. Never steal a held issue, and
   never work it unclaimed; report the holder instead. On success the issue carries a comment
   naming the lane, its branch and its draft, the account as assignee, and the draft says
   `Closes #N`, so the merge ends the claim; keep that line in the body. The claim stands

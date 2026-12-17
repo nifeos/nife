@@ -74,7 +74,7 @@
 #
 # `--continue` takes up a claim another session handed to the bench (helpers/issue_claim.py
 # handoff): the same branch, from origin, and the draft already open on it. It makes no commit and
-# opens no draft. The issue's own rules (a claim lock, `agent-ready`, `needs-bench`) are in
+# opens no draft. The issue's own rules (a claim lock, `triaged`, `needs-bench`) are in
 # helpers/issue_claim.py. The flag's name is provisional, 2026-12-04 (UTC).
 #
 # # Why it writes the lane's owner
