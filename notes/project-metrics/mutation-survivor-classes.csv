@@ -85,8 +85,6 @@ hot_swap_contract,survey_counts::saturate,replace > with >=,1,comparison,equival
 hot_swap_contract,tag,replace | with ^,1,or_xor,equivalent,algebraic,algebraic,
 installed_programs,Writer<'_>::answered,replace + with *,2,arithmetic,equivalent,algebraic,algebraic,
 installed_programs,write,replace > with >=,1,comparison,equivalent,algebraic,algebraic,
-inter_process_communication,<impl PartialEq for ReceiveVerdict<T>>::eq,replace && with ||,1,logic,equivalent,caller,caller,
-inter_process_communication,<impl PartialEq for SendVerdict<T>>::eq,replace && with ||,1,logic,equivalent,caller,caller,
 jh7110_clock_and_reset_devices,Device::bring_up,replace += with *=,1,arithmetic,equivalent,algebraic,algebraic,
 jh7110_clock_and_reset_devices,Device::bring_up,replace += with -=,1,arithmetic,equivalent,algebraic,algebraic,
 jh7110_clock_and_reset_devices,Device::set_rate,replace | with ^,1,or_xor,equivalent,algebraic,noise,
@@ -124,7 +122,7 @@ memory_corruption_canary_gate,pause,replace pause with (),2,other,equivalent,unc
 network_stack,next,replace < with <=,1,comparison,equivalent,unclassified,algebraic,
 package_index,version::weight,replace + with *,1,arithmetic,equivalent,unclassified,algebraic,
 page_frames,PageFrameAllocator<'a>::alloc,replace + with *,1,arithmetic,equivalent,unclassified,algebraic,
-page_frames,PageFrameAllocator<'a>::alloc_contiguous,replace || with &&,1,logic,equivalent,unclassified,algebraic,yes
+page_frames,PageFrameAllocator<'a>::alloc_contiguous,replace || with &&,1,logic,equivalent,unclassified,algebraic,
 page_frames,PageFrameAllocator<'a>::largest_free_run,replace > with >=,1,comparison,equivalent,unclassified,algebraic,
 page_tables,,replace | with ^,1,or_xor,equivalent,algebraic,algebraic,
 page_tables,Flags::user_device_read_only,replace | with ^,1,or_xor,equivalent,algebraic,noise,
