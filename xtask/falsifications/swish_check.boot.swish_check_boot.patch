@@ -38,18 +38,22 @@ Re-cut by lane/4882-wants-at-root (2026-12-16 UTC): `Wants` now lives in
 `crates/system_initializer/src/wants.rs`, so the hunk that weakens `Wants::of` names that file, and
 the hunks below it in `spawn_loop.rs` sit at the lines the move left.
 
+Re-cut by lane/4973-spawn-loop-decomposition (2026-12-17 UTC): `spawn_job` moved to
+`crates/system_initializer/src/job_spawn.rs`, so its `Wants::of` hunk names that file, and the
+`Resolved` and `answer` hunks in `spawn_loop.rs` sit at the lines the move left.
+
 diff --git a/crates/system_initializer/src/spawn_loop.rs b/crates/system_initializer/src/spawn_loop.rs
 --- a/crates/system_initializer/src/spawn_loop.rs
 +++ b/crates/system_initializer/src/spawn_loop.rs
-@@ -325,6 +325,7 @@ struct Resolved {
+@@ -335,6 +335,7 @@
      /// grant only what the owner's approval file allows)), as the line's `--within <name>` said.
-     within: [u8; 32],
-     within_len: Option<usize>,
-+    unvouched: bool,
+     pub(super) within: [u8; 32],
+     pub(super) within_len: Option<usize>,
++    pub(super) unvouched: bool,
  }
  
  impl Resolved {
-@@ -576,7 +577,7 @@ impl Service<'_> {
+@@ -586,7 +587,7 @@
              req.badge,
              self.spawn.child_of(req.badge).map(|r| r.passed),
          );
@@ -58,16 +62,22 @@ diff --git a/crates/system_initializer/src/spawn_loop.rs b/crates/system_initial
              send(req.answer, word, 0, 0);
              return;
          }
-@@ -883,6 +884,7 @@ impl Service<'_> {
+@@ -893,6 +894,7 @@
              verb_len,
              within,
              within_len,
+-        }
+-    }
+-}
 +            unvouched,
-         }
-     }
- 
-@@ -952,7 +954,7 @@ impl Service<'_> {
-     fn spawn_job(&mut self, req: &Request, job: &Resolved, program: Option<Buildable>) {
++        }
++    }
++}
+diff --git a/crates/system_initializer/src/job_spawn.rs b/crates/system_initializer/src/job_spawn.rs
+--- a/crates/system_initializer/src/job_spawn.rs
++++ b/crates/system_initializer/src/job_spawn.rs
+@@ -80,7 +80,7 @@
+     pub(super) fn spawn_job(&mut self, req: &Request, job: &Resolved, program: Option<Buildable>) {
          let own_ut = self.c.own_ut;
          let manifest = job.manifest;
 -        let wants = Wants::of(manifest);
@@ -78,7 +88,7 @@ diff --git a/crates/system_initializer/src/spawn_loop.rs b/crates/system_initial
 diff --git a/crates/system_initializer/src/wants.rs b/crates/system_initializer/src/wants.rs
 --- a/crates/system_initializer/src/wants.rs
 +++ b/crates/system_initializer/src/wants.rs
-@@ -23,10 +23,10 @@ impl Wants {
+@@ -23,10 +23,10 @@
      /// Read each declaration from the program's own manifest, never from the request: a person
      /// designates none of these, so no bit on the wire carries them. See
      /// nifeos/record:notes/system-initializer/the-spawn-service.md, "What a manifest declares that no command line can".
