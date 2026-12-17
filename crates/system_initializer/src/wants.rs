@@ -31,7 +31,6 @@ impl Wants {
             entropy: manifest.is_some_and(|m| m.entropy),
             network: manifest.is_some_and(|m| m.network),
             machine: manifest.is_some_and(|m| m.machine_statistics),
-            // `program_table::image_can_carry` keeps this off every image, so only the built-in `reboot`.
             reboot: manifest.is_some_and(|m| m.reboot),
             sync: manifest.is_some_and(|m| m.sync),
             console_input: manifest.is_some_and(|m| m.console_input),

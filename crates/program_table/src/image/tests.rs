@@ -42,13 +42,12 @@ fn the_unvouched_manifest_allows_the_two_pages_and_nothing_of_the_progenitors() 
     );
 }
 
-/// **Exactly one program can restart the machine or ask for a sync alone, and no installed bytes
-/// can** (milestone 805,
-/// DECISIONS §251's mitigation for the foot gun in its method: a holder that skips the sync
-/// loses writes, and the answer is that only one program is endowed). A second declarer, or an
-/// image a note could endow, is that claim going false without anybody deciding it.
+/// **Exactly one built-in program declares the reboot object or a sync alone**, and an image may
+/// now ask for either (decision 339, F2 A): the vouch grants what the note asks, and the
+/// spawner's holdings decide. The built-in table keeps its own shape until the distribution's
+/// manifests take over.
 #[test]
-fn only_reboot_declares_reboot_and_no_image_can() {
+fn only_reboot_declares_reboot_and_an_image_may_ask() {
     for sync in [false, true] {
         let mut declarers = Program::ALL.iter().filter(|p| {
             let m = p.manifest();
@@ -65,12 +64,33 @@ fn only_reboot_declares_reboot_and_no_image_can() {
             sync,
             ..NO_NOTE_MANIFEST
         };
-        assert!(!image_can_carry(&asks));
-        assert_eq!(
-            image_manifest(Some(asks), VOUCHED),
-            Err(ImageRefusal::NotCarried)
-        );
+        assert!(image_can_carry(&asks));
+        assert_eq!(image_manifest(Some(asks), VOUCHED), Ok(asks));
     }
+}
+
+/// **Vouched bytes asking for any authority get it**: every field only the owner's console's own
+/// parts named before decision 339 is carried and granted by the vouch. Unvouched bytes still get
+/// the unvouched manifest.
+#[test]
+fn vouched_bytes_asking_for_any_authority_get_it() {
+    use moho_abi::grant::IndexStoreDeclaration;
+    let all = Manifest {
+        reboot: true,
+        sync: true,
+        installer: true,
+        catalog: true,
+        index_store: IndexStoreDeclaration::ReadWrite,
+        activation_directory: true,
+        console_input: true,
+        ..NO_NOTE_MANIFEST
+    };
+    assert!(image_can_carry(&all));
+    assert_eq!(image_manifest(Some(all), VOUCHED), Ok(all));
+    assert_eq!(
+        image_manifest(Some(all), Vouch::Unvouched),
+        Ok(UNVOUCHED_MANIFEST)
+    );
 }
 
 /// **Vouched bytes get their note; unvouched bytes get the ruling, whatever the note says.**

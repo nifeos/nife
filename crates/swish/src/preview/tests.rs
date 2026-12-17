@@ -837,6 +837,68 @@ fn a_manifest_note_names_the_kind_of_output_it_asks_for() {
     assert!(asks(OutputDeclaration::Bytes).contains("asks for: output bytes"));
 }
 
+/// **A manifest note names every owner-granted ask it carries**, and the index store only when
+/// its declaration is not forbidden.
+#[test]
+fn a_manifest_note_names_every_owner_granted_ask() {
+    let asks = |m: moho_abi::grant::Manifest| shown(|o| write_note_asks(Some(m), o));
+    for (field, words) in [
+        (
+            moho_abi::grant::Manifest {
+                reboot: true,
+                ..program_table::NO_NOTE_MANIFEST
+            },
+            "the reboot object",
+        ),
+        (
+            moho_abi::grant::Manifest {
+                sync: true,
+                ..program_table::NO_NOTE_MANIFEST
+            },
+            "a sync-only file capability",
+        ),
+        (
+            moho_abi::grant::Manifest {
+                installer: true,
+                ..program_table::NO_NOTE_MANIFEST
+            },
+            "the installer endpoint",
+        ),
+        (
+            moho_abi::grant::Manifest {
+                catalog: true,
+                ..program_table::NO_NOTE_MANIFEST
+            },
+            "the package catalog",
+        ),
+        (
+            moho_abi::grant::Manifest {
+                index_store: moho_abi::grant::IndexStoreDeclaration::ReadOnly,
+                ..program_table::NO_NOTE_MANIFEST
+            },
+            "the index store",
+        ),
+        (
+            moho_abi::grant::Manifest {
+                activation_directory: true,
+                ..program_table::NO_NOTE_MANIFEST
+            },
+            "the activation directory",
+        ),
+        (
+            moho_abi::grant::Manifest {
+                console_input: true,
+                ..program_table::NO_NOTE_MANIFEST
+            },
+            "console input",
+        ),
+    ] {
+        let said = asks(field);
+        assert!(said.contains(words), "{said}");
+    }
+    assert!(!asks(program_table::NO_NOTE_MANIFEST).contains("the index store"));
+}
+
 /// **A slot number's column is three wide**, so the kind after it lines up: two spaces after a
 /// one-digit slot and one after a two-digit one, 10 being the first.
 #[test]
