@@ -78,13 +78,16 @@ TEMPLATE_CHECKS = (
     ('contract names', 'contract_names.py', lambda s: ['--manifest', 'Cargo.toml'] + s.rust),
     ('question shape', 'question_shape.py', lambda s: ['--manifest', 'Cargo.toml'] + s.rust),
     ('service model prose', 'service_model.py', lambda s: ['--prose'] + s.nonlock),
+    ('accessor widths', 'access_widths.py', lambda s: ['--manifest', 'Cargo.toml'] + s.rust),
+    ('ordinal names', 'ordinals.py', lambda s: ['--manifest', 'Cargo.toml'] + s.rust),
+    ('publishable dependencies', 'publishable_dependencies.py', lambda s: ['held', 'Cargo.toml']),
     ('README badge row', 'readme_badges.py', lambda s: ['--crate-dir', '.', '--repository', s.repository,
                                                         '--published', s.published_mode()]),
     ('compared crates', 'compared_crates.py', lambda s: ['check', '--crate-dir', '.']),
     ('tracked litter', 'tracked_litter.sh', lambda s: []),
     ('naming exempt paths', 'naming_exempt_paths.py', lambda s: s.nonlock),
     ('typos', 'typos_gate.sh', lambda s: ['.']),
-    ('orphan modules', 'orphan_modules.py', lambda s: ['.']),
+    ('orphan modules', 'orphan_modules.py', lambda s: ['--root', '.']),
     ('markdown links', 'check_links.py', lambda s: s.markdown),
     ('falsification records', 'falsify.py', lambda s: ['--manifest-path', 'Cargo.toml', '--check']),
 )
@@ -136,9 +139,22 @@ def moved_source(text, crate):
     return new, int(stripped != text), int(moved != stripped), paths
 
 
-def diff_files(text):
-    """The crate-relative paths a patch changes, in order, read from its `diff --git` lines."""
-    return [m.group(1) for m in re.finditer(r'(?m)^diff --git a/crates/[^/]+/(\S+) b/', text)]
+def diff_files(text, crate):
+    """The crate-relative paths a patch changes, in order, read from its `diff --git` lines.
+
+    A patch written before crate-relative paths landed names `a/crates/<crate>/...`; the current
+    form names `a/...` from the crate's root. Both are read, and only this crate's files count.
+    """
+    found = []
+    for m in re.finditer(r'(?m)^diff --git a/(\S+) b/', text):
+        path = m.group(1)
+        prefix = f'crates/{crate}/'
+        if path.startswith(prefix):
+            path = path[len(prefix):]
+        elif path.startswith('crates/'):
+            continue
+        found.append(path)
+    return found
 
 
 def regenerate_patch(text, crate, source):
@@ -152,9 +168,11 @@ def regenerate_patch(text, crate, source):
     a patch that does not apply here, an edit that lands inside a `Name:` block (the move deletes
     the block, so nothing is left to change) or an edit the move leaves empty.
     """
-    files = diff_files(text)
+    files = diff_files(text, crate)
     if not files:
         return text, ['the patch names no file under crates/' + crate + '/']
+    first = re.search(r'(?m)^diff --git a/(\S+) b/', text).group(1)
+    strip = '3' if first.startswith(f'crates/{crate}/') else '1'
     preamble = text[:text.index('diff --git ')]
     with tempfile.TemporaryDirectory(prefix='crate-move-patch-') as tmp:
         before = {}
@@ -163,7 +181,7 @@ def regenerate_patch(text, crate, source):
             os.makedirs(os.path.dirname(to), exist_ok=True)
             shutil.copy2(os.path.join(source, rel), to)
             before[rel] = open(to, errors='replace').read()
-        code, out = run(['patch', '-s', '-p3'], tmp, stdin=text)
+        code, out = run(['patch', '-s', '-p' + strip], tmp, stdin=text)
         if code:
             return text, [f'the patch does not apply to the source in this tree: {tail(out)}']
         pieces, problems = [], []
