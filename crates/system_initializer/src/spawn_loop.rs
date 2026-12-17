@@ -11,13 +11,6 @@
 //! capability whole, since nothing narrows a capability within its own table, and uses it only to
 //! ask `USAGE`.
 //!
-//! **Every authority is held by the requester before the service gives it** (decision 339): an
-//! image is endowed from its manifest note, with any `OWNER_GRANTS` note merged into it, and a
-//! built-in from its row. The owner's console's own parts (console input, the installer, the
-//! catalog, the index store and the activation directory) are refused to every other badge by
-//! name, and every request is held to its pass ceiling before anything is built. The service
-//! grants no authority it does not hold.
-//!
 //! Name: provisional (milestone 843's lane, 2026-10-11 UTC).
 
 use super::*;
