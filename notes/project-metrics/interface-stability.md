@@ -52,7 +52,7 @@ Sorted by breaking changes in the last four weeks (2026W48 to 2026W51), then by 
 
 ## What broke in 2026W51
 
-Read at `442f48bf1011` against the week before. Each line is one removed or changed public item, quoted as it stood that week; a crate rename is one line for the whole crate.
+Read at `2d007574915f` against the week before. Each line is one removed or changed public item, quoted as it stood that week; a crate rename is one line for the whole crate.
 
 Nothing.
 
@@ -64,14 +64,14 @@ Every package in `packages/`, 2026W29 to 2026W51, by the method of the contracts
 |---|---:|---:|---:|---:|---|
 | `kernel` | 3236 | 1868 (58%) | 1471 (45%) | 52% | `contracts` (396) |
 | `contracts` | 1715 | 1204 (70%) | 1091 (64%) | 62% | `kernel` (396) |
-| `host-tools` | 1432 | 982 (69%) | 833 (58%) | 62% | `kernel` (332) |
-| `init` | 1175 | 966 (82%) | 930 (79%) | 76% | `contracts` (288) |
+| `host-tools` | 1433 | 982 (69%) | 833 (58%) | 62% | `kernel` (332) |
+| `init` | 1179 | 967 (82%) | 931 (79%) | 76% | `contracts` (288) |
 | `system-tests` | 1159 | 771 (67%) | 740 (64%) | 58% | `kernel` (328) |
 | `fixtures` | 840 | 710 (85%) | 668 (80%) | 75% | `kernel` (134) |
 | `runtime` | 548 | 443 (81%) | 404 (74%) | 69% | `kernel` (83) |
 | `boot` | 363 | 268 (74%) | 244 (67%) | 61% | `host-tools` (84) |
 | `redoxfs` | 311 | 258 (83%) | 239 (77%) | 63% | `fixtures` (44) |
-| `display` | 301 | 240 (80%) | 226 (75%) | 66% | `kernel` (50) |
+| `display` | 302 | 241 (80%) | 227 (75%) | 66% | `kernel` (50) |
 | `swish` | 288 | 262 (91%) | 254 (88%) | 85% | `contracts` (84) |
 | `drivers` | 274 | 239 (87%) | 228 (83%) | 82% | `kernel` (83) |
 | `network` | 224 | 179 (80%) | 166 (74%) | 70% | `init` (51) |
