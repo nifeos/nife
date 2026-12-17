@@ -8,8 +8,6 @@ name = "drivers"
 kind = "base"
 home = { repo = "drivers", status = "provisional" }
 crates = [
-    # The JH7110 clock and reset server's device table; only that server links it.
-    "jh7110_clock_and_reset_devices",
     # SCSI command blocks and reply parsers for the USB mass storage driver (milestone 859 (USB
     # mass storage), step 2); no other program links it yet.
     "small_computer_system_interface_commands",
@@ -32,6 +30,9 @@ crates = [
 # `driver_process_contract`'s, in `contracts`.
 # The crate `jh7110_entropy` lives in the repository `partsfoundry/jh7110_entropy` and is not listed here;
 # the EL0 server of the same name drives the device and stays a program below.
+# The crate `jh7110_clock_and_reset_devices` lives in the repository
+# `partsfoundry/jh7110_clock_and_reset_devices` and is not listed here; only the EL0 server
+# `jh7110_clock_and_reset` links it.
 interfaces = [
     # The DesignWare I2C master: the PMIC route drives it, and `driver_process_contract` carries
     # its standard-mode timing in the route's spawn words, so both link it.
