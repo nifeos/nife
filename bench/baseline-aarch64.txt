@@ -1,7 +1,7 @@
-# toolchain: nightly-2026-12-16
+# toolchain: nightly-2026-12-17
 # qemu: 11.1.2
-# date: 2026-12-16
-# why: nightly-2026-12-16: re-recorded from nightly-2026-12-13 because the restamp job could not carry it; compiler term on one tree (restamp A/B): ipc_rtt and relay_rtt -1.771/-1.772%, call_reply and broker_rtt -1.028%, sink_throughput -0.852%, ipc_rtt_el0 -0.726%, the rest under 0.5%. Against the saved floor, which also carries main drift since 2026-12-10: call_reply 86188 to 84251 (-2.25%), broker_rtt 172313 to 168438 (-2.25%), sink_throughput 396094 to 400157 (+1.03%), ipc_rtt 83062 to 83187 (+0.15%), relay_rtt 166062 to 166312 (+0.15%), the rest under 0.07%
+# date: 2026-12-17
+# why: nightly-2026-12-17: re-recorded from nightly-2026-12-16 because the restamp job could not carry it; compiler term on one tree (restamp A/B): ipc_rtt and relay_rtt +1.803/+1.804%, call_reply and broker_rtt +1.039%, ipc_rtt_el0 +0.731%, sink_throughput +0.859%, the rest under 0.5%. Against the saved floor: ipc_rtt 83187 to 84687 (+1.80%), relay_rtt 166312 to 169312 (+1.80%), call_reply 84251 to 85126 (+1.04%), broker_rtt 168438 to 170188 (+1.04%), ipc_rtt_el0 1025585 to 1033085 (+0.73%), sink_throughput 400157 to 403594 (+0.86%), map_el0 39185 to 39186 (+0.003%), spawn_el0 323381 to 323456 (+0.02%), the rest unchanged
 # bench/baseline-aarch64.txt: deterministic icount tick counts (cargo xtask bench --save).
 # Recorded against the QEMU pinned in .qemu-version. icount counts guest instructions, so the
 # emulator version is part of what these numbers mean: script/qemu-check fails when the QEMU on
@@ -15,16 +15,16 @@
              # understood; do it in the commit that causes the change. Checked by --check, a coarse
              # 10% tripwire (icount counts drift across builds; see nifeos/record:notes/benchmarks.md).
 yield_switch 80000 2000
-ipc_rtt 83187 1000
-relay_rtt 166312 1000
-call_reply 84251 1000
-broker_rtt 168438 1000
+ipc_rtt 84687 1000
+relay_rtt 169312 1000
+call_reply 85126 1000
+broker_rtt 170188 1000
 spawn_reap 64565 64
 map_new 7366 64
 coremark 1451164 256
 null_system_call 243750 20000
 ctx_switch 289375 5000
-ipc_rtt_el0 1025585 5000
-sink_throughput 400157 80000
-map_el0 39185 500
-spawn_el0 323381 100
+ipc_rtt_el0 1033085 5000
+sink_throughput 403594 80000
+map_el0 39186 500
+spawn_el0 323456 100
