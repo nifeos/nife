@@ -1729,12 +1729,12 @@ mod tests {
     /// and the service each move to a new version when they choose (ruled 2026-12-09 UTC).
     #[test]
     fn a_foreign_breaking_part_of_a_service_interface_starts() {
-        let statistics = machine_statistics_contract::VERSION;
+        let statistics = moho_abi::machine_statistics::VERSION;
         for version in [statistics.wrapping_add(1 << 16), statistics + 1, statistics] {
             assert_eq!(
                 refusal(
                     &image(&declaring_also(
-                        machine_statistics_contract::INTERFACE_ID,
+                        moho_abi::machine_statistics::INTERFACE_ID,
                         version
                     )),
                     moho_abi::VERSION

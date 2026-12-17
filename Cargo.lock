@@ -249,7 +249,6 @@ dependencies = [
  "line_editor_component",
  "login_contract",
  "machine_discovery",
- "machine_statistics_contract",
  "measured_boot",
  "memory_address_kinds",
  "memory_region_heap",
@@ -607,7 +606,6 @@ name = "free"
 version = "0.1.0"
 dependencies = [
  "ledger_page_contract",
- "machine_statistics_contract",
  "moho_abi",
  "number_writer",
 ]
@@ -884,7 +882,6 @@ dependencies = [
  "job_mix",
  "login_contract",
  "machine_discovery",
- "machine_statistics_contract",
  "master_boot_record",
  "measured_boot",
  "memory_address_kinds",
@@ -924,7 +921,6 @@ checksum = "bbd2bcb4c963f2ddae06a2efc7e9f3591312473c50c6685e1f298068316e66fe"
 name = "ledger_page_contract"
 version = "0.1.0"
 dependencies = [
- "machine_statistics_contract",
  "memory_address_kinds",
  "moho_abi",
 ]
@@ -997,14 +993,6 @@ dependencies = [
  "jh7110_entropy",
  "jh7110_pci_express",
  "pci_configuration_space",
-]
-
-[[package]]
-name = "machine_statistics_contract"
-version = "0.1.0"
-dependencies = [
- "memory_address_kinds",
- "moho_abi",
 ]
 
 [[package]]
@@ -1088,7 +1076,7 @@ dependencies = [
 [[package]]
 name = "moho_abi"
 version = "0.1.0-pre.2"
-source = "git+https://github.com/nifeos/moho_abi?rev=45c95bc7cbb8afb28e9792c7b3fe5f0edf5f03e3#45c95bc7cbb8afb28e9792c7b3fe5f0edf5f03e3"
+source = "git+https://github.com/nifeos/moho_abi?rev=7b80ea66d3ca90b52b754fa319b3a99e32cd2f19#7b80ea66d3ca90b52b754fa319b3a99e32cd2f19"
 dependencies = [
  "memory_address_kinds",
 ]
@@ -1535,7 +1523,7 @@ checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 [[package]]
 name = "subtree_scope"
 version = "0.1.0"
-source = "git+https://github.com/nifeos/subtree_scope?rev=fdf2ee7e00ed97f43a62b526acf5e91a7a495623#fdf2ee7e00ed97f43a62b526acf5e91a7a495623"
+source = "git+https://github.com/nifeos/subtree_scope?rev=c9d0ed5fa922ad607e2a713a68324b94a3534a91#c9d0ed5fa922ad607e2a713a68324b94a3534a91"
 dependencies = [
  "moho_abi",
 ]
@@ -1558,7 +1546,6 @@ dependencies = [
  "grant_plan",
  "installed_programs",
  "ledger_page_contract",
- "machine_statistics_contract",
  "moho_abi",
  "program_table",
  "std_runtime_contract",
@@ -1603,7 +1590,6 @@ dependencies = [
  "ledger_page_contract",
  "line_editor_component",
  "login_contract",
- "machine_statistics_contract",
  "measured_boot",
  "memory_address_kinds",
  "moho_abi",
@@ -1668,7 +1654,6 @@ dependencies = [
  "line_editor_component",
  "login_contract",
  "machine_discovery",
- "machine_statistics_contract",
  "measured_boot",
  "memory_address_kinds",
  "moho_abi",
@@ -1843,7 +1828,6 @@ checksum = "009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a"
 name = "top"
 version = "0.1.0"
 dependencies = [
- "machine_statistics_contract",
  "moho_abi",
  "ps",
  "uptime",
@@ -1952,7 +1936,7 @@ dependencies = [
 [[package]]
 name = "user_mode_runtime"
 version = "0.1.0"
-source = "git+https://github.com/nifeos/user_mode_runtime?rev=bc0dd11a76e2b9df9319b50ab0588aca899e6420#bc0dd11a76e2b9df9319b50ab0588aca899e6420"
+source = "git+https://github.com/nifeos/user_mode_runtime?rev=6fc85b3eacc673d57fde43f5318b7eb53368654d#6fc85b3eacc673d57fde43f5318b7eb53368654d"
 dependencies = [
  "memory_address_kinds",
  "moho_abi",
@@ -1984,7 +1968,7 @@ dependencies = [
 name = "vmstat"
 version = "0.1.0"
 dependencies = [
- "machine_statistics_contract",
+ "moho_abi",
  "number_writer",
 ]
 

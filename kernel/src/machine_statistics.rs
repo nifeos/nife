@@ -3,7 +3,7 @@
 //!
 //! Each per-core word is written only by its own core, on a cache line of its own; the frame count
 //! under the allocator's lock. Before [`publish`] the writes land in a static sink, so a writer
-//! never tests whether the page exists. The layout is `crates/machine_statistics_contract`'s. See
+//! never tests whether the page exists. The layout is `moho_abi::machine_statistics`'s. See
 //! nifeos/record:notes/machine-statistics.md.
 
 //! # BUGS
@@ -16,7 +16,7 @@
 
 use core::sync::atomic::{AtomicPtr, AtomicU64, Ordering};
 
-use machine_statistics_contract::{PAGE_WORDS, build_header, word};
+use moho_abi::machine_statistics::{PAGE_WORDS, build_header, word};
 
 use crate::cpu;
 

@@ -94,8 +94,8 @@ mod tests {
         let bytes: [u8; descriptor_size_bytes(4)] = encode_interfaces(&[
             SYSTEM_CALLS,
             DeclaredInterface {
-                id: machine_statistics_contract::INTERFACE_ID,
-                version: machine_statistics_contract::VERSION,
+                id: moho_abi::machine_statistics::INTERFACE_ID,
+                version: moho_abi::machine_statistics::VERSION,
             },
             DeclaredInterface {
                 id: moho_abi::byte_sink::INTERFACE_ID,

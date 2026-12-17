@@ -111,7 +111,6 @@ machine_discovery abbreviations 455
 machine_discovery prose_acronyms 126
 machine_discovery readme_acronyms 4
 machine_discovery register_names 48
-machine_statistics_contract abbreviations 4
 measured_boot abbreviations 20
 measured_boot prose_acronyms 7
 measured_boot readme_acronyms 1
