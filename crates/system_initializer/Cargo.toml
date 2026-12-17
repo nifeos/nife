@@ -89,7 +89,7 @@ process_builder = { version = "0.1.0", path = "../process_builder" }
 # The std runtime contract (milestone 595 (provisional)): the slots and pages the spawn service
 # places a `std` child's capabilities at. Constants only, no dependencies.
 std_runtime_contract = { version = "0.1.0", path = "../std_runtime_contract" }
-user_mode_runtime = { version = "0.1.0", path = "../user_mode_runtime" }
+user_mode_runtime = { version = "0.1.0", git = "https://github.com/nifeos/user_mode_runtime", rev = "bc0dd11a76e2b9df9319b50ab0588aca899e6420" }
 # The two graphical programs' status words (milestone 600 (provisional)): `gpu_driver`'s `UP` and
 # `FLUSHED`, `display_terminal`'s `TERM_UP` and mode, and `keyboard_driver`'s `KEYBOARD_UP`, which
 # this crate receives now that it builds the graphical stack the kernel used to. Rule 7: what two

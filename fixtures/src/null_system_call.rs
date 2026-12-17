@@ -115,7 +115,7 @@ fn null_system_call() {
     }
     #[cfg(target_arch = "x86_64")]
     // SAFETY: as the aarch64 arm. `rcx` and `r11` are the instruction's own clobbers, declared here
-    // for the same reason every other `system_call` site declares them (crates/user_mode_runtime).
+    // for the same reason every other `system_call` site declares them (the `user_mode_runtime` crate).
     unsafe {
         core::arch::asm!(
             "syscall",
