@@ -14,6 +14,8 @@ expect this to change.
 # What is read
 
 - A crate's own files, by path relative to `crates/<crate>/`, as a {path: text} dictionary.
+- The file, license, notice, manifest and vocabulary checks through the pinned
+  `vendor/crate-workflows/helpers/standalone.py`, the template's engine for the same question.
 - Its milestone block's `## What is proven` table: `| property | harness |`, one row per property
   the crate must prove, the harness cell a backticked `module::path::harness` or `none yet`.
 - `Cargo.lock`, for a crate that has left: a `[[package]]` of that name from crates.io.
@@ -29,8 +31,19 @@ expect this to change.
   module cannot read. Its proof columns go empty, not zero, and its stage reads from `Cargo.lock`.
 """
 
+from contextlib import contextmanager
 import re
+import sys
+import tempfile
 import tomllib
+from pathlib import Path
+
+_ROOT = Path(__file__).resolve().parent.parent
+for _vendor in (_ROOT / 'vendor/crate-workflows/helpers',
+                _ROOT / 'vendor/crate-workflows-names/helpers'):
+    if str(_vendor) not in sys.path:
+        sys.path.insert(0, str(_vendor))
+import standalone  # noqa: E402  - the pinned template's counterpart checks
 
 # The eight per-crate milestones of 857, by number. A crate milestone minted later is added here; a
 # block that is not listed is not counted, which is a foot gun, and this comment is where it is
@@ -46,50 +59,50 @@ STAGES = ('in_tree', 'standalone_static', 'proven', 'allowlisted', 'published')
 # nife is MIT OR Apache-2.0, and calef ruled on 2026-10-11 (UTC) that its crates are dual licensed
 # the same way: "nife is MIT OR Apache-2.0, so we should dual license our crates as well." Both
 # files, because GitHub's license detection reads nife itself as Apache-2.0 alone.
-LICENSE = 'MIT OR Apache-2.0'
-LICENSE_FILES = ('LICENSE-MIT', 'LICENSE-APACHE')
+LICENSE = standalone.LICENSE
+LICENSE_FILES = standalone.LICENSE_FILES
 # A crate that adapts a permissively licensed file carries that file's notice (ruled 2026-11-04
 # UTC), and its manifest says so by joining the file's license to nife's pair:
 # `(MIT OR Apache-2.0) AND ISC`. These are the licenses such a join may name.
-NOTICE_LICENSES = ('ISC', 'BSD-2-Clause', 'BSD-3-Clause')
+NOTICE_LICENSES = standalone.NOTICE_LICENSES
+TEXT = standalone.TEXT
 
 
 def license_is_accepted(field):
     """Is `field` nife's pair, alone or joined with the licenses of adapted files?"""
-    if field == LICENSE:
-        return True
-    head, sep, rest = (field or '').partition(f'({LICENSE}) AND ')
-    if head or not sep:
-        return False
-    return all(part in NOTICE_LICENSES for part in rest.split(' AND '))
-
-# A notice of adapted source opens with a line `SPDX-License-Identifier: <id>` naming that source's
-# license, after any comment marker. Only a line that begins with the marker counts, so prose that
-# quotes one is not a notice. The crate's own pair is not a notice.
-NOTICE_LINE = re.compile(r'^\s*(?://[!/]?|#|\*)?\s*SPDX-License-Identifier:(.*)$', re.M)
-OWN_IDENTIFIERS = {'MIT', 'Apache-2.0'}
-EXPRESSION_WORDS = {'AND', 'OR', 'WITH'}
+    return standalone.license_ok(field)
 
 
 def is_notice_carrier(rel):
     """Is the crate-relative path `rel` a file a notice can sit in: text, or a `LICENSE-<name>`?"""
     name = rel.rsplit('/', 1)[-1]
-    if name in LICENSE_FILES:
+    if name in standalone.LICENSE_FILES:
         return False
-    return rel.endswith(TEXT) or name.startswith('LICENSE-')
+    return rel.endswith(standalone.TEXT) or name.startswith('LICENSE-')
+
+
+@contextmanager
+def _materialized(files):
+    """A temporary crate root holding the notice carriers in `files`, for the pinned engine.
+
+    `standalone.notice_licenses` and `standalone.notice_findings` scan a directory; the callers
+    here hold a {path: text} map, and this bridge keeps the rule in the engine and out of nife.
+    """
+    with tempfile.TemporaryDirectory(prefix='crate-release-') as tmp:
+        root = Path(tmp)
+        for rel, text in files.items():
+            if not is_notice_carrier(rel):
+                continue
+            target = root / rel
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(text)
+        yield root
 
 
 def notice_licenses(files):
     """{identifier: first path whose notice opens with it} over {path: text}, minus the own pair."""
-    found = {}
-    for path in sorted(files):
-        if not is_notice_carrier(path):
-            continue
-        for m in NOTICE_LINE.finditer(files[path]):
-            for ident in re.findall(r'[A-Za-z0-9][A-Za-z0-9.+-]*', m.group(1)):
-                if ident not in OWN_IDENTIFIERS | EXPRESSION_WORDS:
-                    found.setdefault(ident, path)
-    return found
+    with _materialized(files) as root:
+        return standalone.notice_licenses(root)
 
 
 def notice_findings(files, field):
@@ -99,28 +112,10 @@ def notice_findings(files, field):
     notice backs, naming the term. A field that is not in the accepted shape is reported by
     `file_findings`, so it adds nothing here.
     """
-    if not license_is_accepted(field):
-        return []
-    terms = set() if field == LICENSE else set(field.partition(f'({LICENSE}) AND ')[2].split(' AND '))
-    notices = notice_licenses(files)
-    found = [('license', f'{where} carries {ident}, which the license field {field!r} does not name')
-             for ident, where in sorted(notices.items()) if ident not in terms]
-    found += [('license', f'license field names {term}, but no file carries an '
-                          f'SPDX-License-Identifier: {term} notice')
-              for term in sorted(terms - set(notices))]
-    return found
+    manifest = {'package': {'license': field}}
+    with _materialized(files) as root:
+        return [('license', why) for why in standalone.notice_findings(root, manifest)]
 
-
-CITATIONS = [
-    ('section citation', re.compile(r'§\s?\d+')),
-    ('milestone citation', re.compile(r'\bmilestones? \d+', re.I)),
-    ('path into the nife tree', re.compile(r'\b(?:design|notes|script|helpers|briefs)/[\w.-]')),
-    ('provenance block', re.compile(r'\bName: *(?:provisional|ratified|recorded|unrecorded)', re.I)),
-    ("architect's name", re.compile(r'\bcalef\b')),
-    ('nife target_os', re.compile(r'target_os\s*=\s*"nife"')),
-]
-INCLUDE = re.compile(r'include_(?:bytes|str)!\(\s*"([^"]+)"')
-TEXT = ('.rs', '.toml', '.md', '.patch', '.txt')
 
 _TITLE = re.compile(r'^# (\d+)\. `([a-z0-9_]+)`', re.M)
 _ROW = re.compile(r'^\|(.*)\|(.*)\|\s*$')
@@ -152,13 +147,10 @@ def manifest_findings(manifest):
                 found.append(('manifest', f"path dependency leaves the crate: {name} ({spec['path']})"))
                 leaves = True
     inherited = [k for k, v in pkg.items() if isinstance(v, dict) and v.get('workspace')]
-    if m.get('lints', {}).get('workspace'):
-        inherited.append('lints')
     found += [('manifest', f'inherits `{key}` from the nife workspace') for key in inherited]
     found += [('manifest', f'feature named for nife: {f}') for f in m.get('features', {})
               if 'nife' in f.lower()]
-    if not pkg.get('rust-version'):
-        found.append(('manifest', 'no rust-version'))
+    found += [('manifest', why) for why in standalone.manifest_findings(m, allow_unpublished=True)]
     return found, leaves
 
 
@@ -179,14 +171,8 @@ def inline_inherited(manifest, workspace_package):
 
 def file_findings(root_names, license_field):
     """[(step, why)] for what a stranger needs at the crate's root."""
-    found = []
-    if not any(n.upper().startswith('README') for n in root_names):
-        found.append(('files', 'no README'))
-    found += [('files', f'no {f}') for f in LICENSE_FILES if f not in root_names]
-    if not license_is_accepted(license_field):
-        found.append(('files', f'license field is {license_field!r}, not {LICENSE!r} or '
-                               f'({LICENSE}) AND a notice license'))
-    return found
+    manifest = {'package': {'license': license_field}}
+    return [('files', why) for why in standalone.file_findings(root_names, manifest)]
 
 
 _NAME_LINE = re.compile(r'^\s*(//[!/]|#) ?Name:')
@@ -232,21 +218,8 @@ def strip_name_blocks(text, remove=False):
 
 def citation_findings(files):
     """[(step, why)], one per kind of citation, over {relative path: text}."""
-    sites = {}
-    for path, text in sorted(files.items()):
-        if not path.endswith(TEXT):
-            continue
-        for n, line in enumerate(text.split('\n'), 1):
-            for label, rx in CITATIONS:
-                if rx.search(line):
-                    sites.setdefault(label, []).append(f'{path}:{n}')
-        # Over the whole file, since rustfmt wraps a long include onto its own line.
-        here = path.split('/')[:-1]
-        for inc in INCLUDE.finditer(text):
-            if _normpath(here + inc.group(1).split('/')) is None:
-                line = text.count('\n', 0, inc.start()) + 1
-                sites.setdefault('file read from outside the crate', []).append(f'{path}:{line}')
-    return [('citations', f'{len(s)} {label} line(s), first {s[0]}') for label, s in sites.items()]
+    texts = {path: text for path, text in files.items() if path.endswith(TEXT)}
+    return [('citations', why) for why in standalone.citation_findings(texts)]
 
 
 def static_findings(files, root_names):
@@ -308,8 +281,10 @@ def allowlisted(crate, allowlist_text):
 
 
 def selftest():
-    """`static_findings` fails a crate whose license field and notices disagree, in both directions."""
-    manifest = '[package]\nname = "x"\nrust-version = "1.85"\nlicense = "%s"\n'
+    """`static_findings` catches bad input through the pinned standalone engine."""
+    manifest = ('[package]\nname = "x"\nrust-version = "1.85"\nlicense = "%s"\n'
+                '[lints.rust]\nmissing_docs = "deny"\nunsafe_op_in_unsafe_fn = "deny"\n'
+                "unexpected_cfgs = { level = \"warn\", check-cfg = ['cfg(kani)'] }\n")
     notice = '//! ```text\n//! SPDX-License-Identifier: ISC\n//! ```\n'
     roots = {'README.md', 'LICENSE-MIT', 'LICENSE-APACHE'}
     pair, joined = LICENSE, f'({LICENSE}) AND ISC'
@@ -323,11 +298,33 @@ def selftest():
     assert why(joined, {'src/lib.rs': '', 'LICENSE-ISC': 'SPDX-License-Identifier: ISC\n'}) == []
     assert why(pair, {'src/lib.rs': '//! see `SPDX-License-Identifier: GPL-2.0` in prose\n'}) == []
     omitted = why(pair, {'src/lib.rs': notice})
-    assert len(omitted) == 1 and omitted[0].startswith('src/lib.rs carries ISC'), omitted
+    assert len(omitted) == 1 and omitted[0].startswith('src/lib.rs carries the ISC notice'), omitted
     unbacked = why(joined, {'src/lib.rs': '//! plain\n'})
     assert len(unbacked) == 1 and 'names ISC' in unbacked[0], unbacked
     wrong = why(f'({LICENSE}) AND BSD-2-Clause', {'src/lib.rs': notice})
     assert len(wrong) == 2, wrong
+
+    files = {'Cargo.toml': manifest % pair, 'src/lib.rs': '//! plain\n'}
+    assert static_findings(files, roots) == []
+    found = static_findings({'Cargo.toml': manifest % 'MIT', 'src/lib.rs': '//! plain\n'}, roots)
+    assert any(step == 'files' and 'license field is' in why for step, why in found), found
+    assert ('files', 'no LICENSE-MIT') in static_findings(files, {'README.md'})
+    assert ('files', 'no README') in static_findings(files, {'LICENSE-MIT', 'LICENSE-APACHE'})
+
+    # features is a top-level manifest table, not a package key.
+    bad_manifest = ('[package]\nname = "x"\nlicense = "MIT"\n'
+                    '[dependencies]\nfoo = { path = "../foo" }\n'
+                    '[lints]\nworkspace = true\n[features]\nnife = []\n')
+    mfound, leaves = manifest_findings(bad_manifest)
+    assert leaves and [w for _step, w in mfound if 'path dependency leaves' in w], mfound
+    assert any('feature named for nife' in w for _step, w in mfound), mfound
+    assert any('no rust-version' in w for _step, w in mfound), mfound
+    assert any('lints.workspace = true inherits' in w for _step, w in mfound), mfound
+
+    text = '//! ' + '\u00a73 and milestone ' + '4, and target_os = "nife"\n'
+    cited = citation_findings({'src/lib.rs': text})
+    assert len(cited) == 3 and all(step == 'citations' for step, _w in cited), cited
+
     inherited = '[package]\nname = "x"\nlicense.workspace = true\n\n[lints]\nworkspace = true\n\n[dependencies]\n'
     assert inline_inherited(inherited, {'license': LICENSE}) == \
         f'[package]\nname = "x"\nlicense = "{LICENSE}"\n\n[dependencies]\n', inline_inherited(inherited, {'license': LICENSE})
