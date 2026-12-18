@@ -40,8 +40,8 @@ checksum = "c880a97d28a3681c0267bd29cff89621202715b065127cd445fa0f0fe0aa2880"
 name = "approval_file"
 version = "0.1.0"
 dependencies = [
- "domain_name_resolution_contract",
  "installed_programs",
+ "moho_abi",
 ]
 
 [[package]]
@@ -153,7 +153,6 @@ dependencies = [
 name = "capability_manifest_note"
 version = "0.1.0"
 dependencies = [
- "domain_name_resolution_contract",
  "moho_abi",
 ]
 
@@ -166,8 +165,9 @@ dependencies = [
 
 [[package]]
 name = "capability_table"
-version = "0.1.0-pre.3"
-source = "git+https://github.com/partsfoundry/capability_table?rev=2046879e5986f5107c05bdbdca49b2dbe377d9d4#2046879e5986f5107c05bdbdca49b2dbe377d9d4"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "303edd76fff7178edb568c3eedfd6b1554de362c7b5e411cddf38cf963e5f1af"
 
 [[package]]
 name = "capability_witness_contract"
@@ -224,7 +224,6 @@ dependencies = [
  "designware_mobile_storage",
  "disk_tree",
  "documentation",
- "domain_name_resolution_contract",
  "domain_name_stub_resolver",
  "driver_process_contract",
  "e1000e_ethernet",
@@ -248,7 +247,6 @@ dependencies = [
  "line_editor_component",
  "login_contract",
  "machine_discovery",
- "machine_statistics_contract",
  "measured_boot",
  "memory_address_kinds",
  "memory_region_heap",
@@ -404,7 +402,7 @@ version = "0.1.0"
 [[package]]
 name = "designware_mobile_storage"
 version = "0.1.0-pre.8"
-source = "git+https://github.com/partsfoundry/designware_mobile_storage?rev=f3cf970a9ca91fefb106b0cb8901552ca9e7112d#f3cf970a9ca91fefb106b0cb8901552ca9e7112d"
+source = "git+https://github.com/partsfoundry/designware_mobile_storage?rev=c7f4b5b990955db50d93b8943d6e53355231f699#c7f4b5b990955db50d93b8943d6e53355231f699"
 
 [[package]]
 name = "device_tree_blob"
@@ -453,18 +451,11 @@ dependencies = [
 ]
 
 [[package]]
-name = "domain_name_resolution_contract"
-version = "0.1.0"
-dependencies = [
- "domain_name_stub_resolver",
-]
-
-[[package]]
 name = "domain_name_resolution_fixture"
 version = "0.1.0"
 dependencies = [
- "domain_name_resolution_contract",
  "domain_name_stub_resolver",
+ "moho_abi",
 ]
 
 [[package]]
@@ -511,6 +502,7 @@ source = "git+https://github.com/partsfoundry/ethernet_link_state?rev=d608c86cd4
 [[package]]
 name = "ext4_server"
 version = "0.0.0"
+source = "git+https://github.com/nifeos/ext4?rev=da3925af35c0f5023ad00fac221342f7bcf3f61c#da3925af35c0f5023ad00fac221342f7bcf3f61c"
 dependencies = [
  "moho_abi",
  "subtree_scope",
@@ -563,7 +555,6 @@ dependencies = [
  "confined_system_call_fuzzer_contract",
  "coremark",
  "credential_contract",
- "domain_name_resolution_contract",
  "domain_name_resolution_fixture",
  "driver_process_contract",
  "extensible_host_controller_interface",
@@ -606,7 +597,6 @@ name = "free"
 version = "0.1.0"
 dependencies = [
  "ledger_page_contract",
- "machine_statistics_contract",
  "moho_abi",
  "number_writer",
 ]
@@ -749,13 +739,14 @@ dependencies = [
 name = "installed_programs"
 version = "0.1.0"
 dependencies = [
- "domain_name_resolution_contract",
  "measured_boot",
+ "moho_abi",
 ]
 
 [[package]]
 name = "inter_process_communication"
 version = "0.1.0"
+source = "git+https://github.com/nifeos/inter_process_communication?rev=606bcf470e7bf17246cb163591c96469e65eec1a#606bcf470e7bf17246cb163591c96469e65eec1a"
 dependencies = [
  "intrusive_queue",
 ]
@@ -767,7 +758,8 @@ source = "git+https://github.com/partsfoundry/intrusive_queue?rev=cee2b5935d74fa
 
 [[package]]
 name = "jh7110_audio_output"
-version = "0.1.0"
+version = "0.1.0-pre.1"
+source = "git+https://github.com/partsfoundry/jh7110_audio_output?rev=c3c8897161bbd1f45da5e7d6f59448691325eed3#c3c8897161bbd1f45da5e7d6f59448691325eed3"
 
 [[package]]
 name = "jh7110_clock_and_reset"
@@ -777,7 +769,8 @@ checksum = "91e3d96cb60addb19be1ea81a4b8483dcb5e80fe68fe3fb7dc58675a8b412e70"
 
 [[package]]
 name = "jh7110_clock_and_reset_devices"
-version = "0.1.0"
+version = "0.1.0-pre.1"
+source = "git+https://github.com/partsfoundry/jh7110_clock_and_reset_devices?rev=b724fd9558f6c8cb472a57449f470df942c99860#b724fd9558f6c8cb472a57449f470df942c99860"
 dependencies = [
  "jh7110_clock_and_reset",
 ]
@@ -789,16 +782,18 @@ source = "git+https://github.com/partsfoundry/jh7110_entropy?rev=d7ec947cdb0634f
 
 [[package]]
 name = "jh7110_pci_express"
-version = "0.1.0-pre.2"
-source = "git+https://github.com/partsfoundry/jh7110_pci_express?rev=808d7f977f32afc97d2722f6512eb87e100a26a9#808d7f977f32afc97d2722f6512eb87e100a26a9"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "31b799be51d7ec657cb9de461ee1c9b291196af222848aa0cccdef03b7f521e1"
 dependencies = [
  "pci_configuration_space",
 ]
 
 [[package]]
 name = "jh7110_watchdog"
-version = "0.1.0-pre.1"
-source = "git+https://github.com/partsfoundry/jh7110_watchdog?rev=90a955afd6b7b46782006cb56a62dc7ec252a4d7#90a955afd6b7b46782006cb56a62dc7ec252a4d7"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9c943d8af8dceaa760f8ce53b580fcff814c14322e7dffa54af443e481e0e901"
 dependencies = [
  "device_tree_blob",
  "jh7110_clock_and_reset",
@@ -806,9 +801,9 @@ dependencies = [
 
 [[package]]
 name = "jiff"
-version = "1.1.0"
+version = "1.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "379ed44bd4e16d3926160e2b3a78b79ca0952ef5c037f124f554842ba272ef92"
+checksum = "9d5393684dfd5427b4d4082e58d89fcbf1d7ed781ccb099fa4abd2274a77c2ec"
 dependencies = [
  "jiff-core",
  "jiff-static",
@@ -818,18 +813,18 @@ dependencies = [
 
 [[package]]
 name = "jiff-core"
-version = "1.1.0"
+version = "1.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0df46fc314b4f458aee614afcd8676ed6cb3637413aa359d47d2646cbc038b79"
+checksum = "b1f918f02a7e79250969f68b51dd20caaf737427f9d48d66067690338cbce62c"
 dependencies = [
  "log",
 ]
 
 [[package]]
 name = "jiff-static"
-version = "1.1.0"
+version = "1.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "27b729c549d3efb5855b3c80b0ee8ee1850d56330a127382fe2760965741c1f3"
+checksum = "b59343d353d716f83000dd6cb7aad197cdb44001e4ada78d71f93d4e57bb851b"
 dependencies = [
  "jiff-core",
  "proc-macro2",
@@ -881,7 +876,6 @@ dependencies = [
  "job_mix",
  "login_contract",
  "machine_discovery",
- "machine_statistics_contract",
  "master_boot_record",
  "measured_boot",
  "memory_address_kinds",
@@ -921,7 +915,6 @@ checksum = "bbd2bcb4c963f2ddae06a2efc7e9f3591312473c50c6685e1f298068316e66fe"
 name = "ledger_page_contract"
 version = "0.1.0"
 dependencies = [
- "machine_statistics_contract",
  "memory_address_kinds",
  "moho_abi",
 ]
@@ -997,14 +990,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "machine_statistics_contract"
-version = "0.1.0"
-dependencies = [
- "memory_address_kinds",
- "moho_abi",
-]
-
-[[package]]
 name = "managed"
 version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1020,6 +1005,7 @@ dependencies = [
 [[package]]
 name = "master_boot_record"
 version = "0.1.0"
+source = "git+https://github.com/partsfoundry/master_boot_record?rev=5b870d8834351e89cf96aea7ea02fc37e3b05634#5b870d8834351e89cf96aea7ea02fc37e3b05634"
 
 [[package]]
 name = "matchers"
@@ -1058,6 +1044,7 @@ dependencies = [
 [[package]]
 name = "memory_region_heap"
 version = "0.1.0"
+source = "git+https://github.com/nifeos/memory_region_heap?rev=43d5ca413f7bdef13c9d9e194091357a53491696#43d5ca413f7bdef13c9d9e194091357a53491696"
 dependencies = [
  "moho_abi",
  "talc",
@@ -1085,8 +1072,9 @@ dependencies = [
 [[package]]
 name = "moho_abi"
 version = "0.1.0-pre.2"
-source = "git+https://github.com/nifeos/moho_abi?rev=0e12eb9723522a22e31bea525afa8da3cdfd6c0c#0e12eb9723522a22e31bea525afa8da3cdfd6c0c"
+source = "git+https://github.com/nifeos/moho_abi?rev=ea42f8373f862c028c57c078979d94000d185078#ea42f8373f862c028c57c078979d94000d185078"
 dependencies = [
+ "domain_name_stub_resolver",
  "memory_address_kinds",
 ]
 
@@ -1106,10 +1094,12 @@ version = "0.1.0"
 [[package]]
 name = "network_time_protocol"
 version = "0.1.0"
+source = "git+https://github.com/partsfoundry/network_time_protocol?rev=85f872623e5a05e98b628c482b716108b141b5a9#85f872623e5a05e98b628c482b716108b141b5a9"
 
 [[package]]
 name = "nifefs"
 version = "0.1.0"
+source = "git+https://github.com/nifeos/nifefs?rev=01062b2a6a2a61a6c51d5c776370327ee22267c4#01062b2a6a2a61a6c51d5c776370327ee22267c4"
 
 [[package]]
 name = "non_volatile_memory_express"
@@ -1131,9 +1121,9 @@ version = "0.1.0"
 
 [[package]]
 name = "object"
-version = "0.41.0"
+version = "0.41.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "11dbdb66876026054e4ffc8d757d862bdf5df5aebd5c0b95a41f17832a94f7d2"
+checksum = "61d294bc254b94d6535104c15fed6c315463ff2fd097f2c8ee4786c70431001b"
 dependencies = [
  "crc32fast",
  "hashbrown",
@@ -1165,6 +1155,7 @@ dependencies = [
 [[package]]
 name = "page_frames"
 version = "0.1.0"
+source = "git+https://github.com/partsfoundry/page_frames?rev=1554790c81baffbe94d0bb292bbf494729d944b9#1554790c81baffbe94d0bb292bbf494729d944b9"
 
 [[package]]
 name = "page_tables"
@@ -1175,8 +1166,9 @@ dependencies = [
 
 [[package]]
 name = "pci_configuration_space"
-version = "0.1.0-pre.2"
-source = "git+https://github.com/partsfoundry/pci_configuration_space?rev=50485b72c84376250084f55a5c497b2bc95e1c17#50485b72c84376250084f55a5c497b2bc95e1c17"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4dca777482a03121edf160b9a1dde52f1ff2fe48e6ad6b69b65f951f22645068"
 
 [[package]]
 name = "periodic_deadline"
@@ -1530,7 +1522,7 @@ checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 [[package]]
 name = "subtree_scope"
 version = "0.1.0"
-source = "git+https://github.com/nifeos/subtree_scope?rev=24fba1776ed49c85ab9ca0f000a212e7bfcae89a#24fba1776ed49c85ab9ca0f000a212e7bfcae89a"
+source = "git+https://github.com/nifeos/subtree_scope?rev=00b0b989a98d297e1570a0400794108ccdc443a5#00b0b989a98d297e1570a0400794108ccdc443a5"
 dependencies = [
  "moho_abi",
 ]
@@ -1552,6 +1544,7 @@ dependencies = [
  "documentation",
  "grant_plan",
  "installed_programs",
+ "ledger_page_contract",
  "moho_abi",
  "program_table",
  "std_runtime_contract",
@@ -1589,14 +1582,12 @@ dependencies = [
  "capability_manifest_note",
  "caretaker_start_conventions",
  "credential_contract",
- "domain_name_resolution_contract",
  "driver_process_contract",
  "graphics_contract",
  "installed_programs",
  "ledger_page_contract",
  "line_editor_component",
  "login_contract",
- "machine_statistics_contract",
  "measured_boot",
  "memory_address_kinds",
  "moho_abi",
@@ -1648,7 +1639,6 @@ dependencies = [
  "confined_system_call_fuzzer_contract",
  "coremark",
  "credential_contract",
- "domain_name_resolution_contract",
  "domain_name_resolution_fixture",
  "domain_name_stub_resolver",
  "driver_process_contract",
@@ -1661,7 +1651,6 @@ dependencies = [
  "line_editor_component",
  "login_contract",
  "machine_discovery",
- "machine_statistics_contract",
  "measured_boot",
  "memory_address_kinds",
  "moho_abi",
@@ -1689,7 +1678,9 @@ dependencies = [
 
 [[package]]
 name = "talc"
-version = "5.1.1"
+version = "5.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9bdc62107e1a4c0a67e090afe41d515f95e3a4d0c6b14c9fdab8732613001497"
 dependencies = [
  "allocator-api2",
  "lock_api",
@@ -1698,6 +1689,7 @@ dependencies = [
 [[package]]
 name = "test_and_set_lock"
 version = "0.1.0"
+source = "git+https://github.com/partsfoundry/test_and_set_lock?rev=a70da7a832b2e3f93b13030d016c410df52f7cf9#a70da7a832b2e3f93b13030d016c410df52f7cf9"
 dependencies = [
  "loom",
 ]
@@ -1836,7 +1828,6 @@ checksum = "009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a"
 name = "top"
 version = "0.1.0"
 dependencies = [
- "machine_statistics_contract",
  "moho_abi",
  "ps",
  "uptime",
@@ -1945,6 +1936,7 @@ dependencies = [
 [[package]]
 name = "user_mode_runtime"
 version = "0.1.0"
+source = "git+https://github.com/nifeos/user_mode_runtime?rev=4af7689a98a7dcb3ea707d456dc061c21c02ebc8#4af7689a98a7dcb3ea707d456dc061c21c02ebc8"
 dependencies = [
  "memory_address_kinds",
  "moho_abi",
@@ -1976,7 +1968,7 @@ dependencies = [
 name = "vmstat"
 version = "0.1.0"
 dependencies = [
- "machine_statistics_contract",
+ "moho_abi",
  "number_writer",
 ]
 
@@ -2045,10 +2037,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "write_log_damage"
-version = "0.1.0"
-
-[[package]]
 name = "xtask"
 version = "0.1.0"
 dependencies = [
@@ -2059,6 +2047,7 @@ dependencies = [
  "capability_manifest_note",
  "compositor",
  "documentation",
+ "ext4_server",
  "file_allocation_table",
  "file_system_fixture",
  "globally_unique_id_partition_table",

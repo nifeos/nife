@@ -5,7 +5,7 @@
 //! the registry, the wake, the TCB binding reaching into another object's wait queue, the system call
 //! layer's rights and registers, and teardown. The state machine itself (no bit lost, a waiter
 //! before the bound receiver, the invariant) is proved in
-//! `crates/inter_process_communication/src/notification.rs` and not re-tested here.
+//! `inter_process_communication`'s `notification` module and not re-tested here.
 
 use core::sync::atomic::{AtomicU64, Ordering};
 

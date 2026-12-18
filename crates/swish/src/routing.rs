@@ -32,10 +32,11 @@ pub enum Route<'a> {
     /// `swish -c '<line>'`, carrying the line to run **in an isolated child** (milestone 52,
     /// DECISIONS §160). The whole tail is a command line for [`Capabilities`](Route::Capabilities)'s
     /// reason, and [`grant_plan::isolate_operand`] has already dequoted it once and refused anything
-    /// but one word. The second field is the pass set `--pass` named, as
-    /// [`program_table::spawn_protocol::pass_set`] reads it (nifeos/nife#4771): one bit per
-    /// authority the child is passed, 0 for none. `swish` is provisional.
-    Isolate(&'a [u8], u64),
+    /// but one word. The second field is what `--pass` named, as
+    /// [`program_table::spawn_protocol::pass_list`] reads it (nifeos/nife#4771): the authorities the
+    /// child is passed and the child's slice, and [`program_table::spawn_protocol::PassList::default`]
+    /// when there is no `--pass`. `swish` is provisional.
+    Isolate(&'a [u8], program_table::spawn_protocol::PassList),
     /// One command, with no operators on it.
     One(&'a [u8]),
     /// A line with `>`, `<` or `|` on it, already split into stages.
@@ -60,9 +61,10 @@ pub enum Route<'a> {
 /// // The third prefix word (milestone 109), which batches a whole line for the same reason.
 /// assert!(matches!(route(b"xargs rm *.txt"), Route::Xargs(b"rm *.txt")));
 /// // And the isolated child, whose operand is one quoted line (milestone 52).
-/// assert!(matches!(route(b"swish -c 'cd logs; ls | wc'"), Route::Isolate(b"cd logs; ls | wc", 0)));
-/// // And what it is passed, as a set of bits.
-/// assert!(matches!(route(b"swish -c --pass clock date"), Route::Isolate(b"date", 1)));
+/// # use program_table::spawn_protocol::PassList;
+/// assert!(matches!(route(b"swish -c 'cd logs; ls | wc'"), Route::Isolate(b"cd logs; ls | wc", p) if p == PassList::default()));
+/// // And what it is passed: a set of authorities and the slice it runs in.
+/// assert!(matches!(route(b"swish -c --pass clock date"), Route::Isolate(b"date", p) if p.authorities == 1));
 /// assert!(matches!(route(b"least_authority_demo 7"), Route::One(b"least_authority_demo 7")));
 /// match route(b"date | wc") {
 ///     Route::Pipeline(l) => assert_eq!(l.stages().len(), 2),
@@ -75,9 +77,11 @@ pub fn route(cmd: &[u8]) -> Route<'_> {
     // A malformed tail is a refusal here, since the line never reaches a child to say it.
     if let Some(tail) = grant_plan::isolate_tail(cmd) {
         return match grant_plan::isolate_operand(tail) {
-            Ok(([], child)) => Route::Isolate(child, 0),
-            Ok((names, child)) => match program_table::spawn_protocol::pass_set(names) {
-                Some(set) => Route::Isolate(child, set),
+            Ok(([], child)) => {
+                Route::Isolate(child, program_table::spawn_protocol::PassList::default())
+            }
+            Ok((names, child)) => match program_table::spawn_protocol::pass_list(names) {
+                Some(pass) => Route::Isolate(child, pass),
                 None => Route::Cannot(Error::IsolateMalformed),
             },
             Err(r) => Route::Cannot(r),

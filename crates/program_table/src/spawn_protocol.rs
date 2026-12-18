@@ -14,9 +14,8 @@
 //!
 //! - A withheld promised message hangs the progenitor ([`Wiring::run_unvouched`] claimed without
 //!   [`RUN_UNVOUCHED_SLOT`], a frame not retyped); nothing can abandon a half-sent request.
-//! - An image's manifest note reaches only what these words carry, and [`crate::image_can_carry`]
-//!   refuses the rest; where a caller keeps a row beside its endowment, that row is the stand-in
-//!   [`crate::IMAGE_ROW`].
+//! - An image carries only the shapes [`crate::image_can_carry`] admits; where a caller keeps a row
+//!   beside its endowment, that row is the stand-in [`crate::IMAGE_ROW`].
 //! - The shell reads an image's note twice and the progenitor refuses a misfit with
 //!   [`SPAWN_REFUSED_BY_MANIFEST`]; only a plain line runs an image, never interruptibly.
 //! - Every activation verb, [`Activation::Vouch`] included, is open to any spawn-endpoint holder,
@@ -26,17 +25,19 @@
 /// [`isolated_child`](crate::isolated_child) is where they live, and every name is re-exported
 /// here so a caller reads the protocol in one place.
 pub use crate::isolated_child::{
-    ALL_PASSABLE, PASSABLE, SHELL_ARGUMENTS_PAGE, SHELL_CHILD_BUDGET_PAGES, SHELL_CHILD_FAILED,
-    SHELL_CHILD_FIXED_PAGES, SHELL_CHILD_HEADROOM_PAGES, SHELL_CHILD_JOB_PAGES, SHELL_CHILD_REGION,
-    SHELL_CHILD_ROLE, SHELL_CHILD_SLOTS, SHELL_CHILD_STARTED, SHELL_REQUEST_BADGE,
-    SHELL_STATUS_BADGE, SPAWN_ACTIVATION_DIRECTORY_NOT_IN_A_CHILD, SPAWN_CATALOG_NOT_IN_A_CHILD,
+    ALL_PASSABLE, PASSABLE, PassList, SHELL_ARGUMENTS_PAGE, SHELL_CHILD_BUDGET_PAGES,
+    SHELL_CHILD_FAILED, SHELL_CHILD_FIXED_PAGES, SHELL_CHILD_HEADROOM_PAGES, SHELL_CHILD_JOB_PAGES,
+    SHELL_CHILD_MAXIMUM_PAGES, SHELL_CHILD_MINIMUM_PAGES, SHELL_CHILD_REGION, SHELL_CHILD_ROLE,
+    SHELL_CHILD_SLOTS, SHELL_CHILD_STARTED, SHELL_REQUEST_BADGE, SHELL_STATUS_BADGE,
+    SPAWN_ACTIVATION_DIRECTORY_NOT_IN_A_CHILD, SPAWN_CATALOG_NOT_IN_A_CHILD,
     SPAWN_CHILD_BELOW_ROOT, SPAWN_CLOCK_NOT_PASSED, SPAWN_CONFIGURATION_NOT_PASSED,
     SPAWN_DOMAIN_NOT_PASSED, SPAWN_ENTROPY_NOT_PASSED, SPAWN_INDEX_STORE_NOT_IN_A_CHILD,
     SPAWN_INSTALLER_NOT_IN_A_CHILD, SPAWN_NETWORK_NOT_PASSED, SPAWN_NOT_IN_A_CHILD,
     SPAWN_REBOOT_NOT_PASSED, SPAWN_SYNC_NOT_PASSED, ShellChildSlots, fits_in_isolated_child,
-    is_not_in_a_child, is_not_passed, is_shell_child_answer, owners_console_refusal, pass_bit,
-    pass_ceiling, pass_set, shell_child_region_label, shell_child_region_word, shell_request_badge,
-    shell_request_label, shell_status_badge, shell_status_label,
+    is_isolated_child_slice, is_not_in_a_child, is_not_passed, is_shell_child_answer,
+    isolated_child_job_pages, owners_console_refusal, pass_bit, pass_ceiling, pass_list,
+    shell_child_region_label, shell_child_region_word, shell_request_badge, shell_request_label,
+    shell_status_badge, shell_status_label,
 };
 /// **The session ledger page's slots**, which live in [`crate::ledger_page`] and are re-exported here so
 /// a caller reads the protocol in one place, as it does [`crate::isolated_child`]'s words.
@@ -238,9 +239,11 @@ const SHELL_CHILD_BIT: u64 = 1 << 49;
 /// **The session ledger page follows as one `SEND_CAPABILITY`, after every other delegated
 /// capability, the machine statistics page included** (nifeos/nife#4824, fork 9a ruled D on 2026-12-13 (UTC)). Set by a shell that holds its
 /// session's page ([`ledger_page::SHELL_SLOT`], or `SHELL_CHILD_SLOTS.ledger` in an isolated child)
-/// for a program on its pass list, never from the program's manifest: the spawner decides what it
-/// passes. The progenitor places it at [`ledger_page::SLOT`] with `READ` alone and maps it read-only
-/// at `ledger_page_contract::PAGE_VIRTUAL_ADDRESS`, then deletes its copy.
+/// for a built-in program on its pass list, or for a program run from bytes whose `INTERFACES` note
+/// declares the page's interface (nifeos/nife#4873), never from the manifest's grant declarations:
+/// the spawner decides what it passes. The progenitor places it at [`ledger_page::SLOT`] with
+/// `READ` alone and maps it read-only at `ledger_page_contract::PAGE_VIRTUAL_ADDRESS`, then deletes
+/// its copy.
 ///
 /// Name: provisional, minted 2026-12-13 (UTC) by lane/session-ledger-page.
 const LEDGER_BIT: u64 = 1 << 50;
@@ -732,6 +735,31 @@ pub const ASK_ZONE: u64 = 4;
 ///
 /// Name: provisional, minted 2026-10-28 (UTC) by milestone/911-scripted-installs-approval-file.
 pub const ASK_DIRECTORY: u64 = 5;
+/// The reboot ask's kind ([`ASK_NETWORK`]) (decision 339, F2 A).
+///
+/// Name: provisional, minted 2026-12-17 (UTC) by lane/4830-vouched-asks.
+pub const ASK_REBOOT: u64 = 6;
+/// The sync ask's kind ([`ASK_NETWORK`]) (decision 339, F2 A).
+///
+/// Name: provisional, minted 2026-12-17 (UTC) by lane/4830-vouched-asks.
+pub const ASK_SYNC: u64 = 7;
+/// The catalog ask's kind ([`ASK_NETWORK`]) (decision 339, F2 A).
+///
+/// Name: provisional, minted 2026-12-17 (UTC) by lane/4830-vouched-asks.
+pub const ASK_CATALOG: u64 = 8;
+/// The index-store ask's kind ([`ASK_NETWORK`]) (decision 339, F2 A); its rights ride the kind
+/// word as a directory's do.
+///
+/// Name: provisional, minted 2026-12-17 (UTC) by lane/4830-vouched-asks.
+pub const ASK_INDEX_STORE: u64 = 9;
+/// The activation-directory ask's kind ([`ASK_NETWORK`]) (decision 339, F2 A).
+///
+/// Name: provisional, minted 2026-12-17 (UTC) by lane/4830-vouched-asks.
+pub const ASK_ACTIVATION_DIRECTORY: u64 = 10;
+/// The console-input ask's kind ([`ASK_NETWORK`]) (decision 339, F2 A).
+///
+/// Name: provisional, minted 2026-12-17 (UTC) by lane/4830-vouched-asks.
+pub const ASK_CONSOLE_INPUT: u64 = 11;
 
 /// **The message that names the ask a `--approved` install's check refused** (milestone 911):
 /// the kind ([`ASK_NETWORK`] and its neighbors) with a directory's rights above it (`1` reads,
@@ -760,7 +788,7 @@ pub fn refused_ask_from_words(
     (word, name_length_bytes, rest): (u64, u64, u64),
 ) -> Option<(u64, u64, u64)> {
     let kind = word & 0xff;
-    if !matches!(kind, ASK_NETWORK..=ASK_DIRECTORY) || rest != 0 {
+    if !matches!(kind, ASK_NETWORK..=ASK_CONSOLE_INPUT) || rest != 0 {
         return None;
     }
     Some((kind, word >> 8, name_length_bytes))
@@ -906,8 +934,9 @@ pub struct Wiring {
     /// budget is the last delegated capability, and [`SHELL_CHILD_SLOTS`] says what it is given.
     /// See `SHELL_CHILD_BIT`.
     pub shell_child: bool,
-    /// **The session ledger page follows as the last delegated capability** (fork 9a), after the machine page. See
-    /// `LEDGER_BIT`.
+    /// **The session ledger page follows as the last delegated capability** (fork 9a), after the machine page. A
+    /// built-in program is put here by the shell's pass list, and a program run from bytes by its
+    /// `INTERFACES` declaration (nifeos/nife#4873). See `LEDGER_BIT`.
     pub ledger: bool,
 }
 
@@ -1561,10 +1590,10 @@ mod tests {
 
     /// **The refused ask travels as one message and its name after it** (milestone 911), and a
     /// kind this side does not know spells nothing: the reply's third follower is the owner's to
-    /// read, and a future kind must not decode as one of these five. A directory's rights ride
-    /// above the kind, and a kind's own bits are the low byte, so a wider kind word is still read
-    /// as its kind. The name comes back whole at 252 bytes (milestone 1122), in the messages
-    /// [`stored_words`] lays out.
+    /// read, and a future kind must not decode as one of these eleven. A directory's or the index
+    /// store's rights ride above the kind, and a kind's own bits are the low byte, so a wider kind
+    /// word is still read as its kind. The name comes back whole at 252 bytes (milestone 1122), in
+    /// the messages [`stored_words`] lays out.
     #[test]
     fn a_refused_ask_round_trips() {
         let long = "z".repeat(252);
@@ -1572,6 +1601,13 @@ mod tests {
             (ASK_NETWORK, 0, ""),
             (ASK_SERVICE, 0, ""),
             (ASK_INSTALLER, 0, ""),
+            (ASK_REBOOT, 0, ""),
+            (ASK_SYNC, 0, ""),
+            (ASK_CATALOG, 0, ""),
+            (ASK_INDEX_STORE, 1, ""),
+            (ASK_INDEX_STORE, 3, ""),
+            (ASK_ACTIVATION_DIRECTORY, 0, ""),
+            (ASK_CONSOLE_INPUT, 0, ""),
             (ASK_ZONE, 0, "example.net"),
             (ASK_ZONE, 0, long.as_str()),
             (ASK_DIRECTORY, 1, "monit/state"),
@@ -1590,7 +1626,7 @@ mod tests {
             assert_eq!(out, name.as_bytes());
         }
         assert_eq!(refused_ask_from_words((0, 0, 0)), None);
-        assert_eq!(refused_ask_from_words((6, 0, 0)), None);
+        assert_eq!(refused_ask_from_words((ASK_CONSOLE_INPUT + 1, 0, 0)), None);
         assert_eq!(refused_ask_from_words((ASK_ZONE, 3, 1)), None);
         // A kind word wider than the kind is the rights riding above it, and the kind is its
         // low byte alone.

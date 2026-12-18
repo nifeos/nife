@@ -5,7 +5,7 @@
 //! interleaved line by line with each name in a left gutter. `--metrics` prints the font's row for
 //! the table in `nifeos/record:notes/glyphs.md`. Half blocks (the default) show the font at about its real aspect
 //! ratio; `--dots` prints one character per pixel, the format the crate's doctest pins the bit
-//! order with. See notes/glyphs/bitmap-font.md.
+//! order with. See nifeos/record:notes/glyphs/bitmap-font.md.
 
 //! # BUGS
 //!
@@ -301,7 +301,7 @@ fn parse_art(text: &str, name: &str) -> Font {
 /// A raw character-generator ROM: a chip on the video board addressed by character code and
 /// scanline, with no header. The used half, the rows per glyph and the inversion are derived from
 /// the bytes; which data lines reach the shift register is inferred (paper in every byte means not
-/// connected), with Kaypro's one-column gutter each side. See notes/glyphs/bitmap-font.md.
+/// connected), with Kaypro's one-column gutter each side. See nifeos/record:notes/glyphs/bitmap-font.md.
 ///
 /// # BUGS
 /// - A chargen whose gutter is not one column each side comes out at the wrong pitch and looks

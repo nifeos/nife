@@ -865,6 +865,36 @@ fn rollback(cx: &EditContext) -> (spawn_protocol::ActivationStatus, u32) {
     (S::Done, back)
 }
 
+/// **The stored program a restored row names, as [`stored_asks_within`] reads it**: opened by its
+/// stored path, read at an offset, closed. The boot answers through the file service ([`FsCalls`]);
+/// the host test below answers from an image in memory, which is how a short read is produced
+/// without a boot (nifeos/nife#4876).
+///
+/// Name: provisional, minted 2026-12-16 (UTC) by lane/4876-stored-asks.
+trait StoredProgram {
+    /// Open `packages/<package>/<version>/<program>` for reading, or `None` when it will not open.
+    fn open_stored_program(&self, package: &str, version: &str, program: &str) -> Option<u64>;
+    /// Read from `offset` into `out`, up to `out.len()` bytes: a short read answers how many bytes
+    /// it got, which the caller holds to the segment it asked for.
+    fn read_at(&self, handle: u64, offset: u64, out: &mut [u8]) -> Option<usize>;
+    /// Close a handle [`open_stored_program`](Self::open_stored_program) returned.
+    fn close(&self, handle: i64);
+}
+
+impl StoredProgram for FsCalls {
+    fn open_stored_program(&self, package: &str, version: &str, program: &str) -> Option<u64> {
+        FsCalls::open_stored_program(self, package, version, program)
+    }
+
+    fn read_at(&self, handle: u64, offset: u64, out: &mut [u8]) -> Option<usize> {
+        FsCalls::read_at(self, handle, offset, out)
+    }
+
+    fn close(&self, handle: i64) {
+        FsCalls::close(self, handle);
+    }
+}
+
 /// **Whether a restored row's stored note asks only for what `entry` covers.** The program's
 /// bytes are `packages/<package>/<version>/<program>` (`place_program` wrote them there, and a
 /// remove leaves them). The note is read the way the shell reads one: the first page for the
@@ -880,7 +910,7 @@ fn rollback(cx: &EditContext) -> (spawn_protocol::ActivationStatus, u32) {
 /// frame of `rollback`; `script/stack-depth-check` holds the budget.
 #[inline(never)]
 fn stored_asks_within(
-    files: &FsCalls,
+    files: &impl StoredProgram,
     row: &installed_programs::Entry<'_>,
     entry: &installed_programs::approval::Section<'_>,
 ) -> bool {
@@ -896,7 +926,7 @@ fn stored_asks_within(
 
 /// The reading half of [`stored_asks_within`], over the open file `handle` and the two pages.
 fn note_asks_within(
-    files: &FsCalls,
+    files: &impl StoredProgram,
     handle: u64,
     entry: &installed_programs::approval::Section<'_>,
     head: &mut [u8; PAGE_BYTES],
@@ -911,6 +941,10 @@ fn note_asks_within(
     let mut search = static_elf::NoteSearch::new(
         capability_manifest_note::OWNER,
         capability_manifest_note::MANIFEST,
+    );
+    let mut owner_search = static_elf::NoteSearch::new(
+        capability_manifest_note::OWNER,
+        capability_manifest_note::OWNER_GRANTS,
     );
     for note_segment in segments {
         let Ok(len) = usize::try_from(note_segment.file_size_bytes()) else {
@@ -927,6 +961,19 @@ fn note_asks_within(
                 // The descriptor is a slice of `segment`, which the next segment overwrites; the
                 // asks are checked now, before it does.
                 let Ok(asks) = program_asks::checked_asked_grants_of_note(descriptor) else {
+                    return false;
+                };
+                if !asks.into_iter().all(|ask| entry.covers(ask) == Ok(true)) {
+                    return false;
+                }
+            }
+            Err(_) => return false,
+        }
+        match owner_search.segment(&segment[..len], note_segment.alignment()) {
+            Ok(None) => {}
+            Ok(Some(descriptor)) => {
+                let Ok(asks) = program_asks::checked_asked_grants_of_owner_grants(descriptor)
+                else {
                     return false;
                 };
                 if !asks.into_iter().all(|ask| entry.covers(ask) == Ok(true)) {
@@ -1390,6 +1437,21 @@ fn refused_with_ask(
         installed_programs::Granted::Network => (spawn_protocol::ASK_NETWORK, 0, ""),
         installed_programs::Granted::Service => (spawn_protocol::ASK_SERVICE, 0, ""),
         installed_programs::Granted::Installer => (spawn_protocol::ASK_INSTALLER, 0, ""),
+        installed_programs::Granted::Reboot => (spawn_protocol::ASK_REBOOT, 0, ""),
+        installed_programs::Granted::Sync => (spawn_protocol::ASK_SYNC, 0, ""),
+        installed_programs::Granted::Catalog => (spawn_protocol::ASK_CATALOG, 0, ""),
+        installed_programs::Granted::IndexStore(rights) => (
+            spawn_protocol::ASK_INDEX_STORE,
+            match rights {
+                installed_programs::DirectoryRights::R => 1,
+                installed_programs::DirectoryRights::RW => 3,
+            },
+            "",
+        ),
+        installed_programs::Granted::ActivationDirectory => {
+            (spawn_protocol::ASK_ACTIVATION_DIRECTORY, 0, "")
+        }
+        installed_programs::Granted::ConsoleInput => (spawn_protocol::ASK_CONSOLE_INPUT, 0, ""),
         installed_programs::Granted::Zone(zone) => (spawn_protocol::ASK_ZONE, 0, zone),
         installed_programs::Granted::Directory(name, rights) => (
             spawn_protocol::ASK_DIRECTORY,
@@ -1479,4 +1541,131 @@ fn place_program(
         }
     }
     placed
+}
+
+#[cfg(test)]
+mod tests {
+    extern crate std;
+
+    use std::vec;
+    use std::vec::Vec;
+
+    use super::*;
+
+    /// The manifest the stored program's note carries: the table's `uptime` entry with the
+    /// network ask added, so a read that succeeds has one ask the approval must cover.
+    const MANIFEST: moho_abi::grant::Manifest = moho_abi::grant::Manifest {
+        network: true,
+        ..program_table::Program::Uptime.manifest()
+    };
+
+    /// Where the note segment starts in the images below: the ELF header and one program header.
+    const NOTE_OFFSET: usize = 64 + 56;
+
+    /// **An image whose single `PT_NOTE` claims `note_len` bytes at `note_offset`**, cut or padded
+    /// to `file_len` bytes. The program header table stays inside the first bytes in every case,
+    /// so a refusal is the reading's and not the ELF header's.
+    fn image(note_offset: u64, note_len: u64, contents: &[u8], file_len: usize) -> Vec<u8> {
+        let mut image = vec![0u8; NOTE_OFFSET];
+        image[0..4].copy_from_slice(b"\x7fELF");
+        image[4] = 2; // ELFCLASS64
+        image[5] = 1; // ELFDATA2LSB
+        image[6] = 1; // EV_CURRENT
+        image[16..18].copy_from_slice(&2u16.to_le_bytes()); // ET_EXEC
+        image[18..20].copy_from_slice(&static_elf::NATIVE_MACHINE.to_le_bytes());
+        image[32..40].copy_from_slice(&64u64.to_le_bytes()); // e_phoff
+        image[54..56].copy_from_slice(&56u16.to_le_bytes()); // e_phentsize
+        image[56..58].copy_from_slice(&1u16.to_le_bytes()); // e_phnum
+        image[64..68].copy_from_slice(&4u32.to_le_bytes()); // PT_NOTE
+        image[72..80].copy_from_slice(&note_offset.to_le_bytes()); // p_offset
+        image[96..104].copy_from_slice(&note_len.to_le_bytes()); // p_filesz
+        image[112..120].copy_from_slice(&4u64.to_le_bytes()); // p_align
+        image.extend_from_slice(contents);
+        image.resize(file_len, 0);
+        image
+    }
+
+    /// A stored program served from an image in memory, short reads and all: what the file
+    /// service would answer, without a boot.
+    struct Stored<'a>(&'a [u8]);
+
+    impl StoredProgram for Stored<'_> {
+        fn open_stored_program(
+            &self,
+            _package: &str,
+            _version: &str,
+            _program: &str,
+        ) -> Option<u64> {
+            Some(0)
+        }
+
+        fn read_at(&self, _handle: u64, offset: u64, out: &mut [u8]) -> Option<usize> {
+            let start = usize::try_from(offset).ok()?;
+            let start = start.min(self.0.len());
+            let n = (self.0.len() - start).min(out.len());
+            out[..n].copy_from_slice(&self.0[start..start + n]);
+            Some(n)
+        }
+
+        fn close(&self, _handle: i64) {}
+    }
+
+    /// **The stored-asks read returns what was stored and refuses every read it cannot complete.**
+    /// A note the approval covers passes, so the fixture is a real one. A segment that starts past
+    /// the file's end, and one whose file ends inside it, both answer false: a fail-open answer
+    /// here would let a delegated rollback restore a row it never read.
+    ///
+    /// Falsification: replayable `crates/system_initializer/falsifications/activation.tests.the_stored_asks_read_takes_only_bytes_the_file_holds.patch`
+    #[test]
+    fn the_stored_asks_read_takes_only_bytes_the_file_holds() {
+        let text = std::format!(
+            "approval host-test sha256:{}\npackage seeker\nallow network\nupdate true\nremove false\n",
+            "0".repeat(64)
+        );
+        let document =
+            installed_programs::approval::Document::parse(&text).expect("a valid approval");
+        let entry = document
+            .entry("seeker")
+            .expect("a valid approval")
+            .expect("a section for seeker");
+        let row = installed_programs::Entry {
+            program: "seeker",
+            version: "1.0",
+            package: "seeker",
+            digest: [0u8; 32],
+            manager: "test",
+        };
+
+        // What was stored: a whole note asking the network, which the section allows.
+        let note = capability_manifest_note::Note::of(&MANIFEST);
+        let whole = image(
+            NOTE_OFFSET as u64,
+            note.0.len() as u64,
+            &note.0,
+            NOTE_OFFSET + note.0.len(),
+        );
+        assert!(
+            stored_asks_within(&Stored(&whole), &row, &entry),
+            "a note the approval covers is within it"
+        );
+
+        // A stored program shorter than its note's offset: the segment lies past the file's end.
+        let past_end = image(4096, note.0.len() as u64, &[], NOTE_OFFSET);
+        assert!(
+            !stored_asks_within(&Stored(&past_end), &row, &entry),
+            "a note past the file's end is a short read"
+        );
+
+        // A note cut short: the file ends inside the segment the program header claims.
+        let cut = image(
+            NOTE_OFFSET as u64,
+            note.0.len() as u64,
+            &note.0[..32],
+            NOTE_OFFSET + 32,
+        );
+        assert!(
+            !stored_asks_within(&Stored(&cut), &row, &entry),
+            "a note the file cuts short is a short read"
+        );
+    }
 }

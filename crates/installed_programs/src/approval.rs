@@ -18,6 +18,10 @@
 //! remove false
 //! ```
 //!
+//! The `allow` lines are sorted bytewise, each once: `activation r`, `catalog`, `console`,
+//! `dir <name> <rights>`, `indexes <rights>`, `installer`, `network`, `reboot`, `service`, `sync`,
+//! and `zone <zone>` (`.` for the root).
+//!
 //! The header binds the compiled records to the file they were compiled from: an approval is the
 //! file's digest at `jig approve` (calef's ruling (a) of 2026-10-12, on #2030). A `package`
 //! section holds the exact grants its package may receive, one `allow` line each, sorted and once
@@ -38,8 +42,8 @@ use super::{Digest, Error};
 pub const STORE: &str = "approvals";
 
 /// **The longest name an approval or a package section carries**: the file system's component
-/// limit (`nifefs::NAME_LEN`, 32), which the store file's own name is held to. A longer name is
-/// refused at compile time rather than truncated into another approval.
+/// limit (`nifefs::MAXIMUM_NAME_BYTES`, 32), which the store file's own name is held to. A longer
+/// name is refused at compile time rather than truncated into another approval.
 ///
 /// Name: provisional, minted 2026-10-28 (UTC) by milestone/911-scripted-installs-approval-file.
 pub const NAME_MAXIMUM: usize = 32;
@@ -376,11 +380,19 @@ fn allow_word(line: &str) -> Result<Granted<'_>, Refusal> {
         (Some("allow"), Some("network"), None, _) => Ok(Granted::Network),
         (Some("allow"), Some("service"), None, _) => Ok(Granted::Service),
         (Some("allow"), Some("installer"), None, _) => Ok(Granted::Installer),
+        (Some("allow"), Some("reboot"), None, _) => Ok(Granted::Reboot),
+        (Some("allow"), Some("sync"), None, _) => Ok(Granted::Sync),
+        (Some("allow"), Some("catalog"), None, _) => Ok(Granted::Catalog),
+        (Some("allow"), Some("console"), None, _) => Ok(Granted::ConsoleInput),
+        (Some("allow"), Some("activation"), Some("r"), None) => Ok(Granted::ActivationDirectory),
+        (Some("allow"), Some("indexes"), Some(rights), None) => Ok(Granted::IndexStore(
+            DirectoryRights::parse(rights).ok_or(Refusal::Malformed)?,
+        )),
         (Some("allow"), Some("zone"), Some(zone), None) if zone == ROOT_ZONE => {
             Ok(Granted::Zone(""))
         }
         (Some("allow"), Some("zone"), Some(zone), None)
-            if domain_name_resolution_contract::is_canonical_zone(zone.as_bytes()) =>
+            if moho_abi::domain_name_resolution::is_canonical_zone(zone.as_bytes()) =>
         {
             Ok(Granted::Zone(zone))
         }
@@ -481,6 +493,15 @@ fn allow_line(what: &Granted<'_>, out: &mut [u8]) -> Result<usize, Error> {
         Granted::Network => push(b"network")?,
         Granted::Service => push(b"service")?,
         Granted::Installer => push(b"installer")?,
+        Granted::Reboot => push(b"reboot")?,
+        Granted::Sync => push(b"sync")?,
+        Granted::Catalog => push(b"catalog")?,
+        Granted::ActivationDirectory => push(b"activation r")?,
+        Granted::ConsoleInput => push(b"console")?,
+        Granted::IndexStore(rights) => {
+            push(b"indexes ")?;
+            push(rights.spell().as_bytes())?;
+        }
         Granted::Zone(zone) => {
             push(b"zone ")?;
             push(if zone.is_empty() { ROOT_ZONE } else { zone }.as_bytes())?;
@@ -571,6 +592,31 @@ mod tests {
         assert_eq!(
             m.allows().map(|a| a.unwrap()).collect::<Vec<_>>(),
             [Granted::Installer, Granted::Network, Granted::Zone("")]
+        );
+    }
+
+    /// **The owner-granted allow lines read back as the grants they spell**: one line each for
+    /// the reboot object, sync, the catalog, console input, the read-only activation directory
+    /// and the index store at each of its rights.
+    #[test]
+    fn the_owner_granted_allow_lines_read_back() {
+        let digest = "1".repeat(64);
+        let text = format!(
+            "approval r sha256:{digest}\npackage m\nallow activation r\nallow catalog\nallow console\nallow indexes r\nallow indexes rw\nallow reboot\nallow sync\nupdate true\nremove false\n"
+        );
+        let doc = Document::parse(&text).unwrap();
+        let m = doc.entry("m").unwrap().unwrap();
+        assert_eq!(
+            m.allows().map(|a| a.unwrap()).collect::<Vec<_>>(),
+            [
+                Granted::ActivationDirectory,
+                Granted::Catalog,
+                Granted::ConsoleInput,
+                Granted::IndexStore(DirectoryRights::R),
+                Granted::IndexStore(DirectoryRights::RW),
+                Granted::Reboot,
+                Granted::Sync,
+            ]
         );
     }
 
@@ -740,8 +786,9 @@ mod tests {
         assert_eq!(write("r", [0; 32], &[m], &mut out), Err(Error::TooSmall));
     }
 
-    /// **The store file's name is one component the file system can hold** (`nifefs::NAME_LEN`),
-    /// and [`NAME_MAXIMUM`] is that bound minus nothing: the store directory carries the prefix.
+    /// **The store file's name is one component the file system can hold**
+    /// (`nifefs::MAXIMUM_NAME_BYTES`), and [`NAME_MAXIMUM`] is that bound minus nothing: the store
+    /// directory carries the prefix.
     #[test]
     fn the_name_bound_is_the_file_systems_component_limit() {
         assert_eq!(NAME_MAXIMUM, 32);

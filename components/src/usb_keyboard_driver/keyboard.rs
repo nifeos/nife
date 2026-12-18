@@ -2,6 +2,8 @@
 //!
 //! Name: provisional, minted 2026-12-02 (UTC) by lane/1060-xhci-bench-probe.
 
+use components::usb_keyboard_key_codes::evdev_code;
+
 use super::*;
 
 impl Host {

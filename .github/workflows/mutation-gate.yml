@@ -85,7 +85,7 @@ on:
         type: string
         required: false
       expire_rows:
-        description: "true: a row for a survivor on a changed line must itself change in the diff (default false until the replay in notes/mutation-testing/row-expiry-replay.md is ruled on)"
+        description: "true: a row for a survivor on a changed line must itself change in the diff (default false until the replay in nifeos/record:notes/mutation-testing/row-expiry-replay.md is ruled on)"
         type: string
         required: false
         default: "false"
@@ -110,7 +110,7 @@ on:
         type: string
         required: false
       expire_rows:
-        description: "true: a row for a survivor on a changed line must itself change in the diff (default false until the replay in notes/mutation-testing/row-expiry-replay.md is ruled on)"
+        description: "true: a row for a survivor on a changed line must itself change in the diff (default false until the replay in nifeos/record:notes/mutation-testing/row-expiry-replay.md is ruled on)"
         type: string
         required: false
         default: "false"
@@ -269,7 +269,7 @@ jobs:
         if: steps.corpus.outputs.outside != 'true'
         id: mutants
         run: echo "version=$(cat .cargo-mutants-version)" >> "$GITHUB_OUTPUT"
-      - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
+      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
         if: steps.corpus.outputs.outside != 'true'
         with:
           tool: cargo-mutants@${{ steps.mutants.outputs.version }}
@@ -384,7 +384,7 @@ jobs:
       - name: Read the pinned cargo-mutants version
         id: mutants
         run: echo "version=$(cat .cargo-mutants-version)" >> "$GITHUB_OUTPUT"
-      - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
+      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
         with:
           tool: cargo-mutants@${{ steps.mutants.outputs.version }}
 

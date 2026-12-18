@@ -28,8 +28,9 @@ name: kernel mutants (diff-scoped)
 # full run out of the merge queue's way. The tier boots are bounded at 600 s
 # (FALSIFICATIONS_RECORD_LIMIT), so one hung boot costs the job its verdict, not its bound.
 #
-# **Hosted runners only, and no fork runs mutants.** Every job names a `ubuntu-26.04-arm` hosted
-# runner, and the plan job refuses a pull request from a fork, so no fork runs mutants here.
+# **Hosted runners only, and no fork runs mutants.** The shard jobs name `ubuntu-26.04-arm` and
+# the plan job names `ubuntu-26.04`, because the only cargo-mutants release archive is x86_64; the
+# plan job refuses a pull request from a fork, so no fork runs mutants here.
 #
 # **The draft gate stays for a pull_request trigger brought back.** On a push or a dispatch it
 # answers "run"; on a pull request it would skip drafts, the gate mutation-gate.yml argues for.
@@ -143,7 +144,9 @@ jobs:
     if: ${{ needs.draft-gate.outputs.run != 'false' && !cancelled()
             && (github.event_name != 'pull_request'
                 || github.event.pull_request.head.repo.full_name == github.repository) }}
-    runs-on: ubuntu-26.04-arm
+    # The plan lists and shards, which needs cargo-mutants but builds nothing, so it takes the
+    # cheap x86_64 runner: the project publishes a release archive for that architecture only.
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     outputs:
       matrix: ${{ steps.shards.outputs.matrix }}
@@ -195,14 +198,11 @@ jobs:
       - name: Install the pinned toolchain
         run: rustup show active-toolchain || helpers/rustup-retry.sh toolchain install
 
-      # cargo-mutants publishes no aarch64 Linux release asset (every upstream release ships
-      # x86_64 only), so taiki-e/install-action has no aarch64_linux entry for the pinned
-      # version and every install of it here falls through cargo-binstall to an unpinned
-      # third-party build. This downloads the QuickInstall build of exactly the pinned version
-      # and checks it against the digest in .cargo-mutants-sha256, whose comments carry the URL
-      # and provenance: same bytes every run, and a version bump without a new digest fails
-      # here rather than drifting. Every job that reaches this step is aarch64
-      # (ubuntu-26.04-arm); the noop shard on ubuntu-26.04 skips it.
+      # The project publishes x86_64 Linux release archives only, which is why this job runs on
+      # the x86_64 runner. The archive is uploaded once with its release tag and never rebuilt,
+      # so the digest in .cargo-mutants-sha256 (whose comments carry the URL and provenance) pins
+      # bytes that stay the same every run; QuickInstall rebuilt an asset under a fixed tag and
+      # broke this step on every run from 2026-12-16.
       - name: Install the pinned cargo-mutants
         run: |
           version="$(cat .cargo-mutants-version)"
@@ -211,7 +211,7 @@ jobs:
             echo "==> .cargo-mutants-sha256 must hold exactly one 64-hex digest line" >&2
             exit 2
           fi
-          url="https://github.com/cargo-bins/cargo-quickinstall/releases/download/cargo-mutants-${version}/cargo-mutants-${version}-aarch64-unknown-linux-gnu.tar.gz"
+          url="https://github.com/sourcefrog/cargo-mutants/releases/download/v${version}/cargo-mutants-x86_64-unknown-linux-gnu.tar.gz"
           curl --fail --silent --show-error --location --retry 3 \
             --output "$RUNNER_TEMP/cargo-mutants.tgz" "$url"
           echo "${sum}  $RUNNER_TEMP/cargo-mutants.tgz" | sha256sum --check --strict -
@@ -297,30 +297,10 @@ jobs:
         if: ${{ !matrix.noop }}
         run: rustup show active-toolchain || helpers/rustup-retry.sh toolchain install
 
-      # cargo-mutants publishes no aarch64 Linux release asset (every upstream release ships
-      # x86_64 only), so taiki-e/install-action has no aarch64_linux entry for the pinned
-      # version and every install of it here falls through cargo-binstall to an unpinned
-      # third-party build. This downloads the QuickInstall build of exactly the pinned version
-      # and checks it against the digest in .cargo-mutants-sha256, whose comments carry the URL
-      # and provenance: same bytes every run, and a version bump without a new digest fails
-      # here rather than drifting. Every job that reaches this step is aarch64
-      # (ubuntu-26.04-arm); the noop shard on ubuntu-26.04 skips it.
-      - name: Install the pinned cargo-mutants
-        if: ${{ !matrix.noop }}
-        run: |
-          version="$(cat .cargo-mutants-version)"
-          sum="$(sed -n '/^[0-9a-f]\{64\}$/p' .cargo-mutants-sha256)"
-          if [ "${#sum}" -ne 64 ]; then
-            echo "==> .cargo-mutants-sha256 must hold exactly one 64-hex digest line" >&2
-            exit 2
-          fi
-          url="https://github.com/cargo-bins/cargo-quickinstall/releases/download/cargo-mutants-${version}/cargo-mutants-${version}-aarch64-unknown-linux-gnu.tar.gz"
-          curl --fail --silent --show-error --location --retry 3 \
-            --output "$RUNNER_TEMP/cargo-mutants.tgz" "$url"
-          echo "${sum}  $RUNNER_TEMP/cargo-mutants.tgz" | sha256sum --check --strict -
-          mkdir -p "$HOME/.cargo/bin"
-          tar -xzf "$RUNNER_TEMP/cargo-mutants.tgz" -C "$HOME/.cargo/bin"
-          cargo mutants --version
+      # No cargo-mutants install here, and the step this replaces was what failed on every run
+      # from 2026-12-16. The plan job lists the mutants with an x86_64 release binary and sends
+      # each shard whole patches; script/falsifications applies them and never invokes the tool.
+      # A shard job is aarch64, for which the project publishes no release archive.
 
       # The kernel image build dominates a cold baseline (225 s of the 380 on aarch64); this pool
       # is shared with mutation-gate.yml's job, which keys the same way.

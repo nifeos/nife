@@ -174,7 +174,7 @@ impl Driver {
             // A plain SEND: nobody waits for an answer.
             return;
         };
-        let request = match Request::decode(message.w0, message.w2) {
+        let request = match Request::decode(message.w0, message.w1) {
             Ok(request) => request,
             Err(error) => {
                 let (r0, r1) = refusal(error.code());
@@ -218,7 +218,10 @@ impl Driver {
     ) -> (u64, u64) {
         let core = self.handoff.core_clock_hertz;
         let divider = converter::nearest_divider(core, u64::from(wanted.rate_hertz()));
-        let rate = u32::try_from(converter::sample_rate_hertz(core, divider)).unwrap_or(0);
+        let rate = converter::sample_rate_hertz(core, divider)
+            .ok()
+            .and_then(|rate| u32::try_from(rate).ok())
+            .unwrap_or(0);
         // A core clock that gives no rate the interface carries: nothing to set, so nothing
         // to hold.
         let Ok(format) = Format::new(Encoding::Signed16LittleEndian, 2, rate) else {
@@ -231,16 +234,18 @@ impl Driver {
             ring_frames,
             block_frames,
         )
+        .ok()
         .and_then(|geometry| {
-            let opened = Opened::new(format, geometry.ring_frames(), geometry.block_frames).ok()?;
+            let opened =
+                Opened::new(format, geometry.ring_frames(), geometry.block_frames()).ok()?;
             let region = self.handoff.region_physical_address;
             let chain = LoopingChain::new(
                 region,
                 DIRECT_MEMORY_ACCESS_REGION_PAGES as u64 * PAGE_BYTES,
                 region,
                 region + RING_OFFSET,
-                geometry.block_frames,
-                geometry.blocks,
+                geometry.block_frames(),
+                geometry.blocks(),
             )
             .ok()?;
             Some((geometry, opened, chain))
@@ -333,20 +338,20 @@ impl Driver {
             engine::INTERRUPT_BLOCK_DONE,
         );
         let source = engine_read(engine::channel_source_physical_address(CHANNEL));
-        let finished = match session.chain.block_in_flight(source) {
-            Some(slot) => session.ring.engine_at(slot),
-            None => ring::Finished {
-                first_slot: 0,
-                count: 0,
-            },
+        let (first_slot, count) = match session.chain.block_in_flight(source) {
+            Some(slot) => {
+                let finished = session.ring.engine_at(slot);
+                (finished.first_slot, finished.count)
+            }
+            None => (0, 0),
         };
         let geometry = session.ring.geometry();
-        for k in 0..finished.count {
-            let block = (finished.first_slot + k) % geometry.blocks;
+        for k in 0..count {
+            let block = (first_slot + k) % geometry.blocks();
             zero_block(geometry, block);
             write_descriptor(&session.chain, block);
         }
-        if finished.count > 0
+        if count > 0
             && let Some(halt) = session.waiting_halt.take()
         {
             self.finish_halt(halt);
@@ -455,14 +460,15 @@ impl Session {
     fn start(&mut self) {
         self.ring.start();
         let geometry = self.ring.geometry();
-        for block in 0..geometry.blocks {
+        for block in 0..geometry.blocks() {
             write_descriptor(&self.chain, block);
         }
         // The descriptors and the ring before the stores that send the engine to them.
         doorbell_barrier();
         converter_write(
             converter::CONTROL,
-            converter::control_word(self.divider).expect("nearest_divider stays in range"),
+            converter::control_word(self.divider, converter::DutyCycle::Center)
+                .expect("nearest_divider stays in range"),
         );
         for (offset, value) in self.chain.start() {
             engine_write(offset, value);
@@ -534,7 +540,7 @@ fn copy_frames(transfer: &MappedWindow, ring: &MappedWindow, from: u32, to: u32,
 }
 
 fn zero_block(geometry: Geometry, block: u32) {
-    let bytes = u64::from(geometry.block_frames) * RING_FRAME_BYTES;
+    let bytes = u64::from(geometry.block_frames()) * RING_FRAME_BYTES;
     let window = mapped(&REGION).window(RING_OFFSET + u64::from(block) * bytes, bytes);
     for offset in (0..bytes).step_by(RING_FRAME_BYTES as usize) {
         window.write_volatile::<u32>(offset, 0);
@@ -542,7 +548,7 @@ fn zero_block(geometry: Geometry, block: u32) {
 }
 
 fn zero_ring(geometry: Geometry) {
-    for block in 0..geometry.blocks {
+    for block in 0..geometry.blocks() {
         zero_block(geometry, block);
     }
 }
@@ -551,7 +557,10 @@ fn zero_ring(geometry: Geometry) {
 /// the valid bit) last.
 fn write_descriptor(chain: &LoopingChain, index: u32) {
     let window = mapped(&REGION).window(u64::from(index) * DESCRIPTOR_BYTES, DESCRIPTOR_BYTES);
-    let words = chain.descriptor(index).words();
+    let words = chain
+        .descriptor(index)
+        .expect("a block index below the ring has a descriptor")
+        .words();
     for (k, word) in (0u64..).zip(words) {
         if k * 8 != DESCRIPTOR_CONTROL_OFFSET_BYTES {
             window.write_volatile::<u64>(k * 8, word);

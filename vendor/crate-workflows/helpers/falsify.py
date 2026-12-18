@@ -6,10 +6,16 @@ its harness red at its own assertion.
     python3 falsify.py --plan PER_SHARD     # the Kani shard count for proofs.yml's matrix
     python3 falsify.py --shard K/N          # replay Kani shard K of N only
     python3 falsify.py --architecture riscv64 --cargo-kani /path/to/cargo-kani   # a foreign run
+    python3 falsify.py --record <harness>   # write a patch's Region: headers from the source
 
 This is nife's falsification sweep reduced to what a standalone crate carries. Kani harnesses
 only: a crate has no kernel tests or swish checks, and a host-test harness cites its patch the way
 its nife original does when one exists.
+
+It is written for a Linux host. The process listing, the session kill and the `patch` check read
+Linux `ps`, Linux signals and GNU patch, and a non-Linux host runs it in the container that the
+`Dockerfile` at the repository root builds, which `helpers/requires_linux.sh` names when it refuses
+one.
 
 A record is in the `///` run above `#[kani::proof]`, and may follow doc prose: the reader steps
 up over attribute lines (`#[...]`), then over the run, and the record is the first line of the run
@@ -26,13 +32,31 @@ or
 unified diff, applies with `git apply --check -p1`, and an `unfalsifiable` reason is long enough
 to be a reason. This is the half nife runs in its lint, and the half that never needs Kani.
 
-A patch must also apply exactly: `git apply` accepts a hunk at a shifted line number, so a patch
-that drifted from the source it was cut against still passes it, and the harness it names may no
-longer be the code the patch edits. The check therefore also runs `patch -p1 --dry-run --fuzz=0`
-and refuses a hunk that applies at an offset, with fuzz, or not at all, naming the patch and the
-fix (regenerate it with `git diff` against the current source). Without `--exact-patches` such a
-finding is a warning, so a crate with drifted patches keeps passing while it regenerates them;
-with it, the finding fails. proofs.yml's `exact-falsification-patches` input passes the flag.
+A patch is anchored on the text it replaces, not its line number. Each hunk of a recorded patch
+carries one line in its prose head, the text before its first `diff --git ` line, beside
+`Architecture:`:
+
+    Region: <hunk> <path> <item> sha256:<64 lowercase hex digits>
+
+`<hunk>` is the hunk's number in the patch, 1-based in file order. `<path>` is crate-relative as
+the hunk's `+++ b/<path>` line names it. `<item>` is the innermost item whose body holds the hunk's
+first removed line (`sd_power_up`, `Host::new`, `read::block`), or `-` when it sits outside every
+item. The digest is SHA-256 (Secure Hash Algorithm 256) over the hunk's pre-image: its context and
+removed lines, in file order, each terminated by one LF. The recorder and the finder share
+`region_digest`, so they cannot disagree about the bytes.
+
+The check finds that region inside the named item. A hunk whose region is at its recorded line is
+accepted silently. One that has moved, whole and unchanged, is accepted and prints one notice naming
+the line and the distance. One whose text changed is refused, even when it would still apply, and the
+refusal names the region. A patch with no `Region:` line is held to its line numbers exactly as
+before, and warns. `--record` is the only writer of a header: it derives the patch from the source,
+repairs the hunk numbers, and stores nothing until the candidate has no region finding, applies with
+`git apply --check`, and, unless `--no-replay`, turns its harness red. A move-only weakening, whose
+removed and added lines are equal but whose post-image differs from its pre-image, is recorded like
+any other hunk: its `Region:` line digests the moved span's pre-image. A hunk whose post-image equals
+its pre-image weakens nothing and is refused. proofs.yml's
+`require-falsification-regions` input makes a missing or changed region fail.
+
 
 Without `--check` the patches replay: each is applied, its harness runs alone, and the run must
 FAIL. The verdict comes from Kani's own summary line, `N successfully verified harnesses, M
@@ -106,6 +130,7 @@ provisional too.
 """
 
 import argparse
+import hashlib
 import json
 import os
 import platform
@@ -185,7 +210,7 @@ def git_apply(root, patch_rel, mode):
     else:
         args += ['apply']
     args += ([mode] if mode else []) + ['-p1', str(patch_rel) if not prefix else str(Path(root) / patch_rel)]
-    return subprocess.run(args, capture_output=True, text=True)
+    return subprocess.run(args, capture_output=True, text=True, cwd=str(root))
 
 
 HUNK_SHIFT_ANY = re.compile(r'^Hunk #(\d+) succeeded at (\d+) \(([^)]*)\)')
@@ -196,10 +221,12 @@ def exact_findings(root, patch_rel):
 
     `patch --dry-run --fuzz=0` prints `Hunk #N succeeded at L (offset M lines)` for a hunk found
     away from its recorded line, and fails a hunk whose context differs at all. A missing `patch`
-    is one finding, never a pass.
+    is one finding, never a pass. This is GNU patch, as a Linux host has it, and `--verbose` is
+    passed so the offset line is printed whatever a version prints by default.
     """
     try:
-        r = subprocess.run(['patch', '-p1', '--dry-run', '--fuzz=0', '--no-backup-if-mismatch',
+        r = subprocess.run(['patch', '-p1', '--dry-run', '--fuzz=0', '--verbose',
+                            '--no-backup-if-mismatch',
                             '-d', str(root), '-i', str((Path(root) / patch_rel).resolve())],
                            capture_output=True, text=True)
     except FileNotFoundError:
@@ -211,6 +238,585 @@ def exact_findings(root, patch_rel):
         failed = [l for l in out.splitlines() if 'FAILED' in l or 'malformed' in l or "can't find" in l]
         found.append('does not apply with no fuzz' + (': ' + '; '.join(failed[:3]) if failed else ''))
     return found
+
+
+REGION_DECL = re.compile(r'^Region:[ \t]+(\d+)[ \t]+(\S+)[ \t]+(\S+)[ \t]+sha256:([0-9a-f]{64})[ \t]*$')
+HUNK_HEAD = re.compile(r'^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@')
+
+
+def region_digest(lines):
+    """The lowercase SHA-256 (Secure Hash Algorithm 256) digest of a region: its lines in file
+    order, each terminated by one LF. The recorder and the finder both call this, so a trailing
+    newline or a final line without one cannot make them disagree."""
+    return hashlib.sha256(('\n'.join(lines) + '\n').encode('utf-8')).hexdigest()
+
+
+def patch_head(text):
+    """The patch's prose head: its lines before the first `diff --git ` line."""
+    out = []
+    for line in text.splitlines():
+        if line.startswith('diff --git '):
+            break
+        out.append(line)
+    return out
+
+
+def patch_sections(text):
+    """[(target_path, [(header, body_lines)])] for each `diff --git ` section. The path is from
+    the section's `+++ b/<path>` line, or None when it names none; each hunk is its `@@` line and
+    the lines after it."""
+    lines = text.splitlines()
+    sections = []
+    i = 0
+    while i < len(lines):
+        if not lines[i].startswith('diff --git '):
+            i += 1
+            continue
+        path, hunks = None, []
+        j = i + 1
+        while j < len(lines) and not lines[j].startswith('diff --git '):
+            line = lines[j]
+            if line.startswith('+++ '):
+                target = line[4:].strip()
+                path = target[2:] if target.startswith('b/') else target
+            elif line.startswith('@@ '):
+                k = j + 1
+                body = []
+                while k < len(lines) and not lines[k].startswith(('@@ ', 'diff --git ')):
+                    body.append(lines[k])
+                    k += 1
+                hunks.append((line, body))
+                j = k
+                continue
+            j += 1
+        sections.append((path, hunks))
+        i = j
+    return sections
+
+
+def hunk_pre_image(body):
+    """(pre_image, removed_offsets, added) for a hunk body. The pre-image is its context and
+    removed lines with the first character removed; removed_offsets indexes the removed lines
+    inside it."""
+    pre, removed, added = [], [], []
+    for raw in body:
+        if raw == '\\ No newline at end of file' or raw.startswith(('--- ', '+++ ')):
+            continue
+        if raw.startswith(' '):
+            pre.append(raw[1:])
+        elif raw.startswith('-'):
+            removed.append(len(pre))
+            pre.append(raw[1:])
+        elif raw.startswith('+'):
+            added.append(raw[1:])
+    return pre, removed, added
+
+
+def region_declarations(text):
+    """({hunk: (path, item, digest)}, findings) from the patch's prose head.
+
+    One finding for each head line beginning `Region:` that does not match the grammar, one for a
+    repeated hunk number, and one for a hunk number no hunk carries.
+    """
+    declared, findings, seen = {}, [], set()
+    total = sum(1 for line in text.splitlines() if line.startswith('@@ '))
+    for line in patch_head(text):
+        if not line.startswith('Region:'):
+            continue
+        hit = REGION_DECL.match(line)
+        if hit is None:
+            findings.append(f'the Region: line {line!r} is not `Region: <hunk> <path> <item> '
+                            f'sha256:<64 lowercase hex digits>`')
+            continue
+        n, path, item, digest = int(hit.group(1)), hit.group(2), hit.group(3), hit.group(4)
+        if n in seen:
+            findings.append(f'the Region: line {line!r} repeats hunk {n}')
+            continue
+        seen.add(n)
+        if n < 1 or n > total:
+            findings.append(f'the Region: line {line!r} names hunk {n}, and the patch has '
+                            f'{total} hunk(s)')
+            continue
+        declared[n] = (path, item, digest)
+    return declared, findings
+
+
+ITEM_LINE = re.compile(
+    r'^[ \t]*(?:pub(?:\([^)]*\))?[ \t]+)?(?:default[ \t]+)?(?:unsafe[ \t]+)?(?:async[ \t]+)?'
+    r'(const[ \t]+fn|fn|struct|enum|trait|union|type|const|static|mod|impl)\b')
+
+
+def _line_offsets(lines):
+    offsets = [0]
+    for line in lines:
+        offsets.append(offsets[-1] + len(line) + 1)
+    return offsets
+
+
+def _line_of(offsets, pos):
+    lo, hi = 0, len(offsets) - 1
+    while lo < hi:
+        mid = (lo + hi + 1) // 2
+        if offsets[mid] <= pos:
+            lo = mid
+        else:
+            hi = mid - 1
+    return lo
+
+
+def _matching_brace(code, start):
+    """(open_index, close_index) of the first brace-block at or after start, or None."""
+    i = code.find('{', start)
+    if i < 0:
+        return None
+    depth = 0
+    for j in range(i, len(code)):
+        if code[j] == '{':
+            depth += 1
+        elif code[j] == '}':
+            depth -= 1
+            if depth == 0:
+                return i, j
+    return None
+
+
+def _item_name(line):
+    """(keyword, base_name) for an item declaration line, or None. An impl's name is its type."""
+    hit = ITEM_LINE.match(line)
+    if hit is None:
+        return None
+    keyword = 'fn' if hit.group(1) == 'const fn' else hit.group(1)
+    rest = line[hit.end():]
+    if keyword == 'impl':
+        rest = re.sub(r'^\s*<[^>]*>', '', rest)
+        rest = re.split(r'\bwhere\b', rest)[0]
+        if ' for ' in rest:
+            rest = rest.split(' for ', 1)[1]
+        m = re.match(r'\s*([A-Za-z_]\w*(?:::\w+)*)', rest)
+        return keyword, (m.group(1) if m else None)
+    m = re.match(r'\s+([A-Za-z_]\w*)', rest)
+    return keyword, (m.group(1) if m else None)
+
+
+def enclosing_items(text):
+    """[(qualified_name, first_line, last_line)] for every item in the file, 1-based inclusive.
+
+    An item is a line starting, after spaces or tabs, with `fn`, `struct`, `enum`, `trait`,
+    `union`, `type`, `const`, `static`, `mod` or `impl`. Its span runs from that line to the
+    closing brace of the block it opens. A line outside those keywords that opens a brace pushes
+    nothing, so a macro body or an `if` is never an item.
+    """
+    code = blank_non_code(text)
+    lines = text.splitlines()
+    offsets = _line_offsets(lines)
+    raw = []
+    for n, line in enumerate(lines):
+        got = _item_name(code[offsets[n]:offsets[n] + len(line)])
+        if got is None:
+            continue
+        keyword, base = got
+        if not base:
+            continue
+        block = _matching_brace(code, offsets[n])
+        if block is None:
+            raw.append([keyword, base, n + 1, n + 1])
+            continue
+        open_at, close_at = block
+        if keyword not in ('impl',):
+            semi = code.find(';', offsets[n], open_at)
+            if semi >= 0:
+                raw.append([keyword, base, n + 1, n + 1])
+                continue
+        raw.append([keyword, base, n + 1, _line_of(offsets, close_at) + 1])
+    out = []
+    for n, (keyword, base, first, last) in enumerate(raw):
+        outer = [r for r in raw if r[2] < first <= r[3] and r is not raw[n]]
+        outer.sort(key=lambda r: r[2])
+        name = '::'.join([r[1] for r in outer] + [base])
+        out.append((name, first, last))
+    return out
+
+
+def item_span(lines, name):
+    """(first_line, last_line) of the item named name, 1-based inclusive, or None."""
+    for item, first, last in enclosing_items('\n'.join(lines)):
+        if item == name:
+            return first, last
+    return None
+
+
+def item_at(text, line):
+    """The qualified name of the innermost item whose span holds line (1-based), or None."""
+    hits = [(first, last, name) for name, first, last in enclosing_items(text)
+            if first <= line <= last]
+    if not hits:
+        return None
+    hits.sort(key=lambda h: h[1] - h[0])
+    return hits[0][2]
+
+
+def _occurrences(haystack, needle):
+    """Every index where needle occurs as a contiguous window of haystack."""
+    if not needle or len(needle) > len(haystack):
+        return []
+    return [i for i in range(len(haystack) - len(needle) + 1)
+            if haystack[i:i + len(needle)] == needle]
+
+
+def _lines_phrase(numbers):
+    numbers = [str(n) for n in numbers]
+    if len(numbers) <= 1:
+        return ', '.join(numbers)
+    return ', '.join(numbers[:-1]) + ' and ' + numbers[-1]
+
+
+def _count(n, noun):
+    return f'{n} {noun}' if n == 1 else f'{n} {noun}s'
+
+
+def region_findings(root, patch_rel, require_regions=False):
+    """(findings, notices) for a patch that carries a `Region:` line, both lists of complete
+    sentences. The findings are warnings or failures according to the crate's setting, which the
+    caller applies; this function only decides what is true of the tree."""
+    text = open(Path(root) / patch_rel, encoding='utf-8', newline='').read()
+    declared, findings = region_declarations(text)
+    notices = []
+    n = 0
+    for path, hunks in patch_sections(text):
+        if path is None:
+            findings.append(f'hunk {n + 1}: its header names no target file')
+        for header, body in hunks:
+            n += 1
+            pre, removed, _added = hunk_pre_image(body)
+            head = HUNK_HEAD.match(header)
+            old_start = int(head.group(1)) if head else 1
+            if n not in declared:
+                if removed:
+                    findings.append(f'hunk {n} of {path}: removes a line and has no Region: '
+                                    f'line; the header was recorded for some hunks and not others')
+                continue
+            dpath, ditem, ddigest = declared[n]
+            if path is not None and dpath != path:
+                findings.append(f'hunk {n} of {path}: its Region: line names {dpath}, but the hunk '
+                                f'edits {path}')
+                continue
+            if not removed:
+                findings.append(f'hunk {n} of {path}: it adds lines and removes none, so it has no '
+                                f'region to name; a Region: line for it was not recorded from a '
+                                f'weakening')
+                continue
+            got = region_digest(pre)
+            if got != ddigest:
+                findings.append(f'hunk {n} of {path}: its Region: line records '
+                                f'sha256:{ddigest[:12]}..., but the hunk\'s own text hashes to '
+                                f'sha256:{got[:12]}...; the header was not recorded from this hunk')
+                continue
+            target = Path(root) / path
+            if not target.is_file():
+                findings.append(f'hunk {n} of {path}: it edits {path}, which is not in this crate')
+                continue
+            with open(target, encoding='utf-8', newline='') as f:
+                file_text = f.read()
+            file_lines = file_text.splitlines()
+            first_removed = removed[0]
+            all_hits = _occurrences(file_lines, pre)
+
+            def inside(span, hit):
+                line_no = hit + first_removed + 1
+                return span[0] <= line_no <= span[1]
+
+            if ditem == '-':
+                at_record = [h for h in all_hits if h + 1 == old_start]
+                if at_record:
+                    continue
+                if len(all_hits) == 1:
+                    hit = all_hits[0]
+                    notices.append(f'hunk {n} of {path} applies at line {hit + 1}, '
+                                   f'{_count(abs(hit + 1 - old_start), "line")} from its recorded '
+                                   f'{old_start}; its region is unchanged')
+                elif all_hits:
+                    findings.append(f'hunk {n} of {path}: the region occurs at lines '
+                                    f'{_lines_phrase([h + 1 for h in all_hits])}, neither at its '
+                                    f'recorded {old_start}; widen the hunk until its text occurs '
+                                    f'once, then record it again')
+                else:
+                    findings.append(f'hunk {n} of {path}: the text has changed; no region of '
+                                    f'{len(pre)} lines in the file hashes to '
+                                    f'sha256:{ddigest[:12]}..., the record\'s digest. Re-cut the '
+                                    f'weakening and record it again with falsify.py --record')
+                continue
+            span = item_span(file_lines, ditem)
+            if span is None:
+                if len(all_hits) == 1:
+                    hit = all_hits[0]
+                    other = item_at(file_text, hit + first_removed + 1) or '-'
+                    notices.append(f'hunk {n} of {path}: the item {ditem} is no longer in the '
+                                   f'file; its region is unchanged and sits at line {hit + 1} '
+                                   f'inside {other}, which the header does not name. Record it '
+                                   f'again to refresh the header')
+                elif len(all_hits) > 1:
+                    findings.append(f'hunk {n} of {path}: the item {ditem} is no longer in the '
+                                    f'file, and its recorded text now occurs at lines '
+                                    f'{_lines_phrase([h + 1 for h in all_hits])}; widen the hunk '
+                                    f'until its text occurs once, then record it again')
+                else:
+                    findings.append(f'hunk {n} of {path}: the item {ditem} is no longer in the '
+                                    f'file and no region of {len(pre)} lines hashes to '
+                                    f'sha256:{ddigest[:12]}...; the code this patch weakens is '
+                                    f'gone')
+                continue
+            hits = [h for h in all_hits if inside(span, h)]
+            at_record = [h for h in all_hits if h + 1 == old_start]
+            if at_record:
+                continue
+            if len(hits) == 1:
+                hit = hits[0]
+                notices.append(f'hunk {n} of {path} applies at line {hit + 1}, '
+                               f'{_count(abs(hit + 1 - old_start), "line")} from its recorded '
+                               f'{old_start}; its region inside {ditem} is unchanged')
+                continue
+            if len(hits) > 1:
+                findings.append(f'hunk {n} of {path}: the region inside {ditem} occurs at lines '
+                                f'{_lines_phrase([h + 1 for h in hits])}, neither at its recorded '
+                                f'{old_start}; widen the hunk until its text occurs once inside '
+                                f'that item, then record it again')
+                continue
+            # The text is gone from the item; the file may hold a copy elsewhere.
+            if len(all_hits) == 1:
+                hit = all_hits[0]
+                other = item_at(file_text, hit + first_removed + 1) or '-'
+                findings.append(f'hunk {n} of {path}: the text inside {ditem} has changed; the '
+                                f'lines it replaces now occur only inside {other} at line '
+                                f'{hit + 1}, which this patch was not cut against. Re-cut the '
+                                f'weakening and record it again with falsify.py --record')
+            elif not all_hits:
+                findings.append(f'hunk {n} of {path}: the text inside {ditem} has changed; no '
+                                f'region of {len(pre)} lines in the file hashes to '
+                                f'sha256:{ddigest[:12]}..., the record\'s digest. Re-cut the '
+                                f'weakening and record it again with falsify.py --record')
+            else:
+                findings.append(f'hunk {n} of {path}: the text inside {ditem} has changed; the '
+                                f'lines it replaces now occur at lines '
+                                f'{_lines_phrase([h + 1 for h in all_hits])}, none inside '
+                                f'{ditem}. Re-cut the weakening and record it again with '
+                                f'falsify.py --record')
+    return findings, notices
+
+
+def weakening_hunks(text):
+    """(target_path, [(old_start_or_None, body)]) from a weakening as a unified diff.
+
+    `diff --git` and `---`/`+++` lines are optional, and `@@` lines are optional but honored as a
+    line hint.
+    """
+    lines = text.splitlines()
+    path = None
+    for line in lines:
+        if line.startswith('+++ '):
+            target = line[4:].strip()
+            path = target[2:] if target.startswith('b/') else target
+            break
+    starts = [i for i, line in enumerate(lines) if line.startswith('@@ ')]
+    hunks = []
+    if starts:
+        for idx, st in enumerate(starts):
+            head = HUNK_HEAD.match(lines[st])
+            old_start = int(head.group(1)) if head else None
+            end = starts[idx + 1] if idx + 1 < len(starts) else len(lines)
+            body = []
+            for line in lines[st + 1:end]:
+                if line.startswith('diff --git '):
+                    break
+                if line.startswith(('--- ', '+++ ')):
+                    continue
+                body.append(line)
+            hunks.append((old_start, body))
+    else:
+        body = [line for line in lines
+                if not line.startswith(('diff --git ', 'index ', '--- ', '+++ '))]
+        while body and body[0] == '':
+            body.pop(0)
+        while body and body[-1] == '':
+            body.pop()
+        hunks.append((None, body))
+    return path, hunks
+
+
+def _range(start, count):
+    return str(start) if count == 1 else f'{start},{count}'
+
+
+def record(root, harness, patch_rel, weakening=None, dry_run=False, no_replay=False,
+           out=None, err=None):
+    """Record a patch's Region: headers from the source. Returns an exit code.
+
+    The only writer of a Region: line and a hunk header. It derives each hunk from the tree,
+    refuses when the weakening is stale or ambiguous, and stores nothing until the candidate has
+    no region finding, applies with `git apply --check`, and, unless `no_replay`, turns its
+    harness red. A text with no prose head of its own, such as a bare diff, keeps the head of the
+    patch already stored at that path.
+    """
+    out = out or sys.stdout
+    err = err or sys.stderr
+    root = Path(root)
+    patch_path = root / patch_rel
+    stored = ''
+    if patch_path.is_file():
+        with open(patch_path, encoding='utf-8', newline='') as f:
+            stored = f.read()
+    text = weakening if weakening is not None else stored
+    wpath, hunks = weakening_hunks(text)
+    target_path = wpath
+    if target_path is None:
+        for path, _ in patch_sections(stored):
+            if path is not None:
+                target_path = path
+                break
+    if target_path is None:
+        print('record: the weakening names no target file; pass a diff with a +++ b/<path> line',
+              file=err)
+        return 1
+    if not (root / target_path).is_file():
+        print(f'record: {target_path} is not in this crate', file=err)
+        return 1
+    with open(root / target_path, encoding='utf-8', newline='') as f:
+        file_text = f.read()
+    file_lines = file_text.splitlines()
+
+    infos = []
+    delta = 0
+    for n, (hint, body) in enumerate(hunks, 1):
+        pre, removed, added = hunk_pre_image(body)
+        if removed and [pre[i] for i in removed] == added:
+            post = [raw[1:] for raw in body if raw.startswith((' ', '+'))]
+            if post == pre:
+                print(f'hunk {n} weakens nothing: its post-image equals its pre-image', file=err)
+                return 1
+        if not removed:
+            print(f'hunk {n} only adds lines; a weakening replaces at least one line, so there is '
+                  f'no region to name', file=err)
+            return 1
+        occ = _occurrences(file_lines, pre)
+        if not occ:
+            print(f'hunk {n}: the text it replaces is not in {target_path}; the weakening is stale '
+                  f'against this tree (run git diff again, or point it at the file the text is now '
+                  f'in)', file=err)
+            return 1
+        if len(occ) > 1:
+            phrase = _lines_phrase([o + 1 for o in occ])
+            if hint is None:
+                print(f'hunk {n}: the text it replaces occurs at lines {phrase} of {target_path}; '
+                      f'keep the @@ -{occ[0] + 1} line, or widen the hunk until its text occurs '
+                      f'once', file=err)
+                return 1
+            chosen = [o for o in occ if o + 1 == hint]
+            if not chosen:
+                print(f'hunk {n} says {hint}, but its text is at {phrase}, so the line hint names '
+                      f'no copy of it', file=err)
+                return 1
+            start = chosen[0]
+        else:
+            start = occ[0]
+        item = item_at(file_text, start + removed[0] + 1) or '-'
+        digest = region_digest(pre)
+        old_count = len(pre)
+        new_count = len(pre) - len(removed) + len(added)
+        found = start + 1
+        new_start = found + delta
+        delta += new_count - old_count
+        old_line = hint if hint is not None else found
+        infos.append(dict(n=n, path=target_path, item=item, digest=digest, old=old_line,
+                          found=found, new_start=new_start, old_count=old_count,
+                          new_count=new_count, body=body))
+
+    region_lines = [f'Region: {i["n"]} {i["path"]} {i["item"]} sha256:{i["digest"]}'
+                    for i in infos]
+    head_text = text if patch_head(text) else stored
+    keep = [line for line in patch_head(head_text) if not line.startswith('Region:')]
+    while keep and keep[-1] == '':
+        keep.pop()
+    head = keep + ([''] if keep else []) + region_lines + ['']
+
+    diff_lines = []
+    if 'diff --git ' in text:
+        remaining = list(infos)
+        started = False
+        for line in text.splitlines():
+            if not started:
+                if line.startswith('diff --git '):
+                    started = True
+                else:
+                    continue
+            if line.startswith('@@ '):
+                info = remaining.pop(0)
+                old_range = _range(info['found'], info['old_count'])
+                new_range = _range(info['new_start'], info['new_count'])
+                diff_lines.append(f'@@ -{old_range} +{new_range} @@')
+            else:
+                diff_lines.append(line)
+    else:
+        diff_lines = [f'diff --git a/{target_path} b/{target_path}',
+                      f'--- a/{target_path}', f'+++ b/{target_path}']
+        for info in infos:
+            diff_lines.append(f'@@ -{_range(info["old"], info["old_count"])} '
+                              f'+{_range(info["new_start"], info["new_count"])} @@')
+            diff_lines.extend(info['body'])
+
+    candidate = '\n'.join(head + diff_lines) + '\n'
+    tmp_rel = patch_rel + '.tmp'
+    tmp_path = root / tmp_rel
+    with open(tmp_path, 'w', encoding='utf-8', newline='') as f:
+        f.write(candidate)
+    try:
+        findings, notices = region_findings(root, tmp_rel)
+        if findings or notices:
+            print(f'record: the candidate is not what the finder wants: '
+                  f'{"; ".join(findings + notices)}', file=err)
+            return 1
+        for i in infos:
+            where = i['item'] if i['item'] != '-' else 'no item'
+            print(f'region: hunk {i["n"]} {i["path"]} line {i["new_start"]} inside {where} '
+                  f'sha256:{i["digest"][:12]}... (was {i["old"]})', file=err if dry_run else out)
+        applied = git_apply(root, Path(tmp_rel), '--check')
+        if applied.returncode != 0:
+            print(f'record: the candidate does not apply: {applied.stderr.strip()}', file=err)
+            return 1
+        if not no_replay:
+            got = git_apply(root, Path(tmp_rel), '')
+            if got.returncode != 0:
+                print(f'record: the candidate does not apply: {got.stderr.strip()}', file=err)
+                return 1
+            timed_out = False
+            try:
+                targets, _ = crate_layout(root)
+                match = next((r for r in records(root)
+                              if module_prefix(r[0], root, targets) + r[2] == harness), None)
+                if match is None:
+                    print(f'record: {harness} names no harness in this crate', file=err)
+                    return 1
+                f, line, name, state, _path, _rest = match
+                qualified = module_prefix(f, root, targets) + name
+                _code, verdict, _elapsed, timed_out = run_bounded(
+                    kani_argv(f, root, targets, qualified), 900, root)
+            finally:
+                git_apply(root, Path(tmp_rel), '-R')
+            m = VERDICT.search(verdict)
+            if timed_out or m is None or not (int(m.group(3)) == 1 and int(m.group(2)) == 1):
+                print(f'record: {harness} did not turn red under the candidate; nothing written',
+                      file=err)
+                return 1
+        if dry_run:
+            out.write(candidate)
+        else:
+            os.replace(tmp_path, patch_path)
+        drift = sum(abs(i['found'] - i['old']) for i in infos)
+        noun = 'hunk' if len(infos) == 1 else 'hunks'
+        print(f'record: {len(infos)} of {len(infos)} {noun} recorded in {patch_rel}; '
+              f'{_count(drift, "line")} of drift corrected', file=err if dry_run else out)
+        return 0
+    finally:
+        if tmp_path.exists():
+            tmp_path.unlink()
 
 
 def blank_non_code(text):
@@ -515,9 +1121,9 @@ def live_group_processes(process_group_id):
 def live_session_processes(session_id):
     """The pids of the processes in session `session_id` that have not exited, sorted.
 
-    macOS `ps` cannot print a session id, so `ps` lists every process and `os.getsid` reads each
-    one's session; both work on Linux and macOS. A process that exits between the two is skipped,
-    and a zombie is not counted, as in `live_group_processes`.
+    `ps` lists every process and `os.getsid` reads each one's session, which is how a Linux host
+    answers the question. A process that exits between the two is skipped, and a zombie is not
+    counted, as in `live_group_processes`.
     """
     r = subprocess.run(['ps', '-e', '-o', 'pid=,stat='], capture_output=True, text=True)
     if r.returncode != 0:
@@ -661,7 +1267,7 @@ def file_mods(rel, targets):
     return tail
 
 
-def check(root, recs, exact=False):
+def check(root, recs, exact=False, require_regions=False):
     bad = False
     for f, line, name, state, path, rest in recs:
         where = f'{f.relative_to(root)}:{line}'
@@ -688,13 +1294,12 @@ def check(root, recs, exact=False):
             print(f'falsify: {where}: patch {path} does not exist', file=sys.stderr)
             bad = True
             continue
-        text = p.read_text()
+        with open(p, encoding='utf-8', newline='') as fh:
+            text = fh.read()
         if 'diff --git' not in text:
             print(f'falsify: {where}: {path} carries no unified diff', file=sys.stderr)
             bad = True
             continue
-        if not text.startswith(('diff --git', '///', '/*', '#')) and not re.match(r'^\s*///', text):
-            pass  # prose above the first hunk is checked by applying, not by guessing formats
         try:
             patch_architectures(text)
         except ValueError as e:
@@ -706,6 +1311,26 @@ def check(root, recs, exact=False):
                   file=sys.stderr)
             bad = True
             continue
+        has_region = any(line.startswith('Region:') for line in patch_head(text))
+        if has_region:
+            findings, notices = region_findings(root, path)
+            for note in notices:
+                print(f'falsify: {note}')
+            for sentence in findings:
+                msg = f'{where}: patch {path}: {sentence}'
+                if require_regions:
+                    print(f'falsify: {msg}', file=sys.stderr)
+                    bad = True
+                else:
+                    print(f'::warning title=falsification patch region::{msg}')
+            continue
+        sentence = (f'{where}: patch {path} carries no Region: line, so its hunks are held to '
+                    f'their line numbers; record it with python3 helpers/falsify.py --record {name}')
+        if require_regions:
+            print(f'falsify: {sentence}', file=sys.stderr)
+            bad = True
+        else:
+            print(f'::warning title=falsification patch has no region::{sentence}')
         problems = exact_findings(root, path)
         if problems:
             why = '; '.join(problems)
@@ -878,7 +1503,16 @@ def main(argv):
     ap.add_argument('--loom', action='store_true',
                     help='the loom models\' records, replayed under --cfg loom, not the Kani harnesses')
     ap.add_argument('--exact-patches', action='store_true',
-                    help='a patch that applies only at an offset or with fuzz fails, not warns')
+                    help='a patch with no Region: line that applies only at an offset or with fuzz fails, not warns')
+    ap.add_argument('--require-regions', action='store_true',
+                    help='a patch whose recorded region is not where its header says fails, not warns')
+    ap.add_argument('--record', metavar='HARNESS',
+                    help='write the patch named by this harness from the source, Region: lines and hunk numbers included')
+    ap.add_argument('--write', metavar='PATH', help='with --record, write this patch path instead of the record\'s')
+    ap.add_argument('--weakening', metavar='FILE', help='with --record, the new weakening as a unified diff')
+    ap.add_argument('--dry-run', action='store_true', help='with --record, print the candidate patch and write nothing')
+    ap.add_argument('--no-replay', action='store_true',
+                    help='with --record, skip the harness replay; the falsification gate replays it')
     ap.add_argument('--limit', type=int, default=900)
     ap.add_argument('--plan', type=int, metavar='PER_SHARD',
                     help='print the Kani shard count for PER_SHARD replays a shard')
@@ -892,6 +1526,30 @@ def main(argv):
     if args.selftest:
         return selftest()
     root = Path(args.manifest_path).resolve().parent
+    if args.record:
+        try:
+            targets = crate_targets(root)
+            recs = loom_records(root) if args.loom else records(root)
+        except RuntimeError as e:
+            print(f'falsify: {e}', file=sys.stderr)
+            return 1
+        chosen = None
+        for r in recs:
+            if r[2] and r[3] == 'replayable':
+                if module_prefix(r[0], root, targets) + r[2] == args.record:
+                    chosen = r
+        if chosen is None:
+            print(f'falsify: no replayable harness {args.record!r} under {root}', file=sys.stderr)
+            return 1
+        patch_rel = args.write or chosen[4]
+        if not patch_rel:
+            print(f'falsify: {args.record} names no patch; pass --write PATH', file=sys.stderr)
+            return 1
+        weakening = None
+        if args.weakening:
+            with open(args.weakening, encoding='utf-8', newline='') as fh:
+                weakening = fh.read()
+        return record(root, args.record, patch_rel, weakening, args.dry_run, args.no_replay)
     if args.loom and (args.plan is not None or args.shard is not None):
         print('falsify: --plan and --shard shard the Kani replays; the loom models run in one job',
               file=sys.stderr)
@@ -948,7 +1606,7 @@ def main(argv):
         else:
             print('falsify: no #[kani::proof] harness under src/; nothing to falsify')
         return 0
-    bad = check(root, recs, args.exact_patches)
+    bad = check(root, recs, args.exact_patches, args.require_regions)
     if not args.check:
         try:
             targets, target_directory = crate_layout(root)
@@ -1330,6 +1988,294 @@ fn check_add() {
         expect('the finding names the line shift', 'offset 1 line' in found[0], True)
         (root / 'src' / 'lib.rs').write_text(body.replace('// line 14', '// changed'))
         expect('a changed context fails', any('does not apply' in f for f in exact_findings(root, rel)), True)
+
+    # The region rule: a header anchors a hunk on its text, inside the item it names.
+    import contextlib, io
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        (root / 'src').mkdir()
+        (root / 'falsifications').mkdir()
+        subprocess.run(['git', 'init', '-q'], cwd=root)
+
+        pair = ('//! A fixture file.\n//!\n\n\nfn first() {\n'
+                + ''.join(f'    let v{i} = {i};\n' for i in range(9))
+                + '    let target = 0;\n}\n\nfn second() {\n'
+                + ''.join(f'    let v{i} = {i};\n' for i in range(9))
+                + '    let target = 0;\n}\n')
+        one = ('//! one\n//!\n\nfn first() {\n    let unique = 1;\n    let keep = 0;\n'
+               '    let tail = 9;\n}\n')
+        pair_path = root / 'src' / 'lib.rs'
+        one_path = root / 'src' / 'one.rs'
+
+        def reset():
+            for stale in (root / 'falsifications').glob('*'):
+                stale.unlink()
+            pair_path.write_text(pair)
+            one_path.write_text(one)
+
+        def rec(path, text, patch_rel='falsifications/a.patch'):
+            return record(root, 'h', patch_rel, text, no_replay=True,
+                          out=io.StringIO(), err=io.StringIO())
+
+        def region_rel(name='a.patch'):
+            return f'falsifications/{name}'
+
+        # 2. A region at its recorded line is accepted silently.
+        reset()
+        w = ('diff --git a/src/lib.rs b/src/lib.rs\n--- a/src/lib.rs\n+++ b/src/lib.rs\n'
+             '@@ -14,3 +14,3 @@\n     let v8 = 8;\n-    let target = 0;\n+    let target = 1;\n }\n')
+        expect('record the pair patch', rec('h', w), 0)
+        expect('a region at its recorded line is silent', region_findings(root, region_rel()), ([], []))
+
+        # 3. A moved region inside its item is accepted, with one notice.
+        reset()
+        expect('record for the move', rec('h', w), 0)
+        pair_path.write_text('// moved\n' + pair)
+        found, notices = region_findings(root, region_rel())
+        expect('a move has no finding', found, [])
+        expect('a move has one notice', len(notices), 1)
+        expect('the notice names the landed line', 'applies at line 15' in notices[0], True)
+        expect('the notice names the distance', '1 line from its recorded 14' in notices[0], True)
+        expect('the notice names the item', 'inside first' in notices[0], True)
+
+        # 4. Two identical copies in two items are each accepted in their own item.
+        reset()
+        second = ('diff --git a/src/lib.rs b/src/lib.rs\n--- a/src/lib.rs\n+++ b/src/lib.rs\n'
+                  '@@ -27,3 +27,3 @@\n     let v8 = 8;\n-    let target = 0;\n+    let target = 1;\n }\n')
+        expect('record the first item', rec('h', w, 'falsifications/first.patch'), 0)
+        expect('record the second item', rec('h', second, 'falsifications/second.patch'), 0)
+        pair_path.write_text('// moved\n' + pair)
+        a_found, a_notices = region_findings(root, 'falsifications/first.patch')
+        b_found, b_notices = region_findings(root, 'falsifications/second.patch')
+        expect('the first copy has no finding', a_found, [])
+        expect('the second copy has no finding', b_found, [])
+        expect('the first copy has one notice', len(a_notices), 1)
+        expect('the second copy has one notice', len(b_notices), 1)
+        expect('both drift one line', ('1 line from' in a_notices[0], '1 line from' in b_notices[0]),
+               (True, True))
+
+        # 5. A changed region is refused, even when the patch applies.
+        reset()
+        expect('record before the rewrite', rec('h', w), 0)
+        pair_path.write_text(pair.replace('    let target = 0;', '    let target = 9;', 1))
+        applied = git_apply(root, Path(region_rel()), '--check')
+        found, notices = region_findings(root, region_rel())
+        expect('the changed patch still applies', applied.returncode, 0)
+        expect('a changed region is one finding', len(found), 1)
+        expect('the finding names the changed item', 'inside first has changed' in found[0], True)
+        expect('the finding names the surviving item', 'inside second' in found[0], True)
+        expect('the finding names the surviving line', 'line 27' in found[0], True)
+
+        # The single-item fixture for the rename, the loss and the hand-widened header.
+        reset()
+        single = ('diff --git a/src/one.rs b/src/one.rs\n--- a/src/one.rs\n+++ b/src/one.rs\n'
+                  '@@ -5,3 +5,3 @@\n     let unique = 1;\n-    let keep = 0;\n+    let keep = 1;\n     let tail = 9;\n')
+        expect('record the single item', rec('h', single, 'falsifications/one.patch'), 0)
+
+        # 6. A renamed item with intact text is accepted, with a notice.
+        one_path.write_text(one.replace('fn first()', 'fn first_v2()'))
+        found, notices = region_findings(root, 'falsifications/one.patch')
+        expect('a rename has no finding', found, [])
+        expect('a rename has one notice', len(notices), 1)
+        expect('the notice names the stale item', 'first is no longer in the file' in notices[0], True)
+        expect('the notice names the new item', 'first_v2' in notices[0], True)
+
+        # 7. A changed region with no surviving copy is refused.
+        reset()
+        rec('h', single, 'falsifications/one.patch')
+        one_path.write_text(one.replace('let keep = 0', 'let keep = 5'))
+        found, _ = region_findings(root, 'falsifications/one.patch')
+        expect('a lost region is one finding', len(found), 1)
+        expect('the finding names the digest',
+               region_digest(['    let unique = 1;', '    let keep = 0;', '    let tail = 9;'])[:12]
+               in found[0], True)
+        expect('the finding says no region survives', 'no region of' in found[0], True)
+
+        # 8. A header that does not match its own hunk is refused.
+        reset()
+        rec('h', single, 'falsifications/one.patch')
+        stored = (root / 'falsifications' / 'one.patch').read_text()
+        old_digest = region_digest(['    let unique = 1;', '    let keep = 0;', '    let tail = 9;'])
+        widened = (f'Region: 1 src/one.rs first sha256:{old_digest}\n\n'
+                   'diff --git a/src/one.rs b/src/one.rs\n--- a/src/one.rs\n+++ b/src/one.rs\n'
+                   '@@ -4,5 +4,5 @@\n fn first() {\n     let unique = 1;\n-    let keep = 0;\n'
+                   '+    let keep = 1;\n     let tail = 9;\n }\n')
+        (root / 'falsifications' / 'one.patch').write_text(widened)
+        found, _ = region_findings(root, 'falsifications/one.patch')
+        expect('a stale header is one finding', len(found), 1)
+        expect('the finding names the hunk digest', 'the hunk\'s own text hashes to' in found[0], True)
+        expect('the finding says it was not recorded', 'was not recorded from this hunk' in found[0], True)
+        (root / 'falsifications' / 'one.patch').write_text(stored)
+
+        # 9. The grammar is refused field by field.
+        reset()
+        digest = region_digest(['    let unique = 1;', '    let keep = 0;', '    let tail = 9;'])
+        good = f'Region: 1 src/one.rs first sha256:{digest}\n'
+        body = ('diff --git a/src/one.rs b/src/one.rs\n--- a/src/one.rs\n+++ b/src/one.rs\n'
+                '@@ -5,3 +5,3 @@\n     let unique = 1;\n-    let keep = 0;\n+    let keep = 1;\n'
+                '     let tail = 9;\n')
+        expect('a well-formed line parses', region_declarations(good + body),
+               ({1: ('src/one.rs', 'first', digest)}, []))
+        expect('a malformed line is a finding',
+               len(region_declarations('Region: 1 src/one.rs first sha256:abc\n' + body)[1]), 1)
+        expect('a repeated hunk is a finding',
+               len(region_declarations(good + good + body)[1]), 1)
+        expect('a hunk number with no hunk is a finding',
+               len(region_declarations(good.replace('Region: 1', 'Region: 2') + body)[1]), 1)
+        (root / 'falsifications' / 'one.patch').write_text(
+            good.replace('src/one.rs', 'src/other.rs') + body)
+        expect('a disagreeing path is a finding',
+               len(region_findings(root, 'falsifications/one.patch')[0]), 1)
+        (root / 'falsifications' / 'one.patch').write_text(
+            f'Region: 1 src/one.rs first sha256:{region_digest([])}\n\n'
+            'diff --git a/src/one.rs b/src/one.rs\n--- a/src/one.rs\n+++ b/src/one.rs\n'
+            '@@ -6,0 +7 @@\n+    let extra = 1;\n')
+        expect('a Region: line on an addition-only hunk is a finding',
+               len(region_findings(root, 'falsifications/one.patch')[0]), 1)
+
+        # 11. The recorder is idempotent and refreshes the numbers.
+        reset()
+        rec('h', single, 'falsifications/one.patch')
+        stored = (root / 'falsifications' / 'one.patch').read_text()
+        out = io.StringIO()
+        err = io.StringIO()
+        expect('a dry run of the stored patch exits 0',
+               record(root, 'h', 'falsifications/one.patch', dry_run=True, no_replay=True,
+                      out=out, err=err), 0)
+        expect('a dry run prints the stored bytes', out.getvalue(), stored)
+        one_path.write_text('// moved\n' + one)
+        out = io.StringIO()
+        err = io.StringIO()
+        expect('a moved dry run exits 0',
+               record(root, 'h', 'falsifications/one.patch', dry_run=True, no_replay=True,
+                      out=out, err=err), 0)
+        expect('a moved dry run says the old line', '(was 5)' in err.getvalue(), True)
+        expect('a moved dry run writes the new line', 'line 6' in err.getvalue(), True)
+        (root / 'falsifications' / 'one.patch').write_text(out.getvalue())
+        expect('the refreshed patch has no finding',
+               region_findings(root, 'falsifications/one.patch')[0], [])
+        expect('the refreshed patch has no notice',
+               region_findings(root, 'falsifications/one.patch')[1], [])
+
+        # 12. The recorder refuses rather than guesses.
+        reset()
+        rec('h', w)
+        stored = (root / 'falsifications' / 'a.patch').read_text()
+        refusals = [
+            ('weakens nothing',
+             '@@ -14 +14 @@\n-    let target = 0;\n+    let target = 0;\n', 'weakens nothing'),
+            ('only adds',
+             '@@ -14,0 +15 @@\n+    let extra = 1;\n',
+             'only adds lines'),
+            ('stale',
+             '@@ -14 +14 @@\n-    let missing = 1;\n+    let missing = 2;\n',
+             'is not in src/lib.rs'),
+            ('occurs twice',
+             '-    let target = 0;\n+    let target = 1;\n',
+             'occurs at lines 15 and 28'),
+            ('a hint that names no copy',
+             '@@ -99 +99 @@\n-    let target = 0;\n+    let target = 1;\n',
+             'says 99'),
+        ]
+        for label, text, phrase in refusals:
+            err = io.StringIO()
+            code = record(root, 'h', region_rel(), text, no_replay=True, out=io.StringIO(), err=err)
+            expect(f'refused: {label}', code, 1)
+            expect(f'the refusal names it: {label}', phrase in err.getvalue(), True)
+            expect(f'nothing was written: {label}', (root / 'falsifications' / 'a.patch').read_text(),
+                   stored)
+
+        # 13. --record writes no unproven header.
+        duplicate = ('@@ -14,3 +14,3 @@\n     let v8 = 8;\n-    let target = 0;\n+    let target = 1;\n }\n'
+                     '@@ -14,3 +14,3 @@\n     let v8 = 8;\n-    let target = 0;\n+    let target = 2;\n }\n')
+        err = io.StringIO()
+        expect('an unappliable candidate is refused',
+               record(root, 'h', region_rel(), duplicate, no_replay=True, out=io.StringIO(), err=err), 1)
+        expect('nothing was written for the unappliable candidate',
+               (root / 'falsifications' / 'a.patch').read_text(), stored)
+        expect('the .tmp file is gone', (root / 'falsifications' / 'a.patch.tmp').exists(), False)
+
+        # 14. A stored patch's head survives a recording from a bare diff.
+        reset()
+        stored_head = ['Falsifies `h`: the total is wrong.', '',
+                       'The defect: the total adds its two inputs.', '',
+                       'Expected to fail: the assertion.']
+        expect('record the patch that carries a head',
+               rec('h', '\n'.join(stored_head) + '\n\n' + w), 0)
+        expect('the recorded patch carries the head',
+               (root / region_rel()).read_text().splitlines()[:5], stored_head)
+        expect('a bare diff has no head of its own', patch_head(w), [])
+        expect('record again from the bare diff', rec('h', w), 0)
+        again = (root / region_rel()).read_text()
+        expect('a bare diff keeps the stored head', again.splitlines()[:5], stored_head)
+        expect('the kept head stands before the Region: lines',
+               again.startswith('\n'.join(stored_head) + '\n\nRegion: '), True)
+        expect('the kept head leaves no finding', region_findings(root, region_rel())[0], [])
+
+        # 15. A full patch text still supplies its own head.
+        reset()
+        expect('record a patch to overwrite its head',
+               rec('h', '\n'.join(stored_head) + '\n\n' + w), 0)
+        new_head = ['Falsifies `h`: the total is wrong now.', '',
+                    'The defect: the total subtracts its inputs.', '',
+                    'Expected to fail: the new assertion.']
+        expect('record from a full patch text',
+               rec('h', '\n'.join(new_head) + '\n\n' + w), 0)
+        after = (root / region_rel()).read_text()
+        expect('a full patch text uses its own head', after.splitlines()[:5], new_head)
+        expect('the stored head is replaced', stored_head[2] in after, False)
+
+        # 16. A move-only patch, whose removed and added lines are equal, records its Region: line.
+        reset()
+        move_only = ('diff --git a/src/one.rs b/src/one.rs\n--- a/src/one.rs\n+++ b/src/one.rs\n'
+                     '@@ -5,4 +5,4 @@\n fn first() {\n-    let unique = 1;\n     let keep = 0;\n'
+                     '+    let unique = 1;\n     let tail = 9;\n')
+        expect('record a move-only patch',
+               rec('h', move_only, 'falsifications/move.patch'), 0)
+        move_path = root / 'falsifications' / 'move.patch'
+        moved = move_path.read_text() if move_path.is_file() else ''
+        expect('the move-only patch carries a Region: line',
+               'Region: 1 src/one.rs first sha256:' in moved, True)
+        expect('the move-only patch has no finding',
+               region_findings(root, 'falsifications/move.patch'), ([], []))
+
+    # 1 and 10: a headerless patch takes today's path, and the crate's switch changes the polarity.
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        (root / 'src').mkdir()
+        (root / 'falsifications').mkdir()
+        thirty = ''.join(f'// line {i}\n' for i in range(30))
+        (root / 'src' / 'lib.rs').write_text(
+            thirty + '\n/// Falsification: replayable `falsifications/src.lib.h.patch`\n'
+            '#[kani::proof]\nfn h() {}\n')
+        (root / 'falsifications' / 'src.lib.h.patch').write_text(
+            'diff --git a/src/lib.rs b/src/lib.rs\n--- a/src/lib.rs\n+++ b/src/lib.rs\n'
+            '@@ -14,3 +14,3 @@\n // line 13\n-// line 14\n+// weakened\n // line 15\n')
+        (root / 'src' / 'lib.rs').write_text('// added above\n' + (root / 'src' / 'lib.rs').read_text())
+
+        def headerless(*extra):
+            out, err = io.StringIO(), io.StringIO()
+            cwd = os.getcwd()
+            os.chdir(root)
+            try:
+                with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                    code = main(['falsify.py', '--manifest-path', str(root / 'Cargo.toml'),
+                                 '--check', *extra])
+            finally:
+                os.chdir(cwd)
+            return code, out.getvalue(), err.getvalue()
+
+        code, out, err = headerless()
+        expect('a headerless patch passes without the switch', code, 0)
+        expect('it prints the no-region warning',
+               '::warning title=falsification patch has no region::' in out, True)
+        code, out, err = headerless('--exact-patches')
+        expect('a headerless offset fails under --exact-patches', code, 1)
+        expect('stderr names the offset', 'offset 1 line' in err, True)
+        code, out, err = headerless('--require-regions')
+        expect('a headerless patch fails under --require-regions', code, 1)
+        expect('stderr names the recorder command', '--record' in err, True)
+
     print('falsify selftest: %s' % ('ok' if ok else 'FAILED'))
     return 0 if ok else 1
 

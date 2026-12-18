@@ -7,5 +7,4 @@
 name = "time"
 kind = "base"
 home = { repo = "time", status = "provisional" }
-crates = ["network_time_protocol"]
 programs = ["clock", "network_time_client"]

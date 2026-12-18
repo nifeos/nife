@@ -30,12 +30,11 @@
 //!   [`MAGIC`] with the new breaking part as its last digit, all in one change. Before the first
 //!   release, a break is allowed (ruled 2026-12-09).
 //!
-//! # BUGS
-//!
-//! **The page reaches only the built-in readers, which nothing checks.** The shell passes it to the
-//! programs on `swish::LEDGER_PAGE_PASS_LIST`, which run from the boot archive, where the loader
-//! judges no `INTERFACES` note (milestone 0956's first BUGS entry). An image run never sets the
-//! page's wiring bit, so a packaged `free` or `slabtop` holds no page (nifeos/nife#4873).
+//! **How a reader is passed it.** A built-in `free` or `slabtop` runs from the boot archive, where
+//! nothing judges its `INTERFACES` note (milestone 0956's first BUGS entry), so the shell's pass
+//! list names it. A packaged `free` or `slabtop` is passed the page because its `INTERFACES` note
+//! declares this interface (nifeos/nife#4873): the declaration the loader judges for its version
+//! also earns the grant, so the two cannot disagree and no list of package names is kept.
 //!
 //! Name: provisional, minted 2026-12-13 (UTC) by lane/session-ledger-page, as is the number.
 
@@ -385,7 +384,7 @@ mod tests {
     fn the_page_sits_below_the_machine_statistics_page() {
         const {
             assert!(
-                PAGE_VIRTUAL_ADDRESS + 4096 <= machine_statistics_contract::PAGE_VIRTUAL_ADDRESS
+                PAGE_VIRTUAL_ADDRESS + 4096 <= moho_abi::machine_statistics::PAGE_VIRTUAL_ADDRESS
             );
         }
     }

@@ -192,9 +192,9 @@ pub(super) struct TreeStarted {
     /// The disk tree, when the tree serves it: in place of the [`MountedTreeGrant`] the kernel
     /// grants on a boot it mounts.
     pub(super) disk_tree: Option<MountedTreeGrant>,
-    /// Messages that came on the spawn endpoint while this process waited, `(badge, w0, w1)`,
+    /// Messages that came on the spawn endpoint while this process waited, `(badge, w0, w1, w2)`,
     /// for the spawn loop to take as if they had come later.
-    pub(super) early: [Option<(u64, u64, u64)>; EARLY_MAXIMUM],
+    pub(super) early: [Option<(u64, u64, u64, u64)>; EARLY_MAXIMUM],
     /// What was not started because the table does not vouch for it.
     pub(super) refusals: Refusals,
 }
@@ -576,7 +576,7 @@ fn await_ready(
     spawn_endpoint: u64,
     console: u64,
     ready: usize,
-    early: &mut [Option<(u64, u64, u64)>; EARLY_MAXIMUM],
+    early: &mut [Option<(u64, u64, u64, u64)>; EARLY_MAXIMUM],
 ) -> bool {
     await_reports(spawn_endpoint, console, ready, early, |w0, _| match w0 {
         caretaker_start_conventions::READY | driver_process_contract::clock::READY => Some(true),
@@ -593,7 +593,7 @@ pub(super) fn await_reports(
     spawn_endpoint: u64,
     console: u64,
     ready: usize,
-    early: &mut [Option<(u64, u64, u64)>; EARLY_MAXIMUM],
+    early: &mut [Option<(u64, u64, u64, u64)>; EARLY_MAXIMUM],
     verdict: impl Fn(u64, [u64; 2]) -> Option<bool>,
 ) -> bool {
     let mut heard = 0;
@@ -604,7 +604,7 @@ pub(super) fn await_reports(
         } = receive_message(spawn_endpoint).into_message();
         if badge != spawn_protocol::SUPERVISION_BADGE {
             if let Some(slot) = early.get_mut(kept) {
-                *slot = Some((badge, w0, w1));
+                *slot = Some((badge, w0, w1, w2));
                 kept += 1;
             }
             continue;

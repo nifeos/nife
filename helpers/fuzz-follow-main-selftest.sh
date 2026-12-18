@@ -4,10 +4,12 @@
 # helpers/continuous-fuzz.sh), run by script/lint. No network, no KVM, no toolchain.
 #
 # A scratch upstream repository stands in for nifeos/nife, and a clone of it stands in for the host's
-# clone. Stubs first on PATH (the supervisor puts `$HOME/.cargo/bin` there) replace four programs: a
-# `git` that records each fetch and points the one upstream address at the scratch repository, a
-# `curl` that serves fixture API answers, and `rustup`, `cargo` and `qemu-system-x86_64` stubs that
-# make a window take a moment and end clean. It proves, against the four ruled limits:
+# clone. Stubs first on PATH (the supervisor puts `$HOME/.cargo/bin` there) replace these programs:
+# a `git` that records each fetch and points the one upstream address at the scratch repository, a
+# `curl` that serves fixture API answers, a `df` that reports 100 GB free so that the supervisor's
+# free-space floor does not depend on the disk of the machine that runs this, and `rustup`, `cargo`
+# and `qemu-system-x86_64` stubs that make a window take a moment and end clean. It proves, against
+# the four ruled limits:
 #
 #   - the fetch names only main of the public address, over https (limit 2);
 #   - main at the clone's own commit, and a main that does not contain it, each stay put and make no
@@ -86,6 +88,12 @@ echo "system call fuzzer: 5 seeds, 1 ms (stub)"
 echo "confined fuzzer: 5 seeds, 1 ms (stub)"
 exit 3
 STUB
+# 100 GB free, in 1024-byte blocks, so the supervisor's 20 GB floor never stops a window here.
+cat > "$bin/df" <<'STUB'
+#!/bin/sh
+echo "Filesystem 1024-blocks Used Available Capacity Mounted on"
+echo "/dev/stub 100000000 1 97656250 1% /"
+STUB
 chmod +x "$bin"/*
 
 cat > "$STUB_API/rules.json" <<'JSON'
@@ -104,9 +112,14 @@ g() { git -c user.name=selftest -c user.email=selftest@invalid -c commit.gpgsign
 # and C shares no history with A, as a rewritten main would not.
 up="$STUB_UPSTREAM"
 mkdir -p "$up/helpers/systemd"
-for f in continuous-fuzz.sh fuzz-follow-main.py qemu-bounded.sh qemu-path.sh rustup-retry.sh \
+for f in continuous-fuzz.sh fuzz-follow-main.py fuzz_windows.py qemu-bounded.sh qemu-path.sh rustup-retry.sh \
     qemu-runner-x86_64.sh; do
-    cp -p "$here/$f" "$up/helpers/$f"
+    # The supervisor runs the vendored retry engine, which is what helpers/rustup-retry.sh wraps.
+    if [ "$f" = rustup-retry.sh ]; then
+        cp -p "$here/../vendor/crate-workflows/helpers/$f" "$up/helpers/$f"
+    else
+        cp -p "$here/$f" "$up/helpers/$f"
+    fi
 done
 cp "$here/systemd/nife-fuzz.service" "$up/helpers/systemd/"
 g -C "$up" init --quiet --initial-branch=main

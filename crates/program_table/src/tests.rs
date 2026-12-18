@@ -5,13 +5,18 @@
 //!
 //! Name: provisional, minted 2026-11-14 (UTC) by lane milestone/1094-grant-plan-split.
 
+extern crate std;
+
+use std::format;
+
 use grant_plan::{line_verb, write_argument_page};
 use moho_abi::grant::{Manifest, ShortOptions};
 
 use crate::spawn_protocol::{
-    ALL_PASSABLE, PASSABLE, SPAWN_ACTIVATION_DIRECTORY_NOT_IN_A_CHILD,
-    SPAWN_CATALOG_NOT_IN_A_CHILD, SPAWN_CHILD_BELOW_ROOT, SPAWN_INDEX_STORE_NOT_IN_A_CHILD,
-    SPAWN_INSTALLER_NOT_IN_A_CHILD, SPAWN_NOT_IN_A_CHILD, is_not_passed, pass_bit, pass_set,
+    ALL_PASSABLE, PASSABLE, PassList, SHELL_CHILD_BUDGET_PAGES, SHELL_CHILD_MINIMUM_PAGES,
+    SPAWN_ACTIVATION_DIRECTORY_NOT_IN_A_CHILD, SPAWN_CATALOG_NOT_IN_A_CHILD,
+    SPAWN_CHILD_BELOW_ROOT, SPAWN_INDEX_STORE_NOT_IN_A_CHILD, SPAWN_INSTALLER_NOT_IN_A_CHILD,
+    SPAWN_NOT_IN_A_CHILD, is_isolated_child_slice, is_not_passed, pass_bit, pass_list,
 };
 use crate::*;
 
@@ -184,11 +189,11 @@ fn a_verb_narrows_and_never_widens() {
     assert_eq!(ManifestAuthorities::from_bits(1 << 15), None);
 }
 
-/// **Exactly one program holds the installer endpoint, and it is a `std` program** (milestone
-/// 809 (the package client becomes a program), the 2026-10-06 ruling: by default only
-/// `jig` holds the installer endpoint). The progenitor places the endpoint, its reply
-/// endpoint and the catalog page in the `std` layout only, so a native program declaring
-/// either would be planned and not delivered; and no image may declare them.
+/// **Exactly one built-in program holds the installer endpoint, and it is a `std` program**
+/// (milestone 809 (the package client becomes a program), the 2026-10-06 ruling: by default only
+/// `jig` holds the installer endpoint). The progenitor places the endpoint, its reply endpoint and
+/// the catalog page in the `std` layout only. An image may declare them now (decision 339, F2 A);
+/// the spawn service's holdings decide what it receives.
 #[test]
 fn only_jig_holds_the_installer_and_the_catalog() {
     for &p in Program::ALL {
@@ -206,20 +211,18 @@ fn only_jig_holds_the_installer_and_the_catalog() {
         }
     }
     let jig = Program::Jig.manifest();
-    assert!(!image_can_carry(&jig));
-    assert!(!image_can_carry(&Manifest {
+    assert!(image_can_carry(&jig));
+    assert!(image_can_carry(&Manifest {
         installer: false,
         ..jig
     }));
-    // Milestone 801: the index store alone is enough to refuse an image.
-    assert!(!image_can_carry(&Manifest {
+    assert!(image_can_carry(&Manifest {
         installer: false,
         catalog: false,
         network: false,
         ..jig
     }));
-    // Milestone 809: so is the activation directory.
-    assert!(!image_can_carry(&Manifest {
+    assert!(image_can_carry(&Manifest {
         installer: false,
         catalog: false,
         index_store: IndexStoreDeclaration::Forbidden,
@@ -392,34 +395,67 @@ fn only_a_status_code_is_a_childs_answer() {
     }
 }
 
-/// **An isolated child's budget is its fixed cost, one `std` region and its headroom** (nifeos/nife#4773,
-/// ruled 2026-12-12 (UTC)): 45 + 384 + 19. Every region a named program is held in fits beside the
-/// fixed cost except an installer verb's, which the child refuses before it splits anything.
+/// **An isolated child's default slice is its fixed cost, one `std` region and its headroom**
+/// (nifeos/nife#4773, ruled 2026-12-12 (UTC)): 46 + 384 + 18. Every region a named program is held
+/// in fits beside the fixed cost except an installer verb's, which the child refuses before it
+/// splits anything.
 #[test]
 fn an_isolated_child_holds_one_std_job_but_not_an_install() {
     use isolated_child::*;
-    assert_eq!(SHELL_CHILD_FIXED_PAGES, 45);
-    assert_eq!(SHELL_CHILD_BUDGET_PAGES, 45 + STD_REGION_PAGES + 19);
+    assert_eq!(SHELL_CHILD_FIXED_PAGES, 46);
+    assert_eq!(SHELL_CHILD_BUDGET_PAGES, 46 + STD_REGION_PAGES + 18);
     assert_eq!(SHELL_CHILD_BUDGET_PAGES, 448);
-    assert_eq!(SHELL_CHILD_JOB_PAGES, 403);
+    assert_eq!(SHELL_CHILD_JOB_PAGES, 402);
+    assert_eq!(
+        isolated_child_job_pages(SHELL_CHILD_BUDGET_PAGES),
+        SHELL_CHILD_JOB_PAGES
+    );
     let jig = Program::Jig.manifest();
     let list = Program::Jig.narrowed_by_verb(&jig, Some(b"list"));
     let install = Program::Jig.narrowed_by_verb(&jig, Some(b"install"));
+    assert!(fits_in_isolated_child(
+        SHELL_CHILD_BUDGET_PAGES,
+        job_region_pages(&list, false)
+    ));
     let update = Program::Jig.narrowed_by_verb(&jig, Some(b"update"));
     let list_u = Program::Jig.narrowed_by_verb(&jig, Some(b"list -u"));
-    assert!(fits_in_isolated_child(job_region_pages(&list, false)));
-    assert!(fits_in_isolated_child(job_region_pages(&update, false)));
-    assert!(fits_in_isolated_child(job_region_pages(&list_u, false)));
-    assert!(!fits_in_isolated_child(job_region_pages(&install, false)));
-    assert!(fits_in_isolated_child(DIRECTORY_JOB_REGION_PAGES));
-    assert!(fits_in_isolated_child(SHELL_CHILD_JOB_PAGES));
-    assert!(!fits_in_isolated_child(SHELL_CHILD_JOB_PAGES + 1));
+    assert!(fits_in_isolated_child(
+        SHELL_CHILD_BUDGET_PAGES,
+        job_region_pages(&update, false)
+    ));
+    assert!(fits_in_isolated_child(
+        SHELL_CHILD_BUDGET_PAGES,
+        job_region_pages(&list_u, false)
+    ));
+    assert!(!fits_in_isolated_child(
+        SHELL_CHILD_BUDGET_PAGES,
+        job_region_pages(&install, false)
+    ));
+    assert!(fits_in_isolated_child(
+        SHELL_CHILD_BUDGET_PAGES,
+        DIRECTORY_JOB_REGION_PAGES
+    ));
+    assert!(fits_in_isolated_child(
+        SHELL_CHILD_BUDGET_PAGES,
+        SHELL_CHILD_JOB_PAGES
+    ));
+    assert!(!fits_in_isolated_child(
+        SHELL_CHILD_BUDGET_PAGES,
+        SHELL_CHILD_JOB_PAGES + 1
+    ));
+    assert!(fits_in_isolated_child(600, 554));
+    assert!(!fits_in_isolated_child(600, 555));
+    assert!(fits_in_isolated_child(
+        SHELL_CHILD_MINIMUM_PAGES,
+        DIRECTORY_JOB_REGION_PAGES
+    ));
+    assert!(!fits_in_isolated_child(10, 1));
     // A `std` file run by its path pays its image twice, once for its region and once for the
     // frames it is staged through, so only a tiny one fits.
     let small = image_region_pages(9, StartupContract::Std, JOB_REGION_PAGES) + 9;
     let larger = image_region_pages(10, StartupContract::Std, JOB_REGION_PAGES) + 10;
-    assert!(fits_in_isolated_child(small));
-    assert!(!fits_in_isolated_child(larger));
+    assert!(fits_in_isolated_child(SHELL_CHILD_BUDGET_PAGES, small));
+    assert!(!fits_in_isolated_child(SHELL_CHILD_BUDGET_PAGES, larger));
 }
 
 /// **Each part alone is refused a child with its own word**, on a hand-made manifest, because
@@ -651,13 +687,24 @@ fn a_region_word_carries_its_label_and_nothing_else_is_one() {
 }
 
 /// **A `--pass` list names a set of the seven authorities**, one bit each in the order the service
-/// checks them, and anything else names none.
+/// checks them, and anything else names none. A list with no `memory=` entry gives the default
+/// slice.
 #[test]
 fn a_pass_list_names_a_set_of_passable_authorities() {
-    assert_eq!(pass_set(b"clock"), Some(1));
-    assert_eq!(pass_set(b"clock,network"), Some(0b1_0001));
-    assert_eq!(pass_set(b"sync,clock"), Some(0b100_0001));
-    assert_eq!(pass_set(b"clock,clock"), Some(1));
+    assert_eq!(pass_list(b"clock").map(|p| p.authorities), Some(1));
+    assert_eq!(
+        pass_list(b"clock,network").map(|p| p.authorities),
+        Some(0b1_0001)
+    );
+    assert_eq!(
+        pass_list(b"sync,clock").map(|p| p.authorities),
+        Some(0b100_0001)
+    );
+    assert_eq!(pass_list(b"clock,clock").map(|p| p.authorities), Some(1));
+    assert_eq!(
+        pass_list(b"clock").map(|p| p.slice_pages),
+        Some(SHELL_CHILD_BUDGET_PAGES)
+    );
     let mut all = [0_u8; 128];
     let mut len = 0;
     for (name, _) in PASSABLE {
@@ -668,7 +715,10 @@ fn a_pass_list_names_a_set_of_passable_authorities() {
         all[len..len + name.len()].copy_from_slice(name);
         len += name.len();
     }
-    assert_eq!(pass_set(&all[..len]), Some(ALL_PASSABLE));
+    assert_eq!(
+        pass_list(&all[..len]).map(|p| p.authorities),
+        Some(ALL_PASSABLE)
+    );
     for bad in [
         &b""[..],
         b",",
@@ -683,7 +733,89 @@ fn a_pass_list_names_a_set_of_passable_authorities() {
         b"clock network",
         b"'clock'",
     ] {
-        assert_eq!(pass_set(bad), None, "{bad:?}");
+        assert_eq!(pass_list(bad), None, "{bad:?}");
+    }
+}
+
+/// **A `memory=<pages>` entry sets the child's slice**, in either position and beside any authority,
+/// and a size out of bounds or a list that marks it twice names nothing.
+#[test]
+fn a_pass_list_sets_the_childs_slice() {
+    assert_eq!(
+        pass_list(b"memory=600"),
+        Some(PassList {
+            authorities: 0,
+            slice_pages: 600
+        })
+    );
+    for list in [&b"clock,memory=600"[..], b"memory=600,clock"] {
+        assert_eq!(
+            pass_list(list),
+            Some(PassList {
+                authorities: 1,
+                slice_pages: 600
+            }),
+            "{list:?}"
+        );
+    }
+    assert_eq!(
+        pass_list(b"memory=144"),
+        Some(PassList {
+            authorities: 0,
+            slice_pages: 144
+        })
+    );
+    assert_eq!(
+        pass_list(b"memory=4294967295"),
+        Some(PassList {
+            authorities: 0,
+            slice_pages: 4294967295
+        })
+    );
+    for bad in [
+        &b"memory=143"[..],
+        b"memory=105",
+        b"memory=0",
+        b"memory=4294967296",
+        b"memory=99999999999",
+        // An entry past 10 digits is refused even when its value is in bounds.
+        b"memory=00000000600",
+        b"memory=",
+        b"memory",
+        b"memory=6x0",
+        b"memory=+600",
+        b"memory=-1",
+        b"memory= 600",
+        b"memory=600,memory=600",
+        b"memory=600,memory=700",
+        b"Memory=600",
+        b"memory:600",
+        b"memory=600,",
+    ] {
+        assert_eq!(pass_list(bad), None, "{bad:?}");
+    }
+}
+
+/// **A slice is in bounds and the size of its region** (nifeos/nife#4784, fork 2 A): the service
+/// accepts a size from the least slice to `u32::MAX`, and only when the delegated region is exactly
+/// that size.
+#[test]
+fn a_slice_is_in_bounds_and_the_size_of_its_region() {
+    for (count, size) in [
+        (448, 448),
+        (144, 144),
+        (u64::from(u32::MAX), u64::from(u32::MAX)),
+    ] {
+        assert!(is_isolated_child_slice(count, size), "{count}");
+    }
+    for (count, size) in [
+        (143, 143),
+        (448, 447),
+        (448, 449),
+        (0, 0),
+        (u64::from(u32::MAX) + 1, u64::from(u32::MAX) + 1),
+    ] {
+        assert!(!is_isolated_child_slice(count, size), "({count}, {size})");
     }
 }
 
@@ -707,7 +839,8 @@ fn each_refusal_has_the_bit_of_its_entry() {
 }
 
 /// **The refusal that teaches the names lists every one of them**, so a name added to `PASSABLE`
-/// without the sentence is caught here.
+/// without the sentence is caught here. It names the one entry that is not an authority too, and the
+/// least slice it takes, so the figure in the sentence follows the constant.
 #[test]
 fn the_malformed_sentence_names_every_passable_authority() {
     let sentence = grant_plan::Error::IsolateMalformed.message();
@@ -718,4 +851,9 @@ fn the_malformed_sentence_names_every_passable_authority() {
             "{name} is missing from: {sentence}"
         );
     }
+    assert!(sentence.contains("memory=<pages>"), "{sentence}");
+    assert!(
+        sentence.contains(&format!("{SHELL_CHILD_MINIMUM_PAGES} pages or more")),
+        "{sentence}"
+    );
 }

@@ -574,7 +574,7 @@ fn host_pass(hvf: bool, filtered: bool) -> bool {
 /// The host-excluded crates as `--exclude <crate>` pairs for a `--workspace` selection, derived by
 /// `helpers/host-excluded-crates.sh` rather than listed. Panics when the helper cannot run or fails.
 ///
-/// Every member that reaches `crates/user_mode_runtime` cannot compile for the host (`svc` and
+/// Every member that reaches `user_mode_runtime` cannot compile for the host (`svc` and
 /// `ecall` there are EL0 system calls), and the whole set must go: `--exclude` removes a package from
 /// the test selection, not from the dependency graph. One derivation serves script/lint's two
 /// clippy passes, script/coverage, script/mutation and this file's host and Miri passes.
@@ -624,13 +624,6 @@ fn host_tests() -> bool {
     );
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     if !cargo(&args) {
-        return false;
-    }
-
-    // `user_mode_runtime` is in the excluded set (its system calls fault without a kernel) and has a
-    // host test target all the same: its tests cover the pure logic (bounds checks, the frame
-    // layout, the tick conversion, the linker script's base) and never execute a system call.
-    if !cargo(&["test", "-p", "user_mode_runtime"]) {
         return false;
     }
 
@@ -1280,8 +1273,9 @@ fn hvf_both_images(filtered: bool) -> bool {
 /// failed if either failed or if together they selected nothing (milestone 609 (the system tests
 /// leave the kernel crate)). The kernel's runner keeps "a filter that selects nothing fails" for a
 /// bare `cargo test`; here the rule moves up to the leg, because the test the filter names lives in
-/// exactly one of the two images. The scanout and inbound checks are skipped, as they were already
-/// advisory under a filter: they assert on what particular tests draw and receive.
+/// exactly one of the two images. The scanout and inbound verdicts are advisory under a filter,
+/// but both host-side actors still run: they assert on what particular tests draw and receive, and
+/// a filter that selects those tests needs the same devices the unfiltered leg gives them.
 fn filtered_leg(arch: &str, target: &str) -> bool {
     let mut selected = 0;
     for package in ["kernel", "system_tests"] {
@@ -1291,6 +1285,22 @@ fn filtered_leg(arch: &str, target: &str) -> bool {
         // scanout verdict is advisory under a filter (the tests that paint may not be selected), so
         // it is never reported; only the key matters here.
         let referee = (package == "system_tests").then(|| ScanoutReferee::new(arch));
+        // **And with the inbound prober, for the same reason the referee is there.** A filtered run
+        // of `network_tests::a_host_process_connects_to_the_guest_and_is_answered` or
+        // `a_std_program_serves_a_granted_listening_port` failed the guest's own assertion with
+        // client code 0xE060, "nobody ever connected": both tests wait for a host process to reach
+        // them through the runner's `hostfwd`, this leg started nothing to make one, and the
+        // unfiltered leg (through `cargo_test_with_scanout_check`) does. A boot with the prober and
+        // one without are two different machines, so the filter would be exercising a path no
+        // unfiltered run takes. Constructed before the child because it is what sets
+        // `NIFE_HOSTFWD_PORT`, which the runner reads from the environment `cargo` inherits. Its
+        // verdict is dropped like the referee's, since a filter may not select either test that
+        // listens: `report(true)` below says the leg is filtered and prints `ADVISORY`.
+        //
+        // x86_64 is left out because its runner carries no `hostfwd` on any leg, which
+        // `cargo_test_with_scanout_only` says in full; a prober there would have no guest to reach.
+        let mut prober =
+            (package == "system_tests" && arch != "x86_64").then(|| InboundProber::new(arch));
         let (running, watcher) = watch_the_scanout(referee);
         let (ok, n) = cargo_test_counting_selected(
             &["test", "-p", package, "--target", target],
@@ -1298,6 +1308,11 @@ fn filtered_leg(arch: &str, target: &str) -> bool {
         );
         running.store(false, Ordering::Relaxed);
         let _ = watcher.join();
+        // Stopped and collected before the verdict is read, as the unfiltered leg does: the prober
+        // prints its trace on a green run too, and joining it is what ends its thread.
+        if let Some(prober) = prober.take() {
+            let _ = prober.report(true);
+        }
         if !ok {
             return false;
         }
@@ -1396,7 +1411,7 @@ fn hvf_kernel_leg(package: &str, watch_devices: bool) -> (bool, usize) {
 
     // Same ordering argument as the referee's: the prober has to stop while the guest is still
     // there, and its verdict is collected before QEMU is killed.
-    let inbound_ok = prober.is_none_or(|prober| prober.report());
+    let inbound_ok = prober.is_none_or(|prober| prober.report(filtered));
 
     // It is parked at a semihosting trap HVF will not answer, so it will never exit by itself.
     let _ = child.kill();

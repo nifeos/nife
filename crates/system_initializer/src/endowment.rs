@@ -60,7 +60,7 @@ pub struct BootEndowment {
     /// **The machine statistics page** (DECISIONS §225 (`free` sees the machine and your share)
     /// part 2): a `PageFrame` capability with `READ | GRANT` to the frame the kernel keeps its
     /// machine-wide counters in
-    /// (`crates/machine_statistics_contract`). Granted unconditionally, like
+    /// (`moho_abi::machine_statistics`). Granted unconditionally, like
     /// [`config_page`](BootEndowment::config_page), so its slot never moves. [`boot`](crate::boot) hands it to
     /// the boot prompt's shell when [`GRANT_MACHINE_PAGE`](crate::GRANT_MACHINE_PAGE) says the owner allows it, and keeps no
     /// copy; the shell sends it back with the spawn request of a program that declares

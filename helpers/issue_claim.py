@@ -33,7 +33,7 @@ An issue is held when any one of these is true, which is the strict reading on p
 
 1. A claim comment that no release comment follows. The first such claim wins; a claim written
    while another one stands is ignored, so a race between two lanes has one winner.
-2. Anyone is assigned, including a person assigned by hand with no comment at all. `agent-ready`
+2. Anyone is assigned, including a person assigned by hand with no comment at all. `triaged`
    beside it is the exception, below.
 3. An open pull request (draft or not) closes it with a keyword (`Closes #N`).
 
@@ -43,13 +43,18 @@ marker into their own comment changes nothing.
 
 # WHICH ISSUES AN AGENT TAKES
 
-`agent-ready` offers an issue to agent sessions. With an assignee, it offers the issue to that
+`triaged` offers an issue to agent sessions. With an assignee, it offers the issue to that
 person's agents (each of them, when several are assigned); with none, to any contributor's. A
 session acts for the login `gh api user` answers. An assignment without the label holds, and so does
 one to anybody else. `claim` takes the label off and assigns the holder; `drop`, `release` and the
 sweep put back what the claim found, so the marker says whether the label was on (`ready=yes`) and
 whether the holder was already assigned (`assigned=yes`). Nothing unassigns a person whose own
 assignment came first.
+
+`triaged` names the state: the issue has been assessed, placed in the roadmap with a priority, and
+is claimable unless a hold label says otherwise. It replaced `agent-ready`, which named the
+implementation. The old label is accepted during the transition, so an issue that still carries it
+is listed and can be claimed; a claim removes both, and a release restores `triaged`.
 
 GitHub lets only an account with at least triage on the repository add a label, so the label is a
 signal from inside the project. It says the issue may be worked, and not that its text may be
@@ -80,8 +85,9 @@ release has no lock to clean up. Every way out of `claim` gives it back, by its 
 run deletes another's. A run that is killed leaves it, and a claim that finds one older than
 `LOCK_MINUTES` removes exactly that one and continues.
 
-The names `agent-ready`, `needs-bench`, `nife.bench`, `handoff`, `ready`, `--continue` and
-`refs/issue-claim` are provisional, 2026-12-04 (UTC).
+The names `triaged` (formerly `agent-ready`), `needs-bench`, `nife.bench`, `handoff`, `ready`,
+`--continue` and `refs/issue-claim` are provisional, 2026-12-04 (UTC). The rename to `triaged` is
+2026-12-17 (UTC).
 
 # HOW ONE ENDS
 
@@ -133,8 +139,10 @@ STALE_DAYS = 14
 OUTSIDER_LIMIT = 1
 # An issue carrying one of these labels waits on a ruling and cannot be claimed.
 UNCLAIMABLE_LABELS = ("needs-architect",)
-# An issue any agent session may take, and one only a session that reaches the bench can take.
-READY_LABEL = "agent-ready"
+# The label that offers an issue to a claim: the state `triaged`, and the deprecated
+# `agent-ready` accepted during the transition.
+READY_LABEL = "triaged"
+LEGACY_READY_LABEL = "agent-ready"
 BENCH_LABEL = "needs-bench"
 # The repository that holds every claim lock, and how old a lock is before it counts as abandoned.
 LOCK_REPO = "nifeos/nife"
@@ -155,7 +163,7 @@ PULL_URL = re.compile(r"^https://github\.com/([A-Za-z0-9._-]+/[A-Za-z0-9._-]+)/p
 # The lane's owner is on its pull request's first line (nifeos/agent_workflow#22, ruled 2026-12-13
 # UTC); the format's home is nifeos/agent_workflow, skills/queue/SKILL.md, "The owner line".
 OWNER_FIELD = re.compile(r"\*\*Owner:\*\*\s*`?([^`\s]+)`?")
-OWNER_FORM = re.compile(r"^(claude-code|opencode)@[a-z0-9][a-z0-9-]*/[A-Za-z0-9._-]+$")
+OWNER_FORM = re.compile(r"^(claude-code|opencode|hermes)@[a-z0-9][a-z0-9-]*/[A-Za-z0-9._-]+$")
 
 
 class Claim:
@@ -220,6 +228,12 @@ def label_names(item):
     return [label["name"] for label in item.get("labels") or []]
 
 
+def is_ready(issue):
+    """True when the issue carries the readiness label, current or legacy."""
+    names = label_names(issue)
+    return READY_LABEL in names or LEGACY_READY_LABEL in names
+
+
 def bench_refusal(issue, bench):
     """Why a session is refused an issue that needs the bench, or None."""
     if BENCH_LABEL in label_names(issue) and not bench:
@@ -237,7 +251,7 @@ def quiet_claim(claim, open_pulls, pull_open, now):
 def offered(issue, login):
     """True when the issue is offered to this login's agents: READY_LABEL, and nobody or them assigned."""
     logins = [a["login"] for a in issue.get("assignees") or []]
-    return READY_LABEL in label_names(issue) and (not logins or login in logins)
+    return is_ready(issue) and (not logins or login in logins)
 
 
 def holds(issue, comments, open_pulls, continuing=None, login=None):
@@ -631,7 +645,7 @@ def claim_locked(repo, number, branch, continuing):
                   f"that repository's own branch `{branch}`. Not claimed.", file=sys.stderr)
             return 1
         url = pull["html_url"]
-    ready = READY_LABEL in label_names(issue)
+    ready = is_ready(issue)
     assigned = login in [a["login"] for a in issue.get("assignees") or []]
     body = claim_body(login, lane=branch, pull_request=url, ready=ready, assigned=assigned)
     before, mine, ours = {comment["id"] for comment in comments}, None, False
@@ -650,6 +664,7 @@ def claim_locked(repo, number, branch, continuing):
         assign(repo, number, login)
         if ready:
             unlabel(repo, number, READY_LABEL)
+            unlabel(repo, number, LEGACY_READY_LABEL)
     except BaseException:
         # Anything that stops us between the post and the printed id would orphan the comment. Only
         # a claim that won has an assignee and a label to put back.
@@ -857,7 +872,7 @@ def command_ready(repo, now=None):
     for item in issues:
         names, line = label_names(item), f"  #{item['number']} {item['title']}"
         claim = None
-        if READY_LABEL in names or item["assignees"]:
+        if is_ready(item) or item["assignees"]:
             issue, comments, open_pulls = fetch(repo, item["number"])
             claim = standing_claim(comments)
             if claim and claim.lane and not open_pulls and quiet_claim(
@@ -865,7 +880,7 @@ def command_ready(repo, now=None):
                 quiet.append(f"{line}: {claim.describe()}")
         if BENCH_LABEL in names:
             waiting.append(line + (f" ({claim.describe()})" if claim else ""))
-        if offered(item, login) or (READY_LABEL in names and claim and claim.holder == login):
+        if offered(item, login) or (is_ready(item) and claim and claim.holder == login):
             handoff = handed_off(comments)
             branch = handoff[0] if handoff and int(handoff[1].split("#")[1]) in open_pulls else None
             reason = refusal(issue, comments, open_pulls, branch, login) or bench_refusal(issue, bench)
@@ -1086,7 +1101,8 @@ def selftest_owner_line():
     assert not owner_takeable(other, me), "another live owner is not takeable"
     for good in ("claude-code@example-host/a648788a6cd708341",
                  "claude-code@example-host/session-0b0e4f2a-1c3d-4e5f-8a9b-0c1d2e3f4a5b",
-                 "opencode@example-host/ses_4f2a"):
+                 "opencode@example-host/ses_4f2a",
+                 "hermes@example-host/79d53cf9-ed3d-4823-a5a2-96ded2b3f82e"):
         assert OWNER_FORM.match(good), good
     for bad in ("none", "person@example-host/x", "claude-code@Example-host/a1", "claude-code@example-host/"):
         assert not OWNER_FORM.match(bad), bad

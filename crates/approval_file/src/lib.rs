@@ -78,8 +78,9 @@ pub enum Why {
 }
 
 /// **One package's entry**: the grants the file allows it, and the two policy answers. The
-/// allows are in the compiled records' order (directories by name, then the installer, the
-/// network, the service, the zones by name), each once, whatever order the file's keys were in.
+/// allows are in the compiled records' order (activation, catalog, console, directories by name,
+/// the index store, the installer, the network, reboot, the service, sync, the zones by name),
+/// each once, whatever order the file's keys were in.
 ///
 /// Name: provisional, minted 2026-10-28 (UTC) by milestone/911-scripted-installs-approval-file.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -109,6 +110,12 @@ pub struct Section<'a> {
 /// dirs    = { "monit/state" = "rw" }
 /// network = false
 /// installer = false
+/// reboot = false
+/// sync = false
+/// catalog = false
+/// activation_directory = false
+/// console_input = false
+/// index_store = false            # false, "r" or "rw"
 /// update  = true                 # whether an update may be installed; both answers required
 /// remove  = false                # whether the package may be removed
 /// ```
@@ -309,6 +316,12 @@ struct Building<'a> {
     service: bool,
     network: bool,
     installer: bool,
+    reboot: bool,
+    sync: bool,
+    catalog: bool,
+    index_store: Option<DirectoryRights>,
+    activation_directory: bool,
+    console_input: bool,
     update: Option<bool>,
     remove: Option<bool>,
     seen: Vec<&'a str>,
@@ -323,6 +336,12 @@ impl<'a> Building<'a> {
             service: false,
             network: false,
             installer: false,
+            reboot: false,
+            sync: false,
+            catalog: false,
+            index_store: None,
+            activation_directory: false,
+            console_input: false,
             update: None,
             remove: None,
             seen: Vec::new(),
@@ -353,6 +372,29 @@ impl<'a> Building<'a> {
             "service" => self.service = boolean(value).ok_or_else(|| err(Why::BadValue))?,
             "network" => self.network = boolean(value).ok_or_else(|| err(Why::BadValue))?,
             "installer" => self.installer = boolean(value).ok_or_else(|| err(Why::BadValue))?,
+            "reboot" => self.reboot = boolean(value).ok_or_else(|| err(Why::BadValue))?,
+            "sync" => self.sync = boolean(value).ok_or_else(|| err(Why::BadValue))?,
+            "catalog" => self.catalog = boolean(value).ok_or_else(|| err(Why::BadValue))?,
+            "activation_directory" => {
+                self.activation_directory = boolean(value).ok_or_else(|| err(Why::BadValue))?;
+            }
+            "console_input" => {
+                self.console_input = boolean(value).ok_or_else(|| err(Why::BadValue))?;
+            }
+            "index_store" => {
+                let bare = value
+                    .strip_suffix_comment()
+                    .ok_or_else(|| err(Why::BadValue))?;
+                self.index_store = match bare {
+                    "false" => None,
+                    _ => Some(
+                        DirectoryRights::parse(
+                            basic_string(value).ok_or_else(|| err(Why::BadValue))?,
+                        )
+                        .ok_or_else(|| err(Why::BadValue))?,
+                    ),
+                };
+            }
             "dirs" => {
                 for (key, value) in inline_table(value).ok_or_else(|| err(Why::BadValue))? {
                     let name = basic_string(key).ok_or_else(|| err(Why::BadValue))?;
@@ -379,13 +421,25 @@ impl<'a> Building<'a> {
     /// The section as its entry holds it, or the refusal for a missing policy answer.
     fn finish(mut self, at: usize) -> Result<Section<'a>, Error> {
         let err = |why| Error { at, why };
-        // The allows in the compiled records' order: directories by name, then the installer,
-        // the network, the service, the zones by name.
+        // The allows in the compiled records' order: activation, catalog, console, directories by
+        // name, the index store, the installer, the network, reboot, the service, sync, the zones.
         self.dirs.sort_by(|(a, _), (b, _)| (*a).cmp(*b));
         self.zones.sort_unstable();
         let mut allows = Vec::new();
+        if self.activation_directory {
+            allows.push(Granted::ActivationDirectory);
+        }
+        if self.catalog {
+            allows.push(Granted::Catalog);
+        }
+        if self.console_input {
+            allows.push(Granted::ConsoleInput);
+        }
         for (name, rights) in self.dirs {
             allows.push(Granted::Directory(name, rights));
+        }
+        if let Some(rights) = self.index_store {
+            allows.push(Granted::IndexStore(rights));
         }
         if self.installer {
             allows.push(Granted::Installer);
@@ -393,8 +447,14 @@ impl<'a> Building<'a> {
         if self.network {
             allows.push(Granted::Network);
         }
+        if self.reboot {
+            allows.push(Granted::Reboot);
+        }
         if self.service {
             allows.push(Granted::Service);
+        }
+        if self.sync {
+            allows.push(Granted::Sync);
         }
         for zone in self.zones {
             allows.push(Granted::Zone(zone));
@@ -578,7 +638,7 @@ impl TrimComment for str {
 
 /// The spelling a zone entry is held to: the resolver's canonical form, or the root zone as `.`.
 fn zone_is_canonical(zone: &str) -> bool {
-    zone == ROOT_ZONE || domain_name_resolution_contract::is_canonical_zone(zone.as_bytes())
+    zone == ROOT_ZONE || moho_abi::domain_name_resolution::is_canonical_zone(zone.as_bytes())
 }
 
 #[cfg(test)]

@@ -4,7 +4,7 @@
 #
 # The kernel and user crates are bare-metal and only run under QEMU, where host instrumentation
 # does not reach; DECISIONS §7 deliberately keeps the testable logic in host crates, and this
-# measures exactly those (capability, nifefs, device_tree_blob, static_elf, frames, page_tables, pci, ...). Requires
+# measures exactly those (capability, device_tree_blob, static_elf, frames, page_tables, pci, ...). Requires
 # cargo-llvm-cov. Not one of the canonical "Scripts to Rule Them All"; see notes/scripts.md.
 #
 #     script/coverage            the host crates, gated at the per-file floor (CI runs this)
@@ -42,7 +42,7 @@ fi
 # summary, an lcov file, and a browsable HTML report from that same data.
 #
 # The host-excluded half of the selection is DERIVED, not carried: helpers/host-excluded-crates.sh
-# asks cargo's dependency graph for every workspace crate that reaches `crates/user_mode_runtime`,
+# asks cargo's dependency graph for every workspace crate that reaches `user_mode_runtime`,
 # and those are the crates that cannot run on the host. `user_mode_runtime` is aarch64-only
 # inline asm (the user-mode system call runtime); `process_builder` and `hot_swap_server` are the runtime
 # halves of the two contracts (they build a child and serve a swap), and the contracts themselves

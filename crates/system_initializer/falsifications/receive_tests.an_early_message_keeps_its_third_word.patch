@@ -1,0 +1,20 @@
+Falsifies `system_initializer::receive_tests::an_early_message_keeps_its_third_word`.
+
+No early message uses word 2 today; the lease is the only one. A buffer that kept word 2 as 0
+would serve a region request taken before the loop ran as a spawn.
+
+Expected to fail: the test's tuple assertion, `(4, 0, 0, 0)` against `(4, 0, 2251799813685248, 0)`.
+
+diff --git a/crates/system_initializer/src/image_request.rs b/crates/system_initializer/src/image_request.rs
+index a55ea7faf9..9a6dae7762 100644
+--- a/crates/system_initializer/src/image_request.rs
++++ b/crates/system_initializer/src/image_request.rs
+@@ -921,7 +921,7 @@ impl SpawnEndpoint {
+     /// Name: provisional, minted 2026-11-29 (UTC) by lane/811-supervision-on-boot.
+     pub(super) fn take_early(&mut self, badge: u64, w0: u64, w1: u64, w2: u64) {
+         if !self.aside(badge, w0, w1) {
+-            let _ = self.stash((w0, w1, w2, badge));
++            let _ = self.stash((w0, w1, 0, badge));
+         }
+     }
+ 

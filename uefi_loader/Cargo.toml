@@ -104,7 +104,7 @@ boot_slot = { version = "0.1.0", path = "../crates/boot_slot" }
 # GPT reader in the one place in the tree that must agree with the installer byte for byte.
 globally_unique_id_partition_table = { version = "0.1.0", path = "../crates/globally_unique_id_partition_table" }
 # The boot slot's partition type, which the installer writes and the chooser looks for.
-moho_abi = { version = "0.1.0-pre.2", git = "https://github.com/nifeos/moho_abi", rev = "0e12eb9723522a22e31bea525afa8da3cdfd6c0c" }
+moho_abi = { version = "0.1.0-pre.2", git = "https://github.com/nifeos/moho_abi", rev = "ea42f8373f862c028c57c078979d94000d185078" }
 uuid = { version = "1.28.0", default-features = false }
 
 # **The device-tree reader this loader's writers are tested against, and the riscv64 loader's own
@@ -162,4 +162,4 @@ sealed_pair = { version = "0.1.0", path = "../crates/sealed_pair" }
 measured_boot = { version = "0.1.0", path = "../crates/measured_boot" }
 # And the archive reader that holds those words to the archive's own entries. Ours, no
 # dependencies, and already `sealed_pair`'s.
-nifefs = { version = "0.1.0", path = "../crates/nifefs" }
+nifefs = { version = "0.1.0", git = "https://github.com/nifeos/nifefs", rev = "01062b2a6a2a61a6c51d5c776370327ee22267c4" }

@@ -1,0 +1,25 @@
+Falsifies `system_initializer::receive_tests::a_release_stashed_from_a_capability_receive_keeps_its_label`.
+
+The defect: the stash this replaced, which kept word 2 as 0. A release is
+`(label, 0, RELEASE_BIT)` (`spawn_protocol::release`), so a release from a sender not being
+served lost its release bit, was later read as a request, and the job it named was never
+released.
+
+Expected to fail: the test's `released_label` assertion, with `None` against `Some(41)`.
+
+The helper moved to `delegated.rs` when `image_request.rs` passed the file-length ceiling, so the
+hunk is anchored there; the weakening and the assertion it produces are unchanged.
+
+diff --git a/crates/system_initializer/src/delegated.rs b/crates/system_initializer/src/delegated.rs
+index 595c54f8ea..c48e0e8115 100644
+--- a/crates/system_initializer/src/delegated.rs
++++ b/crates/system_initializer/src/delegated.rs
+@@ -178,7 +178,7 @@ pub(crate) fn kept_and_slot(message: Message) -> ((u64, u64, u64, u64), u64) {
+         Delivered::Reply(reply) => reply.slot(),
+         Delivered::Nothing => moho_abi::rendezvous::NO_CAPABILITY,
+     };
+-    ((w0, w1, w2, badge), slot)
++    ((w0, w1, 0, badge), slot)
+ }
+ 
+ /// **What one capability receive gave the spawn endpoint** (nifeos/nife#4928): a message, or the

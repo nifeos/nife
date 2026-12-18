@@ -1,0 +1,453 @@
+# The reusable release workflow: gate on green proofs, tag, publish through an approved environment.
+
+# The caller dispatches it with a version. `gate` refuses unless the check and proof runs for this
+# exact commit are green, so a tag whose proof job is red never gets made. The mutation run is held
+# to the same standard: a green run at that commit that tested every mutant, or found the tree
+# unchanged since one. A merge commit has no mutation run, since nothing a merge produces starts
+# mutation.yml, so the gate dispatches one there and waits for it rather than sending a person to
+# do it by hand and dispatch the release again (helpers/mutation_dispatch.py). On a real publish it
+# also refuses a dependency cargo publish cannot package (a git source, or a path without a version),
+# before a tag exists; a rehearsal lists the same (helpers/publishable_dependencies.py). `tag`
+# creates `v<version>` (`<crate>-v<version>` in a repository of several crates, where
+# `manifest-path` names the crate being released and a crate that may not be published releases no
+# further than a tag) and is the only thing in the crate repository that may. A tag that already
+# exists is refused, unless an earlier run made it at this commit and a real publish of a version
+# crates.io lacks finishes that run (helpers/existing_tag.py). `publish` runs last, in the
+# `crates-io` environment (a person approves), holding `id-token: write` and nothing else, and
+# exchanges the OIDC token for a temporary crates.io token through trusted publishing (Fork 6); a
+# crate's first publish, before any trusted publisher can exist, uses the environment's scoped token
+# instead, which the caller passes by name as CRATES_IO_FIRST_PUBLISH_TOKEN. The first publish then
+# adds the crate's other owners, listed once in helpers/crates-io-owners.txt, with the same token.
+# `dry-run` defaults to true: a rehearsal runs the gate, then `rehearse` (a package build, in no
+# environment and with no secret, so nothing waits for approval) and creates no tag. `publish: false`
+# with `dry-run: false` is tag-only: gate and tag, no publish job.
+#
+# A crate with `publish = false` that depends on a crate of the same organization that crates.io
+# does not have yet rehearses with that dependency built from its git commit. Its packaged manifest
+# still names the dependency by version only. What the rehearsal cannot check before the dependency
+# is published: that crates.io's archive of it meets the version requirement and builds with this
+# crate. So the first publish goes in dependency order, the dependency first, and a crate that may
+# be published rehearses with `cargo publish --dry-run`, unpatched, which fails until then.
+
+name: release
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: The version to release, matching the manifest (e.g. 0.1.0).
+        type: string
+        required: true
+      manifest-path:
+        type: string
+        default: Cargo.toml
+      dry-run:
+        type: boolean
+        default: true
+      # Tag-only mode: with publish false a real run (dry-run false) gates and tags and stops. The
+      # publish job, and with it the crates-io environment, is never reached. Callers pass false.
+      publish:
+        description: Run the publish job after tagging. False tags and stops.
+        type: boolean
+        default: true
+    secrets:
+      SMELTER_APP_ID:
+        description: The release app's ID, an organization secret. `tag` mints an installation
+          token from it and the private key, because the tags ruleset refuses github.token.
+        required: false
+      SMELTER_PRIVATE_KEY:
+        description: The release app's private key (the whole PEM), an organization secret.
+        required: false
+      # A called workflow sees only the secrets its caller passes, environment secrets included: an
+      # environment secret the caller does not pass resolves to an empty string here, even in a job
+      # that names the environment. The caller passes it by name although its own job has no
+      # environment; the value is the crates-io environment's, and only `publish`, the one job in
+      # that environment, reads it.
+      CRATES_IO_FIRST_PUBLISH_TOKEN:
+        description: The crates-io environment's scoped token for a crate's first publish
+          (provisional name). Read only by `publish`, and only while the crate is absent from
+          crates.io.
+        required: false
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  MANIFEST: ${{ inputs.manifest-path }}
+
+jobs:
+  gate:
+    name: gate (checks and proofs green on this commit)
+    runs-on: ubuntu-latest
+    # The gate waits for the mutation run it dispatches, so its timeout is that wait plus a margin:
+    # MUTATION_WAIT_MINUTES below (80), this 95, and the 90-minute default in helpers/job_budget.py
+    # move together. A timeout over the budget plus five is refused, and a job that ran past its
+    # budget fails.
+    timeout-minutes: 95
+    # actions: write is the dispatch of mutation.yml a commit with no run needs; reading the runs
+    # takes contents: read only. The caller's release job grants it, and a caller on an older pin
+    # grants neither, so this workflow and scaffold/caller-workflows/release.yml ship together.
+    permissions:
+      contents: read
+      actions: write
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+      crate: ${{ steps.release.outputs.crate }}
+    steps:
+      - name: clock
+        run: echo "JOB_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .crate-workflows
+          persist-credentials: false
+      - name: the manifest's version is the version being released
+        run: |
+          set -e
+          stated=$(python3 .crate-workflows/helpers/read_version.py "$MANIFEST")
+          if [ "$stated" != "${{ inputs.version }}" ]; then
+            echo "$MANIFEST says $stated; the dispatch named ${{ inputs.version }}."
+            echo "Bump the manifest (and the changelog) first, then dispatch again."
+            exit 1
+          fi
+      # The tag names the crate when the repository holds several (helpers/crate_info.py), and a
+      # crate that carries publish = false is tagged at most: asking to publish it is refused here,
+      # before a tag exists, and not by cargo after one does.
+      - name: the release's tag, and whether this crate may be published
+        id: release
+        env:
+          VERSION: ${{ inputs.version }}
+          PUBLISH: ${{ inputs.publish }}
+          DRY_RUN: ${{ inputs.dry-run }}
+        run: |
+          set -e
+          tag=$(python3 .crate-workflows/helpers/crate_info.py tag "$MANIFEST" "$VERSION")
+          echo "==> this release is the tag $tag"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          crate=$(python3 .crate-workflows/helpers/crate_info.py name "$MANIFEST")
+          echo "crate=$crate" >> "$GITHUB_OUTPUT"
+          if [ "$PUBLISH" = true ] && [ "$DRY_RUN" = false ] \
+              && [ "$(python3 .crate-workflows/helpers/crate_info.py published "$MANIFEST" || true)" = no ]; then
+            echo "$MANIFEST carries publish = false, so it cannot be published; dispatch with publish false to tag it."
+            exit 1
+          fi
+      # cargo publish keeps only a dependency's version, so a git source or a path without one
+      # fails the publish after the tag exists (helpers/publishable_dependencies.py holds the rule).
+      # A real publish stops here, before `tag`; a rehearsal or a tag-only run lists the same.
+      - name: cargo publish can package every dependency
+        env:
+          PUBLISH: ${{ inputs.publish }}
+          DRY_RUN: ${{ inputs.dry-run }}
+        run: |
+          mode=report
+          if [ "$PUBLISH" = true ] && [ "$DRY_RUN" = false ]; then mode=refuse; fi
+          python3 .crate-workflows/helpers/publishable_dependencies.py "$mode" "$MANIFEST"
+      # A crate needs a stranger-test run on record before its first release (ruled 2026-11-01
+      # UTC). The weekly cadence job is separate and also fails closed on 'Last run: none', so a
+      # new repository's weekly run is red until its first stranger run is recorded.
+      # The record sits in the crate's own docs/, which is the repository's docs/ for a crate at the
+      # root.
+      # A member of several crates that may not be published has no release to claim, so it owes none.
+      - name: a stranger-test run is on record
+        run: |
+          set -e
+          if [ "$(python3 .crate-workflows/helpers/crate_info.py release-target "$MANIFEST" || true)" = no ]; then
+            echo "==> $MANIFEST may not be published, and the repository holds other crates: no stranger-test record owed"
+            exit 0
+          fi
+          .crate-workflows/script/stranger-recorded "$(dirname "$MANIFEST")/docs/stranger-test.md"
+      # The gate below matches runs by branch name, and a tag named main would read the same.
+      - name: the release runs on main
+        run: |
+          [ "$GITHUB_REF" = refs/heads/main ] || { echo "a release is dispatched on main, not on $GITHUB_REF"; exit 1; }
+      - name: check, proofs and a full mutation run are green on this commit
+        run: .crate-workflows/helpers/release-gate.sh "$GITHUB_REPOSITORY" "$GITHUB_SHA" "$MANIFEST" --dispatch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # The bounded wait for the mutation run this commit lacks: the gate dispatches it, polls
+          # it, and judges the run it started as it judges one that was already there.
+          MUTATION_WAIT_MINUTES: 80
+      - name: budget
+        if: always()
+        run: python3 .crate-workflows/helpers/job_budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
+
+  tag:
+    name: tag
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: gate
+    if: ${{ !inputs.dry-run }}
+    permissions:
+      contents: read
+    steps:
+      - name: clock
+        run: echo "JOB_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .crate-workflows
+          persist-credentials: false
+      # A tag that already exists stops the release, with one exception: an earlier run of this
+      # workflow made the tag at this very commit and its publish did not finish. Then a real
+      # publish whose version crates.io does not have skips the tag and goes on to `publish`
+      # (helpers/existing_tag.py holds the rule). A tag is never moved or deleted.
+      - name: the tag is new, or an earlier run made it here and did not publish
+        id: existing
+        run: |
+          python3 .crate-workflows/helpers/existing_tag.py decide \
+            "$GITHUB_REPOSITORY" "$TAG" "$GITHUB_SHA" "$CRATE" "$VERSION" "$DRY_RUN" "$PUBLISH"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.gate.outputs.tag }}
+          CRATE: ${{ needs.gate.outputs.crate }}
+          VERSION: ${{ inputs.version }}
+          DRY_RUN: ${{ inputs.dry-run }}
+          PUBLISH: ${{ inputs.publish }}
+      # The tags ruleset lets only the release app create a v* tag, and github.token is not
+      # permitted as a bypass actor. There is no fallback to github.token: a missing secret is a red
+      # job that names what to create, because a fallback would fail later with a bare 422.
+      - name: the app credentials exist
+        if: ${{ steps.existing.outputs.action == 'create' }}
+        run: |
+          missing=""
+          [ -n "$APP_ID" ] || missing="$missing SMELTER_APP_ID"
+          [ -n "$APP_KEY" ] || missing="$missing SMELTER_PRIVATE_KEY"
+          if [ -n "$missing" ]; then
+            echo "missing secret(s):$missing"
+            echo "SMELTER_APP_ID and SMELTER_PRIVATE_KEY are organization secrets (the release app's"
+            echo "ID and private key), visible to this repository, and the caller's release job passes"
+            echo "them by name; the tags ruleset refuses github.token, so nothing falls back. They took"
+            echo "these names in partsfoundry/crate-workflows#174, and a repository-level secret of"
+            echo "either name shadows the organization one silently."
+            exit 1
+          fi
+        env:
+          APP_ID: ${{ secrets.SMELTER_APP_ID }}
+          APP_KEY: ${{ secrets.SMELTER_PRIVATE_KEY }}
+      - name: mint the release app's installation token
+        if: ${{ steps.existing.outputs.action == 'create' }}
+        id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ secrets.SMELTER_APP_ID }}
+          private-key: ${{ secrets.SMELTER_PRIVATE_KEY }}
+          permission-contents: write
+      # The create call refuses a ref that exists, so a tag made between the check above and this
+      # step is refused too, never overwritten.
+      - name: create the tag
+        if: ${{ steps.existing.outputs.action == 'create' }}
+        run: |
+          set -e
+          ref="refs/tags/$TAG"
+          gh api "repos/$GITHUB_REPOSITORY/git/refs" -f "ref=$ref" -f "sha=$GITHUB_SHA"
+          echo "created $ref at $GITHUB_SHA"
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          TAG: ${{ needs.gate.outputs.tag }}
+      - name: budget
+        if: always()
+        run: python3 .crate-workflows/helpers/job_budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
+
+  # A rehearsal: runs in no environment and holds no secret, so nothing waits for approval and
+  # nothing can publish. A crate that carries publish = false (a soak) is packaged with cargo
+  # package, because cargo publish refuses it even with --dry-run.
+  rehearse:
+    name: rehearse (package builds, no environment)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: gate
+    if: ${{ inputs.dry-run }}
+    permissions:
+      contents: read
+    steps:
+      - name: clock
+        run: echo "JOB_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .crate-workflows
+          persist-credentials: false
+      # actions/checkout writes only under the workspace, which is the crate's tree, so the template
+      # is moved out of it before cargo runs. A crate's `include` list is matched against the files
+      # on disk, ignored or not, and an unanchored pattern such as "README.md" matches at any depth:
+      # left in the tree, the template's files would be swept into the package, and cargo refuses
+      # them as uncommitted. Nothing but the crate's own files is in the tree when it is packaged.
+      - name: move the template checkout out of the crate's tree
+        run: mv .crate-workflows "$RUNNER_TEMP/crate-workflows"
+      - run: rustup toolchain install stable --profile minimal
+      # The record every public name must carry before it can be published: rustdoc JSON is the
+      # census (helpers/name_census_json.py), and every name it lists must read `ratified` in its
+      # own `Name:` block (helpers/name_block.py). The refusal lists every unratified name, not the
+      # first, and exits 1. A crate with `publish = false` prints one line and leaves it green: no
+      # release publishes it. A refusal here in a dry run is still a refusal, and the rehearsal
+      # uploads nothing; `publish` runs the same step before its first cargo command, so a
+      # ratification and a re-dispatch at this commit are the whole remedy.
+      - name: every public name is ratified
+        env:
+          DRY_RUN: ${{ inputs.dry-run }}
+        run: |
+          set -e
+          published=$(python3 "$RUNNER_TEMP"/crate-workflows/helpers/crate_info.py published "$MANIFEST" || true)
+          if [ "$published" = no ]; then
+            echo "publish = false: no release publishes this crate, so no public name is judged"
+            exit 0
+          fi
+          if [ "$DRY_RUN" = true ]; then
+            echo "==> dry run: a refusal below reports and uploads nothing; publish runs this same gate before its first upload"
+          fi
+          rustup toolchain install nightly --profile minimal
+          names="$RUNNER_TEMP/public-names"
+          python3 "$RUNNER_TEMP"/crate-workflows/helpers/name_census_json.py census \
+            --manifest "$MANIFEST" --target-dir "$RUNNER_TEMP/name-census" --out "$names"
+          crate_dir=$(dirname "$MANIFEST")
+          rs=$(git ls-files -- "$crate_dir" | grep '[.]rs$' || true)
+          # One file per argument is the point; shellcheck wants quoting everywhere otherwise.
+          # shellcheck disable=SC2086
+          python3 "$RUNNER_TEMP"/crate-workflows/helpers/name_block.py check --manifest "$MANIFEST" \
+            --census "$names" --ratified $rs
+      # A dependency on a crate of this organization that crates.io does not have yet (a git source
+      # with a version) is stood in for by its git commit through a `[patch.crates-io]` file outside
+      # the tree; helpers/unpublished_siblings.py says what that still checks and what it cannot.
+      # Only the publish = false path takes it: a crate that may be published rehearses with
+      # `cargo publish --dry-run`, which fails on such a dependency as its real publish would.
+      - name: package builds
+        env:
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          set -e
+          published=$(python3 "$RUNNER_TEMP"/crate-workflows/helpers/crate_info.py published "$MANIFEST" || true)
+          if [ "$published" = no ]; then
+            echo "publish = false: rehearsing with cargo package, which builds the same archive"
+            patch="$RUNNER_TEMP/unpublished-siblings.toml"
+            python3 "$RUNNER_TEMP"/crate-workflows/helpers/unpublished_siblings.py patch "$MANIFEST" \
+              "https://github.com/$OWNER" "$patch"
+            config=()
+            if [ -f "$patch" ]; then
+              cat "$patch"
+              config=(--config "$patch")
+            fi
+            cargo package "${config[@]}" --manifest-path "$MANIFEST" --list
+            cargo package "${config[@]}" --manifest-path "$MANIFEST"
+          else
+            cargo publish --manifest-path "$MANIFEST" --dry-run
+          fi
+      # The crates-io environment's secrets are not visible here, so this says only whether the
+      # crate exists on crates.io; the real release reads the token from the environment.
+      - name: which door a real release would use
+        run: python3 "$RUNNER_TEMP"/crate-workflows/helpers/publish_mode.py plan "$MANIFEST" || true
+      # Read-only: which owners a first publish would add (helpers/crates-io-owners.txt).
+      - name: which owners a first publish would add
+        run: python3 "$RUNNER_TEMP"/crate-workflows/helpers/crates_io_owners.py plan "$MANIFEST" || true
+      - name: budget
+        if: always()
+        run: python3 "$RUNNER_TEMP"/crate-workflows/helpers/job_budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
+
+  publish:
+    name: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: [gate, tag]
+    # Only a real release with publish true reaches here. A dry run takes `rehearse`, which has no
+    # environment, and a tag-only run (publish false) stops after `tag`, so neither asks a person to
+    # approve a deployment.
+    if: ${{ !inputs.dry-run && inputs.publish }}
+    environment: crates-io
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: clock
+        run: echo "JOB_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .crate-workflows
+          persist-credentials: false
+      # actions/checkout writes only under the workspace, which is the crate's tree, so the template
+      # is moved out of it before cargo runs. A crate's `include` list is matched against the files
+      # on disk, ignored or not, and an unanchored pattern such as "README.md" matches at any depth:
+      # left in the tree, the template's files would be swept into the package, and cargo refuses
+      # them as uncommitted. Nothing but the crate's own files is in the tree when it is packaged.
+      - name: move the template checkout out of the crate's tree
+        run: mv .crate-workflows "$RUNNER_TEMP/crate-workflows"
+      - run: rustup toolchain install stable --profile minimal
+      # The same gate the rehearsal runs, here before the first cargo command that could upload.
+      # A name the census lists without a `ratified` block stops the release with exit 1 and every
+      # such name printed; nothing is uploaded, the tag made by `tag` stands, and a re-dispatch at
+      # this commit after ratification resumes the publish (helpers/existing_tag.py).
+      - name: every public name is ratified
+        env:
+          DRY_RUN: ${{ inputs.dry-run }}
+        run: |
+          set -e
+          published=$(python3 "$RUNNER_TEMP"/crate-workflows/helpers/crate_info.py published "$MANIFEST" || true)
+          if [ "$published" = no ]; then
+            echo "publish = false: no release publishes this crate, so no public name is judged"
+            exit 0
+          fi
+          if [ "$DRY_RUN" = true ]; then
+            echo "==> dry run: a refusal below reports and uploads nothing; publish runs this same gate before its first upload"
+          fi
+          rustup toolchain install nightly --profile minimal
+          names="$RUNNER_TEMP/public-names"
+          python3 "$RUNNER_TEMP"/crate-workflows/helpers/name_census_json.py census \
+            --manifest "$MANIFEST" --target-dir "$RUNNER_TEMP/name-census" --out "$names"
+          crate_dir=$(dirname "$MANIFEST")
+          rs=$(git ls-files -- "$crate_dir" | grep '[.]rs$' || true)
+          # One file per argument is the point; shellcheck wants quoting everywhere otherwise.
+          # shellcheck disable=SC2086
+          python3 "$RUNNER_TEMP"/crate-workflows/helpers/name_block.py check --manifest "$MANIFEST" \
+            --census "$names" --ratified $rs
+      - name: package builds (cargo publish --dry-run)
+        run: cargo publish --manifest-path "$MANIFEST" --dry-run
+      # A trusted publisher binds only to a crate that exists, so a crate's first publish uses the
+      # crates-io environment's CRATES_IO_FIRST_PUBLISH_TOKEN (provisional name). The mode follows
+      # the crate's presence on crates.io, not the secret's: an existing crate is published through
+      # trusted publishing only, and a failed exchange there never falls back to the token. The
+      # step runs in a dry run too, so a rehearsal says which door the real release would use.
+      - name: first publish (token) or later release (trusted publishing)
+        id: mode
+        run: |
+          if [ -n "$FIRST_PUBLISH_TOKEN" ]; then
+            python3 "$RUNNER_TEMP"/crate-workflows/helpers/publish_mode.py plan "$MANIFEST" --token-present
+          else
+            python3 "$RUNNER_TEMP"/crate-workflows/helpers/publish_mode.py plan "$MANIFEST"
+          fi
+        env:
+          FIRST_PUBLISH_TOKEN: ${{ secrets.CRATES_IO_FIRST_PUBLISH_TOKEN }}
+      - name: exchange the OIDC token for a crates.io token
+        if: ${{ steps.mode.outputs.mode == 'trusted' }}
+        id: auth
+        uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
+      - name: publish through trusted publishing
+        if: ${{ steps.mode.outputs.mode == 'trusted' }}
+        run: cargo publish --manifest-path "$MANIFEST" --token "${{ steps.auth.outputs.token }}"
+      - name: publish the crate's first version with the scoped token
+        if: ${{ steps.mode.outputs.mode == 'token' }}
+        run: cargo publish --manifest-path "$MANIFEST"
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CRATES_IO_FIRST_PUBLISH_TOKEN }}
+      # crates.io makes the account behind the first-publish token the crate's only owner. The
+      # same token (change-owners scope) adds every other owner in helpers/crates-io-owners.txt.
+      # Only the token door reaches this step: a crate that exists publishes through trusted
+      # publishing, and its owners are already set. A failure leaves the crate published and
+      # the job red, and the log names the cargo owner command for each owner not added.
+      - name: add the crate's owners (first publish only)
+        if: ${{ steps.mode.outputs.mode == 'token' }}
+        run: python3 "$RUNNER_TEMP"/crate-workflows/helpers/crates_io_owners.py add "$MANIFEST"
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CRATES_IO_FIRST_PUBLISH_TOKEN }}
+      - name: budget
+        if: always()
+        run: python3 "$RUNNER_TEMP"/crate-workflows/helpers/job_budget.py check "${{ github.job }}" "$JOB_STARTED_AT"

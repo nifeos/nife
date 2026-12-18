@@ -977,28 +977,28 @@ fn data_block() -> &'static [u8] {
 
 /// Find a file in a nifefs directory's first block, `directory`, returning its start block. The
 /// format is `nifefs`'s and the offsets come from that crate rather than being restated here:
-/// header (magic 8, count u32), then entries of { name\[`NAME_LEN`\], `start_block` u32, len u32 },
-/// little-endian.
+/// header (magic 8, count u32), then entries of { name\[`MAXIMUM_NAME_BYTES`\], `start_block` u32,
+/// len u32 }, little-endian.
 ///
 /// Only the `nifefs::ENTRIES_IN_FIRST_BLOCK` entries inside the first block are visible, and an
 /// entry `directory` is too short to hold is not. The disk this walks holds three files. A name
-/// longer than `nifefs::NAME_LEN` names no entry, so it is `None` rather than a read into the next
-/// entry.
+/// longer than `nifefs::MAXIMUM_NAME_BYTES` names no entry, so it is `None` rather than a read into
+/// the next entry.
 fn find_file(directory: &[u8], name: &[u8]) -> Option<u32> {
-    if name.len() > nifefs::NAME_LEN {
+    if name.len() > nifefs::MAXIMUM_NAME_BYTES {
         return None;
     }
     let count = u32::from_le_bytes(directory.get(8..12)?.try_into().ok()?) as usize;
     (0..count.min(nifefs::ENTRIES_IN_FIRST_BLOCK)).find_map(|i| {
-        let at = nifefs::HEADER_LEN + i * nifefs::ENTRY_LEN;
-        let entry = directory.get(at..at + nifefs::ENTRY_LEN)?;
-        let field = &entry[..nifefs::NAME_LEN];
+        let at = nifefs::HEADER_BYTES + i * nifefs::ENTRY_BYTES;
+        let entry = directory.get(at..at + nifefs::ENTRY_BYTES)?;
+        let field = &entry[..nifefs::MAXIMUM_NAME_BYTES];
         // The name must end here, so "motd" does not match "motdx": either the next byte is NUL
         // padding, or the name used every byte of the field and there is no padding to check.
         let ends = field.get(name.len()).is_none_or(|&byte| byte == 0);
         (field.starts_with(name) && ends).then(|| {
             u32::from_le_bytes(
-                entry[nifefs::NAME_LEN..nifefs::NAME_LEN + 4]
+                entry[nifefs::MAXIMUM_NAME_BYTES..nifefs::MAXIMUM_NAME_BYTES + 4]
                     .try_into()
                     .expect("four bytes"),
             )

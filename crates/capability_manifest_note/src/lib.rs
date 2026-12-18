@@ -3,8 +3,10 @@
 //! what a program asks for changes its digest. The wire format between [`carry!`] and the loader
 //! and shell that read it; an ELF reader finds the note, and this crate starts at the descriptor:
 //! owner [`OWNER`], type [`MANIFEST`], version 1 ([`DESCRIPTOR_BYTES`] bytes), [`ZONED_VERSION`] 2
-//! or [`SERVICED_VERSION`] 3. One manifest has exactly one encoding: [`decode`] refuses anything
-//! [`encode`] would not write. The layouts are below; the README has the reasons.
+//! or [`SERVICED_VERSION`] 3, beside the owner-granted fields in [`OWNER_GRANTS`]. One manifest
+//! has exactly one encoding: [`decode`] refuses anything [`encode`] would not write, and
+//! [`decode_owner_grants`] refuses anything [`encode_owner_grants`] would not write. The layouts
+//! are below; the README has the reasons.
 
 //! # BUGS
 //!
@@ -67,18 +69,17 @@
 //!
 //! # The descriptor, version 3: the service ask
 //!
-//! The owner grants a program at install what its manifest asks for, and running as a service is
-//! one of those asks. Version 3 is version 2's layout with the zone count allowed to be zero and
-//! one byte after the zones:
+//! Version 3 is version 2's layout with an empty zone count allowed and one service byte after
+//! the zones ([`encode_serviced`], [`asks_service`]). A manifest with zones and no service stays
+//! version 2, so no existing digest changes; the service ask is the one thing only version 3 can
+//! say.
 //!
-//! | offset | size | field | values |
-//! |---|---|---|---|
-//! | 56 | 1 | zone count | 0 to [`MAXIMUM_ZONES`] |
-//! | 57 | 1 + *n* | each zone, as version 2's | |
-//! | after | 1 | service | `0` or `1` |
+//! # The owner-grants note, type 5
 //!
-//! A manifest that asks for zones and no service stays version 2, so no existing digest changes;
-//! the service ask is the one thing only version 3 can say. Nothing here starts a service.
+//! The seven fields with no byte in the manifest descriptor travel in [`OWNER_GRANTS`] = 5: a
+//! version word, a flag byte and the index-store rights byte. Its layout and one-encoding rule
+//! are in the README and at [`decode_owner_grants`]; a program asking for none carries no such
+//! note.
 //!
 //! Name: ratified 2026-10-18. The descriptor is the capabilities
 //! a program requests ("manifest" in the Android sense), and "note" separates the ELF-note encoding
@@ -153,17 +154,17 @@ pub const ZONED_VERSION: u32 = 2;
 pub const SERVICED_VERSION: u32 = 3;
 
 /// The most zones a manifest may ask for: 8, the resolver's
-/// `domain_name_resolution_contract::MAXIMUM_GRANTS`, since each granted zone is its own badge and
+/// `moho_abi::domain_name_resolution::MAXIMUM_GRANTS`, since each granted zone is its own badge and
 /// a program asking for more could never be granted them all at once.
 ///
 /// Name: provisional, minted 2026-10-19 (UTC) by milestone/892-installed-programs-hold-the-network-and-zones.
-pub const MAXIMUM_ZONES: usize = domain_name_resolution_contract::MAXIMUM_GRANTS;
+pub const MAXIMUM_ZONES: usize = moho_abi::domain_name_resolution::MAXIMUM_GRANTS;
 
 /// The longest zone, in bytes of dotted text: 253, a host name's limit and the resolver's
-/// `domain_name_resolution_contract::MAXIMUM_NAME_TEXT_BYTES`.
+/// `moho_abi::domain_name_resolution::MAXIMUM_NAME_TEXT_BYTES`.
 ///
 /// Name: provisional. A length carries its unit (`design/naming.md`, units).
-pub const MAXIMUM_ZONE_BYTES: usize = domain_name_resolution_contract::MAXIMUM_NAME_TEXT_BYTES;
+pub const MAXIMUM_ZONE_BYTES: usize = moho_abi::domain_name_resolution::MAXIMUM_NAME_TEXT_BYTES;
 
 /// `OWNER` with its NUL, padded to the note's 4-byte alignment.
 const NAME_FIELD_BYTES: usize = 8;
@@ -276,46 +277,13 @@ const fn write_note(out: &mut [u8], kind: u32, descriptor: &[u8]) {
     }
 }
 
-/// **The grants a note has no spelling for**, refused at compile time in a constant: each is the
-/// owner's console's to grant, or no image's at all, so no installed bytes may ask for it.
-const fn refuse_what_no_note_carries(m: &Manifest) {
-    assert!(
-        !m.reboot,
-        "a manifest note cannot carry `reboot`: no image may be endowed the reboot object"
-    );
-    assert!(
-        !m.sync,
-        "a manifest note cannot carry `sync`: no image may be endowed a sync-only capability"
-    );
-    assert!(
-        !m.installer && !m.catalog,
-        "a manifest note cannot carry `installer` or `catalog`: only the owner's console grants them, \
-         and only to a program the image names"
-    );
-    // The index store likewise, for the same reason.
-    assert!(
-        matches!(m.index_store, IndexStoreDeclaration::Forbidden),
-        "a manifest note cannot carry `index_store`: only the owner's console grants the index store"
-    );
-    // And the activation directory.
-    assert!(
-        !m.activation_directory,
-        "a manifest note cannot carry `activation_directory`: only the owner's console grants it"
-    );
-    // And standard input from the console.
-    assert!(
-        !m.console_input,
-        "a manifest note cannot carry `console_input`: only the owner's console grants it"
-    );
-}
-
 /// `m` as a version 1 descriptor. A `const fn`, so a program's note is computed by the compiler
 /// from the constant its source declares ([`carry!`]). Panics, a compile error in a constant, on
-/// what the layout cannot spell: a subtree option that is not a declared letter or lacks a directory
-/// grant, and `reboot`, `sync`, `installer` or `catalog`, which no image may be endowed, and the
-/// other grants only the owner's console gives (the README says why they have no byte).
+/// what the layout cannot spell: a subtree option that is not a declared letter or lacks a
+/// directory grant, or a memory grant with its minimum above its maximum. The owner-granted fields
+/// travel in [`OWNER_GRANTS`], not here; a manifest that sets one writes the same manifest bytes
+/// and carries an [`OwnerGrantsNote`] beside them.
 pub const fn encode(m: &Manifest) -> [u8; DESCRIPTOR_BYTES] {
-    refuse_what_no_note_carries(m);
     let mut out = [0u8; DESCRIPTOR_BYTES];
     let v = BARE_VERSION.to_le_bytes();
     out[0] = v[0];
@@ -713,7 +681,7 @@ const fn write_zones(out: &mut [u8], zones: &[&str]) -> usize {
     while z < zones.len() {
         let zone = zones[z].as_bytes();
         assert!(
-            domain_name_resolution_contract::is_canonical_zone(zone),
+            moho_abi::domain_name_resolution::is_canonical_zone(zone),
             "a zone is lowercase dotted ASCII, at most 253 bytes, with no empty label"
         );
         if z > 0 {
@@ -735,7 +703,7 @@ const fn write_zones(out: &mut [u8], zones: &[&str]) -> usize {
 }
 
 /// Every zone of a version 2 descriptor, checked: a count of one to [`MAXIMUM_ZONES`], each zone
-/// canonical (`domain_name_resolution_contract::is_canonical_zone`) and sorted strictly after the one before, and nothing after the
+/// canonical (`moho_abi::domain_name_resolution::is_canonical_zone`) and sorted strictly after the one before, and nothing after the
 /// last. A refusal's offset is the count byte, or the length byte of the zone that breaks.
 fn check_zones(d: &[u8]) -> Result<&[u8], Error> {
     let count = *d.get(DESCRIPTOR_BYTES).ok_or(Error::WrongLength)? as usize;
@@ -747,7 +715,7 @@ fn check_zones(d: &[u8]) -> Result<&[u8], Error> {
     for _ in 0..count {
         let len = *d.get(at).ok_or(Error::WrongLength)? as usize;
         let zone = d.get(at + 1..at + 1 + len).ok_or(Error::WrongLength)?;
-        if !domain_name_resolution_contract::is_canonical_zone(zone)
+        if !moho_abi::domain_name_resolution::is_canonical_zone(zone)
             || previous.is_some_and(|p| !before(p, zone))
         {
             return Err(Error::BadField(at));
@@ -778,7 +746,7 @@ fn check_serviced(d: &[u8]) -> Result<&[u8], Error> {
     for _ in 0..count {
         let len = *d.get(at).ok_or(Error::WrongLength)? as usize;
         let zone = d.get(at + 1..at + 1 + len).ok_or(Error::WrongLength)?;
-        if !domain_name_resolution_contract::is_canonical_zone(zone)
+        if !moho_abi::domain_name_resolution::is_canonical_zone(zone)
             || previous.is_some_and(|p| !before(p, zone))
         {
             return Err(Error::BadField(at));
@@ -819,7 +787,7 @@ pub fn asks_service(d: &[u8]) -> Result<bool, Error> {
 /// **The resolver zones a manifest asks for**, as a view of the descriptor, checked whole. Empty for
 /// version 1, which asks for none. Refused as [`decode`] refuses the descriptor.
 ///
-/// A zone is dotted text, the resolver's own spelling (`domain_name_resolution_contract`): `b""` is
+/// A zone is dotted text, the resolver's own spelling (`moho_abi::domain_name_resolution`): `b""` is
 /// the root zone, any name at all, which the install confirmation flags apart from the others.
 ///
 /// Name: provisional, minted 2026-10-19 (UTC) by milestone/892-installed-programs-hold-the-network-and-zones.
@@ -1463,6 +1431,254 @@ pub fn decode_verbs(d: &[u8]) -> Result<Verbs<'_>, Error> {
         previous = Some(&word[..len]);
     }
     Ok(Verbs { records: &d[8..] })
+}
+
+// -------------------------------------------------------------------------------------------
+// The fifth note type: the fields only the owner's console's own parts name.
+// -------------------------------------------------------------------------------------------
+
+/// **The note type that carries the owner-granted fields**: `5`. `MANIFEST` 1, `SUBTREE_GRANTS` 2
+/// and `VERBS` 3 leave these fields with no byte, so they travel here, beside the manifest note.
+/// `interfaces_note::INTERFACES` holds 4.
+///
+/// Name: provisional, minted 2026-12-17 (UTC) by lane/4830-vouched-asks.
+pub const OWNER_GRANTS: u32 = 5;
+
+/// The version of the [`OWNER_GRANTS`] descriptor this crate writes and reads.
+///
+/// Name: provisional, minted 2026-12-17 (UTC) by lane/4830-vouched-asks.
+pub const OWNER_GRANTS_VERSION: u32 = 1;
+
+/// How long a version 1 [`OWNER_GRANTS`] descriptor is: a version word, a flag byte and an index
+/// store rights byte.
+///
+/// Name: provisional, minted 2026-12-17 (UTC) by lane/4830-vouched-asks. A length carries its unit
+/// (`design/naming.md`, units).
+pub const OWNER_GRANTS_BYTES: usize = 6;
+
+/// How long a whole [`OWNER_GRANTS`] note is: header, owner, descriptor, rounded to four bytes.
+///
+/// Name: provisional, minted 2026-12-17 (UTC) by lane/4830-vouched-asks. A length carries its unit
+/// (`design/naming.md`, units).
+pub const OWNER_GRANTS_NOTE_BYTES: usize =
+    (HEADER_BYTES + NAME_FIELD_BYTES + OWNER_GRANTS_BYTES).next_multiple_of(4);
+
+const OWNER_REBOOT: u8 = 0b0000_0001;
+const OWNER_SYNC: u8 = 0b0000_0010;
+const OWNER_INSTALLER: u8 = 0b0000_0100;
+const OWNER_CATALOG: u8 = 0b0000_1000;
+const OWNER_ACTIVATION_DIRECTORY: u8 = 0b0001_0000;
+const OWNER_CONSOLE_INPUT: u8 = 0b0010_0000;
+const OWNER_FLAGS_ALL: u8 = 0b0011_1111;
+const OWNER_INDEX_READ_ONLY: u8 = 1;
+const OWNER_INDEX_READ_WRITE: u8 = 2;
+
+/// **The owner-granted fields a program asks for**, decoded from an [`OWNER_GRANTS`] note
+/// descriptor: the fields of `moho_abi::grant::Manifest` that have no byte in a manifest
+/// descriptor.
+///
+/// Name: provisional, minted 2026-12-17 (UTC) by lane/4830-vouched-asks.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct OwnerGrants {
+    /// [`Manifest::reboot`].
+    pub reboot: bool,
+    /// [`Manifest::sync`].
+    pub sync: bool,
+    /// [`Manifest::installer`].
+    pub installer: bool,
+    /// [`Manifest::catalog`].
+    pub catalog: bool,
+    /// [`Manifest::index_store`].
+    pub index_store: IndexStoreDeclaration,
+    /// [`Manifest::activation_directory`].
+    pub activation_directory: bool,
+    /// [`Manifest::console_input`].
+    pub console_input: bool,
+}
+
+impl OwnerGrants {
+    /// No owner-granted field asked for: what a program with no [`OWNER_GRANTS`] note asks.
+    ///
+    /// Name: provisional, minted 2026-12-17 (UTC) by lane/4830-vouched-asks.
+    pub const NONE: OwnerGrants = OwnerGrants {
+        reboot: false,
+        sync: false,
+        installer: false,
+        catalog: false,
+        index_store: IndexStoreDeclaration::Forbidden,
+        activation_directory: false,
+        console_input: false,
+    };
+
+    /// Whether these ask for no owner-granted field, which no [`OWNER_GRANTS`] note may spell.
+    ///
+    /// Name: provisional, minted 2026-12-17 (UTC) by lane/4830-vouched-asks.
+    pub const fn is_empty(self) -> bool {
+        !self.reboot
+            && !self.sync
+            && !self.installer
+            && !self.catalog
+            && matches!(self.index_store, IndexStoreDeclaration::Forbidden)
+            && !self.activation_directory
+            && !self.console_input
+    }
+
+    /// **These grants written into `m`**, the way a reader merges an [`OWNER_GRANTS`] note into the
+    /// manifest its `MANIFEST` note carries.
+    ///
+    /// Name: provisional, minted 2026-12-17 (UTC) by lane/4830-vouched-asks.
+    pub const fn merge(self, m: &mut Manifest) {
+        m.reboot = self.reboot;
+        m.sync = self.sync;
+        m.installer = self.installer;
+        m.catalog = self.catalog;
+        m.index_store = self.index_store;
+        m.activation_directory = self.activation_directory;
+        m.console_input = self.console_input;
+    }
+
+    /// Whether these grants ask for none of the index store.
+    ///
+    /// Name: provisional, minted 2026-12-17 (UTC) by lane/4830-vouched-asks.
+    pub const fn index_store_is_forbidden(self) -> bool {
+        matches!(self.index_store, IndexStoreDeclaration::Forbidden)
+    }
+
+    /// Whether these grants ask to write the index store.
+    ///
+    /// Name: provisional, minted 2026-12-17 (UTC) by lane/4830-vouched-asks.
+    pub const fn index_store_is_writable(self) -> bool {
+        matches!(self.index_store, IndexStoreDeclaration::ReadWrite)
+    }
+}
+
+/// **`m`'s owner-granted fields as a version 1 [`OWNER_GRANTS`] descriptor**. A `const fn`, so a
+/// program's note is computed by the compiler ([`carry_owner_grants!`]). Panics, a compile error in
+/// a constant, when `m` asks for none of them: such a program carries no [`OWNER_GRANTS`] note,
+/// since a descriptor of all zeros is refused.
+///
+/// Name: provisional, minted 2026-12-17 (UTC) by lane/4830-vouched-asks.
+pub const fn encode_owner_grants(m: &Manifest) -> [u8; OWNER_GRANTS_BYTES] {
+    let grants = OwnerGrants {
+        reboot: m.reboot,
+        sync: m.sync,
+        installer: m.installer,
+        catalog: m.catalog,
+        index_store: m.index_store,
+        activation_directory: m.activation_directory,
+        console_input: m.console_input,
+    };
+    assert!(
+        !grants.is_empty(),
+        "an OWNER_GRANTS note asks for at least one authority"
+    );
+    let mut flags = 0u8;
+    if m.reboot {
+        flags |= OWNER_REBOOT;
+    }
+    if m.sync {
+        flags |= OWNER_SYNC;
+    }
+    if m.installer {
+        flags |= OWNER_INSTALLER;
+    }
+    if m.catalog {
+        flags |= OWNER_CATALOG;
+    }
+    if m.activation_directory {
+        flags |= OWNER_ACTIVATION_DIRECTORY;
+    }
+    if m.console_input {
+        flags |= OWNER_CONSOLE_INPUT;
+    }
+    let rights = match m.index_store {
+        IndexStoreDeclaration::Forbidden => 0,
+        IndexStoreDeclaration::ReadOnly => OWNER_INDEX_READ_ONLY,
+        IndexStoreDeclaration::ReadWrite => OWNER_INDEX_READ_WRITE,
+    };
+    let mut out = [0u8; OWNER_GRANTS_BYTES];
+    let v = OWNER_GRANTS_VERSION.to_le_bytes();
+    out[0] = v[0];
+    out[1] = v[1];
+    out[2] = v[2];
+    out[3] = v[3];
+    out[4] = flags;
+    out[5] = rights;
+    out
+}
+
+/// **An [`OWNER_GRANTS`] descriptor, decoded**, or why not. One set has one encoding: an unknown
+/// version, a wrong length, a bit above the six flags or an index store right outside 0, 1 and 2
+/// is refused, and so is a descriptor that asks for no field at all.
+///
+/// Name: provisional, minted 2026-12-17 (UTC) by lane/4830-vouched-asks.
+pub fn decode_owner_grants(d: &[u8]) -> Result<OwnerGrants, Error> {
+    if d.len() < 4 {
+        return Err(Error::NoVersion);
+    }
+    if u32::from_le_bytes([d[0], d[1], d[2], d[3]]) != OWNER_GRANTS_VERSION {
+        return Err(Error::UnknownVersion);
+    }
+    if d.len() != OWNER_GRANTS_BYTES {
+        return Err(Error::WrongLength);
+    }
+    let flags = d[4];
+    if flags & !OWNER_FLAGS_ALL != 0 {
+        return Err(Error::BadField(4));
+    }
+    let index_store = match d[5] {
+        0 => IndexStoreDeclaration::Forbidden,
+        OWNER_INDEX_READ_ONLY => IndexStoreDeclaration::ReadOnly,
+        OWNER_INDEX_READ_WRITE => IndexStoreDeclaration::ReadWrite,
+        _ => return Err(Error::BadField(5)),
+    };
+    let grants = OwnerGrants {
+        reboot: flags & OWNER_REBOOT != 0,
+        sync: flags & OWNER_SYNC != 0,
+        installer: flags & OWNER_INSTALLER != 0,
+        catalog: flags & OWNER_CATALOG != 0,
+        index_store,
+        activation_directory: flags & OWNER_ACTIVATION_DIRECTORY != 0,
+        console_input: flags & OWNER_CONSOLE_INPUT != 0,
+    };
+    if grants.is_empty() {
+        return Err(Error::BadField(4));
+    }
+    Ok(grants)
+}
+
+/// **A whole [`OWNER_GRANTS`] note**, padded to four-byte alignment, what [`carry_owner_grants!`]
+/// places.
+///
+/// Name: provisional, minted 2026-12-17 (UTC) by lane/4830-vouched-asks.
+#[repr(C, align(4))]
+pub struct OwnerGrantsNote(pub [u8; OWNER_GRANTS_NOTE_BYTES]);
+
+impl OwnerGrantsNote {
+    /// The note carrying the owner-granted fields `m` asks for.
+    ///
+    /// Name: provisional, minted 2026-12-17 (UTC) by lane/4830-vouched-asks.
+    pub const fn of(m: &Manifest) -> Self {
+        let d = encode_owner_grants(m);
+        let mut out = [0u8; OWNER_GRANTS_NOTE_BYTES];
+        write_note(&mut out, OWNER_GRANTS, &d);
+        Self(out)
+    }
+}
+
+/// **Declare the owner-granted fields this program asks for**, beside its manifest note. One line
+/// at module scope, for a manifest with at least one of `reboot`, `sync`, `installer`, `catalog`,
+/// `index_store`, `activation_directory` or `console_input` set. A program that asks for none
+/// carries no such note.
+///
+/// Name: provisional, minted 2026-12-17 (UTC) by lane/4830-vouched-asks.
+#[macro_export]
+macro_rules! carry_owner_grants {
+    ($manifest:expr) => {
+        #[used]
+        #[unsafe(link_section = ".note.nife.manifest")] // wire literal
+        static OWNER_GRANTS_NOTE: $crate::OwnerGrantsNote = $crate::OwnerGrantsNote::of(&$manifest);
+    };
 }
 
 #[cfg(kani)]

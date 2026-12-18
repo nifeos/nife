@@ -11,7 +11,6 @@ source = "git+https://github.com/partsfoundry/byte_glob?rev=5e580786338eaab536f8
 name = "capability_manifest_note"
 version = "0.1.0"
 dependencies = [
- "domain_name_resolution_contract",
  "moho_abi",
 ]
 
@@ -48,18 +47,11 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a31eee39dddec8330830986fcd7625edb5a24ec90ea038215273bbc3adb08ac6"
 
 [[package]]
-name = "domain_name_resolution_contract"
-version = "0.1.0"
-dependencies = [
- "domain_name_stub_resolver",
-]
-
-[[package]]
 name = "domain_name_resolution_fixture"
 version = "0.1.0"
 dependencies = [
- "domain_name_resolution_contract",
  "domain_name_stub_resolver",
+ "moho_abi",
 ]
 
 [[package]]
@@ -97,8 +89,9 @@ source = "git+https://github.com/partsfoundry/memory_address_kinds?rev=708ac40ed
 [[package]]
 name = "moho_abi"
 version = "0.1.0-pre.2"
-source = "git+https://github.com/nifeos/moho_abi?rev=0e12eb9723522a22e31bea525afa8da3cdfd6c0c#0e12eb9723522a22e31bea525afa8da3cdfd6c0c"
+source = "git+https://github.com/nifeos/moho_abi?rev=ea42f8373f862c028c57c078979d94000d185078#ea42f8373f862c028c57c078979d94000d185078"
 dependencies = [
+ "domain_name_stub_resolver",
  "memory_address_kinds",
 ]
 
@@ -140,7 +133,6 @@ name = "std_exerciser"
 version = "0.1.0"
 dependencies = [
  "capability_manifest_note",
- "domain_name_resolution_contract",
  "domain_name_resolution_fixture",
  "file_system_fixture",
  "moho_abi",
@@ -154,6 +146,7 @@ dependencies = [
 [[package]]
 name = "user_mode_runtime"
 version = "0.1.0"
+source = "git+https://github.com/nifeos/user_mode_runtime?rev=4af7689a98a7dcb3ea707d456dc061c21c02ebc8#4af7689a98a7dcb3ea707d456dc061c21c02ebc8"
 dependencies = [
  "memory_address_kinds",
  "moho_abi",

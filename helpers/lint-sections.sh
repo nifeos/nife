@@ -40,10 +40,20 @@
 #
 # # Running sections side by side
 #
-# **At most NIFE_LINT_JOBS sections run at once.** The default is a quarter of the machine's cores,
-# at least 1 and at most 16, so a laptop with a few cores runs them one at a time exactly as before
-# (ci.yml's `lint` job sets 3), and an 80-core workstation runs sixteen. `NIFE_LINT_JOBS=1` is the old
+# **At most NIFE_LINT_JOBS sections run at once, each with a share of the machine's memory.** The
+# default takes a quarter of the cores, at most 16, and never more than the memory it may use pays
+# for at one compiler process per GiB (helpers/memory-available-mib.sh), so a laptop
+# with a few cores runs them one at a time exactly as before (ci.yml's `lint` job sets 3), and a
+# host short of memory for its core count asks for fewer sections than the cores alone would. Each
+# section's cargo then builds with its share of that budget (`CARGO_BUILD_JOBS`, unless the caller
+# set one). The run's first line names the count and where it came from, and a section the kernel
+# kills for memory says so instead of reading as a clippy finding. `NIFE_LINT_JOBS=1` is the old
 # loop, byte for byte: in order, each section's output straight to the terminal. Above 1:
+#
+# The memory half arrived in #4968. Until then the count came from the cores alone and every section
+# handed cargo all of them, so an 80-core host with a cold tree asked for hundreds of compiler
+# processes at once, the machine ran out of memory, and the kernel killed sections with SIGKILL
+# under a clippy `==>` line, which reads as a lint failure about the diff.
 #
 # - **Output is replayed in plan order.** Each section writes to a file of its own, and this script
 #   prints the files in order, each section's lines together under its own `==>` line. The head of
@@ -133,7 +143,7 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 dir="$(mktemp -d "${TMPDIR:-/tmp}/lint-sections.XXXXXX")" || exit 1
 # A section holds the heavy-job slot and ledger ticket on descriptors it inherited, so ending this
 # shell alone would keep both until the section ended.
-. "$root/helpers/end-descendants.sh"
+. "$root/vendor/crate-workflows/helpers/end-descendants.sh"
 on_signal() {
     trap '' HUP INT TERM
     end_descendants
@@ -152,16 +162,64 @@ fi
 LINT_SECTION=1
 export LINT_SECTION
 
-# How many sections may run at once. See "Running sections side by side" in the header.
+# How many sections may run at once, and how many compiler processes each one's cargo may start.
+# See "Running sections side by side" in the header.
+cpus=$(getconf _NPROCESSORS_ONLN 2>/dev/null) || cpus=1
+case $cpus in
+'' | *[!0-9]* | 0) cpus=1 ;;
+esac
+
+# The core count alone sized this until #4968, and that is how a 16-section run killed itself: each
+# of the 16 sections handed cargo every core, so on a cold tree the run asked for hundreds of rustc
+# processes at once, memory ran out, and the kernel ended sections with SIGKILL under a clippy `==>`
+# line, which reads as a lint failure. Memory holds it now.
+#
+# One rustc peaks at 384 MiB on a cold clippy pass of this workspace (the largest single compiler
+# process, measured 2026-12-16 UTC), so the run may have one compiler process per 1024 MiB of the
+# memory it may use, which leaves room beside them for cargo, the linkers and the sections that are
+# not cargo. A host whose memory cannot be read keeps the core count, which is what it had before.
+rustc_mib=1024
+rustc_total=$cpus
+if mem_mib=$("$root/helpers/memory-available-mib.sh" 2>/dev/null) && [ "$mem_mib" -gt 0 ] 2>/dev/null; then
+    by_memory=$((mem_mib / rustc_mib))
+    [ "$by_memory" -ge 1 ] || by_memory=1
+    if [ "$by_memory" -lt "$rustc_total" ]; then
+        rustc_total=$by_memory
+        memory_rule="$mem_mib MiB to use, one compiler process each"
+    else
+        memory_rule="$mem_mib MiB to use, all $cpus cores"
+    fi
+else
+    memory_rule="memory unreadable, so the cores alone"
+fi
+
+# The section count never exceeds that budget, so one section always has at least one compiler
+# process of its own.
 jobs=${NIFE_LINT_JOBS:-}
 if [ -z "$jobs" ]; then
-    cpus=$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 1)
     jobs=$((cpus / 4))
+    [ "$jobs" -ge 1 ] || jobs=1
     [ "$jobs" -le 16 ] || jobs=16
+    [ "$jobs" -le "$rustc_total" ] || jobs=$rustc_total
+    jobs_rule="a quarter of $cpus cores, at most 16, and $memory_rule"
+else
+    jobs_rule="NIFE_LINT_JOBS, over $memory_rule"
 fi
 case $jobs in
 '' | *[!0-9]* | 0) jobs=1 ;;
 esac
+
+# Each section's cargo builds with its share of that budget, because cargo's own default is every
+# core for every invocation, and sixteen of those at once is the storm this bounds.
+if [ -z "${CARGO_BUILD_JOBS:-}" ]; then
+    cargo_jobs=$((rustc_total / jobs))
+    [ "$cargo_jobs" -ge 1 ] || cargo_jobs=1
+    CARGO_BUILD_JOBS=$cargo_jobs
+    export CARGO_BUILD_JOBS
+    cargo_rule="$cargo_jobs per section"
+else
+    cargo_rule="$CARGO_BUILD_JOBS per section, from the environment"
+fi
 
 # Where the per-section rows go (see the header). The directory is created once, here: a failed
 # creation empties the file name, and every per-section write then skips, so the loop below never
@@ -304,6 +362,14 @@ account() {
     if [ "$status" -ne 0 ]; then
         failed="$failed  $name (exit $status)
 "
+        # 137 is 128 plus SIGKILL, which on this host is what the kernel's out-of-memory killer
+        # sends. Clippy prints nothing for it, so without this the section reads as a lint finding
+        # about the diff (#4968).
+        if [ "$status" -eq 137 ]; then
+            echo "lint-section: $name was killed with SIGKILL: the kernel ended it for memory, not" \
+                "a clippy finding. Run again with fewer sections or fewer compiler processes," \
+                "free memory on the machine, or both." >&2
+        fi
     fi
     echo "lint-section-time: $name $secs"
     echo "lint-section-cpu: $name $cpu"
@@ -318,6 +384,12 @@ account() {
             >>"$lint_times_file") 2>/dev/null || :
     fi
 }
+
+# The count and the width it came from, before the first `==>` line, so a run that dies of memory
+# says what it was allowed, not just that a section failed.
+at_once="up to $jobs sections at once"
+[ "$jobs" -gt 1 ] || at_once="one section at a time"
+echo "lint: $at_once ($jobs_rule); cargo $cargo_rule"
 
 if [ "$jobs" -le 1 ]; then
     # One at a time, in order, each section's output straight to the terminal: exactly what this

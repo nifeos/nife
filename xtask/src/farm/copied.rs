@@ -73,12 +73,13 @@ pub(super) const COPIED_FILES: [CopiedFile; 6] = [
         destination: "sys/pal/nife/runtimeproto.rs",
     },
     // The name resolver's client wire (milestone 384 (in a capability system the resolver is a
-    // grant)), so `lookup_host` asks the resolver with the words it serves. Only `wire.rs`: the
-    // rest of that crate needs `domain_name_stub_resolver`, which the PAL cannot name. Milestone 801
-    // (packages over the internet).
+    // grant)), so `lookup_host` asks the resolver with the words it serves. Only
+    // `src/domain_name_resolution.rs`: the rest of that module needs `domain_name_stub_resolver`,
+    // which the PAL cannot name, so its feature-gated items are stripped from the copy. Milestone
+    // 801 (packages over the internet).
     CopiedFile {
-        package: "domain_name_resolution_contract",
-        file: "src/wire.rs",
+        package: "moho_abi",
+        file: "src/domain_name_resolution.rs",
         destination: "sys/pal/nife/resolveproto.rs",
     },
 ];
@@ -88,24 +89,66 @@ pub(super) const COPIED_FILES: [CopiedFile; 6] = [
 pub(super) fn copied_package_directories() -> &'static Result<BTreeMap<String, PathBuf>, String> {
     static DIRECTORIES: OnceLock<Result<BTreeMap<String, PathBuf>, String>> = OnceLock::new();
     DIRECTORIES.get_or_init(|| {
-        let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
-        let manifest = workspace_root().join("Cargo.toml");
-        let out = Command::new(&cargo)
-            .args(["metadata", "--format-version", "1", "--manifest-path"])
-            .arg(&manifest)
-            .output()
-            .map_err(|e| format!("cannot run cargo metadata: {e}"))?;
-        if !out.status.success() {
-            return Err(format!(
-                "cargo metadata failed: {}",
-                String::from_utf8_lossy(&out.stderr).trim()
-            ));
-        }
-        let text = String::from_utf8(out.stdout)
-            .map_err(|_| "cargo metadata printed something other than UTF-8".to_string())?;
+        let text = cargo_metadata()?;
         let names: Vec<&str> = COPIED_FILES.iter().map(|c| c.package).collect();
         package_directories(&text, &names)
     })
+}
+
+/// `cargo metadata --format-version 1` over this workspace, as text.
+fn cargo_metadata() -> Result<String, String> {
+    let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
+    let manifest = workspace_root().join("Cargo.toml");
+    let out = Command::new(&cargo)
+        .args(["metadata", "--format-version", "1", "--manifest-path"])
+        .arg(&manifest)
+        .output()
+        .map_err(|e| format!("cannot run cargo metadata: {e}"))?;
+    if !out.status.success() {
+        return Err(format!(
+            "cargo metadata failed: {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        ));
+    }
+    String::from_utf8(out.stdout)
+        .map_err(|_| "cargo metadata printed something other than UTF-8".to_string())
+}
+
+/// The directory and version of one package in this workspace's dependency graph.
+pub(super) fn package_directory_and_version(package: &str) -> Result<(PathBuf, String), String> {
+    let text = cargo_metadata()?;
+    let document = Json::parse(&text)?;
+    let Some(Json::Array(packages)) = document.field("packages") else {
+        return Err("cargo metadata has no `packages` list".to_string());
+    };
+    let mut found: Option<(PathBuf, String)> = None;
+    for entry in packages {
+        let (Some(Json::String(name)), Some(Json::String(version)), Some(Json::String(manifest))) = (
+            entry.field("name"),
+            entry.field("version"),
+            entry.field("manifest_path"),
+        ) else {
+            continue;
+        };
+        if name != package {
+            continue;
+        }
+        let directory = Path::new(manifest)
+            .parent()
+            .ok_or_else(|| format!("{package}: manifest path {manifest} has no directory"))?
+            .to_path_buf();
+        if let Some((earlier, _)) = &found
+            && *earlier != directory
+        {
+            return Err(format!(
+                "two packages are named {package} ({} and {}); expected exactly one",
+                earlier.display(),
+                directory.display()
+            ));
+        }
+        found = Some((directory, version.clone()));
+    }
+    found.ok_or_else(|| format!("no package named {package} in this workspace's dependency graph"))
 }
 
 /// Each package of `names`, mapped to its directory (the parent of its `manifest_path`) in
@@ -117,7 +160,7 @@ pub(super) fn copied_package_directories() -> &'static Result<BTreeMap<String, P
 /// A name with no package fails, and so does a name that two packages with different manifests
 /// share (two versions of one crate in the graph, and no version given), since the farm would not
 /// know which to copy.
-pub(super) fn package_directories(
+pub(crate) fn package_directories(
     metadata: &str,
     names: &[&str],
 ) -> Result<BTreeMap<String, PathBuf>, String> {

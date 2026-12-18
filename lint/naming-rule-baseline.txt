@@ -4,7 +4,7 @@
 # `<path>::<name> <check>`, once per break. The list only shrinks: a fixed name's row goes in the
 # change that fixes it (`python3 helpers/name_checks.py --bank`). A row may be added only by the
 # change that bumps the rules line above, because it adds or revises the check.
-# Layout (helpers/baseline_layout.py): rows sorted, a blank line after every row. A change deletes a
+# Layout (vendor/crate-workflows/helpers/baseline_layout.py): rows sorted, a blank line after every row. A change deletes a
 # cleared row's line and leaves the blank line, so two changes that clear adjacent rows merge in git.
 components/src/swish/witness.rs::removed question-shape
 
@@ -101,9 +101,7 @@ crates/machine_discovery/src/riscv64.rs::SBI_IPI spelled-out
 
 
 
-crates/nifefs/src/lib.rs::DIR_BLOCKS spelled-out
 
-crates/nifefs/src/lib.rs::name_eq question-shape
 
 
 
@@ -154,8 +152,6 @@ crates/timetable/src/contract.rs::E_CONFIG spelled-out
 
 crates/timetable/src/contract.rs::STORE_PAGE_VA spelled-out
 
-
-crates/user_mode_runtime/src/objects.rs::map_page_frame question-shape
 
 crates/video_terminal/src/cell.rs::reverse question-shape
 
@@ -291,7 +287,6 @@ kernel/src/user/non_volatile_memory_express_service.rs::start_dma_escape spelled
 notes/ipc-naming.md::ipc-naming spelled-out
 
 
-notes/mutation-testing/baseline-survivors-abi-to-ipc.md::baseline-survivors-abi-to-ipc spelled-out
 
 
 

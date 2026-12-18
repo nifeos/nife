@@ -1255,10 +1255,17 @@ fn write_launch_volume(arch: &str, out: &Path, first_generation: &str) -> Option
         return None;
     }
     let volume = out.join(LAUNCH_VOLUME);
+    let Some(manifest) = crate::disk::ext4_manifest("rsext4_volume") else {
+        eprintln!("base-image ({arch}): cannot find the pinned ext4 checkout");
+        return None;
+    };
+    let target_dir = crate::disk::ext4_target_dir();
     let written = dated_tool(&[
         "--locked",
         "--manifest-path",
-        "crates/rsext4_volume/Cargo.toml",
+        &manifest,
+        "--target-dir",
+        &target_dir,
         "--bin",
         "ext4_from_tree",
     ])
@@ -1353,6 +1360,12 @@ fn granted_name(grant: &installed_programs::Granted<'_>) -> String {
         Granted::Network => "network".to_string(),
         Granted::Service => "service".to_string(),
         Granted::Installer => "the installer endpoint".to_string(),
+        Granted::Reboot => "the reboot object".to_string(),
+        Granted::Sync => "a sync-only capability".to_string(),
+        Granted::Catalog => "the package catalog".to_string(),
+        Granted::IndexStore(rights) => format!("the index store ({})", rights.spell()),
+        Granted::ActivationDirectory => "the activation directory".to_string(),
+        Granted::ConsoleInput => "console input".to_string(),
         Granted::Zone("") => "zone \".\" (the root)".to_string(),
         Granted::Zone(zone) => format!("zone \"{zone}\""),
         Granted::Directory(name, rights) => format!("directory \"{name}\" ({})", rights.spell()),

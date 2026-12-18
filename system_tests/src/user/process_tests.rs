@@ -809,8 +809,8 @@ pub(super) fn supervise(tid: u64, supervisor: sched::RendezvousId) {
 /// **A refused `REAP` keeps the corpse, its report and its retry.** The corpse and its process's
 /// page come from one region and a running member's thread control block from another, so `REAP`
 /// answers `WrongState` until that member is gone. The refusal leaves the member running, the
-/// unread death message queued and the corpse supervised. Once the process's holder destroys it,
-/// a later `REAP` collects the corpse.
+/// unread death message queued, the corpse supervised and the process live. Once the process's
+/// holder destroys it, a later `REAP` collects the corpse.
 ///
 /// Falsification: replayable `system_tests/falsifications/user.process_tests.a_reap_refused_by_a_member_elsewhere_keeps_the_corpse_and_its_report.patch`
 #[test_case]
@@ -851,6 +851,11 @@ fn a_reap_refused_by_a_member_elsewhere_keeps_the_corpse_and_its_report() {
         sched::with_binders(|b| b(spinner)),
         sched::Binder::CanRun,
         "a refused REAP ended the running member",
+    );
+    assert_eq!(
+        sched::process_state(pid),
+        Some((2, false)),
+        "a refused REAP ended the process whose member still ran",
     );
     let msg = sched::ipc_receive(supervisor);
     assert_eq!(

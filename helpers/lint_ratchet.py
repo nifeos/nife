@@ -88,8 +88,6 @@ CONFIGURATIONS = {
     'host': ('--workspace', '--all-targets', 'kernel', 'system_tests'),
     'aarch64': ('-p', 'kernel', 'components', 'fixtures',
                 'aarch64-unknown-none-softfloat', '--all-targets'),
-    'aarch64_user_mode_runtime': ('-p', 'user_mode_runtime', 'aarch64-unknown-none-softfloat',
-                                  '--lib'),
     'system_tests': ('-p', 'system_tests', 'aarch64-unknown-none-softfloat', '--all-targets'),
     'riscv64': ('-p', 'kernel', 'riscv64imac-unknown-none-elf'),
     'x86_64': ('-p', 'kernel', 'x86_64-unknown-none'),
@@ -100,15 +98,6 @@ CONFIGURATIONS = {
                                            'tools/glyph_atlas_generator/Cargo.toml',
                                            '--all-targets'),
     'fuzz/clippy': ('--manifest-path', 'fuzz/Cargo.toml', '--all-targets'),
-    'crates/memory_region_heap/fuzz/clippy': ('--manifest-path',
-                                              'crates/memory_region_heap/fuzz/Cargo.toml',
-                                              '--all-targets'),
-    'crates/master_boot_record/fuzz/clippy': ('--manifest-path',
-                                              'crates/master_boot_record/fuzz/Cargo.toml',
-                                              '--all-targets'),
-    'crates/domain_name_resolution_contract/fuzz/clippy': ('--manifest-path',
-                                                           'crates/domain_name_resolution_contract/fuzz/Cargo.toml',
-                                                           '--all-targets'),
 }
 # Files whose change cannot alter what clippy reports (the freshness rule's exception): prose,
 # records, workflows, and the scripts and Python helpers that never reach rustc. A `.rs` file under
@@ -472,7 +461,7 @@ def saved_cases():
         case('--check on such a directory exits non-zero and prints the files',
              status == 1 and 'host.json' in printed.getvalue())
         case('every required configuration is checked, not only those present',
-             len(CONFIGURATIONS) == 13)
+             len(CONFIGURATIONS) == 9)
     case('newest_input names a file of the tree', newest_input()[1] != '')
     return cases
 

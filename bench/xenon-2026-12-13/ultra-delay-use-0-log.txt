@@ -1,0 +1,9 @@
+ultra-delay-use-0: os Fedora Linux 44 (Workstation Edition)
+ultra-delay-use-0: kernel 6.19.10-300.fc44.x86_64
+ultra-delay-use-0: libusb1-1.0.29-5.fc44.x86_64
+ultra-delay-use-0: date 2026-12-13T18:06:25Z
+ultra-delay-use-0: delay_use was 1, now 0
+ultra-delay-use-0: plug the SanDisk Ultra into the front jack now; waiting up to 120 seconds
+ultra-delay-use-0: SanDisk Ultra is bus 1 device 11
+ultra-delay-use-0: GET_MAX_LUN completed: 1679945690 C Ci:1:011:0 0 1 = 00
+ultra-delay-use-0: delay_use written back to 1

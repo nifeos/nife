@@ -5,7 +5,7 @@
 # a `pub` item as path::name, once per item. The list only shrinks. Remove a row in the change that
 # writes its block or deletes it (`python3 helpers/module_block_ratchet.py --bank` does it); a row
 # may not be added (script/lint compares against the merge base), and a rename moves its rows.
-# Layout (helpers/baseline_layout.py): rows sorted, a blank line after every row. A change deletes a
+# Layout (vendor/crate-workflows/helpers/baseline_layout.py): rows sorted, a blank line after every row. A change deletes a
 # cleared row's line and leaves the blank line, so two changes that clear adjacent rows merge in git.
 briefs/bench-session.md
 
@@ -1524,19 +1524,6 @@ crates/documentation/src/render.rs::DEFAULT
 
 crates/documentation/src/render.rs::Style
 
-crates/domain_name_resolution_contract/src/endowment.rs
-
-crates/domain_name_resolution_contract/src/endowment.rs::TRANSPORT_TCP
-
-crates/domain_name_resolution_contract/src/endowment.rs::TRANSPORT_UDP
-
-crates/domain_name_resolution_contract/src/endowment.rs::port_and_transport
-
-crates/domain_name_resolution_contract/src/endowment.rs::port_and_transport_fields
-
-crates/domain_name_resolution_contract/src/endowment.rs::server
-
-crates/domain_name_resolution_contract/src/endowment.rs::server_octets
 
 
 
@@ -1548,76 +1535,49 @@ crates/domain_name_resolution_contract/src/endowment.rs::server_octets
 
 
 
-crates/domain_name_resolution_contract/src/grants.rs::Control
-
-crates/domain_name_resolution_contract/src/grants.rs::Denied
-
-crates/domain_name_resolution_contract/src/grants.rs::Grants
-
-crates/domain_name_resolution_contract/src/grants.rs::Refusal
-
-crates/domain_name_resolution_contract/src/grants.rs::check
-
-crates/domain_name_resolution_contract/src/grants.rs::control
-
-crates/domain_name_resolution_contract/src/grants.rs::granted
-
-crates/domain_name_resolution_contract/src/grants.rs::new
-
-crates/domain_name_resolution_contract/src/messages.rs::grant_messages
-
-crates/domain_name_resolution_contract/src/messages.rs::reject_code
-
-
-crates/domain_name_resolution_contract/src/wire.rs
-
-crates/domain_name_resolution_contract/src/wire.rs::BAD_NAME
-
-crates/domain_name_resolution_contract/src/wire.rs::BAD_REQUEST
-
-crates/domain_name_resolution_contract/src/wire.rs::CONNECT
-
-crates/domain_name_resolution_contract/src/wire.rs::DENIED
-
-crates/domain_name_resolution_contract/src/wire.rs::NETWORK
-
-crates/domain_name_resolution_contract/src/wire.rs::NOT_ATTACHED
-
-crates/domain_name_resolution_contract/src/wire.rs::NO_ANSWER
-
-crates/domain_name_resolution_contract/src/wire.rs::NO_ENTROPY
-
-crates/domain_name_resolution_contract/src/wire.rs::NO_SOCKET_PAGE
-
-crates/domain_name_resolution_contract/src/wire.rs::NO_SUCH_NAME
-
-crates/domain_name_resolution_contract/src/wire.rs::OK
-
-crates/domain_name_resolution_contract/src/wire.rs::OPEN
 
 
 
-crates/domain_name_resolution_contract/src/wire.rs::OPERATION_RESOLVE
-
-crates/domain_name_resolution_contract/src/wire.rs::Outcome
-
-crates/domain_name_resolution_contract/src/wire.rs::REFUSED
-
-crates/domain_name_resolution_contract/src/wire.rs::SEND
-
-crates/domain_name_resolution_contract/src/wire.rs::SERVER_ERROR
 
 
 
-crates/domain_name_resolution_contract/src/wire.rs::from_word
 
-crates/domain_name_resolution_contract/src/wire.rs::of
 
-crates/domain_name_resolution_contract/src/wire.rs::operation
 
-crates/domain_name_resolution_contract/src/wire.rs::request
 
-crates/domain_name_resolution_contract/src/wire.rs::word
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
@@ -4025,132 +3985,73 @@ crates/memory_regions/src/watermark.rs::retype_new_watermark
 
 crates/memory_regions/src/watermark.rs::split_new_watermark
 
-crates/network_time_protocol/src/lib.rs::BROADCAST
 
-crates/network_time_protocol/src/lib.rs::CLIENT
 
-crates/network_time_protocol/src/lib.rs::DELETE
 
-crates/network_time_protocol/src/lib.rs::INSERT
 
-crates/network_time_protocol/src/lib.rs::Interval
 
-crates/network_time_protocol/src/lib.rs::NONE
 
 
-crates/network_time_protocol/src/lib.rs::PORT
 
-crates/network_time_protocol/src/lib.rs::Packet
 
-crates/network_time_protocol/src/lib.rs::Query
 
-crates/network_time_protocol/src/lib.rs::Reject
 
-crates/network_time_protocol/src/lib.rs::SERVER
 
-crates/network_time_protocol/src/lib.rs::SYMMETRIC_ACTIVE
 
-crates/network_time_protocol/src/lib.rs::SYMMETRIC_PASSIVE
 
-crates/network_time_protocol/src/lib.rs::Sample
 
 
-crates/network_time_protocol/src/lib.rs::Timestamp
 
 
-crates/network_time_protocol/src/lib.rs::VERSION
 
-crates/network_time_protocol/src/lib.rs::ZERO
 
-crates/network_time_protocol/src/lib.rs::ZERO
 
 
-crates/network_time_protocol/src/lib.rs::accept
 
-crates/network_time_protocol/src/lib.rs::bits
 
-crates/network_time_protocol/src/lib.rs::from_bits
 
-crates/network_time_protocol/src/lib.rs::from_ticks
 
-crates/network_time_protocol/src/lib.rs::from_unix
 
-crates/network_time_protocol/src/lib.rs::is_negative
 
-crates/network_time_protocol/src/lib.rs::is_zero
 
-crates/network_time_protocol/src/lib.rs::microseconds
 
-crates/network_time_protocol/src/lib.rs::nanoseconds
 
-crates/network_time_protocol/src/lib.rs::nanoseconds
 
 
-crates/network_time_protocol/src/lib.rs::nonce
 
 
 
-crates/network_time_protocol/src/lib.rs::parse
 
 
-crates/network_time_protocol/src/lib.rs::request
 
-crates/network_time_protocol/src/lib.rs::seconds
 
-crates/network_time_protocol/src/lib.rs::seconds
 
-crates/network_time_protocol/src/lib.rs::sent
 
-crates/network_time_protocol/src/lib.rs::since
 
-crates/network_time_protocol/src/lib.rs::ticks
 
-crates/network_time_protocol/src/lib.rs::to_bytes
 
-crates/network_time_protocol/src/lib.rs::to_unix
 
-crates/network_time_protocol/src/lib.rs::with_nonce
 
-crates/network_time_protocol/src/lib.rs::with_poll
 
 
-crates/nifefs/src/lib.rs::BLOCK
 
-crates/nifefs/src/lib.rs::DIR_BLOCKS
 
-crates/nifefs/src/lib.rs::ENTRIES_IN_FIRST_BLOCK
 
-crates/nifefs/src/lib.rs::ENTRY_LEN
 
-crates/nifefs/src/lib.rs::Entry
 
-crates/nifefs/src/lib.rs::Error
 
-crates/nifefs/src/lib.rs::Fs
 
-crates/nifefs/src/lib.rs::HEADER_LEN
 
-crates/nifefs/src/lib.rs::MAGIC
 
-crates/nifefs/src/lib.rs::NAME_LEN
 
-crates/nifefs/src/lib.rs::entries
 
-crates/nifefs/src/lib.rs::image_size
 
-crates/nifefs/src/lib.rs::is_empty
 
-crates/nifefs/src/lib.rs::len
 
-crates/nifefs/src/lib.rs::name_eq
 
-crates/nifefs/src/lib.rs::name_str
 
-crates/nifefs/src/lib.rs::parse
 
-crates/nifefs/src/lib.rs::read
 
-crates/nifefs/src/lib.rs::write_image
 
 crates/number_writer/src/lib.rs::write_right
 
@@ -4320,34 +4221,20 @@ crates/package_index/src/lib.rs::sources
 
 crates/package_index/src/lib.rs::target_path
 
-crates/page_frames/src/lib.rs::PageFrame
-
-crates/page_frames/src/lib.rs::PageFrameAllocator
-
-crates/page_frames/src/lib.rs::Stats
-
-crates/page_frames/src/lib.rs::alloc
-
-crates/page_frames/src/lib.rs::alloc_contiguous
 
 
-crates/page_frames/src/lib.rs::containing
 
-crates/page_frames/src/lib.rs::free
 
-crates/page_frames/src/lib.rs::is_used
 
-crates/page_frames/src/lib.rs::largest_free_run
 
-crates/page_frames/src/lib.rs::mark_free
 
-crates/page_frames/src/lib.rs::mark_used
 
-crates/page_frames/src/lib.rs::new
 
-crates/page_frames/src/lib.rs::page_frames_in
 
-crates/page_frames/src/lib.rs::stats
+
+
+
+
 
 crates/page_tables/src/aarch64.rs
 
@@ -6091,11 +5978,8 @@ crates/uptime/src/lib.rs::as_bytes
 crates/uptime/src/lib.rs::format
 
 
-crates/user_mode_runtime/src/child_stub.rs::SEND_THEN_EXIT
 
-crates/user_mode_runtime/src/child_stub.rs::SEND_THEN_EXIT
 
-crates/user_mode_runtime/src/child_stub.rs::SEND_THEN_EXIT
 
 
 
@@ -6103,73 +5987,44 @@ crates/user_mode_runtime/src/child_stub.rs::SEND_THEN_EXIT
 
 
 
-crates/user_mode_runtime/src/clock.rs::current_cpu
 
 
-crates/user_mode_runtime/src/clock.rs::monotonic_nanoseconds
 
 
 
 
 
 
-crates/user_mode_runtime/src/entropy.rs
 
-crates/user_mode_runtime/src/inter_process_communication.rs::Delivered
 
-crates/user_mode_runtime/src/inter_process_communication.rs::Received
 
-crates/user_mode_runtime/src/inter_process_communication.rs::Reply
 
-crates/user_mode_runtime/src/inter_process_communication.rs::Request
 
-crates/user_mode_runtime/src/inter_process_communication.rs::badge
 
-crates/user_mode_runtime/src/inter_process_communication.rs::call
 
-crates/user_mode_runtime/src/inter_process_communication.rs::call_receiving
 
 
-crates/user_mode_runtime/src/inter_process_communication.rs::into_reply
 
 
-crates/user_mode_runtime/src/inter_process_communication.rs::notification_bind
 
-crates/user_mode_runtime/src/inter_process_communication.rs::notification_poll
 
-crates/user_mode_runtime/src/inter_process_communication.rs::notification_signal
 
-crates/user_mode_runtime/src/inter_process_communication.rs::notification_wait
 
 
-crates/user_mode_runtime/src/inter_process_communication.rs::receive
 
-crates/user_mode_runtime/src/inter_process_communication.rs::receive_request
 
-crates/user_mode_runtime/src/inter_process_communication.rs::reply
 
-crates/user_mode_runtime/src/inter_process_communication.rs::reply_capability
 
-crates/user_mode_runtime/src/inter_process_communication.rs::retype_sleeper
 
-crates/user_mode_runtime/src/inter_process_communication.rs::send
 
-crates/user_mode_runtime/src/inter_process_communication.rs::sleep_until
 
-crates/user_mode_runtime/src/inter_process_communication.rs::slot
 
-crates/user_mode_runtime/src/inter_process_communication.rs::survey
 
-crates/user_mode_runtime/src/inter_process_communication.rs::timer_arm
 
-crates/user_mode_runtime/src/inter_process_communication.rs::timer_cancel
 
-crates/user_mode_runtime/src/mapped_window.rs
 
-crates/user_mode_runtime/src/mapped_window.rs::MappedWindow
 
 
-crates/user_mode_runtime/src/mapped_window.rs::new
 
 
 
@@ -6181,31 +6036,20 @@ crates/user_mode_runtime/src/mapped_window.rs::new
 
 
 
-crates/user_mode_runtime/src/objects.rs::map_page_frame
 
-crates/user_mode_runtime/src/objects.rs::slice_page_frame
 
-crates/user_mode_runtime/src/process.rs::exit
 
-crates/user_mode_runtime/src/process.rs::trap
 
-crates/user_mode_runtime/src/process.rs::yield_now
 
-crates/user_mode_runtime/src/socket_frame.rs::Frame
 
 
 
-crates/user_mode_runtime/src/socket_frame.rs::new
 
-crates/user_mode_runtime/src/socket_frame.rs::payload_read
 
-crates/user_mode_runtime/src/socket_frame.rs::payload_write
 
 
 
-crates/user_mode_runtime/src/system_call.rs::invoke
 
-crates/user_mode_runtime/src/virtual_io.rs
 
 crates/video_terminal/src/cell.rs::Attr
 
@@ -8294,7 +8138,6 @@ notes/ipc-naming.md
 
 notes/line-discipline.md
 
-notes/nifefs.md
 
 notes/pipes.md
 

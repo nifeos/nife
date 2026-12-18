@@ -168,13 +168,13 @@ concurrency:
 # into four. Until 2026-09-24 every job ran on arm64,
 # and the reason given here was that aarch64 is weakly ordered where x86_64 is TSO, so "testing on
 # aarch64 is the one place CI catches" a missing Acquire/Release. **For the host tests that sentence
-# was false, and it was measured rather than argued**: across the host crates exactly two test
-# helpers outside loom spawn a real thread (`bounded` in `memory_corruption_canary_gate` and in
-# `test_and_set_lock`, each checking liveness through a channel, not ordering), and the protocols that do
-# depend on ordering (`work_steal_slot`, `thread_wake_handshake`, `memory_regions`,
-# `memory_corruption_canary_gate`, `test_and_set_lock`) are checked by loom, which models C11 on any host
-# and runs as the `interleavings` job below. A host
-# test that races no threads cannot observe a reordering on any host.
+# was false, and it was measured rather than argued**: across nife's host crates the `bounded`
+# helpers in `memory_corruption_canary_gate`, `ticket_lock` and `queue_lock` run a test body on a
+# worker with a deadline, and `ticket_lock` and `queue_lock` also run real threads in their host
+# tests. The protocols that do depend on ordering (`work_steal_slot`, `thread_wake_handshake`,
+# `memory_corruption_canary_gate`, `memory_regions`, `ticket_lock`, `queue_lock`,
+# `address_space_sweep`, `mapping_log_listing`, and `test_and_set_lock` from the pinned checkout)
+# are checked by loom, which models C11 on any host and runs as the `interleavings` job below.
 #
 # **Where the claim does hold is the guest, and that is why the four build jobs and the
 # `cpu-matrix-shard` jobs stay on arm64** (the watchdog job runs there too, a placement it inherited
@@ -2404,7 +2404,7 @@ jobs:
   #
   # The crash sweeps of milestones 190 and 997, on the x86_64 leg only: `ext4_oracle_crash` records
   # a workload through `rsext4`, then cuts, tears, reorders within each flush interval and drops its
-  # writes with the damage model in crates/write_log_damage, and judges each image with `e2fsck`
+  # writes with the damage model in the `write_log_damage` crate, and judges each image with `e2fsck`
   # and `debugfs`, held to tools/ext4_oracle/crash-expected.txt. A merge group and `main` run the
   # full sweep, 1,286 points; a pull request runs a seeded subset of 170, held to
   # tools/ext4_oracle/crash-quick-expected.txt. Measured at 16 seconds for the full sweep and 3 for
@@ -2486,42 +2486,50 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
         run: |
           case "${{ github.event_name }}" in pull_request | merge_group) ;; *) exit 0 ;; esac
-          if git diff --quiet "$BASE_SHA" HEAD -- tools/ext4_oracle tools/ext4_oracle_fuzz crates/rsext4_volume crates/ext4_server crates/write_log_damage .github/workflows/ci.yml; then
+          if git diff --quiet "$BASE_SHA" HEAD -- xtask/Cargo.toml Cargo.lock helpers/ext4_checkout.py .github/workflows/ci.yml; then
               echo "skip=true" >> "$GITHUB_OUTPUT"
               echo "==> ext4-read-oracle: nothing the oracle builds or reads changed"
           fi
       - if: steps.merge-group-gate.outputs.skip != 'true' && steps.scope.outputs.skip != 'true'
         name: Install the pinned toolchain
         run: helpers/rustup-retry.sh toolchain install
+      - if: steps.merge-group-gate.outputs.skip != 'true' && steps.scope.outputs.skip != 'true'
+        name: Locate the pinned nifeos/ext4 checkout
+        run: |
+          root="$(python3 -I helpers/ext4_checkout.py)"
+          echo "EXT4_ROOT=$root" >> "$GITHUB_ENV"
+          echo "EXT4_ORACLE=$root/ext4-oracle/ext4_oracle" >> "$GITHUB_ENV"
+          echo "EXT4_TARGET=$GITHUB_WORKSPACE/target/ext4-oracle" >> "$GITHUB_ENV"
       - if: steps.merge-group-gate.outputs.skip != 'true' && steps.scope.outputs.skip != 'true' && matrix.arch == 'riscv64'
         name: Install the riscv64 target, its cross linker and qemu-user
         run: |
           helpers/rustup-retry.sh target add ${{ matrix.target }}
           helpers/apt-install.sh gcc-riscv64-linux-gnu qemu-user
           qemu-riscv64 --version
-      # The corpus needs e2fsprogs 1.47 or later (tools/ext4_oracle/corpus/make-corpus.sh).
+      # The corpus needs e2fsprogs 1.47 or later (ext4-oracle/ext4_oracle/corpus/make-corpus.sh in
+      # nifeos/ext4).
       - if: steps.merge-group-gate.outputs.skip != 'true' && steps.scope.outputs.skip != 'true'
         name: Show the e2fsprogs the corpus is built with
         run: mke2fs -V
       - if: steps.merge-group-gate.outputs.skip != 'true' && steps.scope.outputs.skip != 'true'
         name: Lint and test the reader and the writer
         run: |
-          cargo clippy --locked --manifest-path tools/ext4_oracle/Cargo.toml --target ${{ matrix.target }} --all-targets -- -D warnings
-          cargo clippy --locked --manifest-path crates/rsext4_volume/Cargo.toml --target ${{ matrix.target }} --all-targets -- -D warnings
+          cargo clippy --locked --manifest-path "$EXT4_ORACLE/Cargo.toml" --target-dir "$EXT4_TARGET" --target ${{ matrix.target }} --all-targets -- -D warnings
+          cargo clippy --locked --manifest-path "$EXT4_ROOT/ext4/rsext4_volume/Cargo.toml" --target-dir "$EXT4_TARGET" --target ${{ matrix.target }} --all-targets -- -D warnings
           if [ "${{ matrix.arch }}" = x86_64 ]; then
-              cargo clippy --locked --manifest-path tools/ext4_oracle_fuzz/Cargo.toml --all-targets -- -D warnings
+              cargo clippy --locked --manifest-path "$EXT4_ROOT/ext4-oracle/ext4_oracle_fuzz/Cargo.toml" --target-dir "$EXT4_TARGET" --all-targets -- -D warnings
           fi
-          cargo test --locked --manifest-path tools/ext4_oracle/Cargo.toml --target ${{ matrix.target }}
-          cargo test --locked --manifest-path crates/rsext4_volume/Cargo.toml --target ${{ matrix.target }}
-          cargo build --locked --release --manifest-path tools/ext4_oracle/Cargo.toml --target ${{ matrix.target }}
-          cargo build --locked --release --manifest-path crates/rsext4_volume/Cargo.toml --target ${{ matrix.target }} --bin ext4_from_tree
+          cargo test --locked --manifest-path "$EXT4_ORACLE/Cargo.toml" --target-dir "$EXT4_TARGET" --target ${{ matrix.target }}
+          cargo test --locked --manifest-path "$EXT4_ROOT/ext4/rsext4_volume/Cargo.toml" --target-dir "$EXT4_TARGET" --target ${{ matrix.target }}
+          cargo build --locked --release --manifest-path "$EXT4_ORACLE/Cargo.toml" --target-dir "$EXT4_TARGET" --target ${{ matrix.target }}
+          cargo build --locked --release --manifest-path "$EXT4_ROOT/ext4/rsext4_volume/Cargo.toml" --target-dir "$EXT4_TARGET" --target ${{ matrix.target }} --bin ext4_from_tree
       # The scripts run each binary by its path, so on riscv64 that path is a wrapper that runs the
       # binary under qemu-user, as cargo's runner above does for the tests.
       - if: steps.merge-group-gate.outputs.skip != 'true' && steps.scope.outputs.skip != 'true'
         name: Name the binaries the scripts run
         run: |
-          built="$GITHUB_WORKSPACE/tools/ext4_oracle/target/${{ matrix.target }}/release"
-          writer="$GITHUB_WORKSPACE/crates/rsext4_volume/target/${{ matrix.target }}/release/ext4_from_tree"
+          built="$EXT4_TARGET/${{ matrix.target }}/release"
+          writer="$built/ext4_from_tree"
           if [ "${{ matrix.arch }}" = riscv64 ]; then
               mkdir -p "$RUNNER_TEMP/ext4-oracle-bin"
               for binary in "$built/ext4_oracle" "$built/ext4_oracle_server" "$built/ext4_oracle_write" "$built/ext4_oracle_server_write" "$writer"; do
@@ -2538,18 +2546,18 @@ jobs:
       - if: steps.merge-group-gate.outputs.skip != 'true' && steps.scope.outputs.skip != 'true'
         name: Compare the reader and the server path with debugfs over the corpus
         run: |
-          helpers/hang_evidence.py run -- python3 -I tools/ext4_oracle/compare.py \
+          helpers/hang_evidence.py run -- python3 -I "$EXT4_ORACLE/compare.py" \
               "$ORACLE_BIN/ext4_oracle" "$RUNNER_TEMP/ext4-oracle" \
               --server "$ORACLE_BIN/ext4_oracle_server"
       # Milestone 1131 (ext4 becomes the launch store, and Linux reads the image): an ext4 launch
       # volume made as `cargo xtask base-image` makes it, by `ext4_from_tree`
-      # (crates/rsext4_volume), must be one `e2fsck -fn` finds clean and `debugfs` reads back as
-      # staged. The base-image job judges the volume the builder wrote, on one architecture; this
-      # judges the writer on all three.
+      # (ext4/rsext4_volume in nifeos/ext4), must be one `e2fsck -fn` finds clean and `debugfs`
+      # reads back as staged. The base-image job judges the volume the builder wrote, on one
+      # architecture; this judges the writer on all three.
       - if: steps.merge-group-gate.outputs.skip != 'true' && steps.scope.outputs.skip != 'true'
         name: Make an ext4 launch volume as base-image does and judge it with e2fsck and debugfs
         run: |
-          python3 -I tools/ext4_oracle/launch_volume_check.py --make \
+          python3 -I "$EXT4_ORACLE/launch_volume_check.py" --make \
               "$EXT4_FROM_TREE" "$RUNNER_TEMP/ext4-launch-volume"
       # The kernel read oracle: heavy, so a merge group, `main` and the `full-ci` label run it.
       - if: steps.merge-group-gate.outputs.skip != 'true' && steps.scope.outputs.skip != 'true' && matrix.arch == 'x86_64' && (github.event_name == 'merge_group' || github.event_name == 'push' || needs.gate.outputs.heavy != 'false')
@@ -2566,13 +2574,19 @@ jobs:
         run: echo "$HOME/.cache/nife-qemu/bin" >> "$GITHUB_PATH"
       - if: steps.merge-group-gate.outputs.skip != 'true' && steps.scope.outputs.skip != 'true' && matrix.arch == 'x86_64' && (github.event_name == 'merge_group' || github.event_name == 'push' || needs.gate.outputs.heavy != 'false')
         name: Read the corpus with the runner's Linux kernel under KVM and compare it with debugfs
+        # `ext4_oracle_linux` bounds every boot with a wrapper it does not carry, and the wrapper it
+        # ran under before the move was this tree's, found by a path relative to its own source. The
+        # variable is how it finds one now; without it the boot refuses instead of returning an
+        # empty console that reads like a guest which printed nothing (#5030).
+        env:
+          QEMU_BOUNDED: ${{ github.workspace }}/helpers/qemu-bounded.sh
         run: |
           started=$(date +%s)
           helpers/open-kvm.sh
           kernel="$RUNNER_TEMP/ext4-kernel-oracle-vmlinuz"
           sudo cp "/boot/vmlinuz-$(uname -r)" "$kernel"
           sudo chown "$(id -u)" "$kernel"
-          helpers/hang_evidence.py run -- python3 -I tools/ext4_oracle/kernel_compare.py \
+          helpers/hang_evidence.py run -- python3 -I "$EXT4_ORACLE/kernel_compare.py" \
               "$ORACLE_BIN/ext4_oracle_linux" "$kernel" "/lib/modules/$(uname -r)" \
               "$RUNNER_TEMP/ext4-kernel-oracle"
           echo "==> kernel read oracle: $(( $(date +%s) - started )) s"
@@ -2581,21 +2595,21 @@ jobs:
         run: |
           mode=full
           if [ "${{ github.event_name }}" = pull_request ]; then mode=quick; fi
-          expected=tools/ext4_oracle/crash-expected.txt
-          if [ "$mode" = quick ]; then expected=tools/ext4_oracle/crash-quick-expected.txt; fi
+          expected="$EXT4_ORACLE/crash-expected.txt"
+          if [ "$mode" = quick ]; then expected="$EXT4_ORACLE/crash-quick-expected.txt"; fi
           helpers/hang_evidence.py run -- "$ORACLE_BIN/ext4_oracle_crash" \
               "$RUNNER_TEMP/ext4-crash-oracle" "$mode" "$expected"
       - if: steps.merge-group-gate.outputs.skip != 'true' && steps.scope.outputs.skip != 'true'
         name: Apply the write cases through rsext4, judge each with e2fsck and read it back with debugfs
         run: |
-          helpers/hang_evidence.py run -- python3 -I tools/ext4_oracle/write_compare.py \
+          helpers/hang_evidence.py run -- python3 -I "$EXT4_ORACLE/write_compare.py" \
               "$ORACLE_BIN/ext4_oracle_write" "$RUNNER_TEMP/ext4-write-oracle"
       - if: steps.merge-group-gate.outputs.skip != 'true' && steps.scope.outputs.skip != 'true'
         name: Apply the write cases through the server, judge each with e2fsck and read it back with debugfs
         run: |
-          helpers/hang_evidence.py run -- python3 -I tools/ext4_oracle/write_compare.py \
+          helpers/hang_evidence.py run -- python3 -I "$EXT4_ORACLE/write_compare.py" \
               "$ORACLE_BIN/ext4_oracle_server_write" "$RUNNER_TEMP/ext4-server-write-oracle" \
-              --expected tools/ext4_oracle/server-write-expected.txt
+              --expected "$EXT4_ORACLE/server-write-expected.txt"
       # borg is pinned to the Ubuntu 26.04 package's exact version, which borg_round_trip.py also
       # requires; a new package fails the install loudly, and the pin moves with the script's own.
       - if: steps.merge-group-gate.outputs.skip != 'true' && steps.scope.outputs.skip != 'true'
@@ -2606,7 +2620,7 @@ jobs:
       - if: steps.merge-group-gate.outputs.skip != 'true' && steps.scope.outputs.skip != 'true'
         name: Copy a Linux-made borg repository through the server, read it back, and borg check it
         run: |
-          helpers/hang_evidence.py run -- python3 -I tools/ext4_oracle/borg_round_trip.py \
+          helpers/hang_evidence.py run -- python3 -I "$EXT4_ORACLE/borg_round_trip.py" \
               "$ORACLE_BIN/ext4_oracle_server_write" "$RUNNER_TEMP/ext4-borg-round-trip"
       # A hung step leaves this before timeout-minutes discards the job's log (helpers/hang_evidence.py).
       - name: Upload the hang evidence
@@ -2846,9 +2860,8 @@ jobs:
           case "${{ github.event_name }}" in pull_request | merge_group) ;; *) exit 0 ;; esac
           packages="$(sed -n 's/^ *package: "\([a-z0-9_]*\)",$/\1/p' xtask/src/farm/copied.rs)"
           [ -n "$packages" ] || { echo "==> crate-probes: read no package from xtask/src/farm/copied.rs; running"; exit 0; }
-          paths="patches/std-nife xtask/src/farm.rs xtask/src/farm targets vendor/talc vendor/talc.pin
-              vendor/talc.divergence.patch rust-toolchain.toml entropy_backend script/crate-probes
-              .github/workflows/ci.yml"
+          paths="patches/std-nife xtask/src/farm.rs xtask/src/farm targets rust-toolchain.toml
+              entropy_backend script/crate-probes .github/workflows/ci.yml"
           pinned=""
           for package in $packages; do
               if [ -d "crates/$package" ]; then paths="$paths crates/$package"; else pinned="$pinned|$package"; fi
@@ -3049,7 +3062,7 @@ jobs:
         id: deny
         run: echo "version=$(cat .cargo-deny-version)" >> "$GITHUB_OUTPUT"
       - if: steps.merge-group-gate.outputs.skip != 'true'
-        uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
+        uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
         with:
           tool: cargo-deny@${{ steps.deny.outputs.version }}
       # The published .crate tarballs script/vendor-verify hashes. Keyed on the pin files, so
@@ -3287,7 +3300,7 @@ jobs:
         name: Install the pinned toolchain
         run: helpers/rustup-retry.sh toolchain install
       - if: steps.merge-group-gate.outputs.skip != 'true'
-        uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
+        uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
         with:
           tool: cargo-llvm-cov
       # No rust-cache in this job (calef, #1814, 2026-10-07 UTC): a hit gained under half a minute,

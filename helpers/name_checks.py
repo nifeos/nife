@@ -51,7 +51,9 @@ import subprocess
 import sys
 
 sys.dont_write_bytecode = True
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, 'vendor', 'crate-workflows', 'helpers'))
 import baseline_layout  # noqa: E402
 import moved_rows  # noqa: E402
 import name_census  # noqa: E402
@@ -72,10 +74,9 @@ import service_model  # noqa: E402  (vendored)
 # excused through `KEPT`, and a renamed item carries `#[doc(alias = "...")]` but an attribute is not
 # a name, so an alias never counts.
 # Packages two programs agree through: `moho_abi`, the wire-contract crates (`helpers/vendored_name_gates.py`
-# `service` holds their spelling, `network_time_protocol` its one exception), and the on-disk formats §307 (how long a name may be) lists. Something else another program parses is
+# `service` holds their spelling), and the on-disk formats §307 (how long a name may be) lists. Something else another program parses is
 # missed; the BUGS below say so.
-WIRE = {"moho_abi", "network_time_protocol", "nifefs", "package_archive",
-        "documentation"}
+WIRE = {"moho_abi", "nifefs", "package_archive", "documentation"}
 _CAP = set(vendored_name_gates.CAP_WORDS)
 # Names a check refuses and a rule of design/naming.md exempts, keyed by `path::name`, each with the
 # checks it is excused from and why. Two kinds, the rule each one applies named in its reason: a
@@ -517,7 +518,7 @@ HEADER = """# rules {rules}
 # `<path>::<name> <check>`, once per break. The list only shrinks: a fixed name's row goes in the
 # change that fixes it (`python3 helpers/name_checks.py --bank`). A row may be added only by the
 # change that bumps the rules line above, because it adds or revises the check.
-# Layout (helpers/baseline_layout.py): rows sorted, a blank line after every row. A change deletes a
+# Layout (vendor/crate-workflows/helpers/baseline_layout.py): rows sorted, a blank line after every row. A change deletes a
 # cleared row's line and leaves the blank line, so two changes that clear adjacent rows merge in git.
 """
 

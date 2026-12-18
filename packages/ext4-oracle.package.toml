@@ -2,7 +2,7 @@
 # compares what `rsext4` reads from a generated image with what `debugfs` reads, and judges what
 # `rsext4` writes with `e2fsck` and a `debugfs` readback, and the crash sweeps of milestone 997
 # (ext4 through rsext4 under the crash injector), `ext4_oracle_crash`, which damage the writes of a workload with RedoxFS's model
-# (`write_log_damage`, an interface of the redoxfs package) and judge each image the same way, and
+# (`nifeos/write_log_damage`) and judge each image the same way, and
 # `ext4_oracle_linux`, which runs the same lying-device sweep against Linux's own ext4 and btrfs in a
 # QEMU guest, times the two on one virtual disk, and reads the read oracle's corpus with Linux to
 # check the `debugfs` manifests. No
@@ -21,6 +21,6 @@
 
 name = "ext4-oracle"
 kind = "test"
-home = { repo = "ext4", status = "provisional" }
+home = { repo = "ext4", status = "ratified", date = 2026-12-17 }
 crates = ["ext4_oracle", "ext4_oracle_fuzz"]
 depends = ["ext4"]

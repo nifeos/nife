@@ -40,16 +40,9 @@ use crate::capability_object::{Capability, Object, Rights};
 use crate::sched::{self, RendezvousId};
 use crate::testing::{
     BUDGET_EXPIRED_MARKER, EveryCoreTickBudget, WAIT_ON_EVERY_CORE_BACKSTOP_SECONDS,
-    WAIT_ON_EVERY_CORE_SECONDS, wait_on_every_core,
+    WAIT_ON_EVERY_CORE_SECONDS, wait_on_progress, wait_on_thread,
 };
 use crate::thread::{State, ThreadId, Wait, WaitRole};
-
-/// [`wait_on_every_core`] for a site whose message has nothing to add to it. An actor's work may sit
-/// on another core, which the host can deschedule while this one runs. See
-/// nifeos/record:notes/kernel-test-harness.md.
-fn wait_for(done: impl FnMut() -> bool) -> bool {
-    wait_on_every_core(done).is_ok()
-}
 
 const SLOTS: usize = moho_abi::CAPABILITY_TABLE_SLOTS as usize;
 /// Six actors that are endowed, and the witness.
@@ -388,6 +381,21 @@ impl Model {
         self.resolve(a, key).and_then(|s| self.tables[a][s])
     }
 
+    /// File a capability an IPC delivered in actor `a`'s table: the first free slot at or above
+    /// slot 1, because the kernel never files a delivery in slot 0 (nifeos/nife#4828,
+    /// `deliver_capability`), so word 1 of a capability receive is never 0. A table with only
+    /// slot 0 free is full for a delivery.
+    fn deliver(&mut self, a: usize, c: ModelCapability) -> u64 {
+        match self.tables[a][1..].iter().position(Option::is_none) {
+            Some(s) => {
+                let s = s + 1;
+                self.tables[a][s] = Some(c);
+                self.key(a, s)
+            }
+            None => NO_CAPABILITY,
+        }
+    }
+
     fn step(&mut self, a: usize, op: Op) -> Verdict {
         let mut v = Verdict {
             me: None,
@@ -575,7 +583,7 @@ impl Model {
             // `plain_receive`).
             Some(receiver) => {
                 let s = match self.plain_receive(receiver) {
-                    false => self.insert(receiver, delegated),
+                    false => self.deliver(receiver, delegated),
                     true => 0,
                 };
                 self.park[receiver] = Park::Idle;
@@ -615,7 +623,7 @@ impl Model {
                 return refuse(Error::Gone);
             }
             Some(receiver) => {
-                let s = self.insert(receiver, reply_of(a));
+                let s = self.deliver(receiver, reply_of(a));
                 self.park[receiver] = Park::Idle;
                 woken[receiver] = Some(Answer::msg([a0, s, a1, capability.badge, reply_tag(s)]));
                 self.park[a] = Park::AwaitReply;
@@ -781,7 +789,7 @@ impl Model {
                 woken[sender] = Some(Answer::ok(0));
                 if with_capability {
                     let s = match capability {
-                        Some(c) => self.insert(a, c),
+                        Some(c) => self.deliver(a, c),
                         None => NO_CAPABILITY,
                     };
                     Answer::msg([data, s, 0, badge, 0])
@@ -794,7 +802,7 @@ impl Model {
             Park::Call { msg, badge, .. } => {
                 self.park[sender] = Park::AwaitReply;
                 if with_capability {
-                    let s = self.insert(a, reply_of(sender));
+                    let s = self.deliver(a, reply_of(sender));
                     Answer::msg([msg[0], s, msg[1], badge, reply_tag(s)])
                 } else {
                     // §246: a plain RECEIVE answers the caller Gone (see `plain_receive`).
@@ -1013,12 +1021,12 @@ impl Stage {
         sched::thread_death_disposition(self.tids[a]).map(|d| d.state)
     }
 
-    /// Wait until `done`, as [`wait_on_every_core`] does, except that a tick budget that runs out
-    /// while actor `a` is runnable (`Ready` or `Running`) waits on to the backstop. A runnable
-    /// actor was woken and is on its way; a lost wake leaves it `Blocked`, which still fails at the
-    /// budget. Ticks are not an actor's progress: on a busy host both cores take their two seconds
-    /// of ticks while a runnable actor reads back a few of its 64 slots, and it answers some
-    /// seconds later.
+    /// Wait until `done`, as [`crate::testing::wait_on_every_core`] does, except that a tick budget
+    /// that runs out while actor `a` is runnable (`Ready` or `Running`) waits on to the backstop. A
+    /// runnable actor was woken and is on its way; a lost wake leaves it `Blocked`, which still
+    /// fails at the budget. Ticks are not an actor's progress: on a busy host both cores take their
+    /// two seconds of ticks while a runnable actor reads back a few of its 64 slots, and it answers
+    /// some seconds later.
     fn wait_on(&self, a: usize, mut done: impl FnMut() -> bool) -> Result<(), Expired> {
         let mut budget = EveryCoreTickBudget::new(
             (WAIT_ON_EVERY_CORE_SECONDS * crate::arch::timer::TICK_HERTZ) as u32,
@@ -1266,11 +1274,18 @@ impl Run<'_> {
         }
         let woken = self.model.teardown();
         let region = self.world.region;
-        assert!(
-            wait_for(|| sched::reclaim_region(region).is_ok()),
-            "{BUDGET_EXPIRED_MARKER} seed {:#x}: the fuzz region could not be reclaimed",
-            self.seed
-        );
+        // A reclaim waits on no one thread. No actor lives in the region, so the reclaim succeeds
+        // or is refused for good. `wait_on_progress` gives up no sooner than two seconds of every
+        // core's ticks, as `wait_on_every_core` did, and runs on while another thread can still
+        // move.
+        if let Err(budget) = wait_on_progress(WAIT_ON_EVERY_CORE_SECONDS, || {
+            sched::reclaim_region(region).is_ok()
+        }) {
+            panic!(
+                "{BUDGET_EXPIRED_MARKER} seed {:#x}: the fuzz region could not be reclaimed: {budget}",
+                self.seed
+            );
+        }
         // Frames go with their region; the model forgets them so the comparison is about the rest.
         // Each frame capability leaves its slot once, by the reclaim or by the clear after it, so
         // its slot's generation advances once either way.
@@ -1607,19 +1622,26 @@ fn seeded_system_calls_agree_with_the_shadow_model() {
         (ran * 1000).checked_div(milliseconds).unwrap_or(0)
     );
 
-    for a in 0..ACTORS {
+    // A wait on one actor counts that actor's own ticks, which a host pause that stops the whole
+    // guest does not advance. An actor blocked for good takes none and is reported at the 20 s
+    // backstop.
+    for (a, &t) in tids.iter().enumerate() {
         let seq = stage.post(a, Cmd::Exit);
-        assert!(
-            wait_for(|| Stage::finished(a, seq)),
-            "{BUDGET_EXPIRED_MARKER} actor {a} did not exit"
-        );
+        if let Err(budget) = wait_on_thread(t, || Stage::finished(a, seq)) {
+            panic!("{BUDGET_EXPIRED_MARKER} actor {a} did not exit: {budget}");
+        }
     }
-    assert!(
-        wait_for(|| tids.iter().all(|&t| !sched::is_thread_present(t))),
-        "{BUDGET_EXPIRED_MARKER} an actor thread outlived the run"
-    );
-    assert!(
-        wait_for(|| sched::reclaim_region(cmd_region).is_ok()),
-        "{BUDGET_EXPIRED_MARKER} the doorbell region could not be reclaimed"
-    );
+    // Each thread's exit is what the wait is for; `wait_on_thread` says why a count read from the
+    // reaped slot cannot end the wait early.
+    for (a, &t) in tids.iter().enumerate() {
+        if let Err(budget) = wait_on_thread(t, || !sched::is_thread_present(t)) {
+            panic!("{BUDGET_EXPIRED_MARKER} actor {a}'s thread outlived the run: {budget}");
+        }
+    }
+    // As the fuzz region's reclaim in `teardown`.
+    if let Err(budget) = wait_on_progress(WAIT_ON_EVERY_CORE_SECONDS, || {
+        sched::reclaim_region(cmd_region).is_ok()
+    }) {
+        panic!("{BUDGET_EXPIRED_MARKER} the doorbell region could not be reclaimed: {budget}");
+    }
 }

@@ -34,19 +34,18 @@ the same lines, moved out of `kernel/src/sched.rs` into `kernel/src/sched/rendez
 the same and only the path and line numbers differ.
 
 diff --git a/kernel/src/sched/rendezvous.rs b/kernel/src/sched/rendezvous.rs
-index 82f758f7e6..f8d0ba5c12 100644
 --- a/kernel/src/sched/rendezvous.rs
 +++ b/kernel/src/sched/rendezvous.rs
-@@ -667,7 +667,7 @@ pub(super) fn collected_sender_delivery(
+@@ -673,7 +673,7 @@ pub(super) fn collected_sender_delivery(
              slot,
              msg[1],
              msg[3],
 -            moho_abi::rendezvous::REPLY_DELIVERED,
 +            0,
+             0,
          ];
      }
-     if s.handshake.state == State::Dead {
-@@ -870,7 +870,7 @@ pub fn ipc_call_badged(ep: RendezvousId, msg: [u64; 2], badge: u64) -> [u64; 3]
+@@ -906,7 +906,7 @@ pub fn ipc_call_badged(ep: RendezvousId, msg: [u64; 2], badge: u64) -> [u64; 3]
                          slot,
                          msg[1],
                          badge,

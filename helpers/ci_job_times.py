@@ -110,8 +110,10 @@ helpers/needs-maintainer.jq), as calef ruled on 2026-10-06 (UTC).
 
 # BUGS
 
-- `--repo` trusts the scaffold's caller filenames (ci.yml, proofs.yml). A caller that renames them
-  records a repository with no runs, which is a visible zero in the CSV, not a silent skip.
+- `--repo` reads the caller files ci.yml and proofs.yml at the repository's default branch, and
+  each called reusable workflow at the ref the caller pins. A renamed caller file fails the read
+  rather than recording a silent zero, and a backfilled run is matched by the caller's current job
+  names.
 - `--repo` skips the builds record entirely. A pull-request run's wall time says more about
   GitHub's queueing than about the template's jobs, and nife's build charts read merge groups.
 - `sync` runs once a day, so an issue opens up to a day after the run that crossed. The drift it
@@ -130,6 +132,7 @@ helpers/needs-maintainer.jq), as calef ruled on 2026-10-06 (UTC).
   longer one needs `--since`, and GitHub keeps run history for 90 days, so only within that window.
 """
 
+import base64
 import concurrent.futures
 import csv
 import datetime
@@ -168,11 +171,14 @@ DEFAULT_WINDOW_DAYS = 2
 # requests an hour; a busy day (about 100 runs) costs a few hundred.
 HEAL_DAYS = 7
 MARKER = "<!-- ci-job-times:job=%s -->"
-# The workflows the daily record reads. Wider than `vendor/crate-workflows/helpers/job_budget.py`'s WORKFLOWS on purpose:
-# `verify.yml` is outside milestone 721's budget until its medians exist (that milestone's first
-# BUGS entry), and this record is where they come from. `sync` reads only the budgeted ones, since a
-# job with no budget has no line to cross.
+# The workflows the daily record reads.
 RECORDED = [".github/workflows/ci.yml", ".github/workflows/verify.yml"]
+# The workflows whose jobs carry a wall-time budget (`script/lint` holds the same three to the
+# job_budget engine). `vendor/crate-workflows/helpers/job_budget.py` has its own list of its
+# template's callers, and `sync` must read nife's list, not that one, since those files are not
+# in this tree.
+BUDGETED = [".github/workflows/ci.yml", ".github/workflows/verify.yml",
+            ".github/workflows/mutation-gate.yml"]
 # One row per green merge-group build and one per job in it, each job's start and end in seconds
 # from the build's first job start (`build_rows`). `script/metrics` reads it into `ci-jobs.svg`
 # and `ci-critical-path.svg`. File name provisional, minted 2026-10-11 (UTC) by
@@ -216,6 +222,15 @@ WARN_FRACTION = jb.WARN_FRACTION
 # ---------------------------------------------------------------------------------------------
 # Display names to job keys.
 
+def job_display(key, body):
+    """A job's display name: its `name:`, or its key when it has none."""
+    for line in body:
+        m = re.match(r"^    name:\s*(.+?)\s*$", line)
+        if m:
+            return m.group(1).strip("'\"")
+    return key
+
+
 def display_patterns(workflow_text):
     """[(job key, compiled regex over the display name)] for a workflow file.
 
@@ -224,15 +239,56 @@ def display_patterns(workflow_text):
     matched is the row's `variant`."""
     out = []
     for key, body in jb.jobs_of(workflow_text).items():
-        name = key
-        for line in body:
-            m = re.match(r"^    name:\s*(.+?)\s*$", line)
-            if m:
-                name = m.group(1).strip("'\"")
-                break
-        parts = re.split(r"\$\{\{.*?\}\}", name)
+        parts = re.split(r"\$\{\{.*?\}\}", job_display(key, body))
         pattern = "(.*)".join(re.escape(p) for p in parts)
         out.append((key, re.compile("^%s$" % pattern)))
+    return out
+
+
+def called_workflow(uses, caller_repo):
+    """(repository, path, ref) for a reusable-workflow `uses:` value, or None when it is not one."""
+    if uses.startswith("./"):
+        return caller_repo, uses[2:], None
+    m = re.match(r"^(?P<owner>[^/@]+)/(?P<repo>[^/@]+)/(?P<path>.+?)(?:@(?P<ref>.+))?$", uses)
+    if not m:
+        return None
+    return "%s/%s" % (m.group("owner"), m.group("repo")), m.group("path"), m.group("ref")
+
+
+def gh_file(repo, path, ref=None):
+    """The text of `path` in `repo`, at `ref` when one is given, through the contents API."""
+    query = "?ref=%s" % ref if ref else ""
+    data = gh_json("repos/%s/contents/%s%s" % (repo, path, query))
+    return base64.b64decode(data["content"]).decode()
+
+
+def repo_workflow_patterns(repo, workflow_name, fetch=None):
+    """[(job key, compiled regex over the display name)] for one caller workflow in `repo`.
+
+    The caller file names the jobs that run directly and the reusable workflows it calls, whose
+    jobs GitHub displays as `<caller display> / <called display>`. Each called workflow is read at
+    the ref the caller pins, and its keys keep the caller's key in front so two jobs with the same
+    template key stay separate while a direct job keeps its own key."""
+    fetch = fetch or gh_file
+    caller = fetch(repo, ".github/workflows/" + workflow_name)
+    out, seen = [], set()
+    for key, body in jb.jobs_of(caller).items():
+        display = job_display(key, body)
+        uses = next((m.group(1) for line in body
+                     for m in [re.match(r"^    uses:\s*(\S+)", line)] if m), None)
+        called = called_workflow(uses, repo) if uses else None
+        if called:
+            sub_repo, sub_path, sub_ref = called
+            prefix = "(.*)".join(re.escape(p) for p in re.split(r"\$\{\{.*?\}\}", display))
+            for inner_key, inner in display_patterns(fetch(sub_repo, sub_path, sub_ref)):
+                name = "%s / %s" % (key, inner_key)
+                if name not in seen:
+                    seen.add(name)
+                    out.append((name, re.compile("^%s / %s$" % (prefix, inner.pattern[1:-1]))))
+        elif key not in seen:
+            seen.add(key)
+            parts = re.split(r"\$\{\{.*?\}\}", display)
+            out.append((key, re.compile("^%s$" % "(.*)".join(re.escape(p) for p in parts))))
     return out
 
 
@@ -872,7 +928,13 @@ def update(argv):
     since = (datetime.date.fromisoformat(arg_value(argv, "--since", "")) if "--since" in argv
              else default_since(today, [newest_day(CSV), newest_day(BUILDS_CSV) if BUILDS_CSV else None]
                                 + ([newest_day(WAITS_CSV)] if BUILDS_CSV else [])))
-    patterns = {os.path.basename(w): patterns_across(workflow_versions(w)) for w in RECORDED}
+    if event == "pull_request":
+        # The crate repository's workflows are not in this checkout, so read each caller file and
+        # the reusable workflows it pins from GitHub.
+        patterns = {os.path.basename(w): repo_workflow_patterns(REPO, os.path.basename(w))
+                    for w in RECORDED}
+    else:
+        patterns = {os.path.basename(w): patterns_across(workflow_versions(w)) for w in RECORDED}
     # A week that has folded is not read again: its rows are one per job already, and a day re-read
     # into it would put a per-day row beside the week's.
     day = max(since, fold_cutoff(today))
@@ -1034,7 +1096,7 @@ def sync(argv):
     dry = "--dry-run" in argv
     budgets = ratchet()
     per_run, steps_of_run = [], {}
-    for workflow in jb.WORKFLOWS:
+    for workflow in BUDGETED:
         patterns = display_patterns(open(workflow).read())
         for r in merge_group_runs(workflow, limit=HISTORY):
             d = run_durations(jobs_of(r["id"]), patterns)
@@ -1134,6 +1196,37 @@ def selftest():
     expect("the current name still does", job_key("test (host crates and the kernel suite under QEMU)",
                                                    across), ("test", ""))
     expect("an unchanged name adds no second pattern", len(across), len(pats) + 1)
+
+    caller_wf = ("name: check\njobs:\n"
+                 "  check:\n"
+                 "    uses: partsfoundry/crate-workflows/.github/workflows/check.yml@abc123 # v29\n"
+                 "  miri-build:\n"
+                 "    name: miri build\n"
+                 "    runs-on: ubuntu-latest\n"
+                 "    steps:\n"
+                 "      - uses: actions/checkout@v7\n")
+    called_wf = ("name: check\non: workflow_call\njobs:\n"
+                 "  clippy:\n    name: clippy\n"
+                 "  miri-build:\n    name: miri build\n"
+                 "  mutation-diff:\n"
+                 "    name: mutation-diff shard ${{ matrix.shard }} of ${{ needs.plan.outputs.count }}\n")
+    files = {("o/r", ".github/workflows/ci.yml", None): caller_wf,
+             ("partsfoundry/crate-workflows", ".github/workflows/check.yml", "abc123"): called_wf}
+    repo_pats = repo_workflow_patterns("o/r", "ci.yml",
+                                       lambda repo, path, ref=None: files[(repo, path, ref)])
+    expect("a called job carries the caller key and its template key",
+           job_key("check / clippy", repo_pats), ("check / clippy", ""))
+    expect("a called matrix job keeps the caller key and captures its variant",
+           job_key("check / mutation-diff shard 2 of 13", repo_pats),
+           ("check / mutation-diff", "2 13"))
+    expect("a direct job is read, not its step's uses",
+           job_key("miri build", repo_pats), ("miri-build", ""))
+    expect("a direct job and a called job with one template key stay apart",
+           sorted(k for k, _ in repo_pats),
+           ["check / clippy", "check / miri-build", "check / mutation-diff", "miri-build"])
+    tree = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    expect("every budgeted workflow sync reads is in this tree",
+           [w for w in BUDGETED if not os.path.exists(os.path.join(tree, w))], [])
 
     # The recorded run: a real merge-group run's jobs, trimmed to the fields read.
     with open(FIXTURE) as f:

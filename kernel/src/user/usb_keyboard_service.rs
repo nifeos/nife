@@ -89,6 +89,19 @@ pub(crate) fn start(
 pub(crate) fn spawn(
     image: &'static [u8],
 ) -> Result<Endpoints, crate::extensible_host_controller_interface::Absent> {
+    spawn_with_settle(image, 0)
+}
+
+/// **Find, confine and hand over the xHCI controller to the program `image`, with a settle wait
+/// in microseconds** for the probe's mass storage exchange. The keyboard driver passes 0 and its
+/// `Handoff::unpack` ignores word 2; the probe reads word 2 as the settle wait before calling
+/// `Handoff::unpack` with a zero word 2.
+///
+/// Name: provisional, minted 2026-12-14 (UTC) by lane/ultra-settle-ladder.
+pub(crate) fn spawn_with_settle(
+    image: &'static [u8],
+    settle_microseconds: u32,
+) -> Result<Endpoints, crate::extensible_host_controller_interface::Absent> {
     let found = crate::extensible_host_controller_interface::bring_up()?;
     let words = found.handoff.pack();
 
@@ -165,7 +178,7 @@ pub(crate) fn spawn(
             Spawn {
                 arg0: words[0], // the DMA region's PHYSICAL base: every ring pointer is physical
                 arg1: words[1], // its length in pages, and the register page mask
-                arg2: words[2],
+                arg2: u64::from(settle_microseconds),
                 grants: &[
                     interrupt_capability(intid), // slot 0: the controller's interrupt
                     rendezvous_capability(attach, Rights::READ), // slot 1: receive where keystrokes go

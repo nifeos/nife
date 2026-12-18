@@ -142,13 +142,10 @@ pub(super) struct Wiring<'g> {
     pub(super) with_fs: bool,
     /// What came on the spawn endpoint while the progenitor waited for the file service, for the
     /// spawn loop ([`Channels::early`]).
-    pub(super) early: [Option<(u64, u64, u64)>; EARLY_MAXIMUM],
+    pub(super) early: [Option<(u64, u64, u64, u64)>; EARLY_MAXIMUM],
     /// The kernel's version pair, from start word 3, for the spawn loop
     /// ([`Channels::kernel_version`]).
     pub(super) kernel_version: u32,
-    /// The console UART's register shape, for a refusal at the giveaway
-    /// ([`refusal_console::say`]).
-    pub(super) serial_console_shape: u64,
 }
 
 /// The login stack's outcome, said later at the print site, and the run-unvouched endpoint.
@@ -1692,9 +1689,12 @@ pub(super) fn give_away_budget(
     // are already running and may commit a log page from it at any moment after.
     let root_pages = usage(ut, moho_abi::usage::SIZE_PAGES);
     let left = root_pages - usage(ut, moho_abi::usage::COMMITTED);
-    let remainder_pool = match split_remainder_pool(ut, left) {
-        Ok(pool) => pool,
-        Err(left) => refuse_short_root(w, left),
+    let Ok(remainder_pool) = split_remainder_pool(ut, left) else {
+        // The root has fewer pages left than the processes built in it may still map into. The
+        // halt is the whole report: `start_keystroke_sources` deleted both UARTs, so
+        // `refusal_console::say` has no console to reach, and no test produces a sentence here.
+        // `script/swish-check` fails a boot that stops on this line rather than passing it.
+        fail()
     };
     // What the root had left beyond its margin and the pool does not hold: zero unless the
     // kernel made the pool smaller than the split asked for.
@@ -1733,7 +1733,7 @@ fn usage(region: u64, record: u64) -> i64 {
 /// [`ROOT_GROWTH_MARGIN_PAGES`], split off whole so the spawn service holds it when the root is
 /// deleted. `Ok(None)` when the root has exactly its margin left; `Err` with the pages it has left
 /// when that is less than the margin, which the processes built in the root could then not be sure
-/// of mapping into (`program_table::root_growth`).
+/// of mapping into (`program_table::root_growth`). `give_away_budget` halts the boot on an `Err`.
 ///
 /// Name: provisional, minted 2026-12-12 (UTC) by lane/boot-memory-not-stranded.
 fn split_remainder_pool(root: u64, left: i64) -> Result<Option<u64>, i64> {
@@ -1742,29 +1742,6 @@ fn split_remainder_pool(root: u64, left: i64) -> Result<Option<u64>, i64> {
         return Err(left);
     }
     Ok((pool > 0).then(|| must(memory_region_split(root, pool as u64))))
-}
-
-/// **Stop the boot because the root has fewer than [`ROOT_GROWTH_MARGIN_PAGES`] pages left**,
-/// saying so on the UART ([`refusal_console::say`]): a shell started now could find a process
-/// built in the root refused a mapping its window allows, long after the cause.
-fn refuse_short_root(w: &Wiring, left: i64) -> ! {
-    let mut left_text = [0u8; 20];
-    let mut margin_text = [0u8; 20];
-    let left_len = render_decimal(left.max(0) as u64, &mut left_text);
-    let margin_len = render_decimal(ROOT_GROWTH_MARGIN_PAGES, &mut margin_text);
-    refusal_console::say(
-        w.g,
-        w.serial_console_shape,
-        &[
-            "\r\n  progenitor: the root region has ",
-            core::str::from_utf8(&left_text[..left_len]).unwrap_or("?"),
-            " pages left, fewer than the ",
-            core::str::from_utf8(&margin_text[..margin_len]).unwrap_or("?"),
-            "-page growth margin the processes built in it may still map into;\r\n  halting \
-             rather than starting a shell that one of them could fail under.\r\n",
-        ],
-    );
-    fail()
 }
 
 /// Say how large the root was, how much of it the remainder pool holds, the growth margin it
@@ -1872,4 +1849,20 @@ pub(super) fn check_ceilings(
 /// The size of `region` in pages, 0 when the kernel refuses to say.
 pub(super) fn size_in_pages(region: u64) -> u64 {
     usage(region, moho_abi::usage::SIZE_PAGES).max(0) as u64
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// **The margin is the boundary.** A root with exactly the margin left keeps it and splits no
+    /// pool; one page less is the `Err` that halts the boot before a shell can start under a root
+    /// too small for the processes built in it. No boot in the suite reaches the halt, so this
+    /// holds the threshold where the boot code cannot.
+    #[test]
+    fn a_root_short_of_its_margin_is_refused() {
+        let margin = ROOT_GROWTH_MARGIN_PAGES as i64;
+        assert_eq!(split_remainder_pool(0, margin), Ok(None));
+        assert_eq!(split_remainder_pool(0, margin - 1), Err(margin - 1));
+    }
 }

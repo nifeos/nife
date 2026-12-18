@@ -4,7 +4,7 @@
 # in the tree links against cargo-mutants, it only reads our source and runs our tests.
 #
 # The host-excluded set is NOT recorded here. Every workspace crate that reaches
-# crates/user_mode_runtime cannot build for the host, and script/mutation derives that set from
+# the user_mode_runtime crate cannot build for the host, and script/mutation derives that set from
 # helpers/host-excluded-crates.sh and passes it to cargo-mutants on the command line, the same
 # derivation script/coverage and script/lint's clippy passes consume. What is listed below is
 # judgment, each entry with its reason. For the host census it stays limited to things that
@@ -15,7 +15,7 @@
 
 exclude_globs = [
     # `kernel` itself: no_std, QEMU-only, bare metal, and it takes no dependency on
-    # `crates/user_mode_runtime`, so the derivation's dependency-graph walk cannot name it. It does
+    # `the user_mode_runtime crate`, so the derivation's dependency-graph walk cannot name it. It does
     # not compile for the host at all.
     "kernel/**",
 
@@ -176,10 +176,12 @@ exclude_re = [
     "verification::",
     "proofs::",
 
-    # The loom models: 5 `mod interleavings` blocks (memory_corruption_canary_gate, memory_regions,
-    # test_and_set_lock, thread_wake_handshake, work_steal_slot), every one behind
-    # `#[cfg(all(test, loom))]`, so `cargo test` never compiles them and a mutant there always
-    # "survives". Exactly the case above wearing different clothes, and found the same way:
+    # The loom models: 8 in-tree `mod interleavings` blocks (address_space_sweep,
+    # mapping_log_listing, memory_corruption_canary_gate, memory_regions, queue_lock,
+    # thread_wake_handshake, ticket_lock, work_steal_slot), so `cargo test` never compiles them and a
+    # mutant there always "survives". mapping_log_listing's module is behind `#[cfg(loom)]` alone;
+    # the others are behind `#[cfg(all(test, loom))]`, or behind `#[cfg(test)]` and then
+    # `#[cfg(loom)]`. Exactly the case above wearing different clothes, and found the same way:
     # milestone 326's triage of the 2026-09-14 census reported `Reached::mark` and `Reached::assert`
     # missed in `memory_regions`, which are the non-vacuity flags of a harness the test suite cannot
     # see. Their checker is `script/interleaving-check`, not `cargo test`, and mutating the model

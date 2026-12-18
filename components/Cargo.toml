@@ -451,7 +451,7 @@ bench = false
 # used to be `kernel/src/non_volatile_memory_express.rs`'s, now a process holding one page of BAR0,
 # a run of DMA pages, and two endpoints. It shares its crate's name, which calef ruled on
 # 2026-09-18 under DECISIONS §154: `non_volatile_memory_express_server` is 34 bytes against
-# `nifefs`'s 32-byte `NAME_LEN`, and the crate-and-program pair is what the sharing means.
+# `nifefs`'s 32-byte `MAXIMUM_NAME_BYTES`, and the crate-and-program pair is what the sharing means.
 [[bin]]
 name = "non_volatile_memory_express"
 path = "src/non_volatile_memory_express.rs"
@@ -543,7 +543,7 @@ bench = false
 # The name resolver (milestone 384 (in a capability system the resolver is a grant), §248 (the name
 # resolver is its own confined program)): a client of `net_stack` that turns a host name into
 # addresses for a client whose badge was granted the name's zone, and for nobody else. The contract
-# is `crates/domain_name_resolution_contract`, the wire format `domain_name_stub_resolver`. Provisional name.
+# is `moho_abi::domain_name_resolution`, the wire format `domain_name_stub_resolver`. Provisional name.
 [[bin]]
 name = "domain_name_resolver"
 path = "src/domain_name_resolver.rs"
@@ -709,8 +709,8 @@ startup_page_contract = { version = "0.1.0", path = "../crates/startup_page_cont
 # serve loop over it.
 # radon's audio-out driver (milestone 1172): the converter's words, the DMA engine's descriptors and
 # the ring's accounting, which jh7110_audio_output.rs stores.
-jh7110_audio_output = { version = "0.1.0", path = "../crates/jh7110_audio_output" }
-designware_mobile_storage = { version = "0.1.0-pre.8", git = "https://github.com/partsfoundry/designware_mobile_storage", rev = "f3cf970a9ca91fefb106b0cb8901552ca9e7112d" }
+jh7110_audio_output = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/jh7110_audio_output", rev = "c3c8897161bbd1f45da5e7d6f59448691325eed3" }
+designware_mobile_storage = { version = "0.1.0-pre.8", git = "https://github.com/partsfoundry/designware_mobile_storage", rev = "c7f4b5b990955db50d93b8943d6e53355231f699" }
 # The JH7110 facts `designware_ethernet_control` needs and the driver crate does not hold: the
 # board's bus configuration and the always-on syscon's interface-select field.
 machine_discovery = { version = "0.1.0", path = "../crates/machine_discovery" }
@@ -721,7 +721,7 @@ boot_ladder = { version = "0.1.0", path = "../crates/boot_ladder" }
 # What `boot_self_test` and the kernel pass between the two halves of the boot self-test.
 self_test_contract = { version = "0.1.0", path = "../crates/self_test_contract" }
 # `unstable` builds the reboot object, whose reasons `reboot` prints (decision 1128 step 10).
-moho_abi = { version = "0.1.0-pre.2", git = "https://github.com/nifeos/moho_abi", rev = "0e12eb9723522a22e31bea525afa8da3cdfd6c0c", features = ["unstable"] }
+moho_abi = { version = "0.1.0-pre.2", git = "https://github.com/nifeos/moho_abi", rev = "ea42f8373f862c028c57c078979d94000d185078", features = ["unstable"] }
 caretaker_start_conventions = { version = "0.1.0", path = "../crates/caretaker_start_conventions" }
 # Named here so the first cut's `carry_interfaces!` lists can read these interfaces' ids and
 # versions (milestone 956 (the linked interfaces carry checkable versions)); each program already
@@ -743,8 +743,6 @@ http_response = { version = "0.1.0", path = "../crates/http_response" }
 # Milestone 384 (in a capability system the resolver is a grant): the DNS exchange in
 # `net_stack`'s socket-contract client, against the runners' name server peer.
 domain_name_stub_resolver = { version = "0.1.0-pre.4", git = "https://github.com/partsfoundry/domain_name_stub_resolver", rev = "cea54e8a05958281f0b17e2c198af90e7c2d5e17" }
-# The name resolver's contract with its clients and its spawner (milestone 384, provisional name).
-domain_name_resolution_contract = { version = "0.1.0", path = "../crates/domain_name_resolution_contract" }
 globally_unique_id_partition_table = { version = "0.1.0", path = "../crates/globally_unique_id_partition_table" }
 # RFC 9562's UUID: what `uuid` prints and what `disk_partitioner` and `system_installer` stamp
 # before the partition table stores it mixed-endian. Taken, not written: ruled A on #2548
@@ -772,7 +770,7 @@ credentialer = { version = "0.1.0", path = "../crates/credentialer" }
 credential_contract = { version = "0.1.0", path = "../crates/credential_contract" }
 login_contract = { version = "0.1.0", path = "../crates/login_contract" }
 compositor = { version = "0.1.0", path = "../crates/compositor" }
-nifefs = { version = "0.1.0", path = "../crates/nifefs" }
+nifefs = { version = "0.1.0", git = "https://github.com/nifeos/nifefs", rev = "01062b2a6a2a61a6c51d5c776370327ee22267c4" }
 pgrep = { version = "0.1.0", path = "../crates/pgrep" }
 pmap = { version = "0.1.0", path = "../crates/pmap" }
 ps = { version = "0.1.0", path = "../crates/ps" }
@@ -781,14 +779,13 @@ free = { version = "0.1.0", path = "../crates/free" }
 vmstat = { version = "0.1.0", path = "../crates/vmstat" }
 slabtop = { version = "0.1.0", path = "../crates/slabtop" }
 ledger_page_contract = { version = "0.1.0", path = "../crates/ledger_page_contract" }
-machine_statistics_contract = { version = "0.1.0", path = "../crates/machine_statistics_contract" }
 uptime = { version = "0.1.0", path = "../crates/uptime" }
 static_elf = { version = "0.1.0-pre.2", git = "https://github.com/partsfoundry/static_elf", rev = "f71cf3405824b9a0a0942b8b34ca79a1c5f6a432" }
 # The JH7110's clock and reset device table and walk, host-tested in its own crate;
 # jh7110_clock_and_reset.rs is the volatile shell of register stores over it, and the library's
 # jh7110_clock_and_reset_answer the wire's dispatch, on the words moho_abi::jh7110_clock_and_reset
 # defines.
-jh7110_clock_and_reset_devices = { version = "0.1.0", path = "../crates/jh7110_clock_and_reset_devices" }
+jh7110_clock_and_reset_devices = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/jh7110_clock_and_reset_devices", rev = "b724fd9558f6c8cb472a57449f470df942c99860" }
 # The DesignWare I2C master's sequence, host-tested in its own crate; power_management_chip_route.rs
 # is the volatile shell over it.
 designware_inter_integrated_circuit = { version = "0.1.0", path = "../crates/designware_inter_integrated_circuit" }
@@ -831,7 +828,7 @@ line_editor = { version = "0.1.0-pre.2", git = "https://github.com/partsfoundry/
 # The terminal contract's two halves: the wire words every terminal, client and driver speak, and
 # what `terminal_supervisor` routes to a `line_editor` it can replace.
 line_editor_component = { version = "0.1.0", path = "../crates/line_editor_component" }
-network_time_protocol = { version = "0.1.0", path = "../crates/network_time_protocol" }
+network_time_protocol = { version = "0.1.0", git = "https://github.com/partsfoundry/network_time_protocol", rev = "85f872623e5a05e98b628c482b716108b141b5a9" }
 documentation = { version = "0.1.0", path = "../crates/documentation" }
 # The shell's own logic (milestone 70): the routing of a typed line, the pattern-versus-text
 # question, and every sentence the prompt prints. `components/src/swish/` is the same program it was and
@@ -846,9 +843,9 @@ timetable = { version = "0.1.0", path = "../crates/timetable" }
 # names and the manifest format `login.rs` writes at a login and reads at start-up, which neither
 # `timetable` nor `moho_abi::file_system` already owns.
 timetable_store = { version = "0.1.0", path = "../crates/timetable_store" }
-user_mode_runtime = { version = "0.1.0", path = "../crates/user_mode_runtime" }
+user_mode_runtime = { version = "0.1.0", git = "https://github.com/nifeos/user_mode_runtime", rev = "4af7689a98a7dcb3ea707d456dc061c21c02ebc8" }
 # The heap, for the programs that name one (a program that names none links neither it nor `alloc`).
-memory_region_heap = { version = "0.1.0", path = "../crates/memory_region_heap" }
+memory_region_heap = { version = "0.1.0", git = "https://github.com/nifeos/memory_region_heap", rev = "43d5ca413f7bdef13c9d9e194091357a53491696" }
 video_terminal = { version = "0.1.0", path = "../crates/video_terminal" }
 # The register-block idiom milestone 139 (drive the unsafe count down) round 5 brought to `user` (ruled 2026-08-24: take the
 # dependency for user): compile-time-checked device register layouts for the fixed-layout blocks

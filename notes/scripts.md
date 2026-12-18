@@ -123,7 +123,7 @@ Full rows: [analysis-and-supply-chain.md](https://github.com/nifeos/record/blob/
 `fmt`, `lint`, `coverage`, `supply-chain`, `fuzz`, `miri`, and `mutants` are not part of the canonical
 set; they make the CI format, clippy, coverage, supply-chain, fuzz, miri, and weekly mutation
 jobs one-liners. `coverage` measures only the pure-logic host crates (`moho_abi`, `capability`,
-`nifefs`, `device_tree_blob`, `static_elf`, `frames`, `page_tables`, `pci`, ...). The kernel and user crates run
+`device_tree_blob`, `static_elf`, `frames`, `page_tables`, `pci`, ...). The kernel and user crates run
 under QEMU, out of reach of host instrumentation, which is why DECISIONS
 §7 (Testing: QEMU harness + host-testable crates) keeps the testable logic in host crates. It installs its own tool rather than
 leaning on `bootstrap`, so the CI test job compiles no coverage tool.
@@ -136,7 +136,7 @@ Full rows: the appendices above.
 |---|---|
 | `script/lint-fleet` | The fleet tooling's checks, apart from `script/lint`; CI runs both. |
 | `script/read-advisory <id>` | A fix lane reads an advisory. |
-| `script/claim <branch-name>` | Cut a lane's branch, worktree and draft pull request; sets `nife.fleet` (not with `--repo-dir` for another repository). Push with `script/push`. `--debt-paydown` or `--new-work` ([debt-paydown.md](https://github.com/nifeos/record/blob/main/notes/debt-paydown.md)). `--repo-dir <checkout>` cuts the lane from another checkout (a record lane). `--issue N` claims an issue first and refuses a held one (`helpers/issue_claim.py`; outsiders comment `/claim`). `--continue` takes up one handed to the bench; `helpers/issue_claim.py ready` lists what a session may take. |
+| `script/claim <branch-name>` | Cut a lane's branch, worktree and draft pull request; run again, it resumes a claim that stopped before its draft; sets `nife.fleet` (not with `--repo-dir` for another repository). Push with `script/push`. `--debt-paydown` or `--new-work` (the `debt-paydown` label only where the repository has one) ([debt-paydown.md](https://github.com/nifeos/record/blob/main/notes/debt-paydown.md)). `--repo-dir <checkout>` cuts the lane from another checkout (a record lane). `--issue N` claims an issue first and refuses a held one (`helpers/issue_claim.py`; outsiders comment `/claim`). `--continue` takes up one handed to the bench; `helpers/issue_claim.py ready` lists what a session may take. |
 | `script/grant-org-secrets <repo>...` | Grant a repository the selected organization secrets. |
 | `script/preflight-queue`, `script/queue-conflicts` | Replay the merge queue locally; check for conflicts. |
 | `script/architect-queue`, `script/record-ruling` | The architect's queue; rulings. |
@@ -203,7 +203,9 @@ covers every worktree at once, the case that motivated the first hook.
   `gh` or network.
 - `pre-commit`, `pre-merge-commit` and `pre-push` call `.githooks/lane-owner`, which refuses a
   commit or push when the lane's pull request names another owner than the worktree's
-  `lane.owner` (nifeos/agent_workflow#22).
+  `lane.owner` (nifeos/agent_workflow#22). That file and its two wrappers are relative symlinks
+  into `vendor/crate-workflows/scaffold/.githooks/`, so nife keeps no second copy of them and
+  `script/lint` runs the vendored `helpers/lane-owner-selftest.sh` against `.githooks/`.
 
 An existing clone installs it by rerunning `script/setup`, or by hand with the config line above.
 

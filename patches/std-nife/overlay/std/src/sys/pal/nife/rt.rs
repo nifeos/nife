@@ -1,6 +1,6 @@
 //! The std runtime contract, and the system call glue that meets it.
 //!
-//! This is the PAL's twin of `crates/user_mode_runtime`: the same `svc #0` / `ecall` / `system_call`
+//! This is the PAL's twin of the `user_mode_runtime` crate: the same `svc #0` / `ecall` / `system_call`
 //! instructions and register convention, re-stated here because std cannot depend on an
 //! out-of-tree crate. The ABI is not re-stated: `moho_abi.rs` next door is generated verbatim from
 //! `nifeos/moho_abi/src/lib.rs` by `cargo xtask std-src`, with its `system_call` module, the typed
@@ -36,14 +36,14 @@ use super::moho_abi;
 use super::moho_abi::system_call as typed;
 use crate::sys::pal::nife::memory_address_kinds::VirtualCpuAddress;
 
-/// **The one trap** in this PAL, a twin of `crates/user_mode_runtime`'s `trap6`, whose doc has
+/// **The one trap** in this PAL, a twin of the `user_mode_runtime` crate's `trap6`, whose doc has
 /// the contract: the number in `x8`/`a7`/`rax`, six words in and six back in `x0..x5`,
 /// `a0..a5`, or `rdi`, `rsi`, `rdx`, `r10`, `r8`, `r9`.
 ///
 /// **Every system call comes through here**: the kernel writes its result into the first register on
 /// the way out of every system call, and some methods write the next five, so a wrapper declaring fewer
 /// outputs lets the compiler keep a live value in a clobbered register
-/// (notes/job-mix/spawn-job-miscompiled-yield.md). No `nomem`: a `CALL` is how a shared page
+/// (nifeos/record:notes/job-mix/spawn-job-miscompiled-yield.md). No `nomem`: a `CALL` is how a shared page
 /// changes hands (`sys/fs`'s `Page` relies on that), and a yield is when other threads write
 /// memory this one shares with them.
 #[inline(always)]

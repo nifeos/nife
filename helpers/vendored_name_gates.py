@@ -246,10 +246,6 @@ UNIT_KEPT = {
     'c_library/src/lib.rs': ({'tv_sec', 'tv_nsec', 'tv_usec'}, _POSIX),
     'notes/filesystem-crates-2026-10-07/probes/btrfs-transaction.rs':
         ({'sec', 'nsec'}, 'a field of btrfs_disk::items::Timespec, an external crate'),
-    'tools/ext4_oracle/src/main.rs':
-        ({'sec', 'nsec'}, 'a field of rsext4::Ext4Timestamp, an external crate'),
-    'crates/rsext4_volume/src/lib.rs':
-        ({'sec'}, 'a field of rsext4::Ext4Timestamp, an external crate'),
     'kernel/src/drivers/gicv3.rs': ({'GICD_CTLR_ARE_NS'}, 'the Arm GICv3 bit name; NS is Non-secure'),
     'components/src/clock.rs': ({'offset_nanos'}, _OVERLAY),
     'components/src/date.rs': ({'offset_nanos'}, _OVERLAY),
@@ -750,7 +746,7 @@ def prose_problems(text, words):
         return [f'{NAMING} has no "Every name this tree authors" bullet under "Acronyms and '
                 f'abbreviations"; the check reads the words from it']
     prose = set(_BACKTICKED.findall(spelled))
-    named = {w.lower() for w in _BACKTICKED.findall(section)}
+    named = {w.lower() for w in _BACKTICKED.findall(text)}
     for word in sorted(base_words(table) - named):
         bad.append(f'`{word}` is in the template word list ({table[word]}) and {NAMING} '
                    f'("Acronyms and abbreviations") never names it')
@@ -820,10 +816,12 @@ def words_selftest():
     expect('a unit that stays', good.replace('are symbols too', 'are allowed, `kib` stays'),
            'says `kib` stays')
     expect('an unknown symbol beside the rule', good.replace('`mbps`', '`wibble`'), '`wibble`')
+    expect('a list word named in another section passes',
+           good.replace('`op`, ', '') + '\n## Registers and constants\n\n`op` is spelled out.\n')
     expect('no bullet', '## Acronyms and abbreviations\n\n- Other.\n', 'no "Every name')
     if failed:
         return 1
-    print('words selftest: 8 fixtures')
+    print('words selftest: 9 fixtures')
     return 0
 
 
@@ -855,15 +853,13 @@ PROGRAM_KEPT = {
     "uuid": "RFC 9562's own term for the object; the d is the last letter of id, and the "
             "program draws sixteen bytes, prints one line and exits (milestone 111 (a shell that can endow a child with entropy))",
     "address_space_id": "the d is the last letter of id; the crate is a bitmap allocator and starts nothing",
-    "master_boot_record": "the standard term for sector 0 of a disk, ruled for this crate on 2026-11-19 (UTC); the "
-                          "crate is a pure parser and starts nothing",
     "report_child": "ends in the word child, which calef ruled for it on 2026-10-18 (UTC); built "
                     "by its builder, reports once and exits",
     "device_child": "as report_child",
     "interrupt_child": "as report_child",
 }
-# The one crate that keeps `_protocol`: the NTPv4 standard's own name (calef, 2026-10-18 UTC).
-PROTOCOL_KEPT = {"network_time_protocol": "the NTPv4 standard's own name"}
+# A crate that keeps `_protocol` is listed here with the source that spells it so. None does today.
+PROTOCOL_KEPT = {}
 # Files the prose check does not read. `design/` holds the argument about the word and the naming
 # conventions, and script/lint names it to explain the rule; the CI log baseline records branch
 # names as they were on their dates.
@@ -913,7 +909,7 @@ def prose_files():
 
 def service_selftest():
     failed = 0
-    bad = name_problems(['netd', 'uuid', 'kbd', 'storage_proto', 'network_time_protocol',
+    bad = name_problems(['netd', 'uuid', 'kbd', 'storage_proto',
                          'fscontract', 'storage_contract', 'report_child', 'keyboard_driver'])
     names = sorted(line.rsplit('(', 1)[1].rstrip(')') for line in bad)
     if names != ['fscontract', 'netd', 'storage_proto']:

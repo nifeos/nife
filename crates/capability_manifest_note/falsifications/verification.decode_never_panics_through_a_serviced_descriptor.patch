@@ -9,12 +9,12 @@ Expected to fail: an index out of bounds in `check_serviced`.
 diff --git a/src/lib.rs b/src/lib.rs
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -777,7 +777,7 @@ fn check_serviced(d: &[u8]) -> Result<&[u8], Error> {
+@@ -745,7 +745,7 @@
      let mut previous: Option<&[u8]> = None;
      for _ in 0..count {
          let len = *d.get(at).ok_or(Error::WrongLength)? as usize;
 -        let zone = d.get(at + 1..at + 1 + len).ok_or(Error::WrongLength)?;
 +        let zone = &d[at + 1..at + 1 + len];
-         if !domain_name_resolution_contract::is_canonical_zone(zone)
+         if !moho_abi::domain_name_resolution::is_canonical_zone(zone)
              || previous.is_some_and(|p| !before(p, zone))
          {
