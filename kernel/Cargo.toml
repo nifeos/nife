@@ -130,7 +130,7 @@ primitive_benchmark_contract = { version = "0.1.0", path = "../crates/primitive_
 # drive one UART from two address spaces)): the kernel writes what the log service reads, so both
 # link one definition. no_std, no dependencies.
 system_log_contract = { version = "0.1.0", path = "../crates/system_log_contract" }
-nifefs = { version = "0.1.0", path = "../crates/nifefs" }
+nifefs = { version = "0.1.0", git = "https://github.com/nifeos/nifefs", rev = "01062b2a6a2a61a6c51d5c776370327ee22267c4" }
 direct_memory_access_validator = { version = "0.1.0", path = "../crates/direct_memory_access_validator" }
 # Optional, and only for the `bench` feature's filesystem benchmark (see the feature below):
 # the throughput and walk shapes are test data since milestone 886 (the filesystem test fixture

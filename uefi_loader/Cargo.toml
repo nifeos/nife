@@ -162,4 +162,4 @@ sealed_pair = { version = "0.1.0", path = "../crates/sealed_pair" }
 measured_boot = { version = "0.1.0", path = "../crates/measured_boot" }
 # And the archive reader that holds those words to the archive's own entries. Ours, no
 # dependencies, and already `sealed_pair`'s.
-nifefs = { version = "0.1.0", path = "../crates/nifefs" }
+nifefs = { version = "0.1.0", git = "https://github.com/nifeos/nifefs", rev = "01062b2a6a2a61a6c51d5c776370327ee22267c4" }
