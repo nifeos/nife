@@ -4,8 +4,9 @@
     python3 rust_names.py FILE...      # every definition, path:line: kind name
     python3 rust_names.py --selftest
 
-helpers/spelled_out.py, unit_symbols.py, service_model.py, contract_names.py, question_shape.py and
-british_spelling.py import this. It needs only the files it is given and helpers/naming_words.toml
+helpers/spelled_out.py, unit_symbols.py, access_widths.py, ordinals.py, service_model.py,
+contract_names.py, question_shape.py and british_spelling.py import this. It needs only the files
+it is given and helpers/naming_words.toml
 beside it, so it runs in any repository.
 
 **What a definition is.** A name the crate itself chooses: an item (`fn`, `const`, `static`,
@@ -178,7 +179,8 @@ class Definition:
     """One name the crate chose: `name`, `kind`, `line`, the doc comment lines above it (`docs`)
     and the `#[doc(alias)]` strings it carries (`aliases`). A definition inside inline modules also
     carries their names (`module`, outermost first); a `const` or `static` carries its type's first
-    word (`type_name`) and the tokens of its initializer (`value`, as text)."""
+    word (`type_name`) and the tokens of its initializer (`value`, as text); a `fn` carries whether
+    its enclosing block is a trait body (`in_trait`)."""
 
     def __init__(self, name, kind, line, docs=(), aliases=(), returns_bool=False, takes_mut=False):
         self.name, self.kind, self.line = name, kind, line
@@ -189,6 +191,8 @@ class Definition:
         # For a `fn`: whether it returns `bool`, and whether it takes any `&mut`.
         self.returns_bool, self.takes_mut = returns_bool, takes_mut
         self.module, self.type_name, self.value = (), '', ()
+        # For a `fn`: whether its enclosing block is a trait body.
+        self.in_trait = False
 
     def __repr__(self):
         return f'{self.kind} {self.name}@{self.line}'
@@ -429,6 +433,8 @@ class _Reader:
             owned = context != 'trait_impl'
             if word == 'fn':
                 made = self.add(nxt, 'fn', docs, aliases) if owned else None
+                if made is not None:
+                    made.in_trait = context == 'trait'
                 j = i + 2
                 if _is(self.at(j), 'punct', '<'):
                     j = self.angle(j)
@@ -779,6 +785,16 @@ mod outer;
         failed += 1
         print(f'rust_names selftest: definitions\n  got  {sorted(got)}\n  want {sorted(want)}',
               file=sys.stderr)
+    trait_method = next(d for d in definitions(src) if (d.kind, d.name) == ('fn', 'speak'))
+    impl_method = next(d for d in definitions(src) if (d.kind, d.name) == ('fn', 'count'))
+    field = next(d for d in definitions(src) if (d.kind, d.name) == ('field', 'head'))
+    if not trait_method.in_trait or impl_method.in_trait or field.in_trait:
+        failed += 1
+        print(f'rust_names selftest: in_trait {trait_method.in_trait} {impl_method.in_trait} '
+              f'{field.in_trait}', file=sys.stderr)
+    if any((d.kind, d.name) == ('fn', 'fmt') for d in definitions(src)):
+        failed += 1
+        print('rust_names selftest: an impl Trait for Type method is not owned', file=sys.stderr)
     ring = definitions(src)[0]
     if ring.aliases != ['rx alias'] or ring.docs != ['A doc comment mentioning tx_queue.']:
         failed += 1

@@ -44,7 +44,7 @@ unstable = { unstable-options = true, stubbing = true }
 # variables into DECISIONS §111 (inert configuration is a read-only page)) and maps it read-only
 # into a std program the same way it does the clock page, so no party has its own copy of the layout
 # or the validated domains.
-moho_abi = { version = "0.1.0-pre.2", git = "https://github.com/nifeos/moho_abi", rev = "45c95bc7cbb8afb28e9792c7b3fe5f0edf5f03e3", features = ["unstable"] }
+moho_abi = { version = "0.1.0-pre.2", git = "https://github.com/nifeos/moho_abi", rev = "7b80ea66d3ca90b52b754fa319b3a99e32cd2f19", features = ["unstable"] }
 caretaker_start_conventions = { version = "0.1.0", path = "../crates/caretaker_start_conventions" }
 address_space_id = { version = "0.1.0", path = "../crates/address_space_id" }
 # The corruption canary's arm/check/disarm serialization (2026-08-15), lifted out of `sched.rs`
@@ -116,7 +116,6 @@ cpu_set = { version = "0.1.0", path = "../crates/cpu_set" }
 # `non_volatile_memory_express`), which those crates leave to nife (milestone 857 (crates released
 # on their own)).
 driver_process_contract = { version = "0.1.0", path = "../crates/driver_process_contract" }
-machine_statistics_contract = { version = "0.1.0", path = "../crates/machine_statistics_contract" }
 # The credential contract (milestone 56, the credential half). The kernel wires the credential
 # service and its provisioner, and its tests read the reply codes the userspace clients report, so
 # no party has its own copy of what a verdict means.
@@ -183,7 +182,7 @@ extensible_host_controller_interface = { version = "0.1.0-pre.8", git = "https:/
 static_elf = { version = "0.1.0-pre.2", git = "https://github.com/partsfoundry/static_elf", rev = "f71cf3405824b9a0a0942b8b34ca79a1c5f6a432" }
 page_frames = { version = "0.1.0", path = "../crates/page_frames" }
 intrusive_queue = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/intrusive_queue", rev = "cee2b5935d74fafbf10c62e7b9e8adb2c89570bd" }
-inter_process_communication = { version = "0.1.0", path = "../crates/inter_process_communication" }
+inter_process_communication = { version = "0.1.0", git = "https://github.com/nifeos/inter_process_communication", rev = "606bcf470e7bf17246cb163591c96469e65eec1a" }
 # What machine is this (milestone 60). The kernel reads the device tree and the ID registers; every
 # decoding of what it finds lives in the crate, host-tested against a real device tree and against
 # words a real part reports, because a parser proved only inside a booting kernel is a parser proved

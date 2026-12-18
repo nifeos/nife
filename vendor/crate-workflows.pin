@@ -11,14 +11,14 @@
 name = crate-workflows
 # The template publishes no version. Its release tags (v7 and so on) mark the workflows callers
 # pin, not these files, so the abbreviated commit stands in.
-version = ec196a0
+version = 9946ac0
 
 source = git
 
-url = https://github.com/partsfoundry/crate-workflows/archive/ec196a00c673373b5742e5a981f18b3d9901b2f1.tar.gz
-sha256 = ebf84d03c18c92e38838d5da557b56a0b915b294514b14dab8a1bdb1a5ab2f96
+url = https://github.com/partsfoundry/crate-workflows/archive/9946ac09be3f8dd9686121278317f4bd230ad476.tar.gz
+sha256 = 0deeebae15adb66da437db65704741a2348baab4f3cc52547728cc97c9843fa2
 
-vcs = ec196a00c673373b5742e5a981f18b3d9901b2f1
+vcs = 9946ac09be3f8dd9686121278317f4bd230ad476
 
 divergence = vendor/crate-workflows.divergence.patch
 
@@ -29,7 +29,7 @@ vcs_branch = main
 # Only these files are vendored (script/vendor-verify): the rest of the template is workflows and
 # helpers nife does not run. The six workflows under .github/ are `job_budget.py`'s selftest
 # fixtures, which it reads from its own tree. A path ending in `/` takes the directory.
-include = helpers/abbreviations.py helpers/british_spelling.py helpers/contract_names.py helpers/deny-each-lockfile.sh helpers/english_words.LICENSE helpers/english_words.txt helpers/exemptions_file.py helpers/held-on-check.sh helpers/held-on-rerun.sh helpers/held-on.jq helpers/hold-rerun.sh helpers/inflated_wording.py helpers/inflated_wording.toml helpers/kani-lint-shim/kani.rs helpers/kani-lint-shim/kani_attributes.rs helpers/loom-check.sh helpers/naming_words.toml helpers/prose_acronyms.py helpers/prose_acronyms.toml helpers/prose_text.py helpers/question_shape.py helpers/readme_acronyms.py helpers/readme_documents.py helpers/readme_sections.py helpers/register_names.py helpers/rust_names.py helpers/service_model.py helpers/spelled_out.py helpers/technical_words.txt helpers/unit_symbols.py helpers/file_length.py helpers/job_budget.py helpers/dead_code_suppression.py helpers/signal_traps.py helpers/empty-diff-check.sh helpers/empty-diff-selftest.sh helpers/passive_voice.py helpers/scope-merge-base.sh helpers/scope-merge-base-selftest.sh helpers/mutation_ledger.py helpers/comment_blocks.py helpers/in_body_comments.py helpers/prose_caps.py helpers/ratchet.py helpers/typos_counts.py helpers/typos_gate.sh helpers/imperial_units.py helpers/function_length.py LICENSE-APACHE LICENSE-MIT helpers/falsify.py helpers/standalone.py helpers/lane-owner-selftest.sh scaffold/.githooks/lane-owner scaffold/.githooks/pre-commit scaffold/.githooks/pre-merge-commit helpers/apt-install.sh helpers/apt-install-selftest.sh helpers/rustup-retry.sh helpers/rustup-retry-selftest.sh helpers/open-kvm.sh helpers/open-kvm-selftest.sh helpers/memory-bounded-runner.sh helpers/memory_fence.py helpers/end-descendants.sh helpers/under-each-sh.sh helpers/patch-section-check.sh helpers/patch-section-check-selftest.sh helpers/base_token_head_check.py helpers/workflow_parses.py helpers/workflow_checkout_retry.py helpers/issue_forms.py helpers/clippy_record.py .github/workflows/check.yml .github/workflows/proofs.yml .github/workflows/weekly.yml .github/workflows/fuzz.yml .github/workflows/release.yml .github/workflows/mutation.yml
+include = helpers/abbreviations.py helpers/british_spelling.py helpers/contract_names.py helpers/deny-each-lockfile.sh helpers/english_words.LICENSE helpers/english_words.txt helpers/exemptions_file.py helpers/held-on-check.sh helpers/held-on-rerun.sh helpers/held-on.jq helpers/hold-rerun.sh helpers/inflated_wording.py helpers/inflated_wording.toml helpers/kani-lint-shim/kani.rs helpers/kani-lint-shim/kani_attributes.rs helpers/loom-check.sh helpers/naming_words.toml helpers/prose_acronyms.py helpers/prose_acronyms.toml helpers/prose_text.py helpers/question_shape.py helpers/readme_acronyms.py helpers/readme_documents.py helpers/readme_sections.py helpers/register_names.py helpers/rust_names.py helpers/service_model.py helpers/spelled_out.py helpers/technical_words.txt helpers/unit_symbols.py helpers/file_length.py helpers/job_budget.py helpers/dead_code_suppression.py helpers/signal_traps.py helpers/empty-diff-check.sh helpers/empty-diff-selftest.sh helpers/passive_voice.py helpers/scope-merge-base.sh helpers/scope-merge-base-selftest.sh helpers/mutation_ledger.py helpers/comment_blocks.py helpers/in_body_comments.py helpers/prose_caps.py helpers/ratchet.py helpers/typos_counts.py helpers/typos_gate.sh helpers/imperial_units.py helpers/function_length.py LICENSE-APACHE LICENSE-MIT helpers/falsify.py helpers/standalone.py helpers/baseline_layout.py helpers/lane-owner-selftest.sh scaffold/.githooks/lane-owner scaffold/.githooks/pre-commit scaffold/.githooks/pre-merge-commit helpers/apt-install.sh helpers/apt-install-selftest.sh helpers/rustup-retry.sh helpers/rustup-retry-selftest.sh helpers/open-kvm.sh helpers/open-kvm-selftest.sh helpers/memory-bounded-runner.sh helpers/memory_fence.py helpers/end-descendants.sh helpers/under-each-sh.sh helpers/patch-section-check.sh helpers/patch-section-check-selftest.sh helpers/base_token_head_check.py helpers/workflow_parses.py helpers/workflow_checkout_retry.py helpers/issue_forms.py helpers/clippy_record.py .github/workflows/check.yml .github/workflows/proofs.yml .github/workflows/weekly.yml .github/workflows/fuzz.yml .github/workflows/release.yml .github/workflows/mutation.yml
 
 # The template is not a registry package, so there is no release list for script/vendor-watch to
 # read: its commits on `vcs_branch` are the releases it reports.

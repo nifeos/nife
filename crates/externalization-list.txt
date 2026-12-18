@@ -7,4 +7,3 @@
 capability_manifest_note
 domain_name_resolution_contract
 globally_unique_id_partition_table
-machine_statistics_contract
