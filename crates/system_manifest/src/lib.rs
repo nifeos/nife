@@ -47,7 +47,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 use core::fmt;
 
-use measured_boot::{DIGEST_TEXT_LEN, Digest, digest_text, parse_digest};
+use measured_boot::{DIGEST_TEXT_BYTES, Digest, digest_text, parse_digest};
 use package_archive::STEM_LEN;
 
 /// The word that opens the progenitor line, and so the one stem no package may have.
@@ -389,7 +389,7 @@ pub fn render(progenitor: &str, packages: &[(&str, Digest)]) -> Result<String, R
     let mut sorted: Vec<&(&str, Digest)> = packages.iter().collect();
     sorted.sort_by(|a, b| a.0.cmp(b.0));
     let mut text = String::with_capacity(
-        VERSION_LINE.len() + 1 + sorted.len() * (STEM_LEN + 1 + DIGEST_TEXT_LEN + 1),
+        VERSION_LINE.len() + 1 + sorted.len() * (STEM_LEN + 1 + DIGEST_TEXT_BYTES + 1),
     );
     if !stem_ok(progenitor) {
         return Err(RenderError::Stem(progenitor.into()));

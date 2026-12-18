@@ -662,7 +662,7 @@ mod verification {
     /// comparison reports `Changed` for an entry the table lists with a digest that is not the
     /// entry's digest, and nothing for one it lists with that digest. The reference answer compares
     /// the two digests one byte at a time, so the proof does not restate the array comparison
-    /// under proof. The entry's digest is an input here (hashing is `measured_boot`'s, proved
+    /// under proof. The entry's digest is an input here (hashing is `sha256_digest`'s, proved
     /// there); both digests are any 32 bytes.
     ///
     /// Falsification: replayable `falsifications/verification.a_table_line_vouches_for_an_entry_exactly_when_the_digests_are_equal.patch`

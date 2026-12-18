@@ -11,7 +11,7 @@
 //!     member_count | reserved, zero, so the table starts 8-byte aligned
 //!   the table of contents, member_count entries of MEMBER_LEN = 72 bytes:
 //!     name | offset, absolute from the start of the file | len
-//!     digest, DIGEST_LEN = 32 bytes, SHA-256 of that member's bytes
+//!     digest, DIGEST_BYTES = 32 bytes, SHA-256 of that member's bytes
 //!   member bytes, each starting at an 8-byte boundary
 //! ```
 
@@ -32,7 +32,7 @@
 
 #![no_std]
 
-pub use measured_boot::{DIGEST_LEN, Digest, sha256};
+pub use measured_boot::{DIGEST_BYTES, Digest, sha256};
 
 /// **The archive entry an image carries its own package source's catalog under** (milestone 198
 /// rung 3a). One `<name>-<version>-<architecture> sha256:<64 hex>` line per package, which is
@@ -69,7 +69,7 @@ pub const HEADER_LEN: usize = 8 + NAME_LEN * 3 + 4 + 4;
 /// name-to-digest map travelling with its bytes. Members are 8-byte aligned because the largest is
 /// an ELF. A name uses at most [`NAME_LEN`] bytes, unterminated when full, which is `nifefs`'s
 /// ceiling on every spawnable name.
-pub const MEMBER_LEN: usize = NAME_LEN + 4 + 4 + DIGEST_LEN;
+pub const MEMBER_LEN: usize = NAME_LEN + 4 + 4 + DIGEST_BYTES;
 
 /// The alignment every member's bytes start on. See the crate docs for why it is not 1.
 pub const MEMBER_ALIGN: usize = 8;
@@ -234,8 +234,8 @@ impl<'a> Package<'a> {
             return None;
         }
         let at = HEADER_LEN + index * MEMBER_LEN + NAME_LEN + 8;
-        let mut digest = [0u8; DIGEST_LEN];
-        digest.copy_from_slice(&self.bytes[at..at + DIGEST_LEN]);
+        let mut digest = [0u8; DIGEST_BYTES];
+        digest.copy_from_slice(&self.bytes[at..at + DIGEST_BYTES]);
         Some(digest)
     }
 

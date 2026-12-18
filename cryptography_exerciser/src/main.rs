@@ -138,7 +138,7 @@ fn main() {
 
 // ---------------------------------------------------------------------------------------
 // Hashing. FIPS 180-4's own examples, the same two this tree already pins for its
-// hand-written SHA-256 in `crates/measured_boot`.
+// hand-written SHA-256 in `partsfoundry/sha256_digest`.
 // ---------------------------------------------------------------------------------------
 fn hashes() {
     check(

@@ -273,7 +273,7 @@ struct Hex<'a>(&'a measured_boot::Digest);
 impl core::fmt::Display for Hex<'_> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         let text = measured_boot::hex(self.0);
-        // `measured_boot::hex` emits only ASCII hex digits, so this cannot fail; the fallback keeps
+        // `sha256_digest::hex` emits only ASCII hex digits, so this cannot fail; the fallback keeps
         // a boot failure's diagnostic printable rather than panicking inside it.
         f.write_str(core::str::from_utf8(&text).unwrap_or("<unprintable>"))
     }

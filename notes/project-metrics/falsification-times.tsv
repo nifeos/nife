@@ -417,8 +417,6 @@ manifest_note::decode_never_panics	31.8
 master_boot_record::the_master_boot_record_parse_is_total_and_reads_each_entry_from_its_own_bytes	5.0
 master_boot_record::the_protective_master_boot_record_check_is_total	7.3
 master_boot_record::the_scratch_range_never_touches_a_partition_or_sector_zero	1.8
-measured_boot::every_digest_reads_back_as_itself	22.9
-measured_boot::only_a_labeled_sha256_parses	56.6
 memory_region_heap::a_grow_at_the_maximum_is_a_refusal	1.6
 memory_region_heap::a_grow_never_commits_past_the_maximum	0.6
 memory_region_heap::the_bytes_a_grow_asks_for_never_overflow	0.9
