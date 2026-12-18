@@ -9,7 +9,7 @@ use crate::SRGB_TO_LINEAR;
 /// whose linear value is nearest. 0 is exactly `bg` and 255 exactly `fg`.
 ///
 /// Integer only, and the way back searches the same table, so no second table can disagree with
-/// the first. Why linear light is in notes/glyphs/glyph-atlas.md.
+/// the first. Why linear light is in nifeos/record:notes/glyphs/glyph-atlas.md.
 ///
 /// ```
 /// use glyph_atlas::blend;

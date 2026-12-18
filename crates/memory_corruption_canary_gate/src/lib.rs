@@ -239,7 +239,7 @@ mod tests {
     /// rather than fail. Four mutants did (both halves of `arm`'s acceptance condition, `disarm`'s,
     /// and deleting `ArmGuard`'s `Drop`). A panic inside the body drops the sender, so the two
     /// failures are told apart. See the `## 2026-09-20` section of
-    /// notes/mutation-testing/new-crate-backlog.md.
+    /// nifeos/record:notes/mutation-testing/new-crate-backlog.md.
     fn bounded(what: &str, body: impl FnOnce() + Send + 'static) {
         let (sender, receiver) = mpsc::channel();
         thread::spawn(move || {

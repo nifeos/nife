@@ -690,7 +690,7 @@ mod tests {
     }
 
     // --- Milestone 326 (turn a mutation score upward), 2026-09-24. The 2026-09-21 census left
-    // --- 43 mutants of this file alive; notes/mutation-testing/uefi-loader.md has which test
+    // --- 43 mutants of this file alive; nifeos/record:notes/mutation-testing/uefi-loader.md has which test
     // --- killed which. Every tree below is built by hand so each property has one cause.
 
     fn word(s: &mut Vec<u8>, w: u32) {
