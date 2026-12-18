@@ -74,7 +74,6 @@ updates:
   - package-ecosystem: cargo
     directories:
       - "/c_library"
-      - "/crates/domain_name_resolution_contract/fuzz"
       - "/cryptography_exerciser"
       - "/cryptography_provider"
       - "/jig"

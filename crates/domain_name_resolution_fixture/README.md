@@ -3,7 +3,7 @@
 Test data for a name resolver, in one place so the programs that touch it agree: the zone the boot
 test grants its client, the address of the QEMU runners' name server peer, the codes the test
 client reports its echo with, and the eleven names the client asks with the reply each must get.
-`no_std`. It depends on `domain_name_resolution_contract`, whose reply statuses the cases carry,
+`no_std`. It depends on `moho_abi::domain_name_resolution`, whose reply statuses the cases carry,
 and on `domain_name_stub_resolver`, whose reject reasons they name. It stays in nife and is not
 published.
 
@@ -13,7 +13,7 @@ in Python on purpose, so the test proves two independently written sides agree.
 ## EXAMPLES
 
 ```rust
-use domain_name_resolution_contract::status;
+use moho_abi::domain_name_resolution::status;
 use domain_name_resolution_fixture::{CASES, ZONE};
 
 assert_eq!(ZONE, "nife.test");

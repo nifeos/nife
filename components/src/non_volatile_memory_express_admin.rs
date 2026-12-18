@@ -33,8 +33,8 @@
 //!
 //! Name: provisional, minted 2026-11-10 (UTC) by lane/1062-nvme-admin-plane-in-userspace, for the
 //! module and its file. `non_volatile_memory_express_admin` as a program name is 33 bytes, past the
-//! archive's 32-byte `NAME_LEN`, which is one reason the admin process is a role of the existing
-//! program.
+//! archive's 32-byte `MAXIMUM_NAME_BYTES`, which is one reason the admin process is a role of the
+//! existing program.
 
 use driver_process_contract::non_volatile_memory_express::{
     ADMINISTRATION_COMPLETION_QUEUE_PAGE, ADMINISTRATION_PAGES, ADMINISTRATION_QUEUE_KIND,

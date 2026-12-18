@@ -36,7 +36,6 @@ interfaces = [
     "approval_file",
     "program_asks",
     "boot_slot",
-    "nifefs",
     # The archive writer: the host composer and the device updater pack the same bytes (milestone 976 (an OS update through a slot), part 4).
     "initial_ramdisk_writer",
     "globally_unique_id_partition_table",

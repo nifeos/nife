@@ -42,8 +42,8 @@ use super::{Digest, Error};
 pub const STORE: &str = "approvals";
 
 /// **The longest name an approval or a package section carries**: the file system's component
-/// limit (`nifefs::NAME_LEN`, 32), which the store file's own name is held to. A longer name is
-/// refused at compile time rather than truncated into another approval.
+/// limit (`nifefs::MAXIMUM_NAME_BYTES`, 32), which the store file's own name is held to. A longer
+/// name is refused at compile time rather than truncated into another approval.
 ///
 /// Name: provisional, minted 2026-10-28 (UTC) by milestone/911-scripted-installs-approval-file.
 pub const NAME_MAXIMUM: usize = 32;
@@ -392,7 +392,7 @@ fn allow_word(line: &str) -> Result<Granted<'_>, Refusal> {
             Ok(Granted::Zone(""))
         }
         (Some("allow"), Some("zone"), Some(zone), None)
-            if domain_name_resolution_contract::is_canonical_zone(zone.as_bytes()) =>
+            if moho_abi::domain_name_resolution::is_canonical_zone(zone.as_bytes()) =>
         {
             Ok(Granted::Zone(zone))
         }
@@ -786,8 +786,9 @@ mod tests {
         assert_eq!(write("r", [0; 32], &[m], &mut out), Err(Error::TooSmall));
     }
 
-    /// **The store file's name is one component the file system can hold** (`nifefs::NAME_LEN`),
-    /// and [`NAME_MAXIMUM`] is that bound minus nothing: the store directory carries the prefix.
+    /// **The store file's name is one component the file system can hold**
+    /// (`nifefs::MAXIMUM_NAME_BYTES`), and [`NAME_MAXIMUM`] is that bound minus nothing: the store
+    /// directory carries the prefix.
     #[test]
     fn the_name_bound_is_the_file_systems_component_limit() {
         assert_eq!(NAME_MAXIMUM, 32);

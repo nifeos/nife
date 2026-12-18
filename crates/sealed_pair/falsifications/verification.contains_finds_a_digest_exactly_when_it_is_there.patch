@@ -8,9 +8,10 @@ Expected to fail: the harness's `assert_eq!`, with the digest at offset 0.
 
 
 diff --git a/src/lib.rs b/src/lib.rs
+index e43036b563..d4a2046c1e 100644
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -558,7 +558,7 @@ pub fn hex_string(digest: &Digest) -> String {
+@@ -544,7 +544,7 @@ pub fn hex_string(digest: &Digest) -> String {
  /// A scan of a release kernel (about 1 MiB) takes about 1.6 ms, and of a 10 MiB image about 11 ms,
  /// so a faster searcher would save nothing a person could notice.
  fn contains(haystack: &[u8], needle: &[u8]) -> bool {

@@ -372,10 +372,10 @@ fn parse_digest_bytes(text: &[u8]) -> Result<Digest, DigestTextError> {
 /// table is an archive entry the kernel's trust root names, vouched for as the progenitor is. See
 /// `nifeos/record:notes/trusted-init/measured-boot.md`.
 ///
-/// The entry name is provisional and fits under `nifefs`'s `NAME_LEN = 32`. A string two programs
-/// agree on sits outside `script/names`' four surfaces, so this paragraph is its whole record; it
-/// does not wear the `Name:` spelling, which milestone 283 (one provenance block per file, in the
-/// spelling the parse reads) reserved for the crate's one block.
+/// The entry name is provisional and fits under `nifefs`'s `MAXIMUM_NAME_BYTES = 32`. A string two
+/// programs agree on sits outside `script/names`' four surfaces, so this paragraph is its whole
+/// record; it does not wear the `Name:` spelling, which milestone 283 (one provenance block per
+/// file, in the spelling the parse reads) reserved for the crate's one block.
 pub const PROGRAM_MEASUREMENTS: &str = "program_measurements";
 
 /// The archive entry the kernel enters as the boot program, whose digest a loader hands over as
