@@ -85,7 +85,7 @@ on:
         type: string
         required: false
       expire_rows:
-        description: "true: a row for a survivor on a changed line must itself change in the diff (default false until the replay in notes/mutation-testing/row-expiry-replay.md is ruled on)"
+        description: "true: a row for a survivor on a changed line must itself change in the diff (default false until the replay in nifeos/record:notes/mutation-testing/row-expiry-replay.md is ruled on)"
         type: string
         required: false
         default: "false"
@@ -110,7 +110,7 @@ on:
         type: string
         required: false
       expire_rows:
-        description: "true: a row for a survivor on a changed line must itself change in the diff (default false until the replay in notes/mutation-testing/row-expiry-replay.md is ruled on)"
+        description: "true: a row for a survivor on a changed line must itself change in the diff (default false until the replay in nifeos/record:notes/mutation-testing/row-expiry-replay.md is ruled on)"
         type: string
         required: false
         default: "false"

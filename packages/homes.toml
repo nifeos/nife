@@ -53,24 +53,6 @@ paths = ["notes/documentation.md", "notes/pipes.md", "notes/line-discipline.md",
          "notes/stack.md", "notes/capabilities.md", "notes/glob.md"]
 
 [[home]]
-# The README of a notes/ directory whose other files went to nifeos/record: it points there and
-# lists the files that stayed (milestone 1018 (the design record moves to nifeos/record and is
-# published as a website)).
-status = "undecided"
-reason = "a pointer to nifeos/record; it leaves with the last file beside it"
-paths = [
-    "notes/component-manifest/README.md",
-    "notes/compositor/README.md",
-    "notes/designware-ethernet/README.md",
-    "notes/designware-mobile-storage/README.md",
-    "notes/elf/README.md",
-    "notes/glyphs/README.md",
-    "notes/job-mix/README.md",
-    "notes/packages/README.md",
-    "notes/verification/README.md",
-]
-
-[[home]]
 # Tool data and the scripts' own documentation under notes/, which stay with the code whose tools
 # read or describe them (milestone 1018, question 4).
 status = "undecided"
@@ -145,26 +127,6 @@ paths = ["crates/externalization-list.txt"]
 
 [[home]]
 status = "undecided"
-reason = "about crates/bitmap_font alone; it leaves with that crate (§315)"
-paths = ["notes/glyphs/bitmap-font.md"]
-
-[[home]]
-status = "undecided"
-reason = "about crates/capability_plan alone; it leaves with that crate (§315)"
-paths = ["notes/component-manifest/capability-plan.md"]
-
-[[home]]
-status = "undecided"
-reason = "about crates/compositor alone; it leaves with that crate (§315)"
-paths = ["notes/compositor/arithmetic.md"]
-
-[[home]]
-status = "undecided"
-reason = "about static_elf alone; it leaves with that crate (§315)"
-paths = ["notes/elf/parser.md"]
-
-[[home]]
-status = "undecided"
 reason = "about crates/file_allocation_table alone; it leaves with that crate (§315)"
 paths = ["notes/file-allocation-table.md"]
 
@@ -175,23 +137,8 @@ paths = ["notes/globally-unique-id-partition-table.md", "notes/globally-unique-i
 
 [[home]]
 status = "undecided"
-reason = "about crates/glyph_atlas alone; it leaves with that crate (§315)"
-paths = ["notes/glyphs/glyph-atlas.md"]
-
-[[home]]
-status = "undecided"
-reason = "about crates/installed_programs alone; it leaves with that crate (§315)"
-paths = ["notes/packages/installed-programs.md"]
-
-[[home]]
-status = "undecided"
 reason = "about crates/inter_process_communication alone; it leaves with that crate (§315)"
 paths = ["notes/inter-process-communication.md"]
-
-[[home]]
-status = "undecided"
-reason = "about crates/job_mix alone; it leaves with that crate (§315)"
-paths = ["notes/job-mix/instrument.md"]
 
 [[home]]
 status = "undecided"
@@ -202,11 +149,6 @@ paths = ["notes/machine-discovery.md"]
 status = "undecided"
 reason = "about crates/nifefs alone; it leaves with that crate (§315)"
 paths = ["notes/nifefs.md"]
-
-[[home]]
-status = "undecided"
-reason = "about crates/package_archive alone; it leaves with that crate (§315)"
-paths = ["notes/packages/package-archive.md"]
 
 [[home]]
 status = "undecided"
@@ -223,17 +165,6 @@ status = "undecided"
 reason = "about crates/video_terminal alone; it leaves with that crate (§315)"
 paths = ["notes/video-terminal.md", "notes/video-terminal/"]
 
-# Notes about a crate that has already left, which §315 sends to that crate's repository.
-[[home]]
-status = "provisional"
-repo = "designware_mobile_storage"
-paths = ["notes/designware-mobile-storage/driver.md"]
-
-[[home]]
-status = "provisional"
-repo = "designware_ethernet_quality_of_service"
-paths = ["notes/designware-ethernet/the-hardware.md"]
-
 [[home]]
 status = "provisional"
 repo = "generational_table"
@@ -245,6 +176,6 @@ paths = ["notes/generational-names.md", "notes/generational-table-and-existing-c
 [[home]]
 status = "undecided"
 reason = "lint baselines and tool data; they leave with the lint that reads them, whose repository is not yet named"
-paths = ["lint/ratchet.tsv",
+paths = ["lint/ratchet.tsv", "lint/prose-baseline.tsv",
          "lint/module-block-baseline.txt", "lint/naming-rule-baseline.txt", "lint/removed.tsv",
          "lint/prose-caps-baseline.tsv"]

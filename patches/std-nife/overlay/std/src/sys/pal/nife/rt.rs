@@ -43,7 +43,7 @@ use crate::sys::pal::nife::memory_address_kinds::VirtualCpuAddress;
 /// **Every system call comes through here**: the kernel writes its result into the first register on
 /// the way out of every system call, and some methods write the next five, so a wrapper declaring fewer
 /// outputs lets the compiler keep a live value in a clobbered register
-/// (notes/job-mix/spawn-job-miscompiled-yield.md). No `nomem`: a `CALL` is how a shared page
+/// (nifeos/record:notes/job-mix/spawn-job-miscompiled-yield.md). No `nomem`: a `CALL` is how a shared page
 /// changes hands (`sys/fs`'s `Page` relies on that), and a yield is when other threads write
 /// memory this one shares with them.
 #[inline(always)]
