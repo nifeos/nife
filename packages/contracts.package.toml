@@ -36,7 +36,6 @@ interfaces = [
     "approval_file",
     "program_asks",
     "boot_slot",
-    "nifefs",
     # The archive writer: the host composer and the device updater pack the same bytes (milestone 976 (an OS update through a slot), part 4).
     "initial_ramdisk_writer",
     "globally_unique_id_partition_table",
@@ -49,9 +48,6 @@ interfaces = [
     "program_table",
     "capability_plan",
     "capability_manifest_note",
-    # Sector 0 of a disk: the MBR entries and the scratch range before the first partition (the
-    # storage bench links it; it left `designware_mobile_storage`).
-    "master_boot_record",
     "documentation",
     "machine_discovery",
     "boot_ladder",

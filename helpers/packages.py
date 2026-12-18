@@ -314,12 +314,17 @@ def evaluate(tracked, texts):
     crates, errs = cargo_crates(texts, tracked)
     errors += errs
 
-    # Membership: each crate and each program in exactly one package.
+    # Membership: each crate and each program in exactly one package. A package whose home is a
+    # ratified repository has left this tree: its members live there and are pinned, so its
+    # manifest keeps naming the build outputs this tree still consumes without claiming them here.
+    external = {name for name, pkg in packages.items()
+                if pkg['home'] and pkg['home']['status'] == 'ratified'}
     crate_pkg, program_pkg = {}, {}
     for name, pkg in packages.items():
         for c in pkg['crates']:
             if c not in crates:
-                errors.append(f'{pkg["file"]}: crate {c} is not a Cargo package in this tree')
+                if name not in external:
+                    errors.append(f'{pkg["file"]}: crate {c} is not a Cargo package in this tree')
             elif c in crate_pkg:
                 errors.append(f'crate {c} is in two packages, {crate_pkg[c]} and {name}')
             else:
@@ -328,7 +333,8 @@ def evaluate(tracked, texts):
     for name, pkg in packages.items():
         for b in pkg['programs']:
             if b not in all_bins:
-                errors.append(f'{pkg["file"]}: program {b} is not a binary target in this tree')
+                if name not in external:
+                    errors.append(f'{pkg["file"]}: program {b} is not a binary target in this tree')
             elif b in program_pkg:
                 errors.append(f'program {b} is in two packages, {program_pkg[b]} and {name}')
             else:
@@ -458,12 +464,13 @@ def evaluate(tracked, texts):
             errors.append(f'{packages[owner]["file"]}: {c} carries the subtree-grants note, so this '
                           f'package declares subtree_grants = "{SUBTREE_SCOPE}"')
     for pkg in packages.values():
-        if pkg['subtree_grants'] and not any(crate_pkg.get(c) == pkg['name'] for c in carriers):
+        if pkg['subtree_grants'] and pkg['name'] not in external and not any(
+                crate_pkg.get(c) == pkg['name'] for c in carriers):
             errors.append(f'{pkg["file"]}: declares subtree_grants, and no crate in it carries the '
                           'note (`capability_manifest_note::carry_subtree_grants!`)')
 
     # Where things live now: a package is still here while any path it claims is tracked here.
-    in_repo = {owner for (owner, _h, _a) in file_home.values() if owner}
+    in_repo = {owner for (owner, _h, _a) in file_home.values() if owner and owner not in external}
     path_status = {}
     for (_o, home, _a) in file_home.values():
         if home:

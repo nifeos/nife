@@ -73,12 +73,13 @@ pub(super) const COPIED_FILES: [CopiedFile; 6] = [
         destination: "sys/pal/nife/runtimeproto.rs",
     },
     // The name resolver's client wire (milestone 384 (in a capability system the resolver is a
-    // grant)), so `lookup_host` asks the resolver with the words it serves. Only `wire.rs`: the
-    // rest of that crate needs `domain_name_stub_resolver`, which the PAL cannot name. Milestone 801
-    // (packages over the internet).
+    // grant)), so `lookup_host` asks the resolver with the words it serves. Only
+    // `src/domain_name_resolution.rs`: the rest of that module needs `domain_name_stub_resolver`,
+    // which the PAL cannot name, so its feature-gated items are stripped from the copy. Milestone
+    // 801 (packages over the internet).
     CopiedFile {
-        package: "domain_name_resolution_contract",
-        file: "src/wire.rs",
+        package: "moho_abi",
+        file: "src/domain_name_resolution.rs",
         destination: "sys/pal/nife/resolveproto.rs",
     },
 ];
@@ -159,7 +160,7 @@ pub(super) fn package_directory_and_version(package: &str) -> Result<(PathBuf, S
 /// A name with no package fails, and so does a name that two packages with different manifests
 /// share (two versions of one crate in the graph, and no version given), since the farm would not
 /// know which to copy.
-pub(super) fn package_directories(
+pub(crate) fn package_directories(
     metadata: &str,
     names: &[&str],
 ) -> Result<BTreeMap<String, PathBuf>, String> {

@@ -31,7 +31,7 @@ const STD_SRC_PATCH_VERSION: u32 = 21;
 // `use super::*`; the names other modules call keep their `crate::farm::` paths through the
 // re-exports below. The constants above are the handful every child reads.
 mod aborts;
-mod copied;
+pub(crate) mod copied;
 mod exerciser;
 mod generate;
 mod patch;

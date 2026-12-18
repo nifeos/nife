@@ -89,7 +89,6 @@ checksum = "1fd0f2584146f6f2ef48085050886acf353beff7305ebd1ae69500e27c67f64b"
 name = "capability_manifest_note"
 version = "0.1.0"
 dependencies = [
- "domain_name_resolution_contract",
  "moho_abi",
 ]
 
@@ -188,13 +187,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "domain_name_resolution_contract"
-version = "0.1.0"
-dependencies = [
- "domain_name_stub_resolver",
-]
-
-[[package]]
 name = "domain_name_stub_resolver"
 version = "0.1.0-pre.4"
 source = "git+https://github.com/partsfoundry/domain_name_stub_resolver?rev=cea54e8a05958281f0b17e2c198af90e7c2d5e17#cea54e8a05958281f0b17e2c198af90e7c2d5e17"
@@ -252,14 +244,12 @@ dependencies = [
  "compositor",
  "device_tree_blob",
  "device_tree_patch",
- "domain_name_resolution_contract",
  "globally_unique_id_partition_table",
  "grant_plan",
  "http_response",
  "libfuzzer-sys",
  "machine_discovery",
  "moho_abi",
- "nifefs",
  "package_archive",
  "package_index",
  "redoxfs",
@@ -445,6 +435,7 @@ dependencies = [
 [[package]]
 name = "master_boot_record"
 version = "0.1.0"
+source = "git+https://github.com/partsfoundry/master_boot_record?rev=5b870d8834351e89cf96aea7ea02fc37e3b05634#5b870d8834351e89cf96aea7ea02fc37e3b05634"
 
 [[package]]
 name = "measured_boot"
@@ -467,7 +458,7 @@ source = "git+https://github.com/partsfoundry/memory_address_kinds?rev=708ac40ed
 [[package]]
 name = "memory_region_heap"
 version = "0.1.0"
-source = "git+https://github.com/nifeos/memory_region_heap?rev=67655c55bec4992b637fa7096de4d80f86b3d9eb#67655c55bec4992b637fa7096de4d80f86b3d9eb"
+source = "git+https://github.com/nifeos/memory_region_heap?rev=43d5ca413f7bdef13c9d9e194091357a53491696#43d5ca413f7bdef13c9d9e194091357a53491696"
 dependencies = [
  "moho_abi",
  "talc",
@@ -477,14 +468,11 @@ dependencies = [
 [[package]]
 name = "moho_abi"
 version = "0.1.0-pre.2"
-source = "git+https://github.com/nifeos/moho_abi?rev=7b80ea66d3ca90b52b754fa319b3a99e32cd2f19#7b80ea66d3ca90b52b754fa319b3a99e32cd2f19"
+source = "git+https://github.com/nifeos/moho_abi?rev=ea42f8373f862c028c57c078979d94000d185078#ea42f8373f862c028c57c078979d94000d185078"
 dependencies = [
+ "domain_name_stub_resolver",
  "memory_address_kinds",
 ]
-
-[[package]]
-name = "nifefs"
-version = "0.1.0"
 
 [[package]]
 name = "numtoa"
@@ -692,7 +680,7 @@ checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 [[package]]
 name = "subtree_scope"
 version = "0.1.0"
-source = "git+https://github.com/nifeos/subtree_scope?rev=c9d0ed5fa922ad607e2a713a68324b94a3534a91#c9d0ed5fa922ad607e2a713a68324b94a3534a91"
+source = "git+https://github.com/nifeos/subtree_scope?rev=00b0b989a98d297e1570a0400794108ccdc443a5#00b0b989a98d297e1570a0400794108ccdc443a5"
 dependencies = [
  "moho_abi",
 ]
@@ -755,7 +743,7 @@ checksum = "e6e4313cd5fcd3dad5cafa179702e2b244f760991f45397d14d4ebf38247da75"
 [[package]]
 name = "user_mode_runtime"
 version = "0.1.0"
-source = "git+https://github.com/nifeos/user_mode_runtime?rev=6fc85b3eacc673d57fde43f5318b7eb53368654d#6fc85b3eacc673d57fde43f5318b7eb53368654d"
+source = "git+https://github.com/nifeos/user_mode_runtime?rev=4af7689a98a7dcb3ea707d456dc061c21c02ebc8#4af7689a98a7dcb3ea707d456dc061c21c02ebc8"
 dependencies = [
  "memory_address_kinds",
  "moho_abi",

@@ -5,13 +5,15 @@ Milestone 610 (the interface's stability is measured weekly), its number provisi
 "the interface" means, what each column counts, the threshold proposal and every blind spot are in
 notes/interface-stability.md; this header is the manual for the program.
 
-    python3 helpers/interface_stability.py --update     # this week, and any week the CSV lacks
-    python3 helpers/interface_stability.py --backfill   # every week from the first commit
+    python3 helpers/interface_stability.py --update [--record DIR]     # this week, and any week the CSV lacks
+    python3 helpers/interface_stability.py --backfill [--record DIR]   # every week from the first commit
     python3 helpers/interface_stability.py --table      # this week's cells, printed, nothing written
     python3 helpers/interface_stability.py --selftest   # fixtures only, no git, no cargo; script/lint
 
 It writes `notes/project-metrics/interface-stability.csv`, the per-crate and per-package CSVs
-beside it, and the appendix `notes/project-metrics/interface-stability.md`, and nothing else.
+beside it, and the appendix `nifeos/record:notes/project-metrics/interface-stability.md`, and nothing else.
+`--record DIR` names a checkout of `nifeos/record` for the appendix; without it, a tree whose record
+has left writes the CSVs and prints that the appendix was skipped.
 `script/metrics` draws the chart and the generated line on notes/project-metrics.md from the first
 and never recomputes a cell of it (its INTERFACE_FIELDS are carried the way coverage is). The
 per-package co-change cells need only git, so every run restates them for every week.
@@ -1129,7 +1131,7 @@ def cells_for(week, prev_measure, this_measure, std_abi, cochange):
     return row, per_crate, events
 
 
-def run(mode):
+def run(mode, record=None):
     lineage_map = lineage()
     LINEAGE_CACHE.update(lineage_map)
     std_abi = std_abi_set(std_abi_source_texts())
@@ -1187,9 +1189,19 @@ def run(mode):
     CRATES_CSV.write_text(render_crate_rows(crates))
     PACKAGES_CSV.write_text(render_package_rows(per_unit, set(rows)))
     last = max(result)
-    APPENDIX.write_text(render_appendix(
-        rows, crates, last, result[last][2], weeks[last],
-        render_package_section(per_unit, sorted(rows), pairs, release_track_crates())))
+    if record is not None:
+        appendix = pathlib.Path(record) / APPENDIX
+    elif record_root.here(str(pathlib.Path.cwd())):
+        appendix = APPENDIX
+    else:
+        appendix = None
+    if appendix is not None:
+        appendix.write_text(render_appendix(
+            rows, crates, last, result[last][2], weeks[last],
+            render_package_section(per_unit, sorted(rows), pairs, release_track_crates())))
+    else:
+        print('interface stability: no record checkout (pass --record DIR), so the appendix was '
+              'not written', file=sys.stderr)
     print('interface stability: %d weeks in %s' % (len(rows), CSV), file=sys.stderr)
     return 0
 
@@ -1515,11 +1527,23 @@ def read_rows_from_text(text):
 
 
 def main(argv):
-    mode = argv[0] if argv else ''
+    record = None
+    args = []
+    i = 0
+    while i < len(argv):
+        if argv[i] == '--record':
+            if i + 1 >= len(argv):
+                raise SystemExit('interface_stability: --record needs a checkout of nifeos/record')
+            record = argv[i + 1]
+            i += 2
+            continue
+        args.append(argv[i])
+        i += 1
+    mode = args[0] if args else ''
     if mode == '--selftest':
         return selftest()
     if mode in ('--update', '--backfill', '--table'):
-        return run(mode)
+        return run(mode, record)
     print(__doc__.split('\n\n')[2], file=sys.stderr)
     return 2
 

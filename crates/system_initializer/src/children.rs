@@ -284,7 +284,7 @@ impl IdleResolver {
     /// - A resolver deleted idle leaves its pages spent: the untyped they came from was
     ///   given away before the prompt.
     pub(super) fn start(self, name_server: u64) -> Option<u64> {
-        use domain_name_resolution_contract::endowment;
+        use moho_abi::domain_name_resolution::endowment;
         let Ok(server) =
             moho_abi::socket::lease::Ipv4::decode(name_server).map(|address| address.octets())
         else {
@@ -362,7 +362,7 @@ fn build_domain_name_resolver(
     stack: u64,
     entropy: u64,
 ) -> IdleResolver {
-    use domain_name_resolution_contract::endowment;
+    use moho_abi::domain_name_resolution::endowment;
     let service = must(retype_into_kernel_object_from(
         ut,
         moho_abi::object_type::RENDEZVOUS,

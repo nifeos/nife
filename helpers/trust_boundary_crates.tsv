@@ -67,7 +67,7 @@ direct_memory_access_validator	kernel	kernel
 disk_tree	userspace	components,fixtures
 dma_validator	kernel	retired
 documentation	userspace	components,fixtures,mdr
-domain_name_resolution_contract	shared	components,fixtures,jig,kernel,redoxfs_server,std_exerciser
+domain_name_resolution_contract	shared	retired
 domain_name_resolution_fixture	userspace	fixtures,std_exerciser
 domain_name_system	shared	retired
 driver_process_contract	shared	components,fixtures,kernel
@@ -79,7 +79,6 @@ entropy_protocol	shared	retired
 environment_contract	shared	retired
 environment_proto	shared	retired
 environment_protocol	shared	retired
-ext4_server	host	-
 extensible_host_controller_interface	shared	retired
 extensible_host_controller_interface_contract	shared	retired
 file_allocation_table	userspace	retired
@@ -138,7 +137,7 @@ machine_statistics_protocol	shared	retired
 manifest_note	userspace	retired
 manual	userspace	retired
 mapping_log_listing	host	-
-master_boot_record	shared	components,fixtures,kernel,redoxfs_server,uefi_loader
+master_boot_record	shared	retired
 mdns_config	userspace	retired
 mdns_proto	userspace	retired
 measured_boot	shared	components,fixtures,jig,kernel,pinned_tls_client,pinned_tls_exerciser,uefi_loader
@@ -150,7 +149,7 @@ moho_partition_types	host	-
 name_resolution_protocol	userspace	retired
 network_stack	userspace	components,fixtures
 network_time_protocol	userspace	retired
-nifefs	shared	components,fixtures,kernel
+nifefs	shared	retired
 non_volatile_memory_express	shared	retired
 non_volatile_memory_express_contract	shared	retired
 ntlm	userspace	retired
@@ -174,7 +173,6 @@ program_table	shared	components,fixtures,jig,kernel,std_exerciser
 ps	userspace	components,fixtures
 queue_lock	kernel	kernel
 regions	kernel	retired
-rsext4_volume	host	-
 screen_console	shared	components,fixtures,kernel,uefi_loader
 sealed_pair	host	-
 self_test_contract	shared	components,fixtures,kernel

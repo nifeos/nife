@@ -101,9 +101,7 @@ crates/machine_discovery/src/riscv64.rs::SBI_IPI spelled-out
 
 
 
-crates/nifefs/src/lib.rs::DIR_BLOCKS spelled-out
 
-crates/nifefs/src/lib.rs::name_eq question-shape
 
 
 
@@ -289,7 +287,6 @@ kernel/src/user/non_volatile_memory_express_service.rs::start_dma_escape spelled
 notes/ipc-naming.md::ipc-naming spelled-out
 
 
-notes/mutation-testing/baseline-survivors-abi-to-ipc.md::baseline-survivors-abi-to-ipc spelled-out
 
 
 

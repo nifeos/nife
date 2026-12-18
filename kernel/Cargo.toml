@@ -44,7 +44,7 @@ unstable = { unstable-options = true, stubbing = true }
 # variables into DECISIONS §111 (inert configuration is a read-only page)) and maps it read-only
 # into a std program the same way it does the clock page, so no party has its own copy of the layout
 # or the validated domains.
-moho_abi = { version = "0.1.0-pre.2", git = "https://github.com/nifeos/moho_abi", rev = "7b80ea66d3ca90b52b754fa319b3a99e32cd2f19", features = ["unstable"] }
+moho_abi = { version = "0.1.0-pre.2", git = "https://github.com/nifeos/moho_abi", rev = "ea42f8373f862c028c57c078979d94000d185078", features = ["unstable"] }
 caretaker_start_conventions = { version = "0.1.0", path = "../crates/caretaker_start_conventions" }
 address_space_id = { version = "0.1.0", path = "../crates/address_space_id" }
 # The corruption canary's arm/check/disarm serialization (2026-08-15), lifted out of `sched.rs`
@@ -130,7 +130,7 @@ primitive_benchmark_contract = { version = "0.1.0", path = "../crates/primitive_
 # drive one UART from two address spaces)): the kernel writes what the log service reads, so both
 # link one definition. no_std, no dependencies.
 system_log_contract = { version = "0.1.0", path = "../crates/system_log_contract" }
-nifefs = { version = "0.1.0", path = "../crates/nifefs" }
+nifefs = { version = "0.1.0", git = "https://github.com/nifeos/nifefs", rev = "01062b2a6a2a61a6c51d5c776370327ee22267c4" }
 direct_memory_access_validator = { version = "0.1.0", path = "../crates/direct_memory_access_validator" }
 # Optional, and only for the `bench` feature's filesystem benchmark (see the feature below):
 # the throughput and walk shapes are test data since milestone 886 (the filesystem test fixture
@@ -162,7 +162,7 @@ designware_inter_integrated_circuit = { version = "0.1.0", path = "../crates/des
 designware_mobile_storage = { version = "0.1.0-pre.8", git = "https://github.com/partsfoundry/designware_mobile_storage", rev = "c7f4b5b990955db50d93b8943d6e53355231f699" }
 # Sector 0 of a card: the MBR's partition entries and the scratch range before the first partition
 # (`kernel/src/storage_bench_steps.rs`). It left `designware_mobile_storage` for a crate of its own.
-master_boot_record = { version = "0.1.0", path = "../crates/master_boot_record" }
+master_boot_record = { version = "0.1.0", git = "https://github.com/partsfoundry/master_boot_record", rev = "5b870d8834351e89cf96aea7ea02fc37e3b05634" }
 device_tree_blob = "0.1.0"
 pci_configuration_space = "0.1.0"
 # The `e1000e` NIC family's register map, descriptors and ring logic (milestone 494 (a driver for the

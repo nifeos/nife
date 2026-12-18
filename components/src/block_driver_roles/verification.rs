@@ -9,7 +9,7 @@ use super::*;
 
 /// The longest directory slice the totality proof walks: the header and two entries, so a
 /// count past the slice, an entry cut short and a second entry are all reached.
-const DIRECTORY_BYTES: usize = nifefs::HEADER_LEN + 2 * nifefs::ENTRY_LEN;
+const DIRECTORY_BYTES: usize = nifefs::HEADER_BYTES + 2 * nifefs::ENTRY_BYTES;
 
 /// **The directory lookup is total**: for any directory bytes up to two entries long, cut at
 /// any length, and any name up to one byte longer than the name field, `find_file` returns
@@ -21,9 +21,9 @@ fn the_directory_lookup_is_total() {
     let directory: [u8; DIRECTORY_BYTES] = kani::any();
     let directory_length: usize = kani::any();
     kani::assume(directory_length <= DIRECTORY_BYTES);
-    let name: [u8; nifefs::NAME_LEN + 1] = kani::any();
+    let name: [u8; nifefs::MAXIMUM_NAME_BYTES + 1] = kani::any();
     let name_length: usize = kani::any();
-    kani::assume(name_length <= nifefs::NAME_LEN + 1);
+    kani::assume(name_length <= nifefs::MAXIMUM_NAME_BYTES + 1);
     let _ = find_file(&directory[..directory_length], &name[..name_length]);
 }
 
@@ -36,10 +36,10 @@ fn the_directory_lookup_is_total() {
 #[kani::unwind(36)]
 fn the_lookup_matches_a_whole_name_only() {
     const SHORT: usize = 4;
-    let mut directory = [0u8; nifefs::HEADER_LEN + nifefs::ENTRY_LEN];
+    let mut directory = [0u8; nifefs::HEADER_BYTES + nifefs::ENTRY_BYTES];
     directory[8..12].copy_from_slice(&1u32.to_le_bytes());
-    let entry: [u8; nifefs::ENTRY_LEN] = kani::any();
-    directory[nifefs::HEADER_LEN..].copy_from_slice(&entry);
+    let entry: [u8; nifefs::ENTRY_BYTES] = kani::any();
+    directory[nifefs::HEADER_BYTES..].copy_from_slice(&entry);
     let name: [u8; SHORT] = kani::any();
     let name_length: usize = kani::any();
     kani::assume(name_length <= SHORT);
@@ -47,7 +47,7 @@ fn the_lookup_matches_a_whole_name_only() {
 
     let whole = entry[..name_length] == *name && entry[name_length] == 0;
     let start = u32::from_le_bytes(
-        entry[nifefs::NAME_LEN..nifefs::NAME_LEN + 4]
+        entry[nifefs::MAXIMUM_NAME_BYTES..nifefs::MAXIMUM_NAME_BYTES + 4]
             .try_into()
             .expect("four bytes"),
     );

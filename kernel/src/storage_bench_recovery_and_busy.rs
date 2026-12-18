@@ -4,7 +4,7 @@
 //! [`run_recovery_step`] forces a failed multi-block read, puts the working settings back, asks the
 //! card its state and reads the same blocks again; it sends no command that writes.
 //! [`run_busy_step`] times the busy after single-block and multi-block writes, only inside
-//! `MasterBootRecord::scratch_sector_range`'s range, and puts the range back as the write test does.
+//! `MasterBootRecord::scratch_logical_block_range`'s range, and puts the range back as the write test does.
 //! Both time and count through [`TransferWatch`], a register window that changes nothing it passes
 //! through. Only `storage_bench.rs` (riscv64, behind the `storage_bench` feature) calls them outside
 //! a test.
@@ -597,7 +597,7 @@ pub struct BusyReport {
 /// [`BUSY_SAMPLES`] times the whole range at once (`CMD25`), timing each write's busy with the
 /// [`TransferWatch`] as [`BusySample`] describes. It ends as the scratch write test does: the
 /// original written back and read back into `scratch` and compared. Nothing outside
-/// `MasterBootRecord::scratch_sector_range` is written, and nothing at all before the original
+/// `MasterBootRecord::scratch_logical_block_range` is written, and nothing at all before the original
 /// is read.
 ///
 /// `original` and `scratch` hold at least [`MAXIMUM_SCRATCH_SECTORS`] blocks. `default_deadline`
@@ -659,7 +659,7 @@ fn busy_step_into<R: RegisterWindowAndClock>(
     sd::read_blocks(host, &card, 0, core::slice::from_mut(table))
         .map_err(BusyStepFailure::ReadTable)?;
     let (first, count) = MasterBootRecord::parse(table)
-        .and_then(|m| m.scratch_sector_range(MAXIMUM_SCRATCH_SECTORS))
+        .and_then(|m| m.scratch_logical_block_range(MAXIMUM_SCRATCH_SECTORS))
         .ok_or(BusyStepFailure::Refused)?;
     report.range = (first, count);
     report.multiple.sectors = count;

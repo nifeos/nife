@@ -1255,10 +1255,17 @@ fn write_launch_volume(arch: &str, out: &Path, first_generation: &str) -> Option
         return None;
     }
     let volume = out.join(LAUNCH_VOLUME);
+    let Some(manifest) = crate::disk::ext4_manifest("rsext4_volume") else {
+        eprintln!("base-image ({arch}): cannot find the pinned ext4 checkout");
+        return None;
+    };
+    let target_dir = crate::disk::ext4_target_dir();
     let written = dated_tool(&[
         "--locked",
         "--manifest-path",
-        "crates/rsext4_volume/Cargo.toml",
+        &manifest,
+        "--target-dir",
+        &target_dir,
         "--bin",
         "ext4_from_tree",
     ])
