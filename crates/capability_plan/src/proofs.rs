@@ -4,7 +4,7 @@
 //! loop, and what is symbolic is the routing table: slot numbers, and which roles are routed.
 //! Selecting a declaration with `SHAPES[kani::any()]` instead does not finish. The harness paths
 //! are `proofs::<harness>`, which `script/falsifications` reads from this file's name. See
-//! notes/component-manifest/capability-plan.md and `nifeos/record:notes/verification.md`.
+//! nifeos/record:notes/component-manifest/capability-plan.md and `nifeos/record:notes/verification.md`.
 //!
 //! Name: provisional (milestone 882's lane, 2026-10-12 UTC).
 
