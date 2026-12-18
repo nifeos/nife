@@ -489,16 +489,6 @@ non_volatile_memory_express::sq_push_stays_in_bounds	1.7
 non_volatile_memory_express::the_spawn_handoff_round_trips	1.7
 package_archive::a_parsed_package_reads_only_inside_itself	4.8
 package_archive::a_short_file_is_refused	4.3
-page_frames::a_contiguous_run_was_free_and_is_now_used	1.4
-page_frames::an_aligned_run_is_aligned_was_free_and_is_now_used	4.8
-page_frames::an_allocated_frame_is_aligned_and_in_range	0.6
-page_frames::bitmap_bytes_covers_every_frame	0.3
-page_frames::containing_rounds_down_within_a_frame	0.3
-page_frames::index_of_inverts_frame_addressing	1.0
-page_frames::mark_free_frees_only_whole_frames_inside_the_range	0.8
-page_frames::mark_used_claims_exactly_the_frames_the_range_touches	1.2
-page_frames::the_used_count_is_the_number_of_set_bits	6.4
-page_frames::two_allocations_are_distinct	1.9
 page_tables::a_block_keeps_address_and_permissions_apart	0.7
 page_tables::a_call_reads_at_most_its_budget	11.7
 page_tables::a_chosen_leaf_is_aligned_and_inside_the_span	0.7
