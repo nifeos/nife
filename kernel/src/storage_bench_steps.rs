@@ -7,7 +7,7 @@
 //! bench prints as fields and bytes.
 //! [`run_read_only_probe`] then reads sector 0, parses the MBR, reads the first partition's boot
 //! sector and times a sequential read from its start. None of them sends a command that writes.
-//! [`run_scratch_write_test`] writes only inside `MasterBootRecord::scratch_sector_range`'s range, after reading what
+//! [`run_scratch_write_test`] writes only inside `MasterBootRecord::scratch_logical_block_range`'s range, after reading what
 //! is there: a pattern, read back, then the original, read back too. A card with no gap is refused,
 //! not written. Only `storage_bench.rs` (riscv64, behind the `storage_bench` feature) calls them
 //! outside a test; it imports this module as `bench`.
@@ -181,7 +181,7 @@ fn entries_start_inside(master_boot_record: &MasterBootRecord, blocks: u64) -> b
         .entries
         .iter()
         .filter(|e| e.is_used())
-        .all(|e| u64::from(e.start) < blocks)
+        .all(|e| u64::from(e.first_logical_block_address) < blocks)
 }
 
 /// The first used partition's start, or `None` when nothing is partitioned.
@@ -190,7 +190,7 @@ fn first_partition_start_of(master_boot_record: MasterBootRecord) -> Option<u32>
         .entries
         .iter()
         .filter(|e| e.is_used())
-        .map(|e| e.start)
+        .map(|e| e.first_logical_block_address)
         .min()
 }
 
@@ -476,7 +476,7 @@ pub fn run_scratch_write_test<R: RegisterWindowAndClock, D: DirectMemoryAccessRe
     scratch: &mut [u8],
 ) -> ScratchWriteVerdict {
     let Some((first, count)) =
-        master_boot_record.and_then(|m| m.scratch_sector_range(MAXIMUM_SCRATCH_SECTORS))
+        master_boot_record.and_then(|m| m.scratch_logical_block_range(MAXIMUM_SCRATCH_SECTORS))
     else {
         return ScratchWriteVerdict::Refused;
     };
