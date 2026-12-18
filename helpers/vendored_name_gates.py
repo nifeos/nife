@@ -246,10 +246,6 @@ UNIT_KEPT = {
     'c_library/src/lib.rs': ({'tv_sec', 'tv_nsec', 'tv_usec'}, _POSIX),
     'notes/filesystem-crates-2026-10-07/probes/btrfs-transaction.rs':
         ({'sec', 'nsec'}, 'a field of btrfs_disk::items::Timespec, an external crate'),
-    'tools/ext4_oracle/src/main.rs':
-        ({'sec', 'nsec'}, 'a field of rsext4::Ext4Timestamp, an external crate'),
-    'crates/rsext4_volume/src/lib.rs':
-        ({'sec'}, 'a field of rsext4::Ext4Timestamp, an external crate'),
     'kernel/src/drivers/gicv3.rs': ({'GICD_CTLR_ARE_NS'}, 'the Arm GICv3 bit name; NS is Non-secure'),
     'components/src/clock.rs': ({'offset_nanos'}, _OVERLAY),
     'components/src/date.rs': ({'offset_nanos'}, _OVERLAY),
@@ -857,8 +853,6 @@ PROGRAM_KEPT = {
     "uuid": "RFC 9562's own term for the object; the d is the last letter of id, and the "
             "program draws sixteen bytes, prints one line and exits (milestone 111 (a shell that can endow a child with entropy))",
     "address_space_id": "the d is the last letter of id; the crate is a bitmap allocator and starts nothing",
-    "master_boot_record": "the standard term for sector 0 of a disk, ruled for this crate on 2026-11-19 (UTC); the "
-                          "crate is a pure parser and starts nothing",
     "report_child": "ends in the word child, which calef ruled for it on 2026-10-18 (UTC); built "
                     "by its builder, reports once and exits",
     "device_child": "as report_child",

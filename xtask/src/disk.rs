@@ -87,14 +87,70 @@ pub(crate) fn file_servers_build(triple: &str) -> bool {
     ext4_server_program_build(triple) && redoxfs_server_only_build(triple)
 }
 
-/// Build the ext4 server program for `triple`: its own workspace, like the FS server.
+/// The root of the `nifeos/ext4` checkout Cargo fetched for the pin.
+fn ext4_checkout_root() -> Option<std::path::PathBuf> {
+    let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
+    let manifest = workspace_root().join("Cargo.toml");
+    let out = std::process::Command::new(&cargo)
+        .args(["metadata", "--format-version", "1", "--manifest-path"])
+        .arg(&manifest)
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        eprintln!(
+            "ext4: cargo metadata failed: {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        );
+        return None;
+    }
+    let text = String::from_utf8(out.stdout).ok()?;
+    match crate::farm::copied::package_directories(&text, &["ext4_server"]) {
+        Ok(directories) => directories
+            .get("ext4_server")
+            .and_then(|directory| directory.parent())
+            .and_then(std::path::Path::parent)
+            .map(std::path::Path::to_path_buf),
+        Err(error) => {
+            eprintln!("ext4: {error}");
+            None
+        }
+    }
+}
+
+/// The manifest of the ext4 crate `name` in the pinned checkout, or a message saying why not.
+pub(crate) fn ext4_manifest(name: &str) -> Option<String> {
+    let root = ext4_checkout_root()?;
+    let manifest = root.join("ext4").join(name).join("Cargo.toml");
+    if manifest.exists() {
+        Some(manifest.display().to_string())
+    } else {
+        eprintln!("ext4: {} is not in the pinned checkout", manifest.display());
+        None
+    }
+}
+
+/// Where the pinned ext4 build puts its artifacts under this workspace.
+pub(crate) fn ext4_target_dir() -> String {
+    workspace_root()
+        .join("target/ext4-pin")
+        .display()
+        .to_string()
+}
+
+/// Build the ext4 server program for `triple` from the pinned `nifeos/ext4` checkout.
 pub(crate) fn ext4_server_program_build(triple: &str) -> bool {
+    let Some(manifest) = ext4_manifest("ext4_server_program") else {
+        return false;
+    };
+    let target_dir = ext4_target_dir();
     run(
         "cargo",
         &[
             "build",
             "--manifest-path",
-            "tools/ext4_server_program/Cargo.toml",
+            &manifest,
+            "--target-dir",
+            &target_dir,
             "--release",
             "--target",
             triple,
@@ -106,9 +162,7 @@ pub(crate) fn ext4_server_program_build(triple: &str) -> bool {
 /// (`ext4_server_program`, `ext4_formatter`), for a target triple.
 pub(crate) fn ext4_program_elf(triple: &str, name: &str) -> String {
     workspace_root()
-        .join(format!(
-            "tools/ext4_server_program/target/{triple}/release/{name}"
-        ))
+        .join(format!("target/ext4-pin/{triple}/release/{name}"))
         .display()
         .to_string()
 }
@@ -193,6 +247,10 @@ pub(crate) fn redoxfs_host(args: &[&str]) -> bool {
 /// (`crates/rsext4_volume`): `rsext4` formats it and copies the tree on through the adapter the
 /// on-target server mounts. Returns success, after the tool has said what failed.
 pub(crate) fn ext4_from_tree(image: &str, mebibytes: &str, tree: &str) -> bool {
+    let Some(manifest) = ext4_manifest("rsext4_volume") else {
+        return false;
+    };
+    let target_dir = ext4_target_dir();
     run(
         "cargo",
         &[
@@ -200,7 +258,9 @@ pub(crate) fn ext4_from_tree(image: &str, mebibytes: &str, tree: &str) -> bool {
             "--quiet",
             "--locked",
             "--manifest-path",
-            "crates/rsext4_volume/Cargo.toml",
+            &manifest,
+            "--target-dir",
+            &target_dir,
             "--bin",
             "ext4_from_tree",
             "--",

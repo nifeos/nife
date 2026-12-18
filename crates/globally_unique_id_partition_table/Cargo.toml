@@ -41,4 +41,4 @@ unstable = { stubbing = true }
 # from `uuid` with default features off.
 uuid = { version = "1.28.0", default-features = false }
 # The protective MBR at block 0: its record, its write and its check.
-master_boot_record = { version = "0.1.0", path = "../master_boot_record" }
+master_boot_record = { version = "0.1.0", git = "https://github.com/partsfoundry/master_boot_record", rev = "5b870d8834351e89cf96aea7ea02fc37e3b05634" }
