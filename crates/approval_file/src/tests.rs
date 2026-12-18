@@ -90,6 +90,85 @@ fn the_network_and_the_installer_and_a_second_directory_are_kept() {
     );
 }
 
+/// **The owner-granted keys reach their grants in the compiled order** (decision 339, F2 A):
+/// activation, catalog, console, directories, index store, installer, network, reboot, service,
+/// sync, zones.
+#[test]
+fn the_owner_granted_keys_reach_their_grants_in_order() {
+    let text = "approval = \"r\"\n\
+         [package.m]\n\
+         reboot = true\n\
+         sync = true\n\
+         catalog = true\n\
+         index_store = \"rw\"\n\
+         activation_directory = true\n\
+         console_input = true\n\
+         installer = true\n\
+         network = true\n\
+         service = true\n\
+         dirs = { \"state\" = \"r\" }\n\
+         zones = [\"example.org\"]\n\
+         update = true\n\
+         remove = false\n";
+    let file = File::parse(text).unwrap();
+    let m = file.entry("m").unwrap();
+    assert_eq!(
+        m.allows,
+        [
+            Granted::ActivationDirectory,
+            Granted::Catalog,
+            Granted::ConsoleInput,
+            Granted::Directory("state", DirectoryRights::R),
+            Granted::IndexStore(DirectoryRights::RW),
+            Granted::Installer,
+            Granted::Network,
+            Granted::Reboot,
+            Granted::Service,
+            Granted::Sync,
+            Granted::Zone("example.org"),
+        ]
+    );
+    let mut out = vec![0u8; 4096];
+    let n = compile(&file, Digest::from([0x11; 32]), &mut out).unwrap();
+    let document =
+        installed_programs::approval::Document::parse(core::str::from_utf8(&out[..n]).unwrap())
+            .unwrap();
+    let stored = document.entry("m").unwrap().unwrap();
+    assert_eq!(
+        stored.allows().map(|a| a.unwrap()).collect::<Vec<_>>(),
+        m.allows
+    );
+    assert_eq!(
+        installed_programs::extras(&m.allows, &[Granted::IndexStore(DirectoryRights::R)]).count(),
+        0
+    );
+    assert_eq!(
+        installed_programs::extras(&m.allows, &[Granted::IndexStore(DirectoryRights::RW)]).count(),
+        0
+    );
+    assert!(!installed_programs::covers(
+        Granted::IndexStore(DirectoryRights::R),
+        Granted::IndexStore(DirectoryRights::RW)
+    ));
+    assert!(installed_programs::covers(
+        Granted::IndexStore(DirectoryRights::RW),
+        Granted::IndexStore(DirectoryRights::R)
+    ));
+    // `index_store = false` grants no index store.
+    let none = File::parse(
+        "approval = \"r\"\n[package.m]\nindex_store = false\nupdate = true\nremove = false\n",
+    )
+    .unwrap();
+    assert_eq!(none.entry("m").unwrap().allows, []);
+    // A bad index store value and a bad activation right are refused.
+    for text in [
+        "approval = \"r\"\n[package.m]\nindex_store = \"rwx\"\nupdate = true\nremove = false\n",
+        "approval = \"r\"\n[package.m]\nindex_store = true\nupdate = true\nremove = false\n",
+    ] {
+        assert!(File::parse(text).is_err(), "{text:?}");
+    }
+}
+
 /// **The grammar is held to exactly**: an unknown key, a bad value, a zone the resolver would
 /// not spell, a rights word other than `r` or `rw`, a missing policy answer, a duplicate, a
 /// section out of order, a name too long, and no header are each refused, naming the line.

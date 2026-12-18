@@ -73,6 +73,7 @@ mod pipeline;
 mod prompt;
 mod running;
 mod scope;
+mod vouch_confirmation;
 mod witness;
 
 use capabilities::*;

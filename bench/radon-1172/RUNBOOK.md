@@ -76,8 +76,8 @@ at U-Boot's prompt (step 3). The driver's word is `pulse_width_modulation_audio`
 
 Write `bench/radon-<date>/README-1172.md` with the rows filled, the console log unedited and the
 recording's SHA-256. The recording itself stays with the maintainers if it is large. Every row
-that fails becomes a `BUGS` entry in `crates/jh7110_audio_output/src/lib.rs` or a fix in the same
-lane. A4 and A3 answer two of the record's open questions in
+that fails becomes a `BUGS` entry in `partsfoundry/jh7110_audio_output`'s `src/lib.rs` or a fix in
+the same lane. A4 and A3 answer two of the record's open questions in
 `0337-the-audio-out-contract/radon-audio-path.md`; the lane that writes the README says so there.
 
 If rows A1, A5 and A6 pass, the run is the driver's bench proof: an ordinary pull request adds

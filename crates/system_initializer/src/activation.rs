@@ -942,6 +942,10 @@ fn note_asks_within(
         capability_manifest_note::OWNER,
         capability_manifest_note::MANIFEST,
     );
+    let mut owner_search = static_elf::NoteSearch::new(
+        capability_manifest_note::OWNER,
+        capability_manifest_note::OWNER_GRANTS,
+    );
     for note_segment in segments {
         let Ok(len) = usize::try_from(note_segment.file_size_bytes()) else {
             return false;
@@ -957,6 +961,19 @@ fn note_asks_within(
                 // The descriptor is a slice of `segment`, which the next segment overwrites; the
                 // asks are checked now, before it does.
                 let Ok(asks) = program_asks::checked_asked_grants_of_note(descriptor) else {
+                    return false;
+                };
+                if !asks.into_iter().all(|ask| entry.covers(ask) == Ok(true)) {
+                    return false;
+                }
+            }
+            Err(_) => return false,
+        }
+        match owner_search.segment(&segment[..len], note_segment.alignment()) {
+            Ok(None) => {}
+            Ok(Some(descriptor)) => {
+                let Ok(asks) = program_asks::checked_asked_grants_of_owner_grants(descriptor)
+                else {
                     return false;
                 };
                 if !asks.into_iter().all(|ask| entry.covers(ask) == Ok(true)) {
@@ -1420,6 +1437,21 @@ fn refused_with_ask(
         installed_programs::Granted::Network => (spawn_protocol::ASK_NETWORK, 0, ""),
         installed_programs::Granted::Service => (spawn_protocol::ASK_SERVICE, 0, ""),
         installed_programs::Granted::Installer => (spawn_protocol::ASK_INSTALLER, 0, ""),
+        installed_programs::Granted::Reboot => (spawn_protocol::ASK_REBOOT, 0, ""),
+        installed_programs::Granted::Sync => (spawn_protocol::ASK_SYNC, 0, ""),
+        installed_programs::Granted::Catalog => (spawn_protocol::ASK_CATALOG, 0, ""),
+        installed_programs::Granted::IndexStore(rights) => (
+            spawn_protocol::ASK_INDEX_STORE,
+            match rights {
+                installed_programs::DirectoryRights::R => 1,
+                installed_programs::DirectoryRights::RW => 3,
+            },
+            "",
+        ),
+        installed_programs::Granted::ActivationDirectory => {
+            (spawn_protocol::ASK_ACTIVATION_DIRECTORY, 0, "")
+        }
+        installed_programs::Granted::ConsoleInput => (spawn_protocol::ASK_CONSOLE_INPUT, 0, ""),
         installed_programs::Granted::Zone(zone) => (spawn_protocol::ASK_ZONE, 0, zone),
         installed_programs::Granted::Directory(name, rights) => (
             spawn_protocol::ASK_DIRECTORY,
