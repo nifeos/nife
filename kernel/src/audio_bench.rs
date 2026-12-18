@@ -101,7 +101,7 @@ pub fn run() -> ! {
 
 /// Route the converter's outputs to the jack's pads, printing each word before and after.
 fn route_pins() {
-    for store in converter::pin_routing() {
+    for store in converter::pin_routing(converter::VISIONFIVE_2_JACK) {
         let address =
             phys_to_virt(converter::PIN_MULTIPLEXER_BASE_PHYSICAL_ADDRESS + store.offset as u64)
                 as *mut u32;

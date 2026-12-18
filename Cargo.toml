@@ -52,7 +52,6 @@ members = [
     "crates/globally_unique_id_partition_table",
     "crates/moho_partition_types",
     "crates/designware_inter_integrated_circuit",
-    "crates/jh7110_audio_output",
     "crates/job_mix",
     "crates/machine_discovery",
     "crates/page_tables",
