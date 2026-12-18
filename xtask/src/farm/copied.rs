@@ -160,7 +160,7 @@ pub(super) fn package_directory_and_version(package: &str) -> Result<(PathBuf, S
 /// A name with no package fails, and so does a name that two packages with different manifests
 /// share (two versions of one crate in the graph, and no version given), since the farm would not
 /// know which to copy.
-pub(super) fn package_directories(
+pub(crate) fn package_directories(
     metadata: &str,
     names: &[&str],
 ) -> Result<BTreeMap<String, PathBuf>, String> {

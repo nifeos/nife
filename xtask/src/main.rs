@@ -67,6 +67,8 @@ mod update;
 mod usage;
 mod vt_replay;
 
+use ext4_server as _;
+
 use crate::archive::{
     has_initial_ramdisk_aarch64, has_initial_ramdisk_riscv64, has_initial_ramdisk_x86,
 };

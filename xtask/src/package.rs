@@ -329,10 +329,8 @@ fn program_path(
             format!("redoxfs_server/target/{triple}/release/{name}"),
         ),
         (
-            Source::Elf(format!(
-                "tools/ext4_server_program/target/{triple}/release/{name}"
-            )),
-            format!("tools/ext4_server_program/target/{triple}/release/{name}"),
+            Source::Elf(format!("target/ext4-pin/{triple}/release/{name}")),
+            format!("target/ext4-pin/{triple}/release/{name}"),
         ),
     ];
     let mut tried = Vec::new();
