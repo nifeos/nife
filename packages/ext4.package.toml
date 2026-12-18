@@ -21,7 +21,7 @@
 
 name = "ext4"
 kind = "optional"
-home = { repo = "ext4", status = "provisional" }
+home = { repo = "ext4", status = "ratified", date = 2026-12-17 }
 crates = ["ext4_server", "ext4_server_program", "rsext4_volume"]
 programs = ["ext4_server_program", "ext4_formatter"]
 # The server enforces subtree grants itself, through `subtree_scope`, as `redoxfs_server` does:
