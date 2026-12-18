@@ -64,7 +64,6 @@ passive	components/src/usb_transfer_service/usb_transfer_service.md	5
 passive	crates/allocation_cache/README.md	6
 passive	crates/base_digest_contract/README.md	1
 passive	crates/caretaker_start_conventions/README.md	1
-passive	crates/globally_unique_id_partition_table/README.md	5
 passive	crates/ledger_page_contract/README.md	2
 passive	crates/memory_regions/src/table/claim/destroy_claim.md	2
 passive	crates/program_asks/src/lib.md	1
@@ -81,9 +80,6 @@ passive	notes/documentation.md	21
 passive	notes/file-allocation-table.md	5
 passive	notes/generational-names.md	10
 passive	notes/glob.md	19
-passive	notes/globally-unique-id-partition-table.md	21
-passive	notes/globally-unique-id-partition-table/the-modules.md	5
-passive	notes/globally-unique-id-partition-table/the-proofs.md	5
 passive	notes/inter-process-communication.md	18
 passive	notes/ipc-naming.md	9
 passive	notes/line-discipline.md	28

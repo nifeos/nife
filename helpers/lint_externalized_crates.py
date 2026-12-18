@@ -44,7 +44,6 @@ import sys
 # of crates that still describe their consumers.
 PENDING = "a text or value hit in the crate on the day the lint was added; reword or remove it, then delete the entry"
 WAIVERS = {
-    "globally_unique_id_partition_table": (21, PENDING),
 }
 
 URL_KEYS = ("repository", "homepage", "documentation")

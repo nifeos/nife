@@ -318,7 +318,7 @@ if [ -n "$NIFE_DISK" ]; then
     fi
     # The GPT-partitioned image (milestone 57 (partitioning and formatting a real drive and extended attributes)), which `disk_service::GPT_DISK` asks for. It carries
     # no filesystem: the bytes are the `sgdisk` fixture from
-    # crates/globally_unique_id_partition_table/tests/fixtures, so the guest reads a partition
+    # the `globally_unique_id_partition_table` package's tests/fixtures, so the guest reads a partition
     # table written by gptfdisk rather than by us. Soft.
     GPT_DISK_IMG="${NIFE_DISK%.img}-gpt.img"
     if [ -f "$GPT_DISK_IMG" ]; then

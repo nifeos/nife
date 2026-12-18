@@ -128,9 +128,6 @@ pub(super) fn copy_args(
 ///   Only a pipeline of that many installer holders reaches it.
 /// - The lease's lines reach the console sixteen bytes a message, as the kernel's do, and a kernel
 ///   line sent in the same moment can be spliced into one of them.
-/// - A held job whose holder is an isolated child that ends without releasing it keeps its
-///   window, its mounted tree's window and its resolver grants for the rest of the boot. The
-///   child's reap forgets that the child held it, so nothing can release it later.
 /// - A holder's oldest held label gives way to its seventeenth
 ///   ([`SpawnEndpoint::hold_label`]), whether or not that job still runs. Once seven or more of
 ///   the holder's newer releases are lost, a long-running job can be the oldest, and its release
@@ -157,7 +154,7 @@ pub(super) struct SpawnEndpoint {
     ep: u64,
     /// The file service's unbadged endpoint, which a reap's `UNBIND` goes to, or `None` on a boot
     /// with no disk (and then no window is ever bound).
-    files: Option<u64>,
+    pub(super) files: Option<u64>,
     /// The file service's client windows, each held until its job is reaped and unbound.
     pub(super) windows: Windows,
     /// The second mounted tree's client windows (milestone 834), held the same way.
@@ -177,7 +174,7 @@ pub(super) struct SpawnEndpoint {
     /// The endpoint each live installer holder's answers go back on, by its job's label
     /// (`moho_abi::grant::INSTALLER_REPLY_SLOT`). Ours is `WRITE`; the holder's is `READ`. Deleted at
     /// the holder's reap.
-    replies: [Option<(u64, u64, &'static str)>; INSTALLER_HOLDERS],
+    pub(super) replies: [Option<(u64, u64, &'static str)>; INSTALLER_HOLDERS],
     /// **Who may release each held job's label, and the region that proves it gone**
     /// (nifeos/nife#4883, nifeos/nife#4884): `(label, holder, region)`, where `holder` is the
     /// badge of the request that built the job, `0` for the boot shell or an isolated child's
@@ -206,7 +203,7 @@ pub(super) struct SpawnEndpoint {
     /// The label of the job each resolver badge is granted to: badge `i + 1` for entry `i`, so a
     /// badge names its entry and no two live jobs share one. Forgotten at the job's reap, which is
     /// when nothing holds the badge any more.
-    resolving: [Option<u64>; moho_abi::domain_name_resolution::MAXIMUM_GRANTS],
+    pub(super) resolving: [Option<u64>; moho_abi::domain_name_resolution::MAXIMUM_GRANTS],
     /// **The isolated child shells alive now** (milestone 52, DECISIONS §160), by label: what the
     /// service keeps between a child's start and its reap, so a request from it is answered where
     /// its own shell is reading.
@@ -585,22 +582,23 @@ impl SpawnEndpoint {
 
     /// **Withdraw job `label`'s resolver grants**, if it has any: the resolver denies its badge from
     /// now on and gives up the page it attached. At the job's reap, or at once for a job that never
-    /// started.
+    /// started. An entry clears even when the endpoint holds no resolver, since the badge is this
+    /// table's and only the message needs one.
     ///
     /// Name: provisional, milestone 892's lane (#2011), 2026-10-12 (UTC).
     /// The pull request records no other name considered.
     pub(super) fn forget_resolver(&mut self, label: u64) {
-        let Some(ep) = self.resolver else {
-            return;
-        };
+        // Read once, so the walk's borrow of `resolving` does not reach the field beside it.
+        let resolver = self.resolver;
         // Every badge the job holds: one per zone it was granted (milestone 892's slots 9 and 22
         // to 28).
         for (entry, held) in self.resolving.iter_mut().enumerate() {
             if *held != Some(label) {
                 continue;
             }
-            if let Some((w0, w1)) =
-                moho_abi::domain_name_resolution::forget_message(entry as u32 + 1)
+            if let Some(ep) = resolver
+                && let Some((w0, w1)) =
+                    moho_abi::domain_name_resolution::forget_message(entry as u32 + 1)
             {
                 send(ep, w0, w1, 0);
             }
@@ -808,26 +806,36 @@ impl SpawnEndpoint {
     }
 
     /// **Forget who holds `label`, and every label the child labeled `label` held**: at `label`'s
-    /// reap. A reaped child can release nothing more, so its entries go without freeing what
-    /// their labels hold (the `BUGS` list above [`APPROVALS_MAXIMUM`]).
+    /// reap. A reaped child can release nothing more, so each label the child held has its
+    /// resources released through
+    /// [`release_job_resources`](SpawnEndpoint::release_job_resources).
     ///
     /// Name: provisional, minted 2026-12-13 (UTC) by lane/release-notice-holder-fix.
-    fn forget_holdings(&mut self, label: u64) {
+    pub(super) fn forget_holdings(&mut self, label: u64) {
         let child = spawn_protocol::shell_request_badge(label);
         let mut retired = [0; HELD_LABELS_PER_HOLDER];
+        let mut freed = [0; HELD_LABELS_PER_HOLDER];
         let mut n = 0;
+        let mut m = 0;
         for entry in &mut self.holders {
             if let Some((l, h, region)) = *entry
                 && (l == label || h == child)
             {
                 retired[n] = region;
                 n += 1;
+                if h == child {
+                    freed[m] = l;
+                    m += 1;
+                }
                 *entry = None;
             }
         }
-        // After the walk: `retire` borrows the same table the entries came from.
+        // After the walk: `retire` and `release_job_resources` borrow the same tables.
         for &region in &retired[..n] {
             self.retire(region);
+        }
+        for &l in &freed[..m] {
+            self.release_job_resources(l);
         }
     }
 
@@ -894,20 +902,7 @@ impl SpawnEndpoint {
     pub(super) fn reaped(&mut self, label: u64) {
         self.release_stashed(spawn_protocol::shell_request_badge(label));
         self.forget_holdings(label);
-        if let Some(w) = self.windows.reaped(label) {
-            unbind(self.files, &mut self.windows, w);
-        }
-        self.disk_windows.reaped(label);
-        self.due.reaped(label);
-        self.forget_resolver(label);
-        for r in &mut self.replies {
-            if let Some((l, ep, _)) = *r
-                && l == label
-            {
-                capability_delete(ep);
-                *r = None;
-            }
-        }
+        self.release_job_resources(label);
         self.forget_child(label);
         if self.ends_the_served_request(label) {
             self.abandoned = true;

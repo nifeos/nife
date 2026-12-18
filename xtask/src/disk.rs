@@ -1452,21 +1452,31 @@ fn gpt_disk_path() -> String {
 
 /// Build the milestone-57 test disk: a 64 MiB image whose partition table **`sgdisk` wrote**.
 ///
-/// A disk `crates/globally_unique_id_partition_table` laid out would test the reader
-/// against its own writer, making every mistake symmetrically. So the bytes come from the committed
-/// fixture in that crate's `tests/fixtures/`, produced by `sgdisk` 1.0.10 (gptfdisk, C++);
-/// `tests/real_disks.rs` has the regeneration commands. The fixture is the first 34 and last 33
-/// blocks (the primary and backup tables), so the image is the head, zeros, and the tail. Nothing
-/// is put in the partitions: what is under test is finding them.
+/// A disk `globally_unique_id_partition_table` laid out would test the reader against its own
+/// writer, making every mistake symmetrically. So the bytes come from the committed fixture in that
+/// crate repository's `tests/fixtures/`, produced by `sgdisk` 1.0.10 (gptfdisk, C++); its README
+/// has the regeneration commands. The fixture is the first 34 and last 33 blocks (the primary and
+/// backup tables), so the image is the head, zeros, and the tail. Nothing is put in the partitions:
+/// what is under test is finding them.
 pub(crate) fn mkgptdisk() -> bool {
     const BLOCK: usize = 512;
     const BLOCKS: usize = 131_072; // 64 MiB
-    let dir = workspace_root().join("crates/globally_unique_id_partition_table/tests/fixtures");
+    let dir = match crate::farm::package_directory_and_version("globally_unique_id_partition_table")
+    {
+        Ok((directory, _)) => directory.join("tests/fixtures"),
+        Err(e) => {
+            eprintln!("mkgptdisk: {e}");
+            return false;
+        }
+    };
     let (Ok(head), Ok(tail)) = (
         std::fs::read(dir.join("sgdisk-64m.head")),
         std::fs::read(dir.join("sgdisk-64m.tail")),
     ) else {
-        eprintln!("mkgptdisk: cannot read the sgdisk fixtures");
+        eprintln!(
+            "mkgptdisk: cannot read the sgdisk fixtures in {}",
+            dir.display()
+        );
         return false;
     };
     if head.len() != 34 * BLOCK || tail.len() != 33 * BLOCK {
