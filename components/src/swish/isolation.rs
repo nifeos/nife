@@ -1,10 +1,9 @@
 //! **The isolated child** (milestone 52 (subshells without `fork`), DECISIONS §160 (what a
 //! subshell copies)): `swish -c '<line>'` runs its line in a real child shell process, started by
 //! the spawn service with only what this shell derives from what it holds. The child is a session
-//! whose ceiling is its slice, and the service retypes the child's ledger page from that slice with
-//! the rest of its endowment. The reading is `grant_plan`'s and the routing is `swish::route`'s,
-//! both host-tested; this is the running, since the capabilities are this shell's to split and
-//! delegate.
+//! whose ceiling is its slice, and the service retypes its ledger page from that slice with the
+//! rest of its endowment. The reading is `grant_plan`'s and the routing is `swish::route`'s,
+//! both host-tested; this is the running, since the capabilities are this shell's to split.
 //!
 //! The parent delegates exactly one capability, the child's slice of this session's ceiling, 448
 //! pages unless `--pass memory=<pages>` names another size, and the service derives the rest: the
@@ -12,11 +11,9 @@
 //! caretaker built by descending from the tree root the service holds to the directory this shell
 //! stands in. The child therefore holds nothing its parent could not derive, and what it was not
 //! given it cannot reach (§160): it holds the service authorities its parent passed with `--pass`
-//! and no other, so the service refuses a job of its that declares one not passed.
-//!
-//! When the child ends, by its status or a `^C`, its slice and its process region are destroyed,
-//! and the service sweeps what it kept for the jobs the child held (proposal step 5, fork 4 A of
-//! nifeos/nife#4824).
+//! and no other, so the service refuses a job of its that declares one not passed. When the child
+//! ends, by its status or a `^C`, its slice and process region are destroyed and the service sweeps
+//! what it kept for the child's jobs (proposal step 5, fork 4 A).
 //!
 //! # BUGS
 //!
