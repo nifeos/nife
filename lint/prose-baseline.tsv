@@ -69,7 +69,6 @@ passive	crates/domain_name_resolution_contract/README.md	9
 passive	crates/ext4_server/src/lib.md	5
 passive	crates/globally_unique_id_partition_table/README.md	5
 passive	crates/ledger_page_contract/README.md	2
-passive	crates/master_boot_record/README.md	3
 passive	crates/memory_regions/src/table/claim/destroy_claim.md	2
 passive	crates/program_asks/src/lib.md	1
 passive	crates/queue_lock/README.md	11
