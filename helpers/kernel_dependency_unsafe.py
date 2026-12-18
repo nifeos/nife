@@ -1,4 +1,4 @@
-"""Every `unsafe` site in the registry crates the kernel links, regenerated from `Cargo.lock`.
+"""Every `unsafe` site in the registry and git crates the kernel links, regenerated from `Cargo.lock`.
 
 §46 (thin primitives or whole subsystems; we write everything in between), in its kernel bar of
 2026-10-25, asks each third-party crate the kernel links to list its hand-written `unsafe` and what
@@ -12,21 +12,25 @@ current, so a bump that moves a crate's `unsafe` changes a checked-in table in t
     python3 helpers/kernel_dependency_unsafe.py --selftest  # the scanner, on fixture text
 
 **Which crates.** `cargo tree -e normal -p kernel --target <t>` for each kernel target, keeping the
-packages with no local path: the measure the bar's condition 3 names, so the two cannot disagree on
-what the kernel links. Each crate is read where `cargo metadata` says its manifest is, which is the
-registry's extracted copy of the exact version `Cargo.lock` pins. The downloaded source is only read.
+packages whose `cargo metadata` `source` is not `None`: registry and git crates, the measure the
+bar's condition 3 names, so the two cannot disagree on what the kernel links. A local path package
+is nife's own and has `source: null`, so it is dropped. Each crate is read where `cargo metadata`
+says its manifest is, the registry's extracted copy of the exact version `Cargo.lock` pins or
+Cargo's git checkout of the pinned revision. The downloaded source is only read.
 
 **What counts as a site.** In the shipped source (every `.rs` outside `tests/`, `benches/`,
 `examples/`, `fuzz/` and `build.rs`, the scope of `nifeos/record:notes/dependency-standards-census/`), with comments
 and literals blanked by `rust_source.strip_non_code`, each `unsafe` token is classified by what
 follows it: a block, an `unsafe fn`, an `unsafe impl` (of `Send` or `Sync`, or of another unsafe
-trait), an `unsafe trait`, or an `unsafe extern` block. Each `asm!`, `global_asm!` and `naked_asm!`
+trait), an `unsafe trait`, or an `unsafe extern` block, and `other` for a shape it does not know.
+Each `asm!`, `global_asm!` and `naked_asm!`
 invocation is a site of its own, since inline assembly is unsafe code whether or not the `unsafe`
 keyword sits on the same line. A site inside a `macro_rules!` body is marked with the macro's name,
 because the bar counts what a crate's macros generate as the crate's own. Each invocation of such a
 macro outside another macro's body is an `expansion` row, since that is where the generated unsafe
 lands; a macro that only invokes another unsafe one counts as unsafe too. A site inside a
-`#[cfg(test)]` module is marked, since no kernel build compiles it.
+`#[cfg(test)]` module is marked, since no kernel build compiles it, whether the module is written
+inline or declared as `mod x;` in its own file.
 
 **Pinned facts.** `PINS` names facts in a crate's source that a nife claim rests on. `--check` and
 `--write` both fail when one stops holding, so a bump cannot regenerate its way past the claim. It
@@ -70,8 +74,8 @@ HEADER = """\
 # is stale. Do not edit by hand. nifeos/record:notes/kernel-dependency-unsafe.md says what each
 # site is, which the kernel reaches and what checks it.
 # targets: the kernel targets whose `cargo tree -e normal` includes the crate. path and line: in the
-# crate's published source. kind: block, fn, impl-send-sync, impl-trait, trait, extern, asm, or
-# expansion (an invocation of the crate's own macro whose expansion holds unsafe code).
+# crate's published source. kind: block, fn, impl-send-sync, impl-trait, trait, extern, asm, other,
+# or expansion (an invocation of the crate's own macro whose expansion holds unsafe code).
 # function: the `unsafe fn` itself, or the nearest `fn` above the site. macro: the `macro_rules!`
 # whose body holds the site, or for an expansion the macro invoked; - for neither. test: yes for a
 # site inside a `#[cfg(test)]` module, which no kernel build compiles.
@@ -90,6 +94,9 @@ _FN = re.compile(r'\bfn\s+(\w+)')
 _MACRO = re.compile(r'\bmacro_rules\s*!\s*(\w+)\s*[{(\[]')
 _TEST_MOD = re.compile(r'#\[\s*cfg\s*\(\s*test\s*\)\s*\]\s*(?:#\[[^\]]*\]\s*)*'
                        r'(?:pub(?:\([^)]*\))?\s+)?mod\s+\w+\s*\{')
+# The same attribute on a module declared in its own file: `#[cfg(test)] mod tests;`.
+_TEST_MOD_DECL = re.compile(r'#\[\s*cfg\s*\(\s*test\s*\)\s*\]\s*(?:#\[[^\]]*\]\s*)*'
+                            r'(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*;')
 _AFTER = [
     (re.compile(r'\s*\{'), 'block'),
     (re.compile(r'(?:\s+extern\s+(?:"[^"]*"\s*)?)?\s+fn\s+(\w+)'), 'fn'),
@@ -127,6 +134,42 @@ def test_spans(code):
 
 def _within(spans, pos):
     return next((s[2] if len(s) > 2 else True for s in spans if s[0] <= pos <= s[1]), None)
+
+
+def _module_prefix(rel):
+    """The slash prefix a module's children sit under. `lib.rs`, `main.rs` and `mod.rs` own their
+    file's directory; every other file owns a directory named for its stem."""
+    path = pathlib.PurePosixPath(rel)
+    directory = path.parent if path.stem in ('lib', 'main', 'mod') else path.parent / path.stem
+    return '' if str(directory) == '.' else f'{directory}/'
+
+
+def external_test_modules(files):
+    """The paths in `files` that a `#[cfg(test)]` module declared as `mod x;` compiles in.
+
+    `files` maps a slash path to its comment-and-literal-stripped code. A declaration resolves
+    under its parent's module prefix, to `x.rs` or `x/mod.rs`. Every file under a test module's
+    own directory is marked too, and the set grows to a fixed point so a test module's child files
+    inherit the mark. Other `cfg` forms are not declarations: `#[cfg(any(test, kani))]` and
+    `#[cfg(all(test, loom))]` compile code the kernel build may keep.
+    """
+    marked = set()
+    while True:
+        grown = set()
+        for rel, code in files.items():
+            prefix = _module_prefix(rel)
+            for name in _TEST_MOD_DECL.findall(code):
+                for child in (f'{prefix}{name}.rs', f'{prefix}{name}/mod.rs'):
+                    if child in files:
+                        grown.add(child)
+        for rel in marked | grown:
+            prefix = _module_prefix(rel)
+            if prefix:
+                grown |= {r for r in files if r.startswith(prefix)}
+        grown -= marked
+        if not grown:
+            return marked
+        marked |= grown
 
 
 def direct_sites(code):
@@ -195,12 +238,37 @@ def scan_tree(root):
         rel = path.relative_to(root).as_posix()
         if shipped(rel):
             files[rel] = path.read_text(encoding='utf-8', errors='replace')
-    macros = unsafe_macros(rust_source.strip_non_code(t) for t in files.values())
-    return [(rel, *site) for rel, text in files.items() for site in scan(text, macros)]
+    stripped = {rel: rust_source.strip_non_code(text) for rel, text in files.items()}
+    macros = unsafe_macros(stripped.values())
+    test_modules = external_test_modules(stripped)
+    return [(rel, line, kind, fn, macro, 'yes' if rel in test_modules or test == 'yes' else '-')
+            for rel, text in files.items()
+            for line, kind, fn, macro, test in scan(text, macros)]
 
 
-def kernel_crates():
-    """{(name, version): [targets]} for every non-path package the kernel links."""
+def tree_packages(lines, external):
+    """[(name, version)] for the packages in `lines` that `external` names, in input order.
+
+    `lines` are `cargo tree --format '{p}'` lines. Each is a name, a version, and anything after it:
+    a git revision, a local path, or nothing. The tail is ignored here because `external`, the
+    `source_dirs()` mapping, is the authority on whether the package is external at all. A trailing
+    ` (*)` marker means cargo printed the package again, and that copy is kept: duplicates are in
+    input order, and the caller deduplicates what it records.
+    """
+    packages = []
+    for line in lines:
+        line = line.strip().removesuffix(' (*)').strip()
+        if not line:
+            continue
+        parts = line.split()
+        name, version = parts[0], parts[1].removeprefix('v')
+        if (name, version) in external:
+            packages.append((name, version))
+    return packages
+
+
+def kernel_crates(external):
+    """{(name, version): [targets]} for every external package the kernel links."""
     linked = {}
     for target in KERNEL_TARGETS:
         run = subprocess.run(['cargo', 'tree', '--locked', '-e', 'normal', '-p', 'kernel',
@@ -208,18 +276,19 @@ def kernel_crates():
                              capture_output=True, text=True)
         if run.returncode != 0:
             sys.exit(f'kernel_dependency_unsafe: cargo tree failed for {target}:\n{run.stderr}')
-        for line in run.stdout.splitlines():
-            line = line.replace(' (*)', '').strip()
-            if not line or '(' in line:
-                continue
-            name, version = line.split(' ')
-            targets = linked.setdefault((name, version.lstrip("v")), [])
+        for name, version in tree_packages(run.stdout.splitlines(), external):
+            targets = linked.setdefault((name, version), [])
             if target not in targets:
                 targets.append(target)
     return linked
 
 
 def source_dirs():
+    """{(name, version): source directory} for every package `cargo metadata` calls external.
+
+    `source` is the authority: the registry and a git revision both give it a value, a local path
+    package and the kernel itself give it null.
+    """
     run = subprocess.run(['cargo', 'metadata', '--locked', '--format-version', '1'],
                          capture_output=True, text=True)
     if run.returncode != 0:
@@ -306,6 +375,44 @@ mod tests { fn t() { unsafe { 2 } } }
         sys.exit(f'kernel_dependency_unsafe: selftest failed\n  macros {macros}\n'
                  f'  got  {got}\n  want {want}')
 
+    # `tree_packages` keeps every external package, git-sourced lines included, and drops a local
+    # path line because metadata gives its package no `source`.
+    external = {('device_tree_blob', '0.1.0'): pathlib.Path('/registry/device_tree_blob'),
+                ('byte_glob', '0.1.0-pre.3'): pathlib.Path('/git/byte_glob')}
+    lines = [
+        'device_tree_blob v0.1.0',
+        'byte_glob v0.1.0-pre.3 '
+        '(https://github.com/partsfoundry/byte_glob?rev=5e580786338eaab536f8c1aadaef17df7dcff3cc'
+        '#5e580786)',
+        'address_space_id v0.1.0 (/repo/crates/address_space_id)',
+        'byte_glob v0.1.0-pre.3 '
+        '(https://github.com/partsfoundry/byte_glob?rev=5e580786338eaab536f8c1aadaef17df7dcff3cc'
+        '#5e580786) (*)',
+        '',
+    ]
+    got = tree_packages(lines, external)
+    want = [('device_tree_blob', '0.1.0'), ('byte_glob', '0.1.0-pre.3'),
+            ('byte_glob', '0.1.0-pre.3')]
+    if got != want:
+        sys.exit(f'kernel_dependency_unsafe: selftest failed\n  packages got  {got}\n'
+                 f'  packages want {want}')
+
+    # `external_test_modules` marks a `#[cfg(test)] mod x;` module's own file, and leaves a module
+    # declared under any other `cfg` form alone.
+    files = {rel: rust_source.strip_non_code(text) for rel, text in {
+        'src/lib.rs': '#[cfg(test)]\nmod tests;\n#[cfg(any(test, kani))]\nmod test_node;\n',
+        'src/tests.rs': 'fn t() {}\n',
+        'src/clock.rs': '#[cfg(test)]\npub(crate) mod tests;\n',
+        'src/clock/tests.rs': 'fn t() {}\n',
+        'src/test_node.rs': 'fn t() {}\n',
+    }.items()}
+    got = external_test_modules(files)
+    want = {'src/tests.rs', 'src/clock/tests.rs'}
+    if got != want:
+        sys.exit(f'kernel_dependency_unsafe: selftest failed\n'
+                 f'  external test modules got  {sorted(got)}\n'
+                 f'  external test modules want {sorted(want)}')
+
 
 def main():
     arg = sys.argv[1] if len(sys.argv) > 1 else ''
@@ -314,7 +421,8 @@ def main():
     elif arg == '--summary':
         summary(TABLE.read_text())
     elif arg in ('--write', '--check'):
-        linked, dirs = kernel_crates(), source_dirs()
+        dirs = source_dirs()
+        linked = kernel_crates(dirs)
         check_pins(linked, dirs)
         text = render(linked, dirs)
         if arg == '--write':
