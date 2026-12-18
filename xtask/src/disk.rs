@@ -1457,7 +1457,8 @@ fn gpt_disk_path() -> String {
 pub(crate) fn mkgptdisk() -> bool {
     const BLOCK: usize = 512;
     const BLOCKS: usize = 131_072; // 64 MiB
-    let dir = match crate::farm::package_directory_and_version("globally_unique_id_partition_table") {
+    let dir = match crate::farm::package_directory_and_version("globally_unique_id_partition_table")
+    {
         Ok((directory, _)) => directory.join("tests/fixtures"),
         Err(e) => {
             eprintln!("mkgptdisk: {e}");
@@ -1468,7 +1469,10 @@ pub(crate) fn mkgptdisk() -> bool {
         std::fs::read(dir.join("sgdisk-64m.head")),
         std::fs::read(dir.join("sgdisk-64m.tail")),
     ) else {
-        eprintln!("mkgptdisk: cannot read the sgdisk fixtures in {}", dir.display());
+        eprintln!(
+            "mkgptdisk: cannot read the sgdisk fixtures in {}",
+            dir.display()
+        );
         return false;
     };
     if head.len() != 34 * BLOCK || tail.len() != 33 * BLOCK {
