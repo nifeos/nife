@@ -1,5 +1,5 @@
-//! `disk_partitioner`: writes the map `disk_surveyor` reads
-//! (notes/globally-unique-id-partition-table.md, "Writing a table on the target").
+//! `disk_partitioner`: writes the map `disk_surveyor` reads, described in
+//! the `globally_unique_id_partition_table` package's `docs/design.md`.
 //!
 //! The destructive half of the pair, and its endowment is the point: a block-service endpoint for
 //! one disk (`moho_abi::block`), the authority to destroy that disk and no other, and an

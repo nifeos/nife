@@ -6,7 +6,7 @@
 //! for one device (`moho_abi::block`). It was handed one disk: no path to type, and
 //! nothing in the roster turns into a handle. It reads LBA 1, parses the GUID Partition Table,
 //! checks the backup at the far end against it, and reports. Every byte of judging is
-//! `crates/globally_unique_id_partition_table`; this file is the I/O.
+//! the `globally_unique_id_partition_table` package; this file is the I/O.
 
 //! # The roles
 //!
@@ -119,8 +119,8 @@ pub const F_BACKUP: u64 = 1 << 4;
 /// A partition of type `MOHO_DATA` is on the disk (DECISIONS §45 (a nife partition is
 /// `EC5CC08B-D749-4434-AC38-A274C50385BA`, and that never changes)).
 pub const F_NIFE: u64 = 1 << 5;
-/// Every partition's name decoded as UTF-8 (`sgdisk` writes them; macOS does not,
-/// notes/globally-unique-id-partition-table.md).
+/// Every partition's name decoded as UTF-8 (`sgdisk` writes them; macOS does not, as
+/// the `globally_unique_id_partition_table` package's `docs/design.md` records).
 pub const F_NAMES: u64 = 1 << 6;
 
 /// The probe's announcement, so a fault that never reached the write is distinguishable from the

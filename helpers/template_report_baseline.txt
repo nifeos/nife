@@ -67,8 +67,6 @@ firmware_configuration prose_acronyms 4
 firmware_configuration readme_acronyms 2
 firmware_configuration register_names 9
 free abbreviations 5
-globally_unique_id_partition_table abbreviations 29
-globally_unique_id_partition_table prose_acronyms 2
 glyph_atlas abbreviations 16
 glyph_atlas prose_acronyms 1
 grant_plan abbreviations 78
