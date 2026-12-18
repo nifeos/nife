@@ -750,7 +750,7 @@ def prose_problems(text, words):
         return [f'{NAMING} has no "Every name this tree authors" bullet under "Acronyms and '
                 f'abbreviations"; the check reads the words from it']
     prose = set(_BACKTICKED.findall(spelled))
-    named = {w.lower() for w in _BACKTICKED.findall(section)}
+    named = {w.lower() for w in _BACKTICKED.findall(text)}
     for word in sorted(base_words(table) - named):
         bad.append(f'`{word}` is in the template word list ({table[word]}) and {NAMING} '
                    f'("Acronyms and abbreviations") never names it')
@@ -820,10 +820,12 @@ def words_selftest():
     expect('a unit that stays', good.replace('are symbols too', 'are allowed, `kib` stays'),
            'says `kib` stays')
     expect('an unknown symbol beside the rule', good.replace('`mbps`', '`wibble`'), '`wibble`')
+    expect('a list word named in another section passes',
+           good.replace('`op`, ', '') + '\n## Registers and constants\n\n`op` is spelled out.\n')
     expect('no bullet', '## Acronyms and abbreviations\n\n- Other.\n', 'no "Every name')
     if failed:
         return 1
-    print('words selftest: 8 fixtures')
+    print('words selftest: 9 fixtures')
     return 0
 
 

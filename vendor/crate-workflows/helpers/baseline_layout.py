@@ -1,16 +1,11 @@
-"""The layout of a row baseline that many pull requests shrink at once, so git merges their removals.
+"""A row baseline many pull requests shrink at once lays out its rows so git merges their removals.
 
-Two ratchets keep a committed list of rows that only shrinks: `helpers/module_block_ratchet.py`
-(`lint/module-block-baseline.txt`) and `helpers/name_checks.py` (`lint/naming-rule-baseline.txt`).
-Naming pull requests each clear a run of rows, and rows sort by path, so two pull requests that clear
-rows next to each other touched adjacent lines. Git reports adjacent changed lines as a conflict even
+Two ratchets keep a committed list of rows that only shrinks: one row per entry that still needs
+work. Pull requests each clear a run of rows, and rows sort by key, so two pull requests that clear
+rows next to each other touch adjacent lines. Git reports adjacent changed lines as a conflict even
 though the two changes never overlap, and a merge queue that meets one removes every entry behind it.
-Measured on the 28 open naming pull requests of 2026-11-03: 243 of the 351 pairs that edited the
-module-block baseline cleared rows on the same or adjacent lines.
 
     python3 helpers/baseline_layout.py --selftest      # the rules, as fixtures, and git's own merge
-
-COE action item: nifeos/record:notes/coes/2026-11-03-merge-queue-backlog.md, action 2.
 
 **The layout.**
 
@@ -24,13 +19,12 @@ COE action item: nifeos/record:notes/coes/2026-11-03-merge-queue-backlog.md, act
 - Nothing is derived into a baseline: no total, no count. The gate counts the rows it reads.
 
 **What the gate checks.** `problems(text, label)` fails a list whose rows are not sorted or whose
-rows touch. The ratchets run it beside their own rules, so a hand edit that deletes a blank line, or
-a `sort` of the file that closes the gaps, fails with the line to fix.
+rows touch. The callers' ratchets run it beside their own rules, so a hand edit that deletes a blank
+line, or a `sort` of the file that closes the gaps, fails with the line to fix.
 
-Name: provisional, minted 2026-11-03 (UTC) by lane/names-note-and-baselines-rework. A shared helper
-under `helpers/`, which `script/names` puts out of its own scope, so this paragraph is the record.
-`baseline_layout` for what it holds, a layout, as `moved_rows` holds moved rows. calef has not named
-it.
+Name: provisional, minted 2026-11-03 (UTC) in nife by lane/names-note-and-baselines-rework and
+shared from 2026-12-18 (UTC) for nifeos/record#619 step 4. `baseline_layout` for what it holds, a
+layout. calef has not named it.
 """
 
 import collections
