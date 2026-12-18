@@ -20,7 +20,7 @@ self_test_contract = { version = "0.1.0", path = "../self_test_contract" }
 # The session ledger page's address in a child (milestone 126 (the `procps` package), DECISIONS §225 (`free` sees the machine and your share)): one constant
 # the kernel's page and its readers agree on, so this progenitor maps it where they look.
 ledger_page_contract = { version = "0.1.0", path = "../ledger_page_contract" }
-nifefs = { version = "0.1.0", git = "https://github.com/nifeos/nifefs", rev = "1e0ead3b253fcc566302936189b6e7f6bac0a52f" }
+nifefs = { version = "0.1.0", git = "https://github.com/nifeos/nifefs", rev = "01062b2a6a2a61a6c51d5c776370327ee22267c4" }
 # The console's kernel-line words (milestone 1180 (the boot takes its lease when it comes)): the
 # lease's lines reach the console as the kernel's do, above the shell's raw-mode prompt.
 system_log_contract = { version = "0.1.0", path = "../system_log_contract" }

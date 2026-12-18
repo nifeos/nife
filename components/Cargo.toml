@@ -772,7 +772,7 @@ credentialer = { version = "0.1.0", path = "../crates/credentialer" }
 credential_contract = { version = "0.1.0", path = "../crates/credential_contract" }
 login_contract = { version = "0.1.0", path = "../crates/login_contract" }
 compositor = { version = "0.1.0", path = "../crates/compositor" }
-nifefs = { version = "0.1.0", git = "https://github.com/nifeos/nifefs", rev = "1e0ead3b253fcc566302936189b6e7f6bac0a52f" }
+nifefs = { version = "0.1.0", git = "https://github.com/nifeos/nifefs", rev = "01062b2a6a2a61a6c51d5c776370327ee22267c4" }
 pgrep = { version = "0.1.0", path = "../crates/pgrep" }
 pmap = { version = "0.1.0", path = "../crates/pmap" }
 ps = { version = "0.1.0", path = "../crates/ps" }

@@ -1106,7 +1106,7 @@ source = "git+https://github.com/partsfoundry/network_time_protocol?rev=85f87262
 [[package]]
 name = "nifefs"
 version = "0.1.0"
-source = "git+https://github.com/nifeos/nifefs?rev=1e0ead3b253fcc566302936189b6e7f6bac0a52f#1e0ead3b253fcc566302936189b6e7f6bac0a52f"
+source = "git+https://github.com/nifeos/nifefs?rev=01062b2a6a2a61a6c51d5c776370327ee22267c4#01062b2a6a2a61a6c51d5c776370327ee22267c4"
 
 [[package]]
 name = "non_volatile_memory_express"

@@ -16,7 +16,7 @@ workspace = true
 # The archive format: the packer writes exactly the image the kernel's reader parses. Ours, at
 # `nifeos/nifefs`, `no_std`, no dependencies of its own; not a §46 (thin primitives or whole
 # subsystems) decision.
-nifefs = { version = "0.1.0", git = "https://github.com/nifeos/nifefs", rev = "1e0ead3b253fcc566302936189b6e7f6bac0a52f" }
+nifefs = { version = "0.1.0", git = "https://github.com/nifeos/nifefs", rev = "01062b2a6a2a61a6c51d5c776370327ee22267c4" }
 # The image band every packed program is checked against (milestone 206 (a program image has under
 # 896 KiB)). Ours, `no_std`, no dependencies.
 moho_abi = { version = "0.1.0-pre.2", git = "https://github.com/nifeos/moho_abi", rev = "7b80ea66d3ca90b52b754fa319b3a99e32cd2f19" }
