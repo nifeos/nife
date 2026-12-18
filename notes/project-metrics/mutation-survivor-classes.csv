@@ -55,7 +55,6 @@ driver_process_contract::power_management_chip_route,Target::pack,replace | with
 driver_process_contract::power_management_chip_route,pack_failure,replace | with ^,1,or_xor,equivalent,algebraic,noise,
 driver_process_contract::power_management_chip_route,pack_timing,replace | with ^,2,or_xor,equivalent,algebraic,noise,
 driver_process_contract::virtual_io,HandOff::pack,replace | with ^,4,or_xor,equivalent,unclassified,noise,
-file_system_fixture,image::check_listing,replace / with *,1,arithmetic,equivalent,algebraic,algebraic,
 firmware_configuration,DmaCommand::read,replace | with ^,2,or_xor,equivalent,unclassified,noise,
 firmware_configuration,DmaCommand::write,replace | with ^,2,or_xor,equivalent,unclassified,noise,
 globally_unique_id_partition_table,,replace << with >>,1,shift,equivalent,unclassified,noise,

@@ -32,7 +32,7 @@ aarch64 and riscv64 images differ in the programs they carry and in nothing the 
 
 ## The workload
 
-Constants are in `crates/file_system_fixture` (`operations`, `throughput`) and repeated by hand in
+Constants are in the `file_system_fixture` crate (`operations`, `throughput`) and repeated by hand in
 `bench/host/linux_fs_operations.rs`, which `rustc` builds alone.
 
 | row | what one operation is | count |

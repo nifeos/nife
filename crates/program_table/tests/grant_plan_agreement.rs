@@ -110,7 +110,7 @@ fn the_batching_fixture_is_over_the_bound_and_splits_where_the_gate_says() {
         tree::MANY_NAMES[..nameset::MAXIMUM_NAMES].join(" "),
     );
     assert_eq!(
-        tree::MANY_SECOND_BATCH,
+        tree::MANY_SHORT_BATCH,
         tree::MANY_NAMES[nameset::MAXIMUM_NAMES..].join(" "),
     );
 }
