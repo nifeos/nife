@@ -11,13 +11,14 @@ use super::*;
 /// **The lines after which this gate presses `^C`**, once the shell has said the job is running.
 /// Each runs until interrupted, so without the keystroke the prompt never comes back. A program
 /// here is also one `every_spawnable_program_has_a_swish_check_line` would otherwise have to excuse.
-pub(in crate::swish_check) const SWISH_CHECK_INTERRUPTED: [&str; 6] = [
+pub(in crate::swish_check) const SWISH_CHECK_INTERRUPTED: [&str; 7] = [
     "interrupt_heeder",
     "interrupt_ignorer",
     "wait",
     "fg %1",
     scope::CHILD_NEVER_ENDS,
     scope::CHILD_OUTLIVES_BEATS,
+    scope::CHILD_LEDGER_INTERRUPT,
 ];
 
 /// **Lines whose `^C` waits for a cue and then a pause**, after the shell has said the job is

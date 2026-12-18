@@ -51,3 +51,46 @@ fn a_transcript_without_the_cycles_has_no_slot_verdict() {
         format!("{CHILD_CYCLE_LINE}\n{CHILD_CYCLE_LINE}\n{CHILD_CYCLE_LINE}\n{CYCLES_AFTER}\n");
     assert_eq!(child_cycles_slot_failure(&gauge_at(third + 1), &text), None);
 }
+
+/// A transcript of the console's two ledger readings around an interrupted child, with `after` as
+/// the row following `CONSOLE_LEDGER_AFTER`.
+fn interrupted_child_transcript(before: &str, after: &str) -> String {
+    format!(
+        "{CONSOLE_LEDGER_BEFORE}\nchild-ledger-before\n              total        used        free\n{before}\n\
+         {CHILD_LEDGER_INTERRUPT}\n  running a child shell in the foreground. ^C interrupts it.\n  the child shell was torn down and its memory reclaimed.\n\
+         {CONSOLE_LEDGER_AFTER}\nchild-ledger-after\n              total        used        free\n{after}\n"
+    )
+}
+
+#[test]
+fn an_interrupted_child_leaves_the_console_ledger_unchanged() {
+    let row = "Yours:        1792         120        1672";
+    assert_eq!(
+        interrupted_child_ledger_failure(&interrupted_child_transcript(row, row)),
+        None
+    );
+}
+
+#[test]
+fn an_interrupted_child_that_changes_the_console_ledger_fails() {
+    let text = interrupted_child_transcript(
+        "Yours:        1792         120        1672",
+        "Yours:        1792         568        1224",
+    );
+    let failure = interrupted_child_ledger_failure(&text).unwrap();
+    assert!(
+        failure.contains("Yours:        1792         568"),
+        "{failure}"
+    );
+    assert!(
+        failure.contains("Yours:        1792         120"),
+        "{failure}"
+    );
+}
+
+#[test]
+fn a_transcript_without_the_ledger_markers_has_no_child_ledger_verdict() {
+    let text =
+        "Yours:        1792         120        1672\nYours:        1792         568        1224\n";
+    assert_eq!(interrupted_child_ledger_failure(text), None);
+}

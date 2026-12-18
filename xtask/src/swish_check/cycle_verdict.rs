@@ -59,5 +59,39 @@ pub(super) fn child_cycles_slot_failure(
     })
 }
 
+/// **And a `^C` inside an isolated child left the console's ledger as it was** (nifeos/nife#4824,
+/// J9). The script reads `free`'s `Yours:` row once after [`CONSOLE_LEDGER_BEFORE`] and once after
+/// [`CONSOLE_LEDGER_AFTER`], and the whole trimmed row has to match: the ceiling, the charged pages
+/// and the free figure. The child's slice and its process region are charged to the console's
+/// ceiling while it runs, and `free`'s own region is charged in both readings, so equality is
+/// exact. `None` when the script has no such pair, as on a leg that skips it.
+///
+/// Name: provisional, minted 2026-12-18 (UTC) by lane/spawn-memory-broker.
+pub(super) fn interrupted_child_ledger_failure(filtered: &str) -> Option<String> {
+    let before = yours_row_after(filtered, CONSOLE_LEDGER_BEFORE)?;
+    let after = yours_row_after(filtered, CONSOLE_LEDGER_AFTER)?;
+    (before != after).then(|| {
+        format!(
+            "`free` reports `{after}` after an interrupted child, against `{before}` before it. \
+             The child's slice and its process region are charged to the console's ceiling while \
+             it runs, so a `^C` that leaves either behind keeps its pages charged: `end_child` in \
+             components/src/swish/isolation.rs is where they are reclaimed."
+        )
+    })
+}
+
+/// **The first `Yours:` row after `marker`**, trimmed, or `None` when the marker or a row after it
+/// is absent (the line's own expectation already fails a run that lost it).
+///
+/// Name: provisional, minted 2026-12-18 (UTC) by lane/spawn-memory-broker.
+fn yours_row_after(transcript: &str, marker: &str) -> Option<String> {
+    let (_, after) = transcript.split_once(marker)?;
+    after
+        .lines()
+        .map(str::trim)
+        .find(|line| line.starts_with("Yours:"))
+        .map(str::to_string)
+}
+
 #[cfg(test)]
 mod tests;

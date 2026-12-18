@@ -604,6 +604,7 @@ fn transcript_failures(leg: &Leg, console: &Console, failed: &mut Vec<String>) -
     failed.extend(job_pool_failure(&filtered));
     failed.extend(held_cycles_failure(&filtered));
     failed.extend(child_cycles_slot_failure(&console.gauges, &filtered));
+    failed.extend(interrupted_child_ledger_failure(&filtered));
     failed.extend(flood_failure(arch, &console.raw));
     whole
 }
