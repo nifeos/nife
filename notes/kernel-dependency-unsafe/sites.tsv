@@ -229,6 +229,13 @@ page_tables	0.1.0	aarch64,riscv64imac,x86_64	src/next_mapped.rs	251	block	drop	-
 page_tables	0.1.0	aarch64,riscv64imac,x86_64	src/next_mapped.rs	364	block	a_call_reads_at_most_its_budget	-	yes
 page_tables	0.1.0	aarch64,riscv64imac,x86_64	src/next_mapped.rs	441	block	the_cursor_edges_are_answered_or_refused	-	yes
 page_tables	0.1.0	aarch64,riscv64imac,x86_64	src/translation_lookaside_buffer_flush.rs	40	fn	assume_no_stale_entry	-	-
+test_and_set_lock	0.1.0	aarch64,riscv64imac,x86_64	src/lib.rs	62	impl-send-sync	-	-	-
+test_and_set_lock	0.1.0	aarch64,riscv64imac,x86_64	src/lib.rs	188	fn	force_unlock	-	-
+test_and_set_lock	0.1.0	aarch64,riscv64imac,x86_64	src/lib.rs	269	block	deref	-	-
+test_and_set_lock	0.1.0	aarch64,riscv64imac,x86_64	src/lib.rs	278	block	deref_mut	-	-
+test_and_set_lock	0.1.0	aarch64,riscv64imac,x86_64	src/lib.rs	385	block	force_unlock_releases_a_lock_whose_guard_is_gone	-	yes
+test_and_set_lock	0.1.0	aarch64,riscv64imac,x86_64	src/lib.rs	529	block	publish_through_the_lock	-	yes
+test_and_set_lock	0.1.0	aarch64,riscv64imac,x86_64	src/lib.rs	542	block	publish_through_the_lock	-	yes
 uuid	1.29.3	x86_64	src/builder.rs	435	expansion	from_bytes_ref	unsafe_transmute_ref	-
 uuid	1.29.3	x86_64	src/fmt.rs	142	expansion	as_hyphenated	unsafe_transmute_ref	-
 uuid	1.29.3	x86_64	src/fmt.rs	154	expansion	as_simple	unsafe_transmute_ref	-

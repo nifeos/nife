@@ -1005,6 +1005,7 @@ dependencies = [
 [[package]]
 name = "master_boot_record"
 version = "0.1.0"
+source = "git+https://github.com/partsfoundry/master_boot_record?rev=5b870d8834351e89cf96aea7ea02fc37e3b05634#5b870d8834351e89cf96aea7ea02fc37e3b05634"
 
 [[package]]
 name = "matchers"
@@ -1154,6 +1155,7 @@ dependencies = [
 [[package]]
 name = "page_frames"
 version = "0.1.0"
+source = "git+https://github.com/partsfoundry/page_frames?rev=1554790c81baffbe94d0bb292bbf494729d944b9#1554790c81baffbe94d0bb292bbf494729d944b9"
 
 [[package]]
 name = "page_tables"
@@ -1685,6 +1687,7 @@ dependencies = [
 [[package]]
 name = "test_and_set_lock"
 version = "0.1.0"
+source = "git+https://github.com/partsfoundry/test_and_set_lock?rev=a70da7a832b2e3f93b13030d016c410df52f7cf9#a70da7a832b2e3f93b13030d016c410df52f7cf9"
 dependencies = [
  "loom",
 ]

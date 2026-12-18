@@ -4,7 +4,7 @@
 //! crate is only the exclusion, the order and the happens-before edge, written so loom can check
 //! all three (the `interleavings` module; the README says what loom does not check).
 //!
-//! A test-and-set lock (`crates/test_and_set_lock`) lets whichever core reaches the flag first in
+//! A test-and-set lock (`test_and_set_lock`) lets whichever core reaches the flag first in
 //! after a release win, and a core that releases and retakes in a loop usually wins, because the
 //! line is already in its cache. A waiter can then lose every round. Here a release hands the lock
 //! to the next ticket and to nobody else, so a waiter waits for at most the takers who drew before
@@ -36,7 +36,7 @@
 //! Name: provisional, minted 2026-12-08 (UTC) by lane/ipc-tables-ticket-lock. `ticket_lock` is the
 //! crate and package name: it says what the thing is, the name the literature and OpenBSD's
 //! comments use, and crates.io holds no crate of that name. `TicketLock`, `TicketLockGuard` and
-//! their methods take `crates/test_and_set_lock`'s spellings, which are `std::sync::Mutex`'s.
+//! their methods take `test_and_set_lock`'s spellings, which are `std::sync::Mutex`'s.
 
 #![cfg_attr(not(test), no_std)]
 
@@ -636,7 +636,7 @@ mod interleavings {
         SEEN[1].assert("a taker that went second, after the first's release");
     }
 
-    /// **The three-taker model's preemption bound**, as `crates/test_and_set_lock`'s: at two, loom
+    /// **The three-taker model's preemption bound**, as `test_and_set_lock`'s: at two, loom
     /// stops at its branch limit on executions in which waiters yield to each other while the
     /// holder never runs, loom's limit on spin-wait loops rather than a fault in the lock.
     const PREEMPTIONS: usize = 1;

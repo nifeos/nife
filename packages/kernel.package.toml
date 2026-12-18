@@ -9,10 +9,9 @@ kind = "base"
 home = { repo = "kernel", status = "provisional" }
 crates = [
     "kernel",
-    # `capability_table`, `jh7110_watchdog` and `page_tables` live in their own repositories under
-    # `partsfoundry` and are not listed here; the kernel names `capability_table` at the version
-    # crates.io publishes and `jh7110_watchdog` and `page_tables` by revision.
-    "page_frames",
+    # `capability_table`, `jh7110_watchdog`, `page_frames` and `page_tables` live in their own
+    # repositories under `partsfoundry` and are not listed here; the kernel names
+    # `capability_table` at the version crates.io publishes and the other three by revision.
     "address_space_id",
     "cpu_set",
     "memory_corruption_canary_gate",
@@ -27,9 +26,9 @@ crates = [
     "mapping_log_listing",
     "direct_memory_access_validator",
 ]
-# `test_and_set_lock` is the kernel's lock; `host_reordering_litmus` (host-tools) runs it in a bare-metal
-# guest to measure it, so two packages link it and it is an interface.
-interfaces = ["test_and_set_lock"]
+# `test_and_set_lock` is the kernel's lock, and it lives in its own `partsfoundry` repository now:
+# the kernel and `host_reordering_litmus` (host-tools) name it by revision, so it is no longer an
+# interface of two in-tree packages, and no crate here is one now.
 
 [[exception]]
 date = 2026-09-27

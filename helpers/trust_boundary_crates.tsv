@@ -137,7 +137,7 @@ machine_statistics_protocol	shared	retired
 manifest_note	userspace	retired
 manual	userspace	retired
 mapping_log_listing	host	-
-master_boot_record	shared	components,fixtures,kernel,redoxfs_server,uefi_loader
+master_boot_record	shared	retired
 mdns_config	userspace	retired
 mdns_proto	userspace	retired
 measured_boot	shared	components,fixtures,jig,kernel,pinned_tls_client,pinned_tls_exerciser,uefi_loader
@@ -158,7 +158,7 @@ number_writer	userspace	components,fixtures
 nvme	kernel	retired
 package_archive	userspace	components,fixtures,jig,pinned_tls_client,pinned_tls_exerciser
 package_index	userspace	components,fixtures,jig,pinned_tls_client,pinned_tls_exerciser
-page_frames	kernel	kernel
+page_frames	kernel	retired
 page_tables	kernel	retired
 pci_configuration_space	shared	retired
 periodic_deadline	shared	components,fixtures,kernel
@@ -206,7 +206,7 @@ system_log_contract	shared	components,fixtures,kernel
 system_log_protocol	shared	retired
 system_manifest	host	-
 terminal_contract	shared	retired
-test_and_set_lock	kernel	kernel
+test_and_set_lock	kernel	retired
 test_times	kernel	kernel
 thread_wake_handshake	kernel	kernel
 ticket_lock	host	-
