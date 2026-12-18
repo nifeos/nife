@@ -104,7 +104,7 @@ SERVED_TABLE = 'crates/system_initializer/src/served_interfaces.rs'
 # interface is a service's, judged at connect. A new interface the progenitor or kernel provides
 # joins both this set and `SERVED`.
 PROVIDED = {
-    'capability_manifest_note', 'moho_abi::counter_frequency', 'moho_abi::current_cpu',
+    'moho_abi::capability_manifest_note', 'moho_abi::counter_frequency', 'moho_abi::current_cpu',
     'moho_abi::environment', 'moho_abi::grant', 'moho_abi::program_argument', 'moho_abi::program_start',
     'moho_abi::interfaces_note', 'base_digest_contract', 'startup_page_contract',
     'boot_information_contract', 'ledger_page_contract',
@@ -131,6 +131,7 @@ PENDING: set[str] = set()
 # crate at the revision the module was folded from. An entry leaves once nife no longer builds the
 # crate and the row names the module.
 FOLDED = {
+    'moho_abi::capability_manifest_note': 'capability_manifest_note',
     'moho_abi::interfaces_note': 'interfaces_note',
     'moho_abi::domain_name_resolution': 'domain_name_resolution_contract',
     'moho_abi::machine_statistics': 'machine_statistics_contract',

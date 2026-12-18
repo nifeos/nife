@@ -75,7 +75,7 @@ source = "git+https://github.com/partsfoundry/memory_address_kinds?rev=708ac40ed
 [[package]]
 name = "moho_abi"
 version = "0.1.0-pre.2"
-source = "git+https://github.com/nifeos/moho_abi?rev=ea42f8373f862c028c57c078979d94000d185078#ea42f8373f862c028c57c078979d94000d185078"
+source = "git+https://github.com/nifeos/moho_abi?rev=b6aaa484342bb75acc61f1f553a6be0a8876ed6c#b6aaa484342bb75acc61f1f553a6be0a8876ed6c"
 dependencies = [
  "domain_name_stub_resolver",
  "memory_address_kinds",
@@ -134,7 +134,7 @@ checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
 [[package]]
 name = "user_mode_runtime"
 version = "0.1.0"
-source = "git+https://github.com/nifeos/user_mode_runtime?rev=4af7689a98a7dcb3ea707d456dc061c21c02ebc8#4af7689a98a7dcb3ea707d456dc061c21c02ebc8"
+source = "git+https://github.com/nifeos/user_mode_runtime?rev=dfc40291908e8205c36b62bcec19b105f40dad4a#dfc40291908e8205c36b62bcec19b105f40dad4a"
 dependencies = [
  "memory_address_kinds",
  "moho_abi",

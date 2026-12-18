@@ -208,7 +208,7 @@ fn map_el0_declares_the_budget_the_bench_contract_measured() {
 /// fails here rather than in a build that tries to carry it.
 #[test]
 fn every_compiled_in_manifest_round_trips() {
-    use capability_manifest_note::{decode, encode};
+    use moho_abi::capability_manifest_note::{decode, encode};
     for p in Program::ALL {
         let m = p.manifest();
         // The manifests with no note, by design: see `encode`.

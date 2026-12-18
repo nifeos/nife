@@ -159,6 +159,8 @@ intrusive_queue	0.1.0-pre.1	aarch64,riscv64imac,x86_64	src/lib.rs	1754	block	a_s
 intrusive_queue	0.1.0-pre.1	aarch64,riscv64imac,x86_64	src/lib.rs	1778	block	get_mut	-	yes
 intrusive_queue	0.1.0-pre.1	aarch64,riscv64imac,x86_64	src/lib.rs	1789	block	get_mut	-	yes
 intrusive_queue	0.1.0-pre.1	aarch64,riscv64imac,x86_64	src/lib.rs	1812	block	get_mut	-	yes
+moho_abi	0.1.0-pre.2	aarch64,riscv64imac,x86_64	src/capability_manifest_note/tests.rs	1125	expansion	two_modules_can_each_carry_a_manifest_note	carry	yes
+moho_abi	0.1.0-pre.2	aarch64,riscv64imac,x86_64	src/capability_manifest_note/tests.rs	1129	expansion	two_modules_can_each_carry_a_manifest_note	carry	yes
 moho_abi	0.1.0-pre.2	aarch64,riscv64imac,x86_64	src/clock/interleavings.rs	48	block	page	-	-
 moho_abi	0.1.0-pre.2	aarch64,riscv64imac,x86_64	src/clock/tests.rs	372	block	with_page	-	yes
 moho_abi	0.1.0-pre.2	aarch64,riscv64imac,x86_64	src/clock/tests.rs	549	block	static_page	-	yes
@@ -190,6 +192,12 @@ moho_abi	0.1.0-pre.2	aarch64,riscv64imac,x86_64	src/environment.rs	683	fn	new	-	
 moho_abi	0.1.0-pre.2	aarch64,riscv64imac,x86_64	src/environment.rs	697	block	view	-	-
 moho_abi	0.1.0-pre.2	aarch64,riscv64imac,x86_64	src/lib.rs	434	other	the_identity_is_pinned	carry_interfaces	-
 moho_abi	0.1.0-pre.2	aarch64,riscv64imac,x86_64	src/lib.rs	435	other	the_identity_is_pinned	carry_interfaces	-
+moho_abi	0.1.0-pre.2	aarch64,riscv64imac,x86_64	src/lib.rs	512	other	the_identity_is_pinned	carry	-
+moho_abi	0.1.0-pre.2	aarch64,riscv64imac,x86_64	src/lib.rs	518	other	the_identity_is_pinned	carry	-
+moho_abi	0.1.0-pre.2	aarch64,riscv64imac,x86_64	src/lib.rs	527	other	the_identity_is_pinned	carry	-
+moho_abi	0.1.0-pre.2	aarch64,riscv64imac,x86_64	src/lib.rs	536	other	the_identity_is_pinned	carry	-
+moho_abi	0.1.0-pre.2	aarch64,riscv64imac,x86_64	src/lib.rs	571	other	the_identity_is_pinned	carry_subtree_grants	-
+moho_abi	0.1.0-pre.2	aarch64,riscv64imac,x86_64	src/lib.rs	633	other	the_identity_is_pinned	carry_owner_grants	-
 moho_abi	0.1.0-pre.2	aarch64,riscv64imac,x86_64	src/machine_statistics/tests.rs	192	block	read_returns_what_the_writer_stored_through_atomic_word	-	yes
 moho_abi	0.1.0-pre.2	aarch64,riscv64imac,x86_64	src/machine_statistics/tests.rs	201	block	read_returns_what_the_writer_stored_through_atomic_word	-	yes
 moho_abi	0.1.0-pre.2	aarch64,riscv64imac,x86_64	src/machine_statistics/tests.rs	204	block	read_returns_what_the_writer_stored_through_atomic_word	-	yes

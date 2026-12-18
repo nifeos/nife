@@ -19,7 +19,6 @@ line_editor
 non_volatile_memory_express
 rsext4
 universal_serial_bus_host
-capability_manifest_note
 jh7110_clock_and_reset
 static_elf
 page_frames

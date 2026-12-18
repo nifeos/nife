@@ -19,7 +19,6 @@ c_program_fixture readme_acronyms 1
 c_seam abbreviations 16
 c_seam prose_acronyms 3
 c_seam register_names 1
-capability_manifest_note abbreviations 28
 capability_plan abbreviations 35
 capability_plan prose_acronyms 4
 capability_plan register_names 1

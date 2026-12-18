@@ -31,7 +31,7 @@ c_program_fixture	host	-
 c_seam	userspace	fixtures
 calendar	userspace	retired
 canary_gate	kernel	retired
-capability_manifest_note	userspace	components,fixtures,jig,redoxfs_server,std_exerciser
+capability_manifest_note	userspace	retired
 capability_plan	userspace	components,fixtures
 capability_table	kernel	retired
 capability_witness_contract	userspace	fixtures

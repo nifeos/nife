@@ -17,7 +17,7 @@ and `nifeos/record:notes/linker-scripts.md` carry the design.
 
 Scope: `kernel/src` alone. The kernel is the crate compiled both for bare metal and for a host
 the prover drives, so it is where an ungated custom section breaks a host build. The
-`carry!`-family macros in `crates/capability_manifest_note` name `.note.nife.manifest` in their
+`carry!`-family macros in `moho_abi` name `.note.nife.manifest` in their
 bodies, but the crate compiles for the host with the macros unexpanded, and the tools that expand
 them target bare metal; those are out of this gate's reach and its scope, not blind spots it
 chose.

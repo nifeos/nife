@@ -3,7 +3,7 @@
 //! resolver)).
 //!
 //! The package is `dialer` (`packages/dialer.recipe.toml`). Its manifest note is version 2
-//! (`capability_manifest_note`'s zoned layout): the network, the zone `nife.test`, and the root
+//! (`moho_abi::capability_manifest_note`'s zoned layout): the network, the zone `nife.test`, and the root
 //! zone. Installing it with the owner's yes vouches for its bytes, and the vouch grants what the
 //! note asks, so run at the prompt it holds the network (slot 10).
 //! nifeos/record:notes/packages/the-test-programs.md has the transcript.
@@ -25,7 +25,7 @@ const MANIFEST: moho_abi::grant::Manifest = moho_abi::grant::Manifest {
     ..program_table::Program::Uptime.manifest()
 };
 
-capability_manifest_note::carry!(MANIFEST, zones = &["", "nife.test"]);
+moho_abi::carry!(MANIFEST, zones = &["", "nife.test"]);
 
 // **The interfaces it links, and the version of each** (milestone 956 (the linked interfaces carry
 // checkable versions)): the progenitor refuses these bytes when their ABI entry is not the version
@@ -40,8 +40,8 @@ moho_abi::carry_interfaces!(&[
         version: moho_abi::byte_sink::VERSION
     },
     moho_abi::interfaces_note::DeclaredInterface {
-        id: capability_manifest_note::INTERFACE_ID,
-        version: capability_manifest_note::NOTE_SET_VERSION
+        id: moho_abi::capability_manifest_note::INTERFACE_ID,
+        version: moho_abi::capability_manifest_note::NOTE_SET_VERSION
     },
     moho_abi::interfaces_note::DeclaredInterface {
         id: moho_abi::clock::INTERFACE_ID,

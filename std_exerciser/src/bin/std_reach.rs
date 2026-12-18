@@ -23,7 +23,7 @@ use socket_fixture::{ECHO_PEER_ADDRESS, ECHO_PEER_PORT};
 
 // What it asks the owner for: its words (every `std` image hears them), its output, the network,
 // and names in `nife.test`.
-capability_manifest_note::carry!(
+moho_abi::carry!(
     moho_abi::grant::Manifest {
         program_argument: moho_abi::grant::ProgramArgumentDeclaration::Words(
             moho_abi::grant::WordGrant::ReadOnly
@@ -46,8 +46,8 @@ moho_abi::carry_interfaces!(&[
         version: moho_abi::VERSION
     },
     moho_abi::interfaces_note::DeclaredInterface {
-        id: capability_manifest_note::INTERFACE_ID,
-        version: capability_manifest_note::NOTE_SET_VERSION
+        id: moho_abi::capability_manifest_note::INTERFACE_ID,
+        version: moho_abi::capability_manifest_note::NOTE_SET_VERSION
     },
     moho_abi::interfaces_note::DeclaredInterface {
         id: moho_abi::domain_name_resolution::INTERFACE_ID,

@@ -1358,7 +1358,7 @@ const REFUSED_BY_MANIFEST: Refusal = (spawn_protocol::SPAWN_REFUSED_BY_MANIFEST,
 fn serves_declared_interfaces(elf: &impl Notes, kernel_version: u32) -> Result<(), Refusal> {
     let undeclared = spawn_protocol::interface_undeclared(kernel_version);
     let interfaces = match elf.note(
-        capability_manifest_note::OWNER,
+        moho_abi::capability_manifest_note::OWNER,
         moho_abi::interfaces_note::INTERFACES,
     ) {
         Ok(None) => return Err(undeclared),
@@ -1385,7 +1385,7 @@ fn serves_declared_interfaces(elf: &impl Notes, kernel_version: u32) -> Result<(
 }
 
 /// **The manifest a file's bytes are endowed with, or the reply that refuses them.** Their note is
-/// read with [`Notes::note`], from the file or from the copy [`load_image`] laid, and decoded by `capability_manifest_note`; a note
+/// read with [`Notes::note`], from the file or from the copy [`load_image`] laid, and decoded by `moho_abi::capability_manifest_note`; a note
 /// that is there and unreadable refuses the bytes, since running them as if they carried none would
 /// endow a program with a manifest it did not declare. `program_table::image_manifest` then applies
 /// the vouch (the shell's `caps` calls the same function to preview it), and the request's own
@@ -1400,21 +1400,22 @@ pub(super) fn endowed_image(
     kernel_version: u32,
 ) -> Result<moho_abi::grant::Manifest, Refusal> {
     let mut declared = match elf.note(
-        capability_manifest_note::OWNER,
-        capability_manifest_note::MANIFEST,
+        moho_abi::capability_manifest_note::OWNER,
+        moho_abi::capability_manifest_note::MANIFEST,
     ) {
         Ok(None) => None,
-        Ok(Some(d)) => Some(capability_manifest_note::decode(d).map_err(|_| REFUSED_BY_MANIFEST)?),
+        Ok(Some(d)) => {
+            Some(moho_abi::capability_manifest_note::decode(d).map_err(|_| REFUSED_BY_MANIFEST)?)
+        }
         Err(_) => return Err(REFUSED_BY_MANIFEST),
     };
     let owner_grants = match elf.note(
-        capability_manifest_note::OWNER,
-        capability_manifest_note::OWNER_GRANTS,
+        moho_abi::capability_manifest_note::OWNER,
+        moho_abi::capability_manifest_note::OWNER_GRANTS,
     ) {
-        Ok(None) => capability_manifest_note::OwnerGrants::NONE,
-        Ok(Some(d)) => {
-            capability_manifest_note::decode_owner_grants(d).map_err(|_| REFUSED_BY_MANIFEST)?
-        }
+        Ok(None) => moho_abi::capability_manifest_note::OwnerGrants::NONE,
+        Ok(Some(d)) => moho_abi::capability_manifest_note::decode_owner_grants(d)
+            .map_err(|_| REFUSED_BY_MANIFEST)?,
         Err(_) => return Err(REFUSED_BY_MANIFEST),
     };
     if !owner_grants.is_empty() {
@@ -1427,8 +1428,8 @@ pub(super) fn endowed_image(
     // hand every line every verb's grants. The image's own `jig` narrows by `grant_plan`'s table.
     if !matches!(
         elf.note(
-            capability_manifest_note::OWNER,
-            capability_manifest_note::VERBS
+            moho_abi::capability_manifest_note::OWNER,
+            moho_abi::capability_manifest_note::VERBS
         ),
         Ok(None)
     ) {
@@ -1583,7 +1584,7 @@ mod tests {
     #[test]
     fn bytes_with_no_interfaces_note_are_refused_as_undeclared() {
         let mut other = declaring(moho_abi::VERSION);
-        other[8..12].copy_from_slice(&capability_manifest_note::VERBS.to_le_bytes());
+        other[8..12].copy_from_slice(&moho_abi::capability_manifest_note::VERBS.to_le_bytes());
         assert_eq!(
             refusal(&image(&other), moho_abi::VERSION),
             Err(program_table::spawn_protocol::interface_undeclared(
