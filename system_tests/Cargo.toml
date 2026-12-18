@@ -63,7 +63,7 @@ package_archive = { version = "0.1.0", path = "../crates/package_archive" }
 # runner's, by the same predicate the boot uses to tell them apart.
 e1000e_ethernet = { version = "0.1.0-pre.8", git = "https://github.com/partsfoundry/e1000e_ethernet", rev = "85f22e1ed5e68c7cb30116b1ad85faafa97f470e" }
 coremark = { version = "0.1.0", path = "../crates/coremark" }
-moho_abi = { version = "0.1.0-pre.2", git = "https://github.com/nifeos/moho_abi", rev = "45c95bc7cbb8afb28e9792c7b3fe5f0edf5f03e3" }
+moho_abi = { version = "0.1.0-pre.2", git = "https://github.com/nifeos/moho_abi", rev = "7b80ea66d3ca90b52b754fa319b3a99e32cd2f19" }
 # The processor-address type `moho_abi::layout` takes and returns.
 memory_address_kinds = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/memory_address_kinds", rev = "708ac40ed8bbff77d27d8727938f4d90e5e0404d" }
 caretaker_start_conventions = { version = "0.1.0", path = "../crates/caretaker_start_conventions" }
@@ -103,7 +103,6 @@ machine_discovery = { version = "0.1.0", path = "../crates/machine_discovery" }
 measured_boot = { version = "0.1.0", path = "../crates/measured_boot" }
 nifefs = { version = "0.1.0", path = "../crates/nifefs" }
 page_frames = { version = "0.1.0", path = "../crates/page_frames" }
-machine_statistics_contract = { version = "0.1.0", path = "../crates/machine_statistics_contract" }
 page_tables = { version = "0.1.0", path = "../crates/page_tables" }
 # The builder's scratch window and the most page tables it can cost. `login`'s retype sweep leaves
 # those tables out of its census, and reads both from the crate whose `map_scratch` pays them.

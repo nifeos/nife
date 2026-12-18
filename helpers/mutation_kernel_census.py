@@ -151,8 +151,7 @@ SLICES = (
     Slice("kernel-rest", ("kernel/src/**",), "aarch64", "kernel"),
     Slice("kernel-needing-crates",
           ("crates/system_initializer/**",
-           "crates/hot_swap_contract/**", "crates/hot_swap_server/**", "crates/process_builder/**",
-           "crates/memory_region_heap/**"),
+           "crates/hot_swap_contract/**", "crates/hot_swap_server/**", "crates/process_builder/**"),
           "aarch64", "system"),
 )
 SLICE_ORDER = tuple(s.name for s in SLICES)
@@ -162,7 +161,7 @@ SLICE_TABLE = {s.name: s for s in SLICES}
 # under none of these roots is dropped before the slices are consulted.
 ROOTS = ("kernel", "components", "crates/system_initializer",
          "crates/hot_swap_contract", "crates/hot_swap_server",
-         "crates/process_builder", "crates/memory_region_heap")
+         "crates/process_builder")
 
 RECORD_PATH = "notes/project-metrics/kernel-mutation-census.csv"
 RECORD_HEADER = "date,run,rotation,slice,arch,mutants,survived,caught,unviable,stale,timeout\n"

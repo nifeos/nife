@@ -13,7 +13,7 @@
 
 #![cfg_attr(not(test), no_std)]
 
-use machine_statistics_contract::Snapshot;
+use moho_abi::machine_statistics::Snapshot;
 use number_writer::write_right;
 
 /// The two header lines and the one report line, or nothing if `machine` is `None`, since a
@@ -61,7 +61,7 @@ pub fn write_diagnostics(granted: bool, machine: Option<&Snapshot>, out: &mut dy
 
 #[cfg(test)]
 mod tests {
-    use machine_statistics_contract::{PAGE_WORDS, build_header, word};
+    use moho_abi::machine_statistics::{PAGE_WORDS, build_header, word};
 
     use super::*;
 

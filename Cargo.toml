@@ -53,8 +53,6 @@ members = [
     "crates/moho_partition_types",
     "crates/designware_inter_integrated_circuit",
     "crates/inter_process_communication",
-    "crates/jh7110_audio_output",
-    "crates/jh7110_clock_and_reset_devices",
     "crates/job_mix",
     "crates/machine_discovery",
     "crates/page_tables",
@@ -80,7 +78,6 @@ members = [
     "crates/network_stack",
     "crates/primitive_benchmark_contract",
     "crates/walk_pricing",
-    "crates/write_log_damage",
     "crates/ext4_server",
     "crates/domain_name_resolution_fixture",
     "crates/line_editor_component",
@@ -93,7 +90,6 @@ members = [
     "crates/driver_process_contract",
     "crates/work_steal_slot",
     "crates/allocation_cache",
-    "crates/memory_region_heap",
     "crates/thread_wake_handshake",
     "crates/test_and_set_lock",
     "crates/ticket_lock",
@@ -108,7 +104,6 @@ members = [
     "crates/system_log",
     "crates/system_log_contract",
     "crates/top",
-    "crates/machine_statistics_contract",
     "crates/ledger_page_contract",
     "crates/free",
     "crates/vmstat",
@@ -124,9 +119,6 @@ members = [
 # their own: script/lint, script/fmt, and cargo xtask test each drive them by --manifest-path. See
 # vendor/README.md. Nothing in the kernel depends on redoxfs yet; that is milestone 32 phase 2.
 #
-# `vendor/talc`, the heap algorithm carried with an upstream fix, is excluded for the same first
-# reason. It is no workspace root of its own: it builds only as the `[patch.crates-io]` below.
-#
 # `fuzz` is excluded for a different reason (milestone 42): its targets link libFuzzer's `main`, are
 # built with a sanitizer and `-Zbuild-std`, and are meaningless to `cargo build`. It is its own
 # workspace root as well, so this entry is belt and braces; it is here so a reader of this list sees
@@ -138,10 +130,8 @@ members = [
 # `tools/ext4_server_program`, the EL0 program built on it.
 exclude = [
     "vendor/redoxfs",
-    "vendor/talc",
     "tools/redoxfs_host",
     "fuzz",
-    "crates/memory_region_heap/fuzz",
     "crates/master_boot_record/fuzz",
     "crates/domain_name_resolution_contract/fuzz",
     "tools/ext4_oracle_fuzz",
@@ -419,8 +409,3 @@ overflow-checks = true
 # has abort baked in already, and setting it workspace-wide would break `cargo test`
 # for the host-side crates we plan to add (DECISIONS §7).
 
-# talc 5.1.1 with upstream's fit-check fix, SFBdragon/talc#57, vendored until a release carries it
-# (calef, 2026-10-21 UTC, on #2498). Every workspace whose graph holds talc patches it the same way,
-# so no build links the unpatched crate. vendor/README.md has the drop condition.
-[patch.crates-io]
-talc = { path = "vendor/talc" }

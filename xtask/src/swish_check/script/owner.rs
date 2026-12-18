@@ -8,6 +8,11 @@
 
 use super::*;
 
+/// **What `vouch <file>` asks before it records a generation** (decision 339, F3 A): the manifest's
+/// asks in the same words `jig install` prints, then one yes. Through the closing space for the
+/// reason the install question gives.
+const VOUCH_QUESTION: &str = "grant these and vouch? [y/N] ";
+
 /// The owner's-console rows of [`SWISH_CHECK_SCRIPT`], in table order.
 pub(super) const LINES: &[Line] = &[
     // **The owner suspends and resumes an identity** (milestone 152 (durable delegation), calef's
@@ -31,10 +36,16 @@ pub(super) const LINES: &[Line] = &[
     // entropy and the process domain, and the vouch grants what the note asks (decision 339), so
     // vouched it holds all three. A rollback takes the vouch away and the census is D2's again:
     // unvouched, the note's asks grant nothing and the bytes run.
-    line(
+    asked(
         0,
         "vouch installed/unvouched",
-        &["vouched; generation 4 is live"],
+        (VOUCH_QUESTION, "y"),
+        &[
+            "installed/unvouched asks for:",
+            "reaches the network (connects out)",
+            "grant these and vouch? [y/N] y\n",
+            "vouched; generation 4 is live",
+        ],
     ),
     line(
         0,
