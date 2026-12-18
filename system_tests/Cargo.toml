@@ -102,7 +102,7 @@ login_contract = { version = "0.1.0", path = "../crates/login_contract" }
 machine_discovery = { version = "0.1.0", path = "../crates/machine_discovery" }
 measured_boot = { version = "0.1.0", path = "../crates/measured_boot" }
 nifefs = { version = "0.1.0", git = "https://github.com/nifeos/nifefs", rev = "01062b2a6a2a61a6c51d5c776370327ee22267c4" }
-page_frames = { version = "0.1.0", path = "../crates/page_frames" }
+page_frames = { version = "0.1.0", git = "https://github.com/partsfoundry/page_frames", rev = "1554790c81baffbe94d0bb292bbf494729d944b9" }
 page_tables = { version = "0.1.0", path = "../crates/page_tables" }
 # The builder's scratch window and the most page tables it can cost. `login`'s retype sweep leaves
 # those tables out of its census, and reads both from the crate whose `map_scratch` pays them.
