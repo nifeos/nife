@@ -34,26 +34,32 @@ tree=$(cargo tree -i user_mode_runtime --prefix none)
     echo "  hand the host passes an empty exclusion set" >&2
     exit 1
 }
+# The inverted tree starts at the dependency itself, which may live in its own repository now, and
+# workspace `--exclude` flags name members only: keep each package the workspace owns.
+members=$(cargo metadata --format-version 1 --no-deps |
+    python3 -c 'import json, sys; print("\n".join(sorted(p["name"] for p in json.load(sys.stdin)["packages"])))')
 
 case "${1:-names}" in
 names)
-    # The first line of an inverted tree is its root, `user_mode_runtime` itself, which now lives in
-    # its own repository and is no longer a workspace member: workspace `--exclude` flags name
-    # members only, so the root is dropped and its in-tree dependents stay.
-    printf '%s\n' "$tree" | awk '$1 != "user_mode_runtime" {print $1}' | sort -u
+    printf '%s\n' "$tree" | awk '{print $1}' | sort -u | while read -r name; do
+        if printf '%s\n' "$members" | grep -qx "$name"; then printf '%s\n' "$name"; fi
+    done
+    exit 0
     ;;
 paths)
     root=$(pwd -P)
     printf '%s\n' "$tree" | awk -v root="$root" '
-        $1 == "user_mode_runtime" {next}
         {
+            name = $1
             sub(/ \(\*\)$/, "")         # cargo tree marks a repeated package after the path
             path = $0
             sub(/^[^(]*\(/, "", path)   # through the first "(": the path itself, ")" left on
             sub(/\)$/, "", path)
             sub("^" root "/", "", path)
-            print path
-        }' | sort -u
+            print name "\t" path
+        }' | while IFS="$(printf '\t')" read -r name path; do
+        printf '%s\n' "$members" | grep -qx "$name" && printf '%s\n' "$path"
+    done | sort -u
     ;;
 *)
     echo "usage: helpers/host-excluded-crates.sh [names|paths]" >&2

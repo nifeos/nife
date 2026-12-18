@@ -32,4 +32,4 @@ doc_markdown = "warn"
 [dev-dependencies]
 # The heap the host test and the README example put the cache in front of, so the cache is walked
 # over a real allocator. `counters` only for the coalescing check.
-talc = { version = "5.1.1", default-features = false, features = ["counters"] }
+talc = { version = "5.2.0", default-features = false, features = ["counters"] }
