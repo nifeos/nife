@@ -437,14 +437,6 @@ echo "==> clippy: fuzz targets (its own workspace)"
 python3 helpers/clippy_record.py fuzz/clippy cargo clippy \
     --manifest-path fuzz/Cargo.toml --all-targets -- -D warnings
 
-# A crate that is to leave keeps its fuzz targets in its own `fuzz/` workspace, for the same
-# reason and in the same lane.
-echo "==> clippy: master_boot_record fuzz target (its own workspace)"
-# lint-scope: code
-# lint-lane: fuzz
-python3 helpers/clippy_record.py crates/master_boot_record/fuzz/clippy cargo clippy \
-    --manifest-path crates/master_boot_record/fuzz/Cargo.toml --all-targets -- -D warnings
-
 # The proofs' own code, which nothing else in this file compiles (milestone 113).
 #
 # `cfg(kani)` is set by the model checker and by nothing else. So every `#[cfg(kani)] mod
@@ -2427,6 +2419,7 @@ import sys
 # behind on every run, which is an untracked directory a gate has no business creating.
 sys.dont_write_bytecode = True
 sys.path.insert(0, 'helpers')
+sys.path.insert(0, 'vendor/crate-workflows/helpers')
 import counted_claims                                                       # noqa: E402
 import rust_source                                                          # noqa: E402
 
@@ -2789,7 +2782,7 @@ REGISTRY = {
 # confuse it. vendor/ is excluded for the reason the rest of this script excludes it -- it is not
 # our prose.
 # The three relations, the marker shape and how its number is read are in
-# `helpers/counted_claims.py`, which `script/metrics` reads a ceiling through as well.
+# `vendor/crate-workflows/helpers/counted_claims.py`, which `script/metrics` reads a ceiling through as well.
 
 # **A ratchet ceiling (2026-09-24): a ceiling that must also follow the tree DOWN.** An ordinary
 # ceiling is silent when the tree falls below it, which is right for a quantity with headroom and

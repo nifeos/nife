@@ -502,6 +502,7 @@ source = "git+https://github.com/partsfoundry/ethernet_link_state?rev=d608c86cd4
 [[package]]
 name = "ext4_server"
 version = "0.0.0"
+source = "git+https://github.com/nifeos/ext4?rev=da3925af35c0f5023ad00fac221342f7bcf3f61c#da3925af35c0f5023ad00fac221342f7bcf3f61c"
 dependencies = [
  "moho_abi",
  "subtree_scope",
@@ -1004,6 +1005,7 @@ dependencies = [
 [[package]]
 name = "master_boot_record"
 version = "0.1.0"
+source = "git+https://github.com/partsfoundry/master_boot_record?rev=5b870d8834351e89cf96aea7ea02fc37e3b05634#5b870d8834351e89cf96aea7ea02fc37e3b05634"
 
 [[package]]
 name = "matchers"
@@ -2043,6 +2045,7 @@ dependencies = [
  "capability_manifest_note",
  "compositor",
  "documentation",
+ "ext4_server",
  "file_allocation_table",
  "file_system_fixture",
  "globally_unique_id_partition_table",
