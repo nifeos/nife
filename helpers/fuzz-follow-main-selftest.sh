@@ -114,8 +114,9 @@ up="$STUB_UPSTREAM"
 mkdir -p "$up/helpers/systemd"
 for f in continuous-fuzz.sh fuzz-follow-main.py fuzz_windows.py qemu-bounded.sh qemu-path.sh rustup-retry.sh \
     qemu-runner-x86_64.sh; do
-    # The supervisor runs the vendored retry engine, which is what helpers/rustup-retry.sh wraps.
-    if [ "$f" = rustup-retry.sh ]; then
+    # The supervisor runs the vendored retry engine and process bound, which is what
+    # helpers/rustup-retry.sh and helpers/qemu-bounded.sh wrap.
+    if [ "$f" = rustup-retry.sh ] || [ "$f" = qemu-bounded.sh ]; then
         cp -p "$here/../vendor/crate-workflows/helpers/$f" "$up/helpers/$f"
     else
         cp -p "$here/$f" "$up/helpers/$f"

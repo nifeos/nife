@@ -5,9 +5,8 @@
 #     helpers/qemu-bounded-selftest.sh                 test the sibling script
 #     helpers/qemu-bounded-selftest.sh path/to/other   test a specific copy (e.g. an old one)
 #
-# **The name is provisional** (the lane of milestone 226 (`qemu-bounded.sh` leaves an emulator
-# behind);
-# naming is an architect's call).
+# **The name is provisional** (the change that made `qemu-bounded.sh` leave an emulator behind);
+# naming is an architect's call.
 #
 # # Why a script rather than a paragraph
 #
@@ -29,13 +28,13 @@
 # 2. **the bound fires on a real QEMU.** The original job.
 # 3. **`perl -e 'alarm'` still does not.** The constraint the whole script exists for, checked
 #    against the QEMU actually installed rather than against the note that records it.
-# 4. **an orphan is not left when the wrapper is killed** (milestone 226). Both the signaled
+# 4. **an orphan is not left when the wrapper is killed**. Both the signaled
 #    case, where the killer's trap fires, and the SIGKILLed-wrapper case, where only the poll
 #    can save it.
 # 5. **a pipeline whose reader exits early still gets its emulator killed.** The reason the
 #    killer is detached at all.
-# 6. **a fast child in a pipeline does not block to the end of the bound** (milestone 38).
-# 7. **a failure names who holds the disk image** (milestone 226).
+# 6. **a fast child in a pipeline does not block to the end of the bound**.
+# 7. **a failure names who holds the disk image**.
 # 8. **and does not name a mere reader**, which is what made the first version of that diagnostic
 #    fire on a green `script/test`.
 # 9. **the bound reaches an emulator that is not the child** (2026-09-24). `cargo xtask shell` and
@@ -164,7 +163,7 @@ if kill -0 "$perlpid" 2>/dev/null; then
     pass "a 3s alarm did not stop it after 8s; QEMU still swallows SIGALRM"
     kill -TERM "$perlpid" 2>/dev/null || true
 else
-    fail "the alarm worked, which contradicts this script's whole premise; re-read nifeos/record:notes/qemu.md"
+    fail "the alarm worked, which contradicts this script's whole premise"
 fi
 sleep 1
 qpid="$(emulator_pid "$mark")"
@@ -236,7 +235,7 @@ else
     fail "pipeline took ${elapsed}s against a 30s bound; something is holding the pipe"
 fi
 
-echo "==> 7. a failure says who has the disk image open (a PCI disk, since milestone 1203 (the aarch64 and riscv64 runners move virtio to PCI behind their IOMMU))"
+echo "==> 7. a failure says who has the disk image open (a PCI disk)"
 mark="qbst7-$$"
 rec="$TMP/$mark.pids"
 rec2="$TMP/$mark-second.pids"
