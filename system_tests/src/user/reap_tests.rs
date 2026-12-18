@@ -424,7 +424,7 @@ fn reap_refuses_a_recycled_thread_id_rather_than_the_wrong_thread() {
 /// sender queue holding the message (§26 (the fault endpoint) implementation note 2). A supervisor
 /// need not collect it before reaping (its builder may tell it the tid), so the reap unlinks the
 /// corpse from that queue before freeing its TCB, or the next `RECEIVE` follows a pointer into a
-/// recycled page. `crates/inter_process_communication`'s `remove_sender` does the unlink, for
+/// recycled page. `inter_process_communication`'s `remove_sender` does the unlink, for
 /// `MemoryRegion::DESTROY` as for `REAP`. The second half (a fresh child's death arriving normally
 /// on the same rendezvous) proves the queue intact, not merely counted right.
 #[test_case]
