@@ -15,6 +15,6 @@ diff --git a/src/lib.rs b/src/lib.rs
          let len = *d.get(at).ok_or(Error::WrongLength)? as usize;
 -        let zone = d.get(at + 1..at + 1 + len).ok_or(Error::WrongLength)?;
 +        let zone = &d[at + 1..at + 1 + len];
-         if !domain_name_resolution_contract::is_canonical_zone(zone)
+         if !moho_abi::domain_name_resolution::is_canonical_zone(zone)
              || previous.is_some_and(|p| !before(p, zone))
          {

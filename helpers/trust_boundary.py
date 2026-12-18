@@ -23,9 +23,9 @@ Userspace has three kinds of root: the `components` and `fixtures` packages; eac
 `rust_source.USERSPACE_ONLY_DIRS` that is its own cargo workspace (outside the root one, so
 `cargo metadata` at the root never sees it); and the crates `cargo xtask std-src` copies verbatim
 into nife's `std`, which no manifest names, read from the entries of `STD_GENERATOR`'s
-`COPIED_FILES` that copy a crate's `src/lib.rs`. An entry that copies one other file (the name
-resolver's `src/wire.rs`) seeds nothing, because the rest of that crate and its dependencies do not
-come with it.
+`COPIED_FILES` that copy a crate's `src/lib.rs`. An entry that copies one other file
+(`moho_abi`'s `src/domain_name_resolution.rs`) seeds no other crate: `moho_abi` is already seeded
+through the copy of its `src/lib.rs`, and the module's own dependencies do not come with it.
 
 `system_tests` is not a root. It is a test image that links the kernel, its own source is outside
 this split (`rust_source.trust_bucket`'s BUGS), and a crate only it reaches is `host` here. A

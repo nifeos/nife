@@ -1,6 +1,6 @@
 Falsifies `block_driver_roles::verification::the_directory_lookup_is_total`.
 
-The defect: the entry is sliced by index, `&directory[at..at + ENTRY_LEN]`, in place of
+The defect: the entry is sliced by index, `&directory[at..at + ENTRY_BYTES]`, in place of
 `directory.get(..)?`. The two read the same on a whole directory block, and only a directory cut
 short, or a header whose count claims more entries than the bytes hold, tells them apart. Those are
 exactly the bytes a hostile or damaged disk hands the driver.
@@ -15,9 +15,9 @@ diff --git a/src/block_driver_roles.rs b/src/block_driver_roles.rs
 @@ -991,7 +991,7 @@ fn find_file(directory: &[u8], name: &[u8]) -> Option<u32> {
      let count = u32::from_le_bytes(directory.get(8..12)?.try_into().ok()?) as usize;
      (0..count.min(nifefs::ENTRIES_IN_FIRST_BLOCK)).find_map(|i| {
-         let at = nifefs::HEADER_LEN + i * nifefs::ENTRY_LEN;
--        let entry = directory.get(at..at + nifefs::ENTRY_LEN)?;
-+        let entry = &directory[at..at + nifefs::ENTRY_LEN];
-         let field = &entry[..nifefs::NAME_LEN];
+         let at = nifefs::HEADER_BYTES + i * nifefs::ENTRY_BYTES;
+-        let entry = directory.get(at..at + nifefs::ENTRY_BYTES)?;
++        let entry = &directory[at..at + nifefs::ENTRY_BYTES];
+         let field = &entry[..nifefs::MAXIMUM_NAME_BYTES];
          // The name must end here, so "motd" does not match "motdx": either the next byte is NUL
          // padding, or the name used every byte of the field and there is no padding to check.

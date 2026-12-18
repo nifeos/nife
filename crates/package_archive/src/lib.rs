@@ -2,7 +2,7 @@
 //! (a package is one archive file) ruled the container, and §195 (a reviewed recipe vouches for a
 //! package) puts the digest that decides whether the bytes may run in the recipe. A host tool
 //! writes a package with [`write_package`] and a target reads it with [`Package::parse`], as with
-//! `crates/nifefs`. Pure logic, `no_std` and allocation-free: a reader borrows out of its buffer,
+//! `nifefs`. Pure logic, `no_std` and allocation-free: a reader borrows out of its buffer,
 //! because the first consumer's loader has no allocator. `nifeos/record:notes/packages.md`, "The format".
 
 //! ```text
@@ -51,10 +51,10 @@ pub const MAGIC: [u8; 8] = *b"NIFEPKG1";
 
 /// The longest name, in bytes, for the package and for each member.
 ///
-/// **32, which is `nifefs::NAME_LEN` and not a coincidence.** A member that cannot be an archive
-/// entry is a member nothing in this system could install, so the two ceilings are one ceiling. It
-/// is not a dependency on that crate: taking one to share a constant would put a filesystem in the
-/// graph of every program that reads a package.
+/// **32, which is `nifefs::MAXIMUM_NAME_BYTES` and not a coincidence.** A member that cannot be an
+/// archive entry is a member nothing in this system could install, so the two ceilings are one
+/// ceiling. It is not a dependency on that crate: taking one to share a constant would put a
+/// filesystem in the graph of every program that reads a package.
 pub const NAME_LEN: usize = 32;
 
 /// The header: magic, three names, the count, and four bytes of zero that keep the table 8-byte

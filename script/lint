@@ -266,7 +266,7 @@ echo "==> no reproducer in this branch's commit messages (a replay line, a seed 
 # its selftest plants each and a clean message. Lint reads no pull request; a title and a body are
 # read by .github/workflows/pr-text-replay-check.yml through the same script.
 # This run reads the commits the branch adds to origin/main, and says so when there is no origin/main.
-helpers/replay-line-check-selftest.sh >/dev/null
+helpers/replay-line-check.sh --selftest >/dev/null
 helpers/read-advisory-selftest.sh >/dev/null
 # Beside it, .github/workflows/pr-text-ask-check.yml refuses a pull request body whose
 # `## What I need from you` section asks no question, through helpers/ask-section-check.sh; its
@@ -444,12 +444,6 @@ echo "==> clippy: master_boot_record fuzz target (its own workspace)"
 # lint-lane: fuzz
 python3 helpers/clippy_record.py crates/master_boot_record/fuzz/clippy cargo clippy \
     --manifest-path crates/master_boot_record/fuzz/Cargo.toml --all-targets -- -D warnings
-
-echo "==> clippy: domain_name_resolution_contract fuzz target (its own workspace)"
-# lint-scope: code
-# lint-lane: fuzz
-python3 helpers/clippy_record.py crates/domain_name_resolution_contract/fuzz/clippy cargo clippy \
-    --manifest-path crates/domain_name_resolution_contract/fuzz/Cargo.toml --all-targets -- -D warnings
 
 # The proofs' own code, which nothing else in this file compiles (milestone 113).
 #
