@@ -11,7 +11,7 @@ checksum = "3ded4057c258ba199e2d26386d3af3780957ecaee6c4ef4041c6b4b8b97c0b06"
 [[package]]
 name = "caretaker_start_conventions"
 version = "0.1.0"
-source = "git+https://github.com/nifeos/caretaker_start_conventions?rev=d655ce5923d524ac5d4127c8623413b4a1d0678f#d655ce5923d524ac5d4127c8623413b4a1d0678f"
+source = "git+https://github.com/nifeos/caretaker_start_conventions?rev=f50d95ad3cb438aac15a427d3b50b441d6e3dd91#f50d95ad3cb438aac15a427d3b50b441d6e3dd91"
 dependencies = [
  "moho_abi",
 ]
