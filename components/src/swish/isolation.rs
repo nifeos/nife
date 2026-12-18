@@ -3,7 +3,7 @@
 //! the spawn service with only what this shell derives from what it holds. The child is a session
 //! whose ceiling is its slice, and the service retypes its ledger page from that slice with the
 //! rest of its endowment. The reading is `grant_plan`'s and the routing is `swish::route`'s,
-//! both host-tested; this is the running, since the capabilities are this shell's to split.
+//! both host-tested; this is the running, since this shell is the one that delegates the slice.
 //!
 //! The parent delegates exactly one capability, the child's slice of this session's ceiling, 448
 //! pages unless `--pass memory=<pages>` names another size, and the service derives the rest: the

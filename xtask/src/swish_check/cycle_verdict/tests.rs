@@ -52,8 +52,10 @@ fn a_transcript_without_the_cycles_has_no_slot_verdict() {
     assert_eq!(child_cycles_slot_failure(&gauge_at(third + 1), &text), None);
 }
 
-/// A transcript of the console's two ledger readings around an interrupted child, with `after` as
-/// the row following `CONSOLE_LEDGER_AFTER`.
+/// **A transcript of the console's two ledger readings around an interrupted child**, with `after`
+/// as the row following `CONSOLE_LEDGER_AFTER`.
+///
+/// Name: provisional, minted 2026-12-18 (UTC) by lane/spawn-memory-broker.
 fn interrupted_child_transcript(before: &str, after: &str) -> String {
     format!(
         "{CONSOLE_LEDGER_BEFORE}\nchild-ledger-before\n              total        used        free\n{before}\n\
@@ -62,6 +64,9 @@ fn interrupted_child_transcript(before: &str, after: &str) -> String {
     )
 }
 
+/// **Two matching ledger rows pass.**
+///
+/// Name: provisional, minted 2026-12-18 (UTC) by lane/spawn-memory-broker.
 #[test]
 fn an_interrupted_child_leaves_the_console_ledger_unchanged() {
     let row = "Yours:        1792         120        1672";
@@ -71,6 +76,9 @@ fn an_interrupted_child_leaves_the_console_ledger_unchanged() {
     );
 }
 
+/// **A changed second ledger row is named.**
+///
+/// Name: provisional, minted 2026-12-18 (UTC) by lane/spawn-memory-broker.
 #[test]
 fn an_interrupted_child_that_changes_the_console_ledger_fails() {
     let text = interrupted_child_transcript(
@@ -88,6 +96,9 @@ fn an_interrupted_child_that_changes_the_console_ledger_fails() {
     );
 }
 
+/// **A transcript without the markers has no verdict.**
+///
+/// Name: provisional, minted 2026-12-18 (UTC) by lane/spawn-memory-broker.
 #[test]
 fn a_transcript_without_the_ledger_markers_has_no_child_ledger_verdict() {
     let text =

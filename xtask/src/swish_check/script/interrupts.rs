@@ -60,7 +60,7 @@ pub(super) const LINES: &[Line] = &[
     // survivor brought to the foreground and interrupted there, then the cooperative `kill` and
     // a `wait` on the one job it named. `wait` and `fg %1` are in [`SWISH_CHECK_INTERRUPTED`];
     // `wait %1` is spelled differently so the gate presses nothing under it. Every job here is
-    // built from the shell's own untyped, so none counts against the pool.
+    // asked of the spawn service, which charges its region to the console session's ceiling.
     line(
         0,
         "interrupt_heeder &",
@@ -115,7 +115,8 @@ pub(super) const LINES: &[Line] = &[
     // one down; `wait` seeing a third exit on its own while it waits, with the first still held;
     // the blocked job brought to the foreground and torn down by `^C`; one in the foreground that
     // ends on its own; and one that speaks while `wait` has the prompt.
-    // Every job here is built from the shell's own budget, so none counts against the pool.
+    // Every job here is a held job: its region is asked of the spawn service and split from the
+    // console's arena, so it is charged to the console session's ceiling.
     line(
         0,
         "job_sleeper 0 --mem 4 &",

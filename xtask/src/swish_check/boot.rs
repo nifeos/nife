@@ -551,8 +551,8 @@ fn drive_the_prompt(
 }
 
 /// **Every check that reads the finished transcript**: each line's answer, `rg`'s walk, a killed
-/// thread, both gauges, the job pool and the flood probe. Failures go to `failed`; what comes back
-/// is the whole raw transcript, for a failure to print.
+/// thread, both gauges, the console session's ledger and the flood probe. Failures go to `failed`;
+/// what comes back is the whole raw transcript, for a failure to print.
 fn transcript_failures(leg: &Leg, console: &Console, failed: &mut Vec<String>) -> String {
     let arch = leg.arch;
     let whole = console.raw.lock().expect("transcript lock").clone();
@@ -1893,8 +1893,8 @@ fn report_leg_passed(leg: &Leg) {
          rendered one of those pages straight at the prompt with no `| wc` in front of it, ran \
          a && past a command that succeeded and not past one it refused, {network}stopped a \
          supervised job with ^C and tore down one that ignored it, and ran \
-         {jobs} jobs through bounded budgets, the progenitor's job pool and the shell's own, after \
-         the progenitor gave its construction budget away{std_ran}"
+         {jobs} jobs through bounded budgets, the console session's arena, the job pool and the \
+         child slices, after the progenitor gave its construction budget away{std_ran}"
     );
 }
 
