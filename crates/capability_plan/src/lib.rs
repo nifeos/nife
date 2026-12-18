@@ -5,7 +5,7 @@
 //! is [`Refusal::Unprovided`] before the component is built, so a manifest can be unsatisfiable but
 //! cannot widen authority. A malformed declaration fails to compile through
 //! [`Requirements::problem`]; a provisioning mismatch is [`plan`]'s refusal at run time. See
-//! `nifeos/record:notes/component-manifest.md` and notes/component-manifest/capability-plan.md.
+//! `nifeos/record:notes/component-manifest.md` and nifeos/record:notes/component-manifest/capability-plan.md.
 
 //! # BUGS
 //! - A manifest is compiled into its supervisor, not read from the component's ELF note (§197 (a
@@ -44,7 +44,7 @@ pub const MAXIMUM_MAPS: usize = 4;
 /// field with no default, so a component cannot declare a rendezvous without saying whether it
 /// answers on it, and the supervisor never spells `READ` or `WRITE`. A client given `READ` could
 /// park in `RECEIVE_CAPABILITY` and take its own server's requests, which is §41 (the endpoint is the
-/// broker)'s central refusal. See notes/component-manifest/capability-plan.md.
+/// broker)'s central refusal. See nifeos/record:notes/component-manifest/capability-plan.md.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Direction {
     /// **The component answers here.** Requests arrive on this rendezvous and it replies: `READ`.
@@ -151,7 +151,7 @@ const HANDOFF_PAGE: u64 = 4096;
 /// bytes are the component's; the supervisor learns only that the contract carries state and where
 /// both instances read and write it. A run of [`pages`](StateHandoff::pages) pages, minted as one
 /// frame capability with `MemoryRegion::RETYPE`'s page count, per DECISIONS §233
-/// (`MemoryRegion::RETYPE` takes a page count). See notes/component-manifest/capability-plan.md.
+/// (`MemoryRegion::RETYPE` takes a page count). See nifeos/record:notes/component-manifest/capability-plan.md.
 ///
 /// Name: ratified 2026-10-18 (all five `handoff` names of this crate).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -196,7 +196,7 @@ pub struct Requirements {
     /// `CALL` degrades for free (DECISIONS §41). `broker`, which blocks its serving thread on a
     /// `CALL` to its backend, must be warned before a swap (DECISIONS §231 (a swap's warning to a
     /// dependent is advisory, and the supervisor never waits for it)). Direct dependents only; see
-    /// [`dependents`] and notes/component-manifest/capability-plan.md.
+    /// [`dependents`] and nifeos/record:notes/component-manifest/capability-plan.md.
     pub depends_on: &'static [&'static str],
     /// Whether this contract carries state across a live replacement, and where (DECISIONS §209,
     /// milestone 23's last residual). Required with no default, so "we forgot" is not a state the
@@ -204,7 +204,7 @@ pub struct Requirements {
     /// the supervisor's [`STATE_HANDOFF_ROLE`] object to [`StateHandoff::va`] and refuses with
     /// [`Refusal::Unprovided`] when nothing is routed there, because lost state would look exactly
     /// like a successful swap. [`Plan::state_handoff`] tells the supervisor to wait for the
-    /// incoming instance's verdict. See notes/component-manifest/capability-plan.md.
+    /// incoming instance's verdict. See nifeos/record:notes/component-manifest/capability-plan.md.
     ///
     /// Name: ratified 2026-10-18 (all five `handoff` names of this crate).
     pub state_handoff: Option<StateHandoff>,
@@ -216,7 +216,7 @@ impl Requirements {
     /// compile. It refuses a role declared twice, two pages at one address (a page anywhere in the
     /// handoff run counts), an empty handoff and zero pages, each a mistake that would otherwise be
     /// silent. An over-long declaration is [`plan`]'s refusal, where [`MAXIMUM_CAPABILITIES`] is met. See
-    /// notes/component-manifest/capability-plan.md.
+    /// nifeos/record:notes/component-manifest/capability-plan.md.
     pub const fn problem(&self) -> Option<Refusal> {
         if self.pages == 0 {
             return Some(Refusal::NoPages);
@@ -647,7 +647,7 @@ const fn str_eq(a: &str, b: &str) -> bool {
 // Dependency-aware orchestration (milestone 23's third residual, roadmap's own words: "if component
 // B is a client of component A, swapping A means quiesce B, swap, resume"). [`dependents`] says
 // who must be told before a named contract is swapped, not how, and finds direct dependents only;
-// see notes/component-manifest/capability-plan.md.
+// see nifeos/record:notes/component-manifest/capability-plan.md.
 // ===================================================================================================
 
 /// **How many running components one orchestration query may consider.** The same shape as

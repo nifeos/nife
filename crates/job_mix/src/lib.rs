@@ -5,7 +5,7 @@
 //! TLB footprint is live here, as a knee in jobs per minute against task count. Seven jobs stand
 //! in for AIM7's categories, [`COMPUTE`] through [`SPAWN`]; [`MAP`] and [`SPAWN`] build from each
 //! task's own budget ([`SLOT_BUDGET`]). `nifeos/record:notes/job-mix.md` has the AIM7 background, and
-//! notes/job-mix/instrument.md the job table and the reasons behind each constant.
+//! nifeos/record:notes/job-mix/instrument.md the job table and the reasons behind each constant.
 
 //! # BUGS
 //!
@@ -28,7 +28,7 @@
 //
 // They are **stable heads**, on `boot_ladder`'s rule: a matcher keys on the head, which
 // never changes, and the tail carries the numbers and is free to improve, so the fields inside a
-// line are not shared (notes/job-mix/instrument.md, "The console markers are a contract").
+// line are not shared (nifeos/record:notes/job-mix/instrument.md, "The console markers are a contract").
 //
 // Names provisional (milestone 324): printed and matched, so a contract, and calef names public
 // items. Bare nouns, to match `boot_ladder`'s `BANNER`, `MACHINE`, `TOUR`.
@@ -260,7 +260,7 @@ pub const TASK_SWEEP: [usize; 6] = [1, 2, 4, 8, 16, MAXIMUM_TASKS];
 /// sample count, while a median converges. 21 is from resampling the five radon boots of
 /// 2026-09-16: it brings `tasks=4`'s boot-to-boot spread to about 4%, inside the band the stable
 /// points had, and it is odd so the median is a sample. One count serves every point.
-/// notes/job-mix/instrument.md, "Why the median of 21", has the figures.
+/// nifeos/record:notes/job-mix/instrument.md, "Why the median of 21", has the figures.
 pub const REPEATS: usize = 21;
 
 // A task's budget holds what it keeps plus the larger of the two transient regions, so no job is
@@ -365,7 +365,7 @@ const _: () = assert!(ECHO_SERVERS >= 1 && ECHO_SERVERS < MAXIMUM_TASKS);
 /// # BUGS
 ///
 /// - `order(2k)` and `order(2k + 1)` are one permutation; callers pass odd seeds
-///   (notes/job-mix/instrument.md, "Two seeds, one order").
+///   (nifeos/record:notes/job-mix/instrument.md, "Two seeds, one order").
 #[must_use]
 pub fn order(seed: u64) -> [u8; MIX_LEN] {
     let mut out = MIX;
