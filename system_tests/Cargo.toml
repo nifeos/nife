@@ -63,7 +63,7 @@ package_archive = { version = "0.1.0", path = "../crates/package_archive" }
 # runner's, by the same predicate the boot uses to tell them apart.
 e1000e_ethernet = { version = "0.1.0-pre.8", git = "https://github.com/partsfoundry/e1000e_ethernet", rev = "85f22e1ed5e68c7cb30116b1ad85faafa97f470e" }
 coremark = { version = "0.1.0", path = "../crates/coremark" }
-moho_abi = { version = "0.1.0-pre.2", git = "https://github.com/nifeos/moho_abi", rev = "7b80ea66d3ca90b52b754fa319b3a99e32cd2f19" }
+moho_abi = { version = "0.1.0-pre.2", git = "https://github.com/nifeos/moho_abi", rev = "ea42f8373f862c028c57c078979d94000d185078" }
 # The processor-address type `moho_abi::layout` takes and returns.
 memory_address_kinds = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/memory_address_kinds", rev = "708ac40ed8bbff77d27d8727938f4d90e5e0404d" }
 caretaker_start_conventions = { version = "0.1.0", git = "https://github.com/nifeos/caretaker_start_conventions", rev = "d655ce5923d524ac5d4127c8623413b4a1d0678f" }
@@ -101,16 +101,16 @@ line_editor_component = { version = "0.1.0", path = "../crates/line_editor_compo
 login_contract = { version = "0.1.0", path = "../crates/login_contract" }
 machine_discovery = { version = "0.1.0", path = "../crates/machine_discovery" }
 measured_boot = { version = "0.1.0", path = "../crates/measured_boot" }
-nifefs = { version = "0.1.0", path = "../crates/nifefs" }
+nifefs = { version = "0.1.0", git = "https://github.com/nifeos/nifefs", rev = "01062b2a6a2a61a6c51d5c776370327ee22267c4" }
 page_frames = { version = "0.1.0", path = "../crates/page_frames" }
 page_tables = { version = "0.1.0", path = "../crates/page_tables" }
 # The builder's scratch window and the most page tables it can cost. `login`'s retype sweep leaves
 # those tables out of its census, and reads both from the crate whose `map_scratch` pays them.
 process_builder = { version = "0.1.0", path = "../crates/process_builder" }
 socket_fixture = { version = "0.1.0", path = "../crates/socket_fixture" }
-# The name resolver's grant messages and endowment, and the boot test's cases the test client
-# agrees on (milestone 384 (in a capability system the resolver is a grant), provisional name). `domain_name_stub_resolver` for DNS's port.
-domain_name_resolution_contract = { version = "0.1.0", path = "../crates/domain_name_resolution_contract" }
+# The boot test's fixture (milestone 384 (in a capability system the resolver is a grant),
+# provisional name): the zone, the name server peer, the report codes and the cases the test client
+# agrees on.
 domain_name_resolution_fixture = { version = "0.1.0", path = "../crates/domain_name_resolution_fixture" }
 # The package index's test names (milestone 801 (packages over the internet)): the zone the test
 # grants and the program asks inside, one definition for both.

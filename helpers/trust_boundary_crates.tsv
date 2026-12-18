@@ -67,7 +67,7 @@ direct_memory_access_validator	kernel	kernel
 disk_tree	userspace	components,fixtures
 dma_validator	kernel	retired
 documentation	userspace	components,fixtures,mdr
-domain_name_resolution_contract	shared	components,fixtures,jig,kernel,redoxfs_server,std_exerciser
+domain_name_resolution_contract	shared	retired
 domain_name_resolution_fixture	userspace	fixtures,std_exerciser
 domain_name_system	shared	retired
 driver_process_contract	shared	components,fixtures,kernel
@@ -150,7 +150,7 @@ moho_partition_types	host	-
 name_resolution_protocol	userspace	retired
 network_stack	userspace	components,fixtures
 network_time_protocol	userspace	retired
-nifefs	shared	components,fixtures,kernel
+nifefs	shared	retired
 non_volatile_memory_express	shared	retired
 non_volatile_memory_express_contract	shared	retired
 ntlm	userspace	retired

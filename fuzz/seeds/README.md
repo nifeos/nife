@@ -21,7 +21,6 @@ tree**, committed for their own reasons and tested by their own tests:
 | `grant_plan_line` | here | a manifest selector byte, a holdings selector byte, then a line (the target's own comment says what each selector bit picks): an option with a file operand and an output redirection, a two-stage pipeline with a diagnostics redirection, both quote forms with an input redirection, a memory grant with a pattern and a directory operand, an unclosed quote, and a redirection on an empty line |
 | `video_terminal_feed` | here, written by `make-video-terminal-seeds.py` | three header bytes (grid size, two cuts) then a stream: hand-written colors, cursor motion, alternate screen, scroll regions, UTF-8, string sequences and ripgrep-style output, and the output halves of two recordings from `crates/video_terminal/recordings` |
 | `block_roster_read`, `block_roster_write` | `fuzz/seeds/` in the pinned `moho_abi` checkout | `moho_abi`'s own targets, run from that checkout; its `fuzz/seeds/README.md` says what each seed is |
-| `nifefs_roundtrip` | nothing | the input is a *structure*, not bytes; the fuzzer builds file sets from scratch and reaches the interesting shapes immediately |
 
 `script/fuzz` passes those fixture directories to libFuzzer as read-only corpora. Copying them here
 would make a second copy of bytes that already have one, and a second copy drifts.

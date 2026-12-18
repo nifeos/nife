@@ -44,8 +44,8 @@ unstable = { unstable-options = true, stubbing = true }
 # variables into DECISIONS §111 (inert configuration is a read-only page)) and maps it read-only
 # into a std program the same way it does the clock page, so no party has its own copy of the layout
 # or the validated domains.
-moho_abi = { version = "0.1.0-pre.2", git = "https://github.com/nifeos/moho_abi", rev = "7b80ea66d3ca90b52b754fa319b3a99e32cd2f19", features = ["unstable"] }
-caretaker_start_conventions = { version = "0.1.0", git = "https://github.com/nifeos/caretaker_start_conventions", rev = "d655ce5923d524ac5d4127c8623413b4a1d0678f" }
+moho_abi = { version = "0.1.0-pre.2", git = "https://github.com/nifeos/moho_abi", rev = "ea42f8373f862c028c57c078979d94000d185078", features = ["unstable"] }
+caretaker_start_conventions = { version = "0.1.0", git = "https://github.com/nifeos/caretaker_start_conventions", rev = "f50d95ad3cb438aac15a427d3b50b441d6e3dd91" }
 address_space_id = { version = "0.1.0", path = "../crates/address_space_id" }
 # The corruption canary's arm/check/disarm serialization (2026-08-15), lifted out of `sched.rs`
 # after its hand-written two-flag protocol raced: the kernel calls the loom-searched gate rather
@@ -130,7 +130,7 @@ primitive_benchmark_contract = { version = "0.1.0", path = "../crates/primitive_
 # drive one UART from two address spaces)): the kernel writes what the log service reads, so both
 # link one definition. no_std, no dependencies.
 system_log_contract = { version = "0.1.0", path = "../crates/system_log_contract" }
-nifefs = { version = "0.1.0", path = "../crates/nifefs" }
+nifefs = { version = "0.1.0", git = "https://github.com/nifeos/nifefs", rev = "01062b2a6a2a61a6c51d5c776370327ee22267c4" }
 direct_memory_access_validator = { version = "0.1.0", path = "../crates/direct_memory_access_validator" }
 # Optional, and only for the `bench` feature's filesystem benchmark (see the feature below):
 # the throughput and walk shapes are test data since milestone 886 (the filesystem test fixture

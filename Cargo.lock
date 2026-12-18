@@ -40,8 +40,8 @@ checksum = "c880a97d28a3681c0267bd29cff89621202715b065127cd445fa0f0fe0aa2880"
 name = "approval_file"
 version = "0.1.0"
 dependencies = [
- "domain_name_resolution_contract",
  "installed_programs",
+ "moho_abi",
 ]
 
 [[package]]
@@ -153,7 +153,6 @@ dependencies = [
 name = "capability_manifest_note"
 version = "0.1.0"
 dependencies = [
- "domain_name_resolution_contract",
  "moho_abi",
 ]
 
@@ -226,7 +225,6 @@ dependencies = [
  "designware_mobile_storage",
  "disk_tree",
  "documentation",
- "domain_name_resolution_contract",
  "domain_name_stub_resolver",
  "driver_process_contract",
  "e1000e_ethernet",
@@ -454,18 +452,11 @@ dependencies = [
 ]
 
 [[package]]
-name = "domain_name_resolution_contract"
-version = "0.1.0"
-dependencies = [
- "domain_name_stub_resolver",
-]
-
-[[package]]
 name = "domain_name_resolution_fixture"
 version = "0.1.0"
 dependencies = [
- "domain_name_resolution_contract",
  "domain_name_stub_resolver",
+ "moho_abi",
 ]
 
 [[package]]
@@ -564,7 +555,6 @@ dependencies = [
  "confined_system_call_fuzzer_contract",
  "coremark",
  "credential_contract",
- "domain_name_resolution_contract",
  "domain_name_resolution_fixture",
  "driver_process_contract",
  "extensible_host_controller_interface",
@@ -749,8 +739,8 @@ dependencies = [
 name = "installed_programs"
 version = "0.1.0"
 dependencies = [
- "domain_name_resolution_contract",
  "measured_boot",
+ "moho_abi",
 ]
 
 [[package]]
@@ -1053,7 +1043,7 @@ dependencies = [
 [[package]]
 name = "memory_region_heap"
 version = "0.1.0"
-source = "git+https://github.com/nifeos/memory_region_heap?rev=67655c55bec4992b637fa7096de4d80f86b3d9eb#67655c55bec4992b637fa7096de4d80f86b3d9eb"
+source = "git+https://github.com/nifeos/memory_region_heap?rev=43d5ca413f7bdef13c9d9e194091357a53491696#43d5ca413f7bdef13c9d9e194091357a53491696"
 dependencies = [
  "moho_abi",
  "talc",
@@ -1081,8 +1071,9 @@ dependencies = [
 [[package]]
 name = "moho_abi"
 version = "0.1.0-pre.2"
-source = "git+https://github.com/nifeos/moho_abi?rev=7b80ea66d3ca90b52b754fa319b3a99e32cd2f19#7b80ea66d3ca90b52b754fa319b3a99e32cd2f19"
+source = "git+https://github.com/nifeos/moho_abi?rev=ea42f8373f862c028c57c078979d94000d185078#ea42f8373f862c028c57c078979d94000d185078"
 dependencies = [
+ "domain_name_stub_resolver",
  "memory_address_kinds",
 ]
 
@@ -1107,6 +1098,7 @@ source = "git+https://github.com/partsfoundry/network_time_protocol?rev=85f87262
 [[package]]
 name = "nifefs"
 version = "0.1.0"
+source = "git+https://github.com/nifeos/nifefs?rev=01062b2a6a2a61a6c51d5c776370327ee22267c4#01062b2a6a2a61a6c51d5c776370327ee22267c4"
 
 [[package]]
 name = "non_volatile_memory_express"
@@ -1528,7 +1520,7 @@ checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 [[package]]
 name = "subtree_scope"
 version = "0.1.0"
-source = "git+https://github.com/nifeos/subtree_scope?rev=c9d0ed5fa922ad607e2a713a68324b94a3534a91#c9d0ed5fa922ad607e2a713a68324b94a3534a91"
+source = "git+https://github.com/nifeos/subtree_scope?rev=00b0b989a98d297e1570a0400794108ccdc443a5#00b0b989a98d297e1570a0400794108ccdc443a5"
 dependencies = [
  "moho_abi",
 ]
@@ -1588,7 +1580,6 @@ dependencies = [
  "capability_manifest_note",
  "caretaker_start_conventions",
  "credential_contract",
- "domain_name_resolution_contract",
  "driver_process_contract",
  "graphics_contract",
  "installed_programs",
@@ -1646,7 +1637,6 @@ dependencies = [
  "confined_system_call_fuzzer_contract",
  "coremark",
  "credential_contract",
- "domain_name_resolution_contract",
  "domain_name_resolution_fixture",
  "domain_name_stub_resolver",
  "driver_process_contract",
@@ -1943,7 +1933,7 @@ dependencies = [
 [[package]]
 name = "user_mode_runtime"
 version = "0.1.0"
-source = "git+https://github.com/nifeos/user_mode_runtime?rev=6fc85b3eacc673d57fde43f5318b7eb53368654d#6fc85b3eacc673d57fde43f5318b7eb53368654d"
+source = "git+https://github.com/nifeos/user_mode_runtime?rev=4af7689a98a7dcb3ea707d456dc061c21c02ebc8#4af7689a98a7dcb3ea707d456dc061c21c02ebc8"
 dependencies = [
  "memory_address_kinds",
  "moho_abi",
