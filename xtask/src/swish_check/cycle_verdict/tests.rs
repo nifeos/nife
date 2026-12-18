@@ -57,7 +57,7 @@ fn a_transcript_without_the_cycles_has_no_slot_verdict() {
 fn interrupted_child_transcript(before: &str, after: &str) -> String {
     format!(
         "{CONSOLE_LEDGER_BEFORE}\nchild-ledger-before\n              total        used        free\n{before}\n\
-         {CHILD_LEDGER_INTERRUPT}\n  running a child shell in the foreground. ^C interrupts it.\n  the child shell was torn down and its memory reclaimed.\n\
+         swish -c 'job_sleeper 0 --mem 8'\n  running a child shell in the foreground. ^C interrupts it.\n  the child shell was torn down and its memory reclaimed.\n\
          {CONSOLE_LEDGER_AFTER}\nchild-ledger-after\n              total        used        free\n{after}\n"
     )
 }
