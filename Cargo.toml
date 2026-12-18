@@ -85,7 +85,6 @@ members = [
     "crates/work_steal_slot",
     "crates/allocation_cache",
     "crates/thread_wake_handshake",
-    "crates/test_and_set_lock",
     "crates/ticket_lock",
     "crates/queue_lock",
     "crates/mapping_log_listing",

@@ -151,7 +151,6 @@ system_log,Ring::append,replace % with +,2,arithmetic,equivalent,unclassified,al
 system_log,Ring::read,replace % with +,1,arithmetic,equivalent,unclassified,algebraic,
 system_log_contract,console::chunk,replace | with ^,1,or_xor,equivalent,caller,caller,
 system_log_contract,kernel_ring::Ring<'a>::read,replace >> with <<,1,shift,equivalent,caller,caller,
-test_and_set_lock,pause,replace pause with (),1,other,equivalent,unclassified,algebraic,
 timetable,,replace + with *,1,arithmetic,equivalent,unclassified,algebraic,
 timetable,Registry<'a>::due,replace || with &&,1,logic,equivalent,unclassified,algebraic,
 timetable,month_day_matches,replace > with >=,1,comparison,equivalent,unclassified,algebraic,
