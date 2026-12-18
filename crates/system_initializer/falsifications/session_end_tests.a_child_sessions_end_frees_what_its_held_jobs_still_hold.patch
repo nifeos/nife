@@ -1,0 +1,24 @@
+Falsifies `system_initializer::session_end_tests::a_child_sessions_end_frees_what_its_held_jobs_still_hold`.
+
+The defect: `forget_holdings` drops the entries a child held but, as before J8
+(nifeos/nife#4824), frees nothing those labels hold. The loop over the collected labels is
+removed, so a child's ended jobs keep their file-service window, mounted-tree window, due mark
+and resolver grant for the rest of the boot. Everything else is unchanged and compiles.
+
+Expected to fail: the first window assertion, "the child's job's window did not come back".
+
+diff --git a/crates/system_initializer/src/image_request.rs b/crates/system_initializer/src/image_request.rs
+index 47a64cc425..84871d1bd1 100644
+--- a/crates/system_initializer/src/image_request.rs
++++ b/crates/system_initializer/src/image_request.rs
+@@ -834,9 +834,7 @@ impl SpawnEndpoint {
+         for &region in &retired[..n] {
+             self.retire(region);
+         }
+-        for &l in &freed[..m] {
+-            self.release_job_resources(l);
+-        }
++        let _ = (&freed, m);
+     }
+ 
+     /// The reply endpoint of the installer holder labeled `label`, and the name its rows are
