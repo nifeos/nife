@@ -18,10 +18,10 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ENGINE = os.path.join(ROOT, "vendor", "crate-workflows", "helpers", "observed_failing.py")
 
-# nife's cutoff: main as milestone 640's lane found it (2026-10-04, about 19:30 UTC; the rule was
-# asked for that day). A commit rather than a date, so a workflow added on a branch cut earlier and
-# merged later is still new: its first commit is not an ancestor of this one, whatever its
-# timestamp says.
+# nife's cutoff: milestone 640 (a gate is not evidence until somebody has watched it fail) landed
+# the rule, and main stood as that lane found it on 2026-10-04, about 19:30 UTC, the day the rule
+# was asked for. A commit rather than a date, so a workflow added on a branch cut earlier and merged
+# later is still new: its first commit is not an ancestor of this one, whatever its timestamp says.
 CUTOFF_COMMIT = "4c9cae0a99e90e88163f74db6417981de0820b05"
 CUTOFF_DATE = "2026-10-04"
 NOTE = "nifeos/record:notes/observed-failing.md"
