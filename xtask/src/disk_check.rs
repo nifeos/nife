@@ -7,7 +7,7 @@ use crate::disk::{blank_disk_path, crash_disk_path, ext4_crash_disk_path, file_d
 use crate::host::capture;
 
 /// After a test run, read the blank disk back **from the host** and check what the guest put on it:
-/// the partition table with `crates/globally_unique_id_partition_table`, and the filesystem
+/// the partition table with `globally_unique_id_partition_table`, and the filesystem
 /// inside the data partition, read in place by the pinned engine through `tools/redoxfs_host`.
 /// Returns whether both hold.
 ///

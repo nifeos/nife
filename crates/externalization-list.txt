@@ -5,4 +5,3 @@
 # not mention nife, a nife program or a nife package. A crate that has already left is removed from
 # this file by the pull request that moves it.
 capability_manifest_note
-globally_unique_id_partition_table
