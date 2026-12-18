@@ -23,7 +23,7 @@ an unexplained cost. Above 5% is a lane to open.
     python3 helpers/baseline_drift.py --update     # fetch each week's reading on main; metrics.yml
 
 `script/metrics` imports it for the weekly series (`unexplained-drift.csv`), the status line on
-nifeos/record:notes/project-metrics.md, and the generated appendix notes/project-metrics/baseline-drift.md.
+nifeos/record:notes/project-metrics.md, and the generated appendix nifeos/record:notes/project-metrics/baseline-drift.md.
 
 Name: provisional, minted by milestone 415's lane on 2026-09-26. A shared python module under
 `helpers/`, outside `script/names`' scope, so its provenance is this paragraph. Refused
