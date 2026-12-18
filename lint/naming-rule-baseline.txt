@@ -289,7 +289,6 @@ kernel/src/user/non_volatile_memory_express_service.rs::start_dma_escape spelled
 notes/ipc-naming.md::ipc-naming spelled-out
 
 
-notes/mutation-testing/baseline-survivors-abi-to-ipc.md::baseline-survivors-abi-to-ipc spelled-out
 
 
 

@@ -35,7 +35,7 @@
 # census contradicts, no row, an `equivalent` row that rests on today's callers or on this harness).
 # `--add` computes it from the census's own shard output against the triage file of the recording
 # day, so the column is a point-in-time reading that never moves; the live reading, regenerated per
-# census, is notes/mutation-testing/survivor-classification.md. A blank cell means the census was
+# census, is nifeos/record:notes/mutation-testing/survivor-classification.md. A blank cell means the census was
 # recorded before the column existed; the classification page is the only source for those.
 #
 # **`killed` counts a timeout as a kill and excludes unviable mutants from the denominator**, which

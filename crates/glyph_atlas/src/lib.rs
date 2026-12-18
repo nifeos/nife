@@ -6,7 +6,7 @@
 //!
 //! The tables under `coverage/` are `tools/glyph_atlas_generator`'s output, one byte of coverage a
 //! pixel, and that generator's test fails unless they are what it makes from `vendor/dejavu`, byte
-//! for byte. See notes/glyphs/glyph-atlas.md.
+//! for byte. See nifeos/record:notes/glyphs/glyph-atlas.md.
 //!
 //! # Examples
 //!

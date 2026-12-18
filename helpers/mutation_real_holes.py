@@ -7,14 +7,16 @@ exclusive OR over operands that share no bit, a value shifted by zero or zero sh
 that matters is the real holes, the survivors that no algebraic argument answers. This script
 computes it from the census's survivor list and the triage file, so the number can be regenerated.
 
-    python3 helpers/mutation_real_holes.py write [--census DATE]   # regenerate the two committed outputs
-    python3 helpers/mutation_real_holes.py check [--census DATE]   # fail when they differ from a regeneration
+    python3 helpers/mutation_real_holes.py write [--census DATE] [--record DIR]  # regenerate the two committed outputs
+    python3 helpers/mutation_real_holes.py check [--census DATE] [--record DIR]  # fail when they differ from a regeneration
     python3 helpers/mutation_real_holes.py --selftest              # fixtures only; script/lint
 
 Inputs are the ones vendor/crate-workflows/helpers/mutation_ledger.py reads, under its key and rename table: the committed
 survivor list notes/project-metrics/mutation-survivors/DATE.csv.gz (default: the newest) and
 notes/project-metrics/mutation-triage.csv. Outputs: notes/project-metrics/mutation-survivor-classes.csv
-(one row per survivor key) and notes/mutation-testing/survivor-classification.md (the per-crate table).
+(one row per survivor key) and `nifeos/record:notes/mutation-testing/survivor-classification.md` (the per-crate
+table). The record page is read at the commit basalt pins through `helpers/record_root.py`; `--record DIR`
+names a checkout of `nifeos/record` to write or compare it in.
 
 THE SHAPE comes from the mutation text alone: `replace | with ^` is an `or_xor` swap, `replace << with
 >>` or the reverse is a `shift`, and so on. Text cannot say whether the operands share a bit or the
@@ -66,11 +68,16 @@ import gzip
 import io
 import pathlib
 import re
+import subprocess
 import sys
+import tarfile
+import tempfile
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "vendor/crate-workflows/helpers"))
 import mutation_ledger as mi  # noqa: E402
+import qualified_paths  # noqa: E402
+import record_root  # noqa: E402
 
 SETTINGS = mi.load_settings(pathlib.Path(__file__).resolve().parents[1] / "notes/project-metrics/mutation-ledger.toml")
 SURVIVORS = pathlib.Path("notes/project-metrics/mutation-survivors")
@@ -78,6 +85,16 @@ TRIAGE = pathlib.Path("notes/project-metrics/mutation-triage.csv")
 RENAMES = pathlib.Path("notes/project-metrics/mutation-census-renames.csv")
 CLASSES_CSV = pathlib.Path("notes/project-metrics/mutation-survivor-classes.csv")
 REPORT_MD = pathlib.Path("notes/mutation-testing/survivor-classification.md")
+
+
+def report_path(record=None):
+    """Where the per-crate table lives: the `--record` checkout, or the record at its pin."""
+    if record is not None:
+        return pathlib.Path(record) / REPORT_MD
+    if record_root.here(record_root.work_tree()):
+        return REPORT_MD
+    return pathlib.Path(record_root.path("notes", "mutation-testing",
+                                         "survivor-classification.md"))
 
 FIELDS = ["crate", "function", "mutation", "count", "shape", "disposition", "kind", "class", "copied"]
 REAL = ("gap", "stale_killed", "unrowed", "caller", "harness")
@@ -325,6 +342,21 @@ def outputs(census, root="."):
     return render_csv(rows), render_report(meta, rows, gone), meta, rows, gone
 
 
+def pinned_nife_root(tmp, pin):
+    """Extract the crates and mutation data at nife's pin into `tmp`, for the record-pin check."""
+    dirs = subprocess.run(("git", "ls-tree", "-d", "--name-only", pin), capture_output=True,
+                          text=True, check=True).stdout.split()
+    paths = ["crates", "notes/project-metrics"]
+    for d in dirs:
+        if subprocess.run(("git", "cat-file", "-e", f"{pin}:{d}/Cargo.toml"),
+                           capture_output=True).returncode == 0:
+            paths.append(d)
+    archive = subprocess.run(("git", "archive", pin, "--", *paths),
+                             capture_output=True, check=True).stdout
+    with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
+        tar.extractall(tmp, filter="data")
+
+
 def main(argv):
     if argv[:1] == ["--selftest"]:
         return selftest()
@@ -332,18 +364,33 @@ def main(argv):
         print(__doc__.split("\n")[0], file=sys.stderr)
         return 2
     census = argv[argv.index("--census") + 1] if "--census" in argv else None
+    record = argv[argv.index("--record") + 1] if "--record" in argv else None
+    report = report_path(record)
     csv_text, md_text, meta, rows, gone = outputs(census)
     total = collections.Counter()
     for c in per_crate(rows).values():
         total.update(c)
     if argv[0] == "write":
+        if record is None and not record_root.here(record_root.work_tree()):
+            print("mutation_real_holes: the report lives in nifeos/record; pass --record DIR",
+                  file=sys.stderr)
+            return 2
         CLASSES_CSV.write_text(csv_text)
-        REPORT_MD.write_text(md_text)
+        report.write_text(md_text)
         left = f", {sum(gone.values())} left out (no longer packages)" if gone else ""
         print(f"mutation_real_holes: census {meta['census']}: {total['missed']} missed, "
               f"{real(total)} real holes{left}")
         return 0
-    stale = [str(p) for p, text in ((CLASSES_CSV, csv_text), (REPORT_MD, md_text))
+    expected = md_text
+    if record is None and not record_root.here(record_root.work_tree()):
+        # The record at its pin goes with the nife commit basalt pins beside it; regenerate the
+        # report from that commit's data, so a nife change after the pin does not fail this gate.
+        pin = qualified_paths._pins().get("nife")
+        if pin:
+            with tempfile.TemporaryDirectory() as tmp:
+                pinned_nife_root(tmp, pin)
+                expected = outputs(census, root=tmp)[1]
+    stale = [str(p) for p, text in ((CLASSES_CSV, csv_text), (report, expected))
              if not p.exists() or p.read_text() != text]
     for p in stale:
         print(f"mutation_real_holes: {p} differs from a regeneration; run "
