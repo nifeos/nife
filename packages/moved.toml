@@ -110,3 +110,77 @@ old = ".github/ISSUE_TEMPLATE/scope-request.yml"
 new = "nifeos/record:.github/ISSUE_TEMPLATE/scope-request.yml"
 date = "2026-11-24"
 reason = "milestone 1018: it serves only the record, whose lint pull request copied it"
+
+# ---- 2026-12-16: the eleven appendix directories (nifeos/nife#4958) -----------------------------
+# Ruled 2026-12-15 (UTC) by calef: the appendix directories the record's extraction left behind go
+# beside the pages they describe. `anchor` for this departure is 79b0371f059f, this branch's base on
+# main, and `record_commit` is cd9e0a74aefb, the arrival commit of nifeos/record#666, whose files
+# hold the same bytes as every path below at the anchor. Each directory moved whole except
+# `notes/mutation-testing/` and `notes/project-metrics/`, where the tool data that
+# `packages/homes.toml` keeps here stayed.
+
+[[moved]]
+old = "notes/component-manifest/"
+new = "nifeos/record:notes/component-manifest/"
+date = "2026-12-16"
+reason = "nifeos/nife#4958: the appendix prose moves beside its parent note in nifeos/record"
+
+[[moved]]
+old = "notes/compositor/"
+new = "nifeos/record:notes/compositor/"
+date = "2026-12-16"
+reason = "nifeos/nife#4958: the appendix prose moves beside its parent note in nifeos/record"
+
+[[moved]]
+old = "notes/designware-ethernet/"
+new = "nifeos/record:notes/designware-ethernet/"
+date = "2026-12-16"
+reason = "nifeos/nife#4958: the appendix prose moves beside its parent note in nifeos/record"
+
+[[moved]]
+old = "notes/designware-mobile-storage/"
+new = "nifeos/record:notes/designware-mobile-storage/"
+date = "2026-12-16"
+reason = "nifeos/nife#4958: the appendix prose moves beside its parent note in nifeos/record"
+
+[[moved]]
+old = "notes/elf/"
+new = "nifeos/record:notes/elf/"
+date = "2026-12-16"
+reason = "nifeos/nife#4958: the appendix prose moves beside its parent note in nifeos/record"
+
+[[moved]]
+old = "notes/glyphs/"
+new = "nifeos/record:notes/glyphs/"
+date = "2026-12-16"
+reason = "nifeos/nife#4958: the appendix prose moves beside its parent note in nifeos/record"
+
+[[moved]]
+old = "notes/job-mix/"
+new = "nifeos/record:notes/job-mix/"
+date = "2026-12-16"
+reason = "nifeos/nife#4958: the appendix prose moves beside its parent note in nifeos/record"
+
+[[moved]]
+old = "notes/packages/"
+new = "nifeos/record:notes/packages/"
+date = "2026-12-16"
+reason = "nifeos/nife#4958: the appendix prose moves beside its parent note in nifeos/record"
+
+[[moved]]
+old = "notes/verification/"
+new = "nifeos/record:notes/verification/"
+date = "2026-12-16"
+reason = "nifeos/nife#4958: the appendix prose moves beside its parent note in nifeos/record"
+
+[[moved]]
+old = "notes/mutation-testing/"
+new = "nifeos/record:notes/mutation-testing/"
+date = "2026-12-16"
+reason = "nifeos/nife#4958: the Markdown moves beside its parent note in nifeos/record; the tool data stays here"
+
+[[moved]]
+old = "notes/project-metrics/"
+new = "nifeos/record:notes/project-metrics/"
+date = "2026-12-16"
+reason = "nifeos/nife#4958: the Markdown moves beside its parent note in nifeos/record; the tool data stays here"

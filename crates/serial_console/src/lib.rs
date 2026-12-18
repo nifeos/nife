@@ -20,7 +20,7 @@
 //!   `stty`, and `dial_in_warning`'s body runs only on macOS (the `cfg!` guard returns `None`
 //!   everywhere else, so its mutants are killed only by
 //!   `the_dial_in_device_is_warned_about_and_the_call_out_one_is_not` on a macOS host). `scan`
-//!   carries the tested logic; see notes/mutation-testing/serial-console.md and
+//!   carries the tested logic; see nifeos/record:notes/mutation-testing/serial-console.md and
 //!   `nifeos/record:notes/board-console.md`'s BUGS.
 //! - The rest are `nifeos/record:notes/board-console.md`'s BUGS, in full in `nifeos/record:notes/board-console/limitations.md`.
 //!

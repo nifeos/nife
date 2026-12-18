@@ -1,48 +1,15 @@
 # Rows that only fall: held by crate-workflows helpers/ratchet.py. Run `ratchet.py bank` to lower a row; nothing raises one.
 # nife's one baseline for large debts, nifeos/record#609 F6 D: a small debt is paid to zero and held by a
-# crate-workflows fixed check, and a large one opts into this ratchet. Three measures, one row each:
-#   passive  passives in a document over 2 per 1,000 prose words (passive_voice.py --counts, §213 (writing standards) rule 6)
+# crate-workflows fixed check, and a large one opts into this ratchet. Two measures, one row each:
 #   typos    spelling findings in a file that is not Markdown, at the en-us locale (typos_counts.py)
 #   in-body  comment lines inside function bodies under kernel/ (in_body_comments.py, milestone 929 (comments across first-party Rust))
-# script/lint's "the ratchet" section feeds the three counters to ratchet.py check, and the same
+# The passive rows live in lint/prose-baseline.tsv, beside these rows.
+# script/lint's "the ratchet" section feeds the counters to ratchet.py check, and the same
 # counters run on a checkout of the merge base as --base-counts. Each row is a ceiling: a count above
 # its row fails and one below it passes, and a count above its count at the merge base fails too, so
 # a fall left unbanked cannot be undone. Bank a fall with `ratchet.py bank` to lower its row; a row
 # whose count is 0 fails until bank drops it.
 in-body	kernel/	3431
-passive	AGENTS.md	15
-passive	briefs/README.md	8
-passive	briefs/bench-session.md	10
-passive	briefs/confinement-outsider-pass-launch.md	3
-passive	briefs/confinement-outsider-pass.md	7
-passive	briefs/gate-a-lane.md	8
-passive	briefs/gate-in-ci.md	12
-passive	briefs/main-is-red.md	10
-passive	briefs/merge-and-cleanup.md	18
-passive	briefs/rebase-onto-main.md	10
-passive	briefs/review-a-paydown.md	7
-passive	briefs/run-a-milestone-wide.md	10
-passive	briefs/session-start.md	25
-passive	briefs/survey-the-queue.md	4
-passive	briefs/triage-a-failing-check.md	2
-passive	notes/capabilities.md	10
-passive	notes/documentation.md	21
-passive	notes/file-allocation-table.md	5
-passive	notes/generational-names.md	10
-passive	notes/glob.md	19
-passive	notes/globally-unique-id-partition-table.md	21
-passive	notes/globally-unique-id-partition-table/the-modules.md	5
-passive	notes/globally-unique-id-partition-table/the-proofs.md	5
-passive	notes/inter-process-communication.md	18
-passive	notes/ipc-naming.md	9
-passive	notes/line-discipline.md	28
-passive	notes/machine-discovery.md	13
-passive	notes/paging.md	14
-passive	notes/periodic-deadline-proofs.md	2
-passive	notes/stack.md	16
-passive	notes/video-terminal.md	22
-passive	notes/video-terminal/handoff-and-component.md	8
-passive	notes/video-terminal/palette-keymap-and-script.md	6
 typos	.cargo/mutants.toml	2
 typos	.github/runner-container/Containerfile	1
 typos	.github/workflows/architect-label.yml	2
