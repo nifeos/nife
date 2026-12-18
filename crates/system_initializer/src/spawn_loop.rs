@@ -2,12 +2,13 @@
 //! requests forever, with the caretaker, channel and file-service shapes it carries. Its design is
 //! `nifeos/record:notes/system-initializer.md`, "The spawn service".
 //!
-//! **Each session's ledger page** (nifeos/nife#4824, fork 9a, ruled D on 2026-12-13 (UTC)): the boot
-//! shell and every isolated child shell have one frame, retyped from that session's own budget when
-//! the session is built, and this service rewrites it from the budget's `MemoryRegion::USAGE`
-//! records before each job whose request carries it ([`Service::write_ledger`]). The shell passes its
-//! page by its pass list; this service places only what the shell passed, at
-//! `spawn_protocol::ledger_page::SLOT` with `READ` alone. The service keeps each session's budget
+//! **Each session's ledger page** (nifeos/nife#4824, fork 9a, ruled D on 2026-12-13 (UTC)): a
+//! session here is the boot shell, whose budget is the console arena, or an isolated child shell,
+//! whose arena is its slice. Each has one frame, retyped from that session's arena when the session
+//! is built, and this service rewrites it from the arena's `MemoryRegion::USAGE` records before
+//! each job whose request carries it ([`Service::write_ledger`]). The shell passes its page by its
+//! pass list; this service places only what the shell passed, at
+//! `spawn_protocol::ledger_page::SLOT` with `READ` alone. The service keeps each session's arena
 //! capability whole, since nothing narrows a capability within its own table, and uses it only to
 //! ask `USAGE`.
 //!
@@ -78,26 +79,28 @@ pub(super) struct Channels {
     pub(super) table_generations: u64,
     /// **The remainder pool**: every page of the boot's root region that the shell's share and the
     /// budgets above did not take, held here so that none of the machine's memory is lost to user
-    /// space (ruled 2026-12-12 UTC). Nothing hands it out yet; a broker that lends it to sessions
-    /// is the next step. `None` when the root had nothing left.
+    /// space (ruled 2026-12-12 UTC). Nothing hands it out yet: the console's arena is the shell's
+    /// budget, and a graphical session is built from the job pool. `None` when the root had nothing
+    /// left.
     #[expect(
         dead_code,
-        reason = "held for the broker that will lend it; nothing hands it out yet"
+        reason = "nothing hands it out yet; the console's arena is the shell's budget"
     )]
     pub(super) remainder_pool: Option<u64>,
     /// **The boot shell's session ledger page** (nifeos/nife#4824, fork 9a): the frame the service
-    /// writes and the shell's budget it reads the figures from, or `None` when the shell's budget
+    /// writes and the console arena it reads the figures from, or `None` when the shell's budget
     /// could not pay for the frame. See [`LedgerSource`].
     pub(super) shell_ledger: Option<LedgerSource>,
     /// **The console session's arena** (fork 3 A of nifeos/nife#4824): the progenitor's copy of the
     /// shell's budget. What the console has charged is this region's `COMMITTED` watermark, and
-    /// [`grant_region`](Service::grant_region) splits each job's region from it. Until J6 the
-    /// shell also splits from its own copy. The same capability as `shell_ledger`'s `budget`: the
-    /// console's ledger page is read from it.
+    /// [`grant_region`](Service::grant_region) splits each job's region from it. The shell asks for
+    /// every job's region and splits none itself; slot 3 is its own region, for what it retypes.
+    /// The same capability as `shell_ledger`'s budget: the console's ledger page is read from it.
     pub(super) console_arena: u64,
     /// **The session ledger**: each root session's ceiling, resolved at boot from
-    /// [`ROOT_CEILINGS`] and checked against the pool. A request is admitted against it
-    /// ([`SessionLedger::admit`]).
+    /// [`ROOT_CEILINGS`] and checked against the pool. The console's region requests and a child's
+    /// process region are admitted against it ([`SessionLedger::admit`]); an isolated child's slice
+    /// is charged to the console's ceiling when the console asks for it.
     pub(super) session_ledger: SessionLedger,
     /// READ on the wall clock, endowed to a child whose manifest declares one (DECISIONS §43).
     pub(super) clock_page: u64,

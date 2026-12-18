@@ -1785,19 +1785,20 @@ fn stack_gauge_failures(
     failed
 }
 
-/// **And the job pool came back** (lane fix/riscv64-progenitor-oom, 2026-10-03 UTC). `free`'s
-/// `Yours:` line is the progenitor's job pool as `MemoryRegion::USAGE` sees it, and a pool whose
-/// regions all came back holds `free` itself and little else. Until that date a region returned
-/// out of order stayed a hole for the rest of the boot, so the two pipelines before this line
-/// left two regions behind on every run, every architecture, and the races that sometimes added
-/// more were what ran the pool out under `std_exerciser`. That leak was in the transcript all
-/// along, as 576 used, and nothing read it: this is the read that turns it from intermittent
-/// into a failure on every run.
+/// **And the console session's ledger came back** (lane fix/riscv64-progenitor-oom, 2026-10-03
+/// UTC). `free`'s `Yours:` line is the console session's arena as `MemoryRegion::USAGE` sees it,
+/// and a ledger whose regions all came back holds `free` itself and little else. Until that date a
+/// region returned out of order stayed a hole for the rest of the boot, so the two pipelines before
+/// this line left two regions behind on every run, every architecture, and the races that sometimes
+/// added more were what ran the arena out under `std_exerciser`. That leak was in the transcript
+/// all along, as 576 used, and nothing read it: this is the read that turns it from intermittent
+/// into a failure on every run. Each `swish -c` asks the service for its slice and charges it to
+/// this ceiling.
 fn job_pool_failure(filtered: &str) -> Option<String> {
     let used = yours_used_kibibytes(filtered)?;
     (used > YOURS_CEILING_KIBIBYTES).then(|| {
         format!(
-            "`free` reports {used} KiB of the progenitor's job pool in use, above the \
+            "`free` reports {used} KiB of the console session's ledger in use, above the \
              {YOURS_CEILING_KIBIBYTES} KiB that `free` itself and one job the reaper has not reached yet \
              account for. Something left a region behind: memory_regions' \
              `RegionTable::return_to_parent` is where a returned job's pages go back, and \

@@ -1,8 +1,10 @@
 //! **The isolated child** (milestone 52 (subshells without `fork`), DECISIONS §160 (what a
 //! subshell copies)): `swish -c '<line>'` runs its line in a real child shell process, started by
-//! the spawn service with only what this shell derives from what it holds. The reading is
-//! `grant_plan`'s and the routing is `swish::route`'s, both host-tested; this is the running,
-//! since the capabilities are this shell's to split and delegate.
+//! the spawn service with only what this shell derives from what it holds. The child is a session
+//! whose ceiling is its slice, and the service retypes the child's ledger page from that slice with
+//! the rest of its endowment. The reading is `grant_plan`'s and the routing is `swish::route`'s,
+//! both host-tested; this is the running, since the capabilities are this shell's to split and
+//! delegate.
 //!
 //! The parent delegates exactly one capability, the child's slice of this session's ceiling, 448
 //! pages unless `--pass memory=<pages>` names another size, and the service derives the rest: the
@@ -11,6 +13,10 @@
 //! stands in. The child therefore holds nothing its parent could not derive, and what it was not
 //! given it cannot reach (§160): it holds the service authorities its parent passed with `--pass`
 //! and no other, so the service refuses a job of its that declares one not passed.
+//!
+//! When the child ends, by its status or a `^C`, its slice and its process region are destroyed,
+//! and the service sweeps what it kept for the jobs the child held (proposal step 5, fork 4 A of
+//! nifeos/nife#4824).
 //!
 //! # BUGS
 //!
@@ -375,8 +381,10 @@ fn receive_within_a_beat(wake: Option<(u64, u64)>) -> Option<(u64, u64)> {
 /// **End the child shell on `^C`** (ruled 2026-12-12 (UTC), nifeos/nife#4774): reclaim its region,
 /// which force-kills it silently, then its budget with every job it built there, then release its
 /// label, which the spawn service answers [`spawn_protocol::SHELL_CHILD_FAILED`] for, the word
-/// this wait is parked on. The release goes only once the region is back, as a held job's does
-/// ([`held::collect`](super::held)): a child still there could still use what the label holds.
+/// this wait is parked on, and whose reap also sweeps what the service filed for the jobs the
+/// child held (proposal step 5, fork 4 A). The release goes only once the region is back, as a held
+/// job's does ([`held::collect`](super::held)): a child still there could still use what the label
+/// holds.
 fn end_child(c: ChildRegion, budget: &mut Option<u64>) {
     let back = reclaim_subtree(c.slot);
     capability_delete(c.slot);
