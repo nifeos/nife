@@ -15,7 +15,7 @@
 //! `accept`, proved on the host in the `domain_name_stub_resolver` crate (`partsfoundry/domain_name_stub_resolver`); a UDP name server a test owned
 //! would have to bind a host port (nifeos/record:notes/name-resolution.md, "Why DNS over TCP in the test").
 
-use domain_name_resolution_contract::{
+use moho_abi::domain_name_resolution::{
     MAXIMUM_GRANTS, MAXIMUM_IPV4_ADDRESSES, Outcome, Refusal, control_answer, endowment,
     forget_message, grant_messages, status,
 };
@@ -267,7 +267,7 @@ fn a_granted_client_resolves_inside_its_zone_and_nothing_outside_it() {
         assert_eq!(
             (got.status, got.detail),
             (case.status, case.detail),
-            "{}: the resolver answered status {} detail {} (domain_name_resolution_contract::status)",
+            "{}: the resolver answered status {} detail {} (moho_abi::domain_name_resolution::status)",
             case.name,
             got.status,
             got.detail,
@@ -424,7 +424,7 @@ fn a_refused_grant_is_answered_with_its_reason() {
     let service = start_resolver(nobody, nobody, &mut held);
 
     let served = moho_abi::served_versions::ServedVersions::current_only(
-        domain_name_resolution_contract::VERSION,
+        moho_abi::domain_name_resolution::VERSION,
     );
     assert_eq!(
         crate::sched::ipc_call(service, [0, 0])[..2],

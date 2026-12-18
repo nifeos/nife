@@ -13,7 +13,7 @@
 use std::io::{ErrorKind, Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
 
-use domain_name_resolution_contract::status;
+use moho_abi::domain_name_resolution::status;
 use domain_name_resolution_fixture::CASES;
 use socket_fixture::ECHO_PEER_PORT;
 

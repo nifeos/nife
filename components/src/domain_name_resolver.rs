@@ -2,7 +2,7 @@
 //! IPv4 addresses for a client holding a grant to ask, and nobody else (nifeos/record:notes/name-resolution.md).
 //!
 //! A client of `net_stack` and a server to its own clients: the contract is
-//! `crates/domain_name_resolution_contract`, and the `domain_name_stub_resolver` crate's `Query::accept`
+//! `moho_abi::domain_name_resolution`, and the `domain_name_stub_resolver` crate's `Query::accept`
 //! decides what is believed. **A name is judged against its badge's granted zone before anything is
 //! sent**, so a client granted `nife.test` asking about `example.com` gets [`status::DENIED`] and
 //! the network sees nothing. Only badge 0, the spawner's, can grant. **With no entropy it asks
@@ -30,7 +30,7 @@
 #![allow(missing_docs)]
 #![no_main]
 
-use domain_name_resolution_contract::{
+use moho_abi::domain_name_resolution::{
     self as protocol, Grants, IPV4_ADDRESSES_OFFSET_BYTES, MAXIMUM_IPV4_ADDRESSES,
     MAXIMUM_NAME_FIELD_BYTES, NAME_OFFSET_BYTES, Outcome, endowment, network_step, status,
 };
@@ -170,7 +170,7 @@ enum Fail {
 
 user_mode_runtime::program_entry!(start);
 
-/// The start words ([`domain_name_resolution_contract::endowment`]) name the server and the
+/// The start words ([`moho_abi::domain_name_resolution::endowment`]) name the server and the
 /// transport, which the spawner reads from the DHCP lease.
 fn start(server: u64, port_and_transport: u64, _unused: u64) -> ! {
     // SAFETY: one thread, and `_start` is the only code that names `STATE`, once, here.

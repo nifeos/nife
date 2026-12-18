@@ -11,11 +11,11 @@
 //! Not published: nothing outside this tree has a reason to read it.
 //!
 //! Name: ratified 2026-11-20 (UTC) (block 1086): `domain_name_resolution_fixture`, the crate that
-//! holds what `domain_name_resolution_contract` held as its `fixture` module. It takes its
+//! holds what `moho_abi::domain_name_resolution` held as its `fixture` module. It takes its
 //! contract's name, as `file_system_fixture` and `socket_fixture` do. Refused
 //! `name_resolver_fixture`, after the program.
 
-use domain_name_resolution_contract::{reject_code, status};
+use moho_abi::domain_name_resolution::{reject_code, status};
 use domain_name_stub_resolver::ReplyError;
 
 /// The zone the test grants its client.
