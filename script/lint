@@ -2714,10 +2714,6 @@ REGISTRY = {
         'how many Kani proof harnesses crates/page_frames carries',
         lambda: _harness_hits().get('page_frames', 0),
     ),
-    'inter-process-communication-harnesses': (
-        'how many Kani proof harnesses crates/inter_process_communication carries',
-        lambda: _harness_hits().get('inter_process_communication', 0),
-    ),
     'address-space-id-harnesses': (
         'how many Kani proof harnesses crates/address_space_id carries',
         lambda: _harness_hits().get('address_space_id', 0),
@@ -3248,7 +3244,7 @@ echo "==> names meet the current naming rules"
 # A name a change adds or renames passes every mechanical naming check; the unratified names that
 # do not yet are a baseline that only shrinks, and ratified names are exempt. The manual is
 # helpers/name_checks.py's header.
-python3 helpers/baseline_layout.py --selftest
+python3 vendor/crate-workflows/helpers/baseline_layout.py --selftest
 python3 helpers/name_checks.py --selftest
 python3 helpers/name_checks.py --check
 # The prose of design/naming.md and the template's word list say the same thing

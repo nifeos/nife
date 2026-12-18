@@ -326,7 +326,7 @@ pub fn quoted() { let s = "ctx"; let i = 0; let x2 = 0; }
         if got != want:
             failed.append(f'findings {got}, wanted {want}')
         for word in ('slot', 'kani', 'generation', 'id', 'pci', 'crc', 'len', 'iter', 'lba',
-                     'mutexes', 'tcp', 'udp', 'ipv'):
+                     'mutexes', 'tcp', 'udp', 'ipv', 'gpu', 'jpeg'):
             if not vocabulary.is_word(word):
                 failed.append(f'{word} is reported, and it is a word')
         names = rust_names.definitions('pub struct PageFrameAllocator; pub fn allocator() {}')

@@ -84,7 +84,7 @@ reach past the boundaries the kernel enforces. Anything that breaks one of these
 - **IPC.** Anything that lets a message reach an endpoint the sender cannot name, a reply
   capability be used twice or by the wrong thread, or a server be confused about which client it is
   answering (DECISIONS §12 (Call/Reply IPC), §26 (the fault endpoint);
-  `crates/inter_process_communication`).
+  `inter_process_communication`).
 - **The system call surface.** Any `svc`/`ecall` argument, from EL0, that panics the kernel, corrupts
   kernel state, leaks kernel memory, or costs unbounded kernel time. The surface is deliberately
   narrow and every method is meant to validate its own inputs (DECISIONS §4 (kernel shape) rule 3,
