@@ -1923,9 +1923,9 @@ checksum = "e6e4313cd5fcd3dad5cafa179702e2b244f760991f45397d14d4ebf38247da75"
 
 [[package]]
 name = "universal_serial_bus_host"
-version = "0.1.0"
+version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "dd3866d0dab687759c93eeee93809609e27f3ae531dfbbfe92c641f05b59687e"
+checksum = "6596c2752f5a829f60088450252d414ec46d4d3e881b00ab13b6c0a2d861743e"
 
 [[package]]
 name = "uptime"

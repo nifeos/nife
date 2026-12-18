@@ -47,7 +47,7 @@ impl Host {
             &mut device.control,
             setup,
             self.dma_phys + buffer,
-            setup.length,
+            setup.length_bytes,
             |placement| {
                 Host::put(
                     device_base(k.device) + direct_memory_access::CONTROL_RING_OFFSET_BYTES,

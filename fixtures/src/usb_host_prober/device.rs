@@ -223,7 +223,7 @@ fn find_everything(
             continue;
         };
         let found = Found {
-            configuration_value: header.value(),
+            configuration_value: header.configuration_value(),
             keyboard: tell(path, index, "find_boot_keyboard", find_boot_keyboard(bytes)),
             mouse: tell(path, index, "find_boot_mouse", find_boot_mouse(bytes)),
             storage: tell(path, index, "find_mass_storage", find_mass_storage(bytes)),
@@ -262,7 +262,7 @@ fn read_configuration(host: &mut Host, d: usize, index: u8) -> Result<usize, Fai
         d,
         SetupPacket::get_descriptor(CONFIGURATION, index, length),
     )?;
-    let total = ConfigurationHeader::parse(reply(moved)).map_or(length, |h| h.total_length());
+    let total = ConfigurationHeader::parse(reply(moved)).map_or(length, |h| h.total_length_bytes());
     control(
         host,
         d,
