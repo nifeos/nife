@@ -318,7 +318,7 @@ impl<'a> PageFrameAllocator<'a> {
     /// power of two, when `count` is zero, or when no free run that long starts on such an address.
     ///
     /// For hardware whose table base register drops the low address bits: a Generic Interrupt
-    /// Controller version 3 (GICv3) redistributor's `GICR_PENDBASER` keeps bits 51:16, so its pending table starts on a 64 KiB
+    /// Controller version 3 (`GICv3`) redistributor's `GICR_PENDBASER` keeps bits 51:16, so its pending table starts on a 64 KiB
     /// boundary, sixteen frames. The alignment is of the physical address, not of the frame's
     /// index, since the allocator's own base need not be aligned. The scan is O(total), as
     /// [`alloc_contiguous`](Self::alloc_contiguous)'s is, and leaves the hint where it was for
@@ -592,8 +592,8 @@ mod verification {
         };
         let a = allocator.alloc();
         let b = allocator.alloc();
-        if let (Some(first), Some(second)) = (a, b) {
-            assert_ne!(first.physical_address(), second.physical_address());
+        if let (Some(first), Some(other)) = (a, b) {
+            assert_ne!(first.physical_address(), other.physical_address());
         }
     }
 
