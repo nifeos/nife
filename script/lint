@@ -215,8 +215,8 @@ done
 # real hook, stubbed gates and a `gh` that fails if called. helpers/pre-push-selftest.sh says more.
 helpers/pre-push-selftest.sh >/dev/null
 # A process that has exited and waits to be reaped is not one left running (#4886); five
-# selftests ask helpers/live-process.sh. helpers/live-process-selftest.sh says more.
-helpers/live-process-selftest.sh >/dev/null
+# selftests ask helpers/live-process.sh, which is the pinned copy. Its selftest says more.
+sh vendor/crate-workflows/helpers/live-process-selftest.sh >/dev/null
 # The hook's lint skip, proved at the hook: a marker skips a run it saw pass, every changed input
 # runs again, and every failure to key or record lands on a run (no cargo; the stubs are shells).
 # helpers/pre-push-lint-cache-selftest.sh says more.
@@ -1233,7 +1233,7 @@ M267EOF
 # **This checks the bookkeeping, not the ordering, and the difference is the whole design.** Pairing
 # two fences is a dataflow problem across functions, across binaries and sometimes across address
 # spaces; in this tree the other half is frequently not a fence at all but a blocking IPC rendezvous
-# whose happens-before edge lives inside the kernel's lock (`crates/test_and_set_lock`). Nothing an AST can
+# whose happens-before edge lives inside the kernel's lock (`test_and_set_lock`, in its own repository). Nothing an AST can
 # see. So this takes the posture of milestone 112 (the SAFETY comments that bind nobody) instead: a
 # narrow check that is true beats a broad one that is aspirational. What it buys is the forcing function, because an author made to write down
 # where the partner lives has to go and look for it, and that is exactly the step neither 43's nor
@@ -2700,10 +2700,6 @@ REGISTRY = {
     'page-tables-harnesses': (
         'how many Kani proof harnesses crates/page_tables carries',
         lambda: _harness_hits().get('page_tables', 0),
-    ),
-    'page-frames-harnesses': (
-        'how many Kani proof harnesses crates/page_frames carries',
-        lambda: _harness_hits().get('page_frames', 0),
     ),
     'address-space-id-harnesses': (
         'how many Kani proof harnesses crates/address_space_id carries',

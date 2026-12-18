@@ -1,24 +1,15 @@
 #!/bin/sh
-# Print the apt packages of one group in helpers/apt-packages.txt, or of every group, one per line
-# and without repeats.
+# helpers/apt-packages.sh: print the apt packages of one group in helpers/apt-packages.txt, or of
+# every group, one per line and without repeats. The engine is vendored at vendor/crate-workflows
+# (pinned); every crate repository runs the same copy. This file keeps the call site's path and
+# points the engine at nife's list.
 #
 #     helpers/apt-packages.sh                 every package
 #     helpers/apt-packages.sh qemu-runtime    one group's packages
 #
-# script/ci-qemu and script/bootstrap read the list through this, so what they install is one list. Exits 1 for an unknown group.
-#
-# Name: provisional, provisional.
+# script/ci-qemu and script/bootstrap read the list through this, so what they install is one list.
 
 set -eu
-
-list="$(dirname "$0")/apt-packages.txt"
-group=${1:-}
-out=$(awk -v group="$group" '
-    /^#/ || NF == 0 { next }
-    group == "" || $1 == group { found = 1; for (i = 2; i <= NF; i++) if (!seen[$i]++) print $i }
-    END { if (!found) exit 1 }
-' "$list") || {
-    echo "apt-packages: no group '$group' in $list" >&2
-    exit 1
-}
-echo "$out"
+root="$(CDPATH='' cd -- "$(dirname "$0")/.." && pwd)"
+exec sh "$root/vendor/crate-workflows/helpers/apt-packages.sh" \
+    --list "$root/helpers/apt-packages.txt" "$@"

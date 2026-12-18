@@ -115,7 +115,7 @@ fn cargo_metadata() -> Result<String, String> {
 }
 
 /// The directory and version of one package in this workspace's dependency graph.
-pub(super) fn package_directory_and_version(package: &str) -> Result<(PathBuf, String), String> {
+pub(crate) fn package_directory_and_version(package: &str) -> Result<(PathBuf, String), String> {
     let text = cargo_metadata()?;
     let document = Json::parse(&text)?;
     let Some(Json::Array(packages)) = document.field("packages") else {

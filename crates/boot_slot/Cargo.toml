@@ -17,4 +17,4 @@ license.workspace = true
 workspace = true
 
 [dependencies]
-globally_unique_id_partition_table = { version = "0.1.0", path = "../globally_unique_id_partition_table" }
+globally_unique_id_partition_table = { version = "0.1.0", git = "https://github.com/partsfoundry/globally_unique_id_partition_table", rev = "740a77538f451e20f42a61e49ffd727d284cf8cb" }

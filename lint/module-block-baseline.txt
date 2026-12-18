@@ -2275,11 +2275,8 @@ crates/free/src/lib.rs::write_diagnostics
 
 crates/free/src/lib.rs::write_report
 
-crates/globally_unique_id_partition_table/src/crc.rs
 
-crates/globally_unique_id_partition_table/src/crc.rs::crc32
 
-crates/globally_unique_id_partition_table/src/entry.rs
 
 
 
@@ -2287,126 +2284,25 @@ crates/globally_unique_id_partition_table/src/entry.rs
 
 
 
-crates/globally_unique_id_partition_table/src/entry.rs::Entry
 
-crates/globally_unique_id_partition_table/src/entry.rs::NAME
 
-crates/globally_unique_id_partition_table/src/entry.rs::NAME_UNITS
 
 
-crates/globally_unique_id_partition_table/src/entry.rs::UNUSED
 
-crates/globally_unique_id_partition_table/src/entry.rs::blocks
 
-crates/globally_unique_id_partition_table/src/entry.rs::decode
 
-crates/globally_unique_id_partition_table/src/entry.rs::encode
 
-crates/globally_unique_id_partition_table/src/entry.rs::is_used
 
-crates/globally_unique_id_partition_table/src/entry.rs::name_utf8
 
-crates/globally_unique_id_partition_table/src/entry.rs::new
 
-crates/globally_unique_id_partition_table/src/entry.rs::overlaps
 
-crates/globally_unique_id_partition_table/src/entry.rs::with_name
 
-crates/globally_unique_id_partition_table/src/error.rs::BackupMismatch
 
-crates/globally_unique_id_partition_table/src/error.rs::Error
 
 
-crates/globally_unique_id_partition_table/src/guid.rs
 
-crates/globally_unique_id_partition_table/src/guid.rs::APPLE_APFS
 
-crates/globally_unique_id_partition_table/src/guid.rs::APPLE_HFS_PLUS
 
-crates/globally_unique_id_partition_table/src/guid.rs::EFI_SYSTEM
-
-crates/globally_unique_id_partition_table/src/guid.rs::LINUX_FILESYSTEM
-
-crates/globally_unique_id_partition_table/src/guid.rs::MICROSOFT_BASIC_DATA
-
-
-
-crates/globally_unique_id_partition_table/src/guid.rs::UNUSED
-
-crates/globally_unique_id_partition_table/src/guid.rs::name
-
-crates/globally_unique_id_partition_table/src/header.rs
-
-
-
-crates/globally_unique_id_partition_table/src/header.rs::Header
-
-
-crates/globally_unique_id_partition_table/src/header.rs::RESERVED
-
-crates/globally_unique_id_partition_table/src/header.rs::SIGNATURE
-
-crates/globally_unique_id_partition_table/src/header.rs::SIGNATURE
-
-crates/globally_unique_id_partition_table/src/header.rs::decode
-
-crates/globally_unique_id_partition_table/src/header.rs::encode_into
-
-crates/globally_unique_id_partition_table/src/lib.rs::DEFAULT_ENTRY_COUNT
-
-crates/globally_unique_id_partition_table/src/lib.rs::ENTRY_ARRAY_BYTES
-
-
-crates/globally_unique_id_partition_table/src/lib.rs::is_block_size_ok
-
-
-
-
-crates/globally_unique_id_partition_table/src/span.rs
-
-crates/globally_unique_id_partition_table/src/span.rs::Span
-
-
-crates/globally_unique_id_partition_table/src/span.rs::covering
-
-
-
-
-crates/globally_unique_id_partition_table/src/table.rs::block_count
-
-
-crates/globally_unique_id_partition_table/src/table.rs::check_backup
-
-
-crates/globally_unique_id_partition_table/src/table.rs::create
-
-crates/globally_unique_id_partition_table/src/table.rs::disk_guid
-
-
-
-crates/globally_unique_id_partition_table/src/table.rs::entry_array
-
-crates/globally_unique_id_partition_table/src/table.rs::entry_array_blocks
-
-crates/globally_unique_id_partition_table/src/table.rs::entry_count
-
-
-crates/globally_unique_id_partition_table/src/table.rs::header
-
-
-crates/globally_unique_id_partition_table/src/table.rs::parse
-
-crates/globally_unique_id_partition_table/src/table.rs::partitions
-
-
-crates/globally_unique_id_partition_table/src/table.rs::write_backup_header
-
-crates/globally_unique_id_partition_table/src/table.rs::write_primary_header
-
-
-crates/globally_unique_id_partition_table/src/testing.rs
-
-crates/globally_unique_id_partition_table/src/testing.rs::sample_disk
 
 
 
@@ -4221,34 +4117,20 @@ crates/package_index/src/lib.rs::sources
 
 crates/package_index/src/lib.rs::target_path
 
-crates/page_frames/src/lib.rs::PageFrame
-
-crates/page_frames/src/lib.rs::PageFrameAllocator
-
-crates/page_frames/src/lib.rs::Stats
-
-crates/page_frames/src/lib.rs::alloc
-
-crates/page_frames/src/lib.rs::alloc_contiguous
 
 
-crates/page_frames/src/lib.rs::containing
 
-crates/page_frames/src/lib.rs::free
 
-crates/page_frames/src/lib.rs::is_used
 
-crates/page_frames/src/lib.rs::largest_free_run
 
-crates/page_frames/src/lib.rs::mark_free
 
-crates/page_frames/src/lib.rs::mark_used
 
-crates/page_frames/src/lib.rs::new
 
-crates/page_frames/src/lib.rs::page_frames_in
 
-crates/page_frames/src/lib.rs::stats
+
+
+
+
 
 crates/page_tables/src/aarch64.rs
 
@@ -8144,8 +8026,6 @@ notes/documentation.md
 notes/generational-names.md
 
 notes/glob.md
-
-notes/globally-unique-id-partition-table.md
 
 notes/ipc-naming.md
 

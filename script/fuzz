@@ -15,11 +15,9 @@
 #
 # **Seeds are passed as read-only corpus directories, never copied** into the tree.
 # `crates/machine_discovery/tests/fixtures` holds real device trees dumped from the boards we
-# boot, and `crates/globally_unique_id_partition_table/tests/fixtures` holds two real disks
-# formatted by `sgdisk` and by Apple's Disk Utility. Those are already in the tree with their own
-# reason to exist, and duplicating their bytes under `fuzz/seeds/` would create a second copy that
-# can drift from the first. libFuzzer writes only to the FIRST corpus directory it is given, so the
-# fixtures stay untouched.
+# boot. Those are already in the tree with their own reason to exist, and duplicating their bytes
+# under `fuzz/seeds/` would create a second copy that can drift from the first. libFuzzer writes
+# only to the FIRST corpus directory it is given, so the fixtures stay untouched.
 #
 # Not part of script/lint or script/test, on purpose. Both are gates a developer waits on, and a
 # minute per target is not a wait either of them should grow.
@@ -44,7 +42,7 @@ cd "$(dirname "$0")/.."
 #
 # The ext4 targets live with the ext4 package repository, `nifeos/ext4`, whose fuzz workspace
 # carries them.
-targets="device_tree_patch_initial_ramdisk globally_unique_id_partition_table http_response_feed package_archive_roundtrip package_index_text grant_plan_line capability_manifest_note_decode redoxfs_server_session system_log_session compositor_session acpi_firmware_tables machine_description_from_device_tree video_terminal_feed block_roster_read block_roster_write"
+targets="device_tree_patch_initial_ramdisk http_response_feed package_archive_roundtrip package_index_text grant_plan_line capability_manifest_note_decode redoxfs_server_session system_log_session compositor_session acpi_firmware_tables machine_description_from_device_tree video_terminal_feed block_roster_read block_roster_write"
 
 usage() {
     cat <<'EOF'
@@ -67,7 +65,6 @@ while [ $# -gt 0 ]; do
         --shard=*) shard="${1#--shard=}"; shift ;;
         --list)
             echo "device_tree_patch_initial_ramdisk  the loader's copy of the firmware's tree: refused, or the kernel reads back the archive it was given"
-            echo "globally_unique_id_partition_table  GUID partition table, off a disk somebody else formatted"
             echo "http_response_feed  a package fetch's HTTP head, off the network and before the digest check"
             echo "package_archive_roundtrip  a package reads back what was written, and verifies"
             echo "capability_manifest_note_decode  a foreign program's manifest notes: one encoding per manifest, every version, zones and verbs"
