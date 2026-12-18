@@ -8,7 +8,7 @@
 //! Name: ratified 2026-09-17 (calef, §154 (the acronym test is whether the phrase is spoken)), the
 //! program's half 2026-09-18: it shares the crate's name, as `compositor` does. Refused
 //! `nvme_server`, `nvme_driver` and `non_volatile_memory_express_server` (34 bytes, past the
-//! 32-byte `NAME_LEN`, which was not raised for it).
+//! 32-byte `MAXIMUM_NAME_BYTES`, which was not raised for it).
 
 #![no_std]
 // Program entry points, not the crates/ library surface milestone 68's ratchet tracks

@@ -58,7 +58,6 @@ documentation abbreviations 49
 documentation prose_acronyms 5
 documentation readme_acronyms 1
 documentation register_names 5
-domain_name_resolution_contract abbreviations 3
 driver_process_contract abbreviations 38
 driver_process_contract prose_acronyms 18
 driver_process_contract register_names 8
@@ -113,10 +112,6 @@ measured_boot register_names 3
 memory_corruption_canary_gate abbreviations 2
 memory_regions abbreviations 23
 moho_partition_types abbreviations 3
-nifefs abbreviations 30
-nifefs prose_acronyms 4
-nifefs readme_acronyms 2
-nifefs register_names 4
 number_writer abbreviations 2
 package_archive abbreviations 17
 package_archive prose_acronyms 2

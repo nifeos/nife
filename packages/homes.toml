@@ -147,11 +147,6 @@ paths = ["notes/machine-discovery.md"]
 
 [[home]]
 status = "undecided"
-reason = "about crates/nifefs alone; it leaves with that crate (§315)"
-paths = ["notes/nifefs.md"]
-
-[[home]]
-status = "undecided"
 reason = "about the kernel's PCI bring-up alone; it leaves with the kernel"
 paths = ["notes/vl805-behind-jh7110-port-zero.md"]
 

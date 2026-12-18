@@ -30,7 +30,6 @@ members = [
     "crates/base_digest_contract",
     "crates/boot_information_contract",
     "crates/login_contract",
-    "crates/nifefs",
     "crates/package_archive",
     "crates/package_index",
     "crates/system_manifest",
@@ -81,7 +80,6 @@ members = [
     "crates/line_editor_component",
     "crates/loaded_image_check",
     "crates/documentation",
-    "crates/domain_name_resolution_contract",
     "crates/measured_boot",
     "crates/capability_manifest_note",
     "crates/disk_tree",
@@ -130,7 +128,6 @@ exclude = [
     "tools/redoxfs_host",
     "fuzz",
     "crates/master_boot_record/fuzz",
-    "crates/domain_name_resolution_contract/fuzz",
 ]
 
 # Shared package metadata. Each member opts in with `license.workspace = true`, so the

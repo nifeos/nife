@@ -42,8 +42,9 @@ cd "$(dirname "$0")/.."
 # The `block_roster_*` targets are `moho_abi`'s own, run from the checkout this tree pins
 # (`prepare_moho_abi`), so the targets and their seeds have one copy, in that repository.
 #
-# The ext4 targets live with the ext4 package repository, nifeos/ext4.
-targets="device_tree_patch_initial_ramdisk globally_unique_id_partition_table http_response_feed nifefs_roundtrip package_archive_roundtrip package_index_text grant_plan_line capability_manifest_note_decode redoxfs_server_session system_log_session compositor_session acpi_firmware_tables machine_description_from_device_tree video_terminal_feed block_roster_read block_roster_write"
+# The ext4 targets live with the ext4 package repository, `nifeos/ext4`, whose fuzz workspace
+# carries them.
+targets="device_tree_patch_initial_ramdisk globally_unique_id_partition_table http_response_feed package_archive_roundtrip package_index_text grant_plan_line capability_manifest_note_decode redoxfs_server_session system_log_session compositor_session acpi_firmware_tables machine_description_from_device_tree video_terminal_feed block_roster_read block_roster_write"
 
 usage() {
     cat <<'EOF'
@@ -68,7 +69,6 @@ while [ $# -gt 0 ]; do
             echo "device_tree_patch_initial_ramdisk  the loader's copy of the firmware's tree: refused, or the kernel reads back the archive it was given"
             echo "globally_unique_id_partition_table  GUID partition table, off a disk somebody else formatted"
             echo "http_response_feed  a package fetch's HTTP head, off the network and before the digest check"
-            echo "nifefs_roundtrip  the archive writer and reader agree (a property, not a panic)"
             echo "package_archive_roundtrip  a package reads back what was written, and verifies"
             echo "capability_manifest_note_decode  a foreign program's manifest notes: one encoding per manifest, every version, zones and verbs"
             echo "package_index_text  the package index: a fetched index cannot point jig at a non-public address, and versions order"
