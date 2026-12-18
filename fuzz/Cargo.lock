@@ -658,7 +658,7 @@ checksum = "1c107b6f4780854c8b126e228ea8869f4d7b71260f962fefb57b996b8959ba6b"
 [[package]]
 name = "sha256_digest"
 version = "0.1.0"
-source = "git+https://github.com/partsfoundry/sha256_digest?rev=15fa34531838fe626dc0db7bcfc3b8671841a74c#15fa34531838fe626dc0db7bcfc3b8671841a74c"
+source = "git+https://github.com/partsfoundry/sha256_digest?rev=95efbda68290138951840835a3cc15c2398d3d4b#95efbda68290138951840835a3cc15c2398d3d4b"
 
 [[package]]
 name = "shlex"
