@@ -6,7 +6,7 @@
 //! (`fixtures/src/window.rs`), the kernel-side test and the host scanout check, so none can drift.
 //! It holds no authorization code: every per-client fact lives in per-client memory and the reply
 //! words carry status only. No GPU acceleration, fonts, window management or alpha blending. See
-//! `nifeos/record:notes/compositor.md`, and notes/compositor/arithmetic.md for the scene and the clips.
+//! `nifeos/record:notes/compositor.md`, and nifeos/record:notes/compositor/arithmetic.md for the scene and the clips.
 //!
 //! Name: ratified 2026-08-01 (calef), replacing `compose`. Refused `compose` (a verb, where a
 //! namespace is a thing), `compositor_proto` (promises a wire definition and delivers an algorithm)
@@ -246,7 +246,7 @@ impl Window {
 /// for pixel. The geometry makes a wrong composite fail: three sizes, overlap, and a window hanging
 /// off the left edge. Each surface is at most four page frames, because the kernel maps a surface
 /// one `Spawn::maps` entry a page (`kernel/src/user/compositor_service.rs`'s
-/// `MAXIMUM_SURFACE_PAGES`, asserted at build time). See notes/compositor/arithmetic.md for why
+/// `MAXIMUM_SURFACE_PAGES`, asserted at build time). See nifeos/record:notes/compositor/arithmetic.md for why
 /// each choice.
 pub const SCENE: &[Window] = &[
     Window::new(16, 26, 72, 52),
@@ -475,7 +475,7 @@ pub fn commit_damage(win: &Window, x: u32, y: u32, w: u32, h: u32) -> (Rect, u32
 /// `SCENE[i].pixels()` long, or empty for a window that has never committed (drawn as nothing).
 /// `damage` is in screen coordinates and clipped here, so a caller cannot make this write outside
 /// the framebuffer. Background first, then each opaque window in stacking order; every pixel
-/// outside `damage` is left as it was. See notes/compositor/arithmetic.md.
+/// outside `damage` is left as it was. See nifeos/record:notes/compositor/arithmetic.md.
 pub fn composite(screen: &mut [u32], sources: &[&[u32]], n: usize, damage: Rect) {
     let damage = damage.intersect(&Rect::screen());
     if damage.is_empty() {

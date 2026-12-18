@@ -1,11 +1,12 @@
 //! Fuzz the package **round trip**: write a package, parse it back, verify every member.
 //!
 //! §197 (a package is one archive file) owed the reader *"a fuzz target and the Kani treatment
-//! `crates/nifefs` and the ELF reader already carry."* This is the target, in `nifefs_roundtrip`'s
-//! round-trip shape. **The property:** for any set of (name, bytes) the writer accepts, the file
+//! `nifefs` and the ELF reader already carry."* This is the target, in the round-trip shape
+//! `nifefs` uses. **The property:** for any set of (name, bytes) the writer accepts, the file
 //! parses, holds exactly that many members, reads each name back byte-identical, and passes its own
 //! digest check; failing the last would make a verifier refuse a package for no reason a user could
-//! act on. The input is structured, for `nifefs_roundtrip`'s reason.
+//! act on. The input is structured, as `nifefs`'s is, because the interesting shapes are built
+//! rather than found in bytes.
 
 #![no_main]
 

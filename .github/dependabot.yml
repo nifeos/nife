@@ -74,8 +74,6 @@ updates:
   - package-ecosystem: cargo
     directories:
       - "/c_library"
-      - "/crates/master_boot_record/fuzz"
-      - "/crates/domain_name_resolution_contract/fuzz"
       - "/cryptography_exerciser"
       - "/cryptography_provider"
       - "/jig"
@@ -84,10 +82,6 @@ updates:
       - "/pinned_tls_exerciser"
       - "/std_exerciser"
       - "/tools/glyph_atlas_generator"
-      - "/tools/ext4_oracle"
-      - "/tools/ext4_oracle_fuzz"
-      - "/crates/rsext4_volume"
-      - "/tools/ext4_server_program"
       - "/tools/host_reordering_litmus"
       - "/tools/jh7110_entropy_board_check"
       - "/tools/jh7110_clock_board_check"
