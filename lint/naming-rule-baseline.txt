@@ -101,9 +101,7 @@ crates/machine_discovery/src/riscv64.rs::SBI_IPI spelled-out
 
 
 
-crates/nifefs/src/lib.rs::DIR_BLOCKS spelled-out
 
-crates/nifefs/src/lib.rs::name_eq question-shape
 
 
 

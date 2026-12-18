@@ -214,7 +214,7 @@ fn start_block_of(image: &[u8], name: &str) -> u32 {
     nifefs::Fs::parse(image)
         .expect("the test image parses")
         .entries()
-        .find(|entry| entry.name_eq(name))
+        .find(|entry| entry.is_named(name))
         .expect("the file is in the image")
         .start_block
 }
@@ -224,7 +224,7 @@ fn start_block_of(image: &[u8], name: &str) -> u32 {
 #[test]
 fn find_file_returns_the_start_block_nifefs_recorded() {
     let longest = "the-thirty-two-byte-name-is-full";
-    assert_eq!(longest.len(), nifefs::NAME_LEN);
+    assert_eq!(longest.len(), nifefs::MAXIMUM_NAME_BYTES);
     let disk = image(&[
         ("motd", b"hello"),
         ("scratch", &[0u8; 512]),
@@ -243,8 +243,8 @@ fn find_file_returns_the_start_block_nifefs_recorded() {
     assert_eq!(find_file(directory, b"absent"), None);
 }
 
-/// A name longer than the field names no entry, even when its first `NAME_LEN` bytes are an
-/// entry's whole name: the lookup answers `None` rather than reading past the field.
+/// A name longer than the field names no entry, even when its first `MAXIMUM_NAME_BYTES` bytes are
+/// an entry's whole name: the lookup answers `None` rather than reading past the field.
 #[test]
 fn find_file_refuses_a_name_longer_than_the_field() {
     let longest = "the-thirty-two-byte-name-is-full";
@@ -266,7 +266,7 @@ fn find_file_reads_nothing_past_its_slice() {
     );
     assert_eq!(find_file(block, b"absent"), None);
     // Cut inside the first entry's start block: the entry is not visible.
-    let cut = nifefs::HEADER_LEN + nifefs::NAME_LEN + 2;
+    let cut = nifefs::HEADER_BYTES + nifefs::MAXIMUM_NAME_BYTES + 2;
     assert_eq!(find_file(&block[..cut], b"motd"), None);
     assert_eq!(find_file(&block[..4], b"motd"), None);
 }

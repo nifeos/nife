@@ -30,7 +30,6 @@ members = [
     "crates/base_digest_contract",
     "crates/boot_information_contract",
     "crates/login_contract",
-    "crates/nifefs",
     "crates/package_archive",
     "crates/package_index",
     "crates/system_manifest",

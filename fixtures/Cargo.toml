@@ -684,7 +684,7 @@ login_contract = { version = "0.1.0", path = "../crates/login_contract" }
 timetable = { version = "0.1.0", path = "../crates/timetable" }
 compositor = { version = "0.1.0", path = "../crates/compositor" }
 coremark = { version = "0.1.0", path = "../crates/coremark" }
-nifefs = { version = "0.1.0", path = "../crates/nifefs" }
+nifefs = { version = "0.1.0", git = "https://github.com/nifeos/nifefs", rev = "1e0ead3b253fcc566302936189b6e7f6bac0a52f" }
 static_elf = { version = "0.1.0-pre.2", git = "https://github.com/partsfoundry/static_elf", rev = "f71cf3405824b9a0a0942b8b34ca79a1c5f6a432" }
 # The fixtures that carry a manifest note (milestone 597 (a program carries its manifest in an ELF
 # note), provisional): `greeting`, and the unvouched witness whose note asks for what it will not be

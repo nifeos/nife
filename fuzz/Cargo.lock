@@ -259,7 +259,6 @@ dependencies = [
  "libfuzzer-sys",
  "machine_discovery",
  "moho_abi",
- "nifefs",
  "package_archive",
  "package_index",
  "redoxfs",
@@ -481,10 +480,6 @@ source = "git+https://github.com/nifeos/moho_abi?rev=7b80ea66d3ca90b52b754fa319b
 dependencies = [
  "memory_address_kinds",
 ]
-
-[[package]]
-name = "nifefs"
-version = "0.1.0"
 
 [[package]]
 name = "numtoa"

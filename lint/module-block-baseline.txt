@@ -4074,43 +4074,24 @@ crates/memory_regions/src/watermark.rs::split_new_watermark
 
 
 
-crates/nifefs/src/lib.rs::BLOCK
 
-crates/nifefs/src/lib.rs::DIR_BLOCKS
 
-crates/nifefs/src/lib.rs::ENTRIES_IN_FIRST_BLOCK
 
-crates/nifefs/src/lib.rs::ENTRY_LEN
 
-crates/nifefs/src/lib.rs::Entry
 
-crates/nifefs/src/lib.rs::Error
 
-crates/nifefs/src/lib.rs::Fs
 
-crates/nifefs/src/lib.rs::HEADER_LEN
 
-crates/nifefs/src/lib.rs::MAGIC
 
-crates/nifefs/src/lib.rs::NAME_LEN
 
-crates/nifefs/src/lib.rs::entries
 
-crates/nifefs/src/lib.rs::image_size
 
-crates/nifefs/src/lib.rs::is_empty
 
-crates/nifefs/src/lib.rs::len
 
-crates/nifefs/src/lib.rs::name_eq
 
-crates/nifefs/src/lib.rs::name_str
 
-crates/nifefs/src/lib.rs::parse
 
-crates/nifefs/src/lib.rs::read
 
-crates/nifefs/src/lib.rs::write_image
 
 crates/number_writer/src/lib.rs::write_right
 
@@ -8211,7 +8192,6 @@ notes/ipc-naming.md
 
 notes/line-discipline.md
 
-notes/nifefs.md
 
 notes/pipes.md
 

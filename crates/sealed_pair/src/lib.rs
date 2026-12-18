@@ -58,9 +58,7 @@ pub enum Unreadable {
 impl std::fmt::Display for Unreadable {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::NotAnArchive(e) => {
-                write!(f, "not a nifefs archive ({})", archive_error_words(*e))
-            }
+            Self::NotAnArchive(e) => write!(f, "not a nifefs archive ({e})"),
             Self::NoProgenitor => {
                 write!(f, "carries no `progenitor`, so no kernel can enter it")
             }
@@ -69,18 +67,6 @@ impl std::fmt::Display for Unreadable {
 }
 
 impl std::error::Error for Unreadable {}
-
-/// One phrase for each way `nifefs` refuses an image, since `nifefs::Error` has no `Display`.
-fn archive_error_words(e: nifefs::Error) -> &'static str {
-    match e {
-        nifefs::Error::BadMagic => "it does not start with the archive magic",
-        nifefs::Error::TooManyFiles => "its directory claims more entries than an archive holds",
-        nifefs::Error::NameTooLong => "an entry name is longer than the format allows",
-        nifefs::Error::NameHasNul => "an entry name contains a NUL byte",
-        nifefs::Error::OutOfBounds => "an entry's data runs past the end of the image",
-        nifefs::Error::Truncated => "the image is shorter than the directory",
-    }
-}
 
 /// What a kernel image says about one archive entry.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -540,7 +526,7 @@ pub fn embedded_archive(blob: &[u8]) -> Option<std::ops::Range<usize>> {
             let end = parsed
                 .entries()
                 .map(|e| e.start_block as usize * nifefs::BLOCK + e.len as usize)
-                .fold(nifefs::DIR_BLOCKS * nifefs::BLOCK, usize::max);
+                .fold(nifefs::DIRECTORY_BLOCKS * nifefs::BLOCK, usize::max);
             Some(at..at + end)
         })
 }
@@ -1005,7 +991,7 @@ mod tests {
         let span = embedded_archive(&blob).expect("the archive is in there");
         // The span ends at the last entry's last byte; the packed image may pad past it.
         assert!(archive.starts_with(&blob[span.clone()]));
-        assert!(span.len() > nifefs::DIR_BLOCKS * nifefs::BLOCK);
+        assert!(span.len() > nifefs::DIRECTORY_BLOCKS * nifefs::BLOCK);
         // The span reaches exactly the end of the furthest entry, so a change to how an entry's
         // end is computed (start block times block size plus length) moves it.
         let parsed = nifefs::Fs::parse(&archive).expect("an archive");
@@ -1014,7 +1000,7 @@ mod tests {
             .map(|e| e.start_block as usize * nifefs::BLOCK + e.len as usize)
             .max()
             .expect("the archive has entries");
-        assert!(furthest > nifefs::DIR_BLOCKS * nifefs::BLOCK);
+        assert!(furthest > nifefs::DIRECTORY_BLOCKS * nifefs::BLOCK);
         assert_eq!(span.len(), furthest);
         assert_eq!(span.start, blob.len() - archive.len());
         let seal = inspect(&blob, &blob[span]).expect("readable");

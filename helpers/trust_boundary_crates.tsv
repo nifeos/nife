@@ -150,7 +150,7 @@ moho_partition_types	host	-
 name_resolution_protocol	userspace	retired
 network_stack	userspace	components,fixtures
 network_time_protocol	userspace	retired
-nifefs	shared	components,fixtures,kernel
+nifefs	shared	retired
 non_volatile_memory_express	shared	retired
 non_volatile_memory_express_contract	shared	retired
 ntlm	userspace	retired

@@ -451,7 +451,7 @@ bench = false
 # used to be `kernel/src/non_volatile_memory_express.rs`'s, now a process holding one page of BAR0,
 # a run of DMA pages, and two endpoints. It shares its crate's name, which calef ruled on
 # 2026-09-18 under DECISIONS §154: `non_volatile_memory_express_server` is 34 bytes against
-# `nifefs`'s 32-byte `NAME_LEN`, and the crate-and-program pair is what the sharing means.
+# `nifefs`'s 32-byte `MAXIMUM_NAME_BYTES`, and the crate-and-program pair is what the sharing means.
 [[bin]]
 name = "non_volatile_memory_express"
 path = "src/non_volatile_memory_express.rs"
@@ -772,7 +772,7 @@ credentialer = { version = "0.1.0", path = "../crates/credentialer" }
 credential_contract = { version = "0.1.0", path = "../crates/credential_contract" }
 login_contract = { version = "0.1.0", path = "../crates/login_contract" }
 compositor = { version = "0.1.0", path = "../crates/compositor" }
-nifefs = { version = "0.1.0", path = "../crates/nifefs" }
+nifefs = { version = "0.1.0", git = "https://github.com/nifeos/nifefs", rev = "1e0ead3b253fcc566302936189b6e7f6bac0a52f" }
 pgrep = { version = "0.1.0", path = "../crates/pgrep" }
 pmap = { version = "0.1.0", path = "../crates/pmap" }
 ps = { version = "0.1.0", path = "../crates/ps" }
