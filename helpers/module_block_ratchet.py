@@ -43,7 +43,9 @@ import os
 import subprocess
 import sys
 
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, 'vendor', 'crate-workflows', 'helpers'))
 import baseline_layout  # noqa: E402
 import moved_rows  # noqa: E402
 import name_census  # noqa: E402
@@ -63,7 +65,7 @@ HEADER = FORMAT + """
 # a `pub` item as path::name, once per item. The list only shrinks. Remove a row in the change that
 # writes its block or deletes it (`python3 helpers/module_block_ratchet.py --bank` does it); a row
 # may not be added (script/lint compares against the merge base), and a rename moves its rows.
-# Layout (helpers/baseline_layout.py): rows sorted, a blank line after every row. A change deletes a
+# Layout (vendor/crate-workflows/helpers/baseline_layout.py): rows sorted, a blank line after every row. A change deletes a
 # cleared row's line and leaves the blank line, so two changes that clear adjacent rows merge in git.
 """
 

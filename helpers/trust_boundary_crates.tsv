@@ -107,7 +107,7 @@ hot_swap_server	userspace	fixtures
 http_response	userspace	components,fixtures,jig,pinned_tls_client
 initial_ramdisk_writer	host	-
 installed_programs	shared	components,fixtures,jig,kernel
-inter_process_communication	kernel	kernel
+inter_process_communication	kernel	retired
 interfaces_note	userspace	retired
 intrusive	kernel	retired
 intrusive_queue	kernel	retired

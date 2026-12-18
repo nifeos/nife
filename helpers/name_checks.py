@@ -51,7 +51,9 @@ import subprocess
 import sys
 
 sys.dont_write_bytecode = True
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, 'vendor', 'crate-workflows', 'helpers'))
 import baseline_layout  # noqa: E402
 import moved_rows  # noqa: E402
 import name_census  # noqa: E402
@@ -516,7 +518,7 @@ HEADER = """# rules {rules}
 # `<path>::<name> <check>`, once per break. The list only shrinks: a fixed name's row goes in the
 # change that fixes it (`python3 helpers/name_checks.py --bank`). A row may be added only by the
 # change that bumps the rules line above, because it adds or revises the check.
-# Layout (helpers/baseline_layout.py): rows sorted, a blank line after every row. A change deletes a
+# Layout (vendor/crate-workflows/helpers/baseline_layout.py): rows sorted, a blank line after every row. A change deletes a
 # cleared row's line and leaves the blank line, so two changes that clear adjacent rows merge in git.
 """
 
