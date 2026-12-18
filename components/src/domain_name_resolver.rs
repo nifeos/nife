@@ -30,11 +30,11 @@
 #![allow(missing_docs)]
 #![no_main]
 
+use domain_name_stub_resolver::{Answer, Name, Query, ReplyError, TcpReply};
 use moho_abi::domain_name_resolution::{
     self as protocol, Grants, IPV4_ADDRESSES_OFFSET_BYTES, MAXIMUM_IPV4_ADDRESSES,
     MAXIMUM_NAME_FIELD_BYTES, NAME_OFFSET_BYTES, Outcome, endowment, network_step, status,
 };
-use domain_name_stub_resolver::{Answer, Name, Query, ReplyError, TcpReply};
 use moho_abi::served_versions::ServedVersions;
 use moho_abi::{rights, socket};
 use user_mode_runtime::mapped_window::{MappedWindow, PAGE_BYTES};

@@ -13,8 +13,8 @@
 use std::io::{ErrorKind, Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
 
-use moho_abi::domain_name_resolution::status;
 use domain_name_resolution_fixture::CASES;
+use moho_abi::domain_name_resolution::status;
 use socket_fixture::ECHO_PEER_PORT;
 
 /// The first case whose expected reply has this status.

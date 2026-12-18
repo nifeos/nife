@@ -15,11 +15,11 @@
 //! `accept`, proved on the host in the `domain_name_stub_resolver` crate (`partsfoundry/domain_name_stub_resolver`); a UDP name server a test owned
 //! would have to bind a host port (nifeos/record:notes/name-resolution.md, "Why DNS over TCP in the test").
 
+use domain_name_resolution_fixture::{self as fixture, CASES};
 use moho_abi::domain_name_resolution::{
     MAXIMUM_GRANTS, MAXIMUM_IPV4_ADDRESSES, Outcome, Refusal, control_answer, endowment,
     forget_message, grant_messages, status,
 };
-use domain_name_resolution_fixture::{self as fixture, CASES};
 
 use super::*;
 use crate::capability_object::{

@@ -15,8 +15,8 @@
 //! contract's name, as `file_system_fixture` and `socket_fixture` do. Refused
 //! `name_resolver_fixture`, after the program.
 
-use moho_abi::domain_name_resolution::{reject_code, status};
 use domain_name_stub_resolver::ReplyError;
+use moho_abi::domain_name_resolution::{reject_code, status};
 
 /// The zone the test grants its client.
 ///
