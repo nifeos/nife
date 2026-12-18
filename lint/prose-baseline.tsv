@@ -80,8 +80,6 @@ passive	crates/small_computer_system_interface_commands/README.md	3
 passive	crates/test_and_set_lock/README.md	6
 passive	crates/test_and_set_lock/src/lib.md	1
 passive	crates/ticket_lock/README.md	6
-passive	crates/user_mode_runtime/docs/design.md	13
-passive	crates/user_mode_runtime/docs/time.md	4
 passive	crates/video_terminal/recordings/README.md	3
 passive	kernel/src/sched/address_wait/user_word.md	4
 passive	kernel/src/storage_bench_recovery_and_busy/run_recovery_step.md	4
