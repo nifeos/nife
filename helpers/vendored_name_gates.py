@@ -591,8 +591,6 @@ def unit_selftest():
     if names('let sec = 1; let sec_sts = 2;', 'kernel/src/pci.rs'):
         failed += 1
         print('unit selftest: UNIT_KEPT in kernel/src/pci.rs counted', file=sys.stderr)
-        failed += 1
-        print('unit selftest: UNIT_KEPT US counted', file=sys.stderr)
     if [w for _, w, _ in unclear_hits('let ppm = 1; let kb = 2; let NS_PER_SECOND = 3; let nanos = 4;')] != [
             'NS_PER_SECOND']:
         failed += 1

@@ -2,7 +2,7 @@
 //! executable page** (a ninth outsider pass at the confinement claim, claims 10 and 11).
 //!
 //! `page_tables` proves both claims per page-table format
-//! (`the_user_va_gate_admits_only_the_aligned_low_half`,
+//! (`the_user_virtual_address_gate_admits_only_the_aligned_low_half`,
 //! `no_encoded_leaf_is_both_writable_and_executable`). These attack them one layer up, through the
 //! live dispatcher, from a confined caller holding an ordinary memory budget. Nothing blocks or
 //! maps into a live space; the one budget is deleted and its region reclaimed.

@@ -209,7 +209,7 @@ installed_programs = { version = "0.1.0", path = "../crates/installed_programs",
 # looking at a monitor, which is the one thing nobody in this project can do from a lane. The kernel
 # half is `console::attach_screen`: an address, a geometry and a lock it already holds.
 screen_console = { version = "0.1.0", path = "../crates/screen_console" }
-page_tables = { version = "0.1.0", git = "https://github.com/partsfoundry/page_tables", rev = "905e7068dee5caa0bf4bdc2d8127dda73e64445d" }
+page_tables = { version = "0.1.0", git = "https://github.com/partsfoundry/page_tables", rev = "0c0c7e0e975e0afba1c1b4ba3146e594b2f4bce7" }
 memory_regions = { version = "0.1.0", path = "../crates/memory_regions" }
 # The region sweep's step (`user::reap_address_spaces_in_region`): which space goes, chosen and removed in
 # one borrow of the registry, so loom checks it against a concurrent bind and a host test counts it.

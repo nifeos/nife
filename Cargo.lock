@@ -1175,7 +1175,7 @@ version = "0.1.0"
 [[package]]
 name = "page_tables"
 version = "0.1.0"
-source = "git+https://github.com/partsfoundry/page_tables?rev=905e7068dee5caa0bf4bdc2d8127dda73e64445d#905e7068dee5caa0bf4bdc2d8127dda73e64445d"
+source = "git+https://github.com/partsfoundry/page_tables?rev=0c0c7e0e975e0afba1c1b4ba3146e594b2f4bce7#0c0c7e0e975e0afba1c1b4ba3146e594b2f4bce7"
 
 [[package]]
 name = "pci_configuration_space"
