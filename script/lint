@@ -439,12 +439,6 @@ python3 helpers/clippy_record.py fuzz/clippy cargo clippy \
 
 # A crate that is to leave keeps its fuzz targets in its own `fuzz/` workspace, for the same
 # reason and in the same lane.
-echo "==> clippy: master_boot_record fuzz target (its own workspace)"
-# lint-scope: code
-# lint-lane: fuzz
-python3 helpers/clippy_record.py crates/master_boot_record/fuzz/clippy cargo clippy \
-    --manifest-path crates/master_boot_record/fuzz/Cargo.toml --all-targets -- -D warnings
-
 echo "==> clippy: domain_name_resolution_contract fuzz target (its own workspace)"
 # lint-scope: code
 # lint-lane: fuzz
