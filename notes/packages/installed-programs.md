@@ -41,6 +41,11 @@ about what a program may hold. An older generation did record the owner's grants
 accepts any line that begins `grant ` and skips it without checking it, so a rollback across the
 change reads such a generation clean.
 
+A program's asks are its `MANIFEST` note's network, service and zones, and the owner-granted fields
+its `OWNER_GRANTS` note names: `reboot`, `sync`, `installer`, `catalog`, `index_store`,
+`activation_directory` and `console_input`. `jig install` and `vouch` list them before the yes,
+the owner-granted fields and the root zone in capitals (decision 339, F2 A and F3 A).
+
 A delegated rollback (`jig rollback --within <approval>`) reads each restored row's asks from the
 program's stored bytes, `packages/<package>/<version>/<program>`, with `program_asks`, and refuses
 any ask the approval does not allow. A stored file that will not open or read, or whose note is
@@ -68,4 +73,6 @@ badge carries the approval's id, and the progenitor checks its every request aga
 records (DECISIONS §270 (a package manager holds an installer endpoint, not the spawn
 endpoint)'s amendment). `crates/installed_programs`'s `approval` module is the document's
 grammar; `crates/approval_file` is the owner's TOML file's, and the subset test its check calls is
-`installed_programs::extras`.
+`installed_programs::extras`. The owner-granted asks have their own keys (`reboot`, `sync`,
+`catalog`, `index_store`, `activation_directory`, `console_input`), and `jig approve` compiles
+them to the `allow` lines in the same sorted order.

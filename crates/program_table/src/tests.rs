@@ -189,11 +189,11 @@ fn a_verb_narrows_and_never_widens() {
     assert_eq!(ManifestAuthorities::from_bits(1 << 15), None);
 }
 
-/// **Exactly one program holds the installer endpoint, and it is a `std` program** (milestone
-/// 809 (the package client becomes a program), the 2026-10-06 ruling: by default only
-/// `jig` holds the installer endpoint). The progenitor places the endpoint, its reply
-/// endpoint and the catalog page in the `std` layout only, so a native program declaring
-/// either would be planned and not delivered; and no image may declare them.
+/// **Exactly one built-in program holds the installer endpoint, and it is a `std` program**
+/// (milestone 809 (the package client becomes a program), the 2026-10-06 ruling: by default only
+/// `jig` holds the installer endpoint). The progenitor places the endpoint, its reply endpoint and
+/// the catalog page in the `std` layout only. An image may declare them now (decision 339, F2 A);
+/// the spawn service's holdings decide what it receives.
 #[test]
 fn only_jig_holds_the_installer_and_the_catalog() {
     for &p in Program::ALL {
@@ -211,20 +211,18 @@ fn only_jig_holds_the_installer_and_the_catalog() {
         }
     }
     let jig = Program::Jig.manifest();
-    assert!(!image_can_carry(&jig));
-    assert!(!image_can_carry(&Manifest {
+    assert!(image_can_carry(&jig));
+    assert!(image_can_carry(&Manifest {
         installer: false,
         ..jig
     }));
-    // Milestone 801: the index store alone is enough to refuse an image.
-    assert!(!image_can_carry(&Manifest {
+    assert!(image_can_carry(&Manifest {
         installer: false,
         catalog: false,
         network: false,
         ..jig
     }));
-    // Milestone 809: so is the activation directory.
-    assert!(!image_can_carry(&Manifest {
+    assert!(image_can_carry(&Manifest {
         installer: false,
         catalog: false,
         index_store: IndexStoreDeclaration::Forbidden,

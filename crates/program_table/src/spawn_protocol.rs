@@ -14,9 +14,8 @@
 //!
 //! - A withheld promised message hangs the progenitor ([`Wiring::run_unvouched`] claimed without
 //!   [`RUN_UNVOUCHED_SLOT`], a frame not retyped); nothing can abandon a half-sent request.
-//! - An image's manifest note reaches only what these words carry, and [`crate::image_can_carry`]
-//!   refuses the rest; where a caller keeps a row beside its endowment, that row is the stand-in
-//!   [`crate::IMAGE_ROW`].
+//! - An image carries only the shapes [`crate::image_can_carry`] admits; where a caller keeps a row
+//!   beside its endowment, that row is the stand-in [`crate::IMAGE_ROW`].
 //! - The shell reads an image's note twice and the progenitor refuses a misfit with
 //!   [`SPAWN_REFUSED_BY_MANIFEST`]; only a plain line runs an image, never interruptibly.
 //! - Every activation verb, [`Activation::Vouch`] included, is open to any spawn-endpoint holder,
@@ -736,6 +735,31 @@ pub const ASK_ZONE: u64 = 4;
 ///
 /// Name: provisional, minted 2026-10-28 (UTC) by milestone/911-scripted-installs-approval-file.
 pub const ASK_DIRECTORY: u64 = 5;
+/// The reboot ask's kind ([`ASK_NETWORK`]) (decision 339, F2 A).
+///
+/// Name: provisional, minted 2026-12-17 (UTC) by lane/4830-vouched-asks.
+pub const ASK_REBOOT: u64 = 6;
+/// The sync ask's kind ([`ASK_NETWORK`]) (decision 339, F2 A).
+///
+/// Name: provisional, minted 2026-12-17 (UTC) by lane/4830-vouched-asks.
+pub const ASK_SYNC: u64 = 7;
+/// The catalog ask's kind ([`ASK_NETWORK`]) (decision 339, F2 A).
+///
+/// Name: provisional, minted 2026-12-17 (UTC) by lane/4830-vouched-asks.
+pub const ASK_CATALOG: u64 = 8;
+/// The index-store ask's kind ([`ASK_NETWORK`]) (decision 339, F2 A); its rights ride the kind
+/// word as a directory's do.
+///
+/// Name: provisional, minted 2026-12-17 (UTC) by lane/4830-vouched-asks.
+pub const ASK_INDEX_STORE: u64 = 9;
+/// The activation-directory ask's kind ([`ASK_NETWORK`]) (decision 339, F2 A).
+///
+/// Name: provisional, minted 2026-12-17 (UTC) by lane/4830-vouched-asks.
+pub const ASK_ACTIVATION_DIRECTORY: u64 = 10;
+/// The console-input ask's kind ([`ASK_NETWORK`]) (decision 339, F2 A).
+///
+/// Name: provisional, minted 2026-12-17 (UTC) by lane/4830-vouched-asks.
+pub const ASK_CONSOLE_INPUT: u64 = 11;
 
 /// **The message that names the ask a `--approved` install's check refused** (milestone 911):
 /// the kind ([`ASK_NETWORK`] and its neighbors) with a directory's rights above it (`1` reads,
@@ -764,7 +788,7 @@ pub fn refused_ask_from_words(
     (word, name_length_bytes, rest): (u64, u64, u64),
 ) -> Option<(u64, u64, u64)> {
     let kind = word & 0xff;
-    if !matches!(kind, ASK_NETWORK..=ASK_DIRECTORY) || rest != 0 {
+    if !matches!(kind, ASK_NETWORK..=ASK_CONSOLE_INPUT) || rest != 0 {
         return None;
     }
     Some((kind, word >> 8, name_length_bytes))
@@ -1566,10 +1590,10 @@ mod tests {
 
     /// **The refused ask travels as one message and its name after it** (milestone 911), and a
     /// kind this side does not know spells nothing: the reply's third follower is the owner's to
-    /// read, and a future kind must not decode as one of these five. A directory's rights ride
-    /// above the kind, and a kind's own bits are the low byte, so a wider kind word is still read
-    /// as its kind. The name comes back whole at 252 bytes (milestone 1122), in the messages
-    /// [`stored_words`] lays out.
+    /// read, and a future kind must not decode as one of these eleven. A directory's or the index
+    /// store's rights ride above the kind, and a kind's own bits are the low byte, so a wider kind
+    /// word is still read as its kind. The name comes back whole at 252 bytes (milestone 1122), in
+    /// the messages [`stored_words`] lays out.
     #[test]
     fn a_refused_ask_round_trips() {
         let long = "z".repeat(252);
@@ -1577,6 +1601,13 @@ mod tests {
             (ASK_NETWORK, 0, ""),
             (ASK_SERVICE, 0, ""),
             (ASK_INSTALLER, 0, ""),
+            (ASK_REBOOT, 0, ""),
+            (ASK_SYNC, 0, ""),
+            (ASK_CATALOG, 0, ""),
+            (ASK_INDEX_STORE, 1, ""),
+            (ASK_INDEX_STORE, 3, ""),
+            (ASK_ACTIVATION_DIRECTORY, 0, ""),
+            (ASK_CONSOLE_INPUT, 0, ""),
             (ASK_ZONE, 0, "example.net"),
             (ASK_ZONE, 0, long.as_str()),
             (ASK_DIRECTORY, 1, "monit/state"),
@@ -1595,7 +1626,7 @@ mod tests {
             assert_eq!(out, name.as_bytes());
         }
         assert_eq!(refused_ask_from_words((0, 0, 0)), None);
-        assert_eq!(refused_ask_from_words((6, 0, 0)), None);
+        assert_eq!(refused_ask_from_words((ASK_CONSOLE_INPUT + 1, 0, 0)), None);
         assert_eq!(refused_ask_from_words((ASK_ZONE, 3, 1)), None);
         // A kind word wider than the kind is the rights riding above it, and the kind is its
         // low byte alone.

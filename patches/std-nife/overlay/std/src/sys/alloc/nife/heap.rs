@@ -4,7 +4,7 @@
 //! Name: provisional (lane maintainer/split-parents-to-zero, 2026-10-13 UTC).
 
 use super::*;
-use super::heap_growth::{PAGE_BYTES, growth_pages, required_size_bytes, run_succeeded};
+use super::heap_growth::{PAGE_BYTES, growth_pages, required_size_bytes, run_is_enough};
 use crate::sys::pal::nife::memory_address_kinds::VirtualCpuAddress;
 
 pub(super) type Talc = talc::base::Talc<talc::source::Manual, talc::base::binning::DefaultBinning>;
@@ -109,7 +109,7 @@ pub(super) fn grow(inner: &mut Inner, need: u64) -> bool {
             }
         };
     }
-    run_succeeded(got, need_pages)
+    run_is_enough(got, need_pages)
 }
 
 /// What a fresh run must add for `layout` to fit, as `memory_region_heap`'s `shortfall` reckons it:

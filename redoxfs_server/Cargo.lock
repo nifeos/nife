@@ -291,6 +291,7 @@ source = "git+https://github.com/partsfoundry/memory_address_kinds?rev=708ac40ed
 [[package]]
 name = "memory_region_heap"
 version = "0.1.0"
+source = "git+https://github.com/nifeos/memory_region_heap?rev=67655c55bec4992b637fa7096de4d80f86b3d9eb#67655c55bec4992b637fa7096de4d80f86b3d9eb"
 dependencies = [
  "moho_abi",
  "talc",
@@ -498,7 +499,9 @@ dependencies = [
 
 [[package]]
 name = "talc"
-version = "5.1.1"
+version = "5.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9bdc62107e1a4c0a67e090afe41d515f95e3a4d0c6b14c9fdab8732613001497"
 dependencies = [
  "allocator-api2",
  "lock_api",
@@ -553,6 +556,7 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 [[package]]
 name = "write_log_damage"
 version = "0.1.0"
+source = "git+https://github.com/nifeos/write_log_damage?rev=befa8fce7117633ea931bf94e58ab5409f292cac#befa8fce7117633ea931bf94e58ab5409f292cac"
 
 [[package]]
 name = "xts-mode"

@@ -8,7 +8,7 @@ Expected to fail: an index out of bounds in `decode_subtree_grants`.
 diff --git a/src/lib.rs b/src/lib.rs
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -1142,9 +1142,6 @@ pub fn decode_subtree_grants(d: &[u8]) -> Result<Scope, Error> {
+@@ -1110,9 +1110,6 @@
      {
          return Err(Error::UnknownVersion);
      }
