@@ -168,13 +168,13 @@ concurrency:
 # into four. Until 2026-09-24 every job ran on arm64,
 # and the reason given here was that aarch64 is weakly ordered where x86_64 is TSO, so "testing on
 # aarch64 is the one place CI catches" a missing Acquire/Release. **For the host tests that sentence
-# was false, and it was measured rather than argued**: across the host crates exactly two test
-# helpers outside loom spawn a real thread (`bounded` in `memory_corruption_canary_gate` and in
-# `test_and_set_lock`, each checking liveness through a channel, not ordering), and the protocols that do
-# depend on ordering (`work_steal_slot`, `thread_wake_handshake`, `memory_regions`,
-# `memory_corruption_canary_gate`, `test_and_set_lock`) are checked by loom, which models C11 on any host
-# and runs as the `interleavings` job below. A host
-# test that races no threads cannot observe a reordering on any host.
+# was false, and it was measured rather than argued**: across nife's host crates the `bounded`
+# helpers in `memory_corruption_canary_gate`, `ticket_lock` and `queue_lock` run a test body on a
+# worker with a deadline, and `ticket_lock` and `queue_lock` also run real threads in their host
+# tests. The protocols that do depend on ordering (`work_steal_slot`, `thread_wake_handshake`,
+# `memory_corruption_canary_gate`, `memory_regions`, `ticket_lock`, `queue_lock`,
+# `address_space_sweep`, `mapping_log_listing`, and `test_and_set_lock` from the pinned checkout)
+# are checked by loom, which models C11 on any host and runs as the `interleavings` job below.
 #
 # **Where the claim does hold is the guest, and that is why the four build jobs and the
 # `cpu-matrix-shard` jobs stay on arm64** (the watchdog job runs there too, a placement it inherited

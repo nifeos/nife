@@ -212,7 +212,7 @@ fn value_for(
 /// The type is printed by name where this project recognises it and as a raw GUID where it does not,
 /// because an unrecognised GUID is a string somebody can look up and "unknown" is not. The name
 /// column is empty on most real disks: macOS writes no GPT partition names at all
-/// (notes/globally-unique-id-partition-table.md).
+/// (the `globally_unique_id_partition_table` package's `docs/design.md`).
 fn table(device: &str) -> Result<(), String> {
     let table = redoxfs_host::partitions(Path::new(device))?;
     println!(

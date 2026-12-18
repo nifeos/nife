@@ -63,6 +63,9 @@ mod region_grant;
 mod release_tests;
 mod self_test;
 mod served_interfaces;
+mod session_end;
+#[cfg(test)]
+mod session_end_tests;
 mod session_ledger;
 mod shell_child;
 mod spawn_loop;

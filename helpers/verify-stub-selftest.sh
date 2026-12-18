@@ -18,8 +18,8 @@
 #      apart, then that one alone; and a held-apart name the row no longer has fails the run. The
 #      passes run from the package directory, where Kani reads `[package.metadata.kani]`, so they
 #      carry no flag; the listing, which does not read it, is given the manifest's `unstable` keys
-#      as `-Z` flags (globally_unique_id_partition_table's `-Z stubbing`), and a manifest with no such
-#      table gives it none.
+#      as `-Z` flags (a `-Z stubbing` from the manifest's unstable table), and a manifest with no
+#      such table gives it none.
 #
 # Every stage uses the scratch slot directory, so none waits on, nor takes a unit of, a real job.
 # Run by script/lint.
@@ -52,7 +52,7 @@ cat >"$tmp/bin/cargo" <<'STUB'
 # places page_tables in a scratch directory and `cargo kani list` writes three harnesses there.
 [ "$1" = kani ] && [ "$2" = "--version" ] && { echo "cargo-kani $(cat .kani-version)"; exit 0; }
 if [ "$1" = metadata ]; then
-	printf '{"packages": [{"name": "page_tables", "manifest_path": "%s/row/Cargo.toml"}, {"name": "globally_unique_id_partition_table", "manifest_path": "%s/row/Cargo.toml"}]}\n' "$VERIFY_STUB_DIR" "$VERIFY_STUB_DIR"
+	printf '{"packages": [{"name": "page_tables", "manifest_path": "%s/row/Cargo.toml"}, {"name": "boot_ladder", "manifest_path": "%s/row/Cargo.toml"}]}\n' "$VERIFY_STUB_DIR" "$VERIFY_STUB_DIR"
 	exit 0
 fi
 if [ "$1 $2" = "kani list" ]; then
@@ -156,24 +156,24 @@ grep -q '^kani -p page_tables --harness' "$tmp/log" && fail "a stale held-apart 
 # package directory and `kani list` does not. So the listing is given the manifest's unstable
 # features, from a fixture manifest here, and the passes carry no flag of their own.
 : >"$tmp/log"
-printf '[package]\nname = "globally_unique_id_partition_table"\n\n[package.metadata.kani]\nunstable = { stubbing = true, unstable-options = false }\n' >"$tmp/row/Cargo.toml"
+printf '[package]\nname = "boot_ladder"\n\n[package.metadata.kani]\nunstable = { stubbing = true, unstable-options = false }\n' >"$tmp/row/Cargo.toml"
 VERIFY_STUB_LOG="$tmp/log" VERIFY_STUB_DIR="$tmp" NIFE_KANI_POOL=off \
-	NIFE_KANI_APART="$(printf 'globally_unique_id_partition_table\tverification::b')" \
-	script/verify --only globally_unique_id_partition_table >"$tmp/apart.out" 2>&1 ||
+	NIFE_KANI_APART="$(printf 'boot_ladder\tverification::b')" \
+	script/verify --only boot_ladder >"$tmp/apart.out" 2>&1 ||
 	{ sed 's/^/  /' "$tmp/apart.out" >&2; fail "a held-apart row with a manifest flag failed"; }
 grep -q '^kani list -Z stubbing --format json' "$tmp/log" ||
 	{ sed 's/^/  /' "$tmp/log" >&2; fail "the listing did not carry the manifest's -Z stubbing"; }
 grep -q 'unstable-options' "$tmp/log" && fail "the listing carried a key whose value is false"
-grep -q '^kani -p globally_unique_id_partition_table --harness verification::a --harness verification::c --exact ' "$tmp/log" ||
+grep -q '^kani -p boot_ladder --harness verification::a --harness verification::c --exact ' "$tmp/log" ||
 	{ sed 's/^/  /' "$tmp/log" >&2; fail "the first pass was not every other harness, --exact, with no flag of its own"; }
-grep -q '^kani -p globally_unique_id_partition_table --harness verification::b --exact ' "$tmp/log" ||
+grep -q '^kani -p boot_ladder --harness verification::b --exact ' "$tmp/log" ||
 	{ sed 's/^/  /' "$tmp/log" >&2; fail "the held-apart pass was not the one harness, --exact, with no flag of its own"; }
 # A manifest with no `unstable` table: the listing carries no -Z.
 : >"$tmp/log"
-printf '[package]\nname = "globally_unique_id_partition_table"\n' >"$tmp/row/Cargo.toml"
+printf '[package]\nname = "boot_ladder"\n' >"$tmp/row/Cargo.toml"
 VERIFY_STUB_LOG="$tmp/log" VERIFY_STUB_DIR="$tmp" NIFE_KANI_POOL=off \
-	NIFE_KANI_APART="$(printf 'globally_unique_id_partition_table\tverification::b')" \
-	script/verify --only globally_unique_id_partition_table >"$tmp/apart.out" 2>&1 ||
+	NIFE_KANI_APART="$(printf 'boot_ladder\tverification::b')" \
+	script/verify --only boot_ladder >"$tmp/apart.out" 2>&1 ||
 	{ sed 's/^/  /' "$tmp/apart.out" >&2; fail "a held-apart row with no unstable table failed"; }
 grep -q '^kani list --format json' "$tmp/log" ||
 	{ sed 's/^/  /' "$tmp/log" >&2; fail "the listing of a manifest with no unstable table was not plain"; }

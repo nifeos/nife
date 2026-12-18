@@ -271,10 +271,10 @@ fn check(first_block: u64, blocks: u64) -> ! {
 /// in RedoxFS blocks. `None` when there is no disk at all; `Some((_, 0))` when there is a disk and
 /// no such partition.
 ///
-/// The table is read with `crates/globally_unique_id_partition_table`, the same parser
+/// The table is read with `globally_unique_id_partition_table`, the same parser
 /// `disk_surveyor` uses and the same one whose host tests run against tables `sgdisk` and macOS
 /// `diskutil` wrote. **The partition is found by type GUID**, never by name: macOS writes no GPT
-/// partition names at all (notes/globally-unique-id-partition-table.md).
+/// partition names at all (the `globally_unique_id_partition_table` package's `docs/design.md`).
 fn data_partition() -> Option<(u64, u64)> {
     let size = blk_call(block::Operation::GET_SIZE_BYTES, 0);
     if size <= 0 {

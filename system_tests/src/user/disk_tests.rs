@@ -27,7 +27,7 @@ const P_RW_REFUSED: u64 = 1 << 0;
 const R_HOLDING: u64 = 0x_48_4F_4C_44_47;
 
 /// The layout `sgdisk` 1.0.10 wrote into the fixture the test image is built from
-/// (`crates/globally_unique_id_partition_table/tests/real_disks.rs` has the exact
+/// (the `globally_unique_id_partition_table` package's README has the exact
 /// commands). Three partitions on a 64 MiB disk, the third of them a Moho data partition (DECISIONS
 /// §45) starting at block 30720.
 const PARTITIONS: u64 = 3;

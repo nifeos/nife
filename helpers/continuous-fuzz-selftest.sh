@@ -641,7 +641,9 @@ disk_env NIFE_FUZZ_TARGET_CAP_GIGABYTES=11 "$sup" --bound-target 0 >/dev/null 2>
 # windows in a row, and records five rows.
 stop="$work/stop"
 mkdir -p "$stop/repo/helpers" "$stop/home/.cargo/bin"
-cp "$here/continuous-fuzz.sh" "$here/qemu-bounded.sh" "$here/qemu-path.sh" "$here/fuzz_windows.py" "$stop/repo/helpers/"
+cp "$here/continuous-fuzz.sh" "$here/qemu-path.sh" "$here/fuzz_windows.py" "$stop/repo/helpers/"
+# The scratch tree runs the vendored process bound, which is what helpers/qemu-bounded.sh wraps.
+cp "$here/../vendor/crate-workflows/helpers/qemu-bounded.sh" "$stop/repo/helpers/qemu-bounded.sh"
 # The supervisor runs the vendored retry engine, which is what helpers/rustup-retry.sh wraps.
 cp "$here/../vendor/crate-workflows/helpers/rustup-retry.sh" "$stop/repo/helpers/"
 cp "$here/../rust-toolchain.toml" "$stop/repo/"

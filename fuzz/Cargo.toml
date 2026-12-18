@@ -63,7 +63,6 @@ libfuzzer-sys = "0.4"
 device_tree_blob = "0.1.0"
 # An interface of the `boot` package, which is what lets this crate link it (packages/boot.package.toml).
 device_tree_patch = { path = "../crates/device_tree_patch" }
-globally_unique_id_partition_table = { path = "../crates/globally_unique_id_partition_table" }
 http_response = { path = "../crates/http_response" }
 package_archive = { path = "../crates/package_archive" }
 capability_manifest_note = { path = "../crates/capability_manifest_note" }
@@ -107,13 +106,6 @@ overflow-checks = true
 [[bin]]
 name = "device_tree_patch_initial_ramdisk"
 path = "fuzz_targets/device_tree_patch_initial_ramdisk.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
-name = "globally_unique_id_partition_table"
-path = "fuzz_targets/globally_unique_id_partition_table.rs"
 test = false
 doc = false
 bench = false
