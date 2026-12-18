@@ -108,8 +108,9 @@ page_tables = { version = "0.1.0", path = "../crates/page_tables" }
 # those tables out of its census, and reads both from the crate whose `map_scratch` pays them.
 process_builder = { version = "0.1.0", path = "../crates/process_builder" }
 socket_fixture = { version = "0.1.0", path = "../crates/socket_fixture" }
-# The name resolver's grant messages and endowment, and the boot test's cases the test client
-# agrees on (milestone 384 (in a capability system the resolver is a grant), provisional name). `domain_name_stub_resolver` for DNS's port.
+# The boot test's fixture (milestone 384 (in a capability system the resolver is a grant),
+# provisional name): the zone, the name server peer, the report codes and the cases the test client
+# agrees on.
 domain_name_resolution_fixture = { version = "0.1.0", path = "../crates/domain_name_resolution_fixture" }
 # The package index's test names (milestone 801 (packages over the internet)): the zone the test
 # grants and the program asks inside, one definition for both.
