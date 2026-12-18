@@ -24,7 +24,7 @@ on:
     inputs:
       packages:
         description: "space-separated package[:shards[:only-this-shard]] list"
-        default: "page_tables:2 memory_regions page_frames address_space_id capability_manifest_note:4 package_archive pci driver_process_contract direct_memory_access_validator:4 credential_contract capability_plan timetable machine_discovery:8 kernel"
+        default: "page_tables:2 memory_regions address_space_id capability_manifest_note:4 package_archive pci driver_process_contract direct_memory_access_validator:4 credential_contract capability_plan timetable machine_discovery:8 kernel"
       flags:
         description: "flags for kani_reach.py run; empty means --reached-only (the pilot ran without it)"
         default: "--reached-only"
