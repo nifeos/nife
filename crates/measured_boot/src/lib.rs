@@ -20,8 +20,8 @@
 extern crate std;
 
 // The hash and the digest-text codec live in `partsfoundry/sha256_digest` now; the names below
-// are the ones nife's callers already use, re-exported so that nothing in the tree names the new
-// crate directly. The measurement and boot-verdict code below stays here.
+// are the ones nife's callers already use, re-exported so existing call sites keep building. The
+// measurement and boot-verdict code below stays here.
 pub use sha256_digest::{
     DIGEST_BYTES, DIGEST_TEXT_BYTES, Digest, DigestTextError, SHA256_LABEL, Sha256, digest_text,
     hex, parse_digest, sha256,

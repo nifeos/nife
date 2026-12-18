@@ -534,7 +534,7 @@ pub fn embedded_archive(blob: &[u8]) -> Option<std::ops::Range<usize>> {
 /// A digest as the hex a person compares against `shasum -a 256`.
 pub fn hex_string(digest: &Digest) -> String {
     let bytes = measured_boot::hex(digest);
-    String::from_utf8(bytes.to_vec()).expect("measured_boot::hex emits ascii")
+    String::from_utf8(bytes.to_vec()).expect("sha256_digest::hex emits ascii")
 }
 
 /// Does `haystack` contain `needle`? The whole of the trust-root lookup, for the reason the module
