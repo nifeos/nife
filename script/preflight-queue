@@ -689,12 +689,13 @@ deps = {n["id"]: {d["pkg"] for d in n.get("deps", [])} for n in meta["resolve"][
 # `system_tests`, which depends on `kernel` and so builds it for the Mac, where vectors.s fails with
 # `unknown directive`. script/lint's clippy passes exclude the same set. The same set `xtask test`
 # excludes.
-bare = {pid for pid in ws_ids if by_id[pid]["name"] == "user_mode_runtime"}
+runtime_pkgs = {pid for pid, p in by_id.items() if p["name"] == "user_mode_runtime"}
+bare = {pid for pid in ws_ids if pid in runtime_pkgs}
 grew = True
 while grew:
     grew = False
     for pid in ws_ids - bare:
-        if deps.get(pid, set()) & bare:
+        if deps.get(pid, set()) & (bare | runtime_pkgs):
             bare.add(pid)
             grew = True
 bare |= {pid for pid in ws_ids if by_id[pid]["name"] in ("kernel", "components", "fixtures", "system_tests")}

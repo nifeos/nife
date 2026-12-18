@@ -287,6 +287,7 @@ claim_trailers='Claude Opus 5.5 <noreply@anthropic.com>
 Claude Sonnet 5.5 <noreply@anthropic.com>
 Claude Haiku 5.5 <noreply@anthropic.com>
 DeepSeek V4.1 Flash <noreply@deepseek.com>
+DeepSeek V4.1 Flash 1017 <noreply@deepseek.com>
 DeepSeek V4.1 Flash 1214 <noreply@deepseek.com>
 GLM 5.3 <noreply@z.ai>
 OpenRouter Free Models Router <noreply@openrouter.ai>'
@@ -387,6 +388,7 @@ nife_check_branch_name_shape "$branch" claim || exit 1
 # root and the draft pull request follow the target.
 target="$repo_root"
 target_repo=""
+own_repo=""
 if [ -n "$repo_dir" ]; then
     target="$(CDPATH='' cd -- "$repo_dir" 2>/dev/null && git rev-parse --show-toplevel 2>/dev/null)" || {
         echo "claim: --repo-dir $repo_dir is not a git checkout" >&2
@@ -424,6 +426,8 @@ fi
 # no GitHub repository leaves it to helpers/issue_claim.py, which asks gh.
 if [ -n "$issue_number" ] && [ -z "$issue_repo" ]; then
     issue_repo="$(unset GH_REPO; python3 "$repo_root/helpers/queue_conflicts.py" repository --repo-dir "$target" 2>/dev/null || true)"
+    # The target is this checkout here, so its answer is also the repository the draft opens in.
+    own_repo="${own_repo:-$issue_repo}"
 fi
 
 # A milestone number already held by an open pull request is refused, before git is touched
@@ -483,7 +487,12 @@ fi
 issue_comment=""
 if [ -n "$issue_number" ]; then
     issue_ref="#$issue_number"
-    [ -n "$issue_repo" ] && issue_ref="$issue_repo#$issue_number"
+    # GitHub closes a same-repository issue from the bare `#N`, and reads a qualified one as another
+    # repository's and closes nothing, so the name goes on only when the repositories differ.
+    case "${target_repo:-$own_repo}" in
+        "$issue_repo") ;;
+        *) [ -n "$issue_repo" ] && issue_ref="$issue_repo#$issue_number" ;;
+    esac
     echo "==> claiming issue $issue_ref for $branch"
     drop_unused_claim() {
         [ -n "$issue_comment" ] || return 0

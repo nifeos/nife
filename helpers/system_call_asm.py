@@ -35,7 +35,7 @@ which the instruction itself writes.
   hand-written assembly stub allocates its own registers, so the compiler hazard does not apply.
 - A template built by a macro (`concat!`) is not parsed. One would read as having no trap.
 - It checks declarations, not what the kernel writes. If the kernel ever answers in a seventh
-  register, this list and `trap6` in `crates/user_mode_runtime` change together.
+  register, this list and `trap6` in `user_mode_runtime` change together.
 """
 import os
 import re
@@ -151,7 +151,7 @@ def main(argv):
         for b in bad:
             print('  ' + b, file=sys.stderr)
         print('  The compiler may keep a live value in an undeclared register across the trap. '
-              'Route the call through `trap6` (crates/user_mode_runtime), or declare all six words. '
+              'Route the call through `trap6` (the `user_mode_runtime` crate), or declare all six words. '
               'nifeos/record:notes/job-mix/spawn-job-miscompiled-yield.md has the miscompilation this caught.',
               file=sys.stderr)
         return 1

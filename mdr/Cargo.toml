@@ -18,7 +18,7 @@ publish = false
 [dependencies]
 # Delivers `link.ld` (the image layout every program links with), through its build script. Linked
 # for that and nothing else, so no source line names it.
-user_mode_runtime = { version = "0.1.0", path = "../crates/user_mode_runtime" }
+user_mode_runtime = { version = "0.1.0", git = "https://github.com/nifeos/user_mode_runtime", rev = "6fc85b3eacc673d57fde43f5318b7eb53368654d" }
 
 # The renderer, with its parser (milestone 784 (reuse what the tree wrote), item (f2)).
 documentation = { path = "../crates/documentation", features = ["markdown"] }

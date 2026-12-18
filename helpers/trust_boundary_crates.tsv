@@ -113,10 +113,10 @@ intrusive	kernel	retired
 intrusive_queue	kernel	retired
 ipc	kernel	retired
 isa	kernel	retired
-jh7110_audio_output	shared	components,fixtures,kernel
+jh7110_audio_output	shared	retired
 jh7110_clock_and_reset	shared	retired
 jh7110_clock_and_reset_contract	shared	retired
-jh7110_clock_and_reset_devices	userspace	components,fixtures
+jh7110_clock_and_reset_devices	userspace	retired
 jh7110_crg	kernel	retired
 jh7110_entropy	shared	retired
 jh7110_entropy_source	shared	retired
@@ -132,7 +132,7 @@ login_contract	shared	components,fixtures,kernel
 login_proto	shared	retired
 login_protocol	shared	retired
 machine_discovery	shared	components,fixtures,kernel,uefi_loader
-machine_statistics_contract	shared	components,fixtures,kernel
+machine_statistics_contract	shared	retired
 machine_statistics_protocol	shared	retired
 manifest_note	userspace	retired
 manual	userspace	retired
@@ -142,13 +142,13 @@ mdns_config	userspace	retired
 mdns_proto	userspace	retired
 measured_boot	shared	components,fixtures,jig,kernel,pinned_tls_client,pinned_tls_exerciser,uefi_loader
 memory_corruption_canary_gate	kernel	kernel
-memory_region_heap	userspace	components,fixtures,redoxfs_server
+memory_region_heap	userspace	retired
 memory_regions	kernel	kernel
 moho_abi	shared	retired
 moho_partition_types	host	-
 name_resolution_protocol	userspace	retired
 network_stack	userspace	components,fixtures
-network_time_protocol	userspace	components,fixtures
+network_time_protocol	userspace	retired
 nifefs	shared	components,fixtures,kernel
 non_volatile_memory_express	shared	retired
 non_volatile_memory_express_contract	shared	retired
@@ -220,7 +220,7 @@ uptime	userspace	components,fixtures
 usb_keyboard_report	shared	retired
 user_heap	userspace	retired
 user_mode_heap	userspace	retired
-user_mode_runtime	userspace	c_library,components,cryptography_exerciser,fixtures,jig,mdr,pinned_tls_exerciser,redoxfs_server,std_exerciser
+user_mode_runtime	userspace	retired
 user_rt	userspace	retired
 video_terminal	shared	components,fixtures,kernel
 vmstat	userspace	components,fixtures
@@ -228,4 +228,4 @@ wake_handshake	kernel	retired
 walk_pricing	userspace	std_exerciser
 watch	shared	retired
 work_steal_slot	kernel	kernel
-write_log_damage	userspace	redoxfs_server
+write_log_damage	userspace	retired

@@ -27,13 +27,11 @@ crates = [
     "queue_lock",
     # A loom model of the kernel's LIST against a space's teardown; it links nothing and nothing links it.
     "mapping_log_listing",
+    "direct_memory_access_validator",
 ]
 # `test_and_set_lock` is the kernel's lock; `host_reordering_litmus` (host-tools) runs it in a bare-metal
 # guest to measure it, so two packages link it and it is an interface.
-# `direct_memory_access_validator` is the kernel's DMA confinement check; `jh7110_audio_output`
-# (drivers) builds its descriptor chain through the same `is_in_region`, so two packages link it and
-# it is an interface.
-interfaces = ["direct_memory_access_validator", "test_and_set_lock"]
+interfaces = ["test_and_set_lock"]
 
 [[exception]]
 date = 2026-09-27

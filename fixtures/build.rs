@@ -2,7 +2,7 @@
 //! the C half of each fixture that links one.
 //!
 //! `cargo:rustc-link-arg` is per-package, which is why the EL0 programs are their own packages
-//! rather than binaries in `kernel/`. The script lives in `crates/user_mode_runtime`, the runtime
+//! rather than binaries in `kernel/`. The script lives in the `user_mode_runtime` crate, the runtime
 //! that supplies `_start`'s ABI and the panic handler to `components` and `fixtures` alike, so one
 //! copy holds the image base for both; basalt's package build links `rg` with it unchanged. Both
 //! C-linked programs (`c_shim`, `c_swappable`) are fixtures, so the C is compiled here and

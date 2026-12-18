@@ -9,7 +9,7 @@ Expected to fail: the assertion that `decode` of the encoded manifest is the man
 diff --git a/src/lib.rs b/src/lib.rs
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -376,7 +376,6 @@ pub const fn encode(m: &Manifest) -> [u8; DESCRIPTOR_BYTES] {
+@@ -344,7 +344,6 @@
      } = m.input
      {
          out[INPUT] = 1;

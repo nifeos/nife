@@ -858,8 +858,8 @@ PROGRAM_KEPT = {
     "device_child": "as report_child",
     "interrupt_child": "as report_child",
 }
-# The one crate that keeps `_protocol`: the NTPv4 standard's own name (calef, 2026-10-18 UTC).
-PROTOCOL_KEPT = {"network_time_protocol": "the NTPv4 standard's own name"}
+# A crate that keeps `_protocol` is listed here with the source that spells it so. None does today.
+PROTOCOL_KEPT = {}
 # Files the prose check does not read. `design/` holds the argument about the word and the naming
 # conventions, and script/lint names it to explain the rule; the CI log baseline records branch
 # names as they were on their dates.
@@ -909,7 +909,7 @@ def prose_files():
 
 def service_selftest():
     failed = 0
-    bad = name_problems(['netd', 'uuid', 'kbd', 'storage_proto', 'network_time_protocol',
+    bad = name_problems(['netd', 'uuid', 'kbd', 'storage_proto',
                          'fscontract', 'storage_contract', 'report_child', 'keyboard_driver'])
     names = sorted(line.rsplit('(', 1)[1].rstrip(')') for line in bad)
     if names != ['fscontract', 'netd', 'storage_proto']:

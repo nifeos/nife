@@ -100,8 +100,6 @@ typos	crates/machine_discovery/tests/cpu_lists_and_psci.rs	2
 typos	crates/machine_discovery/tests/fixtures/clustered-cpus.dts	1
 typos	crates/machine_discovery/tests/fixtures/mixed-cpus.dts	1
 typos	crates/machine_discovery/tests/gic_versions.rs	1
-typos	crates/machine_statistics_contract/src/lib.rs	1
-typos	crates/network_time_protocol/src/lib.rs	2
 typos	crates/package_archive/src/lib.rs	8
 typos	crates/page_tables/falsifications/domain.verification.the_enumeration_is_injective.patch	1
 typos	crates/page_tables/src/domain.rs	1
@@ -141,9 +139,6 @@ typos	crates/timetable/src/document.rs	1
 typos	crates/timetable/src/plan_text.rs	2
 typos	crates/timetable/src/recurrence.rs	1
 typos	crates/timetable/src/registry.rs	1
-typos	crates/user_mode_runtime/src/devices.rs	1
-typos	crates/user_mode_runtime/src/inter_process_communication.rs	2
-typos	crates/user_mode_runtime/src/system_call.rs	1
 typos	crates/video_terminal/src/cell.rs	3
 typos	crates/video_terminal/src/cell/tests.rs	1
 typos	crates/video_terminal/src/keymap.rs	1

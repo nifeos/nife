@@ -88,24 +88,66 @@ pub(super) const COPIED_FILES: [CopiedFile; 6] = [
 pub(super) fn copied_package_directories() -> &'static Result<BTreeMap<String, PathBuf>, String> {
     static DIRECTORIES: OnceLock<Result<BTreeMap<String, PathBuf>, String>> = OnceLock::new();
     DIRECTORIES.get_or_init(|| {
-        let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
-        let manifest = workspace_root().join("Cargo.toml");
-        let out = Command::new(&cargo)
-            .args(["metadata", "--format-version", "1", "--manifest-path"])
-            .arg(&manifest)
-            .output()
-            .map_err(|e| format!("cannot run cargo metadata: {e}"))?;
-        if !out.status.success() {
-            return Err(format!(
-                "cargo metadata failed: {}",
-                String::from_utf8_lossy(&out.stderr).trim()
-            ));
-        }
-        let text = String::from_utf8(out.stdout)
-            .map_err(|_| "cargo metadata printed something other than UTF-8".to_string())?;
+        let text = cargo_metadata()?;
         let names: Vec<&str> = COPIED_FILES.iter().map(|c| c.package).collect();
         package_directories(&text, &names)
     })
+}
+
+/// `cargo metadata --format-version 1` over this workspace, as text.
+fn cargo_metadata() -> Result<String, String> {
+    let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
+    let manifest = workspace_root().join("Cargo.toml");
+    let out = Command::new(&cargo)
+        .args(["metadata", "--format-version", "1", "--manifest-path"])
+        .arg(&manifest)
+        .output()
+        .map_err(|e| format!("cannot run cargo metadata: {e}"))?;
+    if !out.status.success() {
+        return Err(format!(
+            "cargo metadata failed: {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        ));
+    }
+    String::from_utf8(out.stdout)
+        .map_err(|_| "cargo metadata printed something other than UTF-8".to_string())
+}
+
+/// The directory and version of one package in this workspace's dependency graph.
+pub(super) fn package_directory_and_version(package: &str) -> Result<(PathBuf, String), String> {
+    let text = cargo_metadata()?;
+    let document = Json::parse(&text)?;
+    let Some(Json::Array(packages)) = document.field("packages") else {
+        return Err("cargo metadata has no `packages` list".to_string());
+    };
+    let mut found: Option<(PathBuf, String)> = None;
+    for entry in packages {
+        let (Some(Json::String(name)), Some(Json::String(version)), Some(Json::String(manifest))) = (
+            entry.field("name"),
+            entry.field("version"),
+            entry.field("manifest_path"),
+        ) else {
+            continue;
+        };
+        if name != package {
+            continue;
+        }
+        let directory = Path::new(manifest)
+            .parent()
+            .ok_or_else(|| format!("{package}: manifest path {manifest} has no directory"))?
+            .to_path_buf();
+        if let Some((earlier, _)) = &found
+            && *earlier != directory
+        {
+            return Err(format!(
+                "two packages are named {package} ({} and {}); expected exactly one",
+                earlier.display(),
+                directory.display()
+            ));
+        }
+        found = Some((directory, version.clone()));
+    }
+    found.ok_or_else(|| format!("no package named {package} in this workspace's dependency graph"))
 }
 
 /// Each package of `names`, mapped to its directory (the parent of its `manifest_path`) in
