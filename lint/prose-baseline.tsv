@@ -64,7 +64,6 @@ passive	components/src/usb_transfer_service/usb_transfer_service.md	5
 passive	crates/allocation_cache/README.md	6
 passive	crates/base_digest_contract/README.md	1
 passive	crates/capability_manifest_note/README.md	8
-passive	crates/caretaker_start_conventions/README.md	1
 passive	crates/domain_name_resolution_contract/README.md	9
 passive	crates/ext4_server/src/lib.md	5
 passive	crates/globally_unique_id_partition_table/README.md	5

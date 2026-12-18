@@ -96,6 +96,7 @@ dependencies = [
 [[package]]
 name = "caretaker_start_conventions"
 version = "0.1.0"
+source = "git+https://github.com/nifeos/caretaker_start_conventions?rev=d655ce5923d524ac5d4127c8623413b4a1d0678f#d655ce5923d524ac5d4127c8623413b4a1d0678f"
 dependencies = [
  "moho_abi",
 ]

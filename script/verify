@@ -497,7 +497,6 @@ queue_lock	168	the queue lock line: at most one holder, the earliest to join, an
 boot_ladder	180	the verdict reader: a count never overflows and a name list holds only plain names
 grant_plan	162	the shell planner: tokens and words stay inside the line, a name set keeps its bounds, a walk never climbs above its root, and one interrupt brings one teardown
 page_frames	20	the physical frame allocator
-caretaker_start_conventions	2	the start conventions: a packed name comes back whole at every length the two words hold, and a name set walk ends inside its buffer
 allocation_cache	3	the size-class arithmetic: a request lands in a class that holds it, and the heap layout is never empty or smaller
 domain_name_resolution_contract	474	the grant table: any short run of control messages never panics, and a badge is in force only once a message said Granted, in a window that never moves
 address_space_id	1	the TLB tag allocator
