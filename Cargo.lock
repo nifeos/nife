@@ -755,6 +755,7 @@ dependencies = [
 [[package]]
 name = "inter_process_communication"
 version = "0.1.0"
+source = "git+https://github.com/nifeos/inter_process_communication?rev=606bcf470e7bf17246cb163591c96469e65eec1a#606bcf470e7bf17246cb163591c96469e65eec1a"
 dependencies = [
  "intrusive_queue",
 ]
