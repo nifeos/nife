@@ -194,7 +194,7 @@ firmware_configuration = { version = "0.1.0", path = "../crates/firmware_configu
 machine_discovery = { version = "0.1.0", path = "../crates/machine_discovery" }
 # radon's audio-out driver (milestone 1172): the converter's base, the pin routing and the core
 # clock arithmetic, which `user::jh7110_audio_output_service` and the `audio_bench` boot use.
-jh7110_audio_output = { version = "0.1.0", path = "../crates/jh7110_audio_output" }
+jh7110_audio_output = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/jh7110_audio_output", rev = "c3c8897161bbd1f45da5e7d6f59448691325eed3" }
 
 # The terminal contract's IPC framing (DECISIONS §21): the kernel's display-terminal tests play both
 # an application (Operation::WRITE) and an input driver (Operation::BYTES), so they speak the same protocol the

@@ -61,11 +61,6 @@ subtree_scope = { version = "0.1.0", git = "https://github.com/nifeos/subtree_sc
 globally_unique_id_partition_table = { version = "0.1.0", path = "../../crates/globally_unique_id_partition_table" }
 capability_manifest_note = { version = "0.1.0", path = "../../crates/capability_manifest_note" }
 # The system call runtime and the heap, as every EL0 program here takes them.
-user_mode_runtime = { version = "0.1.0", path = "../../crates/user_mode_runtime" }
-memory_region_heap = { version = "0.1.0", path = "../../crates/memory_region_heap" }
+user_mode_runtime = { version = "0.1.0", git = "https://github.com/nifeos/user_mode_runtime", rev = "bc0dd11a76e2b9df9319b50ab0588aca899e6420" }
+memory_region_heap = { version = "0.1.0", git = "https://github.com/nifeos/memory_region_heap", rev = "cf4399200aeff9c05bd84995392fb0d165237e1d" }
 
-# talc 5.1.1 with upstream's fit-check fix, SFBdragon/talc#57: every workspace whose graph holds
-# talc patches it the same way, so no build links the unpatched crate. vendor/README.md has the drop
-# condition.
-[patch.crates-io]
-talc = { path = "../../vendor/talc" }

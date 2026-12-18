@@ -652,8 +652,9 @@ cp "$work/home/.cargo/bin/rustup" "$work/home/.cargo/bin/qemu-system-x86_64" "$w
 cat > "$stop/home/.cargo/bin/cargo" <<'STUB'
 #!/bin/sh
 # STUB_CARGO_MODE=sleep: say so and wait to be stopped; fail: exit 1 at once; sleep-fail: sleep
-# STUB_CARGO_SLEEP seconds, then exit 1; fail-then-sleep: exit 1 on the first call, sleep on every
-# later one, so a drain reaches the replay's build.
+# STUB_CARGO_SLEEP seconds, then exit 1; fail-slot-sleep-replay: exit 1 in a slot's worktree,
+# sleep in quiet-replay's. Which runs first depends on the supervisor's look and the worker's
+# start, so the modes follow the worktree rather than call order.
 # STUB_CARGO_EXIT_DELAY=N (sleep mode): on TERM, take N seconds to exit, as a loaded host does.
 case "$STUB_CARGO_MODE" in
     sleep)
@@ -669,13 +670,14 @@ case "$STUB_CARGO_MODE" in
         sleep "$STUB_CARGO_SLEEP"
         exit 1
         ;;
-    fail-then-sleep)
-        if [ ! -e "$STUB_CARGO_COUNT" ]; then
-            : > "$STUB_CARGO_COUNT"
-            exit 1
-        fi
-        echo $$ > "$STUB_CARGO_PID"
-        exec sleep 600
+    fail-slot-sleep-replay)
+        case "$PWD" in
+            */work/quiet-replay)
+                echo $$ > "$STUB_CARGO_PID"
+                exec sleep 600
+                ;;
+        esac
+        exit 1
         ;;
 esac
 exit 1
@@ -701,11 +703,11 @@ STUB
 chmod +x "$stop/home/.cargo/bin/python3"
 # Start the supervisor, as `exec` in a subshell so that $! is its own pid.
 stop_start() { # MODE
-    rm -rf "$stop/fuzz" "$stop/cargo-pid" "$stop/cargo-count" "$stop/follow"
+    rm -rf "$stop/fuzz" "$stop/cargo-pid" "$stop/follow"
     git -C "$stop/repo" worktree prune
     [ -z "${stop_prepare:-}" ] || "$stop_prepare"
     (exec env HOME="$stop/home" NIFE_FUZZ_HOME="$stop/fuzz" NIFE_FUZZ_KVM_DEVICE=/dev/null STUB_CALLS=/dev/null \
-        STUB_CARGO_MODE="$1" STUB_CARGO_PID="$stop/cargo-pid" STUB_CARGO_COUNT="$stop/cargo-count" \
+        STUB_CARGO_MODE="$1" STUB_CARGO_PID="$stop/cargo-pid" \
         NIFE_RUSTUP_ATTEMPTS=1 NIFE_RUSTUP_BACKOFF=0 \
         NIFE_FUZZ_GUESTS=1 NIFE_FUZZ_FOLLOW_EVERY="${stop_follow:-0}" NIFE_FUZZ_TICK=1 \
         NIFE_FUZZ_FAILURE_BACKOFF="${stop_backoff:-0}" NIFE_FUZZ_LOADAVG="$stop/loadavg" \
@@ -886,12 +888,13 @@ want "a replay drain: verdict" \
     "kernel-thread 20000000000 0 replay-unconfirmed"
 want "a replay drain: its log" "$(ls "$stop/fuzz/logs/quiet-replay" | wc -l | tr -d ' ')" 1
 
-# A stop during a replay writes no verdict: the stub's first call fails (the slot's window) and
-# every later one sleeps (the replay's build), so the stop lands inside the replay. Nothing is
-# counted, and the pending list is removed.
+# A stop during a replay writes no verdict: the stub fails in a slot's worktree (the slot's
+# window) and sleeps in quiet-replay (the replay's build), so the stop lands inside the replay
+# however the supervisor's first look and the worker's start race. Nothing is counted, and the
+# pending list is removed.
 stop_prepare=stop_seed_held
 stop_backoff=3
-stop_start fail-then-sleep
+stop_start fail-slot-sleep-replay
 stop_wait_for_stub
 kill -TERM "$stop_sup"
 stop_wait_for_exit "a stop during a replay"

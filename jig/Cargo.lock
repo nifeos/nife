@@ -1070,6 +1070,7 @@ checksum = "8ecb6da28b8a351d773b68d5825ac39017e680750f980f3a1a85cd8dd28a47c1"
 [[package]]
 name = "user_mode_runtime"
 version = "0.1.0"
+source = "git+https://github.com/nifeos/user_mode_runtime?rev=bc0dd11a76e2b9df9319b50ab0588aca899e6420#bc0dd11a76e2b9df9319b50ab0588aca899e6420"
 dependencies = [
  "memory_address_kinds",
  "moho_abi",
@@ -1182,7 +1183,3 @@ name = "zeroize"
 version = "1.9.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e13084392c5e4bc371903e2935a5eaeed24905a7511356b883835e18a78f6879"
-
-[[patch.unused]]
-name = "talc"
-version = "5.1.1"

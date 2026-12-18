@@ -768,7 +768,8 @@ source = "git+https://github.com/partsfoundry/intrusive_queue?rev=cee2b5935d74fa
 
 [[package]]
 name = "jh7110_audio_output"
-version = "0.1.0"
+version = "0.1.0-pre.1"
+source = "git+https://github.com/partsfoundry/jh7110_audio_output?rev=c3c8897161bbd1f45da5e7d6f59448691325eed3#c3c8897161bbd1f45da5e7d6f59448691325eed3"
 
 [[package]]
 name = "jh7110_clock_and_reset"
@@ -778,7 +779,8 @@ checksum = "91e3d96cb60addb19be1ea81a4b8483dcb5e80fe68fe3fb7dc58675a8b412e70"
 
 [[package]]
 name = "jh7110_clock_and_reset_devices"
-version = "0.1.0"
+version = "0.1.0-pre.1"
+source = "git+https://github.com/partsfoundry/jh7110_clock_and_reset_devices?rev=b724fd9558f6c8cb472a57449f470df942c99860#b724fd9558f6c8cb472a57449f470df942c99860"
 dependencies = [
  "jh7110_clock_and_reset",
 ]
@@ -1061,6 +1063,7 @@ dependencies = [
 [[package]]
 name = "memory_region_heap"
 version = "0.1.0"
+source = "git+https://github.com/nifeos/memory_region_heap?rev=cf4399200aeff9c05bd84995392fb0d165237e1d#cf4399200aeff9c05bd84995392fb0d165237e1d"
 dependencies = [
  "moho_abi",
  "talc",
@@ -1696,7 +1699,9 @@ dependencies = [
 
 [[package]]
 name = "talc"
-version = "5.1.1"
+version = "5.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9bdc62107e1a4c0a67e090afe41d515f95e3a4d0c6b14c9fdab8732613001497"
 dependencies = [
  "allocator-api2",
  "lock_api",
@@ -1952,6 +1957,7 @@ dependencies = [
 [[package]]
 name = "user_mode_runtime"
 version = "0.1.0"
+source = "git+https://github.com/nifeos/user_mode_runtime?rev=bc0dd11a76e2b9df9319b50ab0588aca899e6420#bc0dd11a76e2b9df9319b50ab0588aca899e6420"
 dependencies = [
  "memory_address_kinds",
  "moho_abi",
@@ -2050,10 +2056,6 @@ version = "0.1.0"
 dependencies = [
  "loom",
 ]
-
-[[package]]
-name = "write_log_damage"
-version = "0.1.0"
 
 [[package]]
 name = "xtask"

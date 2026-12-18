@@ -709,7 +709,7 @@ startup_page_contract = { version = "0.1.0", path = "../crates/startup_page_cont
 # serve loop over it.
 # radon's audio-out driver (milestone 1172): the converter's words, the DMA engine's descriptors and
 # the ring's accounting, which jh7110_audio_output.rs stores.
-jh7110_audio_output = { version = "0.1.0", path = "../crates/jh7110_audio_output" }
+jh7110_audio_output = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/jh7110_audio_output", rev = "c3c8897161bbd1f45da5e7d6f59448691325eed3" }
 designware_mobile_storage = { version = "0.1.0-pre.8", git = "https://github.com/partsfoundry/designware_mobile_storage", rev = "c7f4b5b990955db50d93b8943d6e53355231f699" }
 # The JH7110 facts `designware_ethernet_control` needs and the driver crate does not hold: the
 # board's bus configuration and the always-on syscon's interface-select field.
@@ -788,7 +788,7 @@ static_elf = { version = "0.1.0-pre.2", git = "https://github.com/partsfoundry/s
 # jh7110_clock_and_reset.rs is the volatile shell of register stores over it, and the library's
 # jh7110_clock_and_reset_answer the wire's dispatch, on the words moho_abi::jh7110_clock_and_reset
 # defines.
-jh7110_clock_and_reset_devices = { version = "0.1.0", path = "../crates/jh7110_clock_and_reset_devices" }
+jh7110_clock_and_reset_devices = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/jh7110_clock_and_reset_devices", rev = "b724fd9558f6c8cb472a57449f470df942c99860" }
 # The DesignWare I2C master's sequence, host-tested in its own crate; power_management_chip_route.rs
 # is the volatile shell over it.
 designware_inter_integrated_circuit = { version = "0.1.0", path = "../crates/designware_inter_integrated_circuit" }
@@ -846,9 +846,9 @@ timetable = { version = "0.1.0", path = "../crates/timetable" }
 # names and the manifest format `login.rs` writes at a login and reads at start-up, which neither
 # `timetable` nor `moho_abi::file_system` already owns.
 timetable_store = { version = "0.1.0", path = "../crates/timetable_store" }
-user_mode_runtime = { version = "0.1.0", path = "../crates/user_mode_runtime" }
+user_mode_runtime = { version = "0.1.0", git = "https://github.com/nifeos/user_mode_runtime", rev = "bc0dd11a76e2b9df9319b50ab0588aca899e6420" }
 # The heap, for the programs that name one (a program that names none links neither it nor `alloc`).
-memory_region_heap = { version = "0.1.0", path = "../crates/memory_region_heap" }
+memory_region_heap = { version = "0.1.0", git = "https://github.com/nifeos/memory_region_heap", rev = "cf4399200aeff9c05bd84995392fb0d165237e1d" }
 video_terminal = { version = "0.1.0", path = "../crates/video_terminal" }
 # The register-block idiom milestone 139 (drive the unsafe count down) round 5 brought to `user` (ruled 2026-08-24: take the
 # dependency for user): compile-time-checked device register layouts for the fixed-layout blocks

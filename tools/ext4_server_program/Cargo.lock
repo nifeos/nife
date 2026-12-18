@@ -103,6 +103,7 @@ source = "git+https://github.com/partsfoundry/memory_address_kinds?rev=708ac40ed
 [[package]]
 name = "memory_region_heap"
 version = "0.1.0"
+source = "git+https://github.com/nifeos/memory_region_heap?rev=cf4399200aeff9c05bd84995392fb0d165237e1d#cf4399200aeff9c05bd84995392fb0d165237e1d"
 dependencies = [
  "moho_abi",
  "talc",
@@ -190,7 +191,9 @@ dependencies = [
 
 [[package]]
 name = "talc"
-version = "5.1.1"
+version = "5.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9bdc62107e1a4c0a67e090afe41d515f95e3a4d0c6b14c9fdab8732613001497"
 dependencies = [
  "allocator-api2",
  "lock_api 0.4.14",
@@ -225,6 +228,7 @@ checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
 [[package]]
 name = "user_mode_runtime"
 version = "0.1.0"
+source = "git+https://github.com/nifeos/user_mode_runtime?rev=bc0dd11a76e2b9df9319b50ab0588aca899e6420#bc0dd11a76e2b9df9319b50ab0588aca899e6420"
 dependencies = [
  "memory_address_kinds",
  "moho_abi",

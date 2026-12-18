@@ -574,7 +574,7 @@ fn host_pass(hvf: bool, filtered: bool) -> bool {
 /// The host-excluded crates as `--exclude <crate>` pairs for a `--workspace` selection, derived by
 /// `helpers/host-excluded-crates.sh` rather than listed. Panics when the helper cannot run or fails.
 ///
-/// Every member that reaches `crates/user_mode_runtime` cannot compile for the host (`svc` and
+/// Every member that reaches `user_mode_runtime` cannot compile for the host (`svc` and
 /// `ecall` there are EL0 system calls), and the whole set must go: `--exclude` removes a package from
 /// the test selection, not from the dependency graph. One derivation serves script/lint's two
 /// clippy passes, script/coverage, script/mutation and this file's host and Miri passes.
@@ -624,13 +624,6 @@ fn host_tests() -> bool {
     );
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     if !cargo(&args) {
-        return false;
-    }
-
-    // `user_mode_runtime` is in the excluded set (its system calls fault without a kernel) and has a
-    // host test target all the same: its tests cover the pure logic (bounds checks, the frame
-    // layout, the tick conversion, the linker script's base) and never execute a system call.
-    if !cargo(&["test", "-p", "user_mode_runtime"]) {
         return false;
     }
 

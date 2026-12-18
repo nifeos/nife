@@ -42,10 +42,10 @@
 //!
 //! The reboot object (milestone 805 (`reboot` at the prompt)) is probed by invoking it: a spawn
 //! service that endowed it would reset the machine mid-`script/swish-check`, and the gate fails on
-//! the lines that never come back. A note cannot spell it (`capability_manifest_note::encode`). The
-//! census asks the kernel: each slot below the reserved fault slot is invoked with a method no
-//! object defines (`user_mode_runtime::is_granted`), and an empty slot answers `NoSuchSlot`, so a
-//! capability at a slot nobody thought to probe is still counted.
+//! the lines that never come back. The witness carries no `OWNER_GRANTS` note, so it asks for no
+//! reboot object (decision 339). The census asks the kernel: each slot below the reserved fault
+//! slot is invoked with a method no object defines (`user_mode_runtime::is_granted`), and an empty
+//! slot answers `NoSuchSlot`, so a capability at a slot nobody thought to probe is still counted.
 
 //! # What it holds
 //!

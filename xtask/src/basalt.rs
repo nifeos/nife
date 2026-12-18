@@ -240,8 +240,12 @@ pub(crate) fn built_repository() -> PathBuf {
 /// first merge group to run this build failed two of four rows on `[Errno 101] Network is
 /// unreachable` from `git.kernel.org`, while the other two rows fetched the same file in the same
 /// minute. The recipe's digest, checked after every try, still decides whether the bytes are taken.
+///
+/// The pinned basalt at cf4bfc8 still names `nife/crates/user_mode_runtime/link.ld`. Until the next
+/// basalt pin carries basalt#267's cargo-metadata lookup, the shim resolves that path through the
+/// package graph when the old path is gone.
 const PACKAGES_WITH_BUILD_ROOT: &str = r#"
-import pathlib, sys, time
+import json, pathlib, subprocess, sys, time
 helpers, root = sys.argv[1], sys.argv[2]
 sys.path.insert(0, helpers)
 import packages
@@ -260,6 +264,19 @@ def fetch_with_retries(url, path, want):
             time.sleep(wait)
     return fetch_once(url, path, want)
 packages.fetch = fetch_with_retries
+copyfile_once = packages.shutil.copyfile
+def copyfile_with_link_script(src, dst, *args, **kwargs):
+    source = pathlib.Path(src)
+    if source.parts[-3:] == ("crates", "user_mode_runtime", "link.ld") and not source.exists():
+        meta = json.loads(subprocess.run(
+            ["cargo", "metadata", "--format-version", "1", "--locked"],
+            cwd=source.parents[2], check=True, capture_output=True, text=True).stdout)
+        for package in meta["packages"]:
+            if package["name"] == "user_mode_runtime":
+                source = pathlib.Path(package["manifest_path"]).parent / "link.ld"
+                break
+    return copyfile_once(source, dst, *args, **kwargs)
+packages.shutil.copyfile = copyfile_with_link_script
 sys.argv = ["packages.py", *sys.argv[3:]]
 packages.main()
 "#;

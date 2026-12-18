@@ -106,9 +106,6 @@ typos	crates/timetable/src/document.rs	1
 typos	crates/timetable/src/plan_text.rs	2
 typos	crates/timetable/src/recurrence.rs	1
 typos	crates/timetable/src/registry.rs	1
-typos	crates/user_mode_runtime/src/devices.rs	1
-typos	crates/user_mode_runtime/src/inter_process_communication.rs	2
-typos	crates/user_mode_runtime/src/system_call.rs	1
 typos	crates/video_terminal/src/cell.rs	3
 typos	crates/video_terminal/src/cell/tests.rs	1
 typos	crates/video_terminal/src/keymap.rs	1

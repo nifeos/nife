@@ -2,7 +2,7 @@
 # helpers/host-excluded-crates.sh: which workspace crates cannot compile for the host, derived
 # from cargo's own dependency graph rather than listed by hand.
 #
-# A crate that reaches `crates/user_mode_runtime` cannot compile for the host: `svc` and `ecall`
+# A crate that reaches the `user_mode_runtime` crate cannot compile for the host: `svc` and `ecall`
 # there are EL0 system calls, and with no nife kernel under them they fault. `cargo tree -i` answers
 # exactly that question of the graph itself, so the answer moves when a dependency moves and
 # cannot lag behind one. This file is the tree's single derivation of that set (roadmap 393). Its
@@ -34,25 +34,32 @@ tree=$(cargo tree -i user_mode_runtime --prefix none)
     echo "  hand the host passes an empty exclusion set" >&2
     exit 1
 }
+# The inverted tree starts at the dependency itself, which may live in its own repository now, and
+# workspace `--exclude` flags name members only: keep each package the workspace owns.
+members=$(cargo metadata --format-version 1 --no-deps |
+    python3 -c 'import json, sys; print("\n".join(sorted(p["name"] for p in json.load(sys.stdin)["packages"])))')
 
 case "${1:-names}" in
 names)
-    # The first line of an inverted tree is its root, `user_mode_runtime` itself, and the set
-    # keeps it: no system call may run on the host, so the crate stays out of the workspace passes. Its
-    # own tests run in a pass of their own (xtask's host tests and script/lint's host clippy name it).
-    printf '%s\n' "$tree" | awk '{print $1}' | sort -u
+    printf '%s\n' "$tree" | awk '{print $1}' | sort -u | while read -r name; do
+        if printf '%s\n' "$members" | grep -qx "$name"; then printf '%s\n' "$name"; fi
+    done
+    exit 0
     ;;
 paths)
     root=$(pwd -P)
     printf '%s\n' "$tree" | awk -v root="$root" '
         {
+            name = $1
             sub(/ \(\*\)$/, "")         # cargo tree marks a repeated package after the path
             path = $0
             sub(/^[^(]*\(/, "", path)   # through the first "(": the path itself, ")" left on
             sub(/\)$/, "", path)
             sub("^" root "/", "", path)
-            print path
-        }' | sort -u
+            print name "\t" path
+        }' | while IFS="$(printf '\t')" read -r name path; do
+        printf '%s\n' "$members" | grep -qx "$name" && printf '%s\n' "$path"
+    done | sort -u
     ;;
 *)
     echo "usage: helpers/host-excluded-crates.sh [names|paths]" >&2

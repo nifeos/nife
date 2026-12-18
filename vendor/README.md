@@ -203,7 +203,7 @@ a pinned copy so it runs the same words as the crates do, and the two cannot dri
   `helpers/deny-each-lockfile.sh`; the job budget check `helpers/job_budget.py` and the file-length check
   `helpers/file_length.py` (which imports `helpers/exemptions_file.py`), with the files nife passes them; the CI helpers `helpers/scope-merge-base.sh`, `helpers/scope-merge-base-selftest.sh`,
   `helpers/empty-diff-check.sh` and `helpers/empty-diff-selftest.sh`; the passive-voice counter `helpers/passive_voice.py`; the prose and spelling checks `helpers/prose_caps.py`, `helpers/typos_gate.sh`, `helpers/typos_counts.py` and `helpers/imperial_units.py`; the comment and function checks `helpers/comment_blocks.py`, `helpers/in_body_comments.py` and `helpers/function_length.py`; the opt-in ratchet `helpers/ratchet.py`, which holds `lint/ratchet.tsv`; the module-wide dead-code check `helpers/dead_code_suppression.py` and the shell signal-trap check `helpers/signal_traps.py`, with the files nife passes them; the triage-ledger survivor model `helpers/mutation_ledger.py`, with the settings file `notes/project-metrics/mutation-ledger.toml` nife passes it; the clippy shim for `--cfg kani` (`helpers/kani-lint-shim/kani.rs` and
-  `kani_attributes.rs`); the loom runner `helpers/loom-check.sh`; the lane owner hooks `scaffold/.githooks/lane-owner`, `scaffold/.githooks/pre-commit` and `scaffold/.githooks/pre-merge-commit`, with `helpers/lane-owner-selftest.sh`; the generic CI engines `helpers/apt-install.sh`, `helpers/rustup-retry.sh`, `helpers/open-kvm.sh`, `helpers/memory-bounded-runner.sh`, `helpers/memory_fence.py`, `helpers/end-descendants.sh`, `helpers/under-each-sh.sh`, `helpers/patch-section-check.sh`, `helpers/base_token_head_check.py`, `helpers/workflow_parses.py`, `helpers/workflow_checkout_retry.py`, `helpers/issue_forms.py` and `helpers/clippy_record.py`, with their selftests, for which nife keeps a thin wrapper where a caller's path or root is nife's; the six workflows `job_budget.py`'s selftest reads from its own tree; and the two licences. `script/vendor-verify` fails a file under `vendor/crate-workflows/` that the
+  `kani_attributes.rs`); the loom runner `helpers/loom-check.sh`; the lane owner hooks `scaffold/.githooks/lane-owner`, `scaffold/.githooks/pre-commit` and `scaffold/.githooks/pre-merge-commit`, with `helpers/lane-owner-selftest.sh`; the generic CI engines `helpers/apt-install.sh`, `helpers/rustup-retry.sh`, `helpers/open-kvm.sh`, `helpers/memory-bounded-runner.sh`, `helpers/memory_fence.py`, `helpers/end-descendants.sh`, `helpers/under-each-sh.sh`, `helpers/patch-section-check.sh`, `helpers/base_token_head_check.py`, `helpers/workflow_parses.py`, `helpers/workflow_checkout_retry.py`, `helpers/issue_forms.py` and `helpers/clippy_record.py`, with their selftests, for which nife keeps a thin wrapper where a caller's path or root is nife's; the standalone crate checks `helpers/standalone.py`, which `helpers/crate_release.py` calls for the file, license, notice, manifest and vocabulary rules and which imports `name_block` from the `vendor/crate-workflows-names` pin; the six workflows `job_budget.py`'s selftest reads from its own tree; and the two licences. `script/vendor-verify` fails a file under `vendor/crate-workflows/` that the
   list does not name, as it fails any unrecorded edit. No registry carries the template, so the pin
   says `registry = none` and `script/vendor-watch` reports its commits as the releases.
 - **Divergence from upstream, exhaustively:** none. The patch is empty. A change to a word or a
@@ -213,6 +213,7 @@ a pinned copy so it runs the same words as the crates do, and the two cannot dri
   `helpers/template_report_gates.py`. A finding that exists never fails; a count over
   `helpers/template_report_baseline.txt` for a crate and gate does, and `--bank` lowers the baseline
   and never raises it.
+- **The standalone crate checks:** `helpers/crate_release.py` imports `vendor/crate-workflows/helpers/standalone.py` for the file, license, notice, manifest and vocabulary checks, and keeps its own manifest extras, the milestone proof table, the publish allowlist and the `Cargo.lock` stage. The engine's `Name:` block reader comes from `vendor/crate-workflows-names`, the second pin of the same repository, so this pin does not carry a copy.
 - **The lockfile engine:** `script/supply-chain` calls `vendor/crate-workflows/helpers/deny-each-lockfile.sh`
   with nife's config, skip and allowed checks, and `vendor-verify` stays in nife because it is what
   proves this copy.
@@ -236,31 +237,6 @@ a pinned copy so it runs the same words as the crates do, and the two cannot dri
 - **Taking a bump:** raise `url`, `sha256` and `vcs` to the new commit (and `include`, when nife runs a new file), copy the `include` files from
   its archive, and run `script/vendor-verify` and `script/lint`. A new word in the list can fail
   names nife has; the fix is a rename or a `KEPT` entry beside the wrapper, never an edit here.
-
-## talc 5.1.1
-
-The heap algorithm under every nife program (milestone 784 (reuse what the tree wrote), item d):
-`memory_region_heap` builds against this tree through `[patch.crates-io]` in each workspace whose
-graph holds talc, and `cargo xtask std-src` generates std's heap from it.
-
-- **Source:** the published crates.io package `talc-5.1.1.crate`, sha256
-  `53f8ad14fa1c1b8635114abf9721076fe1e869572a5f26a52690f407292c80dc`, upstream git sha
-  `15b2758a45388f8a5c9efd4dd7f7493d09284e19` (`.cargo_vcs_info.json`; the crate is the repository's
-  `talc/` directory).
-- **Divergence from the published package, exhaustively:** one, SFBdragon/talc#57 ("Fix fit check
-  overflows"), applied exactly as upstream wrote it. Two fit checks compared addresses where they
-  meant sizes: `full_search_bin` stepped a pointer past the gap with `add` before comparing it, and
-  the in-place grow compared a wrapping end. The first is undefined behavior Miri reports through
-  `allocation_cache`'s host test; both can hand out overlapping memory where addresses wrap at
-  2^32, which nife's 64-bit targets never reach. The pull request's new test,
-  `tests/wasm_top_of_memory.rs`, comes with it and builds only for `wasm32`.
-- **Drops when** a talc release carries #57. Then the pin goes: `memory_region_heap` and
-  `allocation_cache` take that release from crates.io, the `[patch.crates-io]` tables go, and
-  `std_generate_talc` reads the crate cargo unpacks for the `Cargo.lock` pin instead. The pin's
-  `upstream_fix` makes `script/vendor-watch` report the pull request's state each month.
-- **Not a workspace member:** the root `Cargo.toml` excludes it, as it does `vendor/redoxfs`, so our
-  clippy and rustfmt gates stay off upstream code. calef ruled to carry it, 2026-10-21 (UTC), on
-  nifeos/nife#2498.
 
 ## relibc, seeded at 893a3b9133ac (not a pin)
 
@@ -395,7 +371,7 @@ it is mechanical**, which is why nothing automates past the first step:
 1. Raise `version`, `url` and `sha256` in the pin. (`script/vendor-watch --write` does this much
    for a published release, and stops there.) A pin with `source = git` names a commit instead:
    put the full sha in `vcs` and in the archive `url`, and hash the archive's uncompressed tar.
-2. Re-apply the divergences. talc's one drops when a release carries it. RedoxFS's numbers 1, 2, 6, 7 and 8 above drop the day upstream ships them; 3, 4, 5 and 9 are
+2. Re-apply the divergences. RedoxFS's numbers 1, 2, 6, 7 and 8 above drop the day upstream ships them; 3, 4, 5 and 9 are
    re-applied forever and are where the work is.
 3. Regenerate the patch: `script/vendor-verify --write-patch`.
 4. Extend this file's divergence list, which claims to be exhaustive and has been wrong once.
@@ -411,26 +387,19 @@ vendored upstream as it stands and take the upgrade when upstream makes it; we d
 manifest to move its dependencies for it (architect ruling, 2026-10-31 UTC, on #2958). Dependabot
 follows a path dependency into the vendored `Cargo.toml` and edits it, which `script/vendor-verify`
 fails by construction, so the bump is held with an `ignore` in `.github/dependabot.yml` (EXCEPTION
-(§81)). The only hold today is `lock_api` 0.5 for talc, named by `held_dependency` in
-`vendor/talc.pin`.
+(§81)). No pin carries a `held_dependency` today.
 
-`script/vendor-watch` reports the day the hold can lift: its status file says **Held dependency:
+`script/vendor-watch` reports the day a hold can lift: its status file says **Held dependency:
 lifts** when a published release newer than the pin asks for a range that allows the held version,
 and the run exits 1 (behind). Then:
 
-Lag is a signal. While a bump is held, the run prints (to stderr, never the status file, which carries no dates) how many days the held version has
-been out and how old the package's newest release is. It fails nothing; the architect weighs it
-when deciding to keep, replace or fork a dependency, because a package that stops taking its own
-dependencies' releases is less reliable. Offline, the report says the lag was not checked.
-
 1. Take the release as in "Bumping a pin": raise `version`, `url` and `sha256` in the pin and the
    `vcs` sha, and re-vendor the package.
-2. Re-apply `vendor/talc.divergence.patch`, or drop it if the release carries #57, and regenerate it
-   with `script/vendor-verify --write-patch`.
-3. Remove the `lock_api` entries from `ignore` in `.github/dependabot.yml` (the root, the ten
-   workspaces and the three RedoxFS ones) and the pin's `held_dependency` line.
-4. Take the `lock_api` bump in each lockfile that holds it (`cargo update -p lock_api` in the root,
-   `jig`, `fuzz`, `redoxfs_server` and `tools/redoxfs_host`), then run `script/test` and
+2. Re-apply `vendor/<name>.divergence.patch`, or drop it if the release carries the fix, and
+   regenerate it with `script/vendor-verify --write-patch`.
+3. Remove the dependency's entries from `ignore` in `.github/dependabot.yml` and the pin's
+   `held_dependency` line.
+4. Take the bumped dependency in each lockfile that holds it, then run `script/test` and
    `script/supply-chain`.
 
 ### BUGS

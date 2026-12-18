@@ -35,4 +35,4 @@ mod generation;
 mod grants;
 pub use answered::{Answered, answered};
 pub use generation::*;
-pub use grants::{DirectoryRights, Granted, ROOT_ZONE, covers, extras};
+pub use grants::{DirectoryRights, Granted, ROOT_ZONE, covers, extras, write_grant};

@@ -256,21 +256,27 @@ jobs:
       # 887), so a slow template job shows up in this tree's metrics rather than in nine places
       # nobody watches. The list is the publish allowlist: a crate is a repository when it is on
       # `crates/publish-allowlist.txt`. EXCEPTION, marked: a repository the allowlist names that
-      # does not exist yet (the split has not landed it) prints a warning and the step stays green.
-      # A red daily-metrics run for an empty list teaches nobody anything; when a live repository's
-      # read fails twice running, this step is where it shows.
+      # does not exist yet (HTTP 404, the split has not landed it) prints a warning and the step
+      # stays green. Every other read failure fails the step, so a broken read cannot pass as a
+      # quiet day.
       - name: Fetch the crate repositories' daily times
         continue-on-error: false
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          set -e
           # One crate per word is the point: crate names carry no spaces (script/names refuses them).
           # shellcheck disable=SC2013
           for crate in $(grep -v '^#' crates/publish-allowlist.txt | grep -v '^[[:space:]]*$'); do
-            if python3 helpers/ci_job_times.py update --repo "partsfoundry/$crate"; then
-              echo "crate repository partsfoundry/$crate: recorded"
+            repo="partsfoundry/$crate"
+            if repo_err="$(gh api "repos/$repo" 2>&1 >/dev/null)"; then
+              python3 helpers/ci_job_times.py update --repo "$repo"
+              echo "crate repository $repo: recorded"
+            elif printf '%s' "$repo_err" | grep -q '(HTTP 404)'; then
+              echo "crate repository $repo: no record yet (does the repository exist?)"
             else
-              echo "crate repository partsfoundry/$crate: no record yet (does the repository exist?)"
+              echo "crate repository $repo: could not read it: $repo_err" >&2
+              exit 1
             fi
           done
 

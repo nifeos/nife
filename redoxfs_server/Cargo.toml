@@ -127,13 +127,13 @@ globally_unique_id_partition_table = { version = "0.1.0", path = "../crates/glob
 # EL0-only, optional (behind `el0`): the system call runtime. It does not compile for the host, so it is
 # absent from the host test build. (`abi` went with milestone 706 (a `CALL` server can tell a Reply
 # from a delegation): the server's one raw `REPLY` became `user_mode_runtime::reply`.)
-user_mode_runtime = { version = "0.1.0", path = "../crates/user_mode_runtime", optional = true }
+user_mode_runtime = { version = "0.1.0", git = "https://github.com/nifeos/user_mode_runtime", rev = "bc0dd11a76e2b9df9319b50ab0588aca899e6420", optional = true }
 # The heap the EL0 binaries allocate from. The host build takes it too (`hosttest`), for the
 # `second_mount` repro, which runs the engine under this heap over a host page source.
-memory_region_heap = { version = "0.1.0", path = "../crates/memory_region_heap", optional = true }
+memory_region_heap = { version = "0.1.0", git = "https://github.com/nifeos/memory_region_heap", rev = "cf4399200aeff9c05bd84995392fb0d165237e1d", optional = true }
 # Host-only, optional (behind `hosttest`): the crash injector's damage model (`crash`), which knows
 # nothing about RedoxFS, so the ext4 oracle links the same model.
-write_log_damage = { version = "0.1.0", path = "../crates/write_log_damage", optional = true }
+write_log_damage = { version = "0.1.0", git = "https://github.com/nifeos/write_log_damage", rev = "befa8fce7117633ea931bf94e58ab5409f292cac", optional = true }
 
 # cargo-machete (script/lint) reports `redox_syscall` unused here and is wrong: the crate's LIB name
 # is `syscall`, so every real use reads `use syscall::error::...` and a name-based scan cannot see
@@ -142,8 +142,3 @@ write_log_damage = { version = "0.1.0", path = "../crates/write_log_damage", opt
 [package.metadata.cargo-machete]
 ignored = ["redox_syscall"]
 
-# talc 5.1.1 with upstream's fit-check fix, SFBdragon/talc#57, vendored until a release carries it
-# (calef, 2026-10-21 UTC, on #2498). Every workspace whose graph holds talc patches it the same way,
-# so no build links the unpatched crate. vendor/README.md has the drop condition.
-[patch.crates-io]
-talc = { path = "../vendor/talc" }

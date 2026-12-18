@@ -115,8 +115,8 @@ pub fn write_image_capabilities(
 }
 
 /// **The one line that says what a file's own manifest asks for**, in words, so it can be read
-/// beside the rows of what will be granted. Every authority a manifest can declare that an image
-/// can carry is named; the ones it cannot carry are refused before this matters.
+/// beside the rows of what will be granted. Every authority a manifest can declare is named, the
+/// owner-granted fields from the `OWNER_GRANTS` note included (decision 339).
 fn write_note_asks(declared: Option<moho_abi::grant::Manifest>, out: &mut dyn FnMut(&[u8])) {
     let Some(m) = declared else {
         out(b"    it carries no manifest note, so it asks for its output and nothing else\n");
@@ -128,7 +128,7 @@ fn write_note_asks(declared: Option<moho_abi::grant::Manifest>, out: &mut dyn Fn
         OutputDeclaration::Silent => b"no output",
         _ => b"output bytes",
     });
-    let items: [(bool, &[u8]); 9] = [
+    let items: [(bool, &[u8]); 17] = [
         (
             m.program_argument == ProgramArgumentDeclaration::Required,
             b"an argument",
@@ -146,6 +146,20 @@ fn write_note_asks(declared: Option<moho_abi::grant::Manifest>, out: &mut dyn Fn
         (m.entropy, b"entropy"),
         (m.network, b"the network"),
         (m.domain, b"the process domain"),
+        (m.machine_statistics, b"the machine statistics page"),
+        (m.reboot, b"the reboot object"),
+        (m.sync, b"a sync-only file capability"),
+        (m.installer, b"the installer endpoint"),
+        (m.catalog, b"the package catalog"),
+        (
+            !matches!(
+                m.index_store,
+                moho_abi::grant::IndexStoreDeclaration::Forbidden
+            ),
+            b"the index store",
+        ),
+        (m.activation_directory, b"the activation directory"),
+        (m.console_input, b"console input"),
         (m.interruptible, b"an interrupt"),
     ];
     for (asked, what) in items {
