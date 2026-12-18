@@ -127,7 +127,6 @@ typos	helpers/blocked-by-resolution-selftest.sh	4
 typos	helpers/blocked-by-resolution.jq	2
 typos	helpers/blocked-by.sh	1
 typos	helpers/ci-failing.sh	3
-typos	helpers/counted_claims.py	1
 typos	helpers/error_paths.py	3
 typos	helpers/handoff-check.py	1
 typos	helpers/lane-claim-check.sh	1

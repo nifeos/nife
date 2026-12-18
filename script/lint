@@ -2427,6 +2427,7 @@ import sys
 # behind on every run, which is an untracked directory a gate has no business creating.
 sys.dont_write_bytecode = True
 sys.path.insert(0, 'helpers')
+sys.path.insert(0, 'vendor/crate-workflows/helpers')
 import counted_claims                                                       # noqa: E402
 import rust_source                                                          # noqa: E402
 
@@ -2785,7 +2786,7 @@ REGISTRY = {
 # confuse it. vendor/ is excluded for the reason the rest of this script excludes it -- it is not
 # our prose.
 # The three relations, the marker shape and how its number is read are in
-# `helpers/counted_claims.py`, which `script/metrics` reads a ceiling through as well.
+# `vendor/crate-workflows/helpers/counted_claims.py`, which `script/metrics` reads a ceiling through as well.
 
 # **A ratchet ceiling (2026-09-24): a ceiling that must also follow the tree DOWN.** An ordinary
 # ceiling is silent when the tree falls below it, which is right for a quantity with headroom and

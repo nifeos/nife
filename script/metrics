@@ -185,6 +185,7 @@ from datetime import date, datetime, timedelta, timezone
 # behind on every run, which is an untracked directory a gate has no business creating.
 sys.dont_write_bytecode = True
 sys.path.insert(0, 'helpers')
+sys.path.insert(0, 'vendor/crate-workflows/helpers')
 import baseline_drift                                                       # noqa: E402
 import history_ratchet                                                      # noqa: E402
 import counted_claims                                                       # noqa: E402
