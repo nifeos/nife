@@ -49,10 +49,6 @@ typos	crates/documentation/src/index/tests.rs	1
 typos	crates/documentation/src/render.rs	1
 typos	crates/documentation/tests/render.rs	2
 typos	crates/firmware_configuration/src/lib.rs	1
-typos	crates/globally_unique_id_partition_table/src/crc.rs	2
-typos	crates/globally_unique_id_partition_table/src/guid.rs	2
-typos	crates/globally_unique_id_partition_table/src/header.rs	1
-typos	crates/globally_unique_id_partition_table/tests/real_disks.rs	1
 typos	crates/hot_swap_contract/src/lib.rs	1
 typos	crates/login_contract/src/lib.rs	1
 typos	crates/machine_discovery/falsifications/acpi.root.verification.an_rsdp_is_accepted_only_when_its_bytes_sum_to_zero.patch	1

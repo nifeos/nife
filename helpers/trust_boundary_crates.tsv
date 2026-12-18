@@ -93,7 +93,7 @@ fs_proto	shared	retired
 generational_table	kernel	retired
 gfx_proto	shared	retired
 glob	shared	retired
-globally_unique_id_partition_table	shared	components,fixtures,kernel,redoxfs_server,uefi_loader
+globally_unique_id_partition_table	shared	retired
 glyph_atlas	shared	components,fixtures,kernel
 gpt	userspace	retired
 grant_contract	shared	retired

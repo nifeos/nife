@@ -45,7 +45,7 @@ moho_abi = { version = "0.1.0-pre.2", git = "https://github.com/nifeos/moho_abi"
 # the board wrote it by, rather than by a second implementation that could disagree about which
 # bytes are the partition. `no_std` with no dependencies of its own, so it costs this build nothing,
 # and it crosses the workspace boundary the same way `moho_abi` already does.
-globally_unique_id_partition_table = { version = "0.1.0", path = "../../crates/globally_unique_id_partition_table" }
+globally_unique_id_partition_table = { version = "0.1.0", git = "https://github.com/partsfoundry/globally_unique_id_partition_table", rev = "740a77538f451e20f42a61e49ffd727d284cf8cb" }
 moho_partition_types = { version = "0.1.0", path = "../../crates/moho_partition_types" }
 uuid = { version = "1.28.0", default-features = false }
 

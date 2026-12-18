@@ -25,9 +25,6 @@
 //!   `^C` itself. A shell with no notification at [`spawn_protocol::SHELL_WAKE_SLOT`], or whose
 //!   table was full when the child's region arrived, waits without a bound and `^C` does not
 //!   reach the child.
-//! - A `^C` that ends the child also ends every job the child ran, with the child's budget, but
-//!   only the child's own label is released: the spawn service keeps what it holds for the
-//!   child's jobs (a file window, a resolver grant) until the boot ends.
 //! - `^Z` does not reach the child: the wait reads only the `^C` count.
 //! - The spawn service's refusal of a child's console-input and installer programs has no
 //!   virtual-machine test: every verb that declares either is an installer verb, which the child's

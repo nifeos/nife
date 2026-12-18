@@ -198,6 +198,7 @@ dependencies = [
 [[package]]
 name = "globally_unique_id_partition_table"
 version = "0.1.0"
+source = "git+https://github.com/partsfoundry/globally_unique_id_partition_table?rev=740a77538f451e20f42a61e49ffd727d284cf8cb#740a77538f451e20f42a61e49ffd727d284cf8cb"
 dependencies = [
  "master_boot_record",
  "uuid",

@@ -39,8 +39,8 @@ imports_granularity = "Module"
 # than merely omitted. It looked like the natural partner to this milestone's doctests: an example
 # is compiled and run, so it is code, and code here is formatted.
 #
-# Running it over the tree showed otherwise. In
-# `crates/globally_unique_id_partition_table`'s module example it collapsed a deliberately
+# Running it over the tree showed otherwise. In the module example of
+# `globally_unique_id_partition_table` it collapsed a deliberately
 # aligned column of trailing comments:
 #
 #     table.write_backup_header(&mut block)?;  // to table.backup_header_lba()

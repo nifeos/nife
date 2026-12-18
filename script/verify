@@ -504,7 +504,6 @@ measured_boot	52	a digest text form reads back as itself, and nothing but a labe
 sealed_pair	41	a digest is found in a kernel image exactly when it is there, at any offset, and a table line vouches for an entry exactly when its digest is that of the entry
 network_stack	254	the ephemeral cursor never moves back, hands out no held port and clears every earlier stack
 direct_memory_access_validator	113	the DMA-confinement validator, no descriptor escapes the grant
-globally_unique_id_partition_table	190	the CRC-32 of the partition table, its round trips, and partitions that overlap
 small_computer_system_interface_commands	6	every SCSI reply parser is total, accepts exactly what its layout allows and reads each field from its own offset
 boot_information_contract	12	no page makes the reader panic; a written record reads back equal
 credential_contract	1	no request word reads outside the page; nothing but MATCH authenticates
