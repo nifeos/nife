@@ -347,18 +347,21 @@ jobs:
           # lint table and to every other check. A missing file is not a fork.
           python3 .crate-workflows/helpers/standalone.py --manifest-dir "$crate_dir" $flag \
             --fork-file "$GITHUB_WORKSPACE/.github/fork-upstream.toml"
-      - name: prose caps (README, CHANGELOG, docs)
+      # A caller's own documents are read here; its docs/ is not, because a crate's older
+      # documentation is a per-crate rollout with its own baseline (crate-workflows#332). The
+      # template's own docs/ is still read, by script/lint, which is the job that reads this
+      # repository's own README and CHANGELOG.
+      - name: prose caps (README, CHANGELOG)
         run: |
           set -e
           # The crate's own prose, not the caller repository's root: a crate can live one level
           # down (this template's sample does), and the template's README is nobody's crate. A
-          # document under docs/ is prose a reader reads as sentences, so it is capped beside the
-          # README; a cap it cannot pay today is a row with its reason in
-          # .github/prose-caps-baseline (helpers/prose_caps.py has the form).
+          # cap it cannot pay today is a row with its reason in .github/prose-caps-baseline
+          # (helpers/prose_caps.py has the form).
           crate_dir=$(dirname "$MANIFEST")
           # One file per argument is the point; shellcheck wants quoting everywhere otherwise.
           # shellcheck disable=SC2086
-          files=$(ls "$crate_dir"/README* "$crate_dir"/CHANGELOG.md "$crate_dir"/docs/*.md 2>/dev/null || true)
+          files=$(ls "$crate_dir"/README* "$crate_dir"/CHANGELOG.md 2>/dev/null || true)
           # shellcheck disable=SC2086
           [ -z "$files" ] || python3 .crate-workflows/helpers/prose_caps.py \
             --baseline "$GITHUB_WORKSPACE/.github/prose-caps-baseline" $files
@@ -435,16 +438,20 @@ jobs:
           [ -z "$rs" ] || python3 .crate-workflows/helpers/function_length.py \
             --exemptions "$GITHUB_WORKSPACE/.github/function-length-exemptions" $rs
       # The naming rules, held after a crate leaves the tree that named it: every name the crate
-      # defines spells out the ruled words and its units, follows the register rules, uses American spelling, claims no Unix
-      # service model, and a function answering yes or no is named like a question; a contract
-      # crate is spelled `_contract`. A crate carries no provenance block, so a name kept from a
+      # defines spells out the ruled words and its units, names an accessor's width as the type it
+      # moves, follows the register rules, uses American spelling, claims no Unix service model,
+      # and a function answering yes or no is named like a question, and a name tells no position or
+      # instance apart by ordinal; a contract crate is spelled `_contract`. A name kept from a
       # datasheet, a specification or the standard library says so at the item
-      # (helpers/rust_names.py has the form). Ceiling 0, no baseline file. A step of this job, so
-      # the required check names do not change. Code another project owns, which a fork sends
-      # upstream and so keeps that project's names, is listed in the caller's
-      # .github/naming-exempt-paths with a reason; helpers/naming_exempt_paths.py drops those files
-      # here and fails on an entry that covers none.
-      - name: naming (spelled-out words, units, registers, spelling, service model, contracts, questions)
+      # (helpers/rust_names.py has the form), and name provenance blocks are read by the name blocks
+      # report step below. Ceiling 0, no baseline file. A step of this job, so the required check
+      # names do not change. Code another project owns, which a fork sends upstream and so keeps
+      # that project's names, is listed in the caller's .github/naming-exempt-paths with a reason;
+      # helpers/naming_exempt_paths.py drops those files here and fails on an entry that covers none.
+      # A name the register rules refuse is accepted only by one exact item with its reason in the
+      # caller's .github/register-name-exemptions (helpers/register_names.py reads it), and every
+      # other naming check still reads the file.
+      - name: naming (spelled-out words, units, accessor widths, registers, spelling, service model, contracts, questions, ordinals)
         run: |
           set -e
           crate_dir=$(dirname "$MANIFEST")
@@ -455,10 +462,13 @@ jobs:
             $(git ls-files -- "$crate_dir" | grep -v 'Cargo[.]lock$'))
           rs=$(printf '%s\n' "$files" | grep '[.]rs$' || true)
           if [ -n "$rs" ]; then
-            for check in spelled_out unit_symbols register_names british_spelling service_model contract_names question_shape; do
+            for check in spelled_out unit_symbols access_widths british_spelling service_model contract_names question_shape ordinals; do
               # shellcheck disable=SC2086
               python3 ".crate-workflows/helpers/$check.py" --manifest "$MANIFEST" $rs
             done
+            # shellcheck disable=SC2086
+            python3 .crate-workflows/helpers/register_names.py --manifest "$MANIFEST" \
+              --exemptions "$GITHUB_WORKSPACE/.github/register-name-exemptions" $rs
           fi
           # shellcheck disable=SC2086
           [ -z "$files" ] || python3 .crate-workflows/helpers/service_model.py --prose $files
@@ -615,6 +625,11 @@ jobs:
             echo "  uses: <owner>/<repository>[/<path>]@<40-hex SHA> # v<N>"
             exit 1
           }
+      # The caller's own workflows keep a failure's status (helpers/workflow_shape.py): no
+      # continue-on-error on a job that calls a reusable workflow, and a tee pipeline names
+      # shell: bash or sets -o pipefail.
+      - name: caller workflows keep a failure's status
+        run: python3 .crate-workflows/helpers/workflow_shape.py --callers .github/workflows
       - uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
         with:
           tool: cargo-deny@0.20.2

@@ -2,26 +2,30 @@ Falsifies `system_tests::user::interrupt_send_refusal_tests::a_send_to_an_interr
 
 Architecture: aarch64
 
-The defect: `Rendezvous::send` forgets DECISIONS §101 (notification objects)'s ruling B and decides as it did before it.
-`bind_interrupt` still marks the endpoint and nothing reads the mark, so the kernel compiles, every
-`SendVerdict::Refused` arm is simply never reached, and every other test stays green.
+The defect: `bind_interrupt` publishes the route and never binds the rendezvous to the interrupt,
+so the endpoint keeps taking sends. The bind is the step that marks the rendezvous and refuses its
+parked senders, and without it every `SendVerdict::Refused` arm is simply never reached. The route
+still works, so the kernel compiles and every other test stays green.
 
-Expected to fail: the `SEND` assertion, which gets `Ok(0)` where it wants `NotPermitted`,
-because the send rendezvouses with the driver parked in `Interrupt::WAIT`. That driver wakes holding
-`1`, which is exactly what its interrupt looks like.
+Expected to fail: the `SEND` assertion, which gets `Ok(0)` where it wants `NotPermitted`, because
+the send rendezvouses with the driver parked in `Interrupt::WAIT`. That driver wakes holding `1`,
+which is exactly what its interrupt looks like.
 
-diff --git a/crates/inter_process_communication/src/rendezvous.rs b/crates/inter_process_communication/src/rendezvous.rs
-index 4f624bd4b5..d216e9ae90 100644
---- a/crates/inter_process_communication/src/rendezvous.rs
-+++ b/crates/inter_process_communication/src/rendezvous.rs
-@@ -588,9 +588,7 @@ impl<T: Arrival> Rendezvous<T> {
-     fn send_as(&mut self, me: Unqueued<T>, need: Need) -> SendVerdict<T> {
-         // Before a receiver is popped: the receiver here is the driver, and handing it a sender's
-         // words is the forgery the refusal exists to stop.
--        if self.bound_to_interrupt {
--            SendVerdict::Refused(me)
--        } else if let Some(receiver) = self.take_receiver() {
-+        if let Some(receiver) = self.take_receiver() {
-             SendVerdict::Rendezvous(receiver, me)
-         } else {
-             self.queue_sender(me, need);
+diff --git a/kernel/src/sched/interrupt_route.rs b/kernel/src/sched/interrupt_route.rs
+index 92aa3f35ce..efea5478d1 100644
+--- a/kernel/src/sched/interrupt_route.rs
++++ b/kernel/src/sched/interrupt_route.rs
+@@ -128,12 +128,7 @@ pub fn bind_interrupt(intid: u32, ep: RendezvousId) -> Result<(), InterruptLineH
+     if let Some(sched) = guard.as_mut()
+         && let Some(rendezvous) = rendezvous_of(sched, ep)
+     {
+-        // Refuse inside the drain, as `reap_region_objects` wakes inside its own: the pop has
+-        // freed the intrusive link, and `rendezvous_of`'s `'static` does not hold `sched`.
+-        rendezvous.bind_to_interrupt(|sender| {
+-            let tid = hold_token(sender);
+-            refuse_parked_sender(sched, tid);
+-        });
++        let _ = (sched, rendezvous);
+     }
+     // +1 so 0 keeps meaning "not routed"; a name is never u64::MAX, so this cannot wrap.
+     let before = INTERRUPT_ROUTES[slot].swap(ep + 1, Ordering::AcqRel);
