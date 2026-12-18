@@ -137,7 +137,7 @@ machine_statistics_protocol	shared	retired
 manifest_note	userspace	retired
 manual	userspace	retired
 mapping_log_listing	host	-
-master_boot_record	shared	components,fixtures,kernel,redoxfs_server,uefi_loader
+master_boot_record	shared	retired
 mdns_config	userspace	retired
 mdns_proto	userspace	retired
 measured_boot	shared	components,fixtures,jig,kernel,pinned_tls_client,pinned_tls_exerciser,uefi_loader

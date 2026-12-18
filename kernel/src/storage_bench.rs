@@ -557,7 +557,7 @@ fn el0_window(
     use driver_process_contract::designware_mobile_storage::Window;
 
     let window = if write {
-        match mbr.scratch_sector_range(bench::MAXIMUM_SCRATCH_SECTORS) {
+        match mbr.scratch_logical_block_range(bench::MAXIMUM_SCRATCH_SECTORS) {
             Some((first, 8)) => Window {
                 first: u64::from(first),
                 sectors: 8,
@@ -566,10 +566,13 @@ fn el0_window(
             _ => return None,
         }
     } else {
-        let p = mbr.entries.iter().find(|e| e.is_used() && e.sectors >= 8)?;
+        let p = mbr
+            .entries
+            .iter()
+            .find(|e| e.is_used() && e.logical_block_count >= 8)?;
         Window {
-            first: u64::from(p.start),
-            sectors: u64::from(p.sectors) & !7,
+            first: u64::from(p.first_logical_block_address),
+            sectors: u64::from(p.logical_block_count) & !7,
             writable: false,
         }
     };
@@ -787,8 +790,8 @@ fn print_read(slot: &Slot, r: &ReadOnlyProbeReport) {
                     "partition {}: type {:#04x}, sectors {}..{}",
                     i + 1,
                     e.kind,
-                    e.start,
-                    u64::from(e.start) + u64::from(e.sectors),
+                    e.first_logical_block_address,
+                    u64::from(e.first_logical_block_address) + u64::from(e.logical_block_count),
                 );
             }
             say!(
@@ -804,7 +807,7 @@ fn print_read(slot: &Slot, r: &ReadOnlyProbeReport) {
             say!(
                 slot,
                 "scratch range a write test would use: {:?}",
-                m.scratch_sector_range(bench::MAXIMUM_SCRATCH_SECTORS)
+                m.scratch_logical_block_range(bench::MAXIMUM_SCRATCH_SECTORS)
             );
         }
     }

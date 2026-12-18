@@ -103,7 +103,6 @@ machine_discovery,prefetch_window,replace | with ^,3,or_xor,equivalent,algebraic
 machine_discovery,read_scope_list,replace - with +,1,arithmetic,equivalent,unclassified,algebraic,
 machine_discovery,select_reduced_gigabit_media_independent_interface,replace | with ^,1,or_xor,equivalent,unclassified,noise_unargued,
 machine_discovery,word,replace | with ^,1,or_xor,equivalent,algebraic,noise,
-master_boot_record,MasterBootRecord::scratch_sector_range,replace < with <=,1,comparison,equivalent,algebraic,algebraic,
 measured_boot,Sha256::compress,replace ^ with |,3,or_xor,equivalent,unclassified,noise_unargued,
 measured_boot,Sha256::update,replace < with <=,1,comparison,equivalent,unclassified,algebraic,
 measured_boot,parse_hex,replace | with ^,1,or_xor,equivalent,unclassified,noise_unargued,
