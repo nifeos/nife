@@ -31,7 +31,7 @@ name: pr text replay check
 # `NIFE_*SEED(S)=` assignment). A seed written some other way passes, so a lane still reads its own
 # text.
 #
-# **Falsified:** helpers/replay-line-check-selftest.sh (in `script/lint`) plants each form. Live: the
+# **Falsified:** helpers/replay-line-check.sh --selftest (in `script/lint`) plants each form. Live: the
 # run in the record above, on a throwaway draft whose body held an invented replay line.
 
 on:
@@ -51,14 +51,17 @@ jobs:
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 5
     steps:
-      # The base branch's copy of the helper, and only that file. No credentials are kept.
+      # The base branch's copy of the helper and its pinned engine, and only those files. No
+      # credentials are kept.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         id: checkout_first_1
         timeout-minutes: 2
         continue-on-error: true  # outcome: re-raised
         with:
           ref: ${{ github.event.pull_request.base.sha }}
-          sparse-checkout: helpers/replay-line-check.sh
+          sparse-checkout: |
+            helpers/replay-line-check.sh
+            vendor/crate-workflows/helpers/replay-line-check.sh
           sparse-checkout-cone-mode: false
           persist-credentials: false
 
@@ -67,7 +70,9 @@ jobs:
         if: steps.checkout_first_1.outcome != 'success'
         with:
           ref: ${{ github.event.pull_request.base.sha }}
-          sparse-checkout: helpers/replay-line-check.sh
+          sparse-checkout: |
+            helpers/replay-line-check.sh
+            vendor/crate-workflows/helpers/replay-line-check.sh
           sparse-checkout-cone-mode: false
           persist-credentials: false
 

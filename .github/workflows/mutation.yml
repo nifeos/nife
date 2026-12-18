@@ -440,6 +440,10 @@ jobs:
           # workflow; nifeos/record:notes/session-identity.md.
           permission-contents: write
           permission-pull-requests: write
+          owner: nifeos
+          repositories: |
+            nife
+            record
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         id: checkout_first_1
@@ -452,6 +456,23 @@ jobs:
         timeout-minutes: 3
         if: steps.checkout_first_1.outcome != 'success'
         with:
+          token: ${{ steps.app-token.outputs.token || github.token }}
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        id: checkout_record_1
+        timeout-minutes: 2
+        continue-on-error: true  # outcome: re-raised
+        with:
+          repository: nifeos/record
+          path: record
+          token: ${{ steps.app-token.outputs.token || github.token }}
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        timeout-minutes: 3
+        if: steps.checkout_record_1.outcome != 'success'
+        with:
+          repository: nifeos/record
+          path: record
           token: ${{ steps.app-token.outputs.token || github.token }}
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
@@ -488,8 +509,8 @@ jobs:
           # this census's, so it is regenerated here and rides in the same commit. script/lint's
           # "the survivor classification is current" runs the same script's `check` with the same
           # default census, and fails a census pull request that lacks the regeneration.
-          python3 helpers/mutation_real_holes.py write
-          recorded=(notes/project-metrics notes/mutation-testing/survivor-classification.md)
+          python3 helpers/mutation_real_holes.py write --record record
+          recorded=(notes/project-metrics)
           if git diff --quiet -- "${recorded[@]}" && [ -z "$(git ls-files --others --exclude-standard "${recorded[@]}")" ]; then
             echo "Nothing to record."
             exit 0
@@ -503,13 +524,14 @@ jobs:
 
           Per-crate rows for mutation-census.csv and the survivor list the next census is diffed
           against, from the scheduled workflow's own artifacts, which expire in about 90 days. The
-          shape sites and the survivor classification are regenerated from this census."
+          shape sites are regenerated from this census; the survivor classification goes to
+          nifeos/record in its own pull request."
           # BUGS: this replaces the branch, so a census recorded before the last one's pull request
           # merged discards that one's rows. kernel-mutants-census.yml carries its own forward.
           git push --force origin "$branch"
           body="**Lane:** $branch, opened by a scheduled workflow; $PR_AUTHOR is the author GitHub shows.
 
-          Records the $CENSUS mutation census ([run $GITHUB_RUN_ID]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)): one row per crate in \`mutation-census.csv\`, the survivor list \`mutation-survivors/$CENSUS.csv.gz\`, and the regenerated \`mutation-shape-sites.csv\`, \`mutation-survivor-classes.csv\` and \`survivor-classification.md\`, which describe the newest census only. Append-only; no row from a past census changes."
+          Records the $CENSUS mutation census ([run $GITHUB_RUN_ID]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)): one row per crate in \`mutation-census.csv\`, the survivor list \`mutation-survivors/$CENSUS.csv.gz\`, and the regenerated \`mutation-shape-sites.csv\` and \`mutation-survivor-classes.csv\`, which describe the newest census only. The survivor classification is regenerated into nifeos/record in a pull request of its own. Append-only; no row from a past census changes."
           # No App token: push only, and leave the pull request to a person (calef's ruling on
           # #2442, 2026-10-20 UTC). `github.token` may not open one, and the repository setting
           # that would let it stays off. The summary carries the compare link, title and body.
@@ -522,4 +544,32 @@ jobs:
             gh pr create --head "$branch" --base main --title "mutation census: record $CENSUS" --body "$body"
           else
             gh pr edit "$existing" --title "mutation census: record $CENSUS" --body "$body"
+          fi
+
+      - name: Open or update the record's pull request
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token || github.token }}
+        working-directory: record
+        run: |
+          set -e
+          if git diff --quiet -- notes/mutation-testing/survivor-classification.md; then
+            echo "The survivor classification did not move; no pull request in nifeos/record."
+            exit 0
+          fi
+          branch="mutation/census"
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$branch"
+          git add notes/mutation-testing/survivor-classification.md
+          git commit -m "mutation census: the survivor classification"
+          git push --force origin "$branch"
+          body="**Lane:** $branch, opened by nifeos/nife's scheduled mutation workflow.
+
+          Regenerates \`notes/mutation-testing/survivor-classification.md\` from the newest census in nifeos/nife."
+          existing="$(gh pr list --repo nifeos/record --head "$branch" --state open --json number --jq '.[].number')"
+          if [ -z "$existing" ]; then
+            gh pr create --repo nifeos/record --head "$branch" --base main --title "mutation census: the survivor classification" --body "$body"
+          else
+            gh pr edit "$existing" --repo nifeos/record --title "mutation census: the survivor classification" --body "$body"
+            echo "Updated nifeos/record PR #$existing in place."
           fi
