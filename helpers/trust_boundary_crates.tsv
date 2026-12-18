@@ -158,7 +158,7 @@ number_writer	userspace	components,fixtures
 nvme	kernel	retired
 package_archive	userspace	components,fixtures,jig,pinned_tls_client,pinned_tls_exerciser
 package_index	userspace	components,fixtures,jig,pinned_tls_client,pinned_tls_exerciser
-page_frames	kernel	kernel
+page_frames	kernel	retired
 page_tables	kernel	kernel
 pci_configuration_space	shared	retired
 periodic_deadline	shared	components,fixtures,kernel

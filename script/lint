@@ -2701,10 +2701,6 @@ REGISTRY = {
         'how many Kani proof harnesses crates/page_tables carries',
         lambda: _harness_hits().get('page_tables', 0),
     ),
-    'page-frames-harnesses': (
-        'how many Kani proof harnesses crates/page_frames carries',
-        lambda: _harness_hits().get('page_frames', 0),
-    ),
     'address-space-id-harnesses': (
         'how many Kani proof harnesses crates/address_space_id carries',
         lambda: _harness_hits().get('address_space_id', 0),

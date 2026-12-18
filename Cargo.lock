@@ -1155,6 +1155,7 @@ dependencies = [
 [[package]]
 name = "page_frames"
 version = "0.1.0"
+source = "git+https://github.com/partsfoundry/page_frames?rev=1554790c81baffbe94d0bb292bbf494729d944b9#1554790c81baffbe94d0bb292bbf494729d944b9"
 
 [[package]]
 name = "page_tables"
