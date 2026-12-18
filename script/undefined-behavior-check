@@ -13,7 +13,8 @@
 # Not in script/test and not in script/ci-build's table, on purpose: the sampled run is minutes where the host tests
 # are milliseconds, and the class of bug it catches moves at the pace of `unsafe` blocks, not of
 # commits. Cadence is the weekly miri workflow plus on demand, here. Extra args go to
-# `cargo miri test`, so `script/undefined-behavior-check -p boot_slot` narrows the run.
+# `cargo miri test`, and the run stays the workspace, so check one crate with
+# `cargo miri test -p boot_slot`.
 #
 # Name: ratified 2026-08-03 (calef), replacing `miri`. Refused `miri` (it names the tool rather than
 # the function) and `sanitize` (in a project whose thesis is confining hostile input, that reads as
