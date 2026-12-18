@@ -104,7 +104,6 @@ members = [
     "crates/system_log",
     "crates/system_log_contract",
     "crates/top",
-    "crates/machine_statistics_contract",
     "crates/ledger_page_contract",
     "crates/free",
     "crates/vmstat",
