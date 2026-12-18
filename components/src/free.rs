@@ -3,7 +3,7 @@
 //!
 //! Two reads and two sinks; what to print, with examples, is `crates/free`. Slot 0 is the output
 //! sink and slot 8 the diagnostics sink (both `WRITE`). Slot 11 is the machine statistics page
-//! (`READ`, also mapped read-only at `machine_statistics_contract::PAGE_VIRTUAL_ADDRESS`, written by the kernel
+//! (`READ`, also mapped read-only at `moho_abi::machine_statistics::PAGE_VIRTUAL_ADDRESS`, written by the kernel
 //! alone) for the `Mem:` line. Slot 19 (`program_table::ledger_page::SLOT`) is the session's ledger
 //! page behind `Yours:` (`READ`, mapped read-only at `ledger_page_contract::PAGE_VIRTUAL_ADDRESS`), which the
 //! spawn service writes from the session's budget and the shell passes on. Neither page can change
@@ -27,7 +27,7 @@
 use core::sync::atomic::{AtomicBool, Ordering};
 
 use free::{MachineRefusal, ShareRefusal};
-use machine_statistics_contract::Snapshot;
+use moho_abi::machine_statistics::Snapshot;
 use program_table::ledger_page;
 use user_mode_runtime::{exit, is_granted, send};
 
@@ -46,8 +46,8 @@ moho_abi::carry_interfaces!(&[
         version: moho_abi::VERSION
     },
     moho_abi::interfaces_note::DeclaredInterface {
-        id: machine_statistics_contract::INTERFACE_ID,
-        version: machine_statistics_contract::VERSION
+        id: moho_abi::machine_statistics::INTERFACE_ID,
+        version: moho_abi::machine_statistics::VERSION
     },
     moho_abi::interfaces_note::DeclaredInterface {
         id: moho_abi::byte_sink::INTERFACE_ID,
@@ -106,7 +106,7 @@ fn start(_a0: u64, _a1: u64, _a2: u64) -> ! {
 
     let page = if is_granted(MACHINE_SLOT) {
         // SAFETY: the capability at `MACHINE_SLOT` is granted only alongside a read-only mapping of
-        // the same frame at `machine_statistics_contract::PAGE_VIRTUAL_ADDRESS`
+        // the same frame at `moho_abi::machine_statistics::PAGE_VIRTUAL_ADDRESS`
         // (`system_initializer`'s spawn service does both from one declaration), and that mapping
         // lives as long as this process.
         unsafe { Snapshot::read_mapped() }.map_err(|_| MachineRefusal::Unrecognized)

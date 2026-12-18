@@ -721,7 +721,7 @@ boot_ladder = { version = "0.1.0", path = "../crates/boot_ladder" }
 # What `boot_self_test` and the kernel pass between the two halves of the boot self-test.
 self_test_contract = { version = "0.1.0", path = "../crates/self_test_contract" }
 # `unstable` builds the reboot object, whose reasons `reboot` prints (decision 1128 step 10).
-moho_abi = { version = "0.1.0-pre.2", git = "https://github.com/nifeos/moho_abi", rev = "45c95bc7cbb8afb28e9792c7b3fe5f0edf5f03e3", features = ["unstable"] }
+moho_abi = { version = "0.1.0-pre.2", git = "https://github.com/nifeos/moho_abi", rev = "7b80ea66d3ca90b52b754fa319b3a99e32cd2f19", features = ["unstable"] }
 caretaker_start_conventions = { version = "0.1.0", path = "../crates/caretaker_start_conventions" }
 # Named here so the first cut's `carry_interfaces!` lists can read these interfaces' ids and
 # versions (milestone 956 (the linked interfaces carry checkable versions)); each program already
@@ -781,7 +781,6 @@ free = { version = "0.1.0", path = "../crates/free" }
 vmstat = { version = "0.1.0", path = "../crates/vmstat" }
 slabtop = { version = "0.1.0", path = "../crates/slabtop" }
 ledger_page_contract = { version = "0.1.0", path = "../crates/ledger_page_contract" }
-machine_statistics_contract = { version = "0.1.0", path = "../crates/machine_statistics_contract" }
 uptime = { version = "0.1.0", path = "../crates/uptime" }
 static_elf = { version = "0.1.0-pre.2", git = "https://github.com/partsfoundry/static_elf", rev = "f71cf3405824b9a0a0942b8b34ca79a1c5f6a432" }
 # The JH7110's clock and reset device table and walk, host-tested in its own crate;
@@ -846,9 +845,9 @@ timetable = { version = "0.1.0", path = "../crates/timetable" }
 # names and the manifest format `login.rs` writes at a login and reads at start-up, which neither
 # `timetable` nor `moho_abi::file_system` already owns.
 timetable_store = { version = "0.1.0", path = "../crates/timetable_store" }
-user_mode_runtime = { version = "0.1.0", git = "https://github.com/nifeos/user_mode_runtime", rev = "bc0dd11a76e2b9df9319b50ab0588aca899e6420" }
+user_mode_runtime = { version = "0.1.0", git = "https://github.com/nifeos/user_mode_runtime", rev = "6fc85b3eacc673d57fde43f5318b7eb53368654d" }
 # The heap, for the programs that name one (a program that names none links neither it nor `alloc`).
-memory_region_heap = { version = "0.1.0", git = "https://github.com/nifeos/memory_region_heap", rev = "cf4399200aeff9c05bd84995392fb0d165237e1d" }
+memory_region_heap = { version = "0.1.0", git = "https://github.com/nifeos/memory_region_heap", rev = "67655c55bec4992b637fa7096de4d80f86b3d9eb" }
 video_terminal = { version = "0.1.0", path = "../crates/video_terminal" }
 # The register-block idiom milestone 139 (drive the unsafe count down) round 5 brought to `user` (ruled 2026-08-24: take the
 # dependency for user): compile-time-checked device register layouts for the fixed-layout blocks
