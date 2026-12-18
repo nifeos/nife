@@ -64,7 +64,6 @@ passive	components/src/usb_transfer_service/usb_transfer_service.md	5
 passive	crates/allocation_cache/README.md	6
 passive	crates/base_digest_contract/README.md	1
 passive	crates/capability_manifest_note/README.md	8
-passive	crates/ext4_server/src/lib.md	5
 passive	crates/globally_unique_id_partition_table/README.md	5
 passive	crates/ledger_page_contract/README.md	2
 passive	crates/master_boot_record/README.md	3
@@ -108,4 +107,3 @@ passive	notes/video-terminal/handoff-and-component.md	8
 passive	notes/video-terminal/palette-keymap-and-script.md	6
 passive	patches/README.md	1
 passive	system_tests/src/user/block_driver_tests/a_direct_driver_that_aims_its_device_at_the_message_window_raises_no_unowned_vector.md	6
-passive	tools/ext4_server_program/src/main.md	4
