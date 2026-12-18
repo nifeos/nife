@@ -165,3 +165,4 @@ checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
 [[package]]
 name = "write_log_damage"
 version = "0.1.0"
+source = "git+https://github.com/nifeos/write_log_damage?rev=befa8fce7117633ea931bf94e58ab5409f292cac#befa8fce7117633ea931bf94e58ab5409f292cac"
