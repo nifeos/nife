@@ -37,7 +37,7 @@
 #![allow(missing_docs)]
 #![no_main]
 
-use machine_statistics_contract::Snapshot;
+use moho_abi::machine_statistics::Snapshot;
 use user_mode_runtime::{exit, is_granted, monotonic_nanoseconds, send};
 
 const REPORT: u64 = 0;
@@ -53,8 +53,8 @@ moho_abi::carry_interfaces!(&[
         version: moho_abi::VERSION
     },
     moho_abi::interfaces_note::DeclaredInterface {
-        id: machine_statistics_contract::INTERFACE_ID,
-        version: machine_statistics_contract::VERSION
+        id: moho_abi::machine_statistics::INTERFACE_ID,
+        version: moho_abi::machine_statistics::VERSION
     },
     moho_abi::interfaces_note::DeclaredInterface {
         id: moho_abi::byte_sink::INTERFACE_ID,
