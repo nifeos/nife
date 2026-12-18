@@ -256,15 +256,173 @@ fn every_value_of_every_field_round_trips() {
     }
 }
 
-/// The reboot object has no spelling in a note: a program carrying one that
-/// asked for it fails to build, rather than shipping a request no reader may grant.
+/// **The owner-granted fields travel in their own note**: the manifest descriptor leaves them out,
+/// and the `OWNER_GRANTS` note carries each one and the index store's three rights. A descriptor
+/// that asks for nothing is refused, as is a bit or right outside the layout.
 #[test]
-#[should_panic(expected = "cannot carry `reboot`")]
-fn the_reboot_object_has_no_encoding() {
-    let _ = encode(&Manifest {
+fn owner_grants_travel_in_their_own_note() {
+    assert_eq!(
+        OWNER_GRANTS_NOTE_BYTES, 28,
+        "header, owner and descriptor rounded to four bytes"
+    );
+    let all = Manifest {
         reboot: true,
+        sync: true,
+        installer: true,
+        catalog: true,
+        index_store: IndexStoreDeclaration::ReadWrite,
+        activation_directory: true,
+        console_input: true,
         ..OUTPUT_ONLY
-    });
+    };
+    assert_eq!(encode(&all), encode(&OUTPUT_ONLY), "not in the manifest");
+    let note = OwnerGrantsNote::of(&all);
+    assert_eq!(
+        u32::from_le_bytes(note.0[8..12].try_into().unwrap()),
+        OWNER_GRANTS
+    );
+    let descriptor = &note.0[HEADER_BYTES + NAME_FIELD_BYTES..][..OWNER_GRANTS_BYTES];
+    let grants = decode_owner_grants(descriptor).unwrap();
+    assert!(grants.reboot && grants.sync && grants.installer && grants.catalog);
+    assert_eq!(grants.index_store, IndexStoreDeclaration::ReadWrite);
+    assert!(grants.activation_directory && grants.console_input);
+    let mut merged = OUTPUT_ONLY;
+    grants.merge(&mut merged);
+    assert_eq!(merged, all);
+    assert_eq!(
+        decode(&encode(&merged)),
+        Ok(Manifest {
+            reboot: false,
+            sync: false,
+            installer: false,
+            catalog: false,
+            index_store: IndexStoreDeclaration::Forbidden,
+            activation_directory: false,
+            console_input: false,
+            ..all
+        })
+    );
+
+    for index_store in [
+        IndexStoreDeclaration::Forbidden,
+        IndexStoreDeclaration::ReadOnly,
+        IndexStoreDeclaration::ReadWrite,
+    ] {
+        for flag in [0u8, 1, 2, 4, 8, 16, 32] {
+            let m = Manifest {
+                reboot: flag & 1 != 0,
+                sync: flag & 2 != 0,
+                installer: flag & 4 != 0,
+                catalog: flag & 8 != 0,
+                activation_directory: flag & 16 != 0,
+                console_input: flag & 32 != 0,
+                index_store,
+                ..OUTPUT_ONLY
+            };
+            let grants = OwnerGrants {
+                reboot: m.reboot,
+                sync: m.sync,
+                installer: m.installer,
+                catalog: m.catalog,
+                index_store: m.index_store,
+                activation_directory: m.activation_directory,
+                console_input: m.console_input,
+            };
+            if grants.is_empty() {
+                assert_eq!(
+                    decode_owner_grants(&[1, 0, 0, 0, 0, 0]),
+                    Err(Error::BadField(4))
+                );
+                continue;
+            }
+            let desc = encode_owner_grants(&m);
+            assert_eq!(decode_owner_grants(&desc), Ok(grants));
+            let mut merged = OUTPUT_ONLY;
+            decode_owner_grants(&desc).unwrap().merge(&mut merged);
+            assert_eq!(merged, m);
+            assert_eq!(encode_owner_grants(&merged), desc);
+        }
+    }
+    let mut bad = [1u8, 0, 0, 0, 0, 0];
+    assert_eq!(decode_owner_grants(&bad), Err(Error::BadField(4)));
+    bad = [1, 0, 0, 0, 0x40, 0];
+    assert_eq!(decode_owner_grants(&bad), Err(Error::BadField(4)));
+    bad = [1, 0, 0, 0, 0, 3];
+    assert_eq!(decode_owner_grants(&bad), Err(Error::BadField(5)));
+    bad = [2, 0, 0, 0, 1, 0];
+    assert_eq!(decode_owner_grants(&bad), Err(Error::UnknownVersion));
+    assert_eq!(
+        decode_owner_grants(&[1, 0, 0, 0, 1]),
+        Err(Error::WrongLength)
+    );
+    assert_eq!(
+        decode_owner_grants(&[1, 0, 0, 0]),
+        Err(Error::WrongLength),
+        "a version word alone is too short for the descriptor"
+    );
+    assert_eq!(decode_owner_grants(&[1, 0]), Err(Error::NoVersion));
+}
+
+/// **Emptiness and the index store's two questions answer each field on its own**: `NONE` is
+/// empty, any one field set makes it non-empty, and the forbidden and writable predicates hold
+/// for exactly the declarations they name.
+#[test]
+fn owner_grants_answer_emptiness_and_the_index_store_questions() {
+    let none = OwnerGrants::NONE;
+    assert!(none.is_empty());
+    assert!(none.index_store_is_forbidden());
+    assert!(!none.index_store_is_writable());
+    for grants in [
+        OwnerGrants {
+            reboot: true,
+            ..none
+        },
+        OwnerGrants { sync: true, ..none },
+        OwnerGrants {
+            installer: true,
+            ..none
+        },
+        OwnerGrants {
+            catalog: true,
+            ..none
+        },
+        OwnerGrants {
+            index_store: IndexStoreDeclaration::ReadOnly,
+            ..none
+        },
+        OwnerGrants {
+            index_store: IndexStoreDeclaration::ReadWrite,
+            ..none
+        },
+        OwnerGrants {
+            activation_directory: true,
+            ..none
+        },
+        OwnerGrants {
+            console_input: true,
+            ..none
+        },
+    ] {
+        assert!(!grants.is_empty(), "{grants:?} asks for something");
+    }
+    let read_only = OwnerGrants {
+        index_store: IndexStoreDeclaration::ReadOnly,
+        ..none
+    };
+    assert!(!read_only.index_store_is_forbidden());
+    assert!(!read_only.index_store_is_writable());
+    let read_write = OwnerGrants {
+        index_store: IndexStoreDeclaration::ReadWrite,
+        ..none
+    };
+    assert!(!read_write.index_store_is_forbidden());
+    assert!(read_write.index_store_is_writable());
+}
+
+#[test]
+#[should_panic(expected = "at least one authority")]
+fn an_owner_grants_note_asking_for_nothing_does_not_encode() {
+    let _ = encode_owner_grants(&OUTPUT_ONLY);
 }
 
 /// A subtree option is accepted when it is one of the declared letters, including when it is

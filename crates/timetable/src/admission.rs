@@ -190,16 +190,27 @@ fn admit_installed(command: &[u8], m: Manifest, held: Held) -> Admission {
 
 /// **Whether a timetable can build a program that carries `m` at all**, before any line is planned
 /// against it: what an image request can carry (`program_table::image_can_carry`), less what no
-/// timetable endows. An argv (`moho_abi::grant::ProgramArgumentDeclaration::Words`), entropy, the network and a
-/// configuration page have no slot in `components/src/timetable.rs`'s `fire`, and the verdicts a
-/// page carries have no word for them, so an installed program declaring one is refused when its
-/// document is resolved rather than planned. Name: provisional.
+/// timetable endows. An argv (`moho_abi::grant::ProgramArgumentDeclaration::Words`), entropy, the
+/// network and a configuration page have no slot in `components/src/timetable.rs`'s `fire`, and neither do
+/// the reboot object, sync, the installer, the catalog, the index store, the activation directory
+/// or console input; the verdicts a page carries have no word for them, so an installed program
+/// declaring one is refused when its document is resolved rather than planned. Name: provisional.
 pub fn schedulable(m: &Manifest) -> bool {
     program_table::image_can_carry(m)
         && !program_table::image_hears_words(m)
         && !m.entropy
         && !m.network
         && !m.configuration
+        && !m.reboot
+        && !m.sync
+        && !m.installer
+        && !m.catalog
+        && matches!(
+            m.index_store,
+            moho_abi::grant::IndexStoreDeclaration::Forbidden
+        )
+        && !m.activation_directory
+        && !m.console_input
 }
 
 /// The first authority `e` needs that `held` does not have.
