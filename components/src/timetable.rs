@@ -477,7 +477,7 @@ fn load_current(p: &Installed) -> Option<(static_elf::Elf<'static>, moho_abi::gr
     let (len, _) = store::load(name)?;
     let elf = static_elf::Elf::parse(store::staged(len)).ok()?;
     // The note, or `None` for bytes that carry none; a note that cannot be read refuses.
-    let declared = match elf
+    let mut declared = match elf
         .note(
             capability_manifest_note::OWNER,
             capability_manifest_note::MANIFEST,
@@ -487,8 +487,23 @@ fn load_current(p: &Installed) -> Option<(static_elf::Elf<'static>, moho_abi::gr
         None => None,
         Some(d) => Some(capability_manifest_note::decode(d).ok()?),
     };
+    let owner_grants = match elf
+        .note(
+            capability_manifest_note::OWNER,
+            capability_manifest_note::OWNER_GRANTS,
+        )
+        .ok()?
+    {
+        None => capability_manifest_note::OwnerGrants::NONE,
+        Some(d) => capability_manifest_note::decode_owner_grants(d).ok()?,
+    };
+    if !owner_grants.is_empty() {
+        let mut m = declared.unwrap_or(program_table::NO_NOTE_MANIFEST);
+        owner_grants.merge(&mut m);
+        declared = Some(m);
+    }
     // Vouched, so they get what they declare; `timetable::schedulable` refuses the network, entropy
-    // and configuration whatever the note asks.
+    // and configuration and the owner-only authorities whatever the note asks.
     let m = program_table::image_manifest(declared, program_table::Vouch::Vouched).ok()?;
     timetable::schedulable(&m).then_some((elf, m))
 }

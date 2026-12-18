@@ -437,14 +437,8 @@ echo "==> clippy: fuzz targets (its own workspace)"
 python3 helpers/clippy_record.py fuzz/clippy cargo clippy \
     --manifest-path fuzz/Cargo.toml --all-targets -- -D warnings
 
-# A crate that is to leave keeps its fuzz targets in its own `fuzz/` workspace, for the same reason
-# and in the same lane. See nifeos/record:notes/talc-fuzzing.md.
-echo "==> clippy: memory_region_heap fuzz target (its own workspace)"
-# lint-scope: code
-# lint-lane: fuzz
-python3 helpers/clippy_record.py crates/memory_region_heap/fuzz/clippy cargo clippy \
-    --manifest-path crates/memory_region_heap/fuzz/Cargo.toml --all-targets -- -D warnings
-
+# A crate that is to leave keeps its fuzz targets in its own `fuzz/` workspace, for the same
+# reason and in the same lane.
 echo "==> clippy: master_boot_record fuzz target (its own workspace)"
 # lint-scope: code
 # lint-lane: fuzz
@@ -3258,7 +3252,7 @@ echo "==> names meet the current naming rules"
 # A name a change adds or renames passes every mechanical naming check; the unratified names that
 # do not yet are a baseline that only shrinks, and ratified names are exempt. The manual is
 # helpers/name_checks.py's header.
-python3 helpers/baseline_layout.py --selftest
+python3 vendor/crate-workflows/helpers/baseline_layout.py --selftest
 python3 helpers/name_checks.py --selftest
 python3 helpers/name_checks.py --check
 # The prose of design/naming.md and the template's word list say the same thing

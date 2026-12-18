@@ -518,6 +518,46 @@ set +e; out=$(claim_case lane/issued --debt-paydown --issue 12 --worktree "$work
 rm -f "$work/bin/python3"
 drop_case issued
 
+# I and J, the closing line is qualified only when the issue lives in another repository than the
+# draft (nife#5037): GitHub closes a same-repository issue from `#N`, and reads owner/repo#N as a
+# link to another repository that closes nothing. The stub git answers each target's origin as a
+# GitHub URL while its fetch and push stay on a local bare repository, so the draft is opened and
+# recorded by the stub gh above.
+printf 'debt-paydown\n' > "$work/labels"
+real_python3=$(command -v python3)
+cp "$root/helpers/queue_conflicts.py" "$work/clone/helpers/"
+"$real_git" init -q --bare "$work/x/y.git"
+"$real_git" -C "$work/clone" push -q "$work/x/y.git" origin/main:refs/heads/main
+"$real_git" clone -q "$work/o/r.git" "$work/same"
+"$real_git" clone -q "$work/x/y.git" "$work/other"
+printf '#!/bin/sh\ncase "$*" in\n"-C %s remote get-url origin") echo git@github.com:o/r.git ;;\n"-C %s remote get-url origin") echo git@github.com:x/y.git ;;\n*) exec "%s" "$@" ;;\nesac\n' \
+    "$work/same" "$work/other" "$real_git" > "$work/bin/git"
+chmod +x "$work/bin/git"
+printf '#!/bin/sh\ncase "$1" in\n*issue_claim.py) shift; echo "$*" >> "%s/steps"; [ "$1" != claim ] || echo 55 ;;\n*) exec "%s" "$@" ;;\nesac\n' \
+    "$work" "$real_python3" > "$work/bin/python3"
+chmod +x "$work/bin/python3"
+: > "$work/called"
+set +e; out=$(claim_case lane/same-repo --debt-paydown --issue 12 --repo-dir "$work/same" --worktree "$work/same-lane" 2>&1); st=$?; set -e
+[ "$st" -eq 0 ] || fail "I: a claim of the target's own issue exited $st ($out)"
+draft="$(cat "$work/called" 2>/dev/null || true)"
+[ -n "$draft" ] || fail "I: no draft was opened ($out)"
+printf '%s' "$draft" | grep -q -- '--repo o/r ' || fail "I: the draft was not opened in the issue's repository ($draft)"
+[ "$(printf '%s\n' "$draft" | tail -1)" = "Closes #12" ] \
+    || fail "I: the draft's last line is '$(printf '%s\n' "$draft" | tail -1)', wanted 'Closes #12' ($draft)"
+"$real_git" -C "$work/same" worktree remove --force "$work/same-lane" >/dev/null 2>&1 || true
+"$real_git" -C "$work/same" branch -D lane/same-repo >/dev/null 2>&1 || true
+: > "$work/called"
+set +e; out=$(claim_case lane/other-repo --debt-paydown --issue o/r#12 --repo-dir "$work/other" --worktree "$work/other-lane" 2>&1); st=$?; set -e
+[ "$st" -eq 0 ] || fail "J: a claim of another repository's issue exited $st ($out)"
+draft="$(cat "$work/called" 2>/dev/null || true)"
+[ -n "$draft" ] || fail "J: no draft was opened ($out)"
+printf '%s' "$draft" | grep -q -- '--repo x/y ' || fail "J: the draft was not opened in the target repository ($draft)"
+[ "$(printf '%s\n' "$draft" | tail -1)" = "Closes o/r#12" ] \
+    || fail "J: the draft's last line is '$(printf '%s\n' "$draft" | tail -1)', wanted 'Closes o/r#12' ($draft)"
+"$real_git" -C "$work/other" worktree remove --force "$work/other-lane" >/dev/null 2>&1 || true
+"$real_git" -C "$work/other" branch -D lane/other-repo >/dev/null 2>&1 || true
+rm -f "$work/bin/python3"
+
 printf '#!/bin/sh\necho "gh $*" >> "%s/called"\nexit 97\n' "$work" > "$work/bin/gh"
 chmod +x "$work/bin/gh"
 rm -f "$work/called" "$work/labels" "$work/pr-fail"
