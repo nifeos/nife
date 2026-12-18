@@ -8,9 +8,10 @@ first byte differs too, so they still pass.
 Expected to fail: the harness's `assert_eq!` on `Changed`, with two digests that share a first byte.
 
 diff --git a/src/lib.rs b/src/lib.rs
+index e43036b563..fb62eda575 100644
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -512,7 +512,7 @@ fn entry_disagreement(
+@@ -498,7 +498,7 @@ fn entry_disagreement(
  ) -> Option<TableDisagreement> {
      match listed.iter().find(|(n, _)| *n == name) {
          None => Some(TableDisagreement::Unlisted(name.to_string())),

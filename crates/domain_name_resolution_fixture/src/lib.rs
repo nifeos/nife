@@ -11,36 +11,36 @@
 //! Not published: nothing outside this tree has a reason to read it.
 //!
 //! Name: ratified 2026-11-20 (UTC) (block 1086): `domain_name_resolution_fixture`, the crate that
-//! holds what `domain_name_resolution_contract` held as its `fixture` module. It takes its
+//! holds what the resolver contract's `fixture` module held. It takes its
 //! contract's name, as `file_system_fixture` and `socket_fixture` do. Refused
 //! `name_resolver_fixture`, after the program.
 
-use domain_name_resolution_contract::{reject_code, status};
 use domain_name_stub_resolver::ReplyError;
+use moho_abi::domain_name_resolution::{reject_code, status};
 
 /// The zone the test grants its client.
 ///
-/// Name: provisional; the contract crate's `fixture` module held it under the same name.
+/// Name: provisional; the resolver contract's `fixture` module held it under the same name.
 pub const ZONE: &str = "nife.test";
 /// The runners' name server peer, a `guestfwd` to `helpers/name-server-peer` on the Domain Name System (DNS) port, and
 /// the address its zone answers with.
 ///
-/// Name: provisional; the contract crate's `fixture` module held it under the same name.
+/// Name: provisional; the resolver contract's `fixture` module held it under the same name.
 pub const SERVER: [u8; 4] = [10, 0, 2, 9];
 
 /// The test client's `arg0` when it was given a stack and ends by connecting to what it
 /// resolved.
 ///
-/// Name: provisional; the contract crate's `fixture` module held it under the same name.
+/// Name: provisional; the resolver contract's `fixture` module held it under the same name.
 pub const WITH_NETWORK: u64 = 1;
 /// The test client's last report when the echo through the resolved address came back. The last
 /// report carries one of the four `ECHO_` codes.
 ///
-/// Name: provisional; the contract crate's `fixture` module held it under the same name.
+/// Name: provisional; the resolver contract's `fixture` module held it under the same name.
 pub const ECHO_OK: u64 = 1;
 /// The test client's last report when it was given no stack.
 ///
-/// Name: provisional; the contract crate's `fixture` module held it under the same name.
+/// Name: provisional; the resolver contract's `fixture` module held it under the same name.
 pub const ECHO_SKIPPED: u64 = 2;
 /// The test client's last report when the first name did not resolve, so there was nowhere to
 /// connect.
@@ -51,12 +51,12 @@ pub const ECHO_SKIPPED: u64 = 2;
 pub const ECHO_UNRESOLVED: u64 = 3;
 /// The test client's last report when the connection or the echo failed.
 ///
-/// Name: provisional; the contract crate's `fixture` module held it under the same name.
+/// Name: provisional; the resolver contract's `fixture` module held it under the same name.
 pub const ECHO_FAILED: u64 = 4;
 
 /// One name, and the reply the client must get for it.
 ///
-/// Name: provisional; the contract crate's `fixture` module held it under the same name.
+/// Name: provisional; the resolver contract's `fixture` module held it under the same name.
 pub struct Case {
     /// The host name the client writes in its page.
     pub name: &'static str,
@@ -87,7 +87,7 @@ pub const CROWDED: &str = "crowded.nife.test";
 /// The cases, in the order the client asks them. The first resolves, and is the address the
 /// client then connects to.
 ///
-/// Name: provisional; the contract crate's `fixture` module held it under the same name.
+/// Name: provisional; the resolver contract's `fixture` module held it under the same name.
 pub const CASES: [Case; 11] = [
     case("packages.nife.test", status::OK, 0),
     // A compressed CNAME to the name above, the way a recursive server answers.

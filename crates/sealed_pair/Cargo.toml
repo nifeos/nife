@@ -12,8 +12,8 @@ workspace = true
 [dependencies]
 # The tree's one archive reader: what must be measured is the bytes a kernel will read OUT of the
 # archive, so this parses the packed image the same way `xtask::measure` does rather than hashing
-# what somebody meant to pack. Ours, in this workspace, no dependencies of its own.
-nifefs = { version = "0.1.0", path = "../nifefs" }
+# what somebody meant to pack. Ours, at `nifeos/nifefs`, no dependencies of its own.
+nifefs = { version = "0.1.0", git = "https://github.com/nifeos/nifefs", rev = "01062b2a6a2a61a6c51d5c776370327ee22267c4" }
 # The tree's one SHA-256 and the one manifest parser. Using any other would make this check able to
 # disagree with the kernel's, which is the single thing it must never do.
 measured_boot = { version = "0.1.0", path = "../measured_boot" }

@@ -638,7 +638,7 @@ impl TrimComment for str {
 
 /// The spelling a zone entry is held to: the resolver's canonical form, or the root zone as `.`.
 fn zone_is_canonical(zone: &str) -> bool {
-    zone == ROOT_ZONE || domain_name_resolution_contract::is_canonical_zone(zone.as_bytes())
+    zone == ROOT_ZONE || moho_abi::domain_name_resolution::is_canonical_zone(zone.as_bytes())
 }
 
 #[cfg(test)]

@@ -1,4 +1,4 @@
-//! `mkfs`: `mkfs` on the target (milestone 57's write half, notes/nifefs.md).
+//! `mkfs`: `mkfs` on the target (milestone 57's write half, the nifefs format).
 //!
 //! Creates a filesystem with two capabilities and no more: a block-service endpoint for one disk
 //! (`moho_abi::block`), the power to destroy that disk, and an entropy endpoint
