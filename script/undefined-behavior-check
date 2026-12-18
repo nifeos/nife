@@ -5,16 +5,16 @@
 # sees shapes; none of them sees a `&mut` that aliases. See nifeos/record:notes/undefined-behavior.md.
 #
 # **"Miri-clean" means the sampled paths.** The interpreter is roughly a thousand times slower
-# than native, so the exhaustive suites gate themselves down under `cfg(miri)`: network_time_protocol strides
-# its 10^9-value sweep, globally_unique_id_partition_table skips its 460k-parse corruption
-# sweeps. Each site says so next to the test, and the note carries the full exclusion list. The
-# exhaustive claims stay native-only.
+# than native, so the exhaustive suites gate themselves down under `cfg(miri)`: `boot_slot`'s
+# byte-mask sweep keeps nine masks instead of 255, and `compositor` strides its pixel check. Each
+# site says so next to the test, and the note carries the full exclusion list. The exhaustive
+# claims stay native-only.
 #
 # Not in script/test and not in script/ci-build's table, on purpose: the sampled run is minutes where the host tests
 # are milliseconds, and the class of bug it catches moves at the pace of `unsafe` blocks, not of
 # commits. Cadence is the weekly miri workflow plus on demand, here. Extra args go to
-# `cargo miri test`, so `script/undefined-behavior-check -p
-# globally_unique_id_partition_table` narrows the run.
+# `cargo miri test`, and the run stays the workspace, so check one crate with
+# `cargo miri test -p boot_slot`.
 #
 # Name: ratified 2026-08-03 (calef), replacing `miri`. Refused `miri` (it names the tool rather than
 # the function) and `sanitize` (in a project whose thesis is confining hostile input, that reads as

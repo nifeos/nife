@@ -41,6 +41,7 @@ mod stamp;
 mod toolchain;
 
 pub(crate) use aborts::std_aborts;
+pub(crate) use copied::package_directory_and_version;
 use copied::*;
 use exerciser::STD_TARGETS;
 pub(crate) use exerciser::{
