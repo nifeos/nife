@@ -1,8 +1,9 @@
 //! **What a file's bytes are bound and endowed with**, the file being an Executable and Linkable
 //! Format (ELF) image (milestone 597 (a program carries its manifest in an ELF note) and DECISIONS
 //! §219 (how the shell names an installed program to the spawner) option D): the manifest a note
-//! declares, the vouch applied to it, and what an image request can carry. The shell calls these to preview and the progenitor to decide, so the two
-//! cannot differ. The crate root re-exports every item.
+//! declares, the owner-granted fields an `OWNER_GRANTS` note adds to it, the vouch applied to
+//! them, and what an image request can carry. The shell calls these to preview and the progenitor
+//! to decide, so the two cannot differ. The crate root re-exports every item.
 
 use crate::{
     DirectoryGrantDeclaration, FileGrantDeclaration, IndexStoreDeclaration, InputDeclaration,
@@ -123,32 +124,18 @@ pub enum Vouch {
 /// refused here and again at the progenitor (`spawn_protocol`'s BUGS). A `std` image is carried when
 /// it hears words and only then, with no memory grant or domain: the progenitor sizes its region
 /// from the argv bit before it can read the note ([`image_hears_words`], milestone 205 (how a
-/// foreign program is told what to do)). The network is carried, and the vouch grants it
-/// ([`image_manifest`]).
+/// foreign program is told what to do)). Every authority is carried, the network and the
+/// owner-granted fields included; the vouch grants what the note asks (decision 339).
 pub fn image_can_carry(m: &Manifest) -> bool {
     let std = m.startup == StartupContract::Std;
-    matches!(m.output, OutputDeclaration::Bytes | OutputDeclaration::Words)
-        && m.file == FileGrantDeclaration::Forbidden
+    matches!(
+        m.output,
+        OutputDeclaration::Bytes | OutputDeclaration::Words
+    ) && m.file == FileGrantDeclaration::Forbidden
         && m.directory == DirectoryGrantDeclaration::Forbidden
         && m.input == InputDeclaration::Forbidden
         && m.short_options.letters().is_empty()
         && !m.interruptible
-        // Milestone 805: the reboot object is endowed to the one program in this table that
-        // declares it, never to installed bytes, whatever their note asks.
-        && !m.reboot
-        && !m.sync
-        // Milestone 809: only the owner's console grants the installer endpoint, and only to a
-        // program this table names; installed bytes asking for it, or for the catalog that goes
-        // with it, are refused.
-        && !m.installer
-        && !m.catalog
-        // Milestone 801 (packages over the internet): the index store is the owner's console's to
-        // grant, as the installer is.
-        && m.index_store == IndexStoreDeclaration::Forbidden
-        // Milestone 809: and the activation directory, which shows what is installed.
-        && !m.activation_directory
-        // Milestone 892: and the console's input, which only the owner's console hands out.
-        && !m.console_input
         && std == (m.program_argument.hears_words())
         && (!std
             || (m.output == OutputDeclaration::Bytes
@@ -168,8 +155,8 @@ pub const fn image_hears_words(m: &Manifest) -> bool {
 /// what their note declared (`None` for no note) and what the installed-programs table says of
 /// them ([`Vouch`]).
 ///
-/// Vouched bytes get what they declare, because the digest that vouched covers the note; the
-/// network is no exception. Unvouched bytes get [`UNVOUCHED_MANIFEST`] whatever they declare
+/// Vouched bytes get what they declare, because the digest that vouched covers the note; every
+/// authority is granted that way (decision 339). Unvouched bytes get [`UNVOUCHED_MANIFEST`] whatever they declare
 /// (§219: a note from bytes nobody vouched for grants nothing), and are refused if it asks for
 /// anything a command line would have designated, since the shell has bound the line against it.
 pub fn image_manifest(declared: Option<Manifest>, vouch: Vouch) -> Result<Manifest, ImageRefusal> {

@@ -351,6 +351,33 @@ pub(super) fn edit_line(nav: &mut Nav, prompt: &[u8], out: &mut [u8]) -> (usize,
     }
 }
 
+/// **Ask the owner one yes or no question at the prompt**: print `question`, read one line with
+/// the same editor the prompt uses, and answer whether it was `y` or `yes` in any case. End of
+/// input, `^C` and anything else answer no (decision 339, F3 A).
+pub(super) fn ask_owner(nav: &mut Nav, question: &[u8]) -> bool {
+    let mut answer = [0u8; 16];
+    let (n, flags) = edit_line(nav, question, &mut answer);
+    if flags != 0 {
+        return false;
+    }
+    let mut line = &answer[..n];
+    while let Some((&first, rest)) = line.split_first() {
+        if first.is_ascii_whitespace() {
+            line = rest;
+        } else {
+            break;
+        }
+    }
+    while let Some((&last, rest)) = line.split_last() {
+        if last.is_ascii_whitespace() {
+            line = rest;
+        } else {
+            break;
+        }
+    }
+    line.eq_ignore_ascii_case(b"y") || line.eq_ignore_ascii_case(b"yes")
+}
+
 /// **Tab**: finish the word under the cursor from what this shell can name (`swish::complete`).
 /// A program or builtin name in command position; otherwise an entry of the directory the word's
 /// lead names, read with the same `ENUMERATE` `ls` needs. No match rings the bell.

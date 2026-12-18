@@ -9,7 +9,7 @@ Expected to fail: the assertion that `grants_for` finds each decoded verb.
 diff --git a/src/lib.rs b/src/lib.rs
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -1457,9 +1457,6 @@ pub fn decode_verbs(d: &[u8]) -> Result<Verbs<'_>, Error> {
+@@ -1425,9 +1425,6 @@
                  at + moho_abi::grant::MAXIMUM_VERB_BYTES + 2,
              ));
          }
