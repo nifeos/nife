@@ -2574,6 +2574,12 @@ jobs:
         run: echo "$HOME/.cache/nife-qemu/bin" >> "$GITHUB_PATH"
       - if: steps.merge-group-gate.outputs.skip != 'true' && steps.scope.outputs.skip != 'true' && matrix.arch == 'x86_64' && (github.event_name == 'merge_group' || github.event_name == 'push' || needs.gate.outputs.heavy != 'false')
         name: Read the corpus with the runner's Linux kernel under KVM and compare it with debugfs
+        # `ext4_oracle_linux` bounds every boot with a wrapper it does not carry, and the wrapper it
+        # ran under before the move was this tree's, found by a path relative to its own source. The
+        # variable is how it finds one now; without it the boot refuses instead of returning an
+        # empty console that reads like a guest which printed nothing (#5030).
+        env:
+          QEMU_BOUNDED: ${{ github.workspace }}/helpers/qemu-bounded.sh
         run: |
           started=$(date +%s)
           helpers/open-kvm.sh
