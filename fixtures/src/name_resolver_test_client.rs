@@ -21,7 +21,7 @@
 //!
 //! One message per case, `(case index, the reply's outcome word, the first address)`, then
 //! `(CASES.len(), echo verdict, 0)`. The address is packed big-endian, as
-//! `domain_name_resolution_contract::endowment::server` packs one.
+//! `moho_abi::domain_name_resolution::endowment::server` packs one.
 //!
 //! Name: ratified 2026-10-17 (calef, convention-rulings Rule 2). On the `*_test_client` pattern
 //! (`fs_test_client`, `login_test_client`).
@@ -30,12 +30,12 @@
 #![allow(missing_docs)]
 #![no_main]
 
-use domain_name_resolution_contract::{
-    IPV4_ADDRESSES_OFFSET_BYTES, NAME_OFFSET_BYTES, OPERATION_ATTACH_SHARED_PAGE,
-    OPERATION_RESOLVE, Outcome, endowment, request, status,
-};
 use domain_name_resolution_fixture::{
     CASES, ECHO_FAILED, ECHO_OK, ECHO_SKIPPED, ECHO_UNRESOLVED, WITH_NETWORK,
+};
+use moho_abi::domain_name_resolution::{
+    IPV4_ADDRESSES_OFFSET_BYTES, NAME_OFFSET_BYTES, OPERATION_ATTACH_SHARED_PAGE,
+    OPERATION_RESOLVE, Outcome, endowment, request, status,
 };
 use moho_abi::{rights, socket};
 use user_mode_runtime::mapped_window::{MappedWindow, PAGE_BYTES};

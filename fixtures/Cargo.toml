@@ -641,7 +641,7 @@ components = { version = "0.1.0", path = "../components" }
 driver_process_contract = { version = "0.1.0", path = "../crates/driver_process_contract" }
 universal_serial_bus_host = "0.1.0"
 extensible_host_controller_interface = { version = "0.1.0-pre.8", git = "https://github.com/partsfoundry/extensible_host_controller_interface", rev = "9a5245d55d7f575256b02f0576fd745a77e89a62" }
-moho_abi = { version = "0.1.0-pre.2", git = "https://github.com/nifeos/moho_abi", rev = "7b80ea66d3ca90b52b754fa319b3a99e32cd2f19" }
+moho_abi = { version = "0.1.0-pre.2", git = "https://github.com/nifeos/moho_abi", rev = "ea42f8373f862c028c57c078979d94000d185078" }
 # The processor-address type `moho_abi::layout` takes and returns.
 memory_address_kinds = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/memory_address_kinds", rev = "708ac40ed8bbff77d27d8727938f4d90e5e0404d" }
 caretaker_start_conventions = { version = "0.1.0", path = "../crates/caretaker_start_conventions" }
@@ -698,15 +698,14 @@ primitive_benchmark_contract = { version = "0.1.0", path = "../crates/primitive_
 # store) and §125 (which identities have pending work)): the schedule file's name, which
 # `login_test_client.rs` writes and `login.rs` reads back.
 timetable_store = { version = "0.1.0", path = "../crates/timetable_store" }
-user_mode_runtime = { version = "0.1.0", git = "https://github.com/nifeos/user_mode_runtime", rev = "6fc85b3eacc673d57fde43f5318b7eb53368654d" }
+user_mode_runtime = { version = "0.1.0", git = "https://github.com/nifeos/user_mode_runtime", rev = "4af7689a98a7dcb3ea707d456dc061c21c02ebc8" }
 # The heap, for the programs that name one (a program that names none links neither it nor `alloc`).
-memory_region_heap = { version = "0.1.0", git = "https://github.com/nifeos/memory_region_heap", rev = "67655c55bec4992b637fa7096de4d80f86b3d9eb" }
+memory_region_heap = { version = "0.1.0", git = "https://github.com/nifeos/memory_region_heap", rev = "43d5ca413f7bdef13c9d9e194091357a53491696" }
 # The three crates `network_time_test_server` and `unwritable_clock_witness` need (milestone 290),
 # which arrived with them when the `ntp` binary's test-only roles moved out of `components/`. All
 # three are already in the shipping graph through `components`; nothing external was taken.
 network_time_protocol = { version = "0.1.0", git = "https://github.com/partsfoundry/network_time_protocol", rev = "85f872623e5a05e98b628c482b716108b141b5a9" }
 socket_fixture = { version = "0.1.0", path = "../crates/socket_fixture" }
-# The name resolver's contract, and the boot test's cases, which `name_resolver_test_client` and the
-# kernel's test must agree on (milestone 384, provisional names).
-domain_name_resolution_contract = { version = "0.1.0", path = "../crates/domain_name_resolution_contract" }
+# The boot test's cases, which `name_resolver_test_client` and the kernel's test must agree on
+# (milestone 384, provisional names).
 domain_name_resolution_fixture = { version = "0.1.0", path = "../crates/domain_name_resolution_fixture" }

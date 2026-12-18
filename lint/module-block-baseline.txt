@@ -1524,19 +1524,6 @@ crates/documentation/src/render.rs::DEFAULT
 
 crates/documentation/src/render.rs::Style
 
-crates/domain_name_resolution_contract/src/endowment.rs
-
-crates/domain_name_resolution_contract/src/endowment.rs::TRANSPORT_TCP
-
-crates/domain_name_resolution_contract/src/endowment.rs::TRANSPORT_UDP
-
-crates/domain_name_resolution_contract/src/endowment.rs::port_and_transport
-
-crates/domain_name_resolution_contract/src/endowment.rs::port_and_transport_fields
-
-crates/domain_name_resolution_contract/src/endowment.rs::server
-
-crates/domain_name_resolution_contract/src/endowment.rs::server_octets
 
 
 
@@ -1548,76 +1535,49 @@ crates/domain_name_resolution_contract/src/endowment.rs::server_octets
 
 
 
-crates/domain_name_resolution_contract/src/grants.rs::Control
-
-crates/domain_name_resolution_contract/src/grants.rs::Denied
-
-crates/domain_name_resolution_contract/src/grants.rs::Grants
-
-crates/domain_name_resolution_contract/src/grants.rs::Refusal
-
-crates/domain_name_resolution_contract/src/grants.rs::check
-
-crates/domain_name_resolution_contract/src/grants.rs::control
-
-crates/domain_name_resolution_contract/src/grants.rs::granted
-
-crates/domain_name_resolution_contract/src/grants.rs::new
-
-crates/domain_name_resolution_contract/src/messages.rs::grant_messages
-
-crates/domain_name_resolution_contract/src/messages.rs::reject_code
-
-
-crates/domain_name_resolution_contract/src/wire.rs
-
-crates/domain_name_resolution_contract/src/wire.rs::BAD_NAME
-
-crates/domain_name_resolution_contract/src/wire.rs::BAD_REQUEST
-
-crates/domain_name_resolution_contract/src/wire.rs::CONNECT
-
-crates/domain_name_resolution_contract/src/wire.rs::DENIED
-
-crates/domain_name_resolution_contract/src/wire.rs::NETWORK
-
-crates/domain_name_resolution_contract/src/wire.rs::NOT_ATTACHED
-
-crates/domain_name_resolution_contract/src/wire.rs::NO_ANSWER
-
-crates/domain_name_resolution_contract/src/wire.rs::NO_ENTROPY
-
-crates/domain_name_resolution_contract/src/wire.rs::NO_SOCKET_PAGE
-
-crates/domain_name_resolution_contract/src/wire.rs::NO_SUCH_NAME
-
-crates/domain_name_resolution_contract/src/wire.rs::OK
-
-crates/domain_name_resolution_contract/src/wire.rs::OPEN
 
 
 
-crates/domain_name_resolution_contract/src/wire.rs::OPERATION_RESOLVE
-
-crates/domain_name_resolution_contract/src/wire.rs::Outcome
-
-crates/domain_name_resolution_contract/src/wire.rs::REFUSED
-
-crates/domain_name_resolution_contract/src/wire.rs::SEND
-
-crates/domain_name_resolution_contract/src/wire.rs::SERVER_ERROR
 
 
 
-crates/domain_name_resolution_contract/src/wire.rs::from_word
 
-crates/domain_name_resolution_contract/src/wire.rs::of
 
-crates/domain_name_resolution_contract/src/wire.rs::operation
 
-crates/domain_name_resolution_contract/src/wire.rs::request
 
-crates/domain_name_resolution_contract/src/wire.rs::word
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 

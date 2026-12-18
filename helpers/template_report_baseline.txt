@@ -58,7 +58,6 @@ documentation abbreviations 49
 documentation prose_acronyms 5
 documentation readme_acronyms 1
 documentation register_names 5
-domain_name_resolution_contract abbreviations 3
 driver_process_contract abbreviations 38
 driver_process_contract prose_acronyms 18
 driver_process_contract register_names 8

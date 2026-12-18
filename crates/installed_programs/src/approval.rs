@@ -392,7 +392,7 @@ fn allow_word(line: &str) -> Result<Granted<'_>, Refusal> {
             Ok(Granted::Zone(""))
         }
         (Some("allow"), Some("zone"), Some(zone), None)
-            if domain_name_resolution_contract::is_canonical_zone(zone.as_bytes()) =>
+            if moho_abi::domain_name_resolution::is_canonical_zone(zone.as_bytes()) =>
         {
             Ok(Granted::Zone(zone))
         }

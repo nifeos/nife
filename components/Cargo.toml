@@ -543,7 +543,7 @@ bench = false
 # The name resolver (milestone 384 (in a capability system the resolver is a grant), §248 (the name
 # resolver is its own confined program)): a client of `net_stack` that turns a host name into
 # addresses for a client whose badge was granted the name's zone, and for nobody else. The contract
-# is `crates/domain_name_resolution_contract`, the wire format `domain_name_stub_resolver`. Provisional name.
+# is `moho_abi::domain_name_resolution`, the wire format `domain_name_stub_resolver`. Provisional name.
 [[bin]]
 name = "domain_name_resolver"
 path = "src/domain_name_resolver.rs"
@@ -721,7 +721,7 @@ boot_ladder = { version = "0.1.0", path = "../crates/boot_ladder" }
 # What `boot_self_test` and the kernel pass between the two halves of the boot self-test.
 self_test_contract = { version = "0.1.0", path = "../crates/self_test_contract" }
 # `unstable` builds the reboot object, whose reasons `reboot` prints (decision 1128 step 10).
-moho_abi = { version = "0.1.0-pre.2", git = "https://github.com/nifeos/moho_abi", rev = "7b80ea66d3ca90b52b754fa319b3a99e32cd2f19", features = ["unstable"] }
+moho_abi = { version = "0.1.0-pre.2", git = "https://github.com/nifeos/moho_abi", rev = "ea42f8373f862c028c57c078979d94000d185078", features = ["unstable"] }
 caretaker_start_conventions = { version = "0.1.0", path = "../crates/caretaker_start_conventions" }
 # Named here so the first cut's `carry_interfaces!` lists can read these interfaces' ids and
 # versions (milestone 956 (the linked interfaces carry checkable versions)); each program already
@@ -743,8 +743,6 @@ http_response = { version = "0.1.0", path = "../crates/http_response" }
 # Milestone 384 (in a capability system the resolver is a grant): the DNS exchange in
 # `net_stack`'s socket-contract client, against the runners' name server peer.
 domain_name_stub_resolver = { version = "0.1.0-pre.4", git = "https://github.com/partsfoundry/domain_name_stub_resolver", rev = "cea54e8a05958281f0b17e2c198af90e7c2d5e17" }
-# The name resolver's contract with its clients and its spawner (milestone 384, provisional name).
-domain_name_resolution_contract = { version = "0.1.0", path = "../crates/domain_name_resolution_contract" }
 globally_unique_id_partition_table = { version = "0.1.0", path = "../crates/globally_unique_id_partition_table" }
 # RFC 9562's UUID: what `uuid` prints and what `disk_partitioner` and `system_installer` stamp
 # before the partition table stores it mixed-endian. Taken, not written: ruled A on #2548
@@ -845,9 +843,9 @@ timetable = { version = "0.1.0", path = "../crates/timetable" }
 # names and the manifest format `login.rs` writes at a login and reads at start-up, which neither
 # `timetable` nor `moho_abi::file_system` already owns.
 timetable_store = { version = "0.1.0", path = "../crates/timetable_store" }
-user_mode_runtime = { version = "0.1.0", git = "https://github.com/nifeos/user_mode_runtime", rev = "6fc85b3eacc673d57fde43f5318b7eb53368654d" }
+user_mode_runtime = { version = "0.1.0", git = "https://github.com/nifeos/user_mode_runtime", rev = "4af7689a98a7dcb3ea707d456dc061c21c02ebc8" }
 # The heap, for the programs that name one (a program that names none links neither it nor `alloc`).
-memory_region_heap = { version = "0.1.0", git = "https://github.com/nifeos/memory_region_heap", rev = "67655c55bec4992b637fa7096de4d80f86b3d9eb" }
+memory_region_heap = { version = "0.1.0", git = "https://github.com/nifeos/memory_region_heap", rev = "43d5ca413f7bdef13c9d9e194091357a53491696" }
 video_terminal = { version = "0.1.0", path = "../crates/video_terminal" }
 # The register-block idiom milestone 139 (drive the unsafe count down) round 5 brought to `user` (ruled 2026-08-24: take the
 # dependency for user): compile-time-checked device register layouts for the fixed-layout blocks
