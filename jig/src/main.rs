@@ -52,11 +52,12 @@ use socket_fixture::{PACKAGE_PEER_ADDRESS, PACKAGE_PEER_HOST, PACKAGE_PEER_PORT}
 use user_mode_runtime as rt;
 
 // **What these bytes ask for when they are run by path, as installed bytes** (milestone 597 (a
-// program carries its manifest in an ELF note)): `jig`'s row without the three grants no image may
-// hold. The image's own `jig` is endowed from `grant_plan`'s table and never reads this; a copy run
-// from a file is, and it finds no installer endpoint and says so, which is how `script/swish-check`
-// shows a program without the grant is refused. The note cannot carry `installer` or `catalog`
-// (`capability_manifest_note::encode` refuses both at compile time), and a `std` image cannot carry the network.
+// program carries its manifest in an ELF note)): `jig`'s row without the installer, catalog, index
+// store and activation directory, which its compiled row alone holds. The image's own `jig` is
+// endowed from `program_table`'s table and never reads this; a copy run from a file is, and it
+// finds no installer endpoint and says so, which is how `script/swish-check` shows a program
+// without the grant is refused. Its `MANIFEST` note asks no network either, and it carries no
+// `OWNER_GRANTS` note.
 capability_manifest_note::carry!(moho_abi::grant::Manifest {
     network: false,
     installer: false,
@@ -651,9 +652,10 @@ fn ask(
 /// **What one program of a package asks the owner for** (milestone 892 (a std program at the
 /// prompt holds the network and a resolver), "The network at install, ruled"; the service ask is
 /// milestone 911 (scripted installs grant only what the owner's approval file allows)'s, note
-/// version 3): the network, each resolver zone its manifest note names, and the service. A
-/// program whose bytes or note cannot be read asks nothing, and the progenitor refuses those
-/// bytes its own way.
+/// version 3; the owner-granted fields are decision 339's `OWNER_GRANTS` note): the network, the
+/// service, each resolver zone its manifest note names, and the owner-granted fields. A program
+/// whose bytes or note cannot be read asks nothing, and the progenitor refuses those bytes its own
+/// way.
 #[derive(Debug)]
 struct Asks {
     /// The program's name, as the package names the member.
@@ -662,6 +664,13 @@ struct Asks {
     service: bool,
     /// The zones, as the note spells them; the root zone is empty.
     zones: Vec<String>,
+    reboot: bool,
+    sync: bool,
+    installer: bool,
+    catalog: bool,
+    index_store: Option<installed_programs::DirectoryRights>,
+    activation_directory: bool,
+    console_input: bool,
 }
 
 /// **Every program's asks in `bytes`**, in the package's order.
@@ -680,32 +689,78 @@ fn asks(bytes: &[u8]) -> Vec<Asks> {
         let Ok(elf) = static_elf::Elf::parse(member) else {
             continue;
         };
-        let Ok(Some(d)) = elf.note(
-            capability_manifest_note::OWNER,
-            capability_manifest_note::MANIFEST,
-        ) else {
-            continue;
+        let manifest = elf
+            .note(
+                capability_manifest_note::OWNER,
+                capability_manifest_note::MANIFEST,
+            )
+            .ok()
+            .flatten();
+        let (network, service, zones) = match manifest {
+            None => (false, false, Vec::new()),
+            Some(d) => {
+                let (Ok(m), Ok(zones)) = (
+                    capability_manifest_note::decode(d),
+                    capability_manifest_note::zones(d),
+                ) else {
+                    continue;
+                };
+                let Ok(service) = capability_manifest_note::asks_service(d) else {
+                    continue;
+                };
+                (
+                    m.network,
+                    service,
+                    zones
+                        .iter()
+                        .map(|z| String::from_utf8_lossy(z).into_owned())
+                        .collect(),
+                )
+            }
         };
-        let (Ok(m), Ok(zones)) = (
-            capability_manifest_note::decode(d),
-            capability_manifest_note::zones(d),
-        ) else {
-            continue;
+        let owner = elf
+            .note(
+                capability_manifest_note::OWNER,
+                capability_manifest_note::OWNER_GRANTS,
+            )
+            .ok()
+            .flatten()
+            .and_then(|d| capability_manifest_note::decode_owner_grants(d).ok())
+            .unwrap_or(capability_manifest_note::OwnerGrants::NONE);
+        let index_store = match owner.index_store {
+            moho_abi::grant::IndexStoreDeclaration::Forbidden => None,
+            moho_abi::grant::IndexStoreDeclaration::ReadOnly => {
+                Some(installed_programs::DirectoryRights::R)
+            }
+            moho_abi::grant::IndexStoreDeclaration::ReadWrite => {
+                Some(installed_programs::DirectoryRights::RW)
+            }
         };
-        let Ok(service) = capability_manifest_note::asks_service(d) else {
-            continue;
-        };
-        if !m.network && !service && zones.is_empty() {
+        if !network
+            && !service
+            && zones.is_empty()
+            && !owner.reboot
+            && !owner.sync
+            && !owner.installer
+            && !owner.catalog
+            && index_store.is_none()
+            && !owner.activation_directory
+            && !owner.console_input
+        {
             continue;
         }
         out.push(Asks {
             name: name.to_string(),
-            network: m.network,
+            network,
             service,
-            zones: zones
-                .iter()
-                .map(|z| String::from_utf8_lossy(z).into_owned())
-                .collect(),
+            zones,
+            reboot: owner.reboot,
+            sync: owner.sync,
+            installer: owner.installer,
+            catalog: owner.catalog,
+            index_store,
+            activation_directory: owner.activation_directory,
+            console_input: owner.console_input,
         });
     }
     out
@@ -713,24 +768,11 @@ fn asks(bytes: &[u8]) -> Vec<Asks> {
 
 /// **One grant, in the words the confirmation prints it in**, which is what the approval file's
 /// display and its refusals share (milestone 911: "by the same names jig install's confirmation
-/// prints").
+/// prints"). The wording lives in `installed_programs::write_grant` so `vouch` says the same thing.
 fn say_grant(what: &installed_programs::Granted<'_>) -> String {
-    match what {
-        installed_programs::Granted::Network => "reaches the network (connects out)".to_string(),
-        installed_programs::Granted::Zone(zone) if zone.is_empty() => {
-            "LOOKS UP ANY NAME AT ALL (the root zone)".to_string()
-        }
-        installed_programs::Granted::Zone(zone) => format!("looks up names in {zone}"),
-        installed_programs::Granted::Service => {
-            "runs as a service, now and at every boot".to_string()
-        }
-        installed_programs::Granted::Directory(name, rights) => {
-            format!("holds {name} ({})", rights.spell())
-        }
-        installed_programs::Granted::Installer => {
-            "holds the installer, within this approval".to_string()
-        }
-    }
+    let mut out = Vec::new();
+    installed_programs::write_grant(*what, &mut |b| out.extend_from_slice(b));
+    String::from_utf8(out).unwrap_or_default()
 }
 
 /// **One `Granted` as data**, the `--json` refusal's spelling of it.
@@ -744,6 +786,12 @@ fn json_grant(what: &installed_programs::Granted<'_>) -> String {
             format!("dir {name} {}", rights.spell())
         }
         installed_programs::Granted::Installer => "installer".to_string(),
+        installed_programs::Granted::Reboot => "reboot".to_string(),
+        installed_programs::Granted::Sync => "sync".to_string(),
+        installed_programs::Granted::Catalog => "catalog".to_string(),
+        installed_programs::Granted::IndexStore(rights) => format!("indexes {}", rights.spell()),
+        installed_programs::Granted::ActivationDirectory => "activation".to_string(),
+        installed_programs::Granted::ConsoleInput => "console".to_string(),
     }
 }
 
@@ -755,18 +803,38 @@ fn say_asks(listed: &[Asks]) -> bool {
     for asks in listed {
         any = true;
         println!("  {} asks for:", asks.name);
+        let say = |what: installed_programs::Granted<'_>| {
+            println!("    {}", say_grant(&what));
+        };
         if asks.network {
-            println!("    reaches the network (connects out)");
+            say(installed_programs::Granted::Network);
         }
         for zone in &asks.zones {
-            if zone.is_empty() {
-                println!("    LOOKS UP ANY NAME AT ALL (the root zone)");
-            } else {
-                println!("    looks up names in {zone}");
-            }
+            say(installed_programs::Granted::Zone(zone.as_str()));
         }
         if asks.service {
-            println!("    runs as a service, now and at every boot");
+            say(installed_programs::Granted::Service);
+        }
+        if asks.reboot {
+            say(installed_programs::Granted::Reboot);
+        }
+        if asks.sync {
+            say(installed_programs::Granted::Sync);
+        }
+        if asks.installer {
+            say(installed_programs::Granted::Installer);
+        }
+        if asks.catalog {
+            say(installed_programs::Granted::Catalog);
+        }
+        if let Some(rights) = asks.index_store {
+            say(installed_programs::Granted::IndexStore(rights));
+        }
+        if asks.activation_directory {
+            say(installed_programs::Granted::ActivationDirectory);
+        }
+        if asks.console_input {
+            say(installed_programs::Granted::ConsoleInput);
         }
     }
     any
@@ -1821,6 +1889,16 @@ fn ask_of(kind: u64, rights: u64, name: &str) -> installed_programs::Granted<'_>
     match kind {
         spawn_protocol::ASK_SERVICE => Granted::Service,
         spawn_protocol::ASK_INSTALLER => Granted::Installer,
+        spawn_protocol::ASK_REBOOT => Granted::Reboot,
+        spawn_protocol::ASK_SYNC => Granted::Sync,
+        spawn_protocol::ASK_CATALOG => Granted::Catalog,
+        spawn_protocol::ASK_INDEX_STORE => Granted::IndexStore(if rights >= 3 {
+            DirectoryRights::RW
+        } else {
+            DirectoryRights::R
+        }),
+        spawn_protocol::ASK_ACTIVATION_DIRECTORY => Granted::ActivationDirectory,
+        spawn_protocol::ASK_CONSOLE_INPUT => Granted::ConsoleInput,
         spawn_protocol::ASK_ZONE => Granted::Zone(name),
         spawn_protocol::ASK_DIRECTORY => Granted::Directory(
             name,

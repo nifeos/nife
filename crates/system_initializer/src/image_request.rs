@@ -1399,7 +1399,7 @@ pub(super) fn endowed_image(
     words: bool,
     kernel_version: u32,
 ) -> Result<moho_abi::grant::Manifest, Refusal> {
-    let declared = match elf.note(
+    let mut declared = match elf.note(
         capability_manifest_note::OWNER,
         capability_manifest_note::MANIFEST,
     ) {
@@ -1407,6 +1407,21 @@ pub(super) fn endowed_image(
         Ok(Some(d)) => Some(capability_manifest_note::decode(d).map_err(|_| REFUSED_BY_MANIFEST)?),
         Err(_) => return Err(REFUSED_BY_MANIFEST),
     };
+    let owner_grants = match elf.note(
+        capability_manifest_note::OWNER,
+        capability_manifest_note::OWNER_GRANTS,
+    ) {
+        Ok(None) => capability_manifest_note::OwnerGrants::NONE,
+        Ok(Some(d)) => {
+            capability_manifest_note::decode_owner_grants(d).map_err(|_| REFUSED_BY_MANIFEST)?
+        }
+        Err(_) => return Err(REFUSED_BY_MANIFEST),
+    };
+    if !owner_grants.is_empty() {
+        let mut m = declared.unwrap_or(program_table::NO_NOTE_MANIFEST);
+        owner_grants.merge(&mut m);
+        declared = Some(m);
+    }
     serves_declared_interfaces(elf, kernel_version)?;
     // Installed bytes carrying a verb table are refused: endowing from the manifest alone would
     // hand every line every verb's grants. The image's own `jig` narrows by `grant_plan`'s table.
@@ -1729,12 +1744,12 @@ mod tests {
     /// and the service each move to a new version when they choose (ruled 2026-12-09 UTC).
     #[test]
     fn a_foreign_breaking_part_of_a_service_interface_starts() {
-        let statistics = machine_statistics_contract::VERSION;
+        let statistics = moho_abi::machine_statistics::VERSION;
         for version in [statistics.wrapping_add(1 << 16), statistics + 1, statistics] {
             assert_eq!(
                 refusal(
                     &image(&declaring_also(
-                        machine_statistics_contract::INTERFACE_ID,
+                        moho_abi::machine_statistics::INTERFACE_ID,
                         version
                     )),
                     moho_abi::VERSION

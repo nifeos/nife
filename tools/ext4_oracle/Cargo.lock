@@ -60,7 +60,7 @@ source = "git+https://github.com/partsfoundry/memory_address_kinds?rev=708ac40ed
 [[package]]
 name = "moho_abi"
 version = "0.1.0-pre.2"
-source = "git+https://github.com/nifeos/moho_abi?rev=45c95bc7cbb8afb28e9792c7b3fe5f0edf5f03e3#45c95bc7cbb8afb28e9792c7b3fe5f0edf5f03e3"
+source = "git+https://github.com/nifeos/moho_abi?rev=7b80ea66d3ca90b52b754fa319b3a99e32cd2f19#7b80ea66d3ca90b52b754fa319b3a99e32cd2f19"
 dependencies = [
  "memory_address_kinds",
 ]
@@ -120,7 +120,7 @@ dependencies = [
 [[package]]
 name = "subtree_scope"
 version = "0.1.0"
-source = "git+https://github.com/nifeos/subtree_scope?rev=fdf2ee7e00ed97f43a62b526acf5e91a7a495623#fdf2ee7e00ed97f43a62b526acf5e91a7a495623"
+source = "git+https://github.com/nifeos/subtree_scope?rev=c9d0ed5fa922ad607e2a713a68324b94a3534a91#c9d0ed5fa922ad607e2a713a68324b94a3534a91"
 dependencies = [
  "moho_abi",
 ]
@@ -165,3 +165,4 @@ checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
 [[package]]
 name = "write_log_damage"
 version = "0.1.0"
+source = "git+https://github.com/nifeos/write_log_damage?rev=befa8fce7117633ea931bf94e58ab5409f292cac#befa8fce7117633ea931bf94e58ab5409f292cac"

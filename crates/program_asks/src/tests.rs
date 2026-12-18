@@ -130,6 +130,49 @@ fn a_serviced_note_yields_the_network_the_service_and_each_zone() {
     );
 }
 
+/// **The owner-granted fields travel in their own note and yield their asks after the manifest's**
+/// (decision 339, F2 A): each flag and the index store's rights become the matching grant, in the
+/// manifest's field order.
+#[test]
+fn an_owner_grants_note_yields_its_asks_after_the_manifest_asks() {
+    const OWNED: moho_abi::grant::Manifest = moho_abi::grant::Manifest {
+        reboot: true,
+        sync: true,
+        catalog: true,
+        index_store: moho_abi::grant::IndexStoreDeclaration::ReadWrite,
+        console_input: true,
+        ..MANIFEST_NETWORK
+    };
+    const MANIFEST_NOTE: capability_manifest_note::Note =
+        capability_manifest_note::Note::of(&OWNED);
+    const OWNER_NOTE: capability_manifest_note::OwnerGrantsNote =
+        capability_manifest_note::OwnerGrantsNote::of(&OWNED);
+    let mut segment = Vec::new();
+    segment.extend_from_slice(&MANIFEST_NOTE.0);
+    segment.extend_from_slice(&OWNER_NOTE.0);
+    let image = elf_image(&segment);
+    let p = program(&image);
+    let asks: Vec<Granted<'_>> = asked_grants_of(&p).collect();
+    assert_eq!(
+        asks,
+        [
+            Granted::Network,
+            Granted::Reboot,
+            Granted::Sync,
+            Granted::Catalog,
+            Granted::IndexStore(installed_programs::DirectoryRights::RW),
+            Granted::ConsoleInput,
+        ]
+    );
+    let checked: Vec<Granted<'_>> = checked_asked_grants_of(&p).unwrap().collect();
+    assert_eq!(checked, asks);
+    let note = capability_manifest_note::encode_owner_grants(&OWNED);
+    let owner_asks: Vec<Granted<'static>> = checked_asked_grants_of_owner_grants(&note)
+        .unwrap()
+        .collect();
+    assert_eq!(owner_asks, asks[1..]);
+}
+
 #[test]
 fn a_program_without_a_readable_note_asks_for_nothing() {
     // Not an ELF at all, and an ELF with no PT_NOTE: the loader's bytes, no manifest. Both run

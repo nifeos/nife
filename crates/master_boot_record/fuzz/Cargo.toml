@@ -4,7 +4,7 @@
 # lives in the crate's directory so it leaves with the crate, and the root Cargo.toml excludes it.
 #
 # Name: provisional, 2026-11-19. `fuzz`, matching the directory cargo-fuzz finds by convention, as
-# the top-level `fuzz` package and `crates/memory_region_heap/fuzz` do.
+# the top-level `fuzz` package does.
 
 [package]
 name = "fuzz"

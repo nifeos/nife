@@ -55,8 +55,8 @@ moho_abi::carry_interfaces!(&[
         version: moho_abi::VERSION
     },
     moho_abi::interfaces_note::DeclaredInterface {
-        id: machine_statistics_contract::INTERFACE_ID,
-        version: machine_statistics_contract::VERSION
+        id: moho_abi::machine_statistics::INTERFACE_ID,
+        version: moho_abi::machine_statistics::VERSION
     },
     moho_abi::interfaces_note::DeclaredInterface {
         id: moho_abi::byte_sink::INTERFACE_ID,
@@ -148,7 +148,7 @@ fn start(_a0: u64, a1: u64, _a2: u64) -> ! {
         let machine = if is_granted(moho_abi::grant::MACHINE_SLOT) {
             // SAFETY: granted only alongside a read-only mapping of the same frame at `PAGE_VIRTUAL_ADDRESS`,
             // which lives as long as this process (`system_initializer`'s spawn service).
-            unsafe { machine_statistics_contract::Snapshot::read_mapped() }.ok()
+            unsafe { moho_abi::machine_statistics::Snapshot::read_mapped() }.ok()
         } else {
             None
         };

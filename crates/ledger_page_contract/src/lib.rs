@@ -384,7 +384,7 @@ mod tests {
     fn the_page_sits_below_the_machine_statistics_page() {
         const {
             assert!(
-                PAGE_VIRTUAL_ADDRESS + 4096 <= machine_statistics_contract::PAGE_VIRTUAL_ADDRESS
+                PAGE_VIRTUAL_ADDRESS + 4096 <= moho_abi::machine_statistics::PAGE_VIRTUAL_ADDRESS
             );
         }
     }

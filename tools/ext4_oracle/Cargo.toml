@@ -36,7 +36,7 @@ path = "src/lib.rs"
 rsext4 = { version = "0.10.0-partsfoundry.1", git = "https://github.com/partsfoundry/rsext4", rev = "cb390b1a20fa2b97e8278f264968291b574a6b09", default-features = false }
 # The crash injector's damage model, the one RedoxFS's crash test uses, for the crash sweeps
 # (`ext4_oracle_crash`). `no_std` and dependency-free, so it brings no filesystem along.
-write_log_damage = { path = "../../crates/write_log_damage" }
+write_log_damage = { version = "0.1.0", git = "https://github.com/nifeos/write_log_damage", rev = "befa8fce7117633ea931bf94e58ab5409f292cac" }
 # The server path: `ext4_oracle_server` drives the read-only server's contract side over the
 # `rsext4` mount above, through file-service requests. It is in the `ext4` package, which this
 # test package depends on.
@@ -45,7 +45,7 @@ ext4_server = { path = "../../crates/ext4_server" }
 # its own, `no_std`, so the on-target server program links the adapter this oracle judges.
 rsext4_volume = { path = "../../crates/rsext4_volume" }
 # The wire the server path speaks, at the revision `ext4_server` is built against.
-moho_abi = { version = "0.1.0-pre.2", git = "https://github.com/nifeos/moho_abi", rev = "45c95bc7cbb8afb28e9792c7b3fe5f0edf5f03e3" }
+moho_abi = { version = "0.1.0-pre.2", git = "https://github.com/nifeos/moho_abi", rev = "7b80ea66d3ca90b52b754fa319b3a99e32cd2f19" }
 # The operations and throughput benchmarks' shapes (names, counts, offsets), so
 # `ext4_oracle_operation_counts` replays `fs_test_client`'s workload and not a copy of it.
 file_system_fixture = { path = "../../crates/file_system_fixture" }

@@ -502,15 +502,12 @@ allocation_cache	3	the size-class arithmetic: a request lands in a class that ho
 domain_name_resolution_contract	474	the grant table: any short run of control messages never panics, and a badge is in force only once a message said Granted, in a window that never moves
 inter_process_communication	106	the rendezvous state machine
 address_space_id	1	the TLB tag allocator
-machine_statistics_contract	48	the statistics page reader admits exactly the pages it names, every accessor is total over an admitted page, and a built header reads back empty
 nifefs	2	the initial ramdisk parser the kernel runs on boot input
-memory_region_heap	2	the growth arithmetic of the heap: a grow never commits past the cap, a grow at the cap is a refusal, and the bytes it asks for never overflow
 capability_manifest_note	305	a manifest note has one encoding, and decoding hostile bytes never panics
 package_archive	4	a package file is refused or read entirely inside itself, on bytes the solver chose
 measured_boot	52	a digest text form reads back as itself, and nothing but a labeled sha256 parses
 sealed_pair	41	a digest is found in a kernel image exactly when it is there, at any offset, and a table line vouches for an entry exactly when its digest is that of the entry
 network_stack	254	the ephemeral cursor never moves back, hands out no held port and clears every earlier stack
-jh7110_audio_output	1	the range check under the DMA chain of the JH7110 audio output: it accepts exactly the ranges that fit their region
 direct_memory_access_validator	113	the DMA-confinement validator, no descriptor escapes the grant
 globally_unique_id_partition_table	190	the CRC-32 of the partition table, its round trips, and partitions that overlap
 master_boot_record	8	the MBR parse reads each entry from its own bytes, and the scratch range never touches a partition or sector 0

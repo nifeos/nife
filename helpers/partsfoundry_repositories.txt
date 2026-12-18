@@ -22,7 +22,6 @@ universal_serial_bus_host
 capability_manifest_note
 jh7110_clock_and_reset
 static_elf
-machine_statistics_contract
 page_frames
 pci_configuration_space
 # staying: in nifeos
