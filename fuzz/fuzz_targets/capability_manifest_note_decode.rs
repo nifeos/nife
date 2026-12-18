@@ -112,7 +112,7 @@ fn manifest(d: &[u8]) {
             again[..4].copy_from_slice(&version.to_le_bytes());
             again.push(zs.len() as u8);
             for (i, zone) in zs.iter().enumerate() {
-                assert!(domain_name_resolution_contract::is_canonical_zone(zone));
+                assert!(moho_abi::domain_name_resolution::is_canonical_zone(zone));
                 assert!(i == 0 || zs[i - 1] < *zone, "zones ascend, each once");
                 again.push(zone.len() as u8);
                 again.extend_from_slice(zone);

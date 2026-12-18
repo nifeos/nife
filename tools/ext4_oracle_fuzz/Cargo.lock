@@ -40,6 +40,11 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 
 [[package]]
+name = "domain_name_stub_resolver"
+version = "0.1.0-pre.4"
+source = "git+https://github.com/partsfoundry/domain_name_stub_resolver?rev=cea54e8a05958281f0b17e2c198af90e7c2d5e17#cea54e8a05958281f0b17e2c198af90e7c2d5e17"
+
+[[package]]
 name = "ext4_oracle"
 version = "0.0.0"
 dependencies = [
@@ -138,8 +143,9 @@ source = "git+https://github.com/partsfoundry/memory_address_kinds?rev=708ac40ed
 [[package]]
 name = "moho_abi"
 version = "0.1.0-pre.2"
-source = "git+https://github.com/nifeos/moho_abi?rev=7b80ea66d3ca90b52b754fa319b3a99e32cd2f19#7b80ea66d3ca90b52b754fa319b3a99e32cd2f19"
+source = "git+https://github.com/nifeos/moho_abi?rev=ea42f8373f862c028c57c078979d94000d185078#ea42f8373f862c028c57c078979d94000d185078"
 dependencies = [
+ "domain_name_stub_resolver",
  "memory_address_kinds",
 ]
 
@@ -219,7 +225,7 @@ dependencies = [
 [[package]]
 name = "subtree_scope"
 version = "0.1.0"
-source = "git+https://github.com/nifeos/subtree_scope?rev=c9d0ed5fa922ad607e2a713a68324b94a3534a91#c9d0ed5fa922ad607e2a713a68324b94a3534a91"
+source = "git+https://github.com/nifeos/subtree_scope?rev=00b0b989a98d297e1570a0400794108ccdc443a5#00b0b989a98d297e1570a0400794108ccdc443a5"
 dependencies = [
  "moho_abi",
 ]

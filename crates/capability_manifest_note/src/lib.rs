@@ -154,17 +154,17 @@ pub const ZONED_VERSION: u32 = 2;
 pub const SERVICED_VERSION: u32 = 3;
 
 /// The most zones a manifest may ask for: 8, the resolver's
-/// `domain_name_resolution_contract::MAXIMUM_GRANTS`, since each granted zone is its own badge and
+/// `moho_abi::domain_name_resolution::MAXIMUM_GRANTS`, since each granted zone is its own badge and
 /// a program asking for more could never be granted them all at once.
 ///
 /// Name: provisional, minted 2026-10-19 (UTC) by milestone/892-installed-programs-hold-the-network-and-zones.
-pub const MAXIMUM_ZONES: usize = domain_name_resolution_contract::MAXIMUM_GRANTS;
+pub const MAXIMUM_ZONES: usize = moho_abi::domain_name_resolution::MAXIMUM_GRANTS;
 
 /// The longest zone, in bytes of dotted text: 253, a host name's limit and the resolver's
-/// `domain_name_resolution_contract::MAXIMUM_NAME_TEXT_BYTES`.
+/// `moho_abi::domain_name_resolution::MAXIMUM_NAME_TEXT_BYTES`.
 ///
 /// Name: provisional. A length carries its unit (`design/naming.md`, units).
-pub const MAXIMUM_ZONE_BYTES: usize = domain_name_resolution_contract::MAXIMUM_NAME_TEXT_BYTES;
+pub const MAXIMUM_ZONE_BYTES: usize = moho_abi::domain_name_resolution::MAXIMUM_NAME_TEXT_BYTES;
 
 /// `OWNER` with its NUL, padded to the note's 4-byte alignment.
 const NAME_FIELD_BYTES: usize = 8;
@@ -681,7 +681,7 @@ const fn write_zones(out: &mut [u8], zones: &[&str]) -> usize {
     while z < zones.len() {
         let zone = zones[z].as_bytes();
         assert!(
-            domain_name_resolution_contract::is_canonical_zone(zone),
+            moho_abi::domain_name_resolution::is_canonical_zone(zone),
             "a zone is lowercase dotted ASCII, at most 253 bytes, with no empty label"
         );
         if z > 0 {
@@ -703,7 +703,7 @@ const fn write_zones(out: &mut [u8], zones: &[&str]) -> usize {
 }
 
 /// Every zone of a version 2 descriptor, checked: a count of one to [`MAXIMUM_ZONES`], each zone
-/// canonical (`domain_name_resolution_contract::is_canonical_zone`) and sorted strictly after the one before, and nothing after the
+/// canonical (`moho_abi::domain_name_resolution::is_canonical_zone`) and sorted strictly after the one before, and nothing after the
 /// last. A refusal's offset is the count byte, or the length byte of the zone that breaks.
 fn check_zones(d: &[u8]) -> Result<&[u8], Error> {
     let count = *d.get(DESCRIPTOR_BYTES).ok_or(Error::WrongLength)? as usize;
@@ -715,7 +715,7 @@ fn check_zones(d: &[u8]) -> Result<&[u8], Error> {
     for _ in 0..count {
         let len = *d.get(at).ok_or(Error::WrongLength)? as usize;
         let zone = d.get(at + 1..at + 1 + len).ok_or(Error::WrongLength)?;
-        if !domain_name_resolution_contract::is_canonical_zone(zone)
+        if !moho_abi::domain_name_resolution::is_canonical_zone(zone)
             || previous.is_some_and(|p| !before(p, zone))
         {
             return Err(Error::BadField(at));
@@ -746,7 +746,7 @@ fn check_serviced(d: &[u8]) -> Result<&[u8], Error> {
     for _ in 0..count {
         let len = *d.get(at).ok_or(Error::WrongLength)? as usize;
         let zone = d.get(at + 1..at + 1 + len).ok_or(Error::WrongLength)?;
-        if !domain_name_resolution_contract::is_canonical_zone(zone)
+        if !moho_abi::domain_name_resolution::is_canonical_zone(zone)
             || previous.is_some_and(|p| !before(p, zone))
         {
             return Err(Error::BadField(at));
@@ -787,7 +787,7 @@ pub fn asks_service(d: &[u8]) -> Result<bool, Error> {
 /// **The resolver zones a manifest asks for**, as a view of the descriptor, checked whole. Empty for
 /// version 1, which asks for none. Refused as [`decode`] refuses the descriptor.
 ///
-/// A zone is dotted text, the resolver's own spelling (`domain_name_resolution_contract`): `b""` is
+/// A zone is dotted text, the resolver's own spelling (`moho_abi::domain_name_resolution`): `b""` is
 /// the root zone, any name at all, which the install confirmation flags apart from the others.
 ///
 /// Name: provisional, minted 2026-10-19 (UTC) by milestone/892-installed-programs-hold-the-network-and-zones.

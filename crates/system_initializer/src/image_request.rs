@@ -206,7 +206,7 @@ pub(super) struct SpawnEndpoint {
     /// The label of the job each resolver badge is granted to: badge `i + 1` for entry `i`, so a
     /// badge names its entry and no two live jobs share one. Forgotten at the job's reap, which is
     /// when nothing holds the badge any more.
-    resolving: [Option<u64>; domain_name_resolution_contract::MAXIMUM_GRANTS],
+    resolving: [Option<u64>; moho_abi::domain_name_resolution::MAXIMUM_GRANTS],
     /// **The isolated child shells alive now** (milestone 52, DECISIONS §160), by label: what the
     /// service keeps between a child's start and its reap, so a request from it is answered where
     /// its own shell is reading.
@@ -339,7 +339,7 @@ impl SpawnEndpoint {
             next_label: 1,
             resolver: None,
             lease,
-            resolving: [None; domain_name_resolution_contract::MAXIMUM_GRANTS],
+            resolving: [None; moho_abi::domain_name_resolution::MAXIMUM_GRANTS],
             children: core::array::from_fn(|_| None),
         }
     }
@@ -521,7 +521,7 @@ impl SpawnEndpoint {
     /// when the resolver refused the grant, which no reap changes.
     ///
     /// Every piece but the last is a `SEND`. The last is a `CALL`, and the resolver's answer
-    /// (`domain_name_resolution_contract::control_answer`) says whether the grant is in force. A
+    /// (`moho_abi::domain_name_resolution::control_answer`) says whether the grant is in force. A
     /// refusal, or a word that is no answer, is no grant: the badge is forgotten in the resolver
     /// too, so its window is free, and the entry here stays free. The reason has nowhere to be
     /// written yet (the crate's BUGS).
@@ -536,7 +536,7 @@ impl SpawnEndpoint {
             .position(Option::is_none)
             .ok_or(NoGrant::Wait)?;
         let badge = entry as u32 + 1;
-        let mut pieces = domain_name_resolution_contract::grant_messages(badge, zone.as_bytes())
+        let mut pieces = moho_abi::domain_name_resolution::grant_messages(badge, zone.as_bytes())
             .ok_or(NoGrant::Refused)?
             .peekable();
         let mut answer = Err(None);
@@ -544,11 +544,11 @@ impl SpawnEndpoint {
             if pieces.peek().is_some() {
                 send(ep, w0, w1, 0);
             } else {
-                answer = domain_name_resolution_contract::control_answer(call(ep, w0, w1).0);
+                answer = moho_abi::domain_name_resolution::control_answer(call(ep, w0, w1).0);
             }
         }
         if answer.is_err() {
-            if let Some((w0, w1)) = domain_name_resolution_contract::forget_message(badge) {
+            if let Some((w0, w1)) = moho_abi::domain_name_resolution::forget_message(badge) {
                 send(ep, w0, w1, 0);
             }
             return Err(NoGrant::Refused);
@@ -600,7 +600,7 @@ impl SpawnEndpoint {
                 continue;
             }
             if let Some((w0, w1)) =
-                domain_name_resolution_contract::forget_message(entry as u32 + 1)
+                moho_abi::domain_name_resolution::forget_message(entry as u32 + 1)
             {
                 send(ep, w0, w1, 0);
             }

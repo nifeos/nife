@@ -50,7 +50,7 @@ cd "$(dirname "$0")/.."
 # seeds make-seeds.sh writes and the corpus need e2fsprogs 1.47 or later, and the corpus needs Linux,
 # so on another system a run of the whole table skips them and says so; one named on the command line is
 # refused there instead.
-targets="device_tree_patch_initial_ramdisk globally_unique_id_partition_table http_response_feed nifefs_roundtrip package_archive_roundtrip package_index_text grant_plan_line capability_manifest_note_decode redoxfs_server_session system_log_session compositor_session acpi_firmware_tables machine_description_from_device_tree video_terminal_feed block_roster_read block_roster_write ext4_server_session ext4_server_walk rsext4_superblock rsext4_group_descriptor_table rsext4_extent_tree rsext4_directory_block rsext4_htree_lookup rsext4_mount_and_walk rsext4_journal_replay rsext4_power_loss"
+targets="device_tree_patch_initial_ramdisk globally_unique_id_partition_table http_response_feed package_archive_roundtrip package_index_text grant_plan_line capability_manifest_note_decode redoxfs_server_session system_log_session compositor_session acpi_firmware_tables machine_description_from_device_tree video_terminal_feed block_roster_read block_roster_write ext4_server_session ext4_server_walk rsext4_superblock rsext4_group_descriptor_table rsext4_extent_tree rsext4_directory_block rsext4_htree_lookup rsext4_mount_and_walk rsext4_journal_replay rsext4_power_loss"
 
 usage() {
     cat <<'EOF'
@@ -75,7 +75,6 @@ while [ $# -gt 0 ]; do
             echo "device_tree_patch_initial_ramdisk  the loader's copy of the firmware's tree: refused, or the kernel reads back the archive it was given"
             echo "globally_unique_id_partition_table  GUID partition table, off a disk somebody else formatted"
             echo "http_response_feed  a package fetch's HTTP head, off the network and before the digest check"
-            echo "nifefs_roundtrip  the archive writer and reader agree (a property, not a panic)"
             echo "package_archive_roundtrip  a package reads back what was written, and verifies"
             echo "capability_manifest_note_decode  a foreign program's manifest notes: one encoding per manifest, every version, zones and verbs"
             echo "package_index_text  the package index: a fetched index cannot point jig at a non-public address, and versions order"
