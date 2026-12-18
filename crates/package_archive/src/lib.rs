@@ -428,7 +428,7 @@ pub enum Refusal {
 }
 
 /// **The installer's whole decision, on bytes alone** (milestone 198 rung 3a), in an order that is
-/// the argument (notes/packages/package-archive.md):
+/// the argument (nifeos/record:notes/packages/package-archive.md):
 /// 1. The header is parsed (hostile input before any digest; fuzzed and Kani-checked) for its stem.
 /// 2. **The whole file's SHA-256 must be the image's catalog line for that stem** ([`CATALOG`]).
 /// 3. **Every program member is found**: the one named after the package, and each

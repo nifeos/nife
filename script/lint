@@ -3681,8 +3681,9 @@ echo "==> the prose ratchet (§212 words, §213 sentences, bold and passives)"
 # Since nifeos/record#609 F6 D (ruled 2026-12-13 UTC) crate-workflows' prose_caps.py holds the limits
 # as a fixed check over prose_documents (the preamble's list): 3,000 words (§212), a median
 # sentence of 20 and a longest of 40 (§213 rules 1 and 2) and 4 bold spans per 1,000 words (§213
-# rule 3), with no exception marker (F6.1, F6.2, F6.6, F6.7). The passives (§213 rule 6, milestone
-# 952) are held in the ratchet section below.
+# rule 3), with no exception marker (F6.1, F6.2, F6.6, F6.7). Findings not yet paid are rows in
+# lint/prose-caps-baseline.tsv, one reasoned row per finding; nifeos/nife#4995 owns the debt. The
+# passives (§213 rule 6, milestone 952) are held in the ratchet section below.
 # The appendix links stay in helpers/prose_ratchet.py: crate-workflows has no such check (§212: an
 # unlinked appendix is a lost document), so `--appendices` runs its orphan check alone.
 python3 helpers/prose_ratchet.py --selftest
@@ -3822,8 +3823,9 @@ echo "==> the ratchet (counts that only fall: passives, spelling outside Markdow
 # lint-scope: both
 # lint-quick
 # nifeos/record#609 F6 D (ruled 2026-12-13 UTC): a small debt is paid to zero and held by a fixed
-# check, and a large one opts into crate-workflows' ratchet.py, with one baseline, lint/ratchet.tsv.
-# Three counters feed it. passive_voice.py --counts reads the documents of prose_documents (§213
+# check, and a large one opts into crate-workflows' ratchet.py. The passive rows live in
+# lint/prose-baseline.tsv and the typos and in-body rows in lint/ratchet.tsv; script/lint checks
+# both. Three counters feed them. passive_voice.py --counts reads the documents of prose_documents (§213
 # rule 6, milestone 952 (a passive-voice ratchet in lint), at most 2 passives per 1,000 prose words); typos_counts.py reads the
 # tree's spelling (F6.3, A) and the lines for Markdown are dropped, because typos_gate.sh holds
 # Markdown at 0; in_body_comments.py counts the comment lines inside function bodies under kernel/
@@ -3838,12 +3840,16 @@ echo "==> the ratchet (counts that only fall: passives, spelling outside Markdow
 # row is added or raised and the base counts.
 ratchet_counts="$(mktemp "${TMPDIR:-/tmp}/lint-ratchet.XXXXXX")"
 base_counts="$(mktemp "${TMPDIR:-/tmp}/lint-ratchet-base.XXXXXX")"
+ratchet_all="$(mktemp "${TMPDIR:-/tmp}/lint-ratchet-all.XXXXXX")"
+base_all="$(mktemp "${TMPDIR:-/tmp}/lint-ratchet-base-all.XXXXXX")"
+ratchet_passive="$(mktemp "${TMPDIR:-/tmp}/lint-ratchet-passive.XXXXXX")"
+base_passive="$(mktemp "${TMPDIR:-/tmp}/lint-ratchet-base-passive.XXXXXX")"
 typos_all="$(mktemp "${TMPDIR:-/tmp}/lint-typos.XXXXXX")"
 base_tree="$(mktemp -d "${TMPDIR:-/tmp}/lint-ratchet-tree.XXXXXX")"
 trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
-trap 'git -C "$lint_root" worktree remove --force "$base_tree" 2>/dev/null || true; rm -rf "$ratchet_counts" "$base_counts" "$typos_all" "$base_tree"' EXIT
+trap 'git -C "$lint_root" worktree remove --force "$base_tree" 2>/dev/null || true; rm -rf "$ratchet_counts" "$base_counts" "$ratchet_all" "$base_all" "$ratchet_passive" "$base_passive" "$typos_all" "$base_tree"' EXIT
 # The three counters over the tree whose top level is the current directory, always with this tree's helpers.
 ratchet_counters() {
     prose_documents |
@@ -3853,7 +3859,9 @@ ratchet_counters() {
     git ls-files -z -- 'kernel/*.rs' |
         xargs -0 python3 "$lint_root/vendor/crate-workflows/helpers/in_body_comments.py" kernel/
 }
-ratchet_counters >"$ratchet_counts"
+ratchet_counters >"$ratchet_all"
+awk -F '\t' '$1 == "passive"' "$ratchet_all" >"$ratchet_passive"
+awk -F '\t' '$1 != "passive"' "$ratchet_all" >"$ratchet_counts"
 merge_base="$(git merge-base HEAD origin/main 2>/dev/null || true)"
 if [ -n "$merge_base" ] && [ "$merge_base" != "$(git rev-parse HEAD)" ]; then
     git -C "$lint_root" -c core.hooksPath=/dev/null worktree add --detach --quiet "$base_tree" "$merge_base"
@@ -3861,11 +3869,21 @@ if [ -n "$merge_base" ] && [ "$merge_base" != "$(git rev-parse HEAD)" ]; then
     (
         cd "$base_tree"
         ratchet_counters
-    ) >"$base_counts"
+    ) >"$base_all"
+    awk -F '\t' '$1 == "passive"' "$base_all" >"$base_passive"
+    awk -F '\t' '$1 != "passive"' "$base_all" >"$base_counts"
     python3 vendor/crate-workflows/helpers/ratchet.py check --baseline lint/ratchet.tsv --base "$merge_base" \
         --base-counts "$base_counts" <"$ratchet_counts"
+    if git -C "$lint_root" cat-file -e "$merge_base:lint/prose-baseline.tsv" 2>/dev/null; then
+        python3 vendor/crate-workflows/helpers/ratchet.py check --baseline lint/prose-baseline.tsv \
+            --base "$merge_base" --base-counts "$base_passive" <"$ratchet_passive"
+    else
+        python3 vendor/crate-workflows/helpers/ratchet.py check --baseline lint/prose-baseline.tsv \
+            <"$ratchet_passive"
+    fi
 else
     python3 vendor/crate-workflows/helpers/ratchet.py check --baseline lint/ratchet.tsv <"$ratchet_counts"
+    python3 vendor/crate-workflows/helpers/ratchet.py check --baseline lint/prose-baseline.tsv <"$ratchet_passive"
 fi
 echo "==> §298 (a document states what is in force now), calef 2026-10-13"
 # lint-scope: both
@@ -4056,7 +4074,7 @@ python3 helpers/mutation_real_holes.py --selftest >/dev/null
 echo "==> the survivor classification is current"
 # lint-scope: both
 python3 helpers/mutation_real_holes.py check
-# The crate-to-file table in notes/mutation-testing/README.md is generated from the ledgers'
+# The crate-to-file table in nifeos/record:notes/mutation-testing/README.md is generated from the ledgers'
 # headings and the triage file, so it must equal a regeneration.
 python3 helpers/mutation_ledger_index.py --selftest >/dev/null
 echo "==> the mutation ledger crate table is current"

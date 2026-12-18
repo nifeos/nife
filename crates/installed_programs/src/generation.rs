@@ -1,6 +1,6 @@
 //! **A generation, read and edited**: the rows and default pointers of an installed-programs table,
 //! the lookups the progenitor and the shell make, and the edits that write the next generation.
-//! The format is in notes/packages/installed-programs.md; this module is its code, split from the
+//! The format is in nifeos/record:notes/packages/installed-programs.md; this module is its code, split from the
 //! crate root under §282 (when a file is split, the parent becomes an index).
 //!
 //! # Examples: install, remove, vouch

@@ -11,7 +11,7 @@ use super::*;
 /// because a terminal never puts one in a cell (the VT engine consumes them). Every other `char`,
 /// all of Unicode past basic latin, draws [`MISSING`], so a decoded multi-byte UTF-8 sequence takes
 /// one cell as one box rather than a run of wrong pictures. A real repertoire needs a real font
-/// (notes/glyphs/bitmap-font.md).
+/// (nifeos/record:notes/glyphs/bitmap-font.md).
 ///
 /// # Examples
 ///
