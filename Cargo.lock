@@ -150,13 +150,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "capability_manifest_note"
-version = "0.1.0"
-dependencies = [
- "moho_abi",
-]
-
-[[package]]
 name = "capability_plan"
 version = "0.1.0"
 dependencies = [
@@ -181,7 +174,7 @@ dependencies = [
 [[package]]
 name = "caretaker_start_conventions"
 version = "0.1.0"
-source = "git+https://github.com/nifeos/caretaker_start_conventions?rev=f50d95ad3cb438aac15a427d3b50b441d6e3dd91#f50d95ad3cb438aac15a427d3b50b441d6e3dd91"
+source = "git+https://github.com/nifeos/caretaker_start_conventions?rev=b66d7233c885150d87a802a1a21336d8d2af81ba#b66d7233c885150d87a802a1a21336d8d2af81ba"
 dependencies = [
  "moho_abi",
 ]
@@ -214,7 +207,6 @@ version = "0.1.0"
 dependencies = [
  "boot_ladder",
  "boot_slot",
- "capability_manifest_note",
  "capability_plan",
  "caretaker_start_conventions",
  "compositor",
@@ -503,7 +495,7 @@ source = "git+https://github.com/partsfoundry/ethernet_link_state?rev=d608c86cd4
 [[package]]
 name = "ext4_server"
 version = "0.0.0"
-source = "git+https://github.com/nifeos/ext4?rev=da3925af35c0f5023ad00fac221342f7bcf3f61c#da3925af35c0f5023ad00fac221342f7bcf3f61c"
+source = "git+https://github.com/nifeos/ext4?rev=a2110000ef6e35df2a7fd1a0b0cf31375b574888#a2110000ef6e35df2a7fd1a0b0cf31375b574888"
 dependencies = [
  "moho_abi",
  "subtree_scope",
@@ -523,7 +515,7 @@ checksum = "783bcd55af8cb11f4340a2d9e9e1408d838bede278092007e6cd4cddfb04b97b"
 [[package]]
 name = "file_system_fixture"
 version = "0.1.0"
-source = "git+https://github.com/nifeos/file_system_fixture?rev=634582b522e61a68efb17a979697e648a90ce2d8#634582b522e61a68efb17a979697e648a90ce2d8"
+source = "git+https://github.com/nifeos/file_system_fixture?rev=40b83ba58b38527e64c1eb7b1b02ecdc67c734b3#40b83ba58b38527e64c1eb7b1b02ecdc67c734b3"
 dependencies = [
  "moho_abi",
 ]
@@ -547,7 +539,6 @@ version = "0.1.0"
 dependencies = [
  "byte_sink_fixture",
  "c_seam",
- "capability_manifest_note",
  "capability_plan",
  "capability_witness_contract",
  "caretaker_start_conventions",
@@ -1047,7 +1038,7 @@ dependencies = [
 [[package]]
 name = "memory_region_heap"
 version = "0.1.0"
-source = "git+https://github.com/nifeos/memory_region_heap?rev=43d5ca413f7bdef13c9d9e194091357a53491696#43d5ca413f7bdef13c9d9e194091357a53491696"
+source = "git+https://github.com/nifeos/memory_region_heap?rev=dc05c4de487c0cef37554dc27ffce39fc09e3e6e#dc05c4de487c0cef37554dc27ffce39fc09e3e6e"
 dependencies = [
  "moho_abi",
  "talc",
@@ -1075,7 +1066,7 @@ dependencies = [
 [[package]]
 name = "moho_abi"
 version = "0.1.0-pre.2"
-source = "git+https://github.com/nifeos/moho_abi?rev=ea42f8373f862c028c57c078979d94000d185078#ea42f8373f862c028c57c078979d94000d185078"
+source = "git+https://github.com/nifeos/moho_abi?rev=9151e33b5d5a9dcc4f550cc215cfbbae8b710afc#9151e33b5d5a9dcc4f550cc215cfbbae8b710afc"
 dependencies = [
  "domain_name_stub_resolver",
  "memory_address_kinds",
@@ -1245,7 +1236,6 @@ dependencies = [
 name = "program_asks"
 version = "0.1.0"
 dependencies = [
- "capability_manifest_note",
  "installed_programs",
  "moho_abi",
  "package_archive",
@@ -1258,7 +1248,6 @@ name = "program_table"
 version = "0.1.0"
 dependencies = [
  "byte_glob",
- "capability_manifest_note",
  "caretaker_start_conventions",
  "file_system_fixture",
  "grant_plan",
@@ -1528,7 +1517,7 @@ checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 [[package]]
 name = "subtree_scope"
 version = "0.1.0"
-source = "git+https://github.com/nifeos/subtree_scope?rev=00b0b989a98d297e1570a0400794108ccdc443a5#00b0b989a98d297e1570a0400794108ccdc443a5"
+source = "git+https://github.com/nifeos/subtree_scope?rev=652707c6aa9721108c97eb46e2d520ecdb601e26#652707c6aa9721108c97eb46e2d520ecdb601e26"
 dependencies = [
  "moho_abi",
 ]
@@ -1585,7 +1574,6 @@ dependencies = [
  "base_digest_contract",
  "boot_information_contract",
  "boot_slot",
- "capability_manifest_note",
  "caretaker_start_conventions",
  "credential_contract",
  "driver_process_contract",
@@ -1942,7 +1930,7 @@ dependencies = [
 [[package]]
 name = "user_mode_runtime"
 version = "0.1.0"
-source = "git+https://github.com/nifeos/user_mode_runtime?rev=4af7689a98a7dcb3ea707d456dc061c21c02ebc8#4af7689a98a7dcb3ea707d456dc061c21c02ebc8"
+source = "git+https://github.com/nifeos/user_mode_runtime?rev=9096ce30f2b5c028a0c8621148dd8171c3c58ff0#9096ce30f2b5c028a0c8621148dd8171c3c58ff0"
 dependencies = [
  "memory_address_kinds",
  "moho_abi",
@@ -2050,7 +2038,6 @@ dependencies = [
  "boot_ladder",
  "boot_slot",
  "c_program_fixture",
- "capability_manifest_note",
  "compositor",
  "documentation",
  "ext4_server",

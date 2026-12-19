@@ -14,7 +14,7 @@ use crate::{
 };
 
 /// **`jig`'s verbs** (milestone 809; the spellings are apt's, ruled 2026-10-10 by calef), sorted
-/// by their bytes, which `capability_manifest_note`'s record requires. Each holds the least it
+/// by their bytes, which `moho_abi::capability_manifest_note`'s record requires. Each holds the least it
 /// needs: `update` and `install` reach the index over TLS, so they take the network, the clock and
 /// entropy; `install` also takes the installer, the catalog (to resolve a name and check what
 /// arrives) and reads the index store, and `update` writes it. `remove` and `rollback` hold the

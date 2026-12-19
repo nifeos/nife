@@ -25,7 +25,7 @@ const MANIFEST_PLAIN: moho_abi::grant::Manifest = moho_abi::grant::Manifest {
 };
 
 /// A one-`PT_LOAD` ELF whose one `PT_NOTE` segment carries `whole_note`: the bytes
-/// `capability_manifest_note`'s note constructors produce, which are the segment's content, an
+/// `moho_abi::capability_manifest_note`'s note constructors produce, which are the segment's content, an
 /// ELF note record whole (header, owner, descriptor).
 fn elf_image(whole_note: &[u8]) -> Vec<u8> {
     let segment = whole_note;
@@ -79,10 +79,10 @@ fn program(bytes: &[u8]) -> package_archive::Program<'_> {
 #[test]
 fn a_note_asking_the_network_and_one_zone_yields_both_in_record_order() {
     const ZONES: &[&str] = &["nife.test"];
-    const DESC: capability_manifest_note::ServicedNote<
-        { capability_manifest_note::serviced_note_size_bytes(ZONES) },
-    > = capability_manifest_note::ServicedNote::of::<
-        { capability_manifest_note::serviced_descriptor_size_bytes(ZONES) },
+    const DESC: moho_abi::capability_manifest_note::ServicedNote<
+        { moho_abi::capability_manifest_note::serviced_note_size_bytes(ZONES) },
+    > = moho_abi::capability_manifest_note::ServicedNote::of::<
+        { moho_abi::capability_manifest_note::serviced_descriptor_size_bytes(ZONES) },
     >(&MANIFEST_NETWORK, ZONES, false);
     let image = elf_image(&DESC.0);
     let p = program(&image);
@@ -96,10 +96,10 @@ fn a_note_asking_the_network_and_one_zone_yields_both_in_record_order() {
 
 #[test]
 fn a_service_ask_yields_the_service_grant() {
-    const DESC: capability_manifest_note::ServicedNote<
-        { capability_manifest_note::serviced_note_size_bytes(&[]) },
-    > = capability_manifest_note::ServicedNote::of::<
-        { capability_manifest_note::serviced_descriptor_size_bytes(&[]) },
+    const DESC: moho_abi::capability_manifest_note::ServicedNote<
+        { moho_abi::capability_manifest_note::serviced_note_size_bytes(&[]) },
+    > = moho_abi::capability_manifest_note::ServicedNote::of::<
+        { moho_abi::capability_manifest_note::serviced_descriptor_size_bytes(&[]) },
     >(&MANIFEST_PLAIN, &[], true);
     let image = elf_image(&DESC.0);
     let p = program(&image);
@@ -110,10 +110,10 @@ fn a_service_ask_yields_the_service_grant() {
 #[test]
 fn a_serviced_note_yields_the_network_the_service_and_each_zone() {
     const ZONES: &[&str] = &["a.test", "b.c.test"];
-    const DESC: capability_manifest_note::ServicedNote<
-        { capability_manifest_note::serviced_note_size_bytes(ZONES) },
-    > = capability_manifest_note::ServicedNote::of::<
-        { capability_manifest_note::serviced_descriptor_size_bytes(ZONES) },
+    const DESC: moho_abi::capability_manifest_note::ServicedNote<
+        { moho_abi::capability_manifest_note::serviced_note_size_bytes(ZONES) },
+    > = moho_abi::capability_manifest_note::ServicedNote::of::<
+        { moho_abi::capability_manifest_note::serviced_descriptor_size_bytes(ZONES) },
     >(&MANIFEST_NETWORK, ZONES, true);
     let image = elf_image(&DESC.0);
     let p = program(&image);
@@ -143,10 +143,10 @@ fn an_owner_grants_note_yields_its_asks_after_the_manifest_asks() {
         console_input: true,
         ..MANIFEST_NETWORK
     };
-    const MANIFEST_NOTE: capability_manifest_note::Note =
-        capability_manifest_note::Note::of(&OWNED);
-    const OWNER_NOTE: capability_manifest_note::OwnerGrantsNote =
-        capability_manifest_note::OwnerGrantsNote::of(&OWNED);
+    const MANIFEST_NOTE: moho_abi::capability_manifest_note::Note =
+        moho_abi::capability_manifest_note::Note::of(&OWNED);
+    const OWNER_NOTE: moho_abi::capability_manifest_note::OwnerGrantsNote =
+        moho_abi::capability_manifest_note::OwnerGrantsNote::of(&OWNED);
     let mut segment = Vec::new();
     segment.extend_from_slice(&MANIFEST_NOTE.0);
     segment.extend_from_slice(&OWNER_NOTE.0);
@@ -166,7 +166,7 @@ fn an_owner_grants_note_yields_its_asks_after_the_manifest_asks() {
     );
     let checked: Vec<Granted<'_>> = checked_asked_grants_of(&p).unwrap().collect();
     assert_eq!(checked, asks);
-    let note = capability_manifest_note::encode_owner_grants(&OWNED);
+    let note = moho_abi::capability_manifest_note::encode_owner_grants(&OWNED);
     let owner_asks: Vec<Granted<'static>> = checked_asked_grants_of_owner_grants(&note)
         .unwrap()
         .collect();
@@ -194,10 +194,10 @@ fn a_program_without_a_readable_note_asks_for_nothing() {
 
 #[test]
 fn a_program_built_for_another_machine_still_has_its_note_read() {
-    const DESC: capability_manifest_note::ServicedNote<
-        { capability_manifest_note::serviced_note_size_bytes(&[]) },
-    > = capability_manifest_note::ServicedNote::of::<
-        { capability_manifest_note::serviced_descriptor_size_bytes(&[]) },
+    const DESC: moho_abi::capability_manifest_note::ServicedNote<
+        { moho_abi::capability_manifest_note::serviced_note_size_bytes(&[]) },
+    > = moho_abi::capability_manifest_note::ServicedNote::of::<
+        { moho_abi::capability_manifest_note::serviced_descriptor_size_bytes(&[]) },
     >(&MANIFEST_NETWORK, &[], false);
     let mut bytes = elf_image(&DESC.0);
     let foreign = if static_elf::NATIVE_MACHINE == static_elf::MACHINE_X86_64 {
@@ -248,8 +248,9 @@ fn the_checked_reading_refuses_what_the_lenient_one_reads_as_nothing() {
 #[test]
 fn a_descriptor_asking_the_network_and_two_zones_yields_three_asks_in_order() {
     const ZONES: &[&str] = &["a.test", "b.c.test"];
-    const DESCRIPTOR: [u8; capability_manifest_note::serviced_descriptor_size_bytes(ZONES)] =
-        capability_manifest_note::encode_serviced(&MANIFEST_NETWORK, ZONES, false);
+    const DESCRIPTOR: [u8; moho_abi::capability_manifest_note::serviced_descriptor_size_bytes(
+        ZONES,
+    )] = moho_abi::capability_manifest_note::encode_serviced(&MANIFEST_NETWORK, ZONES, false);
     let asks: Vec<Granted<'_>> = checked_asked_grants_of_note(&DESCRIPTOR).unwrap().collect();
     assert_eq!(
         asks,
@@ -264,9 +265,10 @@ fn a_descriptor_asking_the_network_and_two_zones_yields_three_asks_in_order() {
 #[test]
 fn a_zone_byte_that_is_not_canonical_is_a_manifest_error() {
     const ZONES: &[&str] = &["a.test"];
-    const LENGTH_BYTES: usize = capability_manifest_note::serviced_descriptor_size_bytes(ZONES);
+    const LENGTH_BYTES: usize =
+        moho_abi::capability_manifest_note::serviced_descriptor_size_bytes(ZONES);
     let mut desc: [u8; LENGTH_BYTES] =
-        capability_manifest_note::encode_serviced(&MANIFEST_PLAIN, ZONES, false);
+        moho_abi::capability_manifest_note::encode_serviced(&MANIFEST_PLAIN, ZONES, false);
     // The service byte is last, so the last byte of the zone text is the one before; 0xff is
     // never UTF-8.
     desc[LENGTH_BYTES - 2] = 0xff;
@@ -279,8 +281,9 @@ fn a_zone_byte_that_is_not_canonical_is_a_manifest_error() {
 #[test]
 fn a_truncated_descriptor_is_a_manifest_error() {
     const ZONES: &[&str] = &["a.test"];
-    const DESCRIPTOR: [u8; capability_manifest_note::serviced_descriptor_size_bytes(ZONES)] =
-        capability_manifest_note::encode_serviced(&MANIFEST_NETWORK, ZONES, false);
+    const DESCRIPTOR: [u8; moho_abi::capability_manifest_note::serviced_descriptor_size_bytes(
+        ZONES,
+    )] = moho_abi::capability_manifest_note::encode_serviced(&MANIFEST_NETWORK, ZONES, false);
     assert!(matches!(
         checked_asked_grants_of_note(&DESCRIPTOR[..10]),
         Err(UnreadableNote::Manifest(_))

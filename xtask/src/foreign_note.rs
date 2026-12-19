@@ -4,7 +4,7 @@
 //! A program run by its path is endowed from the manifest note in its own bytes (milestone 597 (a
 //! program carries its manifest in an ELF note), DECISIONS §197 (a package is one archive file)
 //! option M2). `ripgrep` is unmodified crates.io source, so it cannot carry one with
-//! `capability_manifest_note::carry!`, and with no note the shell runs it as a native program that
+//! `moho_abi::carry!`, and with no note the shell runs it as a native program that
 //! hears no words, which a `std` program cannot survive. This writes the note as a relocatable
 //! object for basalt's package build to link (`-Clink-arg=<object>`); the shared link script keeps
 //! every `.note.nife.*` section in the `PT_NOTE`. #1319 measured this route.
@@ -32,7 +32,7 @@
 //! same ISA, whose `core` the pinned toolchain already ships (`rust-toolchain.toml`'s `targets`).
 //! That leaves the object's header, and on riscv64 its float-ABI flags, to the compiler that knows
 //! them. `riscv64imac-unknown-none-elf` is `lp64` with `C`, as `targets/riscv64-unknown-nife.json`
-//! is, so `lld` accepts the mix. The bytes come from `capability_manifest_note::Note::of`, the same
+//! is, so `lld` accepts the mix. The bytes come from `moho_abi::capability_manifest_note::Note::of`, the same
 //! function `carry!` expands to, and the interfaces from `moho_abi::interfaces_note::InterfacesNote::of`, the one
 //! `carry_interfaces!` expands to, so each note has one encoder.
 
@@ -65,7 +65,8 @@ fn array(bytes: &[u8]) -> String {
 
 /// The crate the object is compiled from.
 fn source() -> String {
-    let manifest = capability_manifest_note::Note::of(&program_table::UNVOUCHED_STD_MANIFEST);
+    let manifest =
+        moho_abi::capability_manifest_note::Note::of(&program_table::UNVOUCHED_STD_MANIFEST);
     let interfaces = moho_abi::interfaces_note::InterfacesNote::<
         { moho_abi::interfaces_note::note_size_bytes(1) },
     >::of(&DECLARED);

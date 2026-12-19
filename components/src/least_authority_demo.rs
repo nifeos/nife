@@ -39,7 +39,7 @@ const RESULT: u64 = 0;
 // `Program::LeastAuthorityDemo`'s compiled-in manifest and never this note. Run as a file
 // (`script/swish-check` stages a copy nobody vouched for), the note is the only manifest there is,
 // and it asks for an argument: which unvouched bytes may not be given, so that line is refused.
-capability_manifest_note::carry!(program_table::Program::LeastAuthorityDemo.manifest());
+moho_abi::carry!(program_table::Program::LeastAuthorityDemo.manifest());
 
 // **The interfaces it links, and the version of each** (milestone 956 (the linked interfaces carry
 // checkable versions)): the progenitor refuses these bytes when their ABI entry is not the version
@@ -50,8 +50,8 @@ moho_abi::carry_interfaces!(&[
         version: moho_abi::VERSION
     },
     moho_abi::interfaces_note::DeclaredInterface {
-        id: capability_manifest_note::INTERFACE_ID,
-        version: capability_manifest_note::NOTE_SET_VERSION
+        id: moho_abi::capability_manifest_note::INTERFACE_ID,
+        version: moho_abi::capability_manifest_note::NOTE_SET_VERSION
     },
     moho_abi::interfaces_note::DeclaredInterface {
         id: moho_abi::clock::INTERFACE_ID,

@@ -358,7 +358,7 @@ pub(super) struct Answer {
 
 /// **The longest name an [`Ask`] carries**: a zone's, the longest of the two names an ask may
 /// hold, so a directory's fits too (milestone 1122 (every name travels on a page)).
-const ASK_NAME_BYTES: usize = capability_manifest_note::MAXIMUM_ZONE_BYTES;
+const ASK_NAME_BYTES: usize = moho_abi::capability_manifest_note::MAXIMUM_ZONE_BYTES;
 const _: () = assert!(ASK_NAME_BYTES >= caretaker_start_conventions::grant::MAXIMUM_NAME_BYTES);
 
 /// **The ask an owner's `--approved` install's check refused** (milestone 911): its kind
@@ -939,12 +939,12 @@ fn note_asks_within(
         return false;
     };
     let mut search = static_elf::NoteSearch::new(
-        capability_manifest_note::OWNER,
-        capability_manifest_note::MANIFEST,
+        moho_abi::capability_manifest_note::OWNER,
+        moho_abi::capability_manifest_note::MANIFEST,
     );
     let mut owner_search = static_elf::NoteSearch::new(
-        capability_manifest_note::OWNER,
-        capability_manifest_note::OWNER_GRANTS,
+        moho_abi::capability_manifest_note::OWNER,
+        moho_abi::capability_manifest_note::OWNER_GRANTS,
     );
     for note_segment in segments {
         let Ok(len) = usize::try_from(note_segment.file_size_bytes()) else {
@@ -1637,7 +1637,7 @@ mod tests {
         };
 
         // What was stored: a whole note asking the network, which the section allows.
-        let note = capability_manifest_note::Note::of(&MANIFEST);
+        let note = moho_abi::capability_manifest_note::Note::of(&MANIFEST);
         let whole = image(
             NOTE_OFFSET as u64,
             note.0.len() as u64,

@@ -46,7 +46,6 @@ interfaces = [
     # the shell and the progenitor speak (milestone 1094 (an outside review of `grant_plan`)).
     "program_table",
     "capability_plan",
-    "capability_manifest_note",
     "documentation",
     "machine_discovery",
     "boot_ladder",

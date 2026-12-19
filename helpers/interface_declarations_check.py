@@ -27,7 +27,10 @@ program links `moho_abi` for its system calls, not for every page format folded 
 program declares the root interface, and each module named by its own source or by the source of
 any other crate it links (a library that reads a page owes its format to every program that links
 it). There a glob import (`moho_abi::*`) or a renamed import (`moho_abi as x`) names every module,
-since the check cannot follow what it brings in.
+since the check cannot follow what it brings in. A crate-root macro whose expansion names an
+interface module (`MACROS`) makes a program that calls it link that module. A folded module whose
+own code reads other interface modules (`MODULE_READS`) owes those to a program that links it, as
+its old crate's source did; the reads are listed once and are not transitive.
 The one table of assignments is the "Interface ids" section of
 milestone 956's block (`TABLE`), and a new interface takes the next unused number there.
 
@@ -73,8 +76,10 @@ does not owe another module that a library it links reads. The compiler already 
 Name: provisional, minted 2026-11-01 (UTC) by lane
 milestone/956-the-linked-interfaces-carry-checkable-versions; `FOLDED` provisional, minted
 2026-12-02 (UTC) by lane 1158-block-roster-from-moho-abi; `as_folded` provisional, minted
-2026-12-03 (UTC) by lane 1157-program-argument-from-moho-abi. A shared module under `helpers/`,
-which `script/names` puts out of its own scope, so its provenance is this paragraph.
+2026-12-03 (UTC) by lane 1157-program-argument-from-moho-abi; `MACROS` and `MODULE_READS`
+provisional, minted 2026-12-18 (UTC) by lane/5018-capability-manifest-note-move. A shared module
+under `helpers/`, which `script/names` puts out of its own scope, so its provenance is this
+paragraph.
 """
 import json
 import os
@@ -104,7 +109,7 @@ SERVED_TABLE = 'crates/system_initializer/src/served_interfaces.rs'
 # interface is a service's, judged at connect. A new interface the progenitor or kernel provides
 # joins both this set and `SERVED`.
 PROVIDED = {
-    'capability_manifest_note', 'moho_abi::counter_frequency', 'moho_abi::current_cpu',
+    'moho_abi::capability_manifest_note', 'moho_abi::counter_frequency', 'moho_abi::current_cpu',
     'moho_abi::environment', 'moho_abi::grant', 'moho_abi::program_argument', 'moho_abi::program_start',
     'moho_abi::interfaces_note', 'base_digest_contract', 'startup_page_contract',
     'boot_information_contract', 'ledger_page_contract',
@@ -131,10 +136,30 @@ PENDING: set[str] = set()
 # crate at the revision the module was folded from. An entry leaves once nife no longer builds the
 # crate and the row names the module.
 FOLDED = {
+    'moho_abi::capability_manifest_note': 'capability_manifest_note',
     'moho_abi::interfaces_note': 'interfaces_note',
     'moho_abi::domain_name_resolution': 'domain_name_resolution_contract',
     'moho_abi::machine_statistics': 'machine_statistics_contract',
     'moho_abi::program_start': 'user_mode_runtime',
+}
+
+# Crate-root macros whose expansion names an interface module: a program that calls one links that
+# module. Ruling 03b's manifest-note fold moved the three carry macros to `moho_abi`'s root, where
+# `moho_abi::carry!` reaches `moho_abi::capability_manifest_note`.
+MACROS = {
+    'moho_abi': {
+        'carry': 'capability_manifest_note',
+        'carry_subtree_grants': 'capability_manifest_note',
+        'carry_owner_grants': 'capability_manifest_note',
+    },
+}
+
+# The interface modules a folded module reads through `crate::`. While the module was its own
+# crate, the library scan read these from its `moho_abi::` paths, so a program that links the
+# folded module still owes them. The table is one step, not transitive, and it covers only this
+# module: other modules' internal `crate::` reads are not part of the rule.
+MODULE_READS = {
+    'moho_abi::capability_manifest_note': {'moho_abi::domain_name_resolution', 'moho_abi::grant'},
 }
 
 # Linked crates that define no run-time format another released part reads: a Rust API only.
@@ -191,12 +216,15 @@ def named_crates(source, candidates):
 
 
 def named_modules(source, crate):
-    """The `crate::module` paths `source` names, directly or in a `crate::{a, b}` group."""
+    """The `crate::module` paths `source` names, directly or in a `crate::{a, b}` group. A
+    crate-root macro in `MACROS` whose expansion names an interface module counts as that module."""
     code = code_of(source)
     lead = r'(?<![A-Za-z0-9_:])' + re.escape(crate) + r'::'
     out = {f'{crate}::{m}' for m in re.findall(lead + r'([a-z_][a-z0-9_]*)\b(?!\s*\()', code)}
     for group in re.findall(lead + r'\{([^}]*)\}', code):
         out |= {f'{crate}::{m}' for m in re.findall(r'(?<![A-Za-z0-9_:])([a-z_][a-z0-9_]*)\b', group)}
+    out |= {f'{crate}::{module}' for name, module in MACROS.get(crate, {}).items()
+            if f'{crate}::{name}' in out}
     return out
 
 
@@ -223,7 +251,11 @@ def required(source, linked, interfaces, reached=''):
             out |= modules
         else:
             out |= modules & (named_modules(source, crate) | named_modules(reached, crate))
-    return out
+    while True:
+        reads = {read for path in out for read in MODULE_READS.get(path, ())}
+        if reads <= out:
+            return out
+        out |= reads
 
 
 def as_folded(paths, folded=FOLDED):
@@ -704,6 +736,16 @@ def selftest():
         == everything
     # With no root interface, a library's naming changes nothing.
     assert required('use fsc::blk;', {'fsc', 'lib'}, interfaces, 'use fsc::fs;') == {'fsc::blk'}
+    # A crate-root macro that expands to an interface module names that module, and a selected
+    # folded module owes the interface modules it reads through `crate::`.
+    manifest = {'moho_abi': {'moho_abi', 'moho_abi::capability_manifest_note',
+                             'moho_abi::domain_name_resolution', 'moho_abi::grant'}}
+    carried = {'moho_abi', 'moho_abi::capability_manifest_note',
+               'moho_abi::domain_name_resolution', 'moho_abi::grant'}
+    assert required('moho_abi::carry!(M);', {'moho_abi'}, manifest) == carried
+    assert required('use moho_abi::{carry, grant};', {'moho_abi'}, manifest) == carried
+    assert required('use moho_abi::capability_manifest_note::Note;', {'moho_abi'}, manifest) == carried
+    assert required('moho_abi::call(1);', {'moho_abi'}, manifest) == {'moho_abi'}
 
     assert classification_problems({'moho_abi', 'calendar'}, {'moho_abi'}) == []
     assert 'not classified' in classification_problems({'unknown_crate'}, set())[0]

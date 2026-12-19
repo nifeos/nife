@@ -322,12 +322,12 @@ impl Service<'_> {
             return (out, false);
         };
         let Ok(Some(note)) = program.note(
-            capability_manifest_note::OWNER,
-            capability_manifest_note::MANIFEST,
+            moho_abi::capability_manifest_note::OWNER,
+            moho_abi::capability_manifest_note::MANIFEST,
         ) else {
             return (out, false);
         };
-        let Ok(asked) = capability_manifest_note::zones(note) else {
+        let Ok(asked) = moho_abi::capability_manifest_note::zones(note) else {
             return (out, false);
         };
         let (mut n, mut failed) = (0, false);

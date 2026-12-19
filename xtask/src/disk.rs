@@ -709,13 +709,17 @@ fn with_last_segment_grown(bytes: &[u8], extra: u64) -> Result<Vec<u8>, String> 
 
 /// **`bytes` with its one manifest note's version word replaced by `version`**, for
 /// [`INSTALLED_MALFORMED_NOTE`]. The note is found by its header and owner, which
-/// `capability_manifest_note::Note::of` writes for every manifest; exactly one must be present, or the fixture
+/// `moho_abi::capability_manifest_note::Note::of` writes for every manifest; exactly one must be present, or the fixture
 /// would prove nothing.
 fn with_note_version(bytes: &[u8], version: u32) -> Result<Vec<u8>, String> {
     let mut head = Vec::new();
-    head.extend_from_slice(&((capability_manifest_note::OWNER.len() + 1) as u32).to_le_bytes());
-    head.extend_from_slice(&(capability_manifest_note::DESCRIPTOR_BYTES as u32).to_le_bytes());
-    head.extend_from_slice(&capability_manifest_note::MANIFEST.to_le_bytes());
+    head.extend_from_slice(
+        &((moho_abi::capability_manifest_note::OWNER.len() + 1) as u32).to_le_bytes(),
+    );
+    head.extend_from_slice(
+        &(moho_abi::capability_manifest_note::DESCRIPTOR_BYTES as u32).to_le_bytes(),
+    );
+    head.extend_from_slice(&moho_abi::capability_manifest_note::MANIFEST.to_le_bytes());
     head.extend_from_slice(b"nife\0\0\0\0");
     let at: Vec<usize> = bytes
         .windows(head.len())
