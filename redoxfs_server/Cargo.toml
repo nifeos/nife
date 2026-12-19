@@ -95,11 +95,11 @@ strip = "debuginfo"
 [dependencies]
 # Ruling D's one shared scope crate: every path this server resolves, and every handle a bound
 # badge presents, goes through it. `no_std`, depends only on `moho_abi::file_system`.
-subtree_scope = { version = "0.1.0", git = "https://github.com/nifeos/subtree_scope", rev = "be41675dcdb8fa40c0dc893e0418378d92919692" }
+subtree_scope = { version = "0.1.0", git = "https://github.com/nifeos/subtree_scope", rev = "652707c6aa9721108c97eb46e2d520ecdb601e26" }
 # The user address-space map (milestone 206 (a program image has under 896 KiB)): every fixed window here is checked against its band. Its
 # `clock` module is the clock page's layout, so the EL0 binary stamps modification times from the
 # wall clock (`Server::set_wall_clock`).
-moho_abi = { version = "0.1.0-pre.2", git = "https://github.com/nifeos/moho_abi", rev = "b6aaa484342bb75acc61f1f553a6be0a8876ed6c" }
+moho_abi = { version = "0.1.0-pre.2", git = "https://github.com/nifeos/moho_abi", rev = "9151e33b5d5a9dcc4f550cc215cfbbae8b710afc" }
 # The processor-address type `moho_abi::layout` takes and returns.
 memory_address_kinds = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/memory_address_kinds", rev = "708ac40ed8bbff77d27d8727938f4d90e5e0404d" }
 caretaker_start_conventions = { version = "0.1.0", path = "../crates/caretaker_start_conventions" }
@@ -124,10 +124,10 @@ globally_unique_id_partition_table = { version = "0.1.0", git = "https://github.
 # EL0-only, optional (behind `el0`): the system call runtime. It does not compile for the host, so it is
 # absent from the host test build. (`abi` went with milestone 706 (a `CALL` server can tell a Reply
 # from a delegation): the server's one raw `REPLY` became `user_mode_runtime::reply`.)
-user_mode_runtime = { version = "0.1.0", git = "https://github.com/nifeos/user_mode_runtime", rev = "dfc40291908e8205c36b62bcec19b105f40dad4a", optional = true }
+user_mode_runtime = { version = "0.1.0", git = "https://github.com/nifeos/user_mode_runtime", rev = "9096ce30f2b5c028a0c8621148dd8171c3c58ff0", optional = true }
 # The heap the EL0 binaries allocate from. The host build takes it too (`hosttest`), for the
 # `second_mount` repro, which runs the engine under this heap over a host page source.
-memory_region_heap = { version = "0.1.0", git = "https://github.com/nifeos/memory_region_heap", rev = "1b661b40be248bce7680706a97d9c40e515b2bbd", optional = true }
+memory_region_heap = { version = "0.1.0", git = "https://github.com/nifeos/memory_region_heap", rev = "dc05c4de487c0cef37554dc27ffce39fc09e3e6e", optional = true }
 # Host-only, optional (behind `hosttest`): the crash injector's damage model (`crash`), which knows
 # nothing about RedoxFS, so the ext4 oracle links the same model.
 write_log_damage = { version = "0.1.0", git = "https://github.com/nifeos/write_log_damage", rev = "befa8fce7117633ea931bf94e58ab5409f292cac", optional = true }

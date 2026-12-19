@@ -494,7 +494,7 @@ source = "git+https://github.com/partsfoundry/ethernet_link_state?rev=d608c86cd4
 [[package]]
 name = "ext4_server"
 version = "0.0.0"
-source = "git+https://github.com/nifeos/ext4?rev=6807ee39959c9354fe70f80effd5536c951934d5#6807ee39959c9354fe70f80effd5536c951934d5"
+source = "git+https://github.com/nifeos/ext4?rev=a2110000ef6e35df2a7fd1a0b0cf31375b574888#a2110000ef6e35df2a7fd1a0b0cf31375b574888"
 dependencies = [
  "moho_abi",
  "subtree_scope",
@@ -1036,7 +1036,7 @@ dependencies = [
 [[package]]
 name = "memory_region_heap"
 version = "0.1.0"
-source = "git+https://github.com/nifeos/memory_region_heap?rev=1b661b40be248bce7680706a97d9c40e515b2bbd#1b661b40be248bce7680706a97d9c40e515b2bbd"
+source = "git+https://github.com/nifeos/memory_region_heap?rev=dc05c4de487c0cef37554dc27ffce39fc09e3e6e#dc05c4de487c0cef37554dc27ffce39fc09e3e6e"
 dependencies = [
  "moho_abi",
  "talc",
@@ -1064,7 +1064,7 @@ dependencies = [
 [[package]]
 name = "moho_abi"
 version = "0.1.0-pre.2"
-source = "git+https://github.com/nifeos/moho_abi?rev=b6aaa484342bb75acc61f1f553a6be0a8876ed6c#b6aaa484342bb75acc61f1f553a6be0a8876ed6c"
+source = "git+https://github.com/nifeos/moho_abi?rev=9151e33b5d5a9dcc4f550cc215cfbbae8b710afc#9151e33b5d5a9dcc4f550cc215cfbbae8b710afc"
 dependencies = [
  "domain_name_stub_resolver",
  "memory_address_kinds",
@@ -1512,7 +1512,7 @@ checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 [[package]]
 name = "subtree_scope"
 version = "0.1.0"
-source = "git+https://github.com/nifeos/subtree_scope?rev=be41675dcdb8fa40c0dc893e0418378d92919692#be41675dcdb8fa40c0dc893e0418378d92919692"
+source = "git+https://github.com/nifeos/subtree_scope?rev=652707c6aa9721108c97eb46e2d520ecdb601e26#652707c6aa9721108c97eb46e2d520ecdb601e26"
 dependencies = [
  "moho_abi",
 ]
@@ -1925,7 +1925,7 @@ dependencies = [
 [[package]]
 name = "user_mode_runtime"
 version = "0.1.0"
-source = "git+https://github.com/nifeos/user_mode_runtime?rev=dfc40291908e8205c36b62bcec19b105f40dad4a#dfc40291908e8205c36b62bcec19b105f40dad4a"
+source = "git+https://github.com/nifeos/user_mode_runtime?rev=9096ce30f2b5c028a0c8621148dd8171c3c58ff0#9096ce30f2b5c028a0c8621148dd8171c3c58ff0"
 dependencies = [
  "memory_address_kinds",
  "moho_abi",
