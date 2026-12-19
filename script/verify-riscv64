@@ -12,7 +12,7 @@
 # `target_arch`, and stock Kani compiles for the host it runs on, so no stock Kani on any machine
 # here compiles a line of `arch/riscv64/`. CBMC does not care what it runs on; Kani does.
 # model-checking/kani#4913 adds an unstable `--target` option and a riscv64 machine model, and
-# §218 has nife build Kani from one pinned commit of nifeos/kani's `riscv64-target` branch, which
+# §218 has nife build Kani from one pinned commit of calef/kani's `riscv64-target` branch, which
 # carries that pull request. This script builds that commit, then runs `script/verify --only kernel`
 # with `--target riscv64gc-unknown-linux-gnu -Z unstable-options`.
 #
@@ -90,9 +90,9 @@ esac
 if [ -x "$src/target/kani/bin/kani-driver" ] && [ -x "$cbmc_bin/cbmc" ] &&
 	[ -d "$src/target/kani/targets/$target/lib" ] &&
 	[ "$(cat "$prefix/pin" 2>/dev/null || true)" = "$pin" ]; then
-	echo "==> Kani at nifeos/kani@$pin already built at $prefix (cache hit)"
+	echo "==> Kani at calef/kani@$pin already built at $prefix (cache hit)"
 else
-	echo "==> building Kani at nifeos/kani@$pin for $target (cold; this is the slow path)"
+	echo "==> building Kani at calef/kani@$pin for $target (cold; this is the slow path)"
 	start="$(date +%s)"
 	rm -rf "$prefix"
 	mkdir -p "$prefix" "$cbmc_bin"
@@ -101,7 +101,7 @@ else
 	# default) but cargo still resolves its manifest, so the submodule has to be present; the other
 	# submodules are test fixtures and are left out.
 	git init --quiet "$src"
-	git -C "$src" fetch --quiet --depth 1 https://github.com/nifeos/kani.git "$pin"
+	git -C "$src" fetch --quiet --depth 1 https://github.com/calef/kani.git "$pin"
 	git -C "$src" checkout --quiet FETCH_HEAD
 	git -C "$src" submodule --quiet update --init --depth 1 charon
 
@@ -122,7 +122,7 @@ else
 	got_cbmc="$("$cbmc_bin/cbmc" --version | sed -n '1s/^\([0-9][0-9.]*\).*/\1/p')"
 	got_kissat="$("$cbmc_bin/kissat" --version | sed -n '1s/^\([0-9][0-9.]*\).*/\1/p')"
 	if [ "$got_cbmc" != "$want_cbmc" ] || [ "$got_kissat" != "$want_kissat" ]; then
-		echo "verify-riscv64: the kani-$version bundle has CBMC $got_cbmc and kissat $got_kissat; nifeos/kani@$pin wants CBMC $want_cbmc and kissat $want_kissat" >&2
+		echo "verify-riscv64: the kani-$version bundle has CBMC $got_cbmc and kissat $got_kissat; calef/kani@$pin wants CBMC $want_cbmc and kissat $want_kissat" >&2
 		rm -rf "$prefix"
 		exit 1
 	fi

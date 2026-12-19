@@ -3,7 +3,7 @@
 # helpers/kani-riscv64-bump-selftest.sh: prove script/kani-riscv64-bump merges upstream main into
 # the fork, moves the pin, says `unchanged` when there is nothing to move, and on a rewritten fork
 # branch or a conflicting upstream main fails without pushing or touching the pin. Local
-# repositories stand in for model-checking/kani and nifeos/kani.
+# repositories stand in for model-checking/kani and calef/kani.
 #
 #     helpers/kani-riscv64-bump-selftest.sh
 

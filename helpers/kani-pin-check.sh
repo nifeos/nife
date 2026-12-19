@@ -4,7 +4,7 @@
 #
 #     helpers/kani-pin-check.sh [<tree>]       # script/lint; <tree> defaults to this checkout
 #
-# `.kani-version` pins stock Kani for every proof row but one; `.kani-riscv64` pins the nifeos/kani
+# `.kani-version` pins stock Kani for every proof row but one; `.kani-riscv64` pins the calef/kani
 # commit script/verify-riscv64 builds for that one, DECISIONS §218 (Kani for riscv64). This fails
 # unless the stock `kani-<.kani-version>` tag is an ancestor of that commit, so a stock bump goes red
 # until the riscv64 pin catches up (milestone 1230 (nife's patched riscv64 Kani is kept current)).
@@ -16,7 +16,7 @@
 # where the riscv64 row builds stock Kani.
 #
 # **The history comes from a treeless fetch, cached.** Commits only (`--filter=tree:0`): the pin from
-# nifeos/kani and the tag from model-checking/kani, the stock authority, about 3 MB and 2 s cold
+# calef/kani and the tag from model-checking/kani, the stock authority, about 3 MB and 2 s cold
 # (measured 2026-12-05 UTC). They go into a bare repository at `$KANI_PIN_CACHE` (default
 # `~/.cache/nife-kani-history.git`), and a run whose pin and tag are already there touches no
 # network. Asking GitHub's compare API instead lost: unauthenticated it allows 60 requests an hour
@@ -30,7 +30,7 @@
 set -eu
 tree="${1:-$(cd "$(dirname "$0")/.." && pwd)}"
 pinfile="$tree/.kani-riscv64"
-mirror="${KANI_PIN_MIRROR_URL:-https://github.com/nifeos/kani.git}"
+mirror="${KANI_PIN_MIRROR_URL:-https://github.com/calef/kani.git}"
 stock="${KANI_PIN_STOCK_URL:-https://github.com/model-checking/kani.git}"
 cache="${KANI_PIN_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/nife-kani-history.git}"
 me=kani-pin-check
@@ -85,16 +85,16 @@ fi
 short="$(printf %.10s "$pin")"
 if g merge-base --is-ancestor "refs/tags/$tag^{commit}" "$pin"; then
 	if [ "$valid" -eq 1 ]; then
-		echo "$me: nifeos/kani@$short holds $tag, so its exception is stale; delete this line:" >&2
+		echo "$me: calef/kani@$short holds $tag, so its exception is stale; delete this line:" >&2
 		grep -nE "$exc_re" "$pinfile" >&2
 		exit 1
 	fi
-	echo "$me: nifeos/kani@$short holds $tag"
+	echo "$me: calef/kani@$short holds $tag"
 elif [ "$valid" -eq 1 ]; then
-	echo "$me: nifeos/kani@$short is behind $tag, by the recorded exception:"
+	echo "$me: calef/kani@$short is behind $tag, by the recorded exception:"
 	grep -E "$exc_re" "$pinfile"
 else
-	echo "$me: the riscv64 Kani pin nifeos/kani@$short does not contain stock $tag (.kani-version)." >&2
+	echo "$me: the riscv64 Kani pin calef/kani@$short does not contain stock $tag (.kani-version)." >&2
 	echo "  Move .kani-riscv64 to a commit that holds the tag (script/kani-riscv64-bump), or record" >&2
 	echo "  why it is behind on one line: # Behind stock since <YYYY-MM-DD> (UTC): <why>." >&2
 	exit 1

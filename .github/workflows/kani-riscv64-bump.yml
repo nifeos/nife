@@ -2,15 +2,15 @@
 #
 # Observed failing: 2026-12-05, by script: the first step's refusal ran with the secret unset and
 #   exited 1; and the selftest's rewritten-branch case went red, pushing nothing and leaving the pin
-#   alone. A real run cannot be staged until nifeos/kani grants this workflow write access.
+#   alone. A real run cannot be staged until calef/kani grants this workflow write access.
 #
-# **DISABLED pending write access to nifeos/kani (milestone 1230 (nife's patched riscv64 Kani is kept
+# **DISABLED pending write access to calef/kani (milestone 1230 (nife's patched riscv64 Kani is kept
 # current), step 3).** It has no `schedule:` and runs only when dispatched, and its first step fails
 # unless the `automation` environment holds `KANI_RISCV64_PUSH_TOKEN`, a token that can push to
-# nifeos/kani. Enabling it is two changes: create that secret, then add a `schedule:` below.
+# calef/kani. Enabling it is two changes: create that secret, then add a `schedule:` below.
 #
-# The riscv64 row builds the nifeos/kani commit in `.kani-riscv64`, DECISIONS §218 (Kani for
-# riscv64). nifeos/kani's `riscv64-target` carries model-checking/kani#4913 and merges
+# The riscv64 row builds the calef/kani commit in `.kani-riscv64`, DECISIONS §218 (Kani for
+# riscv64). calef/kani's `riscv64-target` carries model-checking/kani#4913 and merges
 # model-checking/kani's `main` as a routine step. script/kani-riscv64-bump merges `main` into that
 # branch and moves the pin; a conflicting merge or a rewritten branch turns this run red, pushing
 # nothing and leaving the pin alone. It then moves the pin, and this job opens or updates one pull
@@ -49,10 +49,10 @@ jobs:
       AUTOMATION_APP_ID: ${{ secrets.AUTOMATION_APP_ID }}
       KANI_PUSH_TOKEN: ${{ secrets.KANI_RISCV64_PUSH_TOKEN }}
     steps:
-      - name: Refuse to run without write access to nifeos/kani
+      - name: Refuse to run without write access to calef/kani
         run: |
           if [ -z "$KANI_PUSH_TOKEN" ]; then
-            echo "::error::kani riscv64 bump is disabled pending write access to nifeos/kani (milestone 1230, step 3): the automation environment has no KANI_RISCV64_PUSH_TOKEN"
+            echo "::error::kani riscv64 bump is disabled pending write access to calef/kani (milestone 1230, step 3): the automation environment has no KANI_RISCV64_PUSH_TOKEN"
             exit 1
           fi
       # Same identity ladder as toolchain-bump.yml's `propose` (its comments say why): the App's
@@ -87,9 +87,9 @@ jobs:
           branch="toolchain/kani-riscv64-bump"
           check="prove the kernel on riscv64"
 
-          # The push token reaches git only through this rewrite, scoped to nifeos/kani.
-          git config --global "url.https://x-access-token:${KANI_PUSH_TOKEN}@github.com/nifeos/kani.git.insteadOf" \
-            https://github.com/nifeos/kani.git
+          # The push token reaches git only through this rewrite, scoped to calef/kani.
+          git config --global "url.https://x-access-token:${KANI_PUSH_TOKEN}@github.com/calef/kani.git.insteadOf" \
+            https://github.com/calef/kani.git
 
           existing="$(gh pr list --head "$branch" --state open --json number --jq '.[].number')"
           broken=""
@@ -113,7 +113,7 @@ jobs:
               echo "::error::#$existing's head $broken fails '$check' and upstream has nothing newer"
               exit 1
             fi
-            echo "nifeos/kani riscv64-target is already pinned; nothing to propose."
+            echo "calef/kani riscv64-target is already pinned; nothing to propose."
             exit 0
           fi
           set -- $result
@@ -125,18 +125,18 @@ jobs:
           fi
           git checkout -b "$branch"
           git add .kani-riscv64
-          git commit -m "toolchain: move the riscv64 Kani pin to nifeos/kani@$(printf %.10s "$new")
+          git commit -m "toolchain: move the riscv64 Kani pin to calef/kani@$(printf %.10s "$new")
 
           Proposed by script/kani-riscv64-bump, which merged model-checking/kani's main into
-          nifeos/kani riscv64-target. Only .kani-riscv64 changes; this pull request's own verify run
+          calef/kani riscv64-target. Only .kani-riscv64 changes; this pull request's own verify run
           builds and proves the new commit."
-          title="toolchain: move the riscv64 Kani pin to nifeos/kani@$(printf %.10s "$new")"
+          title="toolchain: move the riscv64 Kani pin to calef/kani@$(printf %.10s "$new")"
           body="$lane
 
-          Moves \`.kani-riscv64\` from nifeos/kani@$old to nifeos/kani@$new, the head of
-          nifeos/kani's riscv64-target, which carries model-checking/kani#4913 (DECISIONS §218
+          Moves \`.kani-riscv64\` from calef/kani@$old to calef/kani@$new, the head of
+          calef/kani's riscv64-target, which carries model-checking/kani#4913 (DECISIONS §218
           (Kani for riscv64); milestone 1230). Changes:
-          https://github.com/nifeos/kani/compare/$old...$new
+          https://github.com/calef/kani/compare/$old...$new
 
           The proof is this pull request's own \`verify\` run: \`$check\` builds the new commit and
           proves the \`kernel\` row with it, and \`script/lint\` checks that it holds the stock release

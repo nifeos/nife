@@ -1,12 +1,12 @@
 #!/bin/sh
-# script/kani-riscv64-bump: merge upstream main into nifeos/kani's riscv64-target, and move
+# script/kani-riscv64-bump: merge upstream main into calef/kani's riscv64-target, and move
 # .kani-riscv64 to the new head.
 #
-# The riscv64 row builds Kani from the nifeos/kani commit in .kani-riscv64, DECISIONS §218 (Kani for
-# riscv64). nifeos/kani's `riscv64-target` carries model-checking/kani#4913 ("Add an unstable
+# The riscv64 row builds Kani from the calef/kani commit in .kani-riscv64, DECISIONS §218 (Kani for
+# riscv64). calef/kani's `riscv64-target` carries model-checking/kani#4913 ("Add an unstable
 # --target option and a riscv64 machine model") and merges model-checking/kani's `main` as a routine
 # step. This brings the branch up to date: when it does not contain upstream `main`, it merges `main`
-# in and pushes that merge to nifeos/kani **only as a fast-forward**. A conflicting merge, or a
+# in and pushes that merge to calef/kani **only as a fast-forward**. A conflicting merge, or a
 # branch that no longer contains the pin, stops here instead of overwriting it; a person decides
 # what the branch should hold then. It then writes the branch head into .kani-riscv64 and deletes a
 # `# Behind stock since` exception the new commit no longer needs (helpers/kani-pin-check.sh refuses
@@ -17,7 +17,7 @@
 # failed fetch or a refused push, so none of them reads as "nothing to do".
 #
 # The URLs are overridable for helpers/kani-riscv64-bump-selftest.sh: KANI_UPSTREAM_URL
-# (model-checking/kani), KANI_FORK_URL (nifeos/kani, fetched and pushed) and KANI_STOCK_URL (the
+# (model-checking/kani), KANI_FORK_URL (calef/kani, fetched and pushed) and KANI_STOCK_URL (the
 # stock release tag). Pushing needs write access to the fork, which the caller's git credentials
 # carry; this script holds none.
 #
@@ -27,7 +27,7 @@ set -eu
 cd "$(dirname "$0")/.."
 me=script/kani-riscv64-bump
 upstream="${KANI_UPSTREAM_URL:-https://github.com/model-checking/kani.git}"
-fork="${KANI_FORK_URL:-https://github.com/nifeos/kani.git}"
+fork="${KANI_FORK_URL:-https://github.com/calef/kani.git}"
 stock="${KANI_STOCK_URL:-https://github.com/model-checking/kani.git}"
 branch=riscv64-target
 upstream_branch=main

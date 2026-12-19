@@ -20,7 +20,7 @@
 #
 # Stock Kani is pinned in `.kani-version` and installed only by `script/kani-install` (milestone
 # 795); `script/kani-bump` and the `toolchain bump` workflow move the pin by a pull request that
-# changes that one file. The riscv64 job builds Kani from the nifeos/kani commit in `.kani-riscv64`
+# changes that one file. The riscv64 job builds Kani from the calef/kani commit in `.kani-riscv64`
 # until upstream kani#4913 ships, so `kernel` is proved by two Kani builds today; script/lint holds
 # that commit to containing the stock release (helpers/kani-pin-check.sh). See
 # nifeos/record:design/roadmap/0795-pin-stock-kani-to-a-version-bumped-deliberately.md.
@@ -479,7 +479,7 @@ jobs:
   # **The same `kernel` row for riscv64**, which no hosted runner is (milestone 589, DECISIONS §218
   # (Kani for riscv64)). CBMC checks a goto program and does not care what it runs on; stock Kani
   # compiles for its own host, and model-checking/kani#4913 adds a `--target` option. §218 has nife
-  # build Kani from the nifeos/kani commit pinned in `.kani-riscv64`, whose branch carries that pull
+  # build Kani from the calef/kani commit pinned in `.kani-riscv64`, whose branch carries that pull
   # request. script/verify-riscv64 builds it, then runs `script/verify --only kernel` with `--target
   # riscv64gc-unknown-linux-gnu`, and refuses to report green unless Kani's output landed under that
   # triple and CBMC checked riscv64's machine model.
