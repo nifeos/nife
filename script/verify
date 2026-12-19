@@ -495,7 +495,6 @@ memory_regions	553	the untyped-region accounting, no double-free
 queue_lock	168	the queue lock line: at most one holder, the earliest to join, and a fast take only on an empty line
 boot_ladder	180	the verdict reader: a count never overflows and a name list holds only plain names
 grant_plan	162	the shell planner: tokens and words stay inside the line, a name set keeps its bounds, a walk never climbs above its root, and one interrupt brings one teardown
-caretaker_start_conventions	2	the start conventions: a packed name comes back whole at every length the two words hold, and a name set walk ends inside its buffer
 allocation_cache	3	the size-class arithmetic: a request lands in a class that holds it, and the heap layout is never empty or smaller
 address_space_id	1	the TLB tag allocator
 package_archive	4	a package file is refused or read entirely inside itself, on bytes the solver chose

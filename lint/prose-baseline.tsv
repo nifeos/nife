@@ -63,7 +63,6 @@ passive	components/src/usb_keyboard_key_codes/usb_keyboard_key_codes.md	2
 passive	components/src/usb_transfer_service/usb_transfer_service.md	5
 passive	crates/allocation_cache/README.md	6
 passive	crates/base_digest_contract/README.md	1
-passive	crates/caretaker_start_conventions/README.md	1
 passive	crates/ledger_page_contract/README.md	2
 passive	crates/memory_regions/src/table/claim/destroy_claim.md	2
 passive	crates/program_asks/src/lib.md	1

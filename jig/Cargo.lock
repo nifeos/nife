@@ -81,6 +81,7 @@ source = "git+https://github.com/partsfoundry/byte_glob?rev=5e580786338eaab536f8
 [[package]]
 name = "caretaker_start_conventions"
 version = "0.1.0"
+source = "git+https://github.com/nifeos/caretaker_start_conventions?rev=b66d7233c885150d87a802a1a21336d8d2af81ba#b66d7233c885150d87a802a1a21336d8d2af81ba"
 dependencies = [
  "moho_abi",
 ]
