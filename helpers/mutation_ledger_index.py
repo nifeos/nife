@@ -167,12 +167,19 @@ def pinned_nife_root(tmp, pin):
 
 
 def run(root, mode, record=None):
+    """Write or check the README table in `record`, or in the pinned record when omitted.
+
+    `record` may be a `pathlib.Path` or the string the CLI reads from `--record`; run() converts
+    it once here so every path this function builds is a Path.
+    """
     explicit_record = record is not None
     if record is None:
         if record_root.here(str(root)):
             record = root
         else:
             record = pathlib.Path(record_root.path(top=str(root)))
+    else:
+        record = pathlib.Path(record)
     readme = record / "notes/mutation-testing/README.md"
     temp = None
     try:
@@ -226,6 +233,9 @@ def selftest():
         assert run(root, "check", record=root) == 1
         assert run(root, "write", record=root) == 0
         assert run(root, "check", record=root) == 0
+        assert run(root, "check", record=str(root)) == 0
+        assert run(root, "write", record=str(root)) == 0
+        assert run(root, "check", record=str(root)) == 0
         assert (root / "notes/mutation-testing/README.md").read_text().startswith("intro\n")
         assert (root / "notes/mutation-testing/README.md").read_text().endswith("tail\n")
     print("mutation_ledger_index selftest ok")
