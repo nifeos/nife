@@ -1161,9 +1161,7 @@ source = "git+https://github.com/partsfoundry/page_frames?rev=1554790c81baffbe94
 [[package]]
 name = "page_tables"
 version = "0.1.0"
-dependencies = [
- "moho_abi",
-]
+source = "git+https://github.com/partsfoundry/page_tables?rev=0c0c7e0e975e0afba1c1b4ba3146e594b2f4bce7#0c0c7e0e975e0afba1c1b4ba3146e594b2f4bce7"
 
 [[package]]
 name = "pci_configuration_space"

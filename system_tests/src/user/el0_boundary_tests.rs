@@ -177,7 +177,10 @@ fn a_user_threads_trap_frame_sits_where_the_trap_path_rebuilds_it() {
 /// same three things by walking the tables for the `U` bit; RISC-V has no such instruction, and
 /// one portable test could assert only what both mechanisms can say.
 ///
-/// Falsification: replayable `system_tests/falsifications/user.el0_boundary_tests.the_hardware_says_el0_cannot_read_the_kernels_memory.patch`
+/// Falsification: attested 2026-09-16. The defect was `Flags::kernel_code` gaining `ACCESS_USER`,
+/// so the leaf encoder wrote `AP_RO_EL0` and EL0 could read the kernel's own text.
+/// `mmu::user_can_read(KERNEL_TEXT)` then answered true, failing the assertion this test is named
+/// for. The defect lives in the `page_tables` repository now, so no patch here can replay it.
 #[cfg(target_arch = "aarch64")]
 #[test_case]
 fn the_hardware_says_el0_cannot_read_the_kernels_memory() {

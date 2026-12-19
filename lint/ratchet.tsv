@@ -63,12 +63,6 @@ typos	crates/machine_discovery/tests/fixtures/clustered-cpus.dts	1
 typos	crates/machine_discovery/tests/fixtures/mixed-cpus.dts	1
 typos	crates/machine_discovery/tests/gic_versions.rs	1
 typos	crates/package_archive/src/lib.rs	8
-typos	crates/page_tables/falsifications/domain.verification.the_enumeration_is_injective.patch	1
-typos	crates/page_tables/src/domain.rs	1
-typos	crates/page_tables/src/flags.rs	3
-typos	crates/page_tables/src/mapper.rs	1
-typos	crates/page_tables/tests/blocks.rs	1
-typos	crates/page_tables/tests/mapping.rs	3
 typos	crates/pgrep/src/lib.rs	1
 typos	crates/pmap/src/lib.rs	1
 typos	crates/process_builder/src/loader.rs	1

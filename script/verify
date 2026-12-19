@@ -491,7 +491,6 @@ set -- -j "${VERIFY_JOBS:-4}" --output-format=terse "$@"
 # `script/lint`'s `sh -n` section refuses an apostrophe here on every host; this comment is why a
 # future editor should not just delete that check to add one back.
 CRATES="$(cat <<'TABLE'
-page_tables	73	the address arithmetic, and the page set for an IOMMU domain
 memory_regions	553	the untyped-region accounting, no double-free
 queue_lock	168	the queue lock line: at most one holder, the earliest to join, and a fast take only on an empty line
 boot_ladder	180	the verdict reader: a count never overflows and a name list holds only plain names

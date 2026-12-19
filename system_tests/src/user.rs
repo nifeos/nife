@@ -1325,7 +1325,7 @@ mod ninth_pass_supervision_tests;
 /// pass at the confinement claim, claims 10 and 11). A confined budget holder's `MemoryRegion::MAP`
 /// is refused `BadPointer` for a kernel-half and an unaligned address, tied to the proved
 /// `is_user_page_virtual_address` gate, and every `Flags` a mapping path installs is writable or user-executable,
-/// never both. One layer up from `crates/page_tables`'s per-format proofs.
+/// never both. One layer up from `page_tables`'s per-format proofs.
 ///
 /// Cross-ISA: the gate is instantiated at the running architecture's `Format` (DECISIONS §19).
 #[cfg(test)]

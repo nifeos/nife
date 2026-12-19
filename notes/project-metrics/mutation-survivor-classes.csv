@@ -103,8 +103,6 @@ measured_boot,parse_hex,replace | with ^,1,or_xor,equivalent,unclassified,noise_
 memory_corruption_canary_gate,pause,replace pause with (),2,other,equivalent,unclassified,algebraic,
 network_stack,next,replace < with <=,1,comparison,equivalent,unclassified,algebraic,
 package_index,version::weight,replace + with *,1,arithmetic,equivalent,unclassified,algebraic,
-page_tables,,replace | with ^,1,or_xor,equivalent,algebraic,algebraic,
-page_tables,Flags::user_device_read_only,replace | with ^,1,or_xor,equivalent,algebraic,noise,
 pgrep,,replace | with ^,3,or_xor,equivalent,unclassified,noise,
 program_table,Windows::is_bound,replace < with <=,1,comparison,equivalent,algebraic,algebraic,
 program_table,Windows::take,replace + with *,1,arithmetic,equivalent,algebraic,algebraic,

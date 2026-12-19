@@ -52,7 +52,7 @@ fn map_one_page(space: u64, frame: u64, va: u64, shape: u64) -> Result<(), Error
 /// **`MAP_INTO` admits the last user page and refuses the kernel half, a straddling run and a
 /// wrapping run, leaving nothing mapped behind a refusal** (claim 10).
 ///
-/// The gate proved per format in `crates/page_tables` answers by construction; this drives its edges
+/// The gate proved per format in `page_tables` answers by construction; this drives its edges
 /// through the dispatcher on the running architecture. A run whose *second* page would land in
 /// the kernel half must refuse and must not leave its first page mapped: `MAP_INTO` promises
 /// all-or-none, and a half-mapped run would put a writable page exactly at the boundary.

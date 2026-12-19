@@ -1,4 +1,4 @@
-//! **The MMU, `x86_64`.** `crates/page_tables` owns the level walk and `page_tables::x86_64::Ia32e` the
+//! **The MMU, `x86_64`.** `page_tables` owns the level walk and `page_tables::x86_64::Ia32e` the
 //! entry format; this module names `CR3`, the direct map, and where this machine's devices are.
 //!
 //! Two kernel bases, unlike aarch64 and RISC-V: `code-model: kernel` pins the image at
