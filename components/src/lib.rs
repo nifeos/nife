@@ -27,6 +27,7 @@ mod virtual_io_specification;
 
 pub mod usb_control_transfer;
 pub mod usb_host_probe;
+pub mod usb_hub_bring_up;
 pub mod usb_key_repeat;
 pub mod usb_keyboard_key_codes;
 pub mod usb_keyboard_lights;
