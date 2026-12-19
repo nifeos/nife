@@ -149,8 +149,10 @@ pub fn boot(
     let term_sink = start_sink_adapter(&w, p.sink_elf.as_ref());
     let login = start_login_stack(&w, &p.login, table, devices.entropy.client);
 
-    // 4. The shell, holding its own untyped budget so `run --mem N` grants from memory that is the
-    // shell's. Its slots, the filesystem's and the clock's among them, are [`build_shell`]'s.
+    // 4. The shell, holding its own 32-page region for its heap, endpoints and windows, and no
+    // budget: every job's region and `--mem` grant is asked of the spawn service under the console
+    // session's ceiling. Its slots, the filesystem's and the clock's among them, are
+    // [`build_shell`]'s.
     let sh_budget = split_shell_budget(ut);
     // The size is fixed, so it holds at the session ceilings' check below.
     let budget = size_in_pages(sh_budget);
@@ -205,10 +207,11 @@ pub fn boot(
     )
 }
 
-/// **The shell's own region**, split from `ut`, the progenitor's untyped region. Called after every
-/// other boot server is built, so the budget is sized from what they left; the pools the giveaway
-/// keeps come off first ([`shell_budget_pages`]). Returns the new region's slot, and traps when the
-/// split is refused, as every boot step does.
+/// **The console session's arena**, split from `ut`, the progenitor's untyped region: the shell's
+/// budget. Called after every other boot server is built, so it is sized from what they left; the
+/// pools the giveaway keeps come off first ([`shell_budget_pages`]). Its first carve is the shell's
+/// own region ([`build_shell`]). Returns the arena's slot, and traps when the split is refused, as
+/// every boot step does.
 fn split_shell_budget(ut: u64) -> u64 {
     let free = user_mode_runtime::memory_region_usage(ut, moho_abi::usage::SIZE_PAGES)
         - user_mode_runtime::memory_region_usage(ut, moho_abi::usage::COMMITTED);

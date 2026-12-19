@@ -884,6 +884,11 @@ fn stage_installed(
     write_seed_file(tree.join(DOWNLOADED_PACKAGE), &package)?;
     write_seed_file(tree.join(TAMPERED_PACKAGE), &tampered)?;
     programs.write(architecture, &tree, window_image)?;
+    // **A page for `mdr` to render inside a child** (nifeos/nife#4824, J9): `swish -c 'mdr README.md
+    // | wc'` opens this from the root, and the two lines reflow to `1 4 26`. The 24 bytes are what
+    // `gate.txt` holds; `mdr` renders them to one line, four words and 26 bytes with its two bytes
+    // of indent. Seeded only here, never by `make_file_disk_of`.
+    write_seed_file(tree.join("README.md"), b"hello world\nhello world\n")?;
     write_seed_file(tree.join(DOWNLOADED_NOTELESS), &noteless)?;
     write_seed_file(tree.join(DOWNLOADED_GREETING_0_2_0), &greeting_v2)?;
     write_seed_file(tree.join(DOWNLOADED_DUET), &duet)?;

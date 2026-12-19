@@ -21,6 +21,27 @@ pub(super) const CHILD_NEVER_ENDS: &str = "swish -c 'job_sleeper 0 --mem 4'";
 /// Name: provisional, minted 2026-12-13 (UTC) by lane/swish-c-interrupt.
 pub(super) const CHILD_OUTLIVES_BEATS: &str = "swish -c 'cd scopes ; pwd ; job_sleeper 0 --mem 4'";
 
+/// **The console's ledger row before a child is interrupted** (nifeos/nife#4824, J9): the line the
+/// gate types, whose first `Yours:` row the `interrupted_child_ledger_failure` verdict compares
+/// whole with the row after [`CONSOLE_LEDGER_AFTER`].
+///
+/// Name: provisional, minted 2026-12-18 (UTC) by lane/spawn-memory-broker.
+pub(in crate::swish_check) const CONSOLE_LEDGER_BEFORE: &str = "echo child-ledger-before; free";
+
+/// **A `swish -c` line the gate interrupts with `^C`** (nifeos/nife#4824, J9): the child holds a
+/// `job_sleeper` and its slice, and the parent's row is read again after the child is torn down.
+/// [`SWISH_CHECK_INTERRUPTED`] names it, and [`CONSOLE_LEDGER_AFTER`] reads the row that follows.
+///
+/// Name: provisional, minted 2026-12-18 (UTC) by lane/spawn-memory-broker.
+pub(in crate::swish_check) const CHILD_LEDGER_INTERRUPT: &str = "swish -c 'job_sleeper 0 --mem 8'";
+
+/// **The console's ledger row after that child's `^C`** (nifeos/nife#4824, J9): the row has to be
+/// the one [`CONSOLE_LEDGER_BEFORE`] read, so the child's slice and process region came back with
+/// it.
+///
+/// Name: provisional, minted 2026-12-18 (UTC) by lane/spawn-memory-broker.
+pub(in crate::swish_check) const CONSOLE_LEDGER_AFTER: &str = "echo child-ledger-after; free";
+
 /// The scoped-block rows of [`SWISH_CHECK_SCRIPT`], in table order.
 pub(super) const LINES: &[Line] = &[
     // The block starts from the root so every `ls` below has one answer.
@@ -263,6 +284,43 @@ pub(super) const LINES: &[Line] = &[
         "swish -c --pass memory=143 date || echo refused",
         &["names what the child is passed", "refused"],
     ),
+    // **Two sessions, each with its own ceiling** (nifeos/nife#4824, J9): `swish -c` starts a child
+    // session whose ceiling is its slice, 448 pages by default, and whose ledger page the service
+    // retypes from it. `free` inside the child reads that page: 448 pages of 4 KiB is 1792 KiB,
+    // printed after `Yours:` by `write_right`'s twelve-character field, so eight spaces stand
+    // between the label and the four digits. The `used` figure is not pinned.
+    line(0, "swish -c 'free'", &["Yours:        1792"]),
+    // **A line over the child's ceiling is refused before anything is spawned**: the slice less its
+    // 46 fixed pages leaves 402 for a job, and `installed/jig`'s image region is more. The page
+    // count after `needs ` is the image's and differs by architecture; the room and the sentence
+    // are exact. `installed/jig` is seeded on every leg, so the line needs no optional program.
+    line(
+        0,
+        "swish -c 'installed/jig rollback' || echo refused",
+        &[
+            "refused: installed/jig needs ",
+            "an isolated child has 402 for a job; nothing was run",
+            "refused",
+        ],
+    ),
+    // **The other session still runs** after the child refused at its own ceiling.
+    line(0, "echo console-runs", &["console-runs"]),
+    // **A `std` program inside a child** (nifeos/nife#4824, J9): the child shell opens `README.md`
+    // from its caretaker and pipes it through `mdr`, a `std` program from the service's job pool,
+    // to `wc`. The seed holds `hello world\nhello world\n`; `mdr` reflows it to one line of four
+    // words in 26 bytes, its two bytes of indent included, the same rendering `gate.txt` has.
+    line(0, "swish -c 'mdr README.md | wc'", &["1 4 26"]),
+    // **A `^C` inside a child leaves the parent's ledger as it was** (nifeos/nife#4824, J9): the
+    // console's `free` row before the child and after its `^C` are compared whole by the
+    // `interrupted_child_ledger_failure` verdict, so the ceiling, the charge and the free figure
+    // all have to come back.
+    line(0, CONSOLE_LEDGER_BEFORE, &["child-ledger-before", "Yours:"]),
+    line(
+        0,
+        CHILD_LEDGER_INTERRUPT,
+        &["the child shell was torn down and its memory reclaimed"],
+    ),
+    line(0, CONSOLE_LEDGER_AFTER, &["child-ledger-after", "Yours:"]),
     line(0, "echo gone > scopes/doomed", &[]),
     line(
         0,
