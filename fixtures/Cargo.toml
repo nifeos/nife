@@ -690,7 +690,7 @@ static_elf = { version = "0.1.0-pre.2", git = "https://github.com/partsfoundry/s
 # note), provisional): `greeting`, and the unvouched witness whose note asks for what it will not be
 # given.
 capability_manifest_note = { version = "0.1.0", path = "../crates/capability_manifest_note" }
-file_system_fixture = { version = "0.1.0", path = "../crates/file_system_fixture" }
+file_system_fixture = { version = "0.1.0", git = "https://github.com/nifeos/file_system_fixture", rev = "634582b522e61a68efb17a979697e648a90ce2d8" }
 graphics_contract = { version = "0.1.0", path = "../crates/graphics_contract" }
 byte_sink_fixture = { version = "0.1.0", path = "../crates/byte_sink_fixture" }
 primitive_benchmark_contract = { version = "0.1.0", path = "../crates/primitive_benchmark_contract" }

@@ -10,8 +10,8 @@
 //! The shape is kept identical to nife's by hand, because this file is compiled by `rustc` alone,
 //! outside the workspace, exactly as `linux_fs.rs` is: a benchmark that needed the workspace to
 //! build could not run on a machine that is not this one. `FILES`, `LISTINGS`, `SYNCS`,
-//! `SYNC_BYTES`, `UNIT`, `BLOCKS` and the two seeds below repeat constants of
-//! `crates/file_system_fixture/src/lib.rs` and `src/operations.rs`.
+//! `SYNC_BYTES`, `UNIT`, `BLOCKS` and the two seeds below repeat constants of the `operations` and
+//! `throughput` modules of the `file_system_fixture` crate.
 //!
 //! The data phases run twice: buffered, as a Linux program writes a file, and with `O_DIRECT`, the
 //! apples-to-apples row, since nife's file server caches no data. The metadata phases run through
