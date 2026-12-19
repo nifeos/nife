@@ -59,8 +59,8 @@ impl SignatureVerificationAlgorithm for EcdsaP256Sha256 {
         // the fixed-width pair TLS uses, which is why this is `from_der` rather than `from_slice`.
         // Getting that wrong fails closed, and it fails on every certificate rather than on a
         // subtle one, which is the only comforting thing about it.
-        let key = p256::ecdsa::VerifyingKey::from_sec1_bytes(public_key)
-            .map_err(|_| InvalidSignature)?;
+        let key =
+            p256::ecdsa::VerifyingKey::from_sec1_bytes(public_key).map_err(|_| InvalidSignature)?;
         let sig = p256::ecdsa::DerSignature::try_from(signature).map_err(|_| InvalidSignature)?;
         key.verify(message, &sig).map_err(|_| InvalidSignature)
     }
@@ -81,8 +81,8 @@ impl SignatureVerificationAlgorithm for EcdsaP384Sha384 {
         message: &[u8],
         signature: &[u8],
     ) -> Result<(), InvalidSignature> {
-        let key = p384::ecdsa::VerifyingKey::from_sec1_bytes(public_key)
-            .map_err(|_| InvalidSignature)?;
+        let key =
+            p384::ecdsa::VerifyingKey::from_sec1_bytes(public_key).map_err(|_| InvalidSignature)?;
         let sig = p384::ecdsa::DerSignature::try_from(signature).map_err(|_| InvalidSignature)?;
         key.verify(message, &sig).map_err(|_| InvalidSignature)
     }
@@ -106,8 +106,7 @@ impl SignatureVerificationAlgorithm for Ed25519 {
         // Both lengths are fixed and both conversions would panic on a slice of the wrong size, so
         // each is checked rather than unwrapped: this input is a stranger's certificate.
         let key: [u8; 32] = public_key.try_into().map_err(|_| InvalidSignature)?;
-        let key =
-            ed25519_dalek::VerifyingKey::from_bytes(&key).map_err(|_| InvalidSignature)?;
+        let key = ed25519_dalek::VerifyingKey::from_bytes(&key).map_err(|_| InvalidSignature)?;
         let sig: [u8; 64] = signature.try_into().map_err(|_| InvalidSignature)?;
         key.verify(message, &ed25519_dalek::Signature::from_bytes(&sig))
             .map_err(|_| InvalidSignature)
