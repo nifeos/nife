@@ -456,7 +456,7 @@ printf '2026-12-18T23:00:30.0000000Z the progenitor is out of memory\n2026-12-18
 run "a flake line in a step that passed: refused" nonzero "NOT ARMED" -- env ARM_KNOWN_FLAKES="$tmp/flakes" "$root/helpers/arm.sh" 42
 state false false "" false; removal "failed_checks g1 h1"; one_failed_job swish-check
 printf '2026-12-18T23:05:00.0000000Z the progenitor \033[31mis out of memory\033[0m\n' >"$tmp/joblog-9"
-run "a flake line in colour: armed" 0 "known flake progenitor-oom" -- env ARM_KNOWN_FLAKES="$tmp/flakes" "$root/helpers/arm.sh" 42
+run "a flake line in color: armed" 0 "known flake progenitor-oom" -- env ARM_KNOWN_FLAKES="$tmp/flakes" "$root/helpers/arm.sh" 42
 state false false "" false; removal "failed_checks g1 h1"; one_failed_job swish-check
 echo "2026-12-18T23:05:00.0000000Z swish-check: could not spawn (the progenitor is out of memory)" >"$tmp/joblog-9"
 run "a gh without --allow-escape-sequences: armed" 0 "known flake progenitor-oom" -- env STUB_OLD_GH=1 ARM_KNOWN_FLAKES="$tmp/flakes" "$root/helpers/arm.sh" 42
