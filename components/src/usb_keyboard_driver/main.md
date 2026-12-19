@@ -1,17 +1,21 @@
 # BUGS
 
 - **At most eight hubs** at once, and five deep, the most a route names. A hub found with no
-  device page to spare is refused, so the last page is always free for a keyboard.
-- **USB 3 hubs are served through their USB 2 half.** A USB 3 hub descriptor is refused,
-  so a USB 3 speed device behind one is not found; a USB 2 keyboard behind it is.
+  device page to spare is refused, so the last page is always free for a keyboard. `SET_HUB_DEPTH`
+  refuses a USB 3 hub at five route tiers, whose depth field names 0 to 4.
+- **A USB 3 hub's status endpoint gets zero max burst**: the USB host crate's `Hub` does not
+  expose the endpoint companion's `bMaxBurst`.
 - **A hub with a translator per port runs with one** (alternate setting 0), which serves a
   keyboard and only shares the translator's time between ports.
 - **One keyboard.** The first found is served; a second is ignored until the first is unplugged.
   A device that arrives on a hub port while a keyboard is served has its port disabled, and one
   already present when the keyboard leaves is not looked at until it is replugged.
-- **A hub port the hub or the driver disabled, or that lost power,** is not tried again: its
-  device is found when it, or the hub, is replugged. One failed port request is enough. A hub
-  whose interrupt endpoint cannot be recovered is likewise ignored until it is replugged.
+- **A failed hub port bring-up** tears down the software state below it and leaves the port
+  quiet. A USB 2.0 port clears `PORT_ENABLE`. A USB 3 port whose link trained (`U0`, `U1` or `U2`)
+  goes to `U3`, and any other link state stays as it is. A replug raises a change and brings a
+  failed USB 3 port up again. A hub port the hub or the driver disabled, or that lost power, is
+  not tried again until it, or the hub, is replugged. A hub whose interrupt endpoint cannot be
+  recovered is likewise ignored until it is replugged.
 - **A hub that goes silent after resetting a port** can leave that port's device at address 0,
   since no hub is left to ask to disable it. A device enumerated next could share the address.
 - **Hub power is not budgeted.** A bus-powered hub's ports are powered whatever they draw.

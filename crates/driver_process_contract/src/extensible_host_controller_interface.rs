@@ -439,6 +439,18 @@ pub enum BringUpStep {
     ///
     /// Name: provisional, minted 2026-12-02 (UTC) by milestone/1209-usb-hubs.
     NoRoomForDevice = 19,
+    /// A USB 3 hub port's link did not warm up.
+    ///
+    /// Name: provisional, minted 2026-12-19 (UTC) by lane/5094-usb3-hubs.
+    HubPortWarmResetTimeout = 20,
+    /// A USB 3 hub port's hot reset never finished.
+    ///
+    /// Name: provisional, minted 2026-12-19 (UTC) by lane/5094-usb3-hubs.
+    HubPortHotResetTimeout = 21,
+    /// A USB 3 hub port did not enable after its reset.
+    ///
+    /// Name: provisional, minted 2026-12-19 (UTC) by lane/5094-usb3-hubs.
+    HubPortResetRecoveryFailed = 22,
 }
 
 impl BringUpStep {
@@ -466,6 +478,9 @@ impl BringUpStep {
             17 => BringUpStep::BadHandoff,
             18 => BringUpStep::HubFailed,
             19 => BringUpStep::NoRoomForDevice,
+            20 => BringUpStep::HubPortWarmResetTimeout,
+            21 => BringUpStep::HubPortHotResetTimeout,
+            22 => BringUpStep::HubPortResetRecoveryFailed,
             _ => return None,
         })
     }
@@ -502,6 +517,11 @@ impl BringUpStep {
             BringUpStep::HubFailed => "a hub, or a port on one, could not be brought up",
             BringUpStep::NoRoomForDevice => {
                 "a device was found with no room left for it, or behind too many hubs"
+            }
+            BringUpStep::HubPortWarmResetTimeout => "a USB 3 hub port's link did not warm up",
+            BringUpStep::HubPortHotResetTimeout => "a USB 3 hub port's hot reset never finished",
+            BringUpStep::HubPortResetRecoveryFailed => {
+                "a USB 3 hub port did not enable after its reset"
             }
         }
     }
@@ -736,16 +756,28 @@ mod tests {
         }
         assert_eq!(BringUpStep::from_code(0), None);
         // Every code a driver sends names its step, and no two steps read the same.
-        for code in 1..=19u8 {
+        for code in 1..=22u8 {
             let step = BringUpStep::from_code(code).unwrap();
-            for other in code + 1..=19 {
+            for other in code + 1..=22 {
                 assert_ne!(
                     step.sentence(),
                     BringUpStep::from_code(other).unwrap().sentence()
                 );
             }
         }
-        assert_eq!(BringUpStep::from_code(20), None);
+        assert_eq!(
+            BringUpStep::from_code(20),
+            Some(BringUpStep::HubPortWarmResetTimeout)
+        );
+        assert_eq!(
+            BringUpStep::from_code(21),
+            Some(BringUpStep::HubPortHotResetTimeout)
+        );
+        assert_eq!(
+            BringUpStep::from_code(22),
+            Some(BringUpStep::HubPortResetRecoveryFailed)
+        );
+        assert_eq!(BringUpStep::from_code(23), None);
         assert_eq!(
             keyboard_route_of(keyboard_route(3, 0x1_2345)),
             (3, 0x1_2345)
