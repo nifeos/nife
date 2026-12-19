@@ -626,7 +626,7 @@ mod live_swap_tests;
 /// (milestone 22 (trusted init) phase B.1; DECISIONS §26 (the fault endpoint), its milestone 22
 /// phase B.1 section).
 ///
-/// Cross-ISA: one hash implementation (`crates/measured_boot`) and one trust root `build.rs`
+/// Cross-ISA: one hash implementation (`partsfoundry/sha256_digest`) and one trust root `build.rs`
 /// generates into the kernel, checked from the boot path on every architecture (`boot_progenitor`,
 /// and riscv's `riscv64_initial_ramdisk_demo`). A real refusal halts the machine, so these test the
 /// decision: the function the boot path consults says Ok for the initial ramdisk QEMU loaded (the
@@ -1325,7 +1325,7 @@ mod ninth_pass_supervision_tests;
 /// pass at the confinement claim, claims 10 and 11). A confined budget holder's `MemoryRegion::MAP`
 /// is refused `BadPointer` for a kernel-half and an unaligned address, tied to the proved
 /// `is_user_page_virtual_address` gate, and every `Flags` a mapping path installs is writable or user-executable,
-/// never both. One layer up from `crates/page_tables`'s per-format proofs.
+/// never both. One layer up from `page_tables`'s per-format proofs.
 ///
 /// Cross-ISA: the gate is instantiated at the running architecture's `Format` (DECISIONS §19).
 #[cfg(test)]

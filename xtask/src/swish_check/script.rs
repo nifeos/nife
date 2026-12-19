@@ -21,6 +21,7 @@ pub(super) use fault_relay::{FAULT_RELAY_LINE, FAULT_RELAY_SCRIPT};
 pub(super) use file_service_restart::{CRASHING_LINE, FILE_SERVICE_RESTART_SCRIPT};
 pub(super) use interrupts::{INTERRUPTED_LATE, SWISH_CHECK_INTERRUPTED};
 pub(super) use line::{JOB_DID_NOT_RUN, Line, asked, interrupted_at_prompt, keys, line};
+pub(super) use scope::{CONSOLE_LEDGER_AFTER, CONSOLE_LEDGER_BEFORE};
 pub(super) use std_programs::{SWISH_CHECK_LARGE_IMAGE_BOOT, SWISH_CHECK_WINDOW_IMAGE_BOOT};
 
 use super::*;

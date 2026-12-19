@@ -11,9 +11,9 @@
 //!
 //! # BUGS
 //!
-//! - The child's process region is charged to the console's ceiling with no virtual-machine test:
-//!   the prompt cannot read the ledger yet, so no line can tell this region's charge from the job
-//!   pool's. J9 of nifeos/nife#4824 adds the line.
+//! - The child's process region is charged to the console's ceiling, and a `free` before and after
+//!   a child sees the same parent ledger, the pages having been returned: neither reading tells
+//!   that charge from a job-pool split.
 //!
 //! Name: provisional (milestone 52's lane, 2026-12-11 UTC).
 

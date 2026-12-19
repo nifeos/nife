@@ -13,6 +13,7 @@ impl Host {
         &mut self,
         d: usize,
         hub: universal_serial_bus_host::hub::Hub,
+        bus: descriptor::Speed,
     ) -> Result<(), Fail> {
         let Some(device) = self.devices[d] else {
             return Err((BringUpStep::NoRoomForDevice, 0));
@@ -22,11 +23,16 @@ impl Host {
             return Err((BringUpStep::NoRoomForDevice, 0));
         }
         let speed = device.context.speed;
-        self.transfer(d, SetupPacket::set_configuration(hub.configuration()))?;
+        self.transfer(d, SetupPacket::set_configuration(hub.configuration_value()))?;
         let n = self.transfer(d, get_hub_descriptor(MAXIMUM_HUB_DESCRIPTOR_BYTES))?;
         // SAFETY: as in `configure`.
-        let hub_descriptor = HubDescriptor::parse(&unsafe { control_buffer().as_slice() }[..n])
-            .map_err(|r| (BringUpStep::HubFailed, hub_code(r)))?;
+        let hub_descriptor =
+            match parse_hub_descriptor(bus, &unsafe { control_buffer().as_slice() }[..n]) {
+                Ok(HubDescriptors::HighSpeed(descriptor)) => descriptor,
+                // The driver serves USB 2 hubs only, so a USB 3 hub keeps the bring-up detail code 8.
+                Ok(HubDescriptors::SuperSpeed(_)) => return Err((BringUpStep::HubFailed, 8)),
+                Err(refusal) => return Err((BringUpStep::HubFailed, hub_code(refusal))),
+            };
 
         let endpoint = context::endpoint_index(hub.endpoint());
         // Alternate setting 0 runs a hub with a translator per port as one with a single
@@ -157,7 +163,7 @@ impl Host {
                 continue;
             };
             stack[depth - 1].1 = next + 1;
-            match self.bring_up_port(hub, PortConnection::new(port)) {
+            match self.bring_up_port(hub, HighSpeedPortConnection::new(port)) {
                 Ok(Some(d)) => {
                     let is_hub = matches!(
                         self.devices[d],
@@ -182,11 +188,13 @@ impl Host {
     pub(super) fn bring_up_port(
         &mut self,
         d: usize,
-        plan: PortConnection,
+        plan: HighSpeedPortConnection,
     ) -> Result<Option<usize>, Fail> {
         let port = plan.port();
         match self.drive_port(d, plan)? {
-            PortProgress::Enabled { speed } => self.enumerate_on_hub(d, port, speed).map(Some),
+            HighSpeedPortProgress::Enabled { speed } => {
+                self.enumerate_on_hub(d, port, speed).map(Some)
+            }
             _ => Ok(None),
         }
     }
@@ -220,8 +228,8 @@ impl Host {
     pub(super) fn drive_port(
         &mut self,
         d: usize,
-        plan: PortConnection,
-    ) -> Result<PortProgress, Fail> {
+        plan: HighSpeedPortConnection,
+    ) -> Result<HighSpeedPortProgress, Fail> {
         let port = plan.port();
         let end = self.run_plan(d, plan);
         if end.is_err() {
@@ -236,8 +244,8 @@ impl Host {
     pub(super) fn run_plan(
         &mut self,
         d: usize,
-        mut plan: PortConnection,
-    ) -> Result<PortProgress, Fail> {
+        mut plan: HighSpeedPortConnection,
+    ) -> Result<HighSpeedPortProgress, Fail> {
         let end = deadline(HUB_PORT_TIMEOUT_MILLISECONDS);
         while !past(end) {
             let n = match plan.action() {
@@ -250,7 +258,7 @@ impl Host {
             // SAFETY: as in `configure`; after a wait or a request with no data stage, `n` is 0.
             let reply = &unsafe { control_buffer().as_slice() }[..n];
             match plan.advance(reply) {
-                Ok(PortProgress::Continue(next)) => plan = next,
+                Ok(HighSpeedPortProgress::Continue(next)) => plan = next,
                 Ok(end) => return Ok(end),
                 Err(refusal) => return Err((BringUpStep::HubFailed, port_code(refusal))),
             }
@@ -407,8 +415,8 @@ impl Host {
     /// arrived when no keyboard is being served. One that arrives while a keyboard is served has
     /// its port disabled, so it never answers at address 0 beside the next device brought up.
     pub(super) fn service_hub_port(&mut self, d: usize, port: NonZeroU8) {
-        match self.drive_port(d, PortConnection::after_status_change(port)) {
-            Ok(PortProgress::Enabled { speed }) => {
+        match self.drive_port(d, HighSpeedPortConnection::after_status_change(port)) {
+            Ok(HighSpeedPortProgress::Enabled { speed }) => {
                 // A connection change on a port that still holds devices is a replug.
                 self.tear_down_below(Some(d), port.get());
                 if self.keyboard.is_some() {
@@ -419,10 +427,10 @@ impl Host {
                     self.walk(child);
                 }
             }
-            Ok(PortProgress::Empty) => self.tear_down_below(Some(d), port.get()),
+            Ok(HighSpeedPortProgress::Empty) => self.tear_down_below(Some(d), port.get()),
             // Not a connection change. A port the hub disabled or stopped powering has lost its
             // device all the same (USB 2.0 section 11.24.2.7.2.2).
-            Ok(PortProgress::OtherChange(status))
+            Ok(HighSpeedPortProgress::OtherChange(status))
                 if !(status.is_connected() && status.is_enabled() && status.is_powered()) =>
             {
                 self.tear_down_below(Some(d), port.get());
@@ -444,6 +452,6 @@ pub(super) fn clear_endpoint_halt(address: u8) -> SetupPacket {
         request: request::CLEAR_FEATURE,
         value: 0,
         index: u16::from(address),
-        length: 0,
+        length_bytes: 0,
     }
 }

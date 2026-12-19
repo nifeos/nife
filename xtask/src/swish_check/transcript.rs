@@ -1,4 +1,4 @@
-//! **Reading a transcript two writers share**: the kernel's fault tokens, the job pool's
+//! **Reading a transcript two writers share**: the kernel's fault tokens, the console session's
 //! `free` row, markers found through a shuffle, and the boot claim. See
 //! nifeos/record:notes/swish-check-harness.md, "Two writers share one UART".
 //!
@@ -33,18 +33,18 @@ pub(super) const KERNEL_FAULT_TOKENS: [&str; 6] = [
 /// last one it sees and fails if the kernel flagged it as past the recorded peak.
 pub(super) const SLOT_GAUGE: &str = "capability slots:";
 
-/// **What the shell's own budget holds when no job does**, in KiB: its page tables, its exit
+/// **What the console session's ledger holds when no job does**, in KiB: its page tables, its exit
 /// endpoint, its sleeper and the other pages it keeps for the session. Measured on aarch64 on
 /// 2026-10-27 (UTC) as the first `free` row less `free`'s own region: 268 less 192. Name:
 /// provisional (milestone 933's lane).
 pub(super) const SHELL_STATIC_KIBIBYTES: u64 = 80;
 
-/// **The most of the shell's budget `free`'s `Yours:` line may report in use**, in KiB: the shell's
-/// own static pages, and two job regions (`program_table::JOB_REGION_PAGES`, 60 pages of 4 KiB). One
-/// is `free`'s own, which its BUGS says it counts. The other is slack for a job the shell has not
-/// yet collected. A reading above is a region the shell split off and did not get back. Since
-/// milestone 933 (every job is built the way a supervised job is) the row describes the shell's
-/// budget and not the progenitor's pool. Name: provisional.
+/// **The most of the console session's ledger `free`'s `Yours:` line may report in use**, in KiB:
+/// the console's own static pages, and two job regions (`program_table::JOB_REGION_PAGES`, 60 pages
+/// of 4 KiB). One is `free`'s own, which its BUGS says it counts. The other is slack for a job the
+/// console has not yet collected. A reading above is a region the console's arena gave out and did
+/// not get back. The row describes the console session's arena, not the progenitor's job pool, and
+/// each `swish -c` asks the service for its slice and charges it to that ceiling. Name: provisional.
 pub(super) const YOURS_CEILING_KIBIBYTES: u64 = SHELL_STATIC_KIBIBYTES + 2 * 60 * 4;
 
 /// The used figure of the first `Yours:` row in `transcript`, in KiB, or `None` when there is none

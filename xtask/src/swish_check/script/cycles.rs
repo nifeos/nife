@@ -1,14 +1,15 @@
 //! **A hundred spawn-and-reap cycles of a job the shell holds** (milestone 933 (every job is built
-//! the way a supervised job is)): `free`'s `Yours:` row before and after, which `boot.rs` requires
-//! to be the same. A region the shell split off its budget and did not get back, or a window the
-//! progenitor did not free, would show as pages used that a hundred jobs only grow. The shell's
-//! budget could not hold a hundred leaked regions at all, so a leak of a whole region fails the run
-//! with "could not spawn" before it fails the comparison, and a smaller one fails the comparison.
+//! the way a supervised job is)): `free`'s `Yours:` row, the console session's arena as
+//! `MemoryRegion::USAGE` sees it, before and after, which `boot.rs` requires to be the same. A
+//! region the console's arena gave out and did not get back, or a window the progenitor did not
+//! free, would show as pages used that a hundred jobs only grow: one leaked region fails the
+//! comparison, and so does a smaller leak.
 //!
 //! [`CHILD_CYCLES`] isolated children run in the same window (nifeos/nife#4785): each `swish -c`
-//! splits its child's budget off this shell's, and a budget not destroyed once the child answers
-//! is stranded for the rest of the boot. One stranded budget fails the comparison, and once the
-//! shell's pool is spent the next line fails with "cannot give a child its memory".
+//! asks the service for its child's slice, charged to the console's ceiling, and a slice not
+//! destroyed once the child answers is stranded for the rest of the boot. One stranded slice fails
+//! the comparison, and once the ceiling is spent the next line fails with "cannot give a child its
+//! memory".
 //!
 //! The capability-slot gauge must not rise from the third child line to `CYCLES_AFTER`
 //! (nifeos/nife#4780, #4811).

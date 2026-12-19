@@ -5,7 +5,8 @@
 //! What a session has charged is its arena's watermark (`moho_abi::usage::COMMITTED`), which the
 //! kernel counts: every region the session holds is split from its arena, so the service keeps no
 //! copy of a region it grants and reads the watermark at each request ([`SessionLedger::admit`]).
-//! The console's arena is the shell's budget.
+//! The console's arena is the shell's budget. An isolated child is a session too, and its ceiling
+//! is its slice, charged whole to the parent's ledger, so this table holds only the root sessions.
 //!
 //! Rulings (2026-12-12 UTC): fork 1 A, provisional, maintainer: a build-time table in this crate,
 //! one row for each kind of session, whose sum the boot checks against the pool, with today's
@@ -16,16 +17,12 @@
 //!   ([`Ceiling::ShellBudget`]) and not a number, because the machine's memory decides it.
 //! - A graphical terminal session's ceiling is [`GRAPHICAL_TERMINAL_SESSION_PAGES`], what one
 //!   session is built from today. Its row counts only on a boot that can launch one.
-//! - The pool the sum is checked against is the remainder pool plus the console's budget, because
-//!   J6 of nifeos/nife#4824 returns that budget to the pool. The check asks whether a graphical
-//!   session fits beside the console in what the boot leaves to sessions.
+//! - The pool the sum is checked against is the remainder pool plus the console's budget, which is
+//!   the console session's arena. The check asks whether a graphical session fits in the remainder
+//!   pool beside the console.
 //!
 //! # BUGS
-//! - Until J6, the console's budget is split before the remainder pool and is counted as part of
-//!   the pool, so the check promises nothing the boot does not already hold.
 //! - The watermark charges a session for a hole under a live region until the regions above it go.
-//! - Until J6 of nifeos/nife#4824, the console shell also splits jobs from its arena itself, and
-//!   those splits count against its ceiling as any other would.
 //!
 //! Name: provisional, minted 2026-12-13 (UTC) by lane/session-ceilings.
 

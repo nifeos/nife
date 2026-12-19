@@ -202,7 +202,11 @@ fn a_return_to_ring_three_outside_the_user_half_kills_only_the_thread() {
 /// an NMI taken after its last instruction pushes one, and the NMI's return on its own stack has
 /// no exit-side check behind it.
 ///
-/// Falsification: replayable `system_tests/falsifications/user.user_half_entry_tests.the_top_page_of_the_user_half_is_never_mapped.patch`
+/// Falsification: attested 2026-12-08. The defect was `Ia32e` mapping the whole low half, so a
+/// program could place code in the last page below the canonical edge and a `syscall` in its last
+/// two bytes handed the kernel a non-canonical return address. `MAP_INTO` then mapped the top page
+/// and answered `Ok(0)` instead of refusing it. The defect lives in the `page_tables` repository
+/// now, so no patch here can replay it.
 ///
 /// Name: provisional, minted 2026-12-08 (UTC) by lane/x86-noncanonical-user-rip.
 #[cfg(target_arch = "x86_64")]

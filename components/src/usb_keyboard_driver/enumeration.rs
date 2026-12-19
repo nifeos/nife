@@ -150,9 +150,10 @@ impl Host {
             return Err((BringUpStep::BadDeviceDescriptor, n as u32));
         }
         let b0 = control_buffer().read_volatile::<u8>(7);
-        let Some(packet) =
-            bus_speed(speed).and_then(|bus| descriptor::control_maximum_packet_size_bytes(b0, bus))
-        else {
+        let Some(bus) = bus_speed(speed) else {
+            return Err((BringUpStep::BadControlPacket, b0.into()));
+        };
+        let Some(packet) = descriptor::control_maximum_packet_size_bytes(b0, bus) else {
             return Err((BringUpStep::BadControlPacket, b0.into()));
         };
         if packet != packet0 {
@@ -193,7 +194,7 @@ impl Host {
         // SAFETY: as above.
         let header = ConfigurationHeader::parse(&unsafe { control_buffer().as_slice() }[..n])
             .map_err(|r| (BringUpStep::NotABootKeyboard, descriptor_code(r)))?;
-        let total = header.total_length().min(PAGE_BYTES as u16);
+        let total = header.total_length_bytes().min(PAGE_BYTES as u16);
         let n = self.transfer(
             d,
             SetupPacket::get_descriptor(descriptor::CONFIGURATION, 0, total),
@@ -206,7 +207,7 @@ impl Host {
             (Ok(keyboard), _) if self.keyboard.is_none() => {
                 self.configure_keyboard(d, keyboard, device_descriptor)
             }
-            (_, Ok(hub)) => self.configure_hub(d, hub),
+            (_, Ok(hub)) => self.configure_hub(d, hub, bus),
             (Err(refusal), Err(HubError::NoHub)) => {
                 Err((BringUpStep::NotABootKeyboard, boot_keyboard_code(refusal)))
             }
@@ -228,7 +229,10 @@ impl Host {
             return Err((BringUpStep::NoRoomForDevice, 0));
         };
         let speed = device.context.speed;
-        self.transfer(d, SetupPacket::set_configuration(keyboard.configuration()))?;
+        self.transfer(
+            d,
+            SetupPacket::set_configuration(keyboard.configuration_value()),
+        )?;
         // Both tolerated when stalled: some keyboards refuse SET_PROTOCOL and report boot anyway,
         // and SET_IDLE is optional for a boot device (HID 1.11 section 7.2.4).
         let _ = self.transfer(d, set_boot_protocol(keyboard.interface()));
@@ -297,8 +301,8 @@ impl Host {
         self.lights = KeyboardLights::new();
         self.lights_halted = false;
         self.found = Some((
-            device_descriptor.vendor(),
-            device_descriptor.product(),
+            device_descriptor.vendor_id(),
+            device_descriptor.product_id(),
             speed.get(),
         ));
         Ok(())

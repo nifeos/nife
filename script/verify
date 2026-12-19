@@ -491,7 +491,6 @@ set -- -j "${VERIFY_JOBS:-4}" --output-format=terse "$@"
 # `script/lint`'s `sh -n` section refuses an apostrophe here on every host; this comment is why a
 # future editor should not just delete that check to add one back.
 CRATES="$(cat <<'TABLE'
-page_tables	73	the address arithmetic, and the page set for an IOMMU domain
 memory_regions	553	the untyped-region accounting, no double-free
 queue_lock	168	the queue lock line: at most one holder, the earliest to join, and a fast take only on an empty line
 boot_ladder	180	the verdict reader: a count never overflows and a name list holds only plain names
@@ -500,7 +499,6 @@ caretaker_start_conventions	2	the start conventions: a packed name comes back wh
 allocation_cache	3	the size-class arithmetic: a request lands in a class that holds it, and the heap layout is never empty or smaller
 address_space_id	1	the TLB tag allocator
 package_archive	4	a package file is refused or read entirely inside itself, on bytes the solver chose
-measured_boot	52	a digest text form reads back as itself, and nothing but a labeled sha256 parses
 sealed_pair	41	a digest is found in a kernel image exactly when it is there, at any offset, and a table line vouches for an entry exactly when its digest is that of the entry
 network_stack	254	the ephemeral cursor never moves back, hands out no held port and clears every earlier stack
 direct_memory_access_validator	113	the DMA-confinement validator, no descriptor escapes the grant

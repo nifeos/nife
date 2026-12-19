@@ -408,7 +408,7 @@ impl Host {
     ) -> Result<usize, Fail> {
         let base = device_base(d) + direct_memory_access::CONTROL_RING_OFFSET_BYTES;
         let setup = request.setup();
-        let length = setup.length.min(PAGE_BYTES as u16);
+        let length = setup.length_bytes.min(PAGE_BYTES as u16);
         if let Some(data) = request.data() {
             fill(direct_memory_access::CONTROL_BUFFER * PAGE_BYTES, data);
         }

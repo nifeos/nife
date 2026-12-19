@@ -289,7 +289,7 @@ fn attack_a_grant(rights: u64, writable: bool) -> Option<u64> {
 #[cfg(target_arch = "aarch64")]
 fn describe_escape(v: u64) -> &'static str {
     use file_system_fixture::escape;
-    if v & escape::SECOND_FILE != 0 {
+    if v & escape::UNGRANTED_FILE != 0 {
         "it opened a file the grant does not designate"
     } else if v & escape::WROTE != 0 {
         "it wrote through a read-only grant"

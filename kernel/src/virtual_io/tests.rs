@@ -400,7 +400,12 @@ fn a_second_queue_validates_on_its_own_block() {
 ///
 /// The record below is AMD-Vi's, replayed on the `NIFE_IOMMU=amd` machine; the other three units
 /// carry this claim without one.
-/// Falsification: replayable `kernel/falsifications/virtual_io.tests.the_iommu_faults_a_dma_that_escapes_the_domain.patch`
+/// Falsification: attested 2026-10-04. The defect was `AmdVi::device_table_entry` dropping `Mode`
+/// = 4 while keeping `V`, `TV`, `IR` and `IW`, the entry AMD 48882 rev 2.62 Table 7 defines as
+/// translation disabled. The device reached every address with read and write permission, the
+/// escape read landed, and no fault was logged for it, so the test's
+/// `fault.expect(...)` failed. The defect lives in the `page_tables` repository now, so no patch
+/// here can replay it.
 #[test_case]
 fn the_iommu_faults_a_dma_that_escapes_the_domain() {
     let Some(d) = crate::pci::find_block_device() else {

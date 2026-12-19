@@ -284,8 +284,8 @@ mod tests {
             let setup = plan.transfer().setup_packet;
             let index = setup.value as u8;
             let reply = match (setup.request, setup.value >> 8, index) {
-                (6, 1, _) => device[..usize::from(setup.length).min(18)].to_vec(),
-                (6, 2, _) => configuration[..usize::from(setup.length).min(18)].to_vec(),
+                (6, 1, _) => device[..usize::from(setup.length_bytes).min(18)].to_vec(),
+                (6, 2, _) => configuration[..usize::from(setup.length_bytes).min(18)].to_vec(),
                 (6, 3, 0) => std::vec![4, 3, 9, 4],
                 (6, 3, 1) => string_descriptor("Maker\n"),
                 (6, 3, 2) => string_descriptor("Thing"),

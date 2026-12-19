@@ -116,7 +116,7 @@ mod tests {
     #[test]
     fn the_status_stage_flows_against_the_data_stage_and_in_when_there_is_none() {
         let mut data_out = SetupPacket::set_configuration(1);
-        data_out.length = 8;
+        data_out.length_bytes = 8;
         assert_eq!(
             [
                 after_setup(SetupPacket::get_descriptor(1, 0, 8), 8),

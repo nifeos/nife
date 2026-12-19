@@ -200,7 +200,7 @@ pub(super) enum Line<'a> {
 /// words before the manager column existed (read as `NO_MANAGER`); a pointer line is
 /// `default <program> <digest>`; a `grant` line is any line that begins `grant ` and is skipped unchecked; an answered line is
 /// `answered console`, or `answered approval <name> <digest>`; anything else is malformed. A
-/// digest is its text form, `sha256:<64 hex>` (`measured_boot::parse_digest`), so an unlabeled or
+/// digest is its text form, `sha256:<64 hex>` (`sha256_digest::parse_digest`), so an unlabeled or
 /// unknown one makes the line malformed and the table unreadable. A row's first word is the key,
 /// which is why `default`, `grant` and `answered` are words no digest can be: none has a label.
 pub(super) fn classify(line: &str) -> Line<'_> {
@@ -883,7 +883,7 @@ impl Writer<'_> {
     /// The generation's one `answered` line: how its answer was given (milestone 911), after the
     /// rows and pointers.
     fn answered(&mut self, a: &Answered<'_>) -> Result<(), Error> {
-        let mut line = [0u8; 16 + 32 + measured_boot::DIGEST_TEXT_LEN];
+        let mut line = [0u8; 16 + 32 + measured_boot::DIGEST_TEXT_BYTES];
         let n = a.write(&mut line)?;
         self.bytes(&line[..n])
     }

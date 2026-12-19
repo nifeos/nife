@@ -161,8 +161,8 @@ dependencies = [
 [[package]]
 name = "file_system_fixture"
 version = "0.1.0"
+source = "git+https://github.com/nifeos/file_system_fixture?rev=634582b522e61a68efb17a979697e648a90ce2d8#634582b522e61a68efb17a979697e648a90ce2d8"
 dependencies = [
- "caretaker_start_conventions",
  "moho_abi",
 ]
 

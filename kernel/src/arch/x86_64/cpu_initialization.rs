@@ -76,7 +76,7 @@ pub(super) fn give_write_combining_a_page_attribute_entry() {
 /// Establish `CR4.SMEP` set, so ring 0 cannot execute an instruction fetched from a page whose
 /// `U/S` bit says it belongs to ring 3.
 ///
-/// `crates/page_tables`'s decoder reports a user page as not kernel-executable, and that is true only
+/// `page_tables`'s decoder reports a user page as not kernel-executable, and that is true only
 /// with this bit set. Setting it without `CPUID.(7,0):EBX[7]` is `#GP`, so a CPU that does not
 /// offer it is left alone and the boot line says ring 0 can execute ring-3 pages there. Per core:
 /// `CR4` is per-CPU state. See nifeos/record:notes/x86-port/cpu-state.md.

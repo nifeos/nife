@@ -8,7 +8,7 @@ use extensible_host_controller_interface::context::SlotContext;
 use extensible_host_controller_interface::{PortNumber, PortSpeed, context, port};
 use universal_serial_bus_host::descriptor::Speed;
 use universal_serial_bus_host::hub::{
-    HubDescriptor, PortAction, PortConnection, PortProgress, clear_port_enable,
+    HighSpeedPortConnection, HighSpeedPortProgress, HubDescriptor, PortAction, clear_port_enable,
 };
 
 use crate::device;
@@ -133,7 +133,7 @@ fn enable_root_port(host: &Host, n: PortNumber) -> Option<PortSpeed> {
 /// reads that differs from the last.
 fn enable_hub_port(host: &mut Host, depth: usize, number: u8) -> Option<PortSpeed> {
     let path = host.devices[depth]?.path();
-    let mut plan = PortConnection::new(NonZeroU8::new(number)?);
+    let mut plan = HighSpeedPortConnection::new(NonZeroU8::new(number)?);
     let end = deadline(HUB_PORT_TIMEOUT_MILLISECONDS);
     let mut last = [0u8; 4];
     loop {
@@ -166,8 +166,8 @@ fn enable_hub_port(host: &mut Host, depth: usize, number: u8) -> Option<PortSpee
             );
         }
         match plan.advance(reply) {
-            Ok(PortProgress::Continue(next)) => plan = next,
-            Ok(PortProgress::Enabled { speed }) => {
+            Ok(HighSpeedPortProgress::Continue(next)) => plan = next,
+            Ok(HighSpeedPortProgress::Enabled { speed }) => {
                 line!("hub-port {path} port {number} enabled {speed:?}");
                 return match speed {
                     Speed::Full => Some(PortSpeed::FULL),
