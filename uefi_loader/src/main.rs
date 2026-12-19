@@ -39,6 +39,8 @@
 #![no_main]
 
 use core::ptr;
+#[cfg(target_arch = "x86_64")]
+use core::ptr::NonNull;
 
 // **UEFI through `r-efi`** (milestone 784 (reuse what the tree wrote), item (e), ruled
 // 2026-10-20 UTC under §46 (thin primitives or whole subsystems)). Its tables are complete and in

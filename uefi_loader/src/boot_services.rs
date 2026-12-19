@@ -11,6 +11,8 @@
 
 use core::ffi::c_void;
 use core::ptr;
+#[cfg(target_arch = "x86_64")]
+use core::ptr::NonNull;
 
 use r_efi::efi::{self, AllocateType, BootServices, MemoryType};
 
@@ -127,12 +129,12 @@ pub(crate) fn handle_protocol(
     services: &BootServices,
     handle: efi::Handle,
     guid: efi::Guid,
-) -> Option<*mut c_void> {
+) -> Option<NonNull<c_void>> {
     let mut guid = guid;
     let mut interface: *mut c_void = ptr::null_mut();
     // SAFETY: a boot service (see this module's header). The firmware reads the GUID, though the
     // signature says `*mut`, and writes only `interface`; a handle it does not know is an error
     // status, not undefined behavior.
     let status = unsafe { (services.handle_protocol)(handle, &mut guid, &mut interface) };
-    (status == SUCCESS && !interface.is_null()).then_some(interface)
+    NonNull::new(interface).filter(|_| status == SUCCESS)
 }

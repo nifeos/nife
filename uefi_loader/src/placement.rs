@@ -140,7 +140,7 @@ pub(crate) fn place_boot_file(
     };
     // SAFETY: the firmware answered `HandleProtocol` with a pointer to its own
     // `EFI_LOADED_IMAGE_PROTOCOL` for this image handle, which outlives boot services.
-    let loaded = unsafe { &*interface.cast::<loaded_image::Protocol>() };
+    let loaded = unsafe { interface.cast::<loaded_image::Protocol>().as_ref() };
     // `device_handle` is read and `image_base`/`image_size` deliberately are not, though they look
     // like the easy answer. They describe the image as *loaded*: sections placed at their RVAs, with
     // section alignment between them. Writing those bytes to a disk would produce something that is
@@ -163,10 +163,11 @@ pub(crate) fn place_boot_file(
     let mut root: *mut file::Protocol = ptr::null_mut();
     // SAFETY: `filesystem` is the firmware's own protocol interface, and `open_volume` is its
     // first method.
-    if unsafe { ((*filesystem).open_volume)(filesystem, &mut root) } != SUCCESS || root.is_null() {
+    let volume = unsafe { (filesystem.as_ref().open_volume)(filesystem.as_ptr(), &mut root) };
+    let Some(root) = NonNull::new(root).filter(|_| volume == SUCCESS) else {
         say(table, "uefi_loader: could not open the boot volume\r\n");
         return None;
-    }
+    };
 
     let mut path = [0u16; 64];
     let units = utf16(BOOT_FILE_PATH, &mut path);
@@ -174,38 +175,38 @@ pub(crate) fn place_boot_file(
     // SAFETY: `root` is the firmware's open volume; `path` is NUL-terminated within its own buffer,
     // and `Open` only reads it though its signature says `*mut`.
     let opened = unsafe {
-        ((*root).open)(
-            root,
+        (root.as_ref().open)(
+            root.as_ptr(),
             &mut file,
             path[..units].as_mut_ptr(),
             file::MODE_READ,
             0,
         )
     };
-    if opened != SUCCESS || file.is_null() {
+    let Some(file) = NonNull::new(file).filter(|_| opened == SUCCESS) else {
         say(table, "uefi_loader: no ");
         say(table, BOOT_FILE_PATH);
         say(table, " on the boot volume; cannot install\r\n");
         // SAFETY: `root` is open and `close` is its own method.
-        unsafe { ((*root).close)(root) };
+        unsafe { (root.as_ref().close)(root.as_ptr()) };
         return None;
-    }
+    };
 
     // Seek to the end and ask where that was, which is the specification's own way of asking a
     // file how long it is without decoding an `EFI_FILE_INFO` and its variable-length name.
     let mut length = 0u64;
     // SAFETY: `file` is open; both calls are its own methods and `length` is ours.
     let sized = unsafe {
-        ((*file).set_position)(file, FILE_POSITION_END) == SUCCESS
-            && ((*file).get_position)(file, &mut length) == SUCCESS
-            && ((*file).set_position)(file, 0) == SUCCESS
+        (file.as_ref().set_position)(file.as_ptr(), FILE_POSITION_END) == SUCCESS
+            && (file.as_ref().get_position)(file.as_ptr(), &mut length) == SUCCESS
+            && (file.as_ref().set_position)(file.as_ptr(), 0) == SUCCESS
     };
     if !sized || length == 0 || length > BOOT_FILE_MAXIMUM {
         say(table, "uefi_loader: could not size the boot file\r\n");
         // SAFETY: both handles are open.
         unsafe {
-            ((*file).close)(file);
-            ((*root).close)(root);
+            (file.as_ref().close)(file.as_ptr());
+            (root.as_ref().close)(root.as_ptr());
         }
         return None;
     }
@@ -215,8 +216,8 @@ pub(crate) fn place_boot_file(
         say(table, "uefi_loader: no memory for the boot file\r\n");
         // SAFETY: both handles are open.
         unsafe {
-            ((*file).close)(file);
-            ((*root).close)(root);
+            (file.as_ref().close)(file.as_ptr());
+            (root.as_ref().close)(root.as_ptr());
         }
         return None;
     };
@@ -228,8 +229,13 @@ pub(crate) fn place_boot_file(
         let mut want = (length - done) as usize;
         // SAFETY: `pages` covers `length` bytes at `base`, granted exclusively above, and `done` is
         // below `length`.
-        let status =
-            unsafe { ((*file).read)(file, &mut want, (base + done) as *mut core::ffi::c_void) };
+        let status = unsafe {
+            (file.as_ref().read)(
+                file.as_ptr(),
+                &mut want,
+                (base + done) as *mut core::ffi::c_void,
+            )
+        };
         if status != SUCCESS || want == 0 {
             break;
         }
@@ -237,8 +243,8 @@ pub(crate) fn place_boot_file(
     }
     // SAFETY: both handles are open and `close` is each one's own method.
     unsafe {
-        ((*file).close)(file);
-        ((*root).close)(root);
+        (file.as_ref().close)(file.as_ptr());
+        (root.as_ref().close)(root.as_ptr());
     }
     if done != length {
         say(
@@ -299,7 +305,7 @@ pub(crate) fn usb_settle_microseconds_from_boot_file(
     // SAFETY: the firmware answered `HandleProtocol` with a pointer to its own
     // `EFI_LOADED_IMAGE_PROTOCOL` for this image handle, which outlives boot services, as in
     // `place_boot_file`.
-    let loaded = unsafe { &*interface.cast::<loaded_image::Protocol>() };
+    let loaded = unsafe { interface.cast::<loaded_image::Protocol>().as_ref() };
     if loaded.device_handle.is_null() {
         return None;
     }
@@ -314,9 +320,8 @@ pub(crate) fn usb_settle_microseconds_from_boot_file(
     let mut root: *mut file::Protocol = ptr::null_mut();
     // SAFETY: `filesystem` is the firmware's own protocol interface, and `open_volume` is its
     // first method.
-    if unsafe { ((*filesystem).open_volume)(filesystem, &mut root) } != SUCCESS || root.is_null() {
-        return None;
-    }
+    let volume = unsafe { (filesystem.as_ref().open_volume)(filesystem.as_ptr(), &mut root) };
+    let root = NonNull::new(root).filter(|_| volume == SUCCESS)?;
 
     let mut path = [0u16; 64];
     let units = utf16(SETTLE_FILE_PATH, &mut path);
@@ -324,34 +329,34 @@ pub(crate) fn usb_settle_microseconds_from_boot_file(
     // SAFETY: `root` is the firmware's open volume; `path` is NUL-terminated within its own
     // buffer, and `Open` only reads it though its signature says `*mut`.
     let opened = unsafe {
-        ((*root).open)(
-            root,
+        (root.as_ref().open)(
+            root.as_ptr(),
             &mut file,
             path[..units].as_mut_ptr(),
             file::MODE_READ,
             0,
         )
     };
-    if opened != SUCCESS || file.is_null() {
+    let Some(file) = NonNull::new(file).filter(|_| opened == SUCCESS) else {
         // No settle file on this volume: the ordinary boot, and silent.
         // SAFETY: `root` is open and `close` is its own method.
-        unsafe { ((*root).close)(root) };
+        unsafe { (root.as_ref().close)(root.as_ptr()) };
         return None;
-    }
+    };
 
     // Seek to the end and ask where that was, as `place_boot_file` sizes its file.
     let mut length = 0u64;
     // SAFETY: `file` is open; both calls are its own methods and `length` is ours.
     let sized = unsafe {
-        ((*file).set_position)(file, FILE_POSITION_END) == SUCCESS
-            && ((*file).get_position)(file, &mut length) == SUCCESS
-            && ((*file).set_position)(file, 0) == SUCCESS
+        (file.as_ref().set_position)(file.as_ptr(), FILE_POSITION_END) == SUCCESS
+            && (file.as_ref().get_position)(file.as_ptr(), &mut length) == SUCCESS
+            && (file.as_ref().set_position)(file.as_ptr(), 0) == SUCCESS
     };
     if !sized || length > SETTLE_FILE_MAXIMUM {
         // SAFETY: both handles are open.
         unsafe {
-            ((*file).close)(file);
-            ((*root).close)(root);
+            (file.as_ref().close)(file.as_ptr());
+            (root.as_ref().close)(root.as_ptr());
         }
         say_malformed_settle_file(table);
         return None;
@@ -364,8 +369,8 @@ pub(crate) fn usb_settle_microseconds_from_boot_file(
         // SAFETY: `contents` holds `SETTLE_FILE_MAXIMUM` bytes and `done` is below `length`,
         // which the size check above kept at or below that bound.
         let status = unsafe {
-            ((*file).read)(
-                file,
+            (file.as_ref().read)(
+                file.as_ptr(),
                 &mut want,
                 contents
                     .as_mut_ptr()
@@ -380,8 +385,8 @@ pub(crate) fn usb_settle_microseconds_from_boot_file(
     }
     // SAFETY: both handles are open and `close` is each one's own method.
     unsafe {
-        ((*file).close)(file);
-        ((*root).close)(root);
+        (file.as_ref().close)(file.as_ptr());
+        (root.as_ref().close)(root.as_ptr());
     }
     if done != length {
         say_malformed_settle_file(table);

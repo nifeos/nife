@@ -316,7 +316,7 @@ fn path_of(handle: Handle, services: &BootServices) -> Option<&'static [u8]> {
         handle,
         r_efi::protocols::device_path::PROTOCOL_GUID,
     )?;
-    let base = interface.cast::<u8>().cast_const();
+    let base = interface.as_ptr().cast::<u8>().cast_const();
     let len = device_path::length(|at| {
         // SAFETY: `length` asks only for the header at the start of a node it has reached by
         // adding the lengths of the nodes before it, none of them past the end node, and stops
@@ -331,7 +331,7 @@ fn path_of(handle: Handle, services: &BootServices) -> Option<&'static [u8]> {
 /// Read one handle's table, and answer `Some` only if it is a whole disk carrying boot slots.
 fn read_table(handle: Handle, services: &BootServices, scratch: &mut Scratch) -> Option<Disk> {
     let interface = boot_services::handle_protocol(services, handle, block_io::PROTOCOL_GUID)?;
-    let block_io = interface.cast::<BlockIo>();
+    let block_io = interface.as_ptr().cast::<BlockIo>();
     // SAFETY: the firmware answered with its own `EFI_BLOCK_IO_PROTOCOL` for this handle, and the
     // `media` pointer inside it is the firmware's and outlives boot services.
     let media = unsafe { media(block_io) }?;
@@ -630,7 +630,7 @@ fn loaded_image_pointer(
     services: &BootServices,
 ) -> Option<NonNull<loaded_image::Protocol>> {
     let interface = boot_services::handle_protocol(services, handle, loaded_image::PROTOCOL_GUID)?;
-    NonNull::new(interface.cast::<loaded_image::Protocol>())
+    Some(interface.cast::<loaded_image::Protocol>())
 }
 
 /// The fields of `EFI_BLOCK_IO_MEDIA` the chooser reads.
