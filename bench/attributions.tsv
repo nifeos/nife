@@ -957,3 +957,4 @@ aarch64	e391450cb1	sink_throughput	-0.852	nightly-2026-12-16, the compiler term 
 aarch64	e391450cb1	spawn_el0	-0.023	nightly-2026-12-16, the compiler term alone: the restamp A/B on one tree from nightly-2026-12-13 moved these rows; the save's net step also holds the code moves in this range
 aarch64	e391450cb1	map_el0	-0.003	nightly-2026-12-16, the compiler term alone: the restamp A/B on one tree from nightly-2026-12-13 moved these rows; the save's net step also holds the code moves in this range
 aarch64	39c8dcb083	*	*	nightly-2026-12-17, the compiler term alone: the restamp A/B on one tree from nightly-2026-12-16 moved these rows, and the save changes no code
+aarch64	f88143833c	*	*	nightly-2026-12-19, the compiler term alone: the restamp A/B on one tree from nightly-2026-12-18 moved these rows, and the save changes no code
