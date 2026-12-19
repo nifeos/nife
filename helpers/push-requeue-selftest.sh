@@ -472,6 +472,9 @@ printf '{"jobs":[{"id":9,"name":"mutation shard","conclusion":"failure","steps":
 state false false "" false; removal "failed_checks g1 h1"
 run "killed job that is not a prove shard: refused" nonzero "NOT ARMED" -- env ARM_KNOWN_FLAKES="$tmp/flakes-scoped" "$root/helpers/arm.sh" 42
 state false false "" false; removal "failed_checks g1 h1"; one_failed_job "swish-check-x86_64 (the interactive shell, x86_64 under KVM)"
+echo "2026-12-18T23:05:00.0000000Z fatal: unable to access 'https://github.com/nifeos/user_mode_runtime/': Connection timed out after 300038 milliseconds" >"$tmp/joblog-9"
+run "the cargo fetch signature matches a nifeos/* timeout: armed" 0 "known flake cargo-git-fetch-cli" -- env ARM_KNOWN_FLAKES="$here/known-flakes.tsv" "$root/helpers/arm.sh" 42
+state false false "" false; removal "failed_checks g1 h1"; one_failed_job "swish-check-x86_64 (the interactive shell, x86_64 under KVM)"
 echo "2026-12-18T23:05:00.0000000Z ##[error]fatal: unable to access 'https://github.com/nifeos/nife/': Failed to connect to github.com port 443 after 26 ms: Could not connect to server" >"$tmp/joblog-9"
 run "a checkout of nifeos/nife is not a cargo fetch: refused" nonzero "NOT ARMED" -- env ARM_KNOWN_FLAKES="$here/known-flakes.tsv" "$root/helpers/arm.sh" 42
 rm -f "$tmp/runs" "$tmp/jobs" "$tmp"/joblog-*
