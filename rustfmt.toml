@@ -1,6 +1,6 @@
 # rustfmt configuration. There was none until milestone 68, so the tree was formatted by rustfmt's
 # defaults, which leave import order entirely to whoever typed the `use` line. See notes/scripts.md
-# for how this is applied (script/fmt, which reaches all four workspaces).
+# for how this is applied (script/fmt, which reaches every workspace boundary it derives).
 #
 # Every option below is nightly-only, which is affordable here for a reason that does not generalise:
 # the toolchain is PINNED to a nightly in rust-toolchain.toml because the kernel needs

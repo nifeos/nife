@@ -69,7 +69,6 @@ pub struct Algorithm<C> {
     _marker: core::marker::PhantomData<fn() -> C>,
 }
 
-
 // **The nonce and tag sizes are in the bound rather than checked at run time**, so a cipher whose
 // shape did not match TLS 1.3's record layer could not be named above at all. TLS 1.3 fixes both:
 // a 96-bit nonce (RFC 8446 section 5.3) and a 128-bit tag for all three of its AEADs.
@@ -208,10 +207,11 @@ where
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     // `USIZE` lives on `Unsigned`, typenum's trait for a compile-time number. Imported rather than
     // hard-coding 16 twice, which is what this test exists to stop.
     use aes_gcm::aead::array::typenum::Unsigned;
+
+    use super::*;
 
     /// **The tag length is asserted rather than trusted**, because `TAG_LEN` is a constant this
     /// file wrote and everything above sizes buffers with it. A cipher whose tag were a different

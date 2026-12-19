@@ -29,7 +29,8 @@
 
 extern crate alloc;
 
-use alloc::{sync::Arc, vec};
+use alloc::sync::Arc;
+use alloc::vec;
 
 use rustls::crypto::{CryptoProvider, KeyProvider, SecureRandom, WebPkiSupportedAlgorithms};
 use rustls::sign::SigningKey;
