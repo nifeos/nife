@@ -36,11 +36,10 @@
 # posting the reason. After the conflict check it lints the pull request over the
 # queue it joins (`script/preflight-queue --arm-check`) and refuses a red it adds, which
 # `--despite-lint "<why>"` overrides the same way, and refuses when it could not tell (it never arms
-# a pull request it could not lint). A lint a signal killed is also could-not-tell, but exit 4, not 1:
-# the report names the signal and the pull request is not called red, so a watcher can run arm.sh
-# again. A stack that is red without the pull request and gains no new
-# red from it (exit 3) arms with a line saying so. Each rule and its cases are at its check,
-# below.
+# a pull request it could not lint). A lint a signal killed is also could-not-tell, but exit 4,
+# not 1: the report names the signal and the pull request is not called red, so a watcher can run
+# arm.sh again. A stack that is red without the pull request and gains no new red from it (exit 3)
+# arms with a line saying so. Each rule and its cases are at its check, below.
 #
 # Arming is the only way into the queue, and a removal is expensive: it rebuilds the group of every
 # entry behind it and throws away the builds in progress. So never dequeue an entry with another
