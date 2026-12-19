@@ -1695,57 +1695,57 @@ date,workflow,job,variant,kind,name,runs,median_seconds,max_seconds
 2026-12-17,proofs.yml,proofs / loom-plan,,step,Set up job,7,1,2
 2026-12-17,proofs.yml,proofs / loom-plan,,step,budget,7,0,0
 2026-12-17,proofs.yml,proofs / loom-plan,,step,clock,7,0,1
-2026-12-18,ci.yml,check / clippy,,job,,15,27,42
-2026-12-18,ci.yml,check / clippy,,step,Complete job,15,0,1
-2026-12-18,ci.yml,check / clippy,,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,15,0,1
-2026-12-18,ci.yml,check / clippy,,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,15,2,3
-2026-12-18,ci.yml,check / clippy,,step,"Run rustup toolchain install ""$TOOLCHAIN"" --profile minimal --component clippy",15,5,9
-2026-12-18,ci.yml,check / clippy,,step,Run set -e,15,9,20
-2026-12-18,ci.yml,check / clippy,,step,Set up job,15,1,2
-2026-12-18,ci.yml,check / clippy,,step,budget,15,0,0
-2026-12-18,ci.yml,check / clippy,,step,clippy (--cfg kani),14,4,11
-2026-12-18,ci.yml,check / clippy,,step,clippy (all features),14,0,1
-2026-12-18,ci.yml,check / clippy,,step,clock,15,0,1
-2026-12-18,ci.yml,check / coverage,,job,,15,24,61
-2026-12-18,ci.yml,check / coverage,,step,Complete job,15,0,0
-2026-12-18,ci.yml,check / coverage,,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,15,1,1
-2026-12-18,ci.yml,check / coverage,,step,"Run .crate-workflows/helpers/coverage-floor.sh ""85"" ""$COVERAGE_DIR/lcov.info"" ""$GITHUB_WORKSPACE/.github/coverage-exemptions""",15,0,0
-2026-12-18,ci.yml,check / coverage,,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,15,2,3
-2026-12-18,ci.yml,check / coverage,,step,Run actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9,15,1,2
-2026-12-18,ci.yml,check / coverage,,step,"Run echo ""ARTIFACT_SUFFIX=$(.crate-workflows/helpers/crate-slug.sh ""$MANIFEST"")"" >> ""$GITHUB_ENV""",15,0,0
-2026-12-18,ci.yml,check / coverage,,step,"Run rustup toolchain install ""$TOOLCHAIN"" --profile minimal --component llvm-tools",15,4,9
-2026-12-18,ci.yml,check / coverage,,step,Run set -e,15,11,43
-2026-12-18,ci.yml,check / coverage,,step,Run taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347,15,0,1
-2026-12-18,ci.yml,check / coverage,,step,Set up job,15,1,2
-2026-12-18,ci.yml,check / coverage,,step,budget,15,0,1
-2026-12-18,ci.yml,check / coverage,,step,clock,15,0,0
-2026-12-18,ci.yml,check / fmt,,job,,15,10,20
-2026-12-18,ci.yml,check / fmt,,step,Complete job,15,0,1
-2026-12-18,ci.yml,check / fmt,,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,15,0,1
-2026-12-18,ci.yml,check / fmt,,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,15,2,3
-2026-12-18,ci.yml,check / fmt,,step,"Run cargo +""$TOOLCHAIN"" fmt --all --manifest-path ""$MANIFEST"" -- --check",15,3,8
-2026-12-18,ci.yml,check / fmt,,step,"Run rustup toolchain install ""$TOOLCHAIN"" --profile minimal --component rustfmt",15,1,6
-2026-12-18,ci.yml,check / fmt,,step,Set up job,15,1,2
-2026-12-18,ci.yml,check / fmt,,step,budget,15,0,1
-2026-12-18,ci.yml,check / fmt,,step,clock,15,0,0
-2026-12-18,ci.yml,check / fmt,,step,fmt (fuzz crate),15,0,1
-2026-12-18,ci.yml,check / lag,,job,,15,9,12
-2026-12-18,ci.yml,check / lag,,step,Complete job,15,0,0
-2026-12-18,ci.yml,check / lag,,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,15,0,1
-2026-12-18,ci.yml,check / lag,,step,Run .crate-workflows/helpers/lag-check.sh,15,3,5
-2026-12-18,ci.yml,check / lag,,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,15,1,2
-2026-12-18,ci.yml,check / lag,,step,Set up job,15,1,2
-2026-12-18,ci.yml,check / lag,,step,budget,15,0,1
-2026-12-18,ci.yml,check / lag,,step,clock,15,0,1
-2026-12-18,ci.yml,check / miri-build,,job,,15,37,44
-2026-12-18,ci.yml,check / miri-build,,step,Complete job,15,0,0
-2026-12-18,ci.yml,check / miri-build,,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,15,1,1
-2026-12-18,ci.yml,check / miri-build,,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,15,2,3
-2026-12-18,ci.yml,check / miri-build,,step,Set up job,15,1,2
-2026-12-18,ci.yml,check / miri-build,,step,budget,15,0,0
-2026-12-18,ci.yml,check / miri-build,,step,build the tests for Miri,15,22,28
-2026-12-18,ci.yml,check / miri-build,,step,clock,15,0,1
-2026-12-18,ci.yml,check / miri-build,,step,install nightly with miri,15,9,10
+2026-12-18,ci.yml,check / clippy,,job,,17,27,42
+2026-12-18,ci.yml,check / clippy,,step,Complete job,17,0,1
+2026-12-18,ci.yml,check / clippy,,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,17,0,1
+2026-12-18,ci.yml,check / clippy,,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,17,2,3
+2026-12-18,ci.yml,check / clippy,,step,"Run rustup toolchain install ""$TOOLCHAIN"" --profile minimal --component clippy",17,5,9
+2026-12-18,ci.yml,check / clippy,,step,Run set -e,17,8,20
+2026-12-18,ci.yml,check / clippy,,step,Set up job,17,1,2
+2026-12-18,ci.yml,check / clippy,,step,budget,17,0,0
+2026-12-18,ci.yml,check / clippy,,step,clippy (--cfg kani),16,4,11
+2026-12-18,ci.yml,check / clippy,,step,clippy (all features),16,0,1
+2026-12-18,ci.yml,check / clippy,,step,clock,17,0,1
+2026-12-18,ci.yml,check / coverage,,job,,17,24,61
+2026-12-18,ci.yml,check / coverage,,step,Complete job,17,0,0
+2026-12-18,ci.yml,check / coverage,,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,17,0,1
+2026-12-18,ci.yml,check / coverage,,step,"Run .crate-workflows/helpers/coverage-floor.sh ""85"" ""$COVERAGE_DIR/lcov.info"" ""$GITHUB_WORKSPACE/.github/coverage-exemptions""",17,0,0
+2026-12-18,ci.yml,check / coverage,,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,17,2,3
+2026-12-18,ci.yml,check / coverage,,step,Run actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9,17,1,2
+2026-12-18,ci.yml,check / coverage,,step,"Run echo ""ARTIFACT_SUFFIX=$(.crate-workflows/helpers/crate-slug.sh ""$MANIFEST"")"" >> ""$GITHUB_ENV""",17,0,0
+2026-12-18,ci.yml,check / coverage,,step,"Run rustup toolchain install ""$TOOLCHAIN"" --profile minimal --component llvm-tools",17,4,9
+2026-12-18,ci.yml,check / coverage,,step,Run set -e,17,11,43
+2026-12-18,ci.yml,check / coverage,,step,Run taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347,17,0,1
+2026-12-18,ci.yml,check / coverage,,step,Set up job,17,1,2
+2026-12-18,ci.yml,check / coverage,,step,budget,17,0,1
+2026-12-18,ci.yml,check / coverage,,step,clock,17,0,0
+2026-12-18,ci.yml,check / fmt,,job,,17,10,20
+2026-12-18,ci.yml,check / fmt,,step,Complete job,17,0,1
+2026-12-18,ci.yml,check / fmt,,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,17,0,1
+2026-12-18,ci.yml,check / fmt,,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,17,2,3
+2026-12-18,ci.yml,check / fmt,,step,"Run cargo +""$TOOLCHAIN"" fmt --all --manifest-path ""$MANIFEST"" -- --check",17,2,8
+2026-12-18,ci.yml,check / fmt,,step,"Run rustup toolchain install ""$TOOLCHAIN"" --profile minimal --component rustfmt",17,1,6
+2026-12-18,ci.yml,check / fmt,,step,Set up job,17,1,2
+2026-12-18,ci.yml,check / fmt,,step,budget,17,0,1
+2026-12-18,ci.yml,check / fmt,,step,clock,17,0,0
+2026-12-18,ci.yml,check / fmt,,step,fmt (fuzz crate),17,0,1
+2026-12-18,ci.yml,check / lag,,job,,17,8,12
+2026-12-18,ci.yml,check / lag,,step,Complete job,17,0,0
+2026-12-18,ci.yml,check / lag,,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,17,0,1
+2026-12-18,ci.yml,check / lag,,step,Run .crate-workflows/helpers/lag-check.sh,17,3,5
+2026-12-18,ci.yml,check / lag,,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,17,1,2
+2026-12-18,ci.yml,check / lag,,step,Set up job,17,1,2
+2026-12-18,ci.yml,check / lag,,step,budget,17,0,1
+2026-12-18,ci.yml,check / lag,,step,clock,17,0,1
+2026-12-18,ci.yml,check / miri-build,,job,,17,37,44
+2026-12-18,ci.yml,check / miri-build,,step,Complete job,17,0,0
+2026-12-18,ci.yml,check / miri-build,,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,17,1,1
+2026-12-18,ci.yml,check / miri-build,,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,17,2,3
+2026-12-18,ci.yml,check / miri-build,,step,Set up job,17,1,2
+2026-12-18,ci.yml,check / miri-build,,step,budget,17,0,0
+2026-12-18,ci.yml,check / miri-build,,step,build the tests for Miri,17,22,28
+2026-12-18,ci.yml,check / miri-build,,step,clock,17,0,1
+2026-12-18,ci.yml,check / miri-build,,step,install nightly with miri,17,9,10
 2026-12-18,ci.yml,check / mutation-diff,0 1,job,,1,32,32
 2026-12-18,ci.yml,check / mutation-diff,0 1,step,Complete job,1,0,0
 2026-12-18,ci.yml,check / mutation-diff,0 1,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,1,1,1
@@ -1757,457 +1757,459 @@ date,workflow,job,variant,kind,name,runs,median_seconds,max_seconds
 2026-12-18,ci.yml,check / mutation-diff,0 1,step,clock,1,0,0
 2026-12-18,ci.yml,check / mutation-diff,0 1,step,mutate this shard of the changed lines (20-minute cap),1,26,26
 2026-12-18,ci.yml,check / mutation-diff,0 1,step,the diff's base,1,0,0
-2026-12-18,ci.yml,check / mutation-diff-plan,,job,,15,11,18
-2026-12-18,ci.yml,check / mutation-diff-plan,,step,Complete job,15,0,1
-2026-12-18,ci.yml,check / mutation-diff-plan,,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,15,0,1
-2026-12-18,ci.yml,check / mutation-diff-plan,,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,15,2,3
-2026-12-18,ci.yml,check / mutation-diff-plan,,step,"Run rustup toolchain install ""$TOOLCHAIN"" --profile minimal",15,1,6
-2026-12-18,ci.yml,check / mutation-diff-plan,,step,Run taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347,15,0,1
-2026-12-18,ci.yml,check / mutation-diff-plan,,step,Set up job,15,1,2
-2026-12-18,ci.yml,check / mutation-diff-plan,,step,budget,15,0,0
-2026-12-18,ci.yml,check / mutation-diff-plan,,step,clock,15,0,1
-2026-12-18,ci.yml,check / mutation-diff-plan,,step,count the changed lines' mutants,15,1,3
-2026-12-18,ci.yml,check / mutation-diff-plan,,step,every mutation exemption names its mutant,15,2,3
-2026-12-18,ci.yml,check / mutation-diff-plan,,step,the diff's base,15,0,0
-2026-12-18,ci.yml,check / mutation-diff-plan,,step,upstream merge exemption,15,0,0
-2026-12-18,ci.yml,check / mutation-diff-verdict,,job,,15,4,9
-2026-12-18,ci.yml,check / mutation-diff-verdict,,step,Complete job,15,0,0
-2026-12-18,ci.yml,check / mutation-diff-verdict,,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,15,0,1
-2026-12-18,ci.yml,check / mutation-diff-verdict,,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,15,1,1
-2026-12-18,ci.yml,check / mutation-diff-verdict,,step,Set up job,15,1,2
-2026-12-18,ci.yml,check / mutation-diff-verdict,,step,budget,15,0,0
-2026-12-18,ci.yml,check / mutation-diff-verdict,,step,clock,15,0,0
-2026-12-18,ci.yml,check / mutation-diff-verdict,,step,the plan and every shard passed,15,0,0
-2026-12-18,ci.yml,check / standalone,,job,,15,28,47
-2026-12-18,ci.yml,check / standalone,,step,Complete job,15,0,0
-2026-12-18,ci.yml,check / standalone,,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,15,0,1
-2026-12-18,ci.yml,check / standalone,,step,"README acronyms, wording and section order (report only, in the job summary)",14,0,1
-2026-12-18,ci.yml,check / standalone,,step,README badge row,14,0,1
-2026-12-18,ci.yml,check / standalone,,step,README comparison names the versions read,14,0,1
-2026-12-18,ci.yml,check / standalone,,step,README states no test count,14,0,1
-2026-12-18,ci.yml,check / standalone,,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,15,2,3
-2026-12-18,ci.yml,check / standalone,,step,"Run rustup toolchain install ""$TOOLCHAIN"" --profile minimal",15,2,5
-2026-12-18,ci.yml,check / standalone,,step,Run taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347,14,1,1
-2026-12-18,ci.yml,check / standalone,,step,Set up job,15,1,2
-2026-12-18,ci.yml,check / standalone,,step,"abbreviations (report only, in the job summary)",14,0,1
-2026-12-18,ci.yml,check / standalone,,step,"acronyms and banned figures (README, CHANGELOG, docs, doc comments)",14,0,1
-2026-12-18,ci.yml,check / standalone,,step,budget,15,0,1
-2026-12-18,ci.yml,check / standalone,,step,clock,15,0,1
-2026-12-18,ci.yml,check / standalone,,step,dependencies held until this crate is publishable (notice only),14,0,0
-2026-12-18,ci.yml,check / standalone,,step,file and comment ratchets,14,2,3
-2026-12-18,ci.yml,check / standalone,,step,markdown links resolve,14,0,0
-2026-12-18,ci.yml,check / standalone,,step,"name blocks (report only, in the job summary)",14,0,1
+2026-12-18,ci.yml,check / mutation-diff-plan,,job,,17,11,18
+2026-12-18,ci.yml,check / mutation-diff-plan,,step,Complete job,17,0,1
+2026-12-18,ci.yml,check / mutation-diff-plan,,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,17,0,1
+2026-12-18,ci.yml,check / mutation-diff-plan,,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,17,2,3
+2026-12-18,ci.yml,check / mutation-diff-plan,,step,"Run rustup toolchain install ""$TOOLCHAIN"" --profile minimal",17,1,6
+2026-12-18,ci.yml,check / mutation-diff-plan,,step,Run taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347,17,0,1
+2026-12-18,ci.yml,check / mutation-diff-plan,,step,Set up job,17,1,2
+2026-12-18,ci.yml,check / mutation-diff-plan,,step,budget,17,0,0
+2026-12-18,ci.yml,check / mutation-diff-plan,,step,clock,17,0,1
+2026-12-18,ci.yml,check / mutation-diff-plan,,step,count the changed lines' mutants,17,1,3
+2026-12-18,ci.yml,check / mutation-diff-plan,,step,every mutation exemption names its mutant,17,2,3
+2026-12-18,ci.yml,check / mutation-diff-plan,,step,the diff's base,17,0,0
+2026-12-18,ci.yml,check / mutation-diff-plan,,step,upstream merge exemption,17,0,0
+2026-12-18,ci.yml,check / mutation-diff-verdict,,job,,17,4,9
+2026-12-18,ci.yml,check / mutation-diff-verdict,,step,Complete job,17,0,0
+2026-12-18,ci.yml,check / mutation-diff-verdict,,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,17,0,1
+2026-12-18,ci.yml,check / mutation-diff-verdict,,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,17,1,1
+2026-12-18,ci.yml,check / mutation-diff-verdict,,step,Set up job,17,1,2
+2026-12-18,ci.yml,check / mutation-diff-verdict,,step,budget,17,0,1
+2026-12-18,ci.yml,check / mutation-diff-verdict,,step,clock,17,0,0
+2026-12-18,ci.yml,check / mutation-diff-verdict,,step,the plan and every shard passed,17,0,0
+2026-12-18,ci.yml,check / standalone,,job,,17,28,47
+2026-12-18,ci.yml,check / standalone,,step,Complete job,17,0,0
+2026-12-18,ci.yml,check / standalone,,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,17,0,1
+2026-12-18,ci.yml,check / standalone,,step,"README acronyms, wording and section order (report only, in the job summary)",15,0,1
+2026-12-18,ci.yml,check / standalone,,step,README badge row,15,0,1
+2026-12-18,ci.yml,check / standalone,,step,README comparison names the versions read,16,0,1
+2026-12-18,ci.yml,check / standalone,,step,README states no test count,16,0,1
+2026-12-18,ci.yml,check / standalone,,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,17,2,3
+2026-12-18,ci.yml,check / standalone,,step,"Run rustup toolchain install ""$TOOLCHAIN"" --profile minimal",17,2,5
+2026-12-18,ci.yml,check / standalone,,step,Run taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347,15,1,1
+2026-12-18,ci.yml,check / standalone,,step,Set up job,17,1,2
+2026-12-18,ci.yml,check / standalone,,step,"abbreviations (report only, in the job summary)",15,0,1
+2026-12-18,ci.yml,check / standalone,,step,"acronyms and banned figures (README, CHANGELOG, docs, doc comments)",16,0,1
+2026-12-18,ci.yml,check / standalone,,step,budget,17,0,1
+2026-12-18,ci.yml,check / standalone,,step,clock,17,0,1
+2026-12-18,ci.yml,check / standalone,,step,dependencies held until this crate is publishable (notice only),15,0,0
+2026-12-18,ci.yml,check / standalone,,step,file and comment ratchets,16,2,3
+2026-12-18,ci.yml,check / standalone,,step,markdown links resolve,15,0,0
+2026-12-18,ci.yml,check / standalone,,step,"name blocks (report only, in the job summary)",15,0,1
+2026-12-18,ci.yml,check / standalone,,step,"naming (spelled-out words, units, accessor widths, registers, spelling, service model, contracts, questions, ordinals)",2,2,2
 2026-12-18,ci.yml,check / standalone,,step,"naming (spelled-out words, units, registers, spelling, service model, contracts, questions)",14,2,3
-2026-12-18,ci.yml,check / standalone,,step,orphan modules,14,0,1
-2026-12-18,ci.yml,check / standalone,,step,"passive voice and history phrases (README, CHANGELOG, docs)",14,0,0
-2026-12-18,ci.yml,check / standalone,,step,"prose caps (README, CHANGELOG)",14,0,1
-2026-12-18,ci.yml,check / standalone,,step,rustdoc (broken links are errors),15,7,26
-2026-12-18,ci.yml,check / standalone,,step,shellcheck and sh -n,14,0,0
-2026-12-18,ci.yml,check / standalone,,step,"standalone (files, manifest, vocabulary, rustfmt channel, README headings)",14,0,1
-2026-12-18,ci.yml,check / standalone,,step,tracked-but-ignored files,14,0,0
-2026-12-18,ci.yml,check / standalone,,step,typos (en-us spelling over the tree),14,0,0
-2026-12-18,ci.yml,check / supply-chain,,job,,15,202,315
-2026-12-18,ci.yml,check / supply-chain,,step,"CodeQL (Rust, build-mode none)",8,11,18
-2026-12-18,ci.yml,check / supply-chain,,step,CodeQL category,8,0,0
-2026-12-18,ci.yml,check / supply-chain,,step,Complete job,15,0,1
-2026-12-18,ci.yml,check / supply-chain,,step,"Post CodeQL (Rust, build-mode none)",8,1,1
-2026-12-18,ci.yml,check / supply-chain,,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,15,0,1
-2026-12-18,ci.yml,check / supply-chain,,step,Post Run github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934,8,0,1
-2026-12-18,ci.yml,check / supply-chain,,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,15,2,3
-2026-12-18,ci.yml,check / supply-chain,,step,Run github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934,8,206,249
-2026-12-18,ci.yml,check / supply-chain,,step,Run taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347,8,0,1
-2026-12-18,ci.yml,check / supply-chain,,step,Set up job,15,1,2
-2026-12-18,ci.yml,check / supply-chain,,step,a draft says what it is blocked on,15,0,0
-2026-12-18,ci.yml,check / supply-chain,,step,actions pinned to a SHA,8,0,0
-2026-12-18,ci.yml,check / supply-chain,,step,budget,15,0,0
-2026-12-18,ci.yml,check / supply-chain,,step,cargo-deny,8,1,7
-2026-12-18,ci.yml,check / supply-chain,,step,cargo-machete (unused dependencies),8,36,47
-2026-12-18,ci.yml,check / supply-chain,,step,clock,15,0,1
-2026-12-18,ci.yml,check / supply-chain,,step,empty diff,8,0,1
-2026-12-18,ci.yml,check / tests,,job,,15,17,44
-2026-12-18,ci.yml,check / tests,,step,Complete job,15,0,1
-2026-12-18,ci.yml,check / tests,,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,15,1,1
-2026-12-18,ci.yml,check / tests,,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,15,2,4
-2026-12-18,ci.yml,check / tests,,step,"Run cargo +""$TOOLCHAIN"" test --manifest-path ""$MANIFEST""",15,10,37
-2026-12-18,ci.yml,check / tests,,step,"Run rustup toolchain install ""$TOOLCHAIN"" --profile minimal",15,1,6
-2026-12-18,ci.yml,check / tests,,step,Set up job,15,1,2
-2026-12-18,ci.yml,check / tests,,step,budget,15,0,0
-2026-12-18,ci.yml,check / tests,,step,clock,15,0,1
-2026-12-18,ci.yml,reference,EHCI,job,,15,45,83
-2026-12-18,ci.yml,reference,EHCI,step,Complete job,15,0,0
-2026-12-18,ci.yml,reference,EHCI,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,15,0,1
-2026-12-18,ci.yml,reference,EHCI,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,15,1,3
-2026-12-18,ci.yml,reference,EHCI,step,Run cargo clippy --manifest-path reference/usb_host_controller_qemu/Cargo.toml --all-targets -- -D warnings,15,5,14
-2026-12-18,ci.yml,reference,EHCI,step,Run cargo fmt --manifest-path reference/usb_host_controller_qemu/Cargo.toml -- --check,15,1,4
-2026-12-18,ci.yml,reference,EHCI,step,Run rustup toolchain install stable --profile minimal --target x86_64-unknown-linux-gnu,15,1,6
-2026-12-18,ci.yml,reference,EHCI,step,Run scripts/reference-integration ehci,15,19,21
-2026-12-18,ci.yml,reference,EHCI,step,Run sudo apt-get update && sudo apt-get install -y qemu-system-x86,15,17,38
-2026-12-18,ci.yml,reference,EHCI,step,Set up job,15,1,2
-2026-12-18,ci.yml,reference,EHCI,step,find a readable kernel image,15,0,0
-2026-12-18,ci.yml,reference,xHCI,job,,15,55,80
-2026-12-18,ci.yml,reference,xHCI,step,Complete job,15,0,1
-2026-12-18,ci.yml,reference,xHCI,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,15,0,1
-2026-12-18,ci.yml,reference,xHCI,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,15,1,1
-2026-12-18,ci.yml,reference,xHCI,step,Run cargo clippy --manifest-path reference/usb_host_controller_qemu/Cargo.toml --all-targets -- -D warnings,15,7,16
-2026-12-18,ci.yml,reference,xHCI,step,Run cargo fmt --manifest-path reference/usb_host_controller_qemu/Cargo.toml -- --check,15,2,5
-2026-12-18,ci.yml,reference,xHCI,step,Run rustup toolchain install stable --profile minimal --target x86_64-unknown-linux-gnu,15,2,8
-2026-12-18,ci.yml,reference,xHCI,step,Run scripts/reference-integration xhci,15,21,26
-2026-12-18,ci.yml,reference,xHCI,step,Run sudo apt-get update && sudo apt-get install -y qemu-system-x86,15,16,35
-2026-12-18,ci.yml,reference,xHCI,step,Set up job,15,1,2
-2026-12-18,ci.yml,reference,xHCI,step,find a readable kernel image,15,0,0
-2026-12-18,proofs.yml,proofs / falsify,0 31,job,,7,64,70
-2026-12-18,proofs.yml,proofs / falsify,0 31,step,Complete job,7,0,0
-2026-12-18,proofs.yml,proofs / falsify,0 31,step,Install Kani,7,22,28
-2026-12-18,proofs.yml,proofs / falsify,0 31,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,7,0,1
-2026-12-18,proofs.yml,proofs / falsify,0 31,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,7,2,2
-2026-12-18,proofs.yml,proofs / falsify,0 31,step,Set up job,7,1,2
-2026-12-18,proofs.yml,proofs / falsify,0 31,step,budget,7,0,0
-2026-12-18,proofs.yml,proofs / falsify,0 31,step,clock,7,0,0
-2026-12-18,proofs.yml,proofs / falsify,0 31,step,replay,7,39,40
-2026-12-18,proofs.yml,proofs / falsify,1 31,job,,7,67,85
-2026-12-18,proofs.yml,proofs / falsify,1 31,step,Complete job,7,0,0
-2026-12-18,proofs.yml,proofs / falsify,1 31,step,Install Kani,7,14,26
-2026-12-18,proofs.yml,proofs / falsify,1 31,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,7,0,1
-2026-12-18,proofs.yml,proofs / falsify,1 31,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,7,2,2
-2026-12-18,proofs.yml,proofs / falsify,1 31,step,Set up job,7,0,1
-2026-12-18,proofs.yml,proofs / falsify,1 31,step,budget,7,0,0
-2026-12-18,proofs.yml,proofs / falsify,1 31,step,clock,7,0,0
-2026-12-18,proofs.yml,proofs / falsify,1 31,step,replay,7,47,54
-2026-12-18,proofs.yml,proofs / falsify,10 31,job,,7,155,190
-2026-12-18,proofs.yml,proofs / falsify,10 31,step,Complete job,7,0,1
-2026-12-18,proofs.yml,proofs / falsify,10 31,step,Install Kani,7,16,31
-2026-12-18,proofs.yml,proofs / falsify,10 31,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,7,1,1
-2026-12-18,proofs.yml,proofs / falsify,10 31,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,7,2,2
-2026-12-18,proofs.yml,proofs / falsify,10 31,step,Set up job,7,1,3
-2026-12-18,proofs.yml,proofs / falsify,10 31,step,budget,7,0,0
-2026-12-18,proofs.yml,proofs / falsify,10 31,step,clock,7,0,1
-2026-12-18,proofs.yml,proofs / falsify,10 31,step,replay,7,118,151
-2026-12-18,proofs.yml,proofs / falsify,11 31,job,,7,176,224
-2026-12-18,proofs.yml,proofs / falsify,11 31,step,Complete job,7,0,0
-2026-12-18,proofs.yml,proofs / falsify,11 31,step,Install Kani,7,22,30
-2026-12-18,proofs.yml,proofs / falsify,11 31,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,7,0,1
-2026-12-18,proofs.yml,proofs / falsify,11 31,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,7,2,2
-2026-12-18,proofs.yml,proofs / falsify,11 31,step,Set up job,7,0,1
-2026-12-18,proofs.yml,proofs / falsify,11 31,step,budget,7,0,0
-2026-12-18,proofs.yml,proofs / falsify,11 31,step,clock,7,0,0
-2026-12-18,proofs.yml,proofs / falsify,11 31,step,replay,7,151,188
-2026-12-18,proofs.yml,proofs / falsify,12 31,job,,7,159,174
-2026-12-18,proofs.yml,proofs / falsify,12 31,step,Complete job,7,0,1
-2026-12-18,proofs.yml,proofs / falsify,12 31,step,Install Kani,7,21,26
-2026-12-18,proofs.yml,proofs / falsify,12 31,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,7,0,1
-2026-12-18,proofs.yml,proofs / falsify,12 31,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,7,2,4
-2026-12-18,proofs.yml,proofs / falsify,12 31,step,Set up job,7,1,2
-2026-12-18,proofs.yml,proofs / falsify,12 31,step,budget,7,0,0
-2026-12-18,proofs.yml,proofs / falsify,12 31,step,clock,7,0,1
-2026-12-18,proofs.yml,proofs / falsify,12 31,step,replay,7,132,145
-2026-12-18,proofs.yml,proofs / falsify,13 31,job,,7,127,138
-2026-12-18,proofs.yml,proofs / falsify,13 31,step,Complete job,7,0,0
-2026-12-18,proofs.yml,proofs / falsify,13 31,step,Install Kani,7,23,33
-2026-12-18,proofs.yml,proofs / falsify,13 31,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,7,1,1
-2026-12-18,proofs.yml,proofs / falsify,13 31,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,7,2,3
-2026-12-18,proofs.yml,proofs / falsify,13 31,step,Set up job,7,1,2
-2026-12-18,proofs.yml,proofs / falsify,13 31,step,budget,7,0,0
-2026-12-18,proofs.yml,proofs / falsify,13 31,step,clock,7,0,0
-2026-12-18,proofs.yml,proofs / falsify,13 31,step,replay,7,94,105
-2026-12-18,proofs.yml,proofs / falsify,14 31,job,,7,253,271
-2026-12-18,proofs.yml,proofs / falsify,14 31,step,Complete job,7,0,0
-2026-12-18,proofs.yml,proofs / falsify,14 31,step,Install Kani,7,17,32
-2026-12-18,proofs.yml,proofs / falsify,14 31,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,7,0,1
-2026-12-18,proofs.yml,proofs / falsify,14 31,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,7,2,3
-2026-12-18,proofs.yml,proofs / falsify,14 31,step,Set up job,7,1,2
-2026-12-18,proofs.yml,proofs / falsify,14 31,step,budget,7,0,0
-2026-12-18,proofs.yml,proofs / falsify,14 31,step,clock,7,0,1
-2026-12-18,proofs.yml,proofs / falsify,14 31,step,replay,7,221,248
-2026-12-18,proofs.yml,proofs / falsify,15 31,job,,7,58,63
-2026-12-18,proofs.yml,proofs / falsify,15 31,step,Complete job,7,0,0
-2026-12-18,proofs.yml,proofs / falsify,15 31,step,Install Kani,7,25,34
-2026-12-18,proofs.yml,proofs / falsify,15 31,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,7,0,1
-2026-12-18,proofs.yml,proofs / falsify,15 31,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,7,2,2
-2026-12-18,proofs.yml,proofs / falsify,15 31,step,Set up job,7,1,2
-2026-12-18,proofs.yml,proofs / falsify,15 31,step,budget,7,0,0
-2026-12-18,proofs.yml,proofs / falsify,15 31,step,clock,7,0,1
-2026-12-18,proofs.yml,proofs / falsify,15 31,step,replay,7,23,30
-2026-12-18,proofs.yml,proofs / falsify,16 31,job,,7,30,43
-2026-12-18,proofs.yml,proofs / falsify,16 31,step,Complete job,7,0,0
-2026-12-18,proofs.yml,proofs / falsify,16 31,step,Install Kani,7,15,29
-2026-12-18,proofs.yml,proofs / falsify,16 31,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,7,1,1
-2026-12-18,proofs.yml,proofs / falsify,16 31,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,7,2,3
-2026-12-18,proofs.yml,proofs / falsify,16 31,step,Set up job,7,1,2
-2026-12-18,proofs.yml,proofs / falsify,16 31,step,budget,7,0,1
-2026-12-18,proofs.yml,proofs / falsify,16 31,step,clock,7,0,1
-2026-12-18,proofs.yml,proofs / falsify,16 31,step,replay,7,8,10
-2026-12-18,proofs.yml,proofs / falsify,17 31,job,,7,38,44
-2026-12-18,proofs.yml,proofs / falsify,17 31,step,Complete job,7,0,1
-2026-12-18,proofs.yml,proofs / falsify,17 31,step,Install Kani,7,21,26
-2026-12-18,proofs.yml,proofs / falsify,17 31,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,7,0,1
-2026-12-18,proofs.yml,proofs / falsify,17 31,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,7,2,2
-2026-12-18,proofs.yml,proofs / falsify,17 31,step,Set up job,7,1,2
-2026-12-18,proofs.yml,proofs / falsify,17 31,step,budget,7,0,0
-2026-12-18,proofs.yml,proofs / falsify,17 31,step,clock,7,0,1
-2026-12-18,proofs.yml,proofs / falsify,17 31,step,replay,7,10,12
-2026-12-18,proofs.yml,proofs / falsify,18 31,job,,7,41,54
-2026-12-18,proofs.yml,proofs / falsify,18 31,step,Complete job,7,0,0
-2026-12-18,proofs.yml,proofs / falsify,18 31,step,Install Kani,7,19,29
-2026-12-18,proofs.yml,proofs / falsify,18 31,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,7,1,1
-2026-12-18,proofs.yml,proofs / falsify,18 31,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,7,1,2
-2026-12-18,proofs.yml,proofs / falsify,18 31,step,Set up job,7,1,1
-2026-12-18,proofs.yml,proofs / falsify,18 31,step,budget,7,0,0
-2026-12-18,proofs.yml,proofs / falsify,18 31,step,clock,7,0,1
-2026-12-18,proofs.yml,proofs / falsify,18 31,step,replay,7,17,21
-2026-12-18,proofs.yml,proofs / falsify,19 31,job,,7,142,156
-2026-12-18,proofs.yml,proofs / falsify,19 31,step,Complete job,7,0,0
-2026-12-18,proofs.yml,proofs / falsify,19 31,step,Install Kani,7,20,26
-2026-12-18,proofs.yml,proofs / falsify,19 31,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,7,0,1
-2026-12-18,proofs.yml,proofs / falsify,19 31,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,7,2,2
-2026-12-18,proofs.yml,proofs / falsify,19 31,step,Set up job,7,1,1
-2026-12-18,proofs.yml,proofs / falsify,19 31,step,budget,7,0,0
-2026-12-18,proofs.yml,proofs / falsify,19 31,step,clock,7,0,0
-2026-12-18,proofs.yml,proofs / falsify,19 31,step,replay,7,120,130
-2026-12-18,proofs.yml,proofs / falsify,2 31,job,,7,37,48
-2026-12-18,proofs.yml,proofs / falsify,2 31,step,Complete job,7,0,0
-2026-12-18,proofs.yml,proofs / falsify,2 31,step,Install Kani,7,20,30
-2026-12-18,proofs.yml,proofs / falsify,2 31,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,7,0,1
-2026-12-18,proofs.yml,proofs / falsify,2 31,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,7,2,2
-2026-12-18,proofs.yml,proofs / falsify,2 31,step,Set up job,7,1,2
-2026-12-18,proofs.yml,proofs / falsify,2 31,step,budget,7,0,0
-2026-12-18,proofs.yml,proofs / falsify,2 31,step,clock,7,0,0
-2026-12-18,proofs.yml,proofs / falsify,2 31,step,replay,7,11,11
-2026-12-18,proofs.yml,proofs / falsify,20 31,job,,7,33,45
-2026-12-18,proofs.yml,proofs / falsify,20 31,step,Complete job,7,0,0
-2026-12-18,proofs.yml,proofs / falsify,20 31,step,Install Kani,7,15,28
-2026-12-18,proofs.yml,proofs / falsify,20 31,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,7,1,1
-2026-12-18,proofs.yml,proofs / falsify,20 31,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,7,2,2
-2026-12-18,proofs.yml,proofs / falsify,20 31,step,Set up job,7,1,1
-2026-12-18,proofs.yml,proofs / falsify,20 31,step,budget,7,0,0
-2026-12-18,proofs.yml,proofs / falsify,20 31,step,clock,7,0,1
-2026-12-18,proofs.yml,proofs / falsify,20 31,step,replay,7,11,13
-2026-12-18,proofs.yml,proofs / falsify,21 31,job,,7,138,169
-2026-12-18,proofs.yml,proofs / falsify,21 31,step,Complete job,7,0,0
-2026-12-18,proofs.yml,proofs / falsify,21 31,step,Install Kani,7,20,25
-2026-12-18,proofs.yml,proofs / falsify,21 31,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,7,1,1
-2026-12-18,proofs.yml,proofs / falsify,21 31,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,7,2,3
-2026-12-18,proofs.yml,proofs / falsify,21 31,step,Set up job,7,1,2
-2026-12-18,proofs.yml,proofs / falsify,21 31,step,budget,7,0,1
-2026-12-18,proofs.yml,proofs / falsify,21 31,step,clock,7,0,1
-2026-12-18,proofs.yml,proofs / falsify,21 31,step,replay,7,113,137
-2026-12-18,proofs.yml,proofs / falsify,22 31,job,,7,81,99
-2026-12-18,proofs.yml,proofs / falsify,22 31,step,Complete job,7,0,0
-2026-12-18,proofs.yml,proofs / falsify,22 31,step,Install Kani,7,23,39
-2026-12-18,proofs.yml,proofs / falsify,22 31,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,7,0,1
-2026-12-18,proofs.yml,proofs / falsify,22 31,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,7,2,2
-2026-12-18,proofs.yml,proofs / falsify,22 31,step,Set up job,7,1,2
-2026-12-18,proofs.yml,proofs / falsify,22 31,step,budget,7,0,0
-2026-12-18,proofs.yml,proofs / falsify,22 31,step,clock,7,0,0
-2026-12-18,proofs.yml,proofs / falsify,22 31,step,replay,7,48,60
-2026-12-18,proofs.yml,proofs / falsify,23 31,job,,7,200,259
-2026-12-18,proofs.yml,proofs / falsify,23 31,step,Complete job,7,0,0
-2026-12-18,proofs.yml,proofs / falsify,23 31,step,Install Kani,7,14,29
-2026-12-18,proofs.yml,proofs / falsify,23 31,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,7,0,1
-2026-12-18,proofs.yml,proofs / falsify,23 31,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,7,2,5
-2026-12-18,proofs.yml,proofs / falsify,23 31,step,Set up job,7,1,3
-2026-12-18,proofs.yml,proofs / falsify,23 31,step,budget,7,0,0
-2026-12-18,proofs.yml,proofs / falsify,23 31,step,clock,7,0,0
-2026-12-18,proofs.yml,proofs / falsify,23 31,step,replay,7,183,222
-2026-12-18,proofs.yml,proofs / falsify,24 31,job,,7,40,47
-2026-12-18,proofs.yml,proofs / falsify,24 31,step,Complete job,7,0,0
-2026-12-18,proofs.yml,proofs / falsify,24 31,step,Install Kani,7,14,16
-2026-12-18,proofs.yml,proofs / falsify,24 31,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,7,0,1
-2026-12-18,proofs.yml,proofs / falsify,24 31,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,7,2,2
-2026-12-18,proofs.yml,proofs / falsify,24 31,step,Set up job,7,0,1
-2026-12-18,proofs.yml,proofs / falsify,24 31,step,budget,7,0,0
-2026-12-18,proofs.yml,proofs / falsify,24 31,step,clock,7,0,1
-2026-12-18,proofs.yml,proofs / falsify,24 31,step,replay,7,21,25
-2026-12-18,proofs.yml,proofs / falsify,25 31,job,,7,156,194
-2026-12-18,proofs.yml,proofs / falsify,25 31,step,Complete job,7,0,0
-2026-12-18,proofs.yml,proofs / falsify,25 31,step,Install Kani,7,18,36
-2026-12-18,proofs.yml,proofs / falsify,25 31,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,7,0,1
-2026-12-18,proofs.yml,proofs / falsify,25 31,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,7,2,3
-2026-12-18,proofs.yml,proofs / falsify,25 31,step,Set up job,7,0,1
-2026-12-18,proofs.yml,proofs / falsify,25 31,step,budget,7,0,1
-2026-12-18,proofs.yml,proofs / falsify,25 31,step,clock,7,0,1
-2026-12-18,proofs.yml,proofs / falsify,25 31,step,replay,7,135,153
-2026-12-18,proofs.yml,proofs / falsify,26 31,job,,7,244,314
-2026-12-18,proofs.yml,proofs / falsify,26 31,step,Complete job,7,0,0
-2026-12-18,proofs.yml,proofs / falsify,26 31,step,Install Kani,7,18,26
-2026-12-18,proofs.yml,proofs / falsify,26 31,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,7,0,1
-2026-12-18,proofs.yml,proofs / falsify,26 31,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,7,2,3
-2026-12-18,proofs.yml,proofs / falsify,26 31,step,Set up job,7,1,2
-2026-12-18,proofs.yml,proofs / falsify,26 31,step,budget,7,0,1
-2026-12-18,proofs.yml,proofs / falsify,26 31,step,clock,7,0,0
-2026-12-18,proofs.yml,proofs / falsify,26 31,step,replay,7,212,288
-2026-12-18,proofs.yml,proofs / falsify,27 31,job,,7,286,292
-2026-12-18,proofs.yml,proofs / falsify,27 31,step,Complete job,7,0,0
-2026-12-18,proofs.yml,proofs / falsify,27 31,step,Install Kani,7,15,23
-2026-12-18,proofs.yml,proofs / falsify,27 31,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,7,0,1
-2026-12-18,proofs.yml,proofs / falsify,27 31,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,7,2,2
-2026-12-18,proofs.yml,proofs / falsify,27 31,step,Set up job,7,1,1
-2026-12-18,proofs.yml,proofs / falsify,27 31,step,budget,7,0,1
-2026-12-18,proofs.yml,proofs / falsify,27 31,step,clock,7,0,0
-2026-12-18,proofs.yml,proofs / falsify,27 31,step,replay,7,258,268
-2026-12-18,proofs.yml,proofs / falsify,28 31,job,,7,40,54
-2026-12-18,proofs.yml,proofs / falsify,28 31,step,Complete job,7,0,0
-2026-12-18,proofs.yml,proofs / falsify,28 31,step,Install Kani,7,21,39
-2026-12-18,proofs.yml,proofs / falsify,28 31,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,7,1,1
-2026-12-18,proofs.yml,proofs / falsify,28 31,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,7,2,2
-2026-12-18,proofs.yml,proofs / falsify,28 31,step,Set up job,7,1,1
-2026-12-18,proofs.yml,proofs / falsify,28 31,step,budget,7,0,0
-2026-12-18,proofs.yml,proofs / falsify,28 31,step,clock,7,0,1
-2026-12-18,proofs.yml,proofs / falsify,28 31,step,replay,7,11,14
-2026-12-18,proofs.yml,proofs / falsify,29 31,job,,7,34,36
-2026-12-18,proofs.yml,proofs / falsify,29 31,step,Complete job,7,0,0
-2026-12-18,proofs.yml,proofs / falsify,29 31,step,Install Kani,7,16,21
-2026-12-18,proofs.yml,proofs / falsify,29 31,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,7,1,1
-2026-12-18,proofs.yml,proofs / falsify,29 31,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,7,2,3
-2026-12-18,proofs.yml,proofs / falsify,29 31,step,Set up job,7,1,1
-2026-12-18,proofs.yml,proofs / falsify,29 31,step,budget,7,0,0
-2026-12-18,proofs.yml,proofs / falsify,29 31,step,clock,7,0,1
-2026-12-18,proofs.yml,proofs / falsify,29 31,step,replay,7,11,12
-2026-12-18,proofs.yml,proofs / falsify,3 31,job,,7,57,61
-2026-12-18,proofs.yml,proofs / falsify,3 31,step,Complete job,7,0,0
-2026-12-18,proofs.yml,proofs / falsify,3 31,step,Install Kani,7,25,29
-2026-12-18,proofs.yml,proofs / falsify,3 31,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,7,0,1
-2026-12-18,proofs.yml,proofs / falsify,3 31,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,7,2,3
-2026-12-18,proofs.yml,proofs / falsify,3 31,step,Set up job,7,1,2
-2026-12-18,proofs.yml,proofs / falsify,3 31,step,budget,7,0,0
-2026-12-18,proofs.yml,proofs / falsify,3 31,step,clock,7,0,1
-2026-12-18,proofs.yml,proofs / falsify,3 31,step,replay,7,22,33
-2026-12-18,proofs.yml,proofs / falsify,30 31,job,,7,49,62
-2026-12-18,proofs.yml,proofs / falsify,30 31,step,Complete job,7,0,0
-2026-12-18,proofs.yml,proofs / falsify,30 31,step,Install Kani,7,19,31
-2026-12-18,proofs.yml,proofs / falsify,30 31,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,7,0,1
-2026-12-18,proofs.yml,proofs / falsify,30 31,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,7,2,2
-2026-12-18,proofs.yml,proofs / falsify,30 31,step,Set up job,7,1,1
-2026-12-18,proofs.yml,proofs / falsify,30 31,step,budget,7,0,1
-2026-12-18,proofs.yml,proofs / falsify,30 31,step,clock,7,0,1
-2026-12-18,proofs.yml,proofs / falsify,30 31,step,replay,7,23,26
-2026-12-18,proofs.yml,proofs / falsify,4 31,job,,7,134,161
-2026-12-18,proofs.yml,proofs / falsify,4 31,step,Complete job,7,0,0
-2026-12-18,proofs.yml,proofs / falsify,4 31,step,Install Kani,7,20,25
-2026-12-18,proofs.yml,proofs / falsify,4 31,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,7,1,1
-2026-12-18,proofs.yml,proofs / falsify,4 31,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,7,2,3
-2026-12-18,proofs.yml,proofs / falsify,4 31,step,Set up job,7,1,2
-2026-12-18,proofs.yml,proofs / falsify,4 31,step,budget,7,0,0
-2026-12-18,proofs.yml,proofs / falsify,4 31,step,clock,7,0,1
-2026-12-18,proofs.yml,proofs / falsify,4 31,step,replay,7,106,134
-2026-12-18,proofs.yml,proofs / falsify,5 31,job,,7,173,209
-2026-12-18,proofs.yml,proofs / falsify,5 31,step,Complete job,7,0,0
-2026-12-18,proofs.yml,proofs / falsify,5 31,step,Install Kani,7,20,26
-2026-12-18,proofs.yml,proofs / falsify,5 31,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,7,0,1
-2026-12-18,proofs.yml,proofs / falsify,5 31,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,7,2,2
-2026-12-18,proofs.yml,proofs / falsify,5 31,step,Set up job,7,1,3
-2026-12-18,proofs.yml,proofs / falsify,5 31,step,budget,7,0,0
-2026-12-18,proofs.yml,proofs / falsify,5 31,step,clock,7,0,1
-2026-12-18,proofs.yml,proofs / falsify,5 31,step,replay,7,147,177
-2026-12-18,proofs.yml,proofs / falsify,6 31,job,,7,50,62
-2026-12-18,proofs.yml,proofs / falsify,6 31,step,Complete job,7,0,1
-2026-12-18,proofs.yml,proofs / falsify,6 31,step,Install Kani,7,18,27
-2026-12-18,proofs.yml,proofs / falsify,6 31,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,7,1,1
-2026-12-18,proofs.yml,proofs / falsify,6 31,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,7,1,2
-2026-12-18,proofs.yml,proofs / falsify,6 31,step,Set up job,7,1,1
-2026-12-18,proofs.yml,proofs / falsify,6 31,step,budget,7,0,1
-2026-12-18,proofs.yml,proofs / falsify,6 31,step,clock,7,0,0
-2026-12-18,proofs.yml,proofs / falsify,6 31,step,replay,7,27,31
-2026-12-18,proofs.yml,proofs / falsify,7 31,job,,7,77,82
-2026-12-18,proofs.yml,proofs / falsify,7 31,step,Complete job,7,0,1
-2026-12-18,proofs.yml,proofs / falsify,7 31,step,Install Kani,7,16,21
-2026-12-18,proofs.yml,proofs / falsify,7 31,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,7,0,1
-2026-12-18,proofs.yml,proofs / falsify,7 31,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,7,2,3
-2026-12-18,proofs.yml,proofs / falsify,7 31,step,Set up job,7,1,1
-2026-12-18,proofs.yml,proofs / falsify,7 31,step,budget,7,0,0
-2026-12-18,proofs.yml,proofs / falsify,7 31,step,clock,7,0,1
-2026-12-18,proofs.yml,proofs / falsify,7 31,step,replay,7,51,58
-2026-12-18,proofs.yml,proofs / falsify,8 31,job,,7,97,128
-2026-12-18,proofs.yml,proofs / falsify,8 31,step,Complete job,7,0,0
-2026-12-18,proofs.yml,proofs / falsify,8 31,step,Install Kani,7,22,36
-2026-12-18,proofs.yml,proofs / falsify,8 31,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,7,0,1
-2026-12-18,proofs.yml,proofs / falsify,8 31,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,7,2,5
-2026-12-18,proofs.yml,proofs / falsify,8 31,step,Set up job,7,1,2
-2026-12-18,proofs.yml,proofs / falsify,8 31,step,budget,7,0,0
-2026-12-18,proofs.yml,proofs / falsify,8 31,step,clock,7,0,1
-2026-12-18,proofs.yml,proofs / falsify,8 31,step,replay,7,68,85
-2026-12-18,proofs.yml,proofs / falsify,9 31,job,,7,150,159
-2026-12-18,proofs.yml,proofs / falsify,9 31,step,Complete job,7,0,0
-2026-12-18,proofs.yml,proofs / falsify,9 31,step,Install Kani,7,20,28
-2026-12-18,proofs.yml,proofs / falsify,9 31,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,7,0,1
-2026-12-18,proofs.yml,proofs / falsify,9 31,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,7,2,3
-2026-12-18,proofs.yml,proofs / falsify,9 31,step,Set up job,7,1,2
-2026-12-18,proofs.yml,proofs / falsify,9 31,step,budget,7,0,0
-2026-12-18,proofs.yml,proofs / falsify,9 31,step,clock,7,0,0
-2026-12-18,proofs.yml,proofs / falsify,9 31,step,replay,7,117,134
-2026-12-18,proofs.yml,proofs / falsify-plan,,job,,7,8,10
-2026-12-18,proofs.yml,proofs / falsify-plan,,step,Complete job,7,0,0
-2026-12-18,proofs.yml,proofs / falsify-plan,,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,7,1,1
-2026-12-18,proofs.yml,proofs / falsify-plan,,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,7,2,2
-2026-12-18,proofs.yml,proofs / falsify-plan,,step,Run set -e,7,0,1
-2026-12-18,proofs.yml,proofs / falsify-plan,,step,Set up job,7,1,2
-2026-12-18,proofs.yml,proofs / falsify-plan,,step,budget,7,0,0
-2026-12-18,proofs.yml,proofs / falsify-plan,,step,clock,7,0,1
-2026-12-18,proofs.yml,proofs / falsify-plan,,step,form check,7,1,1
-2026-12-18,proofs.yml,proofs / falsify-verdict,,job,,7,3,5
-2026-12-18,proofs.yml,proofs / falsify-verdict,,step,Complete job,7,0,1
-2026-12-18,proofs.yml,proofs / falsify-verdict,,step,"Run if [ ""$PLAN"" != success ]; then",7,0,0
-2026-12-18,proofs.yml,proofs / falsify-verdict,,step,Set up job,7,0,1
-2026-12-18,proofs.yml,proofs / kani,1 4,job,,7,593,734
-2026-12-18,proofs.yml,proofs / kani,1 4,step,Complete job,7,0,1
-2026-12-18,proofs.yml,proofs / kani,1 4,step,Install Kani,7,21,30
-2026-12-18,proofs.yml,proofs / kani,1 4,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,7,0,1
-2026-12-18,proofs.yml,proofs / kani,1 4,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,7,2,3
-2026-12-18,proofs.yml,proofs / kani,1 4,step,Set up job,7,1,2
-2026-12-18,proofs.yml,proofs / kani,1 4,step,budget,7,0,0
-2026-12-18,proofs.yml,proofs / kani,1 4,step,clock,7,0,0
-2026-12-18,proofs.yml,proofs / kani,1 4,step,prove this shard,7,559,706
-2026-12-18,proofs.yml,proofs / kani,2 4,job,,7,857,873
-2026-12-18,proofs.yml,proofs / kani,2 4,step,Complete job,7,0,0
-2026-12-18,proofs.yml,proofs / kani,2 4,step,Install Kani,7,22,24
-2026-12-18,proofs.yml,proofs / kani,2 4,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,7,1,1
-2026-12-18,proofs.yml,proofs / kani,2 4,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,7,2,2
-2026-12-18,proofs.yml,proofs / kani,2 4,step,Set up job,7,1,1
-2026-12-18,proofs.yml,proofs / kani,2 4,step,budget,7,0,1
-2026-12-18,proofs.yml,proofs / kani,2 4,step,clock,7,0,0
-2026-12-18,proofs.yml,proofs / kani,2 4,step,prove this shard,7,833,843
-2026-12-18,proofs.yml,proofs / kani,3 4,job,,7,751,768
-2026-12-18,proofs.yml,proofs / kani,3 4,step,Complete job,7,0,1
-2026-12-18,proofs.yml,proofs / kani,3 4,step,Install Kani,7,21,33
-2026-12-18,proofs.yml,proofs / kani,3 4,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,7,1,1
-2026-12-18,proofs.yml,proofs / kani,3 4,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,7,2,5
-2026-12-18,proofs.yml,proofs / kani,3 4,step,Set up job,7,1,2
-2026-12-18,proofs.yml,proofs / kani,3 4,step,budget,7,0,0
-2026-12-18,proofs.yml,proofs / kani,3 4,step,clock,7,0,1
-2026-12-18,proofs.yml,proofs / kani,3 4,step,prove this shard,7,716,739
-2026-12-18,proofs.yml,proofs / kani,4 4,job,,7,732,837
-2026-12-18,proofs.yml,proofs / kani,4 4,step,Complete job,7,0,0
-2026-12-18,proofs.yml,proofs / kani,4 4,step,Install Kani,7,18,22
-2026-12-18,proofs.yml,proofs / kani,4 4,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,7,1,1
-2026-12-18,proofs.yml,proofs / kani,4 4,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,7,2,2
-2026-12-18,proofs.yml,proofs / kani,4 4,step,Set up job,7,1,2
-2026-12-18,proofs.yml,proofs / kani,4 4,step,budget,7,0,0
-2026-12-18,proofs.yml,proofs / kani,4 4,step,clock,7,0,0
-2026-12-18,proofs.yml,proofs / kani,4 4,step,prove this shard,7,703,816
-2026-12-18,proofs.yml,proofs / kani-plan,,job,,7,7,10
-2026-12-18,proofs.yml,proofs / kani-plan,,step,Complete job,7,0,0
-2026-12-18,proofs.yml,proofs / kani-plan,,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,7,1,1
-2026-12-18,proofs.yml,proofs / kani-plan,,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,7,2,3
-2026-12-18,proofs.yml,proofs / kani-plan,,step,Run set -e,7,0,0
-2026-12-18,proofs.yml,proofs / kani-plan,,step,Set up job,7,1,2
-2026-12-18,proofs.yml,proofs / kani-plan,,step,budget,7,0,0
-2026-12-18,proofs.yml,proofs / kani-plan,,step,clock,7,0,1
-2026-12-18,proofs.yml,proofs / kani-verdict,,job,,7,3,5
-2026-12-18,proofs.yml,proofs / kani-verdict,,step,Complete job,7,0,1
-2026-12-18,proofs.yml,proofs / kani-verdict,,step,"Run if [ ""$PLAN"" != success ]; then",7,0,2
-2026-12-18,proofs.yml,proofs / kani-verdict,,step,Set up job,7,0,0
-2026-12-18,proofs.yml,proofs / lag,,job,,7,7,12
-2026-12-18,proofs.yml,proofs / lag,,step,Complete job,7,0,1
-2026-12-18,proofs.yml,proofs / lag,,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,7,0,1
-2026-12-18,proofs.yml,proofs / lag,,step,Run .crate-workflows/helpers/lag-check.sh,7,3,5
-2026-12-18,proofs.yml,proofs / lag,,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,7,1,3
-2026-12-18,proofs.yml,proofs / lag,,step,Set up job,7,0,1
-2026-12-18,proofs.yml,proofs / lag,,step,budget,7,0,0
-2026-12-18,proofs.yml,proofs / lag,,step,clock,7,0,1
-2026-12-18,proofs.yml,proofs / loom-plan,,job,,7,8,12
-2026-12-18,proofs.yml,proofs / loom-plan,,step,Complete job,7,0,0
-2026-12-18,proofs.yml,proofs / loom-plan,,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,7,1,1
-2026-12-18,proofs.yml,proofs / loom-plan,,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,7,2,2
-2026-12-18,proofs.yml,proofs / loom-plan,,step,"Run if python3 .crate-workflows/helpers/crate_info.py uses-loom ""$MANIFEST""; then",7,1,6
-2026-12-18,proofs.yml,proofs / loom-plan,,step,Set up job,7,1,2
-2026-12-18,proofs.yml,proofs / loom-plan,,step,budget,7,0,0
-2026-12-18,proofs.yml,proofs / loom-plan,,step,clock,7,0,1
+2026-12-18,ci.yml,check / standalone,,step,orphan modules,15,0,1
+2026-12-18,ci.yml,check / standalone,,step,"passive voice and history phrases (README, CHANGELOG, docs)",16,0,0
+2026-12-18,ci.yml,check / standalone,,step,"prose caps (README, CHANGELOG)",16,0,1
+2026-12-18,ci.yml,check / standalone,,step,rustdoc (broken links are errors),17,7,26
+2026-12-18,ci.yml,check / standalone,,step,shellcheck and sh -n,15,0,0
+2026-12-18,ci.yml,check / standalone,,step,"standalone (files, manifest, vocabulary, rustfmt channel, README headings)",16,0,1
+2026-12-18,ci.yml,check / standalone,,step,tracked-but-ignored files,15,0,0
+2026-12-18,ci.yml,check / standalone,,step,typos (en-us spelling over the tree),15,0,0
+2026-12-18,ci.yml,check / supply-chain,,job,,17,220,315
+2026-12-18,ci.yml,check / supply-chain,,step,"CodeQL (Rust, build-mode none)",10,11,18
+2026-12-18,ci.yml,check / supply-chain,,step,CodeQL category,10,0,0
+2026-12-18,ci.yml,check / supply-chain,,step,Complete job,17,0,1
+2026-12-18,ci.yml,check / supply-chain,,step,"Post CodeQL (Rust, build-mode none)",10,1,1
+2026-12-18,ci.yml,check / supply-chain,,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,17,0,1
+2026-12-18,ci.yml,check / supply-chain,,step,Post Run github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934,10,0,1
+2026-12-18,ci.yml,check / supply-chain,,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,17,2,3
+2026-12-18,ci.yml,check / supply-chain,,step,Run github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934,10,203,249
+2026-12-18,ci.yml,check / supply-chain,,step,Run taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347,10,0,1
+2026-12-18,ci.yml,check / supply-chain,,step,Set up job,17,1,2
+2026-12-18,ci.yml,check / supply-chain,,step,a draft says what it is blocked on,17,0,0
+2026-12-18,ci.yml,check / supply-chain,,step,actions pinned to a SHA,10,0,0
+2026-12-18,ci.yml,check / supply-chain,,step,budget,17,0,0
+2026-12-18,ci.yml,check / supply-chain,,step,caller workflows keep a failure's status,2,0,0
+2026-12-18,ci.yml,check / supply-chain,,step,cargo-deny,10,2,7
+2026-12-18,ci.yml,check / supply-chain,,step,cargo-machete (unused dependencies),10,36,47
+2026-12-18,ci.yml,check / supply-chain,,step,clock,17,0,1
+2026-12-18,ci.yml,check / supply-chain,,step,empty diff,10,0,1
+2026-12-18,ci.yml,check / tests,,job,,17,17,44
+2026-12-18,ci.yml,check / tests,,step,Complete job,17,0,1
+2026-12-18,ci.yml,check / tests,,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,17,1,1
+2026-12-18,ci.yml,check / tests,,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,17,2,4
+2026-12-18,ci.yml,check / tests,,step,"Run cargo +""$TOOLCHAIN"" test --manifest-path ""$MANIFEST""",17,9,37
+2026-12-18,ci.yml,check / tests,,step,"Run rustup toolchain install ""$TOOLCHAIN"" --profile minimal",17,0,6
+2026-12-18,ci.yml,check / tests,,step,Set up job,17,1,2
+2026-12-18,ci.yml,check / tests,,step,budget,17,0,0
+2026-12-18,ci.yml,check / tests,,step,clock,17,0,1
+2026-12-18,ci.yml,reference,EHCI,job,,17,46,83
+2026-12-18,ci.yml,reference,EHCI,step,Complete job,17,0,0
+2026-12-18,ci.yml,reference,EHCI,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,17,0,1
+2026-12-18,ci.yml,reference,EHCI,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,17,1,3
+2026-12-18,ci.yml,reference,EHCI,step,Run cargo clippy --manifest-path reference/usb_host_controller_qemu/Cargo.toml --all-targets -- -D warnings,17,5,14
+2026-12-18,ci.yml,reference,EHCI,step,Run cargo fmt --manifest-path reference/usb_host_controller_qemu/Cargo.toml -- --check,17,1,4
+2026-12-18,ci.yml,reference,EHCI,step,Run rustup toolchain install stable --profile minimal --target x86_64-unknown-linux-gnu,17,1,6
+2026-12-18,ci.yml,reference,EHCI,step,Run scripts/reference-integration ehci,17,19,21
+2026-12-18,ci.yml,reference,EHCI,step,Run sudo apt-get update && sudo apt-get install -y qemu-system-x86,17,17,38
+2026-12-18,ci.yml,reference,EHCI,step,Set up job,17,1,2
+2026-12-18,ci.yml,reference,EHCI,step,find a readable kernel image,17,0,1
+2026-12-18,ci.yml,reference,xHCI,job,,17,55,80
+2026-12-18,ci.yml,reference,xHCI,step,Complete job,17,0,1
+2026-12-18,ci.yml,reference,xHCI,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,17,0,1
+2026-12-18,ci.yml,reference,xHCI,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,17,1,2
+2026-12-18,ci.yml,reference,xHCI,step,Run cargo clippy --manifest-path reference/usb_host_controller_qemu/Cargo.toml --all-targets -- -D warnings,17,7,16
+2026-12-18,ci.yml,reference,xHCI,step,Run cargo fmt --manifest-path reference/usb_host_controller_qemu/Cargo.toml -- --check,17,2,5
+2026-12-18,ci.yml,reference,xHCI,step,Run rustup toolchain install stable --profile minimal --target x86_64-unknown-linux-gnu,17,2,8
+2026-12-18,ci.yml,reference,xHCI,step,Run scripts/reference-integration xhci,17,21,26
+2026-12-18,ci.yml,reference,xHCI,step,Run sudo apt-get update && sudo apt-get install -y qemu-system-x86,17,16,35
+2026-12-18,ci.yml,reference,xHCI,step,Set up job,17,1,2
+2026-12-18,ci.yml,reference,xHCI,step,find a readable kernel image,17,0,1
+2026-12-18,proofs.yml,proofs / falsify,0 31,job,,9,64,70
+2026-12-18,proofs.yml,proofs / falsify,0 31,step,Complete job,9,0,0
+2026-12-18,proofs.yml,proofs / falsify,0 31,step,Install Kani,9,21,28
+2026-12-18,proofs.yml,proofs / falsify,0 31,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,9,0,1
+2026-12-18,proofs.yml,proofs / falsify,0 31,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,9,2,2
+2026-12-18,proofs.yml,proofs / falsify,0 31,step,Set up job,9,1,2
+2026-12-18,proofs.yml,proofs / falsify,0 31,step,budget,9,0,0
+2026-12-18,proofs.yml,proofs / falsify,0 31,step,clock,9,0,0
+2026-12-18,proofs.yml,proofs / falsify,0 31,step,replay,9,39,40
+2026-12-18,proofs.yml,proofs / falsify,1 31,job,,9,70,85
+2026-12-18,proofs.yml,proofs / falsify,1 31,step,Complete job,9,0,0
+2026-12-18,proofs.yml,proofs / falsify,1 31,step,Install Kani,9,15,26
+2026-12-18,proofs.yml,proofs / falsify,1 31,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,9,0,1
+2026-12-18,proofs.yml,proofs / falsify,1 31,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,9,2,2
+2026-12-18,proofs.yml,proofs / falsify,1 31,step,Set up job,9,0,1
+2026-12-18,proofs.yml,proofs / falsify,1 31,step,budget,9,0,0
+2026-12-18,proofs.yml,proofs / falsify,1 31,step,clock,9,0,0
+2026-12-18,proofs.yml,proofs / falsify,1 31,step,replay,9,47,54
+2026-12-18,proofs.yml,proofs / falsify,10 31,job,,9,155,190
+2026-12-18,proofs.yml,proofs / falsify,10 31,step,Complete job,9,0,1
+2026-12-18,proofs.yml,proofs / falsify,10 31,step,Install Kani,9,16,31
+2026-12-18,proofs.yml,proofs / falsify,10 31,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,9,1,1
+2026-12-18,proofs.yml,proofs / falsify,10 31,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,9,2,2
+2026-12-18,proofs.yml,proofs / falsify,10 31,step,Set up job,9,1,3
+2026-12-18,proofs.yml,proofs / falsify,10 31,step,budget,9,0,0
+2026-12-18,proofs.yml,proofs / falsify,10 31,step,clock,9,0,1
+2026-12-18,proofs.yml,proofs / falsify,10 31,step,replay,9,122,151
+2026-12-18,proofs.yml,proofs / falsify,11 31,job,,9,176,224
+2026-12-18,proofs.yml,proofs / falsify,11 31,step,Complete job,9,0,0
+2026-12-18,proofs.yml,proofs / falsify,11 31,step,Install Kani,9,20,30
+2026-12-18,proofs.yml,proofs / falsify,11 31,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,9,0,1
+2026-12-18,proofs.yml,proofs / falsify,11 31,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,9,2,2
+2026-12-18,proofs.yml,proofs / falsify,11 31,step,Set up job,9,0,1
+2026-12-18,proofs.yml,proofs / falsify,11 31,step,budget,9,0,0
+2026-12-18,proofs.yml,proofs / falsify,11 31,step,clock,9,0,0
+2026-12-18,proofs.yml,proofs / falsify,11 31,step,replay,9,151,188
+2026-12-18,proofs.yml,proofs / falsify,12 31,job,,9,156,174
+2026-12-18,proofs.yml,proofs / falsify,12 31,step,Complete job,9,0,1
+2026-12-18,proofs.yml,proofs / falsify,12 31,step,Install Kani,9,20,26
+2026-12-18,proofs.yml,proofs / falsify,12 31,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,9,0,1
+2026-12-18,proofs.yml,proofs / falsify,12 31,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,9,2,4
+2026-12-18,proofs.yml,proofs / falsify,12 31,step,Set up job,9,0,2
+2026-12-18,proofs.yml,proofs / falsify,12 31,step,budget,9,0,0
+2026-12-18,proofs.yml,proofs / falsify,12 31,step,clock,9,0,1
+2026-12-18,proofs.yml,proofs / falsify,12 31,step,replay,9,131,145
+2026-12-18,proofs.yml,proofs / falsify,13 31,job,,9,127,142
+2026-12-18,proofs.yml,proofs / falsify,13 31,step,Complete job,9,0,0
+2026-12-18,proofs.yml,proofs / falsify,13 31,step,Install Kani,9,23,33
+2026-12-18,proofs.yml,proofs / falsify,13 31,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,9,0,1
+2026-12-18,proofs.yml,proofs / falsify,13 31,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,9,2,3
+2026-12-18,proofs.yml,proofs / falsify,13 31,step,Set up job,9,1,2
+2026-12-18,proofs.yml,proofs / falsify,13 31,step,budget,9,0,0
+2026-12-18,proofs.yml,proofs / falsify,13 31,step,clock,9,0,0
+2026-12-18,proofs.yml,proofs / falsify,13 31,step,replay,9,94,111
+2026-12-18,proofs.yml,proofs / falsify,14 31,job,,9,253,284
+2026-12-18,proofs.yml,proofs / falsify,14 31,step,Complete job,9,0,0
+2026-12-18,proofs.yml,proofs / falsify,14 31,step,Install Kani,9,15,32
+2026-12-18,proofs.yml,proofs / falsify,14 31,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,9,0,1
+2026-12-18,proofs.yml,proofs / falsify,14 31,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,9,2,3
+2026-12-18,proofs.yml,proofs / falsify,14 31,step,Set up job,9,1,2
+2026-12-18,proofs.yml,proofs / falsify,14 31,step,budget,9,0,0
+2026-12-18,proofs.yml,proofs / falsify,14 31,step,clock,9,0,1
+2026-12-18,proofs.yml,proofs / falsify,14 31,step,replay,9,221,262
+2026-12-18,proofs.yml,proofs / falsify,15 31,job,,9,53,63
+2026-12-18,proofs.yml,proofs / falsify,15 31,step,Complete job,9,0,0
+2026-12-18,proofs.yml,proofs / falsify,15 31,step,Install Kani,9,23,34
+2026-12-18,proofs.yml,proofs / falsify,15 31,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,9,0,1
+2026-12-18,proofs.yml,proofs / falsify,15 31,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,9,2,2
+2026-12-18,proofs.yml,proofs / falsify,15 31,step,Set up job,9,1,2
+2026-12-18,proofs.yml,proofs / falsify,15 31,step,budget,9,0,0
+2026-12-18,proofs.yml,proofs / falsify,15 31,step,clock,9,0,1
+2026-12-18,proofs.yml,proofs / falsify,15 31,step,replay,9,23,30
+2026-12-18,proofs.yml,proofs / falsify,16 31,job,,9,33,43
+2026-12-18,proofs.yml,proofs / falsify,16 31,step,Complete job,9,0,0
+2026-12-18,proofs.yml,proofs / falsify,16 31,step,Install Kani,9,15,29
+2026-12-18,proofs.yml,proofs / falsify,16 31,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,9,1,1
+2026-12-18,proofs.yml,proofs / falsify,16 31,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,9,2,3
+2026-12-18,proofs.yml,proofs / falsify,16 31,step,Set up job,9,1,2
+2026-12-18,proofs.yml,proofs / falsify,16 31,step,budget,9,0,1
+2026-12-18,proofs.yml,proofs / falsify,16 31,step,clock,9,0,1
+2026-12-18,proofs.yml,proofs / falsify,16 31,step,replay,9,8,10
+2026-12-18,proofs.yml,proofs / falsify,17 31,job,,9,37,44
+2026-12-18,proofs.yml,proofs / falsify,17 31,step,Complete job,9,0,1
+2026-12-18,proofs.yml,proofs / falsify,17 31,step,Install Kani,9,19,26
+2026-12-18,proofs.yml,proofs / falsify,17 31,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,9,0,1
+2026-12-18,proofs.yml,proofs / falsify,17 31,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,9,2,2
+2026-12-18,proofs.yml,proofs / falsify,17 31,step,Set up job,9,1,2
+2026-12-18,proofs.yml,proofs / falsify,17 31,step,budget,9,0,0
+2026-12-18,proofs.yml,proofs / falsify,17 31,step,clock,9,0,1
+2026-12-18,proofs.yml,proofs / falsify,17 31,step,replay,9,10,12
+2026-12-18,proofs.yml,proofs / falsify,18 31,job,,9,40,54
+2026-12-18,proofs.yml,proofs / falsify,18 31,step,Complete job,9,0,0
+2026-12-18,proofs.yml,proofs / falsify,18 31,step,Install Kani,9,19,29
+2026-12-18,proofs.yml,proofs / falsify,18 31,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,9,1,1
+2026-12-18,proofs.yml,proofs / falsify,18 31,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,9,1,2
+2026-12-18,proofs.yml,proofs / falsify,18 31,step,Set up job,9,1,1
+2026-12-18,proofs.yml,proofs / falsify,18 31,step,budget,9,0,0
+2026-12-18,proofs.yml,proofs / falsify,18 31,step,clock,9,0,1
+2026-12-18,proofs.yml,proofs / falsify,18 31,step,replay,9,15,21
+2026-12-18,proofs.yml,proofs / falsify,19 31,job,,9,142,156
+2026-12-18,proofs.yml,proofs / falsify,19 31,step,Complete job,9,0,0
+2026-12-18,proofs.yml,proofs / falsify,19 31,step,Install Kani,9,20,26
+2026-12-18,proofs.yml,proofs / falsify,19 31,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,9,0,1
+2026-12-18,proofs.yml,proofs / falsify,19 31,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,9,2,2
+2026-12-18,proofs.yml,proofs / falsify,19 31,step,Set up job,9,1,1
+2026-12-18,proofs.yml,proofs / falsify,19 31,step,budget,9,0,0
+2026-12-18,proofs.yml,proofs / falsify,19 31,step,clock,9,0,0
+2026-12-18,proofs.yml,proofs / falsify,19 31,step,replay,9,120,130
+2026-12-18,proofs.yml,proofs / falsify,2 31,job,,9,37,48
+2026-12-18,proofs.yml,proofs / falsify,2 31,step,Complete job,9,0,0
+2026-12-18,proofs.yml,proofs / falsify,2 31,step,Install Kani,9,21,30
+2026-12-18,proofs.yml,proofs / falsify,2 31,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,9,0,1
+2026-12-18,proofs.yml,proofs / falsify,2 31,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,9,2,2
+2026-12-18,proofs.yml,proofs / falsify,2 31,step,Set up job,9,1,2
+2026-12-18,proofs.yml,proofs / falsify,2 31,step,budget,9,0,0
+2026-12-18,proofs.yml,proofs / falsify,2 31,step,clock,9,0,0
+2026-12-18,proofs.yml,proofs / falsify,2 31,step,replay,9,11,11
+2026-12-18,proofs.yml,proofs / falsify,20 31,job,,9,37,45
+2026-12-18,proofs.yml,proofs / falsify,20 31,step,Complete job,9,0,1
+2026-12-18,proofs.yml,proofs / falsify,20 31,step,Install Kani,9,20,28
+2026-12-18,proofs.yml,proofs / falsify,20 31,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,9,0,1
+2026-12-18,proofs.yml,proofs / falsify,20 31,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,9,2,2
+2026-12-18,proofs.yml,proofs / falsify,20 31,step,Set up job,9,1,1
+2026-12-18,proofs.yml,proofs / falsify,20 31,step,budget,9,0,0
+2026-12-18,proofs.yml,proofs / falsify,20 31,step,clock,9,0,1
+2026-12-18,proofs.yml,proofs / falsify,20 31,step,replay,9,11,13
+2026-12-18,proofs.yml,proofs / falsify,21 31,job,,9,130,169
+2026-12-18,proofs.yml,proofs / falsify,21 31,step,Complete job,9,0,0
+2026-12-18,proofs.yml,proofs / falsify,21 31,step,Install Kani,9,19,25
+2026-12-18,proofs.yml,proofs / falsify,21 31,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,9,1,1
+2026-12-18,proofs.yml,proofs / falsify,21 31,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,9,2,3
+2026-12-18,proofs.yml,proofs / falsify,21 31,step,Set up job,9,0,2
+2026-12-18,proofs.yml,proofs / falsify,21 31,step,budget,9,0,1
+2026-12-18,proofs.yml,proofs / falsify,21 31,step,clock,9,0,1
+2026-12-18,proofs.yml,proofs / falsify,21 31,step,replay,9,108,137
+2026-12-18,proofs.yml,proofs / falsify,22 31,job,,9,81,99
+2026-12-18,proofs.yml,proofs / falsify,22 31,step,Complete job,9,0,0
+2026-12-18,proofs.yml,proofs / falsify,22 31,step,Install Kani,9,23,39
+2026-12-18,proofs.yml,proofs / falsify,22 31,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,9,0,1
+2026-12-18,proofs.yml,proofs / falsify,22 31,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,9,2,2
+2026-12-18,proofs.yml,proofs / falsify,22 31,step,Set up job,9,1,2
+2026-12-18,proofs.yml,proofs / falsify,22 31,step,budget,9,0,1
+2026-12-18,proofs.yml,proofs / falsify,22 31,step,clock,9,0,1
+2026-12-18,proofs.yml,proofs / falsify,22 31,step,replay,9,48,60
+2026-12-18,proofs.yml,proofs / falsify,23 31,job,,9,218,259
+2026-12-18,proofs.yml,proofs / falsify,23 31,step,Complete job,9,0,0
+2026-12-18,proofs.yml,proofs / falsify,23 31,step,Install Kani,9,15,29
+2026-12-18,proofs.yml,proofs / falsify,23 31,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,9,0,1
+2026-12-18,proofs.yml,proofs / falsify,23 31,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,9,2,5
+2026-12-18,proofs.yml,proofs / falsify,23 31,step,Set up job,9,1,3
+2026-12-18,proofs.yml,proofs / falsify,23 31,step,budget,9,0,0
+2026-12-18,proofs.yml,proofs / falsify,23 31,step,clock,9,0,1
+2026-12-18,proofs.yml,proofs / falsify,23 31,step,replay,9,197,222
+2026-12-18,proofs.yml,proofs / falsify,24 31,job,,9,42,54
+2026-12-18,proofs.yml,proofs / falsify,24 31,step,Complete job,9,0,0
+2026-12-18,proofs.yml,proofs / falsify,24 31,step,Install Kani,9,15,24
+2026-12-18,proofs.yml,proofs / falsify,24 31,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,9,0,1
+2026-12-18,proofs.yml,proofs / falsify,24 31,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,9,2,2
+2026-12-18,proofs.yml,proofs / falsify,24 31,step,Set up job,9,0,1
+2026-12-18,proofs.yml,proofs / falsify,24 31,step,budget,9,0,0
+2026-12-18,proofs.yml,proofs / falsify,24 31,step,clock,9,0,1
+2026-12-18,proofs.yml,proofs / falsify,24 31,step,replay,9,21,25
+2026-12-18,proofs.yml,proofs / falsify,25 31,job,,9,156,194
+2026-12-18,proofs.yml,proofs / falsify,25 31,step,Complete job,9,0,0
+2026-12-18,proofs.yml,proofs / falsify,25 31,step,Install Kani,9,18,36
+2026-12-18,proofs.yml,proofs / falsify,25 31,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,9,0,1
+2026-12-18,proofs.yml,proofs / falsify,25 31,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,9,2,3
+2026-12-18,proofs.yml,proofs / falsify,25 31,step,Set up job,9,1,2
+2026-12-18,proofs.yml,proofs / falsify,25 31,step,budget,9,0,1
+2026-12-18,proofs.yml,proofs / falsify,25 31,step,clock,9,0,1
+2026-12-18,proofs.yml,proofs / falsify,25 31,step,replay,9,135,153
+2026-12-18,proofs.yml,proofs / falsify,26 31,job,,9,260,620
+2026-12-18,proofs.yml,proofs / falsify,26 31,step,Complete job,9,0,0
+2026-12-18,proofs.yml,proofs / falsify,26 31,step,Install Kani,9,18,26
+2026-12-18,proofs.yml,proofs / falsify,26 31,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,9,0,1
+2026-12-18,proofs.yml,proofs / falsify,26 31,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,9,2,321
+2026-12-18,proofs.yml,proofs / falsify,26 31,step,Set up job,9,1,2
+2026-12-18,proofs.yml,proofs / falsify,26 31,step,budget,9,0,1
+2026-12-18,proofs.yml,proofs / falsify,26 31,step,clock,9,0,0
+2026-12-18,proofs.yml,proofs / falsify,26 31,step,replay,9,235,288
+2026-12-18,proofs.yml,proofs / falsify,27 31,job,,9,286,303
+2026-12-18,proofs.yml,proofs / falsify,27 31,step,Complete job,9,0,0
+2026-12-18,proofs.yml,proofs / falsify,27 31,step,Install Kani,9,15,24
+2026-12-18,proofs.yml,proofs / falsify,27 31,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,9,0,1
+2026-12-18,proofs.yml,proofs / falsify,27 31,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,9,2,3
+2026-12-18,proofs.yml,proofs / falsify,27 31,step,Set up job,9,1,2
+2026-12-18,proofs.yml,proofs / falsify,27 31,step,budget,9,0,1
+2026-12-18,proofs.yml,proofs / falsify,27 31,step,clock,9,0,1
+2026-12-18,proofs.yml,proofs / falsify,27 31,step,replay,9,258,270
+2026-12-18,proofs.yml,proofs / falsify,28 31,job,,9,37,54
+2026-12-18,proofs.yml,proofs / falsify,28 31,step,Complete job,9,0,0
+2026-12-18,proofs.yml,proofs / falsify,28 31,step,Install Kani,9,20,39
+2026-12-18,proofs.yml,proofs / falsify,28 31,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,9,1,1
+2026-12-18,proofs.yml,proofs / falsify,28 31,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,9,2,2
+2026-12-18,proofs.yml,proofs / falsify,28 31,step,Set up job,9,1,1
+2026-12-18,proofs.yml,proofs / falsify,28 31,step,budget,9,0,0
+2026-12-18,proofs.yml,proofs / falsify,28 31,step,clock,9,0,1
+2026-12-18,proofs.yml,proofs / falsify,28 31,step,replay,9,12,14
+2026-12-18,proofs.yml,proofs / falsify,29 31,job,,9,34,44
+2026-12-18,proofs.yml,proofs / falsify,29 31,step,Complete job,9,0,0
+2026-12-18,proofs.yml,proofs / falsify,29 31,step,Install Kani,9,16,25
+2026-12-18,proofs.yml,proofs / falsify,29 31,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,9,1,1
+2026-12-18,proofs.yml,proofs / falsify,29 31,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,9,2,3
+2026-12-18,proofs.yml,proofs / falsify,29 31,step,Set up job,9,1,2
+2026-12-18,proofs.yml,proofs / falsify,29 31,step,budget,9,0,0
+2026-12-18,proofs.yml,proofs / falsify,29 31,step,clock,9,0,1
+2026-12-18,proofs.yml,proofs / falsify,29 31,step,replay,9,11,12
+2026-12-18,proofs.yml,proofs / falsify,3 31,job,,9,57,61
+2026-12-18,proofs.yml,proofs / falsify,3 31,step,Complete job,9,0,0
+2026-12-18,proofs.yml,proofs / falsify,3 31,step,Install Kani,9,23,29
+2026-12-18,proofs.yml,proofs / falsify,3 31,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,9,1,1
+2026-12-18,proofs.yml,proofs / falsify,3 31,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,9,2,3
+2026-12-18,proofs.yml,proofs / falsify,3 31,step,Set up job,9,1,2
+2026-12-18,proofs.yml,proofs / falsify,3 31,step,budget,9,0,0
+2026-12-18,proofs.yml,proofs / falsify,3 31,step,clock,9,0,1
+2026-12-18,proofs.yml,proofs / falsify,3 31,step,replay,9,22,33
+2026-12-18,proofs.yml,proofs / falsify,30 31,job,,9,49,62
+2026-12-18,proofs.yml,proofs / falsify,30 31,step,Complete job,9,0,0
+2026-12-18,proofs.yml,proofs / falsify,30 31,step,Install Kani,9,19,31
+2026-12-18,proofs.yml,proofs / falsify,30 31,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,9,0,1
+2026-12-18,proofs.yml,proofs / falsify,30 31,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,9,2,2
+2026-12-18,proofs.yml,proofs / falsify,30 31,step,Set up job,9,1,1
+2026-12-18,proofs.yml,proofs / falsify,30 31,step,budget,9,0,1
+2026-12-18,proofs.yml,proofs / falsify,30 31,step,clock,9,0,1
+2026-12-18,proofs.yml,proofs / falsify,30 31,step,replay,9,24,26
+2026-12-18,proofs.yml,proofs / falsify,4 31,job,,9,136,161
+2026-12-18,proofs.yml,proofs / falsify,4 31,step,Complete job,9,0,0
+2026-12-18,proofs.yml,proofs / falsify,4 31,step,Install Kani,9,20,25
+2026-12-18,proofs.yml,proofs / falsify,4 31,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,9,1,1
+2026-12-18,proofs.yml,proofs / falsify,4 31,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,9,2,3
+2026-12-18,proofs.yml,proofs / falsify,4 31,step,Set up job,9,1,2
+2026-12-18,proofs.yml,proofs / falsify,4 31,step,budget,9,0,0
+2026-12-18,proofs.yml,proofs / falsify,4 31,step,clock,9,0,1
+2026-12-18,proofs.yml,proofs / falsify,4 31,step,replay,9,111,134
+2026-12-18,proofs.yml,proofs / falsify,5 31,job,,9,176,209
+2026-12-18,proofs.yml,proofs / falsify,5 31,step,Complete job,9,0,0
+2026-12-18,proofs.yml,proofs / falsify,5 31,step,Install Kani,9,20,26
+2026-12-18,proofs.yml,proofs / falsify,5 31,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,9,1,1
+2026-12-18,proofs.yml,proofs / falsify,5 31,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,9,2,2
+2026-12-18,proofs.yml,proofs / falsify,5 31,step,Set up job,9,1,3
+2026-12-18,proofs.yml,proofs / falsify,5 31,step,budget,9,0,0
+2026-12-18,proofs.yml,proofs / falsify,5 31,step,clock,9,0,1
+2026-12-18,proofs.yml,proofs / falsify,5 31,step,replay,9,149,177
+2026-12-18,proofs.yml,proofs / falsify,6 31,job,,9,52,62
+2026-12-18,proofs.yml,proofs / falsify,6 31,step,Complete job,9,0,1
+2026-12-18,proofs.yml,proofs / falsify,6 31,step,Install Kani,9,18,27
+2026-12-18,proofs.yml,proofs / falsify,6 31,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,9,1,1
+2026-12-18,proofs.yml,proofs / falsify,6 31,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,9,2,2
+2026-12-18,proofs.yml,proofs / falsify,6 31,step,Set up job,9,1,1
+2026-12-18,proofs.yml,proofs / falsify,6 31,step,budget,9,0,1
+2026-12-18,proofs.yml,proofs / falsify,6 31,step,clock,9,0,0
+2026-12-18,proofs.yml,proofs / falsify,6 31,step,replay,9,27,32
+2026-12-18,proofs.yml,proofs / falsify,7 31,job,,9,77,82
+2026-12-18,proofs.yml,proofs / falsify,7 31,step,Complete job,9,0,1
+2026-12-18,proofs.yml,proofs / falsify,7 31,step,Install Kani,9,16,24
+2026-12-18,proofs.yml,proofs / falsify,7 31,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,9,0,1
+2026-12-18,proofs.yml,proofs / falsify,7 31,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,9,2,3
+2026-12-18,proofs.yml,proofs / falsify,7 31,step,Set up job,9,1,2
+2026-12-18,proofs.yml,proofs / falsify,7 31,step,budget,9,0,0
+2026-12-18,proofs.yml,proofs / falsify,7 31,step,clock,9,0,1
+2026-12-18,proofs.yml,proofs / falsify,7 31,step,replay,9,51,58
+2026-12-18,proofs.yml,proofs / falsify,8 31,job,,9,101,128
+2026-12-18,proofs.yml,proofs / falsify,8 31,step,Complete job,9,0,0
+2026-12-18,proofs.yml,proofs / falsify,8 31,step,Install Kani,9,22,36
+2026-12-18,proofs.yml,proofs / falsify,8 31,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,9,0,1
+2026-12-18,proofs.yml,proofs / falsify,8 31,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,9,2,5
+2026-12-18,proofs.yml,proofs / falsify,8 31,step,Set up job,9,1,2
+2026-12-18,proofs.yml,proofs / falsify,8 31,step,budget,9,0,0
+2026-12-18,proofs.yml,proofs / falsify,8 31,step,clock,9,0,1
+2026-12-18,proofs.yml,proofs / falsify,8 31,step,replay,9,68,88
+2026-12-18,proofs.yml,proofs / falsify,9 31,job,,9,145,159
+2026-12-18,proofs.yml,proofs / falsify,9 31,step,Complete job,9,0,0
+2026-12-18,proofs.yml,proofs / falsify,9 31,step,Install Kani,9,20,28
+2026-12-18,proofs.yml,proofs / falsify,9 31,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,9,0,1
+2026-12-18,proofs.yml,proofs / falsify,9 31,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,9,2,3
+2026-12-18,proofs.yml,proofs / falsify,9 31,step,Set up job,9,1,2
+2026-12-18,proofs.yml,proofs / falsify,9 31,step,budget,9,0,0
+2026-12-18,proofs.yml,proofs / falsify,9 31,step,clock,9,0,0
+2026-12-18,proofs.yml,proofs / falsify,9 31,step,replay,9,114,134
+2026-12-18,proofs.yml,proofs / falsify-plan,,job,,9,8,10
+2026-12-18,proofs.yml,proofs / falsify-plan,,step,Complete job,9,0,0
+2026-12-18,proofs.yml,proofs / falsify-plan,,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,9,1,1
+2026-12-18,proofs.yml,proofs / falsify-plan,,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,9,2,2
+2026-12-18,proofs.yml,proofs / falsify-plan,,step,Run set -e,9,0,1
+2026-12-18,proofs.yml,proofs / falsify-plan,,step,Set up job,9,1,2
+2026-12-18,proofs.yml,proofs / falsify-plan,,step,budget,9,0,0
+2026-12-18,proofs.yml,proofs / falsify-plan,,step,clock,9,0,1
+2026-12-18,proofs.yml,proofs / falsify-plan,,step,form check,9,1,1
+2026-12-18,proofs.yml,proofs / falsify-verdict,,job,,9,3,5
+2026-12-18,proofs.yml,proofs / falsify-verdict,,step,Complete job,9,0,1
+2026-12-18,proofs.yml,proofs / falsify-verdict,,step,"Run if [ ""$PLAN"" != success ]; then",9,0,1
+2026-12-18,proofs.yml,proofs / falsify-verdict,,step,Set up job,9,0,1
+2026-12-18,proofs.yml,proofs / kani,1 4,job,,9,597,734
+2026-12-18,proofs.yml,proofs / kani,1 4,step,Complete job,9,0,1
+2026-12-18,proofs.yml,proofs / kani,1 4,step,Install Kani,9,21,30
+2026-12-18,proofs.yml,proofs / kani,1 4,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,9,0,1
+2026-12-18,proofs.yml,proofs / kani,1 4,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,9,2,3
+2026-12-18,proofs.yml,proofs / kani,1 4,step,Set up job,9,1,2
+2026-12-18,proofs.yml,proofs / kani,1 4,step,budget,9,0,0
+2026-12-18,proofs.yml,proofs / kani,1 4,step,clock,9,0,1
+2026-12-18,proofs.yml,proofs / kani,1 4,step,prove this shard,9,569,706
+2026-12-18,proofs.yml,proofs / kani,2 4,job,,9,838,873
+2026-12-18,proofs.yml,proofs / kani,2 4,step,Complete job,9,0,0
+2026-12-18,proofs.yml,proofs / kani,2 4,step,Install Kani,9,22,24
+2026-12-18,proofs.yml,proofs / kani,2 4,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,9,0,1
+2026-12-18,proofs.yml,proofs / kani,2 4,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,9,2,2
+2026-12-18,proofs.yml,proofs / kani,2 4,step,Set up job,9,1,2
+2026-12-18,proofs.yml,proofs / kani,2 4,step,budget,9,0,1
+2026-12-18,proofs.yml,proofs / kani,2 4,step,clock,9,0,0
+2026-12-18,proofs.yml,proofs / kani,2 4,step,prove this shard,9,807,843
+2026-12-18,proofs.yml,proofs / kani,3 4,job,,9,751,768
+2026-12-18,proofs.yml,proofs / kani,3 4,step,Complete job,9,0,1
+2026-12-18,proofs.yml,proofs / kani,3 4,step,Install Kani,9,17,33
+2026-12-18,proofs.yml,proofs / kani,3 4,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,9,1,1
+2026-12-18,proofs.yml,proofs / kani,3 4,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,9,2,5
+2026-12-18,proofs.yml,proofs / kani,3 4,step,Set up job,9,0,2
+2026-12-18,proofs.yml,proofs / kani,3 4,step,budget,9,0,0
+2026-12-18,proofs.yml,proofs / kani,3 4,step,clock,9,0,1
+2026-12-18,proofs.yml,proofs / kani,3 4,step,prove this shard,9,716,739
+2026-12-18,proofs.yml,proofs / kani,4 4,job,,9,732,837
+2026-12-18,proofs.yml,proofs / kani,4 4,step,Complete job,9,0,0
+2026-12-18,proofs.yml,proofs / kani,4 4,step,Install Kani,9,19,22
+2026-12-18,proofs.yml,proofs / kani,4 4,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,9,1,1
+2026-12-18,proofs.yml,proofs / kani,4 4,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,9,2,2
+2026-12-18,proofs.yml,proofs / kani,4 4,step,Set up job,9,1,2
+2026-12-18,proofs.yml,proofs / kani,4 4,step,budget,9,0,1
+2026-12-18,proofs.yml,proofs / kani,4 4,step,clock,9,0,0
+2026-12-18,proofs.yml,proofs / kani,4 4,step,prove this shard,9,703,816
+2026-12-18,proofs.yml,proofs / kani-plan,,job,,9,7,10
+2026-12-18,proofs.yml,proofs / kani-plan,,step,Complete job,9,0,0
+2026-12-18,proofs.yml,proofs / kani-plan,,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,9,1,1
+2026-12-18,proofs.yml,proofs / kani-plan,,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,9,2,3
+2026-12-18,proofs.yml,proofs / kani-plan,,step,Run set -e,9,0,1
+2026-12-18,proofs.yml,proofs / kani-plan,,step,Set up job,9,1,2
+2026-12-18,proofs.yml,proofs / kani-plan,,step,budget,9,0,0
+2026-12-18,proofs.yml,proofs / kani-plan,,step,clock,9,0,1
+2026-12-18,proofs.yml,proofs / kani-verdict,,job,,9,3,5
+2026-12-18,proofs.yml,proofs / kani-verdict,,step,Complete job,9,0,1
+2026-12-18,proofs.yml,proofs / kani-verdict,,step,"Run if [ ""$PLAN"" != success ]; then",9,0,2
+2026-12-18,proofs.yml,proofs / kani-verdict,,step,Set up job,9,0,0
+2026-12-18,proofs.yml,proofs / lag,,job,,9,7,12
+2026-12-18,proofs.yml,proofs / lag,,step,Complete job,9,0,1
+2026-12-18,proofs.yml,proofs / lag,,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,9,0,1
+2026-12-18,proofs.yml,proofs / lag,,step,Run .crate-workflows/helpers/lag-check.sh,9,3,5
+2026-12-18,proofs.yml,proofs / lag,,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,9,1,3
+2026-12-18,proofs.yml,proofs / lag,,step,Set up job,9,0,1
+2026-12-18,proofs.yml,proofs / lag,,step,budget,9,0,0
+2026-12-18,proofs.yml,proofs / lag,,step,clock,9,0,1
+2026-12-18,proofs.yml,proofs / loom-plan,,job,,9,8,12
+2026-12-18,proofs.yml,proofs / loom-plan,,step,Complete job,9,0,0
+2026-12-18,proofs.yml,proofs / loom-plan,,step,Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,9,1,1
+2026-12-18,proofs.yml,proofs / loom-plan,,step,Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1,9,2,2
+2026-12-18,proofs.yml,proofs / loom-plan,,step,"Run if python3 .crate-workflows/helpers/crate_info.py uses-loom ""$MANIFEST""; then",9,1,6
+2026-12-18,proofs.yml,proofs / loom-plan,,step,Set up job,9,1,2
+2026-12-18,proofs.yml,proofs / loom-plan,,step,budget,9,0,0
+2026-12-18,proofs.yml,proofs / loom-plan,,step,clock,9,0,1
