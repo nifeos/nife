@@ -28,7 +28,7 @@
 
 use core::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
 
-use measured_boot::{DIGEST_TEXT_LEN, Digest, digest_text, parse_digest};
+use measured_boot::{DIGEST_TEXT_BYTES, Digest, digest_text, parse_digest};
 use package_archive::{CatalogMiss, Installable, Refusal, STEM_LEN, installable_as, matching_stem};
 
 /// **The one channel this tree names, provisionally** (Q4: the lane ships one provisional channel
@@ -566,11 +566,11 @@ fn entry(line: &str) -> Result<Entry<'_>, Option<LocationRefusal<'_>>> {
 /// table of contents. That is `package_archive::installable_as`, handed the entry as a one-line
 /// catalog, so the decision is the installer's own and not a second copy of it.
 pub fn accept<'b>(entry: &Entry<'_>, bytes: &'b [u8]) -> Result<Installable<'b>, Refusal> {
-    let mut line = [0u8; STEM_LEN + 1 + DIGEST_TEXT_LEN];
+    let mut line = [0u8; STEM_LEN + 1 + DIGEST_TEXT_BYTES];
     let stem = entry.stem.as_bytes();
     line[..stem.len()].copy_from_slice(stem);
     line[stem.len()] = b' ';
-    let end = stem.len() + 1 + DIGEST_TEXT_LEN;
+    let end = stem.len() + 1 + DIGEST_TEXT_BYTES;
     line[stem.len() + 1..end].copy_from_slice(&digest_text(&entry.digest));
     // ASCII by construction: a stem `Index::parse` admitted and a digest's text form.
     let catalog = core::str::from_utf8(&line[..end]).map_err(|_| Refusal::NotCataloged)?;

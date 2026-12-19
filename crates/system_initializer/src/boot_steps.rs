@@ -1774,9 +1774,10 @@ fn announce_remainder_pool(window: &OutputWindow, root_pages: i64, pool_pages: i
 }
 
 /// **Check the boot ceiling table against the pool, and keep the ledger.** The pool is the
-/// remainder pool plus the console's budget (`shell_budget_pages`; J6 of nifeos/nife#4824 returns
-/// that budget to the pool). Says the ceilings on `window` and returns the ledger for the spawn
-/// service; when their sum exceeds the pool, says so on `window` and halts. It does not use
+/// remainder pool plus the console's budget, which is the console session's arena
+/// (`shell_budget_pages`): the check asks whether a graphical session fits in the remainder pool
+/// beside the console. Says the ceilings on `window` and returns the ledger for the spawn service;
+/// when their sum exceeds the pool, says so on `window` and halts. It does not use
 /// [`refusal_console::say`]: `start_keystroke_sources` has deleted the UARTs by now, so that
 /// would be silent here.
 #[inline(never)]

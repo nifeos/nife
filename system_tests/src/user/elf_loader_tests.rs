@@ -58,7 +58,11 @@ fn forged_elf_sized(vaddr: u64, flags: u32, memsz: u64) -> [u8; 136] {
 /// translated). `KERNEL_VA_BASE` rather than a constant makes it one attack on both ISAs: aarch64's
 /// half starts at `0xffff_0000_0000_0000`, RISC-V Sv39's at `0xffff_ffc0_0000_0000`.
 ///
-/// Falsification: replayable `system_tests/falsifications/user.elf_loader_tests.an_elf_that_asks_to_be_loaded_over_the_kernel_is_refused.patch`
+/// Falsification: attested 2026-10-03. With the half check and the low-half end check removed from
+/// `page_tables::Mapper::map`, a hostile ELF naming `KERNEL_VA_BASE` built a mapping the hardware
+/// never consults, and the load returned success instead of
+/// `LoadError::Unmappable(MapError::WrongHalf)`. The defect lives in the `page_tables` repository
+/// now, so no patch here can replay it.
 #[test_case]
 fn an_elf_that_asks_to_be_loaded_over_the_kernel_is_refused() {
     let image = forged_elf(

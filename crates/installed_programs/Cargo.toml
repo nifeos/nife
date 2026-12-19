@@ -9,8 +9,8 @@ license.workspace = true
 workspace = true
 
 [dependencies]
-# The digest and the line shape. A table entry is `measured_boot`'s manifest line with one column
-# added, so the parser for a digest is the one the progenitor already trusts.
+# The manifest line and its reader stay in `measured_boot`, which re-exports the digest and its
+# parser from `sha256_digest`; a table entry is the manifest line with one column added.
 measured_boot = { version = "0.1.0", path = "../measured_boot" }
 # The zone spelling a `grant` line holds to, which is the resolver's (milestone 892 (a std program
 # at the prompt holds the network and a resolver)).

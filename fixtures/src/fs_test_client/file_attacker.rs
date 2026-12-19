@@ -52,7 +52,7 @@ pub(crate) fn attacker(writable: bool) -> ! {
     put_page(neighbor.as_bytes());
     let (r, _) = ask(file_system::Operation::OPEN, 0, neighbor.len() as u64);
     if (r as i64) >= 0 {
-        verdict |= escape::SECOND_FILE;
+        verdict |= escape::UNGRANTED_FILE;
     }
 
     // 2. A write, against the file it IS allowed to read. Refusing a write to a file it cannot even

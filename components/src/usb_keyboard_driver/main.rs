@@ -63,10 +63,10 @@ use universal_serial_bus_host::descriptor::{
     self, ConfigurationHeader, DescriptorError, DeviceDescriptor,
 };
 use universal_serial_bus_host::hub::{
-    HubChange, HubDescriptor, HubError, HubStatus, MAXIMUM_HUB_DESCRIPTOR_BYTES, PortAction,
-    PortConnection, PortConnectionError, PortProgress, StatusChange, StatusReplyError,
-    clear_hub_change, clear_port_enable, find_hub, get_hub_descriptor, get_hub_status,
-    power_on_all_ports,
+    HighSpeedPortConnection, HighSpeedPortProgress, HubChange, HubDescriptor, HubDescriptors,
+    HubError, HubStatus, MAXIMUM_HUB_DESCRIPTOR_BYTES, PortAction, PortConnectionError,
+    StatusChange, StatusReplyError, clear_hub_change, clear_port_enable, find_hub,
+    get_hub_descriptor, get_hub_status, parse_hub_descriptor, power_on_all_ports,
 };
 use universal_serial_bus_host::request::{self, Recipient, RequestKind, RequestType, SetupPacket};
 use user_mode_runtime::mapped_window::MappedWindow;

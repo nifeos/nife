@@ -523,8 +523,8 @@ checksum = "783bcd55af8cb11f4340a2d9e9e1408d838bede278092007e6cd4cddfb04b97b"
 [[package]]
 name = "file_system_fixture"
 version = "0.1.0"
+source = "git+https://github.com/nifeos/file_system_fixture?rev=634582b522e61a68efb17a979697e648a90ce2d8#634582b522e61a68efb17a979697e648a90ce2d8"
 dependencies = [
- "caretaker_start_conventions",
  "moho_abi",
 ]
 
@@ -765,9 +765,9 @@ source = "git+https://github.com/partsfoundry/jh7110_audio_output?rev=c3c8897161
 
 [[package]]
 name = "jh7110_clock_and_reset"
-version = "0.1.0"
+version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "91e3d96cb60addb19be1ea81a4b8483dcb5e80fe68fe3fb7dc58675a8b412e70"
+checksum = "85fe30b1643321789bf8fc693e9a903a0984bf695b8f44c9e45fb387739f2077"
 
 [[package]]
 name = "jh7110_clock_and_reset_devices"
@@ -1022,6 +1022,7 @@ dependencies = [
 name = "measured_boot"
 version = "0.1.0"
 dependencies = [
+ "sha256_digest",
  "static_elf",
 ]
 
@@ -1162,9 +1163,7 @@ source = "git+https://github.com/partsfoundry/page_frames?rev=1554790c81baffbe94
 [[package]]
 name = "page_tables"
 version = "0.1.0"
-dependencies = [
- "moho_abi",
-]
+source = "git+https://github.com/partsfoundry/page_tables?rev=0c0c7e0e975e0afba1c1b4ba3146e594b2f4bce7#0c0c7e0e975e0afba1c1b4ba3146e594b2f4bce7"
 
 [[package]]
 name = "pci_configuration_space"
@@ -1417,6 +1416,11 @@ dependencies = [
  "screen_console",
  "video_terminal",
 ]
+
+[[package]]
+name = "sha256_digest"
+version = "0.1.0"
+source = "git+https://github.com/partsfoundry/sha256_digest?rev=95efbda68290138951840835a3cc15c2398d3d4b#95efbda68290138951840835a3cc15c2398d3d4b"
 
 [[package]]
 name = "sharded-slab"
@@ -1924,9 +1928,9 @@ checksum = "e6e4313cd5fcd3dad5cafa179702e2b244f760991f45397d14d4ebf38247da75"
 
 [[package]]
 name = "universal_serial_bus_host"
-version = "0.1.0"
+version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "dd3866d0dab687759c93eeee93809609e27f3ae531dfbbfe92c641f05b59687e"
+checksum = "6596c2752f5a829f60088450252d414ec46d4d3e881b00ab13b6c0a2d861743e"
 
 [[package]]
 name = "uptime"

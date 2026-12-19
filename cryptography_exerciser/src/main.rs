@@ -24,9 +24,8 @@
 
 // `entropy_backend` defines `getrandom`'s two custom-backend symbols and nothing references them
 // from Rust, so an rlib nobody names is not linked. Same shape as a panic handler.
-use entropy_backend as _;
-
 use aes_gcm::aead::{Aead, KeyInit, Payload};
+use entropy_backend as _;
 use hmac::Mac;
 use sha2::Digest;
 
@@ -54,7 +53,6 @@ fn check(name: &str, got: &[u8], want_hex: &str) {
     );
     println!("{name} ok");
 }
-
 
 /// The instant the pinned chains are verified at, as seconds since the Unix epoch: 2026-09-16
 /// 00:00 UTC. The chains were captured on 2026-09-20; any instant inside both chains' validity
@@ -94,8 +92,8 @@ fn chain_result(
         None,
         None,
     )?;
-    let name = pki_types::ServerName::try_from(dns)
-        .map_err(|_| webpki::Error::UnsupportedNameType)?;
+    let name =
+        pki_types::ServerName::try_from(dns).map_err(|_| webpki::Error::UnsupportedNameType)?;
     cert.verify_is_valid_for_subject_name(&name)
 }
 
@@ -138,7 +136,7 @@ fn main() {
 
 // ---------------------------------------------------------------------------------------
 // Hashing. FIPS 180-4's own examples, the same two this tree already pins for its
-// hand-written SHA-256 in `crates/measured_boot`.
+// hand-written SHA-256 in `partsfoundry/sha256_digest`.
 // ---------------------------------------------------------------------------------------
 fn hashes() {
     check(
@@ -178,10 +176,7 @@ fn hmac_and_hkdf() {
         "b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7",
     );
 
-    let hk = hkdf::Hkdf::<sha2::Sha256>::new(
-        Some(&hex("000102030405060708090a0b0c")),
-        &[0x0b; 22],
-    );
+    let hk = hkdf::Hkdf::<sha2::Sha256>::new(Some(&hex("000102030405060708090a0b0c")), &[0x0b; 22]);
     let mut okm = [0u8; 42];
     hk.expand(&hex("f0f1f2f3f4f5f6f7f8f9"), &mut okm)
         .expect("42 bytes is well inside HKDF's output limit");
@@ -222,10 +217,8 @@ fn record_layer_ciphers() {
     // section's standalone example does not pad its 34-byte message.
     {
         use poly1305::universal_hash::KeyInit as _;
-        let key = hex(
-            "85d6be7857556d337f4452fe42d506a8\
-             0103808afb0db2fd4abff6af4149f51b",
-        );
+        let key = hex("85d6be7857556d337f4452fe42d506a8\
+             0103808afb0db2fd4abff6af4149f51b");
         let tag = poly1305::Poly1305::new_from_slice(&key)
             .expect("a Poly1305 key is 32 bytes")
             .compute_unpadded(b"Cryptographic Forum Research Group");
@@ -321,7 +314,9 @@ fn hybrid_key_exchange() {
     // the encapsulation key it must give (1184 bytes, too long to repeat here).
     {
         let mut seed = hex("e34a701c4c87582f42264ee422d3c684d97611f2523efe0c998af05056d693dc");
-        seed.extend(hex("a85768f3486bd32a01bf9a8f21ea938e648eae4e5448c34c3eb88820b159eedd"));
+        seed.extend(hex(
+            "a85768f3486bd32a01bf9a8f21ea938e648eae4e5448c34c3eb88820b159eedd",
+        ));
         let seed = Seed::try_from(seed.as_slice()).expect("a 64-byte seed");
         let key = ml_kem::ml_kem_768::DecapsulationKey::from_seed(seed);
         check(
@@ -344,7 +339,9 @@ fn hybrid_key_exchange() {
             let server = group
                 .start_and_complete(client.pub_key())
                 .expect("the server's answer");
-            let secret = client.complete(&server.pub_key).expect("the client's secret");
+            let secret = client
+                .complete(&server.pub_key)
+                .expect("the client's secret");
             assert_eq!(
                 secret.secret_bytes(),
                 server.secret.secret_bytes(),

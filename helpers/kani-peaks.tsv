@@ -17,9 +17,7 @@ driver_process_contract::extensible_host_controller_interface	crates/driver_proc
 driver_process_contract::non_volatile_memory_express	crates/driver_process_contract	c4abd3c29f139896895874d82ce3a7c1d7647748	0.68.0	86
 grant_plan	crates/grant_plan	015e0a381dca329034516e88bfa74310d65da8f2	0.68.0	4556
 machine_discovery	crates/machine_discovery	92dcbb4e419e10f0ca87c23f994f0f6f72209f70	0.68.0	5356
-measured_boot	crates/measured_boot	b02a870bbd1773d845a14503e6c7a51c3fd09ada	0.68.0	1853
 memory_regions	crates/memory_regions	c5818b7a649054613c767cc8f57fde454ffc4986	0.68.0	75
 package_archive	crates/package_archive	226714b9f133d678297b1dd4d759897edb047476	0.68.0	381
-page_tables	crates/page_tables	6a9384aa9ac33a8f3dbe6c5abe64a6139d4e5b1b	0.68.0	104
 periodic_deadline	crates/periodic_deadline	3847c01544341364e3e8bc6edd44f5c703dbb5dd	0.68.0	191
 timetable	crates/timetable	d6fe2168f801fd1479e80ffdca95664b63fe0a83	0.68.0	410

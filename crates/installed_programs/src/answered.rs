@@ -50,7 +50,7 @@ impl Answered<'_> {
                 push(b"approval ")?;
                 push(name.as_bytes())?;
                 push(b" ")?;
-                let mut hex = [0u8; measured_boot::DIGEST_TEXT_LEN];
+                let mut hex = [0u8; measured_boot::DIGEST_TEXT_BYTES];
                 hex.copy_from_slice(&measured_boot::digest_text(&digest));
                 push(&hex)?;
             }

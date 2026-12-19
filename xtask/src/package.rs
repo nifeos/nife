@@ -79,7 +79,7 @@ struct Recipe {
     /// `(member name, where its bytes come from)`, in the order the recipe lists them, because the
     /// package's bytes are a function of that order and a reviewed digest depends on it.
     members: Vec<(String, Source)>,
-    /// Read with `measured_boot::parse_digest`, the one parser every reader of a digest's text
+    /// Read with `sha256_digest::parse_digest`, the one parser every reader of a digest's text
     /// shares, so a recipe cannot record a digest the catalog's readers would refuse.
     digest: Option<measured_boot::Digest>,
 }

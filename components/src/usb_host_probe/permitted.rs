@@ -74,7 +74,7 @@ pub fn permit(setup: SetupPacket) -> Option<Permitted> {
         | (DeviceToHost, Class, Device, GET_DESCRIPTOR)
         | (DeviceToHost, Class, Other, GET_STATUS)
         | (DeviceToHost, Class, Interface, GET_MAXIMUM_LOGICAL_UNIT | GET_LINE_CODING) => true,
-        (HostToDevice, Standard, Device, SET_CONFIGURATION) => setup.length == 0,
+        (HostToDevice, Standard, Device, SET_CONFIGURATION) => setup.length_bytes == 0,
         (HostToDevice, Class, Other, SET_FEATURE | CLEAR_FEATURE) => is_port_request(setup),
         (HostToDevice, Class, Interface, SET_IDLE) => setup == set_idle_forever(setup.index as u8),
         (HostToDevice, Class, Interface, SET_PROTOCOL) => {
@@ -152,7 +152,7 @@ mod tests {
             request,
             value,
             index,
-            length,
+            length_bytes: length,
         }
     }
 
@@ -250,7 +250,10 @@ mod tests {
                 panic!("115200 baud is sent back");
             };
             assert_eq!(data, coding);
-            assert_eq!((setup.request, setup.index, setup.length), (0x20, 3, 7));
+            assert_eq!(
+                (setup.request, setup.index, setup.length_bytes),
+                (0x20, 3, 7)
+            );
         }
         assert_eq!(
             set_line_coding_back(0, &[0; 3]).map(|_| ()),

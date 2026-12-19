@@ -39,7 +39,6 @@ pub struct Algorithm<M> {
     _marker: core::marker::PhantomData<fn() -> M>,
 }
 
-
 impl<M> Hmac for Algorithm<M>
 where
     M: Mac + hmac::digest::KeyInit + Clone + Send + Sync + 'static,
@@ -50,7 +49,8 @@ where
         // unhandled. `expect` rather than a silent fallback, because a future `hmac` that could
         // fail here should stop the handshake rather than continue with a key nobody chose.
         Box::new(Keyed::<M>(
-            <M as hmac::KeyInit>::new_from_slice(key).expect("HMAC accepts a key of any length (RFC 2104)"),
+            <M as hmac::KeyInit>::new_from_slice(key)
+                .expect("HMAC accepts a key of any length (RFC 2104)"),
         ))
     }
 

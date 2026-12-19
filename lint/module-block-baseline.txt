@@ -3757,10 +3757,8 @@ crates/machine_discovery/src/x86_64.rs::unpromised
 
 
 
-crates/measured_boot/src/lib.rs::DIGEST_LEN
 
 
-crates/measured_boot/src/lib.rs::Digest
 
 
 crates/measured_boot/src/lib.rs::Measurement
@@ -3768,7 +3766,6 @@ crates/measured_boot/src/lib.rs::Measurement
 crates/measured_boot/src/lib.rs::PROGRAM_MEASUREMENTS
 
 
-crates/measured_boot/src/lib.rs::Sha256
 
 crates/measured_boot/src/lib.rs::Verdict
 
@@ -3778,18 +3775,13 @@ crates/measured_boot/src/lib.rs::expected
 
 crates/measured_boot/src/lib.rs::expected_in_manifest
 
-crates/measured_boot/src/lib.rs::finalize
 
-crates/measured_boot/src/lib.rs::hex
 
 crates/measured_boot/src/lib.rs::manifest_entries
 
-crates/measured_boot/src/lib.rs::new
 
 
-crates/measured_boot/src/lib.rs::sha256
 
-crates/measured_boot/src/lib.rs::update
 
 crates/measured_boot/src/lib.rs::verdict
 
@@ -4132,149 +4124,81 @@ crates/package_index/src/lib.rs::target_path
 
 
 
-crates/page_tables/src/aarch64.rs
 
-crates/page_tables/src/aarch64.rs::Aarch64
 
-crates/page_tables/src/aarch64.rs::DEVICE
 
-crates/page_tables/src/aarch64.rs::NORMAL
 
-crates/page_tables/src/aarch64.rs::VALUE
 
-crates/page_tables/src/domain.rs
 
 
-crates/page_tables/src/domain.rs::build_identity_domain
 
-crates/page_tables/src/domain.rs::flags
 
-crates/page_tables/src/domain.rs::grant_page
 
-crates/page_tables/src/domain.rs::grant_pages
 
-crates/page_tables/src/eighth_pass_attacks.rs
 
-crates/page_tables/src/flag_tests.rs
 
-crates/page_tables/src/flags.rs::Flags
 
-crates/page_tables/src/flags.rs::bits
 
-crates/page_tables/src/flags.rs::device
 
-crates/page_tables/src/flags.rs::is_device
 
-crates/page_tables/src/flags.rs::is_global
 
-crates/page_tables/src/flags.rs::is_kernel_executable
 
-crates/page_tables/src/flags.rs::is_user_accessible
 
-crates/page_tables/src/flags.rs::is_user_executable
 
-crates/page_tables/src/flags.rs::is_writable
 
-crates/page_tables/src/flags.rs::kernel_code
 
-crates/page_tables/src/flags.rs::kernel_data
 
 
-crates/page_tables/src/flags.rs::user_code
 
-crates/page_tables/src/flags.rs::user_data
 
-crates/page_tables/src/flags.rs::user_device
 
 
-crates/page_tables/src/flags.rs::user_write_combining
 
-crates/page_tables/src/geometry_tests.rs
 
-crates/page_tables/src/mapper.rs::MapError
 
-crates/page_tables/src/mapper.rs::Mapper
 
-crates/page_tables/src/mapper.rs::Walk
 
-crates/page_tables/src/mapper.rs::WalkEnd
 
-crates/page_tables/src/mapper.rs::end
 
-crates/page_tables/src/mapper.rs::half
 
-crates/page_tables/src/mapper.rs::map
 
-crates/page_tables/src/mapper.rs::map_block
 
-crates/page_tables/src/mapper.rs::map_range
 
-crates/page_tables/src/mapper.rs::map_span
 
-crates/page_tables/src/mapper.rs::new
 
-crates/page_tables/src/mapper.rs::root
 
-crates/page_tables/src/mapper.rs::steps
 
-crates/page_tables/src/mapper.rs::translate
 
-crates/page_tables/src/mapper.rs::unlink_table
 
-crates/page_tables/src/mapper.rs::unmap
 
-crates/page_tables/src/page_format.rs::Half
 
-crates/page_tables/src/page_format.rs::PageFormat
 
 
-crates/page_tables/src/page_size.rs::ALL
 
-crates/page_tables/src/page_size.rs::PAGE_SIZE
 
-crates/page_tables/src/page_size.rs::PageSize
 
 
-crates/page_tables/src/page_size.rs::largest_fitting
 
-crates/page_tables/src/page_size.rs::levels_above_bottom
 
-crates/page_tables/src/page_table.rs::ENTRIES
 
-crates/page_tables/src/page_table.rs::PageTable
 
-crates/page_tables/src/page_table.rs::new
 
-crates/page_tables/src/sv39.rs
 
-crates/page_tables/src/sv39.rs::Sv39
 
-crates/page_tables/src/sv39.rs::memory_type_of
 
 
-crates/page_tables/src/translation_lookaside_buffer_flush.rs::address
 
-crates/page_tables/src/translation_lookaside_buffer_flush.rs::assume_no_stale_entry
 
-crates/page_tables/src/translation_lookaside_buffer_flush.rs::flush
 
 
-crates/page_tables/src/x86_64.rs
 
-crates/page_tables/src/x86_64.rs::AmdVi
 
-crates/page_tables/src/x86_64.rs::Ia32e
 
 
-crates/page_tables/src/x86_64.rs::RESET
 
-crates/page_tables/src/x86_64.rs::VALUE
 
-crates/page_tables/src/x86_64.rs::Vtd
 
-crates/page_tables/src/x86_64.rs::blocked_device_table_entry
 
-crates/page_tables/src/x86_64.rs::device_table_entry
 
 
 

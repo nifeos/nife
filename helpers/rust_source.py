@@ -203,7 +203,7 @@ def unsafe_census(files):
 # nife" 561 -- and flagged in its own BUGS that nothing keeps it computed. This is that mechanism.
 #
 # **The split that hand computation did NOT make, and the one this file exists to make**: crates/
-# is not one population. `crates/page_tables` and `crates/direct_memory_access_validator` were lifted out
+# is not one population. `page_tables` and `crates/direct_memory_access_validator` were lifted out
 # of `kernel/src` on purpose so a model checker could reach them (see the BUGS in
 # nifeos/record:notes/trusted-base.md, which names exactly this risk: "a tree can shrink [the kernel line count]
 # by moving code out of `kernel/src` without reducing what anyone has to trust"). A crate that ships

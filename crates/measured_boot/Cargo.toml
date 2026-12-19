@@ -16,3 +16,6 @@ workspace = true
 # the shape whose mutant nothing in this tree caught. `static_elf` has no dependencies of its own, compiles
 # for the host, and is already in every build that links this crate.
 static_elf = { version = "0.1.0-pre.2", git = "https://github.com/partsfoundry/static_elf", rev = "f71cf3405824b9a0a0942b8b34ca79a1c5f6a432" }
+# The hash and the digest-text codec moved to partsfoundry/sha256_digest; measured_boot carries the
+# measurement manifest and boot-verdict decision and re-exports the moved names for its callers.
+sha256_digest = { version = "0.1.0", git = "https://github.com/partsfoundry/sha256_digest", rev = "95efbda68290138951840835a3cc15c2398d3d4b" }

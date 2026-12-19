@@ -29,11 +29,11 @@ pub(super) fn boot_keyboard_code(r: BootKeyboardError) -> u32 {
 }
 
 /// Why a hub was refused, as one report word: a refused configuration as [`descriptor_code`]
-/// says, then 8, 9, 14 and 16. [`status_code`] holds 10 and 11.
+/// says, then 9, 14 and 16. `configure_hub` returns the USB 3 hub refusal with 8;
+/// [`status_code`] holds 10 and 11.
 pub(super) fn hub_code(r: HubError) -> u32 {
     match r {
         HubError::Descriptor(d) => descriptor_code(d),
-        HubError::SuperSpeedHub => 8,
         HubError::NoPorts => 9,
         HubError::NoHub => 14,
         HubError::NoInterruptIn { .. } => 16,

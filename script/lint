@@ -356,6 +356,20 @@ echo "==> the rustup retry (a dropped CDN connection retries; a real error does 
 # exercises, so this is the only place its classifier and its bound are ever seen to work.
 sh vendor/crate-workflows/helpers/rustup-retry-selftest.sh >/dev/null
 
+echo "==> the coverage floor: its exemptions, its skips and its summary"
+# lint-scope: code
+# The pinned engine's own fixtures: the floor and the exemptions written from the repository root,
+# a build script's failure paths, a stale report entry, a derived prefix, and the summary
+# `script/metrics` reads. script/coverage passes nife's skips to this engine.
+sh vendor/crate-workflows/helpers/coverage-floor-selftest.sh >/dev/null
+
+echo "==> the fmt engine derives every workspace boundary"
+# lint-scope: code
+# The pinned engine's fixtures, against a stand-in cargo: the root and nested workspaces are
+# formatted, a plain crate and `vendor/` are not, `--exclude` and `--check` behave, a failing cargo
+# fails the run, and a tree with no workspace refuses. script/fmt passes the one exclusion.
+sh vendor/crate-workflows/helpers/fmt-selftest.sh >/dev/null
+
 echo "==> apt-install writes a mirror source when the image has no Ubuntu source"
 # lint-scope: code
 # A stub apt-get and a scratch apt directory: run 48369081293 had no source the helper recognized.
@@ -2696,10 +2710,6 @@ REGISTRY = {
     'memory-regions-harnesses': (
         'how many Kani proof harnesses crates/memory_regions carries',
         lambda: _harness_hits().get('memory_regions', 0),
-    ),
-    'page-tables-harnesses': (
-        'how many Kani proof harnesses crates/page_tables carries',
-        lambda: _harness_hits().get('page_tables', 0),
     ),
     'address-space-id-harnesses': (
         'how many Kani proof harnesses crates/address_space_id carries',

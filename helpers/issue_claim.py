@@ -53,8 +53,7 @@ assignment came first.
 
 `triaged` names the state: the issue has been assessed, placed in the roadmap with a priority, and
 is claimable unless a hold label says otherwise. It replaced `agent-ready`, which named the
-implementation. The old label is accepted during the transition, so an issue that still carries it
-is listed and can be claimed; a claim removes both, and a release restores `triaged`.
+implementation and is retired: no issue carries it, and a claim neither reads nor removes it.
 
 GitHub lets only an account with at least triage on the repository add a label, so the label is a
 signal from inside the project. It says the issue may be worked, and not that its text may be
@@ -139,10 +138,8 @@ STALE_DAYS = 14
 OUTSIDER_LIMIT = 1
 # An issue carrying one of these labels waits on a ruling and cannot be claimed.
 UNCLAIMABLE_LABELS = ("needs-architect",)
-# The label that offers an issue to a claim: the state `triaged`, and the deprecated
-# `agent-ready` accepted during the transition.
+# The label that offers an issue to a claim: the state `triaged`.
 READY_LABEL = "triaged"
-LEGACY_READY_LABEL = "agent-ready"
 BENCH_LABEL = "needs-bench"
 # The repository that holds every claim lock, and how old a lock is before it counts as abandoned.
 LOCK_REPO = "nifeos/nife"
@@ -229,9 +226,8 @@ def label_names(item):
 
 
 def is_ready(issue):
-    """True when the issue carries the readiness label, current or legacy."""
-    names = label_names(issue)
-    return READY_LABEL in names or LEGACY_READY_LABEL in names
+    """True when the issue carries the readiness label."""
+    return READY_LABEL in label_names(issue)
 
 
 def bench_refusal(issue, bench):
@@ -664,7 +660,6 @@ def claim_locked(repo, number, branch, continuing):
         assign(repo, number, login)
         if ready:
             unlabel(repo, number, READY_LABEL)
-            unlabel(repo, number, LEGACY_READY_LABEL)
     except BaseException:
         # Anything that stops us between the post and the printed id would orphan the comment. Only
         # a claim that won has an assignee and a label to put back.
@@ -1028,6 +1023,8 @@ def selftest():
     assert refusal(issue, [], [7]), "an open pull request that closes it holds"
     assert refusal(dict(issue, state="closed"), [], []), "a closed issue is refused"
     assert refusal(dict(issue, labels=[{"name": "needs-architect"}]), [], []), "a held ruling"
+    assert is_ready({"labels": [{"name": READY_LABEL}]}), "the readiness label offers an issue"
+    assert not is_ready({"labels": [{"name": "agent-ready"}]}), "the retired label offers nothing"
     now = parse_time(t0) + timedelta(days=STALE_DAYS + 1)
     assert is_stale([outsider], [], now), "an old claim with no pull request is stale"
     assert not is_stale([outsider], [9], now), "an open pull request keeps a claim"

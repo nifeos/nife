@@ -135,7 +135,7 @@ direct_memory_access_validator = { version = "0.1.0", path = "../crates/direct_m
 # Optional, and only for the `bench` feature's filesystem benchmark (see the feature below):
 # the throughput and walk shapes are test data since milestone 886 (the filesystem test fixture
 # moves to its own crate), and nothing that boots links them.
-file_system_fixture = { version = "0.1.0", path = "../crates/file_system_fixture", optional = true }
+file_system_fixture = { version = "0.1.0", git = "https://github.com/nifeos/file_system_fixture", rev = "634582b522e61a68efb17a979697e648a90ce2d8", optional = true }
 graphics_contract = { version = "0.1.0", path = "../crates/graphics_contract" }
 # The JH7110 TRNG's register logic (milestone 159 (a real hardware entropy source: the JH7110's
 # TRNG)), the same pure-logic/volatile-shell split `pci` below already uses. The kernel takes it
@@ -208,7 +208,7 @@ installed_programs = { version = "0.1.0", path = "../crates/installed_programs",
 # looking at a monitor, which is the one thing nobody in this project can do from a lane. The kernel
 # half is `console::attach_screen`: an address, a geometry and a lock it already holds.
 screen_console = { version = "0.1.0", path = "../crates/screen_console" }
-page_tables = { version = "0.1.0", path = "../crates/page_tables" }
+page_tables = { version = "0.1.0", git = "https://github.com/partsfoundry/page_tables", rev = "0c0c7e0e975e0afba1c1b4ba3146e594b2f4bce7" }
 memory_regions = { version = "0.1.0", path = "../crates/memory_regions" }
 # The region sweep's step (`user::reap_address_spaces_in_region`): which space goes, chosen and removed in
 # one borrow of the registry, so loom checks it against a concurrent bind and a host test counts it.
