@@ -129,15 +129,12 @@ jobs:
           path: .crate-workflows
           persist-credentials: false
       - run: rustup toolchain install "$TOOLCHAIN" --profile minimal --component rustfmt
-      - run: cargo +"$TOOLCHAIN" fmt --all --manifest-path "$MANIFEST" -- --check
-      # A crate's fuzz/ is its own workspace, so the check above does not reach it.
-      - name: fmt (fuzz crate)
-        run: |
-          set -e
-          fuzz="$(dirname "$MANIFEST")/fuzz/Cargo.toml"
-          if [ -f "$fuzz" ]; then
-            cargo +"$TOOLCHAIN" fmt --all --manifest-path "$fuzz" -- --check
-          fi
+      # Every workspace boundary in the caller's repository, derived rather than listed: the root
+      # manifest, a crate's `fuzz/`, and any tool or server workspace. `fixtures/` and `vendor/` are
+      # skipped; helpers/fmt.sh says why.
+      - run: sh .crate-workflows/helpers/fmt.sh --root . --check --exclude fixtures/ --exclude vendor/
+        env:
+          RUSTUP_TOOLCHAIN: ${{ env.TOOLCHAIN }}
       - name: budget
         if: always()
         run: python3 .crate-workflows/helpers/job_budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
@@ -278,7 +275,7 @@ jobs:
           ref: ${{ job.workflow_sha }}
           path: .crate-workflows
           persist-credentials: false
-      - uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
+      - uses: taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579 # v2.91.0
         with:
           tool: cargo-llvm-cov
       - run: rustup toolchain install "$TOOLCHAIN" --profile minimal --component llvm-tools
@@ -551,7 +548,7 @@ jobs:
       # exact version, which checks the release archive against the checksum its manifest holds at
       # the pinned action commit; a bump is a new version here and a new action pin together.
       # helpers/typos_gate.sh refuses a crate without its own _typos.toml or with another locale.
-      - uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
+      - uses: taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579 # v2.91.0
         with:
           tool: typos@1.51.1
       - name: typos (en-us spelling over the tree)
@@ -630,7 +627,7 @@ jobs:
       # shell: bash or sets -o pipefail.
       - name: caller workflows keep a failure's status
         run: python3 .crate-workflows/helpers/workflow_shape.py --callers .github/workflows
-      - uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
+      - uses: taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579 # v2.91.0
         with:
           tool: cargo-deny@0.20.2
       # nife's policy without its exceptions: no rayon skip, no advisory ignore, no vendored tree.
@@ -671,13 +668,13 @@ jobs:
       # the group, so the required check still judges dependency policy on the batch head.
       - name: CodeQL (Rust, build-mode none)
         if: github.event_name != 'merge_group'
-        uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4
+        uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
         with:
           languages: rust
           build-mode: none
       # The analyze action uploads its own SARIF; nife's split-job retry exists for its four-language
       # matrix, and one language in one job does not need it.
-      - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
         if: github.event_name != 'merge_group'
         with:
           category: ${{ env.CODEQL_CATEGORY }}
@@ -760,7 +757,7 @@ jobs:
       - if: steps.exemption.outputs.exempt != 'true'
         run: rustup toolchain install "$TOOLCHAIN" --profile minimal
       - if: steps.exemption.outputs.exempt != 'true'
-        uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
+        uses: taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579 # v2.91.0
         with:
           tool: cargo-mutants@27.1.0
       # A pull request's checkout with one parent cannot say what changed, and fails rather than
@@ -831,11 +828,11 @@ jobs:
           base="$(.crate-workflows/helpers/mutation-diff-base.sh "$GITHUB_EVENT_NAME" "$BASE_SHA" "$HEAD_SHA")"
           echo "rev=$base" >>"$GITHUB_OUTPUT"
       - run: rustup toolchain install "$TOOLCHAIN" --profile minimal
-      - uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
+      - uses: taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579 # v2.91.0
         with:
           tool: cargo-mutants@27.1.0
       - if: inputs.mutation-diff-test-tool == 'nextest'
-        uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
+        uses: taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579 # v2.91.0
         with:
           tool: cargo-nextest@0.9.152
       # Debug information is off (CARGO_PROFILE_*_DEBUG), as in mutation.yml: nothing reads it here,

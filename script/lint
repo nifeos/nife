@@ -363,6 +363,13 @@ echo "==> the coverage floor: its exemptions, its skips and its summary"
 # `script/metrics` reads. script/coverage passes nife's skips to this engine.
 sh vendor/crate-workflows/helpers/coverage-floor-selftest.sh >/dev/null
 
+echo "==> the fmt engine derives every workspace boundary"
+# lint-scope: code
+# The pinned engine's fixtures, against a stand-in cargo: the root and nested workspaces are
+# formatted, a plain crate and `vendor/` are not, `--exclude` and `--check` behave, a failing cargo
+# fails the run, and a tree with no workspace refuses. script/fmt passes the one exclusion.
+sh vendor/crate-workflows/helpers/fmt-selftest.sh >/dev/null
+
 echo "==> apt-install writes a mirror source when the image has no Ubuntu source"
 # lint-scope: code
 # A stub apt-get and a scratch apt directory: run 48369081293 had no source the helper recognized.

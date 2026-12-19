@@ -42,7 +42,6 @@ pub struct Algorithm<D> {
     _marker: core::marker::PhantomData<fn() -> D>,
 }
 
-
 impl<D> Hash for Algorithm<D>
 where
     D: Digest + Clone + Send + Sync + 'static,
