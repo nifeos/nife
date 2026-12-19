@@ -640,7 +640,7 @@ jobs:
   # (calef, 2026-09-24), held with `needs-architect` and a `## What I need from you` comment only
   # when a proof or falsification result changed, which is a red `verify`. Its own branch and
   # pull request, so a Kani bump and a nightly bump never wait on each other. The riscv64 row builds
-  # the nifeos/kani commit in `.kani-riscv64`, which `kani-riscv64-bump.yml` moves; a bump here is
+  # the calef/kani commit in `.kani-riscv64`, which `kani-riscv64-bump.yml` moves; a bump here is
   # red in script/lint until that commit holds the new release or the pin file carries a dated
   # exception (helpers/kani-pin-check.sh).
   propose-kani:
@@ -713,7 +713,7 @@ jobs:
           \`## What I need from you\` comment only when a Kani proof or falsification result changed
           (a red \`verify\` or \`falsifications\`), and record any harness whose result or time moved.
 
-          The riscv64 row builds the nifeos/kani commit in \`.kani-riscv64\` until upstream
+          The riscv64 row builds the calef/kani commit in \`.kani-riscv64\` until upstream
           kani#4913 ships. \`script/lint\` fails here until that commit holds the new release, or
           until the pin file carries a dated \`# Behind stock since\` exception
           (helpers/kani-pin-check.sh).

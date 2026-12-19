@@ -2,7 +2,7 @@
 #
 # helpers/kani-pin-check-selftest.sh: prove helpers/kani-pin-check.sh fails on a pin behind the stock
 # tag, passes it with a dated exception, refuses a stale or malformed exception, and answers from its
-# cache once the network is gone. Local fixture repositories stand in for nifeos/kani and
+# cache once the network is gone. Local fixture repositories stand in for calef/kani and
 # model-checking/kani.
 #
 #     helpers/kani-pin-check-selftest.sh

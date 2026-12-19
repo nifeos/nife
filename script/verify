@@ -90,7 +90,7 @@ for f in changed:
     if DOC.match(f):
         inert.append((f, "documentation"))
     elif f == ".kani-riscv64":
-        # The nifeos/kani commit script/verify-riscv64 builds: a moved pin is a different prover.
+        # The calef/kani commit script/verify-riscv64 builds: a moved pin is a different prover.
         needed.append((f, "the proofs' own wiring"))
     elif f.startswith("script/") or f.startswith("helpers/"):
         # A script/ entry point is not an input to `cargo kani`, by exactly the argument the
