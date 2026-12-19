@@ -39,7 +39,7 @@ c_library/README.md longest 59 nifeos/nife#4995 pays the longest finding down; t
 c_library/README.md bold 19.8 nifeos/nife#4995 pays the bold finding down; the row leaves when the document meets the cap
 components/src/jh7110_audio_output/jh7110_audio_output.md longest 47 nifeos/nife#4995 pays the longest finding down; the row leaves when the document meets the cap
 components/src/jh7110_audio_output/jh7110_audio_output.md bold 20.6 nifeos/nife#4995 pays the bold finding down; the row leaves when the document meets the cap
-components/src/usb_keyboard_driver/main.md bold 30.3 nifeos/nife#4995 pays the bold finding down; the row leaves when the document meets the cap
+components/src/usb_keyboard_driver/main.md bold 28.4 nifeos/nife#4995 pays the bold finding down; the row leaves when the document meets the cap
 components/src/usb_keyboard_key_codes/usb_keyboard_key_codes.md bold 12.5 nifeos/nife#4995 pays the bold finding down; the row leaves when the document meets the cap
 components/src/usb_transfer_service/usb_transfer_service.md median 25 nifeos/nife#4995 pays the median finding down; the row leaves when the document meets the cap
 crates/address_space_sweep/src/lib.md longest 46 nifeos/nife#4995 pays the longest finding down; the row leaves when the document meets the cap

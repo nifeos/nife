@@ -22,7 +22,7 @@ use universal_serial_bus_host::hub::{
     LinkState, MAXIMUM_HUB_DESCRIPTOR_BYTES, PortAction, PortConnectionError,
     SUPER_SPEED_HUB_DESCRIPTOR_BYTES, StatusReplyError, SuperSpeedPort, SuperSpeedPortConnection,
     SuperSpeedPortProgress, clear_port_enable, find_hub, find_super_speed_hub, get_hub_descriptor,
-    get_super_speed_hub_descriptor, set_hub_depth, set_port_link_state,
+    get_port_status, get_super_speed_hub_descriptor, set_hub_depth, set_port_link_state,
 };
 use universal_serial_bus_host::request::SetupPacket;
 
@@ -163,16 +163,80 @@ pub fn port_speed(speed: descriptor::Speed) -> Option<PortSpeed> {
     }
 }
 
-/// **The request that disables `port` of a hub with `descriptor`**: `ClearPortFeature(PORT_ENABLE)`
-/// for a USB 2.0 port, and `SetPortFeature(PORT_LINK_STATE, Disabled)` for a USB 3 port, which has
-/// no `PORT_ENABLE` the host may clear. `None` when the crate refuses the link state (never for
-/// `Disabled`), which the caller ignores.
+/// **The request that deliberately disables `port` of a hub with `descriptor`**, as when a
+/// keyboard is already served: `ClearPortFeature(PORT_ENABLE)` for a USB 2.0 port, and
+/// `SetPortFeature(PORT_LINK_STATE, Disabled)` for a USB 3 port, which has no `PORT_ENABLE` the
+/// host may clear. `None` when the crate refuses the link state (never for `Disabled`), which the
+/// caller ignores.
 ///
 /// Name: provisional, minted 2026-12-19 (UTC) by lane/5094-usb3-hubs.
 pub fn disable_port_request(descriptor: &HubDescriptors, port: NonZeroU8) -> Option<SetupPacket> {
     match descriptor {
         HubDescriptors::HighSpeed(_) => Some(clear_port_enable(port)),
         HubDescriptors::SuperSpeed(_) => set_port_link_state(port, LinkState::Disabled),
+    }
+}
+
+/// **What a failed USB 3 port bring-up does to the port's link** (ruling option D): suspend a
+/// trained link in `U3`, or leave every other state alone.
+///
+/// Name: provisional, minted 2026-12-19 (UTC) by lane/5094-usb3-hubs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SuperSpeedPortFailure {
+    /// The link trained (`U0`, `U1` or `U2`): put the port in `U3` so the device stays quiet and
+    /// the hub keeps reporting a link change when the device leaves.
+    Suspend,
+    /// The link is `U3` already or is untrained: leave it alone, so the hub keeps reporting
+    /// attach and detach, where `Disabled` stops both.
+    Leave,
+}
+
+impl SuperSpeedPortFailure {
+    /// **Decide what to do with a USB 3 port whose bring-up failed**, from its parsed link state
+    /// (`None` when the status read failed): `U0`, `U1` and `U2` suspend the port, and every
+    /// other state leaves it alone.
+    ///
+    /// Name: provisional, minted 2026-12-19 (UTC) by lane/5094-usb3-hubs.
+    pub const fn from_link_state(link_state: Option<LinkState>) -> SuperSpeedPortFailure {
+        match link_state {
+            Some(LinkState::U0 | LinkState::U1 | LinkState::U2) => Self::Suspend,
+            _ => Self::Leave,
+        }
+    }
+}
+
+/// **The request that reads the port's status after a failed bring-up**:
+/// `Some(GetPortStatus)` for a `SuperSpeed` hub, whose failure request depends on the link state,
+/// and `None` for a USB 2.0 hub, which always clears `PORT_ENABLE`.
+///
+/// Name: provisional, minted 2026-12-19 (UTC) by lane/5094-usb3-hubs.
+pub fn port_failure_status_request(
+    descriptor: &HubDescriptors,
+    port: NonZeroU8,
+) -> Option<SetupPacket> {
+    match descriptor {
+        HubDescriptors::HighSpeed(_) => None,
+        HubDescriptors::SuperSpeed(_) => Some(get_port_status(port)),
+    }
+}
+
+/// **The request a hub port needs after a failed bring-up** (ruling option D): for a USB 2.0 hub
+/// `Some(clear_port_enable(port))`; for a USB 3 hub, from the link state read back after the
+/// failure, `Some(SetPortFeature(PORT_LINK_STATE, U3))` for `U0`, `U1` or `U2` and `None` for
+/// every other state, which leaves the port's link state alone.
+///
+/// Name: provisional, minted 2026-12-19 (UTC) by lane/5094-usb3-hubs.
+pub fn port_failure_request(
+    descriptor: &HubDescriptors,
+    port: NonZeroU8,
+    link_state: Option<LinkState>,
+) -> Option<SetupPacket> {
+    match descriptor {
+        HubDescriptors::HighSpeed(_) => Some(clear_port_enable(port)),
+        HubDescriptors::SuperSpeed(_) => match SuperSpeedPortFailure::from_link_state(link_state) {
+            SuperSpeedPortFailure::Suspend => set_port_link_state(port, LinkState::U3),
+            SuperSpeedPortFailure::Leave => None,
+        },
     }
 }
 
@@ -839,6 +903,100 @@ mod tests {
             disable_port_request(&super_speed, port),
             Some(clear_port_enable(port))
         );
+    }
+
+    #[test]
+    fn a_failed_super_speed_port_suspends_only_a_trained_link() {
+        let port = port(4);
+        let super_speed = super_speed_hub();
+        for state in [LinkState::U0, LinkState::U1, LinkState::U2] {
+            assert_eq!(
+                SuperSpeedPortFailure::from_link_state(Some(state)),
+                SuperSpeedPortFailure::Suspend
+            );
+            let request = port_failure_request(&super_speed, port, Some(state)).unwrap();
+            assert_eq!(request.to_le_bytes(), [0x23, 3, 5, 0, 4, 3, 0, 0]);
+            assert_eq!(request, set_port_link_state(port, LinkState::U3).unwrap());
+        }
+        for state in [
+            LinkState::U3,
+            LinkState::Disabled,
+            LinkState::ReceiveDetect,
+            LinkState::Inactive,
+            LinkState::Polling,
+            LinkState::Recovery,
+            LinkState::HotReset,
+            LinkState::Loopback,
+            LinkState::ComplianceMode,
+        ] {
+            assert_eq!(
+                SuperSpeedPortFailure::from_link_state(Some(state)),
+                SuperSpeedPortFailure::Leave
+            );
+            assert_eq!(port_failure_request(&super_speed, port, Some(state)), None);
+        }
+        assert_eq!(
+            SuperSpeedPortFailure::from_link_state(None),
+            SuperSpeedPortFailure::Leave
+        );
+        assert_eq!(port_failure_request(&super_speed, port, None), None);
+    }
+
+    #[test]
+    fn the_failed_port_path_keeps_usb_2_and_reads_status_only_for_super_speed() {
+        let port = port(2);
+        let high = high_speed_hub();
+        let super_speed = super_speed_hub();
+        assert_eq!(port_failure_status_request(&high, port), None);
+        assert_eq!(
+            port_failure_status_request(&super_speed, port),
+            Some(get_port_status(port))
+        );
+        for link_state in [None, Some(LinkState::U0), Some(LinkState::U3)] {
+            assert_eq!(
+                port_failure_request(&high, port, link_state),
+                Some(clear_port_enable(port))
+            );
+        }
+        assert_eq!(
+            port_failure_request(&high, port, None)
+                .unwrap()
+                .to_le_bytes(),
+            [0x23, 1, 1, 0, 2, 0, 0, 0]
+        );
+    }
+
+    #[test]
+    fn a_super_speed_connect_change_from_u3_or_inactive_plans_a_warm_reset() {
+        let port = port(1);
+        let descriptor = super_speed_hub();
+        for status in [[0x61u8, 0x02], [0xc1, 0x02]] {
+            let replies = [
+                [status[0], status[1], 0x01, 0x00],
+                [status[0], status[1], 0x00, 0x00],
+                [0x03, 0x02, 0x20, 0x00],
+                [0x03, 0x02, 0x10, 0x00],
+            ];
+            let mut packets = Vec::new();
+            let mut waits = Vec::new();
+            let end = drive(
+                HubPortConnection::after_status_change(&descriptor, port),
+                &replies,
+                &mut packets,
+                &mut waits,
+            )
+            .unwrap();
+            assert_eq!(
+                end,
+                HubPortProgress::Enabled {
+                    speed: Speed::Super
+                }
+            );
+            assert_eq!(packets[3], set_port_warm_reset(port));
+            assert_eq!((packets[3].request, packets[3].value), (3, 28));
+            assert_eq!(packets[6], set_port_reset(port));
+            assert_eq!(waits.as_slice(), &[100u16, 10, 10, 250]);
+        }
     }
 
     #[test]

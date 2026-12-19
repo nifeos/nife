@@ -10,10 +10,12 @@
 - **One keyboard.** The first found is served; a second is ignored until the first is unplugged.
   A device that arrives on a hub port while a keyboard is served has its port disabled, and one
   already present when the keyboard leaves is not looked at until it is replugged.
-- **A hub port the hub or the driver disabled, or that lost power,** is not tried again: its
-  device is found when it, or the hub, is replugged. One failed port request is enough. A disabled
-  USB 3 port waits for a hub replug or for the driver to send `ReceiveDetect`. A hub whose
-  interrupt endpoint cannot be recovered is likewise ignored until it is replugged.
+- **A failed hub port bring-up** tears down the software state below it and leaves the port
+  quiet. A USB 2.0 port clears `PORT_ENABLE`. A USB 3 port whose link trained (`U0`, `U1` or `U2`)
+  goes to `U3`, and any other link state stays as it is. A replug raises a change and brings a
+  failed USB 3 port up again. A hub port the hub or the driver disabled, or that lost power, is
+  not tried again until it, or the hub, is replugged. A hub whose interrupt endpoint cannot be
+  recovered is likewise ignored until it is replugged.
 - **A hub that goes silent after resetting a port** can leave that port's device at address 0,
   since no hub is left to ask to disable it. A device enumerated next could share the address.
 - **Hub power is not budgeted.** A bus-powered hub's ports are powered whatever they draw.

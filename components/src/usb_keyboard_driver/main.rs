@@ -43,7 +43,8 @@ use core::num::NonZeroU8;
 use components::usb_hub_bring_up::{
     HUB_PORT_TIMED_OUT, HubPortConnection, HubPortProgress, disable_port_request,
     hub_depth_request, hub_descriptor_request, hub_on_bus, hub_power_good_milliseconds,
-    hub_status_endpoint_context, port_failure, port_speed, slot_context_hub,
+    hub_status_endpoint_context, port_failure, port_failure_request, port_failure_status_request,
+    port_speed, slot_context_hub,
 };
 use components::usb_key_repeat::KeyRepeat;
 use components::usb_keyboard_lights::KeyboardLights;
@@ -68,8 +69,9 @@ use universal_serial_bus_host::descriptor::{
     self, ConfigurationHeader, DescriptorError, DeviceDescriptor,
 };
 use universal_serial_bus_host::hub::{
-    HubChange, HubDescriptors, HubError, HubStatus, PortAction, StatusChange, clear_hub_change,
-    get_hub_status, parse_hub_descriptor, power_on_all_ports, power_on_all_super_speed_ports,
+    HubChange, HubDescriptors, HubError, HubStatus, PortAction, StatusChange, SuperSpeedPort,
+    clear_hub_change, get_hub_status, parse_hub_descriptor, power_on_all_ports,
+    power_on_all_super_speed_ports,
 };
 use universal_serial_bus_host::request::{self, Recipient, RequestKind, RequestType, SetupPacket};
 use user_mode_runtime::mapped_window::MappedWindow;

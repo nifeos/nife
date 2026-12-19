@@ -202,8 +202,10 @@ impl Host {
         }
     }
 
-    /// Enumerate the device on hub `d`'s enabled `port`, and disable the port if it is refused, so
-    /// it never answers at address 0 beside the next device brought up.
+    /// Enumerate the device on hub `d`'s enabled `port`, and settle the port if it is refused:
+    /// a USB 2.0 port clears `PORT_ENABLE`, and a USB 3 port suspends a trained link in `U3` or
+    /// leaves another link state alone, so its device stays quiet and the hub still reports a
+    /// change later.
     pub(super) fn enumerate_on_hub(
         &mut self,
         d: usize,
@@ -215,12 +217,13 @@ impl Host {
             None => Err((BringUpStep::UnknownSpeed, 0)),
         };
         if found.is_err() {
-            self.disable_port(d, port);
+            self.settle_failed_port(d, port);
         }
         found
     }
 
-    /// Disable hub `d`'s `port`: `ClearPortFeature(PORT_ENABLE)` on a USB 2.0 port and
+    /// Disable hub `d`'s `port` deliberately, as when a keyboard is already served and another
+    /// device must not answer at address 0: `ClearPortFeature(PORT_ENABLE)` on a USB 2.0 port and
     /// `SetPortFeature(PORT_LINK_STATE, Disabled)` on a USB 3 port. A hub that refuses is left as
     /// it is: nothing more can be done.
     pub(super) fn disable_port(&mut self, d: usize, port: NonZeroU8) {
@@ -236,9 +239,45 @@ impl Host {
         }
     }
 
+    /// **Settle hub `d`'s `port` after a failed bring-up** (ruling option D): a USB 2.0 port
+    /// clears `PORT_ENABLE` as before; a USB 3 port reads its status and suspends a trained link
+    /// in `U3`, leaving every other link state alone. A status read that fails leaves the link
+    /// state alone.
+    pub(super) fn settle_failed_port(&mut self, d: usize, port: NonZeroU8) {
+        let Some(Device {
+            role: Role::Hub(state),
+            ..
+        }) = self.devices[d]
+        else {
+            return;
+        };
+        let descriptor = state.descriptor;
+        let link_state = match port_failure_status_request(&descriptor, port) {
+            Some(request) => match self.transfer(d, request) {
+                Ok(n) => {
+                    // SAFETY: the controller finished writing the buffer before the status
+                    // stage's completion, which `transfer` waited for and fenced; nothing writes
+                    // it until the next transfer.
+                    SuperSpeedPort::parse(&unsafe { control_buffer().as_slice() }[..n])
+                        .ok()
+                        .map(|status| status.link_state())
+                }
+                Err(_) => None,
+            },
+            None => None,
+        };
+        // U3 keeps the device quiet and keeps the port reporting a link change; leaving an
+        // untrained link alone keeps the hub reporting attach and detach, where Disabled stops
+        // both.
+        if let Some(request) = port_failure_request(&descriptor, port, link_state) {
+            let _ = self.transfer(d, request);
+        }
+    }
+
     /// Carry out `plan` on hub `d`'s port to its end. However it fails, the hub may have enabled
     /// the port with a device at address 0, and what was on it before may be gone, so the devices
-    /// on the port are given back and the port is disabled.
+    /// on the port are given back and the port is settled: a USB 2.0 port clears `PORT_ENABLE`,
+    /// and a USB 3 port suspends a trained link in `U3` or leaves another link state alone.
     pub(super) fn drive_port(
         &mut self,
         d: usize,
@@ -248,7 +287,7 @@ impl Host {
         let end = self.run_plan(d, plan);
         if end.is_err() {
             self.tear_down_below(Some(d), port.get());
-            self.disable_port(d, port);
+            self.settle_failed_port(d, port);
         }
         end
     }
