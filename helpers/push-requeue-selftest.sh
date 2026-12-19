@@ -10,7 +10,8 @@
 # $tmp/log so the order (dequeue, push, merge) can be asserted. The head is always `h1`. Its `lint`
 # check runs come from $tmp/lint (default: one passed run). The queue removals come from $tmp/removals,
 # the GraphQL reply that helpers/arm.sh's own `--jq` filter then reads, so a case proves which removal
-# it picks. `runlog` is what `gh run view --log-failed` prints for the group's one failed run.
+# it picks. `runs` is the group's merge-group runs, `jobs` the jobs of run 7, and `joblog-<id>` a
+# job's log.
 
 here="$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)"
 root="$(dirname "$here")"
@@ -40,12 +41,16 @@ case "$*" in
 	case "$*" in */commits/h1/*) ;; *) echo "stub gh: check runs asked for another head: $*" >&2; exit 1 ;; esac
 	get lint || echo '[{"id":1,"status":"completed","conclusion":"success"}]'
 	;;
-"api repos/"*"/actions/runs?head_sha=g1"*) echo '{"workflow_runs":[{"id":7,"conclusion":"failure"},{"id":8,"conclusion":"success"}]}' ;;
-"run view 7 --log-failed") get runlog ;;
+"api repos/"*"/actions/runs?head_sha=g1"*) get runs || echo '{"workflow_runs":[{"id":7,"conclusion":"failure"},{"id":8,"conclusion":"success"}]}' ;;
 "api repos/"*"/actions/runs/7/jobs"*)
 	f=.; prev=; for a in "$@"; do [ "$prev" = --jq ] && f=$a; prev=$a; done
 	get jobs | jq -r "$f" ;;
-"api repos/"*"/actions/jobs/9/logs") get joblog ;;
+"api repos/"*"/actions/jobs/"*"/logs"*)
+	# A job's log: $d/joblog-<job_id>. With STUB_OLD_GH set, the stub refuses --allow-escape-sequences
+	# as a gh older than the flag does.
+	case "$*" in *--allow-escape-sequences*) [ -z "$STUB_OLD_GH" ] || { echo "unknown flag: --allow-escape-sequences" >&2; exit 1; } ;; esac
+	id="$(printf '%s' "$2" | sed -n 's#.*/actions/jobs/\([0-9][0-9]*\)/logs$#\1#p')"
+	get "joblog-$id" ;;
 "api repos/"*"/actions/workflows/"*)
 	# A workflow's runs at a head: $d/workflow-runs-<workflow_id> holds the JSON; absent exits 1.
 	id="$(printf '%s' "$2" | sed -n 's#.*/actions/workflows/\([0-9][0-9]*\)/runs.*#\1#p')"
@@ -149,7 +154,7 @@ state() { # queued auto labels draft
 	rm -f "$tmp/log" "$tmp/noPR"
 	printf '%s\n' "$1" >"$tmp/queued"; printf '%s\n' "$2" >"$tmp/auto"
 	printf '%s\n' "$3" >"$tmp/labels"; printf '%s\n' "$4" >"$tmp/draft"
-	rm -f "$tmp/merged" "$tmp/lint" "$tmp/removals" "$tmp/runlog" "$tmp/body" "$tmp"/issue-* "$tmp"/run-* "$tmp"/workflow-runs-*
+	rm -f "$tmp/merged" "$tmp/lint" "$tmp/removals" "$tmp/body" "$tmp"/issue-* "$tmp"/run-* "$tmp"/workflow-runs-*
 }
 logged() { grep -qF -- "$1" "$tmp/log" 2>/dev/null; }
 check() { # name command-that-must-succeed
@@ -423,28 +428,55 @@ run "failed at an older head arms" 0 "armed" -- "$root/helpers/arm.sh" 42
 # A known flake re-arms without the override: a failed group job's log matches a signature. The list
 # is a fixture, so the cases do not depend on what helpers/known-flakes.tsv holds today.
 printf '# fixture\nprogenitor-oom\tthe progenitor is out of memory\tnotes/swish-check-flake.md\n' >"$tmp/flakes"
-state false false "" false; removal "failed_checks g1 h1"; echo "swish-check: could not spawn (the progenitor is out of memory)" >"$tmp/runlog"
+steps_ok_then_fail='[{"conclusion":"success","started_at":"2026-12-18T23:00:00Z","completed_at":"2026-12-18T23:01:00Z"},{"conclusion":"failure","started_at":"2026-12-18T23:01:00Z","completed_at":"2026-12-18T23:06:00Z"}]'
+one_failed_job() { printf '{"jobs":[{"id":9,"name":"%s","conclusion":"failure","steps":%s}]}' "$1" "$steps_ok_then_fail" >"$tmp/jobs"; }
+state false false "" false; removal "failed_checks g1 h1"; one_failed_job swish-check
+echo "2026-12-18T23:05:00.0000000Z swish-check: could not spawn (the progenitor is out of memory)" >"$tmp/joblog-9"
 run "failed head, a known flake: armed" 0 "known flake progenitor-oom" -- env ARM_KNOWN_FLAKES="$tmp/flakes" "$root/helpers/arm.sh" 42
-check "known flake: the group's failed log was read" logged "run view 7 --log-failed"
+check "known flake: the group's failed job log was read" logged "api repos/{owner}/{repo}/actions/jobs/9/logs"
 check "known flake: merge called" logged "pr merge 42 --auto --merge"
-state false false "" false; removal "failed_checks g1 h1"; echo "an assertion failed in vm_test" >"$tmp/runlog"
+state false false "" false; removal "failed_checks g1 h1"; one_failed_job swish-check
+echo "2026-12-18T23:05:00.0000000Z an assertion failed in vm_test" >"$tmp/joblog-9"
 run "failed head, no flake matches: refused" nonzero "NOT ARMED" -- env ARM_KNOWN_FLAKES="$tmp/flakes" "$root/helpers/arm.sh" 42
 check "no flake matches: merge never called" sh -c "! grep -q 'pr merge' '$tmp/log'"
-state false false "" false; removal "failed_checks g1 h1"; echo "the progenitor is out of memory" >"$tmp/runlog"
+state false false "" false; removal "failed_checks g1 h1"; one_failed_job swish-check
+echo "2026-12-18T23:05:00.0000000Z the progenitor is out of memory" >"$tmp/joblog-9"
 run "failed head, no list: refused" nonzero "NOT ARMED" -- env ARM_KNOWN_FLAKES="$tmp/no-such-list" "$root/helpers/arm.sh" 42
+printf '{"workflow_runs":[{"id":7,"conclusion":"cancelled"}]}' >"$tmp/runs"
+state false false "" false; removal "failed_checks g1 h1"; one_failed_job swish-check
+echo "2026-12-18T23:05:00.0000000Z swish-check: could not spawn (the progenitor is out of memory)" >"$tmp/joblog-9"
+run "a known flake in a cancelled run: armed" 0 "known flake progenitor-oom" -- env ARM_KNOWN_FLAKES="$tmp/flakes" "$root/helpers/arm.sh" 42
+printf '{"workflow_runs":[{"id":7,"conclusion":null}]}' >"$tmp/runs"
+state false false "" false; removal "failed_checks g1 h1"; one_failed_job swish-check
+echo "2026-12-18T23:05:00.0000000Z swish-check: could not spawn (the progenitor is out of memory)" >"$tmp/joblog-9"
+run "a known flake in an unfinished run: armed" 0 "known flake progenitor-oom" -- env ARM_KNOWN_FLAKES="$tmp/flakes" "$root/helpers/arm.sh" 42
+rm -f "$tmp/runs"
+state false false "" false; removal "failed_checks g1 h1"; one_failed_job swish-check
+printf '2026-12-18T23:00:30.0000000Z the progenitor is out of memory\n2026-12-18T23:05:00.0000000Z an assertion failed in vm_test\n' >"$tmp/joblog-9"
+run "a flake line in a step that passed: refused" nonzero "NOT ARMED" -- env ARM_KNOWN_FLAKES="$tmp/flakes" "$root/helpers/arm.sh" 42
+state false false "" false; removal "failed_checks g1 h1"; one_failed_job swish-check
+printf '2026-12-18T23:05:00.0000000Z the progenitor \033[31mis out of memory\033[0m\n' >"$tmp/joblog-9"
+run "a flake line in colour: armed" 0 "known flake progenitor-oom" -- env ARM_KNOWN_FLAKES="$tmp/flakes" "$root/helpers/arm.sh" 42
+state false false "" false; removal "failed_checks g1 h1"; one_failed_job swish-check
+echo "2026-12-18T23:05:00.0000000Z swish-check: could not spawn (the progenitor is out of memory)" >"$tmp/joblog-9"
+run "a gh without --allow-escape-sequences: armed" 0 "known flake progenitor-oom" -- env STUB_OLD_GH=1 ARM_KNOWN_FLAKES="$tmp/flakes" "$root/helpers/arm.sh" 42
 # A job the runner killed has a cancelled step, so --log-failed prints nothing for it; the job's whole
 # log is read instead, led by the job name, and a signature scoped to the job name matches it.
 printf 'kani-shutdown\t^prove \\(shard [0-9]+/[0-9]+\\)[[:space:]].*##\\[error\\]The runner has received a shutdown signal\tnotes/swish-check-flake.md\n' >"$tmp/flakes-scoped"
-printf '{"jobs":[{"id":9,"name":"prove (shard 2/5)","conclusion":"failure","steps":[{"conclusion":"success"},{"conclusion":"cancelled"}]},{"id":10,"name":"verify (Kani proofs)","conclusion":"failure","steps":[{"conclusion":"failure"}]}]}' >"$tmp/jobs"
-printf '2026-11-15T23:48:37.1139356Z ##[error]The runner has received a shutdown signal. This can happen when the runner service is stopped.\n' >"$tmp/joblog"
-state false false "" false; removal "failed_checks g1 h1"; : >"$tmp/runlog"
+printf '{"jobs":[{"id":9,"name":"prove (shard 2/5)","conclusion":"failure","steps":[{"conclusion":"success","started_at":"2026-12-18T23:00:00Z","completed_at":"2026-12-18T23:01:00Z"},{"conclusion":"cancelled","started_at":"2026-12-18T23:01:00Z","completed_at":"2026-12-18T23:06:00Z"}]},{"id":10,"name":"verify (Kani proofs)","conclusion":"failure","steps":[{"conclusion":"failure","started_at":"2026-12-18T23:01:00Z","completed_at":"2026-12-18T23:06:00Z"}]}]}' >"$tmp/jobs"
+printf '2026-12-18T23:05:00.0000000Z ##[error]The runner has received a shutdown signal. This can happen when the runner service is stopped.\n' >"$tmp/joblog-9"
+state false false "" false; removal "failed_checks g1 h1"
 run "killed prove shard: armed" 0 "known flake kani-shutdown" -- env ARM_KNOWN_FLAKES="$tmp/flakes-scoped" "$root/helpers/arm.sh" 42
 check "killed prove shard: the job's whole log was read" logged "api repos/{owner}/{repo}/actions/jobs/9/logs"
-printf '{"jobs":[{"id":9,"name":"mutation shard","conclusion":"failure","steps":[{"conclusion":"cancelled"}]}]}' >"$tmp/jobs"
+printf '{"jobs":[{"id":9,"name":"mutation shard","conclusion":"failure","steps":[{"conclusion":"cancelled","started_at":"2026-12-18T23:01:00Z","completed_at":"2026-12-18T23:06:00Z"}]}]}' >"$tmp/jobs"
 state false false "" false; removal "failed_checks g1 h1"
 run "killed job that is not a prove shard: refused" nonzero "NOT ARMED" -- env ARM_KNOWN_FLAKES="$tmp/flakes-scoped" "$root/helpers/arm.sh" 42
-rm -f "$tmp/jobs" "$tmp/joblog"
-state true false "" false; removal "failed_checks g1 h1"; echo "an assertion failed in vm_test" >"$tmp/runlog"
+state false false "" false; removal "failed_checks g1 h1"; one_failed_job "swish-check-x86_64 (the interactive shell, x86_64 under KVM)"
+echo "2026-12-18T23:05:00.0000000Z ##[error]fatal: unable to access 'https://github.com/nifeos/nife/': Failed to connect to github.com port 443 after 26 ms: Could not connect to server" >"$tmp/joblog-9"
+run "a checkout of nifeos/nife is not a cargo fetch: refused" nonzero "NOT ARMED" -- env ARM_KNOWN_FLAKES="$here/known-flakes.tsv" "$root/helpers/arm.sh" 42
+rm -f "$tmp/runs" "$tmp/jobs" "$tmp"/joblog-*
+state true false "" false; removal "failed_checks g1 h1"; one_failed_job swish-check
+echo "2026-12-18T23:05:00.0000000Z an assertion failed in vm_test" >"$tmp/joblog-9"
 run "requeue that leaves the failed head: not re-armed" nonzero "NOT re-armed" -- env ARM_KNOWN_FLAKES="$tmp/flakes" "$root/script/push" --requeue
 # A flake's record is a note: in this tree, or in the design record at the commit basalt pins.
 record="$(python3 "$root/helpers/record_root.py")"

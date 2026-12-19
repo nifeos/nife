@@ -29,10 +29,11 @@
 # cancelled with no later run of the same workflow on the head, or that is still running beside a
 # skipped one, since GitHub counts a draft run's skip as passed. A cancelled newest lint check whose
 # workflow has a later run at the same head (issue #4982) arms and waits for that run's lint, naming
-# the run it read. And it refuses a head that the merge queue has removed for failed checks, unless a failed merge-group job's log
-# (`gh run view <run> --log-failed`) matches a signature in helpers/known-flakes.tsv (ARM_KNOWN_FLAKES
-# replaces the list, for the selftest only); `--despite-failed-checks "<why>"` overrides after posting
-# the reason. After the conflict check it lints the pull request over the
+# the run it read. And it refuses a head that the merge queue has removed for failed checks, unless
+# the failed steps of a failed merge-group job's log (read from the jobs API, in any run of the
+# group that did not succeed) match a signature in helpers/known-flakes.tsv (ARM_KNOWN_FLAKES
+# replaces the list, for the selftest only); `--despite-failed-checks "<why>"` overrides after
+# posting the reason. After the conflict check it lints the pull request over the
 # queue it joins (`script/preflight-queue --arm-check`) and refuses a red it adds, which
 # `--despite-lint "<why>"` overrides the same way, and refuses when it could not tell (it never arms
 # a pull request it could not lint). A lint a signal killed is also could-not-tell, but exit 4, not 1:
@@ -294,23 +295,28 @@ ENDREMOVAL
 reason="$(printf '%s' "$reason" | tr '[:upper:]' '[:lower:]')"
 if [ "$reason" = failed_checks ] && [ "$built" = "$head" ]; then
 	# A known flake re-arms without the override: a failed job of the group's merge-group runs has a
-	# log that matches a signature in the list. A removal with no group commit matches nothing.
+	# log that matches a signature in the list. A removal with no group commit matches nothing. Every
+	# run that did not succeed is read, `cancelled` and unfinished ones included: the queue cancels the
+	# group when it removes the entry, often before the other jobs have run. Each failed job's log
+	# comes from the jobs API, which serves a job of an unfinished run (`gh run view --log-failed`
+	# refuses one). Only the lines inside the job's failed, cancelled or timed-out steps are kept, by
+	# their timestamps, so a line from a step that passed matches nothing. Each kept line is led by the
+	# job's name and a tab, so a signature can be scoped to one job. Terminal escape sequences are taken
+	# out first, since gh refuses to print them without --allow-escape-sequences.
 	flakes="${ARM_KNOWN_FLAKES:-$here/known-flakes.tsv}"
 	matched=
 	if [ "$group" != - ] && [ -z "$despite_failed" ] && grep -q '^[^#]' "$flakes" 2>/dev/null; then
+		esc="$(printf '\033')"
 		logs="$(gh api "repos/{owner}/{repo}/actions/runs?head_sha=$group&event=merge_group&per_page=100" 2>/dev/null |
-			jq -r '.workflow_runs[] | select(.conclusion == "failure" or .conclusion == "timed_out") | .id' 2>/dev/null |
+			jq -r '.workflow_runs[] | select(.conclusion != "success" and .conclusion != "skipped") | .id' 2>/dev/null |
 			while read -r run; do
-				gh run view "$run" --log-failed 2>/dev/null
-				# A job the runner killed ends its step `cancelled`, and --log-failed prints only
-				# failed steps, so it prints nothing for that job. Read such a job's whole log, each
-				# line led by the job's name and a tab as --log-failed leads its own, so that a
-				# signature can be scoped to one job.
 				gh api "repos/{owner}/{repo}/actions/runs/$run/jobs?per_page=100" \
-					--jq '.jobs[] | select(.conclusion == "failure" and (.steps | map(.conclusion) | index("cancelled"))) | "\(.id)\t\(.name)"' 2>/dev/null |
-					while IFS='	' read -r job jname; do
-						gh api "repos/{owner}/{repo}/actions/jobs/$job/logs" 2>/dev/null |
-							awk -v n="$jname" '{ print n "\t" $0 }'
+					--jq '.jobs[] | select(.conclusion == "failure" or .conclusion == "timed_out") | ([.steps[]? | select(.conclusion == "failure" or .conclusion == "cancelled" or .conclusion == "timed_out")]) as $s | [.id, .name, (([$s[].started_at // empty] | min) // "" | .[0:19]), (([$s[].completed_at // empty] | max) // "" | .[0:19])] | @tsv' 2>/dev/null |
+					while IFS='	' read -r job jname from to; do
+						{ gh api "repos/{owner}/{repo}/actions/jobs/$job/logs" --allow-escape-sequences 2>/dev/null ||
+							gh api "repos/{owner}/{repo}/actions/jobs/$job/logs" 2>/dev/null; } |
+							sed "s/$esc\[[0-9;]*[A-Za-z]//g" |
+							awk -v n="$jname" -v from="$from" -v to="$to" '{ t = substr($0, 1, 19); if ((from == "" || t >= from) && (to == "" || t <= to)) print n "\t" $0 }'
 					done
 			done)"
 		matched="$(grep '^[^#]' "$flakes" | while IFS='	' read -r name signature record; do
