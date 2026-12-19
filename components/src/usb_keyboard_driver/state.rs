@@ -58,15 +58,10 @@ pub(super) const CONTROL_TRANSFER_TIMEOUT_MILLISECONDS: u64 = 5000;
 
 /// **How long one hub port may take** to settle, reset and recover. A hub that reports a new
 /// connection at every reset would restart that work without end, and the port plan leaves giving
-/// up to its host. Two of the plan's longest runs: a one second debounce, a half second reset and
-/// a quarter second recovery each, rounded up.
+/// up to its host. The plan's longest runs: a one second debounce, a one second warm reset, a half
+/// second reset and a quarter second recovery, rounded up.
 /// Name: provisional, minted 2026-12-02 (UTC) by milestone/1209-usb-hubs.
 pub(super) const HUB_PORT_TIMEOUT_MILLISECONDS: u64 = 4000;
-
-/// The report detail of a hub port that took longer than [`HUB_PORT_TIMEOUT_MILLISECONDS`], beside
-/// [`port_code`]'s.
-/// Name: provisional, minted 2026-12-02 (UTC) by milestone/1209-usb-hubs.
-pub(super) const HUB_PORT_TIMED_OUT: u32 = 21;
 
 /// **How long to wait for the controller to leave the halted state** after setting
 /// [`registers::COMMAND_RUN`]. The specification sets no bound, the controller crate has none,
@@ -149,10 +144,10 @@ pub(super) enum Role {
     Hub(HubState),
 }
 
-/// A configured hub: its descriptor, and the status change endpoint's ring.
+/// A configured hub: its descriptor of either generation, and the status change endpoint's ring.
 #[derive(Clone, Copy)]
 pub(super) struct HubState {
-    pub(super) descriptor: HubDescriptor,
+    pub(super) descriptor: HubDescriptors,
     pub(super) endpoint: DeviceContextIndex,
     /// The status change endpoint's `bEndpointAddress`.
     pub(super) address: u8,

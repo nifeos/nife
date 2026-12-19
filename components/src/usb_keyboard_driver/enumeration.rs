@@ -202,7 +202,7 @@ impl Host {
         // SAFETY: as above.
         let configuration = &unsafe { control_buffer().as_slice() }[..n];
         let keyboard = find_boot_keyboard(configuration);
-        let hub = find_hub(configuration);
+        let hub = hub_on_bus(bus, &device_descriptor, configuration);
         match (keyboard, hub) {
             (Ok(keyboard), _) if self.keyboard.is_none() => {
                 self.configure_keyboard(d, keyboard, device_descriptor)
@@ -322,17 +322,6 @@ pub(super) fn bus_speed(speed: PortSpeed) -> Option<descriptor::Speed> {
     match port::default_control_packet(speed) {
         Some(8) => Some(descriptor::Speed::Low),
         Some(64) => Some(descriptor::Speed::High),
-        _ => None,
-    }
-}
-
-/// **The xHCI speed id of a device a hub port reports** (xHCI 1.2 Table 7-13's defaults). `None`
-/// for USB 3 speeds, which a USB 2 hub never reports.
-pub(super) fn port_speed(speed: descriptor::Speed) -> Option<PortSpeed> {
-    match speed {
-        descriptor::Speed::Full => Some(PortSpeed::FULL),
-        descriptor::Speed::Low => Some(PortSpeed::LOW),
-        descriptor::Speed::High => Some(PortSpeed::HIGH),
         _ => None,
     }
 }
