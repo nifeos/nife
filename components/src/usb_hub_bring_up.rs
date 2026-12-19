@@ -129,9 +129,9 @@ pub fn hub_depth_request(
 /// **The status change endpoint context of `hub`**: an interrupt `IN` endpoint whose packet size
 /// is the endpoint descriptor's `wMaxPacketSize` ([`Hub::maximum_packet_size_bytes`]), whose
 /// interval is [`extensible_host_controller_interface::interrupt_interval`] of `speed` and
-/// `hub.interval()`, and whose average TRB length is the status change bitmap's size in bytes
-/// ([`HubDescriptors::status_change_bitmap_size_bytes`]), which is also the maximum service
-/// interval payload.
+/// `hub.interval()`, whose average TRB length is the status change bitmap's size in bytes
+/// ([`HubDescriptors::status_change_bitmap_size_bytes`]), and whose maximum service interval
+/// payload is the packet size.
 ///
 /// Name: provisional, minted 2026-12-19 (UTC) by lane/5094-usb3-hubs.
 pub fn hub_status_endpoint_context(

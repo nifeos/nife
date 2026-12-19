@@ -12,8 +12,8 @@
   already present when the keyboard leaves is not looked at until it is replugged.
 - **A hub port the hub or the driver disabled, or that lost power,** is not tried again: its
   device is found when it, or the hub, is replugged. One failed port request is enough. A disabled
-  USB 3 port never moves back to `ReceiveDetect`. A hub whose interrupt endpoint cannot be
-  recovered is likewise ignored until it is replugged.
+  USB 3 port waits for a hub replug or for the driver to send `ReceiveDetect`. A hub whose
+  interrupt endpoint cannot be recovered is likewise ignored until it is replugged.
 - **A hub that goes silent after resetting a port** can leave that port's device at address 0,
   since no hub is left to ask to disable it. A device enumerated next could share the address.
 - **Hub power is not budgeted.** A bus-powered hub's ports are powered whatever they draw.
