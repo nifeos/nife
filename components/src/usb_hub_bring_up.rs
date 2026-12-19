@@ -4,7 +4,7 @@
 //! report words they carry.
 //!
 //! The USB 2 path reads the same bytes and sends the same requests as before USB 3 hubs were
-//! served; the SuperSpeed path adds the hub descriptor type `0x2a`, `SET_HUB_DEPTH` and the warm
+//! served; the `SuperSpeed` path adds the hub descriptor type `0x2a`, `SET_HUB_DEPTH` and the warm
 //! reset and hot reset steps of a USB 3 port (nifeos/record:notes/usb.md).
 //!
 //! Name: provisional, minted 2026-12-19 (UTC) by lane/5094-usb3-hubs.
@@ -40,7 +40,7 @@ pub const HUB_PORT_WARM_RESET_TIMED_OUT: u32 = 22;
 
 /// **The `GetHubDescriptor` request for a hub on `bus`**: USB 2.0's descriptor type `0x29` at
 /// [`MAXIMUM_HUB_DESCRIPTOR_BYTES`] for Low, Full and High speed, and USB 3's type `0x2a` at
-/// [`SUPER_SPEED_HUB_DESCRIPTOR_BYTES`] for SuperSpeed.
+/// [`SUPER_SPEED_HUB_DESCRIPTOR_BYTES`] for `SuperSpeed`.
 ///
 /// Name: provisional, minted 2026-12-19 (UTC) by lane/5094-usb3-hubs.
 pub fn hub_descriptor_request(bus: descriptor::Speed) -> SetupPacket {
@@ -59,8 +59,8 @@ pub fn hub_descriptor_request(bus: descriptor::Speed) -> SetupPacket {
 /// # Errors
 ///
 /// What [`find_super_speed_hub`] and [`find_hub`] return: a refused configuration, no hub
-/// interface, no interrupt `IN` endpoint, and for SuperSpeed a device descriptor that is not a
-/// SuperSpeed hub function.
+/// interface, no interrupt `IN` endpoint, and for `SuperSpeed` a device descriptor that is not
+/// a `SuperSpeed` hub function.
 ///
 /// Name: provisional, minted 2026-12-19 (UTC) by lane/5094-usb3-hubs.
 pub fn hub_on_bus(
@@ -88,8 +88,8 @@ pub fn hub_power_good_milliseconds(descriptor: &HubDescriptors) -> u16 {
 /// **The hub fields of a slot context** (xHCI 1.2 section 6.2.2): the port count of `descriptor`,
 /// no multiple-translator mode (alternate setting 0 runs a hub with a translator per port as one
 /// with a single translator), and the think time a high-speed hub's characteristics give, with
-/// `ThirtyTwoBitTimes` for a value outside 8 to 32 and for a SuperSpeed hub (which
-/// [`SlotContext::double_words`] ignores because the slot is not high speed).
+/// `ThirtyTwoBitTimes` for a value outside 8 to 32 and for a `SuperSpeed` hub (which
+/// [`context::SlotContext::double_words`] ignores because the slot is not high speed).
 ///
 /// Name: provisional, minted 2026-12-19 (UTC) by lane/5094-usb3-hubs.
 pub fn slot_context_hub(descriptor: &HubDescriptors) -> context::Hub {
@@ -111,7 +111,7 @@ pub fn slot_context_hub(descriptor: &HubDescriptors) -> context::Hub {
 }
 
 /// **The `SetHubDepth` a USB 3 hub owes the controller** (USB 3.2 section 10.16.2.9):
-/// `Ok(Some(request))` for a SuperSpeed descriptor with the route's depth, `Ok(None)` for a USB
+/// `Ok(Some(request))` for a `SuperSpeed` descriptor with the route's depth, `Ok(None)` for a USB
 /// 2.0 descriptor, which has no such request, and `Err(route)` when the route passes through five
 /// hub tiers, past the depth field's maximum of 4.
 ///
@@ -150,7 +150,7 @@ pub fn hub_status_endpoint_context(
 }
 
 /// **The xHCI speed id of a device a hub port reports** (xHCI 1.2 Table 7-13's defaults): Low,
-/// Full, High or SuperSpeed. `None` for a speed no default id names.
+/// Full, High or `SuperSpeed`. `None` for a speed no default id names.
 ///
 /// Name: provisional, minted 2026-12-19 (UTC) by lane/5094-usb3-hubs.
 pub fn port_speed(speed: descriptor::Speed) -> Option<PortSpeed> {
@@ -262,7 +262,7 @@ impl HubPortStatus {
 }
 
 /// **One hub port's plan, for a hub of either generation**: the crate's USB 2.0 plan for a USB
-/// 2.0 descriptor and its USB 3 plan for a SuperSpeed descriptor, driven through one enum so the
+/// 2.0 descriptor and its USB 3 plan for a `SuperSpeed` descriptor, driven through one enum so the
 /// host keeps one loop over both.
 ///
 /// Name: provisional, minted 2026-12-19 (UTC) by lane/5094-usb3-hubs.
@@ -410,7 +410,7 @@ mod tests {
         7, 5, 0x81, 3, 2, 0, 0xff, // endpoint 1 IN, interrupt, 2 bytes, every 255 frames
     ];
 
-    /// The captured Realtek `0bda:0411` SuperSpeed hub configuration.
+    /// The captured Realtek `0bda:0411` `SuperSpeed` hub configuration.
     const SUPER_SPEED_HUB_CONFIGURATION: [u8; 31] = [
         9, 2, 31, 0, 1, 1, 0, 0xe0, 0, // configuration 1, 31 bytes, one interface
         9, 4, 0, 0, 1, 9, 0, 0, 0, // interface 0: hub, one endpoint
@@ -418,7 +418,7 @@ mod tests {
         6, 0x30, 0, 0, 2, 0, // SuperSpeed endpoint companion, 2 bytes per interval
     ];
 
-    /// The captured Realtek `0bda:0411` SuperSpeed hub descriptor.
+    /// The captured Realtek `0bda:0411` `SuperSpeed` hub descriptor.
     const SUPER_SPEED_HUB_DESCRIPTOR: [u8; 12] = [12, 0x2a, 4, 0x09, 0, 50, 2, 2, 0xc8, 0, 0, 0];
 
     /// QEMU's eight-port `usb-hub` descriptor, as it sent it.
@@ -428,7 +428,7 @@ mod tests {
     /// times of think time.
     const HIGH_SPEED_HUB_DESCRIPTOR: [u8; 9] = [9, 0x29, 4, 0xa9, 0, 50, 0, 0, 0xff];
 
-    /// The captured Realtek `0bda:0411` SuperSpeed hub device descriptor.
+    /// The captured Realtek `0bda:0411` `SuperSpeed` hub device descriptor.
     const SUPER_SPEED_DEVICE_DESCRIPTOR: [u8; 18] = [
         18, 1, 0, 3, 9, 0, 3, 9, 0xda, 0x0b, 0x11, 0x04, 0, 0, 0, 0, 0, 1,
     ];
