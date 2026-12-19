@@ -58,7 +58,7 @@ use user_mode_runtime as rt;
 // finds no installer endpoint and says so, which is how `script/swish-check` shows a program
 // without the grant is refused. Its `MANIFEST` note asks no network either, and it carries no
 // `OWNER_GRANTS` note.
-capability_manifest_note::carry!(moho_abi::grant::Manifest {
+moho_abi::carry!(moho_abi::grant::Manifest {
     network: false,
     installer: false,
     catalog: false,
@@ -77,8 +77,8 @@ moho_abi::carry_interfaces!(&[
         version: moho_abi::VERSION
     },
     moho_abi::interfaces_note::DeclaredInterface {
-        id: capability_manifest_note::INTERFACE_ID,
-        version: capability_manifest_note::NOTE_SET_VERSION
+        id: moho_abi::capability_manifest_note::INTERFACE_ID,
+        version: moho_abi::capability_manifest_note::NOTE_SET_VERSION
     },
     moho_abi::interfaces_note::DeclaredInterface {
         id: moho_abi::domain_name_resolution::INTERFACE_ID,
@@ -691,8 +691,8 @@ fn asks(bytes: &[u8]) -> Vec<Asks> {
         };
         let manifest = elf
             .note(
-                capability_manifest_note::OWNER,
-                capability_manifest_note::MANIFEST,
+                moho_abi::capability_manifest_note::OWNER,
+                moho_abi::capability_manifest_note::MANIFEST,
             )
             .ok()
             .flatten();
@@ -700,12 +700,12 @@ fn asks(bytes: &[u8]) -> Vec<Asks> {
             None => (false, false, Vec::new()),
             Some(d) => {
                 let (Ok(m), Ok(zones)) = (
-                    capability_manifest_note::decode(d),
-                    capability_manifest_note::zones(d),
+                    moho_abi::capability_manifest_note::decode(d),
+                    moho_abi::capability_manifest_note::zones(d),
                 ) else {
                     continue;
                 };
-                let Ok(service) = capability_manifest_note::asks_service(d) else {
+                let Ok(service) = moho_abi::capability_manifest_note::asks_service(d) else {
                     continue;
                 };
                 (
@@ -720,13 +720,13 @@ fn asks(bytes: &[u8]) -> Vec<Asks> {
         };
         let owner = elf
             .note(
-                capability_manifest_note::OWNER,
-                capability_manifest_note::OWNER_GRANTS,
+                moho_abi::capability_manifest_note::OWNER,
+                moho_abi::capability_manifest_note::OWNER_GRANTS,
             )
             .ok()
             .flatten()
-            .and_then(|d| capability_manifest_note::decode_owner_grants(d).ok())
-            .unwrap_or(capability_manifest_note::OwnerGrants::NONE);
+            .and_then(|d| moho_abi::capability_manifest_note::decode_owner_grants(d).ok())
+            .unwrap_or(moho_abi::capability_manifest_note::OwnerGrants::NONE);
         let index_store = match owner.index_store {
             moho_abi::grant::IndexStoreDeclaration::Forbidden => None,
             moho_abi::grant::IndexStoreDeclaration::ReadOnly => {

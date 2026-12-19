@@ -45,7 +45,6 @@ components/src/usb_transfer_service/usb_transfer_service.md median 25 nifeos/nif
 crates/address_space_sweep/src/lib.md longest 46 nifeos/nife#4995 pays the longest finding down; the row leaves when the document meets the cap
 crates/address_space_sweep/src/lib.md bold 13.0 nifeos/nife#4995 pays the bold finding down; the row leaves when the document meets the cap
 crates/byte_sink_fixture/README.md longest 42 nifeos/nife#4995 pays the longest finding down; the row leaves when the document meets the cap
-crates/capability_manifest_note/README.md longest 53 nifeos/nife#4995 pays the longest finding down; the row leaves when the document meets the cap
 crates/designware_inter_integrated_circuit/README.md longest 54 nifeos/nife#4995 pays the longest finding down; the row leaves when the document meets the cap
 crates/domain_name_resolution_contract/README.md longest 51 nifeos/nife#4995 pays the longest finding down; the row leaves when the document meets the cap
 crates/domain_name_resolution_fixture/README.md longest 55 nifeos/nife#4995 pays the longest finding down; the row leaves when the document meets the cap

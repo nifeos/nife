@@ -79,13 +79,6 @@ version = "0.1.0-pre.3"
 source = "git+https://github.com/partsfoundry/byte_glob?rev=5e580786338eaab536f8c1aadaef17df7dcff3cc#5e580786338eaab536f8c1aadaef17df7dcff3cc"
 
 [[package]]
-name = "capability_manifest_note"
-version = "0.1.0"
-dependencies = [
- "moho_abi",
-]
-
-[[package]]
 name = "caretaker_start_conventions"
 version = "0.1.0"
 dependencies = [
@@ -502,7 +495,6 @@ name = "jig"
 version = "0.1.0"
 dependencies = [
  "approval_file",
- "capability_manifest_note",
  "caretaker_start_conventions",
  "entropy_backend",
  "http_response",
@@ -593,7 +585,7 @@ dependencies = [
 [[package]]
 name = "moho_abi"
 version = "0.1.0-pre.2"
-source = "git+https://github.com/nifeos/moho_abi?rev=ea42f8373f862c028c57c078979d94000d185078#ea42f8373f862c028c57c078979d94000d185078"
+source = "git+https://github.com/nifeos/moho_abi?rev=9151e33b5d5a9dcc4f550cc215cfbbae8b710afc#9151e33b5d5a9dcc4f550cc215cfbbae8b710afc"
 dependencies = [
  "domain_name_stub_resolver",
  "memory_address_kinds",
@@ -1068,7 +1060,7 @@ checksum = "8ecb6da28b8a351d773b68d5825ac39017e680750f980f3a1a85cd8dd28a47c1"
 [[package]]
 name = "user_mode_runtime"
 version = "0.1.0"
-source = "git+https://github.com/nifeos/user_mode_runtime?rev=4af7689a98a7dcb3ea707d456dc061c21c02ebc8#4af7689a98a7dcb3ea707d456dc061c21c02ebc8"
+source = "git+https://github.com/nifeos/user_mode_runtime?rev=9096ce30f2b5c028a0c8621148dd8171c3c58ff0#9096ce30f2b5c028a0c8621148dd8171c3c58ff0"
 dependencies = [
  "memory_address_kinds",
  "moho_abi",

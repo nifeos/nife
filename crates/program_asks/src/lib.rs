@@ -3,13 +3,13 @@
 //! milestone/909-item-3-composition-checks-the-approval. calef names crates. Considered
 //! `installed_programs` (the table's grammar would carry the ELF parser under it, and every
 //! consumer of the table would build one to ask a package a question), `approval_file` (the
-//! owner's file's grammar is not a note's), and `capability_manifest_note` (the note's grammar
+//! owner's file's grammar is not a note's), and `moho_abi::capability_manifest_note` (the note's grammar
 //! would carry the record's vocabulary, and every program build would link both).
 
 #![no_std]
 
-use capability_manifest_note::OwnerGrants;
 use installed_programs::{DirectoryRights, Granted};
+use moho_abi::capability_manifest_note::OwnerGrants;
 
 /// **Why a program's note could not be read**, as opposed to the program having none.
 ///
@@ -20,7 +20,7 @@ pub enum UnreadableNote {
     /// The bytes are not a little-endian ELF64 file, or a `PT_NOTE` in them is malformed.
     Elf(static_elf::Error),
     /// The program's manifest note is there, and its descriptor does not decode.
-    Manifest(capability_manifest_note::Error),
+    Manifest(moho_abi::capability_manifest_note::Error),
     /// A zone the manifest asks for is not text.
     ZoneNotText,
 }
@@ -42,12 +42,12 @@ pub fn checked_asked_grants_of<'b>(
 ) -> Result<impl Iterator<Item = Granted<'b>> + use<'b>, UnreadableNote> {
     let bytes: &'b [u8] = p.bytes;
     let mut search = static_elf::NoteSearch::new(
-        capability_manifest_note::OWNER,
-        capability_manifest_note::MANIFEST,
+        moho_abi::capability_manifest_note::OWNER,
+        moho_abi::capability_manifest_note::MANIFEST,
     );
     let mut owner_search = static_elf::NoteSearch::new(
-        capability_manifest_note::OWNER,
-        capability_manifest_note::OWNER_GRANTS,
+        moho_abi::capability_manifest_note::OWNER,
+        moho_abi::capability_manifest_note::OWNER_GRANTS,
     );
     let mut note = None;
     let mut owner = None;
@@ -72,9 +72,8 @@ pub fn checked_asked_grants_of<'b>(
     };
     let owner = match owner {
         None => OwnerGrants::NONE,
-        Some(d) => {
-            capability_manifest_note::decode_owner_grants(d).map_err(UnreadableNote::Manifest)?
-        }
+        Some(d) => moho_abi::capability_manifest_note::decode_owner_grants(d)
+            .map_err(UnreadableNote::Manifest)?,
     };
     Ok(grants_of_decoded(decoded).chain(owner_grants_of(owner)))
 }
@@ -84,13 +83,14 @@ pub fn checked_asked_grants_of<'b>(
 /// cannot disagree about what a descriptor holds.
 fn decoded_of_note(
     descriptor: &[u8],
-) -> Result<(bool, capability_manifest_note::Zones<'_>, bool), UnreadableNote> {
-    let network = capability_manifest_note::decode(descriptor)
+) -> Result<(bool, moho_abi::capability_manifest_note::Zones<'_>, bool), UnreadableNote> {
+    let network = moho_abi::capability_manifest_note::decode(descriptor)
         .map_err(UnreadableNote::Manifest)?
         .network;
-    let zones = capability_manifest_note::zones(descriptor).map_err(UnreadableNote::Manifest)?;
-    let service =
-        capability_manifest_note::asks_service(descriptor).map_err(UnreadableNote::Manifest)?;
+    let zones =
+        moho_abi::capability_manifest_note::zones(descriptor).map_err(UnreadableNote::Manifest)?;
+    let service = moho_abi::capability_manifest_note::asks_service(descriptor)
+        .map_err(UnreadableNote::Manifest)?;
     if zones.iter().any(|z| core::str::from_utf8(z).is_err()) {
         return Err(UnreadableNote::ZoneNotText);
     }
@@ -116,7 +116,7 @@ pub fn checked_asked_grants_of_note(
     Ok(grants_of_decoded(Some(decoded_of_note(descriptor)?)))
 }
 
-/// **What an [`OWNER_GRANTS`](capability_manifest_note::OWNER_GRANTS) descriptor asks for**, or
+/// **What an [`OWNER_GRANTS`](moho_abi::capability_manifest_note::OWNER_GRANTS) descriptor asks for**, or
 /// why it cannot be read: the reboot object, sync, the installer, the catalog, the index store,
 /// the activation directory and console input, each present only when its flag or right is set,
 /// in the manifest's field order. It is the second half of a program's asks, beside
@@ -126,7 +126,7 @@ pub fn checked_asked_grants_of_note(
 pub fn checked_asked_grants_of_owner_grants(
     descriptor: &[u8],
 ) -> Result<impl Iterator<Item = Granted<'static>>, UnreadableNote> {
-    let grants = capability_manifest_note::decode_owner_grants(descriptor)
+    let grants = moho_abi::capability_manifest_note::decode_owner_grants(descriptor)
         .map_err(UnreadableNote::Manifest)?;
     Ok(owner_grants_of::<'static>(grants))
 }
@@ -160,7 +160,7 @@ fn owner_grants_of<'a>(grants: OwnerGrants) -> impl Iterator<Item = Granted<'a>>
 /// The grants a decoded note asks for, in the record's order. Shared by the spawn-path reading and
 /// the checked one, so the two cannot disagree about what a note says.
 fn grants_of_decoded<'b>(
-    decoded: Option<(bool, capability_manifest_note::Zones<'b>, bool)>,
+    decoded: Option<(bool, moho_abi::capability_manifest_note::Zones<'b>, bool)>,
 ) -> impl Iterator<Item = Granted<'b>> + use<'b> {
     let network = decoded
         .is_some_and(|(n, _, _)| n)
@@ -192,8 +192,8 @@ pub fn asked_grants_of<'b>(
     let parsed = static_elf::Elf::parse(p.bytes).ok();
     let note = parsed.as_ref().and_then(|elf| {
         elf.note(
-            capability_manifest_note::OWNER,
-            capability_manifest_note::MANIFEST,
+            moho_abi::capability_manifest_note::OWNER,
+            moho_abi::capability_manifest_note::MANIFEST,
         )
         .ok()
         .flatten()
@@ -202,19 +202,19 @@ pub fn asked_grants_of<'b>(
         .as_ref()
         .and_then(|elf| {
             elf.note(
-                capability_manifest_note::OWNER,
-                capability_manifest_note::OWNER_GRANTS,
+                moho_abi::capability_manifest_note::OWNER,
+                moho_abi::capability_manifest_note::OWNER_GRANTS,
             )
             .ok()
             .flatten()
         })
-        .and_then(|d| capability_manifest_note::decode_owner_grants(d).ok())
+        .and_then(|d| moho_abi::capability_manifest_note::decode_owner_grants(d).ok())
         .unwrap_or(OwnerGrants::NONE);
     grants_of_decoded(note.and_then(|d| {
         Some((
-            capability_manifest_note::decode(d).ok()?.network,
-            capability_manifest_note::zones(d).ok()?,
-            capability_manifest_note::asks_service(d).ok()?,
+            moho_abi::capability_manifest_note::decode(d).ok()?.network,
+            moho_abi::capability_manifest_note::zones(d).ok()?,
+            moho_abi::capability_manifest_note::asks_service(d).ok()?,
         ))
     }))
     .chain(owner_grants_of(owner))

@@ -75,13 +75,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1fd0f2584146f6f2ef48085050886acf353beff7305ebd1ae69500e27c67f64b"
 
 [[package]]
-name = "capability_manifest_note"
-version = "0.1.0"
-dependencies = [
- "moho_abi",
-]
-
-[[package]]
 name = "caretaker_start_conventions"
 version = "0.1.0"
 dependencies = [
@@ -168,7 +161,7 @@ dependencies = [
 [[package]]
 name = "file_system_fixture"
 version = "0.1.0"
-source = "git+https://github.com/nifeos/file_system_fixture?rev=634582b522e61a68efb17a979697e648a90ce2d8#634582b522e61a68efb17a979697e648a90ce2d8"
+source = "git+https://github.com/nifeos/file_system_fixture?rev=40b83ba58b38527e64c1eb7b1b02ecdc67c734b3#40b83ba58b38527e64c1eb7b1b02ecdc67c734b3"
 dependencies = [
  "moho_abi",
 ]
@@ -285,7 +278,7 @@ source = "git+https://github.com/partsfoundry/memory_address_kinds?rev=708ac40ed
 [[package]]
 name = "memory_region_heap"
 version = "0.1.0"
-source = "git+https://github.com/nifeos/memory_region_heap?rev=43d5ca413f7bdef13c9d9e194091357a53491696#43d5ca413f7bdef13c9d9e194091357a53491696"
+source = "git+https://github.com/nifeos/memory_region_heap?rev=dc05c4de487c0cef37554dc27ffce39fc09e3e6e#dc05c4de487c0cef37554dc27ffce39fc09e3e6e"
 dependencies = [
  "moho_abi",
  "talc",
@@ -295,7 +288,7 @@ dependencies = [
 [[package]]
 name = "moho_abi"
 version = "0.1.0-pre.2"
-source = "git+https://github.com/nifeos/moho_abi?rev=ea42f8373f862c028c57c078979d94000d185078#ea42f8373f862c028c57c078979d94000d185078"
+source = "git+https://github.com/nifeos/moho_abi?rev=9151e33b5d5a9dcc4f550cc215cfbbae8b710afc#9151e33b5d5a9dcc4f550cc215cfbbae8b710afc"
 dependencies = [
  "domain_name_stub_resolver",
  "memory_address_kinds",
@@ -429,7 +422,6 @@ dependencies = [
 name = "redoxfs_server"
 version = "0.1.0"
 dependencies = [
- "capability_manifest_note",
  "caretaker_start_conventions",
  "file_system_fixture",
  "globally_unique_id_partition_table",
@@ -498,7 +490,7 @@ checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 [[package]]
 name = "subtree_scope"
 version = "0.1.0"
-source = "git+https://github.com/nifeos/subtree_scope?rev=00b0b989a98d297e1570a0400794108ccdc443a5#00b0b989a98d297e1570a0400794108ccdc443a5"
+source = "git+https://github.com/nifeos/subtree_scope?rev=652707c6aa9721108c97eb46e2d520ecdb601e26#652707c6aa9721108c97eb46e2d520ecdb601e26"
 dependencies = [
  "moho_abi",
 ]
@@ -549,7 +541,7 @@ checksum = "e6e4313cd5fcd3dad5cafa179702e2b244f760991f45397d14d4ebf38247da75"
 [[package]]
 name = "user_mode_runtime"
 version = "0.1.0"
-source = "git+https://github.com/nifeos/user_mode_runtime?rev=4af7689a98a7dcb3ea707d456dc061c21c02ebc8#4af7689a98a7dcb3ea707d456dc061c21c02ebc8"
+source = "git+https://github.com/nifeos/user_mode_runtime?rev=9096ce30f2b5c028a0c8621148dd8171c3c58ff0#9096ce30f2b5c028a0c8621148dd8171c3c58ff0"
 dependencies = [
  "memory_address_kinds",
  "moho_abi",

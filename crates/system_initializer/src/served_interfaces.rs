@@ -38,8 +38,8 @@ use moho_abi::interfaces_note::DeclaredInterface;
 /// Name: provisional, minted 2026-12-09 (UTC) by lane/loader-checks-every-interface.
 pub(super) const SERVED: [DeclaredInterface; 12] = [
     DeclaredInterface {
-        id: capability_manifest_note::INTERFACE_ID,
-        version: capability_manifest_note::NOTE_SET_VERSION,
+        id: moho_abi::capability_manifest_note::INTERFACE_ID,
+        version: moho_abi::capability_manifest_note::NOTE_SET_VERSION,
     },
     DeclaredInterface {
         id: moho_abi::counter_frequency::INTERFACE_ID,

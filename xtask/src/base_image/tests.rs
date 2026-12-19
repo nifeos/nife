@@ -187,7 +187,9 @@ fn network_note() -> Vec<u8> {
         network: true,
         ..program_table::Program::Uptime.manifest()
     };
-    capability_manifest_note::Note::of(&manifest).0.to_vec()
+    moho_abi::capability_manifest_note::Note::of(&manifest)
+        .0
+        .to_vec()
 }
 
 fn carried<'b>(name: &'b str, bytes: &'b [u8]) -> package_archive::Program<'b> {

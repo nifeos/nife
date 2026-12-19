@@ -690,8 +690,8 @@ pub(super) fn read_manifest_note(
 
 /// **The manifest and the ledger page declaration the open file `handle` carries in its own
 /// bytes**, read the way the progenitor reads its copy: `PT_NOTE` headers from the first page, each
-/// note segment searched whole, decoded by `capability_manifest_note::decode`,
-/// `capability_manifest_note::decode_owner_grants` and `moho_abi::interfaces_note::Interfaces::decode`.
+/// note segment searched whole, decoded by `moho_abi::capability_manifest_note::decode`,
+/// `moho_abi::capability_manifest_note::decode_owner_grants` and `moho_abi::interfaces_note::Interfaces::decode`.
 /// An `OWNER_GRANTS` note is merged into the manifest, and a manifest note absent beside an
 /// `OWNER_GRANTS` note starts from `NO_NOTE_MANIFEST`. A first page that is not an ELF header
 /// holding its program headers declares neither. A note that cannot be read, or a note segment over
@@ -714,19 +714,19 @@ pub(super) fn read_declared_notes(
         return Err(Unreadable);
     }
     let mut manifest = None;
-    let mut owner_grants = capability_manifest_note::OwnerGrants::NONE;
+    let mut owner_grants = moho_abi::capability_manifest_note::OwnerGrants::NONE;
     let mut ledger_page = false;
     if let Ok(segs) = static_elf::NoteSegments::from_head(&head[..head_len]) {
         let mut manifest_search = static_elf::NoteSearch::new(
-            capability_manifest_note::OWNER,
-            capability_manifest_note::MANIFEST,
+            moho_abi::capability_manifest_note::OWNER,
+            moho_abi::capability_manifest_note::MANIFEST,
         );
         let mut owner_search = static_elf::NoteSearch::new(
-            capability_manifest_note::OWNER,
-            capability_manifest_note::OWNER_GRANTS,
+            moho_abi::capability_manifest_note::OWNER,
+            moho_abi::capability_manifest_note::OWNER_GRANTS,
         );
         let mut interfaces_search = static_elf::NoteSearch::new(
-            capability_manifest_note::OWNER,
+            moho_abi::capability_manifest_note::OWNER,
             moho_abi::interfaces_note::INTERFACES,
         );
         for seg in segs {
@@ -741,14 +741,15 @@ pub(super) fn read_declared_notes(
                 .segment(&seg_buf[..len], seg.alignment())
                 .map_err(|_| Unreadable)?
             {
-                manifest = Some(capability_manifest_note::decode(d).map_err(|_| Unreadable)?);
+                manifest =
+                    Some(moho_abi::capability_manifest_note::decode(d).map_err(|_| Unreadable)?);
             }
             if let Some(d) = owner_search
                 .segment(&seg_buf[..len], seg.alignment())
                 .map_err(|_| Unreadable)?
             {
-                owner_grants =
-                    capability_manifest_note::decode_owner_grants(d).map_err(|_| Unreadable)?;
+                owner_grants = moho_abi::capability_manifest_note::decode_owner_grants(d)
+                    .map_err(|_| Unreadable)?;
             }
             if let Some(d) = interfaces_search
                 .segment(&seg_buf[..len], seg.alignment())

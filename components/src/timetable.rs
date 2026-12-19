@@ -479,23 +479,23 @@ fn load_current(p: &Installed) -> Option<(static_elf::Elf<'static>, moho_abi::gr
     // The note, or `None` for bytes that carry none; a note that cannot be read refuses.
     let mut declared = match elf
         .note(
-            capability_manifest_note::OWNER,
-            capability_manifest_note::MANIFEST,
+            moho_abi::capability_manifest_note::OWNER,
+            moho_abi::capability_manifest_note::MANIFEST,
         )
         .ok()?
     {
         None => None,
-        Some(d) => Some(capability_manifest_note::decode(d).ok()?),
+        Some(d) => Some(moho_abi::capability_manifest_note::decode(d).ok()?),
     };
     let owner_grants = match elf
         .note(
-            capability_manifest_note::OWNER,
-            capability_manifest_note::OWNER_GRANTS,
+            moho_abi::capability_manifest_note::OWNER,
+            moho_abi::capability_manifest_note::OWNER_GRANTS,
         )
         .ok()?
     {
-        None => capability_manifest_note::OwnerGrants::NONE,
-        Some(d) => capability_manifest_note::decode_owner_grants(d).ok()?,
+        None => moho_abi::capability_manifest_note::OwnerGrants::NONE,
+        Some(d) => moho_abi::capability_manifest_note::decode_owner_grants(d).ok()?,
     };
     if !owner_grants.is_empty() {
         let mut m = declared.unwrap_or(program_table::NO_NOTE_MANIFEST);

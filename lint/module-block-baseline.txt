@@ -713,52 +713,31 @@ crates/c_seam/src/lib.rs::pattern_ro
 
 
 
-crates/capability_manifest_note/src/lib.rs::Error
-
-
-crates/capability_manifest_note/src/lib.rs::Note
-
-crates/capability_manifest_note/src/lib.rs::SUBTREE_GRANTS
 
 
 
-crates/capability_manifest_note/src/lib.rs::SUBTREE_GRANTS_VERSION
-
-crates/capability_manifest_note/src/lib.rs::Scope
-
-crates/capability_manifest_note/src/lib.rs::SubtreeGrantsNote
-
-crates/capability_manifest_note/src/lib.rs::VERBS
-
-crates/capability_manifest_note/src/lib.rs::VERBS_VERSION
 
 
 
-crates/capability_manifest_note/src/lib.rs::Verbs
 
-crates/capability_manifest_note/src/lib.rs::declared
 
-crates/capability_manifest_note/src/lib.rs::decode
 
-crates/capability_manifest_note/src/lib.rs::decode_subtree_grants
 
-crates/capability_manifest_note/src/lib.rs::decode_verbs
 
-crates/capability_manifest_note/src/lib.rs::encode
 
-crates/capability_manifest_note/src/lib.rs::encode_verbs
 
-crates/capability_manifest_note/src/lib.rs::grants_for
 
-crates/capability_manifest_note/src/lib.rs::is_empty
 
-crates/capability_manifest_note/src/lib.rs::iter
 
-crates/capability_manifest_note/src/lib.rs::len
 
-crates/capability_manifest_note/src/lib.rs::of
 
-crates/capability_manifest_note/src/lib.rs::of
+
+
+
+
+
+
+
 
 
 crates/capability_plan/src/lib.rs::Dependents
@@ -8717,5 +8696,4 @@ xtask/src/swish_check/gauge.rs
 
 
 xtask/src/uefi.rs
-
 

@@ -7,11 +7,12 @@
 use super::running::{NOTE_HEAD, NOTE_SEGMENT};
 use super::*;
 
-static mut ZONES: [[u8; capability_manifest_note::MAXIMUM_ZONE_BYTES];
-    capability_manifest_note::MAXIMUM_ZONES] =
-    [[0; capability_manifest_note::MAXIMUM_ZONE_BYTES]; capability_manifest_note::MAXIMUM_ZONES];
-static mut ZONE_LENGTHS: [u8; capability_manifest_note::MAXIMUM_ZONES] =
-    [0; capability_manifest_note::MAXIMUM_ZONES];
+static mut ZONES: [[u8; moho_abi::capability_manifest_note::MAXIMUM_ZONE_BYTES];
+    moho_abi::capability_manifest_note::MAXIMUM_ZONES] = [[0;
+    moho_abi::capability_manifest_note::MAXIMUM_ZONE_BYTES];
+    moho_abi::capability_manifest_note::MAXIMUM_ZONES];
+static mut ZONE_LENGTHS: [u8; moho_abi::capability_manifest_note::MAXIMUM_ZONES] =
+    [0; moho_abi::capability_manifest_note::MAXIMUM_ZONES];
 
 /// What the notes of the open file asked: the manifest's network and service, its zones (in
 /// [`ZONES`]) and the owner-granted fields, with the two notes merged as an image's are.
@@ -19,7 +20,7 @@ struct Asked {
     network: bool,
     service: bool,
     zone_count: usize,
-    owner: capability_manifest_note::OwnerGrants,
+    owner: moho_abi::capability_manifest_note::OwnerGrants,
 }
 
 /// Read the notes of the open file `handle` into [`Asked`], refusing a note that cannot be read as
@@ -40,17 +41,17 @@ fn read_asks(dir: u64, handle: u64, size: u64) -> Result<Asked, program_table::I
         return Err(Unreadable);
     }
     let mut manifest = None;
-    let mut owner = capability_manifest_note::OwnerGrants::NONE;
+    let mut owner = moho_abi::capability_manifest_note::OwnerGrants::NONE;
     let mut service = false;
     let mut zone_count = 0usize;
     if let Ok(segs) = static_elf::NoteSegments::from_head(&head[..head_len]) {
         let mut manifest_search = static_elf::NoteSearch::new(
-            capability_manifest_note::OWNER,
-            capability_manifest_note::MANIFEST,
+            moho_abi::capability_manifest_note::OWNER,
+            moho_abi::capability_manifest_note::MANIFEST,
         );
         let mut owner_search = static_elf::NoteSearch::new(
-            capability_manifest_note::OWNER,
-            capability_manifest_note::OWNER_GRANTS,
+            moho_abi::capability_manifest_note::OWNER,
+            moho_abi::capability_manifest_note::OWNER_GRANTS,
         );
         for seg in segs {
             let r = seg.range(size as usize).map_err(|_| Unreadable)?;
@@ -64,11 +65,16 @@ fn read_asks(dir: u64, handle: u64, size: u64) -> Result<Asked, program_table::I
                 .segment(&seg_buf[..len], seg.alignment())
                 .map_err(|_| Unreadable)?
             {
-                manifest = Some(capability_manifest_note::decode(d).map_err(|_| Unreadable)?);
-                service = capability_manifest_note::asks_service(d).map_err(|_| Unreadable)?;
-                let asked = capability_manifest_note::zones(d).map_err(|_| Unreadable)?;
+                manifest =
+                    Some(moho_abi::capability_manifest_note::decode(d).map_err(|_| Unreadable)?);
+                service =
+                    moho_abi::capability_manifest_note::asks_service(d).map_err(|_| Unreadable)?;
+                let asked = moho_abi::capability_manifest_note::zones(d).map_err(|_| Unreadable)?;
                 zone_count = 0;
-                for zone in asked.iter().take(capability_manifest_note::MAXIMUM_ZONES) {
+                for zone in asked
+                    .iter()
+                    .take(moho_abi::capability_manifest_note::MAXIMUM_ZONES)
+                {
                     let at = zone_count;
                     zones[at][..zone.len()].copy_from_slice(zone);
                     lengths[at] = zone.len() as u8;
@@ -79,7 +85,8 @@ fn read_asks(dir: u64, handle: u64, size: u64) -> Result<Asked, program_table::I
                 .segment(&seg_buf[..len], seg.alignment())
                 .map_err(|_| Unreadable)?
             {
-                owner = capability_manifest_note::decode_owner_grants(d).map_err(|_| Unreadable)?;
+                owner = moho_abi::capability_manifest_note::decode_owner_grants(d)
+                    .map_err(|_| Unreadable)?;
             }
         }
     }
