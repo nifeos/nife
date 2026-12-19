@@ -626,7 +626,7 @@ mod live_swap_tests;
 /// (milestone 22 (trusted init) phase B.1; DECISIONS §26 (the fault endpoint), its milestone 22
 /// phase B.1 section).
 ///
-/// Cross-ISA: one hash implementation (`crates/measured_boot`) and one trust root `build.rs`
+/// Cross-ISA: one hash implementation (`partsfoundry/sha256_digest`) and one trust root `build.rs`
 /// generates into the kernel, checked from the boot path on every architecture (`boot_progenitor`,
 /// and riscv's `riscv64_initial_ramdisk_demo`). A real refusal halts the machine, so these test the
 /// decision: the function the boot path consults says Ok for the initial ramdisk QEMU loaded (the

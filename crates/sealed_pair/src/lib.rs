@@ -534,7 +534,7 @@ pub fn embedded_archive(blob: &[u8]) -> Option<std::ops::Range<usize>> {
 /// A digest as the hex a person compares against `shasum -a 256`.
 pub fn hex_string(digest: &Digest) -> String {
     let bytes = measured_boot::hex(digest);
-    String::from_utf8(bytes.to_vec()).expect("measured_boot::hex emits ascii")
+    String::from_utf8(bytes.to_vec()).expect("sha256_digest::hex emits ascii")
 }
 
 /// Does `haystack` contain `needle`? The whole of the trust-root lookup, for the reason the module
@@ -662,7 +662,7 @@ mod verification {
     /// comparison reports `Changed` for an entry the table lists with a digest that is not the
     /// entry's digest, and nothing for one it lists with that digest. The reference answer compares
     /// the two digests one byte at a time, so the proof does not restate the array comparison
-    /// under proof. The entry's digest is an input here (hashing is `measured_boot`'s, proved
+    /// under proof. The entry's digest is an input here (hashing is `sha256_digest`'s, proved
     /// there); both digests are any 32 bytes.
     ///
     /// Falsification: replayable `falsifications/verification.a_table_line_vouches_for_an_entry_exactly_when_the_digests_are_equal.patch`

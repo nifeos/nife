@@ -3757,10 +3757,8 @@ crates/machine_discovery/src/x86_64.rs::unpromised
 
 
 
-crates/measured_boot/src/lib.rs::DIGEST_LEN
 
 
-crates/measured_boot/src/lib.rs::Digest
 
 
 crates/measured_boot/src/lib.rs::Measurement
@@ -3768,7 +3766,6 @@ crates/measured_boot/src/lib.rs::Measurement
 crates/measured_boot/src/lib.rs::PROGRAM_MEASUREMENTS
 
 
-crates/measured_boot/src/lib.rs::Sha256
 
 crates/measured_boot/src/lib.rs::Verdict
 
@@ -3778,18 +3775,13 @@ crates/measured_boot/src/lib.rs::expected
 
 crates/measured_boot/src/lib.rs::expected_in_manifest
 
-crates/measured_boot/src/lib.rs::finalize
 
-crates/measured_boot/src/lib.rs::hex
 
 crates/measured_boot/src/lib.rs::manifest_entries
 
-crates/measured_boot/src/lib.rs::new
 
 
-crates/measured_boot/src/lib.rs::sha256
 
-crates/measured_boot/src/lib.rs::update
 
 crates/measured_boot/src/lib.rs::verdict
 
