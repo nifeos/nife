@@ -244,7 +244,7 @@ impl Host {
         setup: SetupPacket,
     ) -> Result<usize, Fail> {
         let timeout = (BringUpStep::TransferTimeout, u32::from(setup.request));
-        let len = setup.length.min(PAGE_BYTES as u16);
+        let len = setup.length_bytes.min(PAGE_BYTES as u16);
         // Every stage or none: a ring with room for only part of them is refused before anything
         // is written.
         let Some(PlacedControlTransfer { data_at, status_at }) = place_control_transfer(

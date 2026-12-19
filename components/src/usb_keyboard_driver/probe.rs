@@ -45,7 +45,7 @@ const UNDEFINED_REQUEST: SetupPacket = SetupPacket {
     request: 0xff,
     value: 0,
     index: 0,
-    length: 2,
+    length_bytes: 2,
 };
 
 /// What the probe counts between records.
@@ -273,7 +273,7 @@ impl Host {
                 match DeviceDescriptor::parse(&bytes[..n]) {
                     Ok(d) => (
                         CompletionCode::SUCCESS.get(),
-                        n as u64 | u64::from(d.vendor()) << 16 | u64::from(d.product()) << 32,
+                        n as u64 | u64::from(d.vendor_id()) << 16 | u64::from(d.product_id()) << 32,
                     ),
                     Err(_) => (CompletionCode::SUCCESS.get(), n as u64),
                 }
