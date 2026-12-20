@@ -1,0 +1,55 @@
+name: Work
+description: Planned work for the maintainers and their agents, with the six fields the repository's owner triages on.
+body:
+  - type: input
+    id: customer
+    attributes:
+      label: Customer
+      description: Who needs it, a person, a project or a role.
+    validations:
+      required: true
+  - type: input
+    id: driver
+    attributes:
+      label: Driver
+      description: What calls it, or what it saves, in one sentence.
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope
+      description: The work, bounded so that a lane can finish it.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance
+      description: How the repository's owner judges it done.
+    validations:
+      required: true
+  - type: textarea
+    id: dependencies
+    attributes:
+      label: Dependencies
+      description: "none, or one `Blocked-by: <owner>/<repo>#<N>` line for each issue or pull request it waits on."
+    validations:
+      required: true
+  - type: dropdown
+    id: priority
+    attributes:
+      label: Priority
+      options:
+        - high
+        - medium
+        - low
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Details
+      description: Anything else a lane needs, such as what is wrong today and the change it asks for.
+    validations:
+      required: false
