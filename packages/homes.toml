@@ -29,6 +29,7 @@ paths = [
     "CONTRIBUTING.md",
     "CODE_OF_CONDUCT.md",
     "SECURITY.md",
+    "SECURITY/",
     "README.md",
     "art/",
     "packages/homes.toml",
