@@ -11,7 +11,7 @@ down, which makes them roadmap items rather than reports.
   order, one file per milestone in nifeos/record (that repository's `script/roadmap` reads it). A missing feature that has a block
   there is a roadmap item; a defense that the project claims exists and that does not work is a
   vulnerability, and that distinction is the whole test.
-- Anything that requires already being the progenitor. The progenitor holds unverified privilege, and DECISIONS
+- Anything that requires already being the progenitor. The progenitor holds privilege and nothing verifies it, and DECISIONS
   §14 (the project's direction) says so in the thesis itself. The kernel confines it, and a compromised progenitor cannot break the
   kernel or escape confinement, but the progenitor's authority over the processes it builds is by design.
 - QEMU or HVF escapes. Report those to QEMU or to Apple. A guest breaking out of the emulator is
@@ -26,7 +26,7 @@ down, which makes them roadmap items rather than reports.
   That budget is the mechanism, not a bug. A process exhausting a *kernel* resource, or another
   process's, is in scope.
 - Findings in upstream code we vendor, unless our configuration is what makes them exploitable.
-  Send those upstream too; we carry redoxfs at a pinned version (../vendor/README.md) and would rather
+  Send those upstream too; we carry redoxfs at a pinned version ([vendor/README.md](../vendor/README.md)) and would rather
   the fix land where everyone gets it. Tell us as well, so the pin can move.
 - Reports produced by a scanner with no analysis attached. DECISIONS §35 (what a scanner is for
   here) is the standing policy:

@@ -95,7 +95,7 @@ reach past the boundaries the kernel enforces. Anything that breaks one of these
 - The boot trust root. Anything that lets an unmeasured or altered progenitor run as though it were
   measured (`crates/measured_boot`, [notes/trusted-init.md](https://github.com/nifeos/record/blob/main/notes/trusted-init.md)). This one has been exercised on real
   hardware in the failing direction, which is the useful direction: the kernel refused bench boot 12
-  at the trust boundary because the image on the card vouched for the previous archive. It
+  at the trust boundary because the image on the card vouched for the previous archive. The kernel
   halted rather than hand it to the progenitor. A way to get past that refusal is a report.
 - The supply chain of this repository. A dependency or vendored tree that is not what the
   manifest says it is. `script/supply-chain` is supposed to make that checkable; a way around it is
@@ -156,7 +156,7 @@ disagreeing.)
   that an IOMMU confines placement, not values, so a confined device's accounting is as
   untrusted as its reach.
 - [design/audit-reports/2026-08-17-newly-minted-authority.md](https://github.com/nifeos/record/blob/main/design/audit-reports/2026-08-17-newly-minted-authority.md): the seven ABI constants and the one
-  new right landed in a single night, read adversarially. A right can be
+  new right that landed in a single night, read adversarially. The reasoning: a right can be
   correct in isolation and wrong in combination with what was already there. Nothing exploitable;
   the finding to carry off is a counting channel, where a viewer holding the narrowest capability
   this system can express learns how many threads exist outside its own domain, though it can never
@@ -166,14 +166,14 @@ disagreeing.)
   that booted real silicon, read for claims that are true only by accident. One was false as
   stated and is fixed: on `x86_64` a thread that deleted its own port capability kept the ports,
   because the grant is enforced by a cached field the context switch installs rather than by the
-  capability table. Also: ring 0 could execute a user page on `x86_64` until `CR4.SMEP` was set,
-  and two existing port tests could not go red for the defects they exist to catch. A wrongly
-  permitted `out` hung the run instead of failing it.
+  capability table. Also: ring 0 could execute a user page on `x86_64` until `CR4.SMEP` was set.
+  And two existing port tests could not go red for the defects they exist to catch, because a
+  wrongly permitted `out` hung the run instead of failing it.
 - [design/audit-reports/2026-09-24-new-trust-boundaries.md](https://github.com/nifeos/record/blob/main/design/audit-reports/2026-09-24-new-trust-boundaries.md): what the tree began trusting in one
   week, read where the change concentrated: the automation that merges, the bytes a file supplies,
   and the state a core carries for a thread. The finding to carry off is not in the kernel: the
-  merge drain armed auto-merge on any green pull request from anyone, the ruleset requires no
-  review. A merge-group build runs a pull request's workflow edits with the repository's
+  merge drain armed auto-merge on any green pull request from anyone, and the ruleset requires no
+  review. A merge-group build also runs a pull request's workflow edits with the repository's
   secrets. Closed in the script; the ruleset is a proposal. In the kernel, a port take-back on
   `x86_64` reset the invoker's own bitmap (fails closed, fixed), the SVE/SME and V enables are now
   closed beside the FP one, and a device tree's `totalsize` is bounded before it becomes a slice.
