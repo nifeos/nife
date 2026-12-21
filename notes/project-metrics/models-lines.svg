@@ -3,10 +3,10 @@
   .bg{fill:#ffffff} .fg{fill:#1f2328} .mut{fill:#59636e} .grid{stroke:#d1d9e0}
   .seg{stroke:#ffffff;stroke-width:1}
   .val{paint-order:stroke;stroke:#ffffff;stroke-width:3px;stroke-linejoin:round}
-  .c0{fill:#0b2a5e}  .c1{fill:#8fb8ec}  .c2{fill:#2a78d6}  .c3{fill:#174a94}  .c4{fill:#8fd9b6}  .c5{fill:#1baf7a}  .c6{fill:#0b6b47}  .c7{fill:#a85f00}  .c8{fill:#0e9fb3}  .c9{fill:#4a3aa7}  .c10{fill:#a99fe6}  .c11{fill:#7d9a12}  .c12{fill:#3f4a08}  .c13{fill:#5f7a18}  .c14{fill:#782a86}  .c15{fill:#b8323a}  .c16{fill:#e87ba4}  .c17{fill:#eb6834}
+  .c0{fill:#0b2a5e}  .c1{fill:#8fb8ec}  .c2{fill:#174a94}  .c3{fill:#8fd9b6}  .c4{fill:#1baf7a}  .c5{fill:#0b6b47}  .c6{fill:#a85f00}  .c7{fill:#0e9fb3}  .c8{fill:#4a3aa7}  .c9{fill:#a99fe6}  .c10{fill:#7d9a12}  .c11{fill:#3f4a08}  .c12{fill:#5f7a18}  .c13{fill:#782a86}  .c14{fill:#b8323a}  .c15{fill:#e87ba4}  .c16{fill:#eb6834}
   @media (prefers-color-scheme: dark){
     .bg{fill:#0d1117} .fg{fill:#e6edf3} .mut{fill:#9198a1} .grid{stroke:#30363d}
-    .seg{stroke:#0d1117} .val{stroke:#0d1117} .c0{fill:#c2dafa} .c1{fill:#2c5ea8} .c2{fill:#3987e5} .c3{fill:#7db3f5} .c4{fill:#0a5236} .c5{fill:#199e70} .c6{fill:#58d0a2} .c7{fill:#f2c75c} .c8{fill:#2bb5c9} .c9{fill:#9085e9} .c10{fill:#5848b8} .c11{fill:#a8c43a} .c12{fill:#e2ec9c} .c13{fill:#d4e88a} .c14{fill:#cf8ad8} .c15{fill:#f0868c} .c16{fill:#d55181} .c17{fill:#d95926}}
+    .seg{stroke:#0d1117} .val{stroke:#0d1117} .c0{fill:#c2dafa} .c1{fill:#2c5ea8} .c2{fill:#7db3f5} .c3{fill:#0a5236} .c4{fill:#199e70} .c5{fill:#58d0a2} .c6{fill:#f2c75c} .c7{fill:#2bb5c9} .c8{fill:#9085e9} .c9{fill:#5848b8} .c10{fill:#a8c43a} .c11{fill:#e2ec9c} .c12{fill:#d4e88a} .c13{fill:#cf8ad8} .c14{fill:#f0868c} .c15{fill:#d55181} .c16{fill:#d95926}}
   text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}
 </style>
 <rect class="bg" width="860" height="380"/>
@@ -26,134 +26,127 @@
 <text class="mut" x="56" y="105.3" font-size="10" text-anchor="end">500</text>
 <line class="grid" x1="64" y1="58.0" x2="650.0" y2="58.0" stroke-width="1"/>
 <text class="mut" x="56" y="61.0" font-size="10" text-anchor="end">600</text>
-<rect class="seg c2" x="71.7" y="281.3" width="29.8" height="42.7"><title>2026W39, Opus 5: 96.2</title></rect>
-<rect class="seg c3" x="71.7" y="198.4" width="29.8" height="82.9"><title>2026W39, Opus 5.5: 187.0</title></rect>
-<rect class="seg c5" x="71.7" y="190.8" width="29.8" height="7.6"><title>2026W39, Sonnet 5: 17.1</title></rect>
-<rect class="seg c7" x="71.7" y="190.3" width="29.8" height="0.5"><title>2026W39, Fable 5.1: 1.2</title></rect>
-<rect class="seg c16" x="71.7" y="190.3" width="29.8" height="0.0"><title>2026W39, other models: 0.0</title></rect>
-<path class="seg c17" d="M71.7,190.3 V188.8 Q71.7,187.3 73.2,187.3 H99.9 Q101.4,187.3 101.4,188.8 V190.3 Z"><title>2026W39, unattributed: 6.7</title></path>
-<text class="mut" x="86.5" y="342" font-size="10" text-anchor="middle">2026W39</text>
-<text class="fg val" x="86.5" y="182.3" font-size="10" text-anchor="middle">308.2</text>
-<rect class="seg c3" x="116.7" y="287.4" width="29.8" height="36.6"><title>2026W40, Opus 5.5: 82.5</title></rect>
-<rect class="seg c5" x="116.7" y="286.9" width="29.8" height="0.5"><title>2026W40, Sonnet 5: 1.1</title></rect>
-<rect class="seg c6" x="116.7" y="272.3" width="29.8" height="14.6"><title>2026W40, Sonnet 5.5: 33.0</title></rect>
-<rect class="seg c7" x="116.7" y="271.7" width="29.8" height="0.6"><title>2026W40, Fable 5.1: 1.4</title></rect>
-<rect class="seg c8" x="116.7" y="271.7" width="29.8" height="0.0"><title>2026W40, Haiku 4.5: 0.0</title></rect>
-<rect class="seg c9" x="116.7" y="268.1" width="29.8" height="3.6"><title>2026W40, GLM 5.3: 8.1</title></rect>
-<rect class="seg c10" x="116.7" y="267.0" width="29.8" height="1.1"><title>2026W40, GLM 5.3 Flash: 2.5</title></rect>
-<path class="seg c17" d="M116.7,267.0 V266.1 Q116.7,265.2 117.7,265.2 H145.6 Q146.5,265.2 146.5,266.1 V267.0 Z"><title>2026W40, unattributed: 4.1</title></path>
-<text class="mut" x="131.6" y="342" font-size="10" text-anchor="middle">2026W40</text>
-<text class="fg val" x="131.6" y="260.2" font-size="10" text-anchor="middle">132.7</text>
-<rect class="seg c3" x="161.8" y="149.1" width="29.8" height="174.9"><title>2026W41, Opus 5.5: 394.5</title></rect>
-<rect class="seg c6" x="161.8" y="146.0" width="29.8" height="3.1"><title>2026W41, Sonnet 5.5: 7.1</title></rect>
-<rect class="seg c7" x="161.8" y="145.4" width="29.8" height="0.6"><title>2026W41, Fable 5.1: 1.3</title></rect>
-<rect class="seg c9" x="161.8" y="133.1" width="29.8" height="12.3"><title>2026W41, GLM 5.3: 27.7</title></rect>
-<path class="seg c17" d="M161.8,133.1 V131.1 Q161.8,129.1 163.8,129.1 H189.6 Q191.6,129.1 191.6,131.1 V133.1 Z"><title>2026W41, unattributed: 9.1</title></path>
-<text class="mut" x="176.7" y="342" font-size="10" text-anchor="middle">2026W41</text>
-<text class="fg val" x="176.7" y="124.1" font-size="10" text-anchor="middle">439.6</text>
-<rect class="seg c1" x="206.9" y="323.3" width="29.8" height="0.7"><title>2026W42, Opus 4.8: 1.6</title></rect>
-<rect class="seg c3" x="206.9" y="148.0" width="29.8" height="175.3"><title>2026W42, Opus 5.5: 395.3</title></rect>
-<rect class="seg c6" x="206.9" y="138.7" width="29.8" height="9.4"><title>2026W42, Sonnet 5.5: 21.1</title></rect>
-<rect class="seg c7" x="206.9" y="138.6" width="29.8" height="0.1"><title>2026W42, Fable 5.1: 0.3</title></rect>
-<rect class="seg c9" x="206.9" y="129.4" width="29.8" height="9.1"><title>2026W42, GLM 5.3: 20.5</title></rect>
-<rect class="seg c10" x="206.9" y="128.9" width="29.8" height="0.5"><title>2026W42, GLM 5.3 Flash: 1.1</title></rect>
-<rect class="seg c16" x="206.9" y="125.6" width="29.8" height="3.3"><title>2026W42, other models: 7.4</title></rect>
-<path class="seg c17" d="M206.9,125.6 V117.2 Q206.9,113.2 210.9,113.2 H232.6 Q236.6,113.2 236.6,117.2 V125.6 Z"><title>2026W42, unattributed: 28.1</title></path>
-<text class="mut" x="221.8" y="342" font-size="10" text-anchor="middle">2026W42</text>
-<text class="fg val" x="221.8" y="108.2" font-size="10" text-anchor="middle">475.5</text>
-<rect class="seg c3" x="252.0" y="173.7" width="29.8" height="150.3"><title>2026W43, Opus 5.5: 338.9</title></rect>
-<rect class="seg c6" x="252.0" y="172.9" width="29.8" height="0.8"><title>2026W43, Sonnet 5.5: 1.9</title></rect>
-<path class="seg c17" d="M252.0,172.9 V163.6 Q252.0,159.6 256.0,159.6 H277.7 Q281.7,159.6 281.7,163.6 V172.9 Z"><title>2026W43, unattributed: 30.1</title></path>
-<text class="mut" x="266.8" y="342" font-size="10" text-anchor="middle">2026W43</text>
-<text class="fg val" x="266.8" y="154.6" font-size="10" text-anchor="middle">370.9</text>
-<rect class="seg c0" x="297.0" y="323.6" width="29.8" height="0.4"><title>2026W44, Opus 4.5: 1.0</title></rect>
-<rect class="seg c3" x="297.0" y="296.7" width="29.8" height="26.9"><title>2026W44, Opus 5.5: 60.6</title></rect>
-<rect class="seg c6" x="297.0" y="236.1" width="29.8" height="60.6"><title>2026W44, Sonnet 5.5: 136.7</title></rect>
-<rect class="seg c9" x="297.0" y="225.6" width="29.8" height="10.5"><title>2026W44, GLM 5.3: 23.6</title></rect>
-<rect class="seg c10" x="297.0" y="225.6" width="29.8" height="0.0"><title>2026W44, GLM 5.3 Flash: 0.1</title></rect>
-<rect class="seg c11" x="297.0" y="223.1" width="29.8" height="2.5"><title>2026W44, DeepSeek V4.1 Flash: 5.7</title></rect>
-<rect class="seg c14" x="297.0" y="223.0" width="29.8" height="0.1"><title>2026W44, nemotron-3.5-super-vl: 0.2</title></rect>
-<rect class="seg c16" x="297.0" y="217.9" width="29.8" height="5.0"><title>2026W44, other models: 11.3</title></rect>
-<path class="seg c17" d="M297.0,217.9 V204.1 Q297.0,200.1 301.0,200.1 H322.8 Q326.8,200.1 326.8,204.1 V217.9 Z"><title>2026W44, unattributed: 40.2</title></path>
-<text class="mut" x="311.9" y="342" font-size="10" text-anchor="middle">2026W44</text>
-<text class="fg val" x="311.9" y="195.1" font-size="10" text-anchor="middle">279.5</text>
-<rect class="seg c3" x="342.1" y="308.2" width="29.8" height="15.8"><title>2026W45, Opus 5.5: 35.7</title></rect>
-<rect class="seg c6" x="342.1" y="240.3" width="29.8" height="67.8"><title>2026W45, Sonnet 5.5: 153.0</title></rect>
-<path class="seg c17" d="M342.1,240.3 V223.8 Q342.1,219.8 346.1,219.8 H367.9 Q371.9,219.8 371.9,223.8 V240.3 Z"><title>2026W45, unattributed: 46.4</title></path>
-<text class="mut" x="357.0" y="342" font-size="10" text-anchor="middle">2026W45</text>
-<text class="fg val" x="357.0" y="214.8" font-size="10" text-anchor="middle">235.1</text>
-<rect class="seg c3" x="387.2" y="276.6" width="29.8" height="47.4"><title>2026W46, Opus 5.5: 106.8</title></rect>
-<rect class="seg c6" x="387.2" y="220.4" width="29.8" height="56.2"><title>2026W46, Sonnet 5.5: 126.7</title></rect>
-<path class="seg c17" d="M387.2,220.4 V144.4 Q387.2,140.4 391.2,140.4 H413.0 Q417.0,140.4 417.0,144.4 V220.4 Z"><title>2026W46, unattributed: 180.5</title></path>
-<text class="mut" x="402.1" y="342" font-size="10" text-anchor="middle">2026W46</text>
-<text class="fg val" x="402.1" y="135.4" font-size="10" text-anchor="middle">414.1</text>
-<rect class="seg c3" x="432.3" y="264.7" width="29.8" height="59.3"><title>2026W47, Opus 5.5: 133.8</title></rect>
-<rect class="seg c6" x="432.3" y="213.1" width="29.8" height="51.6"><title>2026W47, Sonnet 5.5: 116.4</title></rect>
-<path class="seg c17" d="M432.3,213.1 V197.8 Q432.3,193.8 436.3,193.8 H458.0 Q462.0,193.8 462.0,197.8 V213.1 Z"><title>2026W47, unattributed: 43.3</title></path>
-<text class="mut" x="447.2" y="342" font-size="10" text-anchor="middle">2026W47</text>
-<text class="fg val" x="447.2" y="188.8" font-size="10" text-anchor="middle">293.6</text>
-<rect class="seg c3" x="477.4" y="107.6" width="29.8" height="216.4"><title>2026W48, Opus 5.5: 488.2</title></rect>
-<rect class="seg c6" x="477.4" y="101.1" width="29.8" height="6.5"><title>2026W48, Sonnet 5.5: 14.7</title></rect>
-<path class="seg c17" d="M477.4,101.1 V97.7 Q477.4,94.3 480.8,94.3 H503.7 Q507.1,94.3 507.1,97.7 V101.1 Z"><title>2026W48, unattributed: 15.4</title></path>
-<text class="mut" x="492.2" y="342" font-size="10" text-anchor="middle">2026W48</text>
-<text class="fg val" x="492.2" y="89.3" font-size="10" text-anchor="middle">518.2</text>
-<rect class="seg c3" x="522.4" y="262.8" width="29.8" height="61.2"><title>2026W49, Opus 5.5: 138.0</title></rect>
-<rect class="seg c6" x="522.4" y="258.9" width="29.8" height="3.9"><title>2026W49, Sonnet 5.5: 8.9</title></rect>
-<path class="seg c17" d="M522.4,258.9 V233.4 Q522.4,229.4 526.4,229.4 H548.2 Q552.2,229.4 552.2,233.4 V258.9 Z"><title>2026W49, unattributed: 66.5</title></path>
-<text class="mut" x="537.3" y="342" font-size="10" text-anchor="middle">2026W49</text>
-<text class="fg val" x="537.3" y="224.4" font-size="10" text-anchor="middle">213.4</text>
-<rect class="seg c3" x="567.5" y="288.2" width="29.8" height="35.8"><title>2026W50, Opus 5.5: 80.7</title></rect>
-<rect class="seg c4" x="567.5" y="287.4" width="29.8" height="0.8"><title>2026W50, Sonnet 4.6: 1.8</title></rect>
-<rect class="seg c6" x="567.5" y="254.9" width="29.8" height="32.5"><title>2026W50, Sonnet 5.5: 73.3</title></rect>
-<rect class="seg c11" x="567.5" y="252.8" width="29.8" height="2.2"><title>2026W50, DeepSeek V4.1 Flash: 4.9</title></rect>
-<rect class="seg c12" x="567.5" y="252.6" width="29.8" height="0.1"><title>2026W50, DeepSeek V4.1 Flash 1017: 0.3</title></rect>
-<rect class="seg c16" x="567.5" y="252.6" width="29.8" height="0.0"><title>2026W50, other models: 0.0</title></rect>
-<path class="seg c17" d="M567.5,252.6 V232.4 Q567.5,228.4 571.5,228.4 H593.3 Q597.3,228.4 597.3,232.4 V252.6 Z"><title>2026W50, unattributed: 54.7</title></path>
-<text class="mut" x="582.4" y="342" font-size="10" text-anchor="middle">2026W50</text>
-<text class="fg val" x="582.4" y="223.4" font-size="10" text-anchor="middle">215.7</text>
-<rect class="seg c3" x="612.6" y="324.0" width="29.8" height="0.0"><title>2026W51, Opus 5.5: 0.0</title></rect>
-<rect class="seg c6" x="612.6" y="323.9" width="29.8" height="0.1"><title>2026W51, Sonnet 5.5: 0.2</title></rect>
-<rect class="seg c11" x="612.6" y="310.7" width="29.8" height="13.2"><title>2026W51, DeepSeek V4.1 Flash: 29.7</title></rect>
-<rect class="seg c12" x="612.6" y="293.2" width="29.8" height="17.5"><title>2026W51, DeepSeek V4.1 Flash 1017: 39.5</title></rect>
-<rect class="seg c13" x="612.6" y="268.1" width="29.8" height="25.2"><title>2026W51, DeepSeek V4.1 Flash 1214: 56.8</title></rect>
-<rect class="seg c15" x="612.6" y="266.4" width="29.8" height="1.6"><title>2026W51, OpenRouter Free Models Router: 3.7</title></rect>
-<path class="seg c17" d="M612.6,266.4 V248.9 Q612.6,244.9 616.6,244.9 H638.3 Q642.3,244.9 642.3,248.9 V266.4 Z"><title>2026W51, unattributed: 48.5</title></path>
-<text class="mut" x="627.5" y="342" font-size="10" text-anchor="middle">2026W51</text>
-<text class="fg val" x="627.5" y="239.9" font-size="10" text-anchor="middle">178.4</text>
-<rect class="c17" x="672" y="64" width="11" height="11" rx="2"/>
+<rect class="seg c2" x="71.7" y="287.4" width="29.8" height="36.6"><title>2026W40, Opus 5.5: 82.5</title></rect>
+<rect class="seg c4" x="71.7" y="286.9" width="29.8" height="0.5"><title>2026W40, Sonnet 5: 1.1</title></rect>
+<rect class="seg c5" x="71.7" y="272.3" width="29.8" height="14.6"><title>2026W40, Sonnet 5.5: 33.0</title></rect>
+<rect class="seg c6" x="71.7" y="271.7" width="29.8" height="0.6"><title>2026W40, Fable 5.1: 1.4</title></rect>
+<rect class="seg c7" x="71.7" y="271.7" width="29.8" height="0.0"><title>2026W40, Haiku 4.5: 0.0</title></rect>
+<rect class="seg c8" x="71.7" y="268.1" width="29.8" height="3.6"><title>2026W40, GLM 5.3: 8.1</title></rect>
+<rect class="seg c9" x="71.7" y="267.0" width="29.8" height="1.1"><title>2026W40, GLM 5.3 Flash: 2.5</title></rect>
+<path class="seg c16" d="M71.7,267.0 V266.1 Q71.7,265.2 72.6,265.2 H100.5 Q101.4,265.2 101.4,266.1 V267.0 Z"><title>2026W40, unattributed: 4.1</title></path>
+<text class="mut" x="86.5" y="342" font-size="10" text-anchor="middle">2026W40</text>
+<text class="fg val" x="86.5" y="260.2" font-size="10" text-anchor="middle">132.7</text>
+<rect class="seg c2" x="116.7" y="149.1" width="29.8" height="174.9"><title>2026W41, Opus 5.5: 394.5</title></rect>
+<rect class="seg c5" x="116.7" y="146.0" width="29.8" height="3.1"><title>2026W41, Sonnet 5.5: 7.1</title></rect>
+<rect class="seg c6" x="116.7" y="145.4" width="29.8" height="0.6"><title>2026W41, Fable 5.1: 1.3</title></rect>
+<rect class="seg c8" x="116.7" y="133.1" width="29.8" height="12.3"><title>2026W41, GLM 5.3: 27.7</title></rect>
+<path class="seg c16" d="M116.7,133.1 V131.1 Q116.7,129.1 118.8,129.1 H144.5 Q146.5,129.1 146.5,131.1 V133.1 Z"><title>2026W41, unattributed: 9.1</title></path>
+<text class="mut" x="131.6" y="342" font-size="10" text-anchor="middle">2026W41</text>
+<text class="fg val" x="131.6" y="124.1" font-size="10" text-anchor="middle">439.6</text>
+<rect class="seg c1" x="161.8" y="323.3" width="29.8" height="0.7"><title>2026W42, Opus 4.8: 1.6</title></rect>
+<rect class="seg c2" x="161.8" y="148.0" width="29.8" height="175.3"><title>2026W42, Opus 5.5: 395.3</title></rect>
+<rect class="seg c5" x="161.8" y="138.7" width="29.8" height="9.4"><title>2026W42, Sonnet 5.5: 21.1</title></rect>
+<rect class="seg c6" x="161.8" y="138.6" width="29.8" height="0.1"><title>2026W42, Fable 5.1: 0.3</title></rect>
+<rect class="seg c8" x="161.8" y="129.4" width="29.8" height="9.1"><title>2026W42, GLM 5.3: 20.5</title></rect>
+<rect class="seg c9" x="161.8" y="128.9" width="29.8" height="0.5"><title>2026W42, GLM 5.3 Flash: 1.1</title></rect>
+<rect class="seg c15" x="161.8" y="125.6" width="29.8" height="3.3"><title>2026W42, other models: 7.4</title></rect>
+<path class="seg c16" d="M161.8,125.6 V117.2 Q161.8,113.2 165.8,113.2 H187.6 Q191.6,113.2 191.6,117.2 V125.6 Z"><title>2026W42, unattributed: 28.1</title></path>
+<text class="mut" x="176.7" y="342" font-size="10" text-anchor="middle">2026W42</text>
+<text class="fg val" x="176.7" y="108.2" font-size="10" text-anchor="middle">475.5</text>
+<rect class="seg c2" x="206.9" y="173.7" width="29.8" height="150.3"><title>2026W43, Opus 5.5: 338.9</title></rect>
+<rect class="seg c5" x="206.9" y="172.9" width="29.8" height="0.8"><title>2026W43, Sonnet 5.5: 1.9</title></rect>
+<path class="seg c16" d="M206.9,172.9 V163.6 Q206.9,159.6 210.9,159.6 H232.6 Q236.6,159.6 236.6,163.6 V172.9 Z"><title>2026W43, unattributed: 30.1</title></path>
+<text class="mut" x="221.8" y="342" font-size="10" text-anchor="middle">2026W43</text>
+<text class="fg val" x="221.8" y="154.6" font-size="10" text-anchor="middle">370.9</text>
+<rect class="seg c0" x="252.0" y="323.6" width="29.8" height="0.4"><title>2026W44, Opus 4.5: 1.0</title></rect>
+<rect class="seg c2" x="252.0" y="296.7" width="29.8" height="26.9"><title>2026W44, Opus 5.5: 60.6</title></rect>
+<rect class="seg c5" x="252.0" y="236.1" width="29.8" height="60.6"><title>2026W44, Sonnet 5.5: 136.7</title></rect>
+<rect class="seg c8" x="252.0" y="225.6" width="29.8" height="10.5"><title>2026W44, GLM 5.3: 23.6</title></rect>
+<rect class="seg c9" x="252.0" y="225.6" width="29.8" height="0.0"><title>2026W44, GLM 5.3 Flash: 0.1</title></rect>
+<rect class="seg c10" x="252.0" y="223.1" width="29.8" height="2.5"><title>2026W44, DeepSeek V4.1 Flash: 5.7</title></rect>
+<rect class="seg c13" x="252.0" y="223.0" width="29.8" height="0.1"><title>2026W44, nemotron-3.5-super-vl: 0.2</title></rect>
+<rect class="seg c15" x="252.0" y="217.9" width="29.8" height="5.0"><title>2026W44, other models: 11.3</title></rect>
+<path class="seg c16" d="M252.0,217.9 V204.1 Q252.0,200.1 256.0,200.1 H277.7 Q281.7,200.1 281.7,204.1 V217.9 Z"><title>2026W44, unattributed: 40.2</title></path>
+<text class="mut" x="266.8" y="342" font-size="10" text-anchor="middle">2026W44</text>
+<text class="fg val" x="266.8" y="195.1" font-size="10" text-anchor="middle">279.5</text>
+<rect class="seg c2" x="297.0" y="308.2" width="29.8" height="15.8"><title>2026W45, Opus 5.5: 35.7</title></rect>
+<rect class="seg c5" x="297.0" y="240.3" width="29.8" height="67.8"><title>2026W45, Sonnet 5.5: 153.0</title></rect>
+<path class="seg c16" d="M297.0,240.3 V223.8 Q297.0,219.8 301.0,219.8 H322.8 Q326.8,219.8 326.8,223.8 V240.3 Z"><title>2026W45, unattributed: 46.4</title></path>
+<text class="mut" x="311.9" y="342" font-size="10" text-anchor="middle">2026W45</text>
+<text class="fg val" x="311.9" y="214.8" font-size="10" text-anchor="middle">235.1</text>
+<rect class="seg c2" x="342.1" y="276.6" width="29.8" height="47.4"><title>2026W46, Opus 5.5: 106.8</title></rect>
+<rect class="seg c5" x="342.1" y="220.4" width="29.8" height="56.2"><title>2026W46, Sonnet 5.5: 126.7</title></rect>
+<path class="seg c16" d="M342.1,220.4 V144.4 Q342.1,140.4 346.1,140.4 H367.9 Q371.9,140.4 371.9,144.4 V220.4 Z"><title>2026W46, unattributed: 180.5</title></path>
+<text class="mut" x="357.0" y="342" font-size="10" text-anchor="middle">2026W46</text>
+<text class="fg val" x="357.0" y="135.4" font-size="10" text-anchor="middle">414.1</text>
+<rect class="seg c2" x="387.2" y="264.7" width="29.8" height="59.3"><title>2026W47, Opus 5.5: 133.8</title></rect>
+<rect class="seg c5" x="387.2" y="213.1" width="29.8" height="51.6"><title>2026W47, Sonnet 5.5: 116.4</title></rect>
+<path class="seg c16" d="M387.2,213.1 V197.8 Q387.2,193.8 391.2,193.8 H413.0 Q417.0,193.8 417.0,197.8 V213.1 Z"><title>2026W47, unattributed: 43.3</title></path>
+<text class="mut" x="402.1" y="342" font-size="10" text-anchor="middle">2026W47</text>
+<text class="fg val" x="402.1" y="188.8" font-size="10" text-anchor="middle">293.6</text>
+<rect class="seg c2" x="432.3" y="107.6" width="29.8" height="216.4"><title>2026W48, Opus 5.5: 488.2</title></rect>
+<rect class="seg c5" x="432.3" y="101.1" width="29.8" height="6.5"><title>2026W48, Sonnet 5.5: 14.7</title></rect>
+<path class="seg c16" d="M432.3,101.1 V97.7 Q432.3,94.3 435.7,94.3 H458.6 Q462.0,94.3 462.0,97.7 V101.1 Z"><title>2026W48, unattributed: 15.4</title></path>
+<text class="mut" x="447.2" y="342" font-size="10" text-anchor="middle">2026W48</text>
+<text class="fg val" x="447.2" y="89.3" font-size="10" text-anchor="middle">518.2</text>
+<rect class="seg c2" x="477.4" y="262.8" width="29.8" height="61.2"><title>2026W49, Opus 5.5: 138.0</title></rect>
+<rect class="seg c5" x="477.4" y="258.9" width="29.8" height="3.9"><title>2026W49, Sonnet 5.5: 8.9</title></rect>
+<path class="seg c16" d="M477.4,258.9 V233.4 Q477.4,229.4 481.4,229.4 H503.1 Q507.1,229.4 507.1,233.4 V258.9 Z"><title>2026W49, unattributed: 66.5</title></path>
+<text class="mut" x="492.2" y="342" font-size="10" text-anchor="middle">2026W49</text>
+<text class="fg val" x="492.2" y="224.4" font-size="10" text-anchor="middle">213.4</text>
+<rect class="seg c2" x="522.4" y="288.2" width="29.8" height="35.8"><title>2026W50, Opus 5.5: 80.7</title></rect>
+<rect class="seg c3" x="522.4" y="287.4" width="29.8" height="0.8"><title>2026W50, Sonnet 4.6: 1.8</title></rect>
+<rect class="seg c5" x="522.4" y="254.9" width="29.8" height="32.5"><title>2026W50, Sonnet 5.5: 73.3</title></rect>
+<rect class="seg c10" x="522.4" y="252.8" width="29.8" height="2.2"><title>2026W50, DeepSeek V4.1 Flash: 4.9</title></rect>
+<rect class="seg c11" x="522.4" y="252.6" width="29.8" height="0.1"><title>2026W50, DeepSeek V4.1 Flash 1017: 0.3</title></rect>
+<rect class="seg c15" x="522.4" y="252.6" width="29.8" height="0.0"><title>2026W50, other models: 0.0</title></rect>
+<path class="seg c16" d="M522.4,252.6 V232.4 Q522.4,228.4 526.4,228.4 H548.2 Q552.2,228.4 552.2,232.4 V252.6 Z"><title>2026W50, unattributed: 54.7</title></path>
+<text class="mut" x="537.3" y="342" font-size="10" text-anchor="middle">2026W50</text>
+<text class="fg val" x="537.3" y="223.4" font-size="10" text-anchor="middle">215.7</text>
+<rect class="seg c2" x="567.5" y="324.0" width="29.8" height="0.0"><title>2026W51, Opus 5.5: 0.0</title></rect>
+<rect class="seg c5" x="567.5" y="323.9" width="29.8" height="0.1"><title>2026W51, Sonnet 5.5: 0.2</title></rect>
+<rect class="seg c10" x="567.5" y="310.7" width="29.8" height="13.2"><title>2026W51, DeepSeek V4.1 Flash: 29.7</title></rect>
+<rect class="seg c11" x="567.5" y="293.1" width="29.8" height="17.7"><title>2026W51, DeepSeek V4.1 Flash 1017: 39.8</title></rect>
+<rect class="seg c12" x="567.5" y="267.9" width="29.8" height="25.2"><title>2026W51, DeepSeek V4.1 Flash 1214: 56.8</title></rect>
+<rect class="seg c14" x="567.5" y="266.3" width="29.8" height="1.6"><title>2026W51, OpenRouter Free Models Router: 3.7</title></rect>
+<path class="seg c16" d="M567.5,266.3 V246.0 Q567.5,242.0 571.5,242.0 H593.3 Q597.3,242.0 597.3,246.0 V266.3 Z"><title>2026W51, unattributed: 54.7</title></path>
+<text class="mut" x="582.4" y="342" font-size="10" text-anchor="middle">2026W51</text>
+<text class="fg val" x="582.4" y="237.0" font-size="10" text-anchor="middle">184.9</text>
+<path class="seg c11" d="M612.6,324.0 V323.8 Q612.6,323.7 612.7,323.7 H642.2 Q642.3,323.7 642.3,323.8 V324.0 Z"><title>2026W52, DeepSeek V4.1 Flash 1017: 0.7</title></path>
+<text class="mut" x="627.5" y="342" font-size="10" text-anchor="middle">2026W52</text>
+<text class="fg val" x="627.5" y="318.7" font-size="10" text-anchor="middle">0.7</text>
+<rect class="c16" x="672" y="64" width="11" height="11" rx="2"/>
 <text class="fg" y="74" font-size="11"><tspan x="689" dy="0">unattributed</tspan></text>
-<rect class="c16" x="672" y="83" width="11" height="11" rx="2"/>
+<rect class="c15" x="672" y="83" width="11" height="11" rx="2"/>
 <text class="fg" y="93" font-size="11"><tspan x="689" dy="0">other models</tspan></text>
-<rect class="c15" x="672" y="102" width="11" height="11" rx="2"/>
+<rect class="c14" x="672" y="102" width="11" height="11" rx="2"/>
 <text class="fg" y="112" font-size="11"><tspan x="689" dy="0">OpenRouter Free Models</tspan><tspan x="689" dy="13">Router</tspan></text>
-<rect class="c14" x="672" y="134" width="11" height="11" rx="2"/>
+<rect class="c13" x="672" y="134" width="11" height="11" rx="2"/>
 <text class="fg" y="144" font-size="11"><tspan x="689" dy="0">nemotron-3.5-super-vl</tspan></text>
-<rect class="c13" x="672" y="153" width="11" height="11" rx="2"/>
+<rect class="c12" x="672" y="153" width="11" height="11" rx="2"/>
 <text class="fg" y="163" font-size="11"><tspan x="689" dy="0">DeepSeek V4.1 Flash</tspan><tspan x="689" dy="13">1214</tspan></text>
-<rect class="c12" x="672" y="185" width="11" height="11" rx="2"/>
+<rect class="c11" x="672" y="185" width="11" height="11" rx="2"/>
 <text class="fg" y="195" font-size="11"><tspan x="689" dy="0">DeepSeek V4.1 Flash</tspan><tspan x="689" dy="13">1017</tspan></text>
-<rect class="c11" x="672" y="217" width="11" height="11" rx="2"/>
+<rect class="c10" x="672" y="217" width="11" height="11" rx="2"/>
 <text class="fg" y="227" font-size="11"><tspan x="689" dy="0">DeepSeek V4.1 Flash</tspan></text>
-<rect class="c10" x="672" y="236" width="11" height="11" rx="2"/>
+<rect class="c9" x="672" y="236" width="11" height="11" rx="2"/>
 <text class="fg" y="246" font-size="11"><tspan x="689" dy="0">GLM 5.3 Flash</tspan></text>
-<rect class="c9" x="672" y="255" width="11" height="11" rx="2"/>
+<rect class="c8" x="672" y="255" width="11" height="11" rx="2"/>
 <text class="fg" y="265" font-size="11"><tspan x="689" dy="0">GLM 5.3</tspan></text>
-<rect class="c8" x="672" y="274" width="11" height="11" rx="2"/>
+<rect class="c7" x="672" y="274" width="11" height="11" rx="2"/>
 <text class="fg" y="284" font-size="11"><tspan x="689" dy="0">Haiku 4.5</tspan></text>
-<rect class="c7" x="672" y="293" width="11" height="11" rx="2"/>
+<rect class="c6" x="672" y="293" width="11" height="11" rx="2"/>
 <text class="fg" y="303" font-size="11"><tspan x="689" dy="0">Fable 5.1</tspan></text>
-<rect class="c6" x="672" y="312" width="11" height="11" rx="2"/>
+<rect class="c5" x="672" y="312" width="11" height="11" rx="2"/>
 <text class="fg" y="322" font-size="11"><tspan x="689" dy="0">Sonnet 5.5</tspan></text>
-<rect class="c5" x="672" y="331" width="11" height="11" rx="2"/>
+<rect class="c4" x="672" y="331" width="11" height="11" rx="2"/>
 <text class="fg" y="341" font-size="11"><tspan x="689" dy="0">Sonnet 5</tspan></text>
-<rect class="c4" x="672" y="350" width="11" height="11" rx="2"/>
+<rect class="c3" x="672" y="350" width="11" height="11" rx="2"/>
 <text class="fg" y="360" font-size="11"><tspan x="689" dy="0">Sonnet 4.6</tspan></text>
-<rect class="c3" x="672" y="369" width="11" height="11" rx="2"/>
+<rect class="c2" x="672" y="369" width="11" height="11" rx="2"/>
 <text class="fg" y="379" font-size="11"><tspan x="689" dy="0">Opus 5.5</tspan></text>
-<rect class="c2" x="672" y="388" width="11" height="11" rx="2"/>
-<text class="fg" y="398" font-size="11"><tspan x="689" dy="0">Opus 5</tspan></text>
-<rect class="c1" x="672" y="407" width="11" height="11" rx="2"/>
-<text class="fg" y="417" font-size="11"><tspan x="689" dy="0">Opus 4.8</tspan></text>
-<rect class="c0" x="672" y="426" width="11" height="11" rx="2"/>
-<text class="fg" y="436" font-size="11"><tspan x="689" dy="0">Opus 4.5</tspan></text>
+<rect class="c1" x="672" y="388" width="11" height="11" rx="2"/>
+<text class="fg" y="398" font-size="11"><tspan x="689" dy="0">Opus 4.8</tspan></text>
+<rect class="c0" x="672" y="407" width="11" height="11" rx="2"/>
+<text class="fg" y="417" font-size="11"><tspan x="689" dy="0">Opus 4.5</tspan></text>
 </svg>

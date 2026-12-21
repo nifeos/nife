@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="860" height="688" viewBox="0 0 860 688" role="img" aria-label="Where a merge-group build’s time goes, 2026W50">
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="688" viewBox="0 0 860 688" role="img" aria-label="Where a merge-group build’s time goes, 2026W51">
 <style>
   .bg{fill:#ffffff} .fg{fill:#1f2328} .mut{fill:#59636e} .grid{stroke:#d1d9e0} .wall{stroke:#1f2328} .other{fill:#b1bac4}
   .val{paint-order:stroke;stroke:#ffffff;stroke-width:3px;stroke-linejoin:round}
@@ -8,8 +8,8 @@
   text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}
 </style>
 <rect class="bg" width="860" height="688"/>
-<text class="fg" x="20" y="26" font-size="16" font-weight="600">Where a merge-group build’s time goes, 2026W50</text>
-<text class="mut" x="20" y="44" font-size="11">median start and length of each job over the week’s 241 green builds, or the (n of them) that ran it; the last to end on top; 10 jobs under half a minute not drawn</text>
+<text class="fg" x="20" y="26" font-size="16" font-weight="600">Where a merge-group build’s time goes, 2026W51</text>
+<text class="mut" x="20" y="44" font-size="11">median start and length of each job over the week’s 139 green builds, or the (n of them) that ran it; the last to end on top; 10 jobs under half a minute not drawn</text>
 <line class="grid" x1="230.0" y1="80" x2="230.0" y2="644" stroke-width="1"/>
 <text class="mut" x="230.0" y="658" font-size="10" text-anchor="middle">0</text>
 <line class="grid" x1="355.0" y1="80" x2="355.0" y2="644" stroke-width="1"/>
@@ -21,92 +21,92 @@
 <line class="grid" x1="730.0" y1="80" x2="730.0" y2="644" stroke-width="1"/>
 <text class="mut" x="730.0" y="658" font-size="10" text-anchor="middle">20</text>
 <text class="mut" x="480.0" y="674" font-size="10" text-anchor="middle">minutes after the build’s first job starts</text>
-<text class="fg" x="222" y="98" font-size="11" text-anchor="end">fuzz-shard</text>
-<rect class="s3" x="230.4" y="88" width="411.2" height="12" rx="2"><title>fuzz-shard: starts at 0.0, takes 16.4</title></rect>
-<text class="mut val" x="645.7" y="98" font-size="10">16.4</text>
-<text class="fg" x="222" y="118" font-size="11" text-anchor="end">cpu-matrix-shard</text>
-<rect class="s4" x="231.2" y="108" width="398.8" height="12" rx="2"><title>cpu-matrix-shard: starts at 0.1, takes 15.9</title></rect>
-<text class="mut val" x="634.0" y="118" font-size="10">15.9</text>
-<text class="fg" x="222" y="138" font-size="11" text-anchor="end">test-shard</text>
-<rect class="s2" x="231.2" y="128" width="397.5" height="12" rx="2"><title>test-shard: starts at 0.1, takes 15.9</title></rect>
-<text class="mut val" x="632.8" y="138" font-size="10">15.9</text>
-<text class="fg" x="222" y="158" font-size="11" text-anchor="end">prove (verify)</text>
-<rect class="s1" x="253.8" y="148" width="316.5" height="12" rx="2"><title>prove (verify): starts at 0.9, takes 12.7</title></rect>
-<text class="mut val" x="574.2" y="158" font-size="10">12.7 (162 of 241)</text>
-<text class="fg" x="222" y="178" font-size="11" text-anchor="end">swish-check-shard</text>
-<rect class="s5" x="231.2" y="168" width="345.4" height="12" rx="2"><title>swish-check-shard: starts at 0.1, takes 13.8</title></rect>
-<text class="mut val" x="580.7" y="178" font-size="10">13.8</text>
+<text class="fg" x="222" y="98" font-size="11" text-anchor="end">falsify-shard (verify)</text>
+<rect class="s0" x="289.0" y="88" width="306.7" height="12" rx="2"><title>falsify-shard (verify): starts at 2.4, takes 12.3</title></rect>
+<text class="mut val" x="599.6" y="98" font-size="10">12.3 (84 of 139)</text>
+<text class="fg" x="222" y="118" font-size="11" text-anchor="end">swish-check-shard</text>
+<rect class="s5" x="231.2" y="108" width="376.7" height="12" rx="2"><title>swish-check-shard: starts at 0.1, takes 15.1</title></rect>
+<text class="mut val" x="611.9" y="118" font-size="10">15.1</text>
+<text class="fg" x="222" y="138" font-size="11" text-anchor="end">prove (verify)</text>
+<rect class="s1" x="264.2" y="128" width="317.9" height="12" rx="2"><title>prove (verify): starts at 1.4, takes 12.7</title></rect>
+<text class="mut val" x="586.1" y="138" font-size="10">12.7 (85 of 139)</text>
+<text class="fg" x="222" y="158" font-size="11" text-anchor="end">bench</text>
+<rect class="other" x="236.7" y="148" width="280.4" height="12" rx="2"><title>bench: starts at 0.3, takes 11.2</title></rect>
+<text class="mut val" x="521.1" y="158" font-size="10">11.2</text>
+<text class="fg" x="222" y="178" font-size="11" text-anchor="end">boot-check</text>
+<rect class="s7" x="232.1" y="168" width="317.1" height="12" rx="2"><title>boot-check: starts at 0.1, takes 12.7</title></rect>
+<text class="mut val" x="553.2" y="178" font-size="10">12.7</text>
 <text class="fg" x="222" y="198" font-size="11" text-anchor="end">rg-threads</text>
-<rect class="s6" x="231.2" y="188" width="325.4" height="12" rx="2"><title>rg-threads: starts at 0.1, takes 13.0</title></rect>
-<text class="mut val" x="560.7" y="198" font-size="10">13</text>
-<text class="fg" x="222" y="218" font-size="11" text-anchor="end">rg-threads-x86_64</text>
-<rect class="s7" x="231.2" y="208" width="319.2" height="12" rx="2"><title>rg-threads-x86_64: starts at 0.1, takes 12.8</title></rect>
-<text class="mut val" x="554.4" y="218" font-size="10">12.8</text>
-<text class="fg" x="222" y="238" font-size="11" text-anchor="end">lint</text>
-<rect class="other" x="230.4" y="228" width="287.5" height="12" rx="2"><title>lint: starts at 0.0, takes 11.5</title></rect>
-<text class="mut val" x="521.9" y="238" font-size="10">11.5</text>
-<text class="fg" x="222" y="258" font-size="11" text-anchor="end">build-is-reproducible</text>
-<rect class="other" x="230.4" y="248" width="269.6" height="12" rx="2"><title>build-is-reproducible: starts at 0.0, takes 10.8</title></rect>
-<text class="mut val" x="504.0" y="258" font-size="10">10.8</text>
-<text class="fg" x="222" y="278" font-size="11" text-anchor="end">boot-check</text>
-<rect class="other" x="231.2" y="268" width="312.5" height="12" rx="2"><title>boot-check: starts at 0.1, takes 12.5</title></rect>
-<text class="mut val" x="547.8" y="278" font-size="10">12.5</text>
-<text class="fg" x="222" y="298" font-size="11" text-anchor="end">falsify-shard (verify)</text>
-<rect class="s0" x="255.4" y="288" width="242.5" height="12" rx="2"><title>falsify-shard (verify): starts at 1.0, takes 9.7</title></rect>
-<text class="mut val" x="501.9" y="298" font-size="10">9.7 (160 of 241)</text>
-<text class="fg" x="222" y="318" font-size="11" text-anchor="end">bench</text>
-<rect class="other" x="230.4" y="308" width="270.8" height="12" rx="2"><title>bench: starts at 0.0, takes 10.8</title></rect>
-<text class="mut val" x="505.2" y="318" font-size="10">10.8</text>
-<text class="fg" x="222" y="338" font-size="11" text-anchor="end">ext4-server-qemu</text>
-<rect class="other" x="231.2" y="328" width="263.3" height="12" rx="2"><title>ext4-server-qemu: starts at 0.1, takes 10.5</title></rect>
-<text class="mut val" x="498.6" y="338" font-size="10">10.5</text>
-<text class="fg" x="222" y="358" font-size="11" text-anchor="end">swish-check-x86_64</text>
-<rect class="other" x="230.4" y="348" width="260.8" height="12" rx="2"><title>swish-check-x86_64: starts at 0.0, takes 10.4</title></rect>
-<text class="mut val" x="495.2" y="358" font-size="10">10.4</text>
+<rect class="s6" x="231.2" y="188" width="313.3" height="12" rx="2"><title>rg-threads: starts at 0.1, takes 12.5</title></rect>
+<text class="mut val" x="548.6" y="198" font-size="10">12.5</text>
+<text class="fg" x="222" y="218" font-size="11" text-anchor="end">fuzz-shard</text>
+<rect class="s2" x="230.8" y="208" width="302.1" height="12" rx="2"><title>fuzz-shard: starts at 0.0, takes 12.1</title></rect>
+<text class="mut val" x="536.9" y="218" font-size="10">12.1</text>
+<text class="fg" x="222" y="238" font-size="11" text-anchor="end">build-is-reproducible</text>
+<rect class="other" x="235.0" y="228" width="273.3" height="12" rx="2"><title>build-is-reproducible: starts at 0.2, takes 10.9</title></rect>
+<text class="mut val" x="512.3" y="238" font-size="10">10.9</text>
+<text class="fg" x="222" y="258" font-size="11" text-anchor="end">lint</text>
+<rect class="other" x="234.6" y="248" width="259.6" height="12" rx="2"><title>lint: starts at 0.2, takes 10.4</title></rect>
+<text class="mut val" x="498.2" y="258" font-size="10">10.4</text>
+<text class="fg" x="222" y="278" font-size="11" text-anchor="end">swish-check-x86_64</text>
+<rect class="other" x="230.8" y="268" width="272.5" height="12" rx="2"><title>swish-check-x86_64: starts at 0.0, takes 10.9</title></rect>
+<text class="mut val" x="507.3" y="278" font-size="10">10.9</text>
+<text class="fg" x="222" y="298" font-size="11" text-anchor="end">rg-threads-x86_64</text>
+<rect class="other" x="231.2" y="288" width="287.9" height="12" rx="2"><title>rg-threads-x86_64: starts at 0.1, takes 11.5</title></rect>
+<text class="mut val" x="523.2" y="298" font-size="10">11.5</text>
+<text class="fg" x="222" y="318" font-size="11" text-anchor="end">cpu-matrix-shard</text>
+<rect class="s3" x="231.2" y="308" width="265.8" height="12" rx="2"><title>cpu-matrix-shard: starts at 0.1, takes 10.6</title></rect>
+<text class="mut val" x="501.1" y="318" font-size="10">10.6</text>
+<text class="fg" x="222" y="338" font-size="11" text-anchor="end">test-shard</text>
+<rect class="s4" x="231.2" y="328" width="247.9" height="12" rx="2"><title>test-shard: starts at 0.1, takes 9.9</title></rect>
+<text class="mut val" x="483.2" y="338" font-size="10">9.9</text>
+<text class="fg" x="222" y="358" font-size="11" text-anchor="end">ext4-server-qemu</text>
+<rect class="other" x="231.2" y="348" width="237.5" height="12" rx="2"><title>ext4-server-qemu: starts at 0.1, takes 9.5</title></rect>
+<text class="mut val" x="472.8" y="358" font-size="10">9.5</text>
 <text class="fg" x="222" y="378" font-size="11" text-anchor="end">base-image</text>
-<rect class="other" x="231.2" y="368" width="228.8" height="12" rx="2"><title>base-image: starts at 0.1, takes 9.2</title></rect>
-<text class="mut val" x="464.0" y="378" font-size="10">9.2</text>
+<rect class="other" x="235.4" y="368" width="237.9" height="12" rx="2"><title>base-image: starts at 0.2, takes 9.5</title></rect>
+<text class="mut val" x="477.3" y="378" font-size="10">9.5</text>
 <text class="fg" x="222" y="398" font-size="11" text-anchor="end">compile-falsifications (verify)</text>
-<rect class="other" x="267.1" y="388" width="41.7" height="12" rx="2"><title>compile-falsifications (verify): starts at 1.5, takes 1.7</title></rect>
-<text class="mut val" x="312.8" y="398" font-size="10">1.7 (77 of 241)</text>
+<rect class="other" x="261.9" y="388" width="29.6" height="12" rx="2"><title>compile-falsifications (verify): starts at 1.3, takes 1.2</title></rect>
+<text class="mut val" x="295.5" y="398" font-size="10">1.2 (26 of 139)</text>
 <text class="fg" x="222" y="418" font-size="11" text-anchor="end">boot-file-size-check</text>
-<rect class="other" x="230.4" y="408" width="56.2" height="12" rx="2"><title>boot-file-size-check: starts at 0.0, takes 2.2</title></rect>
-<text class="mut val" x="290.7" y="418" font-size="10">2.2</text>
+<rect class="other" x="234.2" y="408" width="57.9" height="12" rx="2"><title>boot-file-size-check: starts at 0.2, takes 2.3</title></rect>
+<text class="mut val" x="296.1" y="418" font-size="10">2.3</text>
 <text class="fg" x="222" y="438" font-size="11" text-anchor="end">stack-frame-check</text>
-<rect class="other" x="230.4" y="428" width="58.3" height="12" rx="2"><title>stack-frame-check: starts at 0.0, takes 2.3</title></rect>
-<text class="mut val" x="292.8" y="438" font-size="10">2.3</text>
-<text class="fg" x="222" y="458" font-size="11" text-anchor="end">falsify-kernel-riscv64 (verify)</text>
-<rect class="other" x="270.8" y="448" width="21.7" height="12" rx="2"><title>falsify-kernel-riscv64 (verify): starts at 1.6, takes 0.9</title></rect>
-<text class="mut val" x="296.5" y="458" font-size="10">0.9 (1 of 241)</text>
-<text class="fg" x="222" y="478" font-size="11" text-anchor="end">coverage</text>
-<rect class="other" x="230.4" y="468" width="53.8" height="12" rx="2"><title>coverage: starts at 0.0, takes 2.1</title></rect>
-<text class="mut val" x="288.2" y="478" font-size="10">2.1</text>
-<text class="fg" x="222" y="498" font-size="11" text-anchor="end">prove-kernel-riscv64 (verify)</text>
-<rect class="other" x="258.3" y="488" width="22.9" height="12" rx="2"><title>prove-kernel-riscv64 (verify): starts at 1.1, takes 0.9</title></rect>
-<text class="mut val" x="285.2" y="498" font-size="10">0.9 (162 of 241)</text>
-<text class="fg" x="222" y="518" font-size="11" text-anchor="end">prove-kernel-aarch64 (verify)</text>
-<rect class="other" x="256.0" y="508" width="20.4" height="12" rx="2"><title>prove-kernel-aarch64 (verify): starts at 1.0, takes 0.8</title></rect>
-<text class="mut val" x="280.5" y="518" font-size="10">0.8 (162 of 241)</text>
+<rect class="other" x="236.7" y="428" width="55.8" height="12" rx="2"><title>stack-frame-check: starts at 0.3, takes 2.2</title></rect>
+<text class="mut val" x="296.5" y="438" font-size="10">2.2</text>
+<text class="fg" x="222" y="458" font-size="11" text-anchor="end">coverage</text>
+<rect class="other" x="237.5" y="448" width="51.7" height="12" rx="2"><title>coverage: starts at 0.3, takes 2.1</title></rect>
+<text class="mut val" x="293.2" y="458" font-size="10">2.1</text>
+<text class="fg" x="222" y="478" font-size="11" text-anchor="end">falsify-kernel-riscv64 (verify)</text>
+<rect class="other" x="266.7" y="468" width="22.9" height="12" rx="2"><title>falsify-kernel-riscv64 (verify): starts at 1.5, takes 0.9</title></rect>
+<text class="mut val" x="293.6" y="478" font-size="10">0.9 (85 of 139)</text>
+<text class="fg" x="222" y="498" font-size="11" text-anchor="end">prove-kernel-aarch64 (verify)</text>
+<rect class="other" x="269.2" y="488" width="21.2" height="12" rx="2"><title>prove-kernel-aarch64 (verify): starts at 1.6, takes 0.8</title></rect>
+<text class="mut val" x="294.4" y="498" font-size="10">0.8 (85 of 139)</text>
+<text class="fg" x="222" y="518" font-size="11" text-anchor="end">prove-kernel-riscv64 (verify)</text>
+<rect class="other" x="269.6" y="508" width="22.9" height="12" rx="2"><title>prove-kernel-riscv64 (verify): starts at 1.6, takes 0.9</title></rect>
+<text class="mut val" x="296.5" y="518" font-size="10">0.9 (85 of 139)</text>
 <text class="fg" x="222" y="538" font-size="11" text-anchor="end">fastpath-footprint</text>
-<rect class="other" x="230.4" y="528" width="34.6" height="12" rx="2"><title>fastpath-footprint: starts at 0.0, takes 1.4</title></rect>
-<text class="mut val" x="269.0" y="538" font-size="10">1.4</text>
+<rect class="other" x="232.1" y="528" width="34.6" height="12" rx="2"><title>fastpath-footprint: starts at 0.1, takes 1.4</title></rect>
+<text class="mut val" x="270.7" y="538" font-size="10">1.4</text>
 <text class="fg" x="222" y="558" font-size="11" text-anchor="end">interleavings</text>
-<rect class="other" x="230.4" y="548" width="27.5" height="12" rx="2"><title>interleavings: starts at 0.0, takes 1.1</title></rect>
-<text class="mut val" x="261.9" y="558" font-size="10">1.1</text>
+<rect class="other" x="233.8" y="548" width="31.2" height="12" rx="2"><title>interleavings: starts at 0.1, takes 1.2</title></rect>
+<text class="mut val" x="269.0" y="558" font-size="10">1.2</text>
 <text class="fg" x="222" y="578" font-size="11" text-anchor="end">image-permissions</text>
-<rect class="other" x="230.4" y="568" width="22.5" height="12" rx="2"><title>image-permissions: starts at 0.0, takes 0.9</title></rect>
-<text class="mut val" x="256.9" y="578" font-size="10">0.9</text>
+<rect class="other" x="233.8" y="568" width="22.5" height="12" rx="2"><title>image-permissions: starts at 0.1, takes 0.9</title></rect>
+<text class="mut val" x="260.2" y="578" font-size="10">0.9</text>
 <text class="fg" x="222" y="598" font-size="11" text-anchor="end">supply-chain</text>
-<rect class="other" x="230.4" y="588" width="21.7" height="12" rx="2"><title>supply-chain: starts at 0.0, takes 0.9</title></rect>
-<text class="mut val" x="256.1" y="598" font-size="10">0.9</text>
+<rect class="other" x="234.2" y="588" width="21.7" height="12" rx="2"><title>supply-chain: starts at 0.2, takes 0.9</title></rect>
+<text class="mut val" x="259.8" y="598" font-size="10">0.9</text>
 <text class="fg" x="222" y="618" font-size="11" text-anchor="end">scope (verify)</text>
-<rect class="other" x="230.0" y="608" width="19.2" height="12" rx="2"><title>scope (verify): starts at 0.0, takes 0.8</title></rect>
-<text class="mut val" x="253.2" y="618" font-size="10">0.8</text>
+<rect class="other" x="230.0" y="608" width="18.8" height="12" rx="2"><title>scope (verify): starts at 0.0, takes 0.8</title></rect>
+<text class="mut val" x="252.8" y="618" font-size="10">0.8</text>
 <text class="fg" x="222" y="638" font-size="11" text-anchor="end">fmt</text>
-<rect class="other" x="230.4" y="628" width="14.6" height="12" rx="2"><title>fmt: starts at 0.0, takes 0.6</title></rect>
-<text class="mut val" x="249.0" y="638" font-size="10">0.6</text>
+<rect class="other" x="235.8" y="628" width="14.2" height="12" rx="2"><title>fmt: starts at 0.2, takes 0.6</title></rect>
+<text class="mut val" x="254.0" y="638" font-size="10">0.6</text>
 <line x1="730.0" y1="80" x2="730.0" y2="644" stroke="#D55E00" stroke-width="1.5" stroke-dasharray="5 4"/>
 <text class="fg val" x="730.0" y="62" font-size="10" text-anchor="middle">build lid 20</text>
-<line class="wall" x1="705.8" y1="80" x2="705.8" y2="644" stroke-width="1.5"/>
-<text class="fg val" x="705.8" y="76" font-size="10" text-anchor="middle">median build 19.0</text>
+<line class="wall" x1="682.9" y1="80" x2="682.9" y2="644" stroke-width="1.5"/>
+<text class="fg val" x="682.9" y="76" font-size="10" text-anchor="middle">median build 18.1</text>
 </svg>
