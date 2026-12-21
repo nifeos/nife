@@ -142,6 +142,10 @@ Stop for an architect only when it is genuinely the architect's call: a design f
 already decided, a test that will not pass after real effort, a hardware or external dependency, or
 the machine contradicting the plan. Otherwise proceed and report what you did.
 
+A crate's review package has its own test, [clearing a
+package](https://github.com/nifeos/record/blob/main/notes/crate-reviews.md#clearing-a-package). A
+package it clears, and the repository for a move already ruled, are not asked again.
+
 ## A ruling is asked plainly, one at a time
 
 Ruled 2026-10-24 (UTC), after three questions in a row came back unanswerable for want of context.
