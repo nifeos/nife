@@ -22,83 +22,83 @@
 <text class="mut" x="56" y="127.5" font-size="10" text-anchor="end">1500</text>
 <line class="grid" x1="64" y1="58.0" x2="650.0" y2="58.0" stroke-width="1"/>
 <text class="mut" x="56" y="61.0" font-size="10" text-anchor="end">2000</text>
-<rect class="seg s0" x="71.7" y="229.7" width="29.8" height="94.3"><title>2026W39, kernel (trusted base): 709</title></rect>
-<rect class="seg s1" x="71.7" y="170.5" width="29.8" height="59.2"><title>2026W39, userspace (confined): 445</title></rect>
-<rect class="seg s2" x="71.7" y="165.5" width="29.8" height="5.1"><title>2026W39, shared (both, unresolved): 38</title></rect>
-<path class="seg s3" d="M71.7,165.5 V159.8 Q71.7,155.8 75.7,155.8 H97.4 Q101.4,155.8 101.4,159.8 V165.5 Z"><title>2026W39, boot chain (uefi_loader): 73</title></path>
-<text class="mut" x="86.5" y="342" font-size="10" text-anchor="middle">2026W39</text>
-<text class="fg val" x="86.5" y="150.8" font-size="10" text-anchor="middle">1265</text>
-<rect class="seg s0" x="116.7" y="226.2" width="29.8" height="97.8"><title>2026W40, kernel (trusted base): 735</title></rect>
-<rect class="seg s1" x="116.7" y="164.3" width="29.8" height="62.0"><title>2026W40, userspace (confined): 466</title></rect>
-<rect class="seg s2" x="116.7" y="158.9" width="29.8" height="5.3"><title>2026W40, shared (both, unresolved): 40</title></rect>
-<path class="seg s3" d="M116.7,158.9 V153.2 Q116.7,149.2 120.7,149.2 H142.5 Q146.5,149.2 146.5,153.2 V158.9 Z"><title>2026W40, boot chain (uefi_loader): 73</title></path>
-<text class="mut" x="131.6" y="342" font-size="10" text-anchor="middle">2026W40</text>
-<text class="fg val" x="131.6" y="144.2" font-size="10" text-anchor="middle">1314</text>
-<rect class="seg s0" x="161.8" y="227.2" width="29.8" height="96.8"><title>2026W41, kernel (trusted base): 728</title></rect>
-<rect class="seg s1" x="161.8" y="156.6" width="29.8" height="70.6"><title>2026W41, userspace (confined): 531</title></rect>
-<rect class="seg s2" x="161.8" y="150.7" width="29.8" height="5.9"><title>2026W41, shared (both, unresolved): 44</title></rect>
-<path class="seg s3" d="M161.8,150.7 V144.7 Q161.8,140.7 165.8,140.7 H187.6 Q191.6,140.7 191.6,144.7 V150.7 Z"><title>2026W41, boot chain (uefi_loader): 75</title></path>
-<text class="mut" x="176.7" y="342" font-size="10" text-anchor="middle">2026W41</text>
-<text class="fg val" x="176.7" y="135.7" font-size="10" text-anchor="middle">1378</text>
-<rect class="seg s0" x="206.9" y="225.0" width="29.8" height="99.0"><title>2026W42, kernel (trusted base): 744</title></rect>
-<rect class="seg s1" x="206.9" y="151.2" width="29.8" height="73.8"><title>2026W42, userspace (confined): 555</title></rect>
-<rect class="seg s2" x="206.9" y="145.4" width="29.8" height="5.9"><title>2026W42, shared (both, unresolved): 44</title></rect>
-<path class="seg s3" d="M206.9,145.4 V139.7 Q206.9,135.7 210.9,135.7 H232.6 Q236.6,135.7 236.6,139.7 V145.4 Z"><title>2026W42, boot chain (uefi_loader): 73</title></path>
-<text class="mut" x="221.8" y="342" font-size="10" text-anchor="middle">2026W42</text>
-<text class="fg val" x="221.8" y="130.7" font-size="10" text-anchor="middle">1416</text>
-<rect class="seg s0" x="252.0" y="224.8" width="29.8" height="99.2"><title>2026W43, kernel (trusted base): 746</title></rect>
-<rect class="seg s1" x="252.0" y="162.4" width="29.8" height="62.4"><title>2026W43, userspace (confined): 469</title></rect>
-<rect class="seg s2" x="252.0" y="159.2" width="29.8" height="3.2"><title>2026W43, shared (both, unresolved): 24</title></rect>
-<path class="seg s3" d="M252.0,159.2 V150.8 Q252.0,146.8 256.0,146.8 H277.7 Q281.7,146.8 281.7,150.8 V159.2 Z"><title>2026W43, boot chain (uefi_loader): 93</title></path>
-<text class="mut" x="266.8" y="342" font-size="10" text-anchor="middle">2026W43</text>
-<text class="fg val" x="266.8" y="141.8" font-size="10" text-anchor="middle">1332</text>
-<rect class="seg s0" x="297.0" y="219.2" width="29.8" height="104.8"><title>2026W44, kernel (trusted base): 788</title></rect>
-<rect class="seg s1" x="297.0" y="157.5" width="29.8" height="61.7"><title>2026W44, userspace (confined): 464</title></rect>
-<rect class="seg s2" x="297.0" y="154.2" width="29.8" height="3.3"><title>2026W44, shared (both, unresolved): 25</title></rect>
-<path class="seg s3" d="M297.0,154.2 V145.8 Q297.0,141.8 301.0,141.8 H322.8 Q326.8,141.8 326.8,145.8 V154.2 Z"><title>2026W44, boot chain (uefi_loader): 93</title></path>
-<text class="mut" x="311.9" y="342" font-size="10" text-anchor="middle">2026W44</text>
-<text class="fg val" x="311.9" y="136.8" font-size="10" text-anchor="middle">1370</text>
-<rect class="seg s0" x="342.1" y="218.8" width="29.8" height="105.2"><title>2026W45, kernel (trusted base): 791</title></rect>
-<rect class="seg s1" x="342.1" y="156.4" width="29.8" height="62.4"><title>2026W45, userspace (confined): 469</title></rect>
-<rect class="seg s2" x="342.1" y="153.1" width="29.8" height="3.3"><title>2026W45, shared (both, unresolved): 25</title></rect>
-<path class="seg s3" d="M342.1,153.1 V144.7 Q342.1,140.7 346.1,140.7 H367.9 Q371.9,140.7 371.9,144.7 V153.1 Z"><title>2026W45, boot chain (uefi_loader): 93</title></path>
-<text class="mut" x="357.0" y="342" font-size="10" text-anchor="middle">2026W45</text>
-<text class="fg val" x="357.0" y="135.7" font-size="10" text-anchor="middle">1378</text>
-<rect class="seg s0" x="387.2" y="217.7" width="29.8" height="106.3"><title>2026W46, kernel (trusted base): 799</title></rect>
-<rect class="seg s1" x="387.2" y="149.0" width="29.8" height="68.8"><title>2026W46, userspace (confined): 517</title></rect>
-<rect class="seg s2" x="387.2" y="144.4" width="29.8" height="4.5"><title>2026W46, shared (both, unresolved): 34</title></rect>
-<path class="seg s3" d="M387.2,144.5 V135.5 Q387.2,131.5 391.2,131.5 H413.0 Q417.0,131.5 417.0,135.5 V144.5 Z"><title>2026W46, boot chain (uefi_loader): 97</title></path>
-<text class="mut" x="402.1" y="342" font-size="10" text-anchor="middle">2026W46</text>
-<text class="fg val" x="402.1" y="126.5" font-size="10" text-anchor="middle">1447</text>
-<rect class="seg s0" x="432.3" y="219.5" width="29.8" height="104.5"><title>2026W47, kernel (trusted base): 786</title></rect>
-<rect class="seg s1" x="432.3" y="146.0" width="29.8" height="73.4"><title>2026W47, userspace (confined): 552</title></rect>
-<rect class="seg s2" x="432.3" y="143.3" width="29.8" height="2.8"><title>2026W47, shared (both, unresolved): 21</title></rect>
-<path class="seg s3" d="M432.3,143.3 V134.4 Q432.3,130.4 436.3,130.4 H458.0 Q462.0,130.4 462.0,134.4 V143.3 Z"><title>2026W47, boot chain (uefi_loader): 97</title></path>
-<text class="mut" x="447.2" y="342" font-size="10" text-anchor="middle">2026W47</text>
-<text class="fg val" x="447.2" y="125.4" font-size="10" text-anchor="middle">1456</text>
-<rect class="seg s0" x="477.4" y="219.1" width="29.8" height="104.9"><title>2026W48, kernel (trusted base): 789</title></rect>
-<rect class="seg s1" x="477.4" y="144.7" width="29.8" height="74.3"><title>2026W48, userspace (confined): 559</title></rect>
-<rect class="seg s2" x="477.4" y="141.9" width="29.8" height="2.8"><title>2026W48, shared (both, unresolved): 21</title></rect>
-<path class="seg s3" d="M477.4,141.9 V133.0 Q477.4,129.0 481.4,129.0 H503.1 Q507.1,129.0 507.1,133.0 V141.9 Z"><title>2026W48, boot chain (uefi_loader): 97</title></path>
-<text class="mut" x="492.2" y="342" font-size="10" text-anchor="middle">2026W48</text>
-<text class="fg val" x="492.2" y="124.0" font-size="10" text-anchor="middle">1466</text>
-<rect class="seg s0" x="522.4" y="214.4" width="29.8" height="109.6"><title>2026W49, kernel (trusted base): 824</title></rect>
-<rect class="seg s1" x="522.4" y="137.0" width="29.8" height="77.4"><title>2026W49, userspace (confined): 582</title></rect>
-<rect class="seg s2" x="522.4" y="134.2" width="29.8" height="2.8"><title>2026W49, shared (both, unresolved): 21</title></rect>
-<path class="seg s3" d="M522.4,134.2 V125.0 Q522.4,121.0 526.4,121.0 H548.2 Q552.2,121.0 552.2,125.0 V134.2 Z"><title>2026W49, boot chain (uefi_loader): 99</title></path>
-<text class="mut" x="537.3" y="342" font-size="10" text-anchor="middle">2026W49</text>
-<text class="fg val" x="537.3" y="116.0" font-size="10" text-anchor="middle">1526</text>
-<rect class="seg s0" x="567.5" y="199.9" width="29.8" height="124.1"><title>2026W50, kernel (trusted base): 933</title></rect>
-<rect class="seg s1" x="567.5" y="120.4" width="29.8" height="79.5"><title>2026W50, userspace (confined): 598</title></rect>
-<rect class="seg s2" x="567.5" y="118.6" width="29.8" height="1.7"><title>2026W50, shared (both, unresolved): 13</title></rect>
-<path class="seg s3" d="M567.5,118.6 V109.5 Q567.5,105.5 571.5,105.5 H593.3 Q597.3,105.5 597.3,109.5 V118.6 Z"><title>2026W50, boot chain (uefi_loader): 99</title></path>
-<text class="mut" x="582.4" y="342" font-size="10" text-anchor="middle">2026W50</text>
-<text class="fg val" x="582.4" y="100.5" font-size="10" text-anchor="middle">1643</text>
-<rect class="seg s0" x="612.6" y="210.0" width="29.8" height="114.0"><title>2026W51, kernel (trusted base): 857</title></rect>
-<rect class="seg s1" x="612.6" y="147.1" width="29.8" height="62.9"><title>2026W51, userspace (confined): 473</title></rect>
-<rect class="seg s2" x="612.6" y="146.3" width="29.8" height="0.8"><title>2026W51, shared (both, unresolved): 6</title></rect>
-<path class="seg s3" d="M612.6,146.3 V136.1 Q612.6,132.1 616.6,132.1 H638.3 Q642.3,132.1 642.3,136.1 V146.3 Z"><title>2026W51, boot chain (uefi_loader): 107</title></path>
-<text class="mut" x="627.5" y="342" font-size="10" text-anchor="middle">2026W51</text>
+<rect class="seg s0" x="71.7" y="226.2" width="29.8" height="97.8"><title>2026W40, kernel (trusted base): 735</title></rect>
+<rect class="seg s1" x="71.7" y="164.3" width="29.8" height="62.0"><title>2026W40, userspace (confined): 466</title></rect>
+<rect class="seg s2" x="71.7" y="158.9" width="29.8" height="5.3"><title>2026W40, shared (both, unresolved): 40</title></rect>
+<path class="seg s3" d="M71.7,158.9 V153.2 Q71.7,149.2 75.7,149.2 H97.4 Q101.4,149.2 101.4,153.2 V158.9 Z"><title>2026W40, boot chain (uefi_loader): 73</title></path>
+<text class="mut" x="86.5" y="342" font-size="10" text-anchor="middle">2026W40</text>
+<text class="fg val" x="86.5" y="144.2" font-size="10" text-anchor="middle">1314</text>
+<rect class="seg s0" x="116.7" y="227.2" width="29.8" height="96.8"><title>2026W41, kernel (trusted base): 728</title></rect>
+<rect class="seg s1" x="116.7" y="156.6" width="29.8" height="70.6"><title>2026W41, userspace (confined): 531</title></rect>
+<rect class="seg s2" x="116.7" y="150.7" width="29.8" height="5.9"><title>2026W41, shared (both, unresolved): 44</title></rect>
+<path class="seg s3" d="M116.7,150.7 V144.7 Q116.7,140.7 120.7,140.7 H142.5 Q146.5,140.7 146.5,144.7 V150.7 Z"><title>2026W41, boot chain (uefi_loader): 75</title></path>
+<text class="mut" x="131.6" y="342" font-size="10" text-anchor="middle">2026W41</text>
+<text class="fg val" x="131.6" y="135.7" font-size="10" text-anchor="middle">1378</text>
+<rect class="seg s0" x="161.8" y="225.0" width="29.8" height="99.0"><title>2026W42, kernel (trusted base): 744</title></rect>
+<rect class="seg s1" x="161.8" y="151.2" width="29.8" height="73.8"><title>2026W42, userspace (confined): 555</title></rect>
+<rect class="seg s2" x="161.8" y="145.4" width="29.8" height="5.9"><title>2026W42, shared (both, unresolved): 44</title></rect>
+<path class="seg s3" d="M161.8,145.4 V139.7 Q161.8,135.7 165.8,135.7 H187.6 Q191.6,135.7 191.6,139.7 V145.4 Z"><title>2026W42, boot chain (uefi_loader): 73</title></path>
+<text class="mut" x="176.7" y="342" font-size="10" text-anchor="middle">2026W42</text>
+<text class="fg val" x="176.7" y="130.7" font-size="10" text-anchor="middle">1416</text>
+<rect class="seg s0" x="206.9" y="224.8" width="29.8" height="99.2"><title>2026W43, kernel (trusted base): 746</title></rect>
+<rect class="seg s1" x="206.9" y="162.4" width="29.8" height="62.4"><title>2026W43, userspace (confined): 469</title></rect>
+<rect class="seg s2" x="206.9" y="159.2" width="29.8" height="3.2"><title>2026W43, shared (both, unresolved): 24</title></rect>
+<path class="seg s3" d="M206.9,159.2 V150.8 Q206.9,146.8 210.9,146.8 H232.6 Q236.6,146.8 236.6,150.8 V159.2 Z"><title>2026W43, boot chain (uefi_loader): 93</title></path>
+<text class="mut" x="221.8" y="342" font-size="10" text-anchor="middle">2026W43</text>
+<text class="fg val" x="221.8" y="141.8" font-size="10" text-anchor="middle">1332</text>
+<rect class="seg s0" x="252.0" y="219.2" width="29.8" height="104.8"><title>2026W44, kernel (trusted base): 788</title></rect>
+<rect class="seg s1" x="252.0" y="157.5" width="29.8" height="61.7"><title>2026W44, userspace (confined): 464</title></rect>
+<rect class="seg s2" x="252.0" y="154.2" width="29.8" height="3.3"><title>2026W44, shared (both, unresolved): 25</title></rect>
+<path class="seg s3" d="M252.0,154.2 V145.8 Q252.0,141.8 256.0,141.8 H277.7 Q281.7,141.8 281.7,145.8 V154.2 Z"><title>2026W44, boot chain (uefi_loader): 93</title></path>
+<text class="mut" x="266.8" y="342" font-size="10" text-anchor="middle">2026W44</text>
+<text class="fg val" x="266.8" y="136.8" font-size="10" text-anchor="middle">1370</text>
+<rect class="seg s0" x="297.0" y="218.8" width="29.8" height="105.2"><title>2026W45, kernel (trusted base): 791</title></rect>
+<rect class="seg s1" x="297.0" y="156.4" width="29.8" height="62.4"><title>2026W45, userspace (confined): 469</title></rect>
+<rect class="seg s2" x="297.0" y="153.1" width="29.8" height="3.3"><title>2026W45, shared (both, unresolved): 25</title></rect>
+<path class="seg s3" d="M297.0,153.1 V144.7 Q297.0,140.7 301.0,140.7 H322.8 Q326.8,140.7 326.8,144.7 V153.1 Z"><title>2026W45, boot chain (uefi_loader): 93</title></path>
+<text class="mut" x="311.9" y="342" font-size="10" text-anchor="middle">2026W45</text>
+<text class="fg val" x="311.9" y="135.7" font-size="10" text-anchor="middle">1378</text>
+<rect class="seg s0" x="342.1" y="217.7" width="29.8" height="106.3"><title>2026W46, kernel (trusted base): 799</title></rect>
+<rect class="seg s1" x="342.1" y="149.0" width="29.8" height="68.8"><title>2026W46, userspace (confined): 517</title></rect>
+<rect class="seg s2" x="342.1" y="144.4" width="29.8" height="4.5"><title>2026W46, shared (both, unresolved): 34</title></rect>
+<path class="seg s3" d="M342.1,144.5 V135.5 Q342.1,131.5 346.1,131.5 H367.9 Q371.9,131.5 371.9,135.5 V144.5 Z"><title>2026W46, boot chain (uefi_loader): 97</title></path>
+<text class="mut" x="357.0" y="342" font-size="10" text-anchor="middle">2026W46</text>
+<text class="fg val" x="357.0" y="126.5" font-size="10" text-anchor="middle">1447</text>
+<rect class="seg s0" x="387.2" y="219.5" width="29.8" height="104.5"><title>2026W47, kernel (trusted base): 786</title></rect>
+<rect class="seg s1" x="387.2" y="146.0" width="29.8" height="73.4"><title>2026W47, userspace (confined): 552</title></rect>
+<rect class="seg s2" x="387.2" y="143.3" width="29.8" height="2.8"><title>2026W47, shared (both, unresolved): 21</title></rect>
+<path class="seg s3" d="M387.2,143.3 V134.4 Q387.2,130.4 391.2,130.4 H413.0 Q417.0,130.4 417.0,134.4 V143.3 Z"><title>2026W47, boot chain (uefi_loader): 97</title></path>
+<text class="mut" x="402.1" y="342" font-size="10" text-anchor="middle">2026W47</text>
+<text class="fg val" x="402.1" y="125.4" font-size="10" text-anchor="middle">1456</text>
+<rect class="seg s0" x="432.3" y="219.1" width="29.8" height="104.9"><title>2026W48, kernel (trusted base): 789</title></rect>
+<rect class="seg s1" x="432.3" y="144.7" width="29.8" height="74.3"><title>2026W48, userspace (confined): 559</title></rect>
+<rect class="seg s2" x="432.3" y="141.9" width="29.8" height="2.8"><title>2026W48, shared (both, unresolved): 21</title></rect>
+<path class="seg s3" d="M432.3,141.9 V133.0 Q432.3,129.0 436.3,129.0 H458.0 Q462.0,129.0 462.0,133.0 V141.9 Z"><title>2026W48, boot chain (uefi_loader): 97</title></path>
+<text class="mut" x="447.2" y="342" font-size="10" text-anchor="middle">2026W48</text>
+<text class="fg val" x="447.2" y="124.0" font-size="10" text-anchor="middle">1466</text>
+<rect class="seg s0" x="477.4" y="214.4" width="29.8" height="109.6"><title>2026W49, kernel (trusted base): 824</title></rect>
+<rect class="seg s1" x="477.4" y="137.0" width="29.8" height="77.4"><title>2026W49, userspace (confined): 582</title></rect>
+<rect class="seg s2" x="477.4" y="134.2" width="29.8" height="2.8"><title>2026W49, shared (both, unresolved): 21</title></rect>
+<path class="seg s3" d="M477.4,134.2 V125.0 Q477.4,121.0 481.4,121.0 H503.1 Q507.1,121.0 507.1,125.0 V134.2 Z"><title>2026W49, boot chain (uefi_loader): 99</title></path>
+<text class="mut" x="492.2" y="342" font-size="10" text-anchor="middle">2026W49</text>
+<text class="fg val" x="492.2" y="116.0" font-size="10" text-anchor="middle">1526</text>
+<rect class="seg s0" x="522.4" y="199.9" width="29.8" height="124.1"><title>2026W50, kernel (trusted base): 933</title></rect>
+<rect class="seg s1" x="522.4" y="120.4" width="29.8" height="79.5"><title>2026W50, userspace (confined): 598</title></rect>
+<rect class="seg s2" x="522.4" y="118.6" width="29.8" height="1.7"><title>2026W50, shared (both, unresolved): 13</title></rect>
+<path class="seg s3" d="M522.4,118.6 V109.5 Q522.4,105.5 526.4,105.5 H548.2 Q552.2,105.5 552.2,109.5 V118.6 Z"><title>2026W50, boot chain (uefi_loader): 99</title></path>
+<text class="mut" x="537.3" y="342" font-size="10" text-anchor="middle">2026W50</text>
+<text class="fg val" x="537.3" y="100.5" font-size="10" text-anchor="middle">1643</text>
+<rect class="seg s0" x="567.5" y="210.0" width="29.8" height="114.0"><title>2026W51, kernel (trusted base): 857</title></rect>
+<rect class="seg s1" x="567.5" y="147.1" width="29.8" height="62.9"><title>2026W51, userspace (confined): 473</title></rect>
+<rect class="seg s2" x="567.5" y="146.3" width="29.8" height="0.8"><title>2026W51, shared (both, unresolved): 6</title></rect>
+<path class="seg s3" d="M567.5,146.3 V136.1 Q567.5,132.1 571.5,132.1 H593.3 Q597.3,132.1 597.3,136.1 V146.3 Z"><title>2026W51, boot chain (uefi_loader): 107</title></path>
+<text class="mut" x="582.4" y="342" font-size="10" text-anchor="middle">2026W51</text>
+<text class="fg val" x="582.4" y="127.1" font-size="10" text-anchor="middle">1443</text>
+<rect class="seg s0" x="612.6" y="210.0" width="29.8" height="114.0"><title>2026W52, kernel (trusted base): 857</title></rect>
+<rect class="seg s1" x="612.6" y="147.1" width="29.8" height="62.9"><title>2026W52, userspace (confined): 473</title></rect>
+<rect class="seg s2" x="612.6" y="146.3" width="29.8" height="0.8"><title>2026W52, shared (both, unresolved): 6</title></rect>
+<path class="seg s3" d="M612.6,146.3 V136.1 Q612.6,132.1 616.6,132.1 H638.3 Q642.3,132.1 642.3,136.1 V146.3 Z"><title>2026W52, boot chain (uefi_loader): 107</title></path>
+<text class="mut" x="627.5" y="342" font-size="10" text-anchor="middle">2026W52</text>
 <text class="fg val" x="627.5" y="127.1" font-size="10" text-anchor="middle">1443</text>
 <rect class="s3" x="672" y="64" width="11" height="11" rx="2"/>
 <text class="fg" y="74" font-size="11"><tspan x="689" dy="0">boot chain</tspan><tspan x="689" dy="13">(uefi_loader)</tspan></text>

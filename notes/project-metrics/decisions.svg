@@ -22,83 +22,83 @@
 <text class="mut" x="56" y="127.5" font-size="10" text-anchor="end">300</text>
 <line class="grid" x1="64" y1="58.0" x2="650.0" y2="58.0" stroke-width="1"/>
 <text class="mut" x="56" y="61.0" font-size="10" text-anchor="end">400</text>
-<rect class="seg s0" x="71.7" y="206.3" width="29.8" height="117.7"><title>2026W39, Decided: 177</title></rect>
-<rect class="seg s1" x="71.7" y="187.7" width="29.8" height="18.6"><title>2026W39, Amended: 28</title></rect>
-<rect class="seg s2" x="71.7" y="185.0" width="29.8" height="2.7"><title>2026W39, Superseded: 4</title></rect>
-<path class="seg s3" d="M71.7,185.0 V167.1 Q71.7,163.1 75.7,163.1 H97.4 Q101.4,163.1 101.4,167.1 V185.0 Z"><title>2026W39, Proposed: 33</title></path>
-<text class="mut" x="86.5" y="342" font-size="10" text-anchor="middle">2026W39</text>
-<text class="fg val" x="86.5" y="158.1" font-size="10" text-anchor="middle">242</text>
-<rect class="seg s0" x="116.7" y="205.0" width="29.8" height="119.0"><title>2026W40, Decided: 179</title></rect>
-<rect class="seg s1" x="116.7" y="183.7" width="29.8" height="21.3"><title>2026W40, Amended: 32</title></rect>
-<rect class="seg s2" x="116.7" y="181.0" width="29.8" height="2.7"><title>2026W40, Superseded: 4</title></rect>
-<path class="seg s3" d="M116.7,181.0 V163.1 Q116.7,159.1 120.7,159.1 H142.5 Q146.5,159.1 146.5,163.1 V181.0 Z"><title>2026W40, Proposed: 33</title></path>
-<text class="mut" x="131.6" y="342" font-size="10" text-anchor="middle">2026W40</text>
-<text class="fg val" x="131.6" y="154.1" font-size="10" text-anchor="middle">248</text>
-<rect class="seg s0" x="161.8" y="191.7" width="29.8" height="132.3"><title>2026W41, Decided: 199</title></rect>
-<rect class="seg s1" x="161.8" y="161.7" width="29.8" height="29.9"><title>2026W41, Amended: 45</title></rect>
-<rect class="seg s2" x="161.8" y="157.1" width="29.8" height="4.7"><title>2026W41, Superseded: 7</title></rect>
-<path class="seg s3" d="M161.8,157.1 V143.1 Q161.8,139.1 165.8,139.1 H187.6 Q191.6,139.1 191.6,143.1 V157.1 Z"><title>2026W41, Proposed: 27</title></path>
-<text class="mut" x="176.7" y="342" font-size="10" text-anchor="middle">2026W41</text>
-<text class="fg val" x="176.7" y="134.1" font-size="10" text-anchor="middle">278</text>
-<rect class="seg s0" x="206.9" y="177.7" width="29.8" height="146.3"><title>2026W42, Decided: 220</title></rect>
-<rect class="seg s1" x="206.9" y="144.4" width="29.8" height="33.2"><title>2026W42, Amended: 50</title></rect>
-<rect class="seg s2" x="206.9" y="139.8" width="29.8" height="4.7"><title>2026W42, Superseded: 7</title></rect>
-<path class="seg s3" d="M206.9,139.8 V125.8 Q206.9,121.8 210.9,121.8 H232.6 Q236.6,121.8 236.6,125.8 V139.8 Z"><title>2026W42, Proposed: 27</title></path>
-<text class="mut" x="221.8" y="342" font-size="10" text-anchor="middle">2026W42</text>
+<rect class="seg s0" x="71.7" y="205.0" width="29.8" height="119.0"><title>2026W40, Decided: 179</title></rect>
+<rect class="seg s1" x="71.7" y="183.7" width="29.8" height="21.3"><title>2026W40, Amended: 32</title></rect>
+<rect class="seg s2" x="71.7" y="181.0" width="29.8" height="2.7"><title>2026W40, Superseded: 4</title></rect>
+<path class="seg s3" d="M71.7,181.0 V163.1 Q71.7,159.1 75.7,159.1 H97.4 Q101.4,159.1 101.4,163.1 V181.0 Z"><title>2026W40, Proposed: 33</title></path>
+<text class="mut" x="86.5" y="342" font-size="10" text-anchor="middle">2026W40</text>
+<text class="fg val" x="86.5" y="154.1" font-size="10" text-anchor="middle">248</text>
+<rect class="seg s0" x="116.7" y="191.7" width="29.8" height="132.3"><title>2026W41, Decided: 199</title></rect>
+<rect class="seg s1" x="116.7" y="161.7" width="29.8" height="29.9"><title>2026W41, Amended: 45</title></rect>
+<rect class="seg s2" x="116.7" y="157.1" width="29.8" height="4.7"><title>2026W41, Superseded: 7</title></rect>
+<path class="seg s3" d="M116.7,157.1 V143.1 Q116.7,139.1 120.7,139.1 H142.5 Q146.5,139.1 146.5,143.1 V157.1 Z"><title>2026W41, Proposed: 27</title></path>
+<text class="mut" x="131.6" y="342" font-size="10" text-anchor="middle">2026W41</text>
+<text class="fg val" x="131.6" y="134.1" font-size="10" text-anchor="middle">278</text>
+<rect class="seg s0" x="161.8" y="177.7" width="29.8" height="146.3"><title>2026W42, Decided: 220</title></rect>
+<rect class="seg s1" x="161.8" y="144.4" width="29.8" height="33.2"><title>2026W42, Amended: 50</title></rect>
+<rect class="seg s2" x="161.8" y="139.8" width="29.8" height="4.7"><title>2026W42, Superseded: 7</title></rect>
+<path class="seg s3" d="M161.8,139.8 V125.8 Q161.8,121.8 165.8,121.8 H187.6 Q191.6,121.8 191.6,125.8 V139.8 Z"><title>2026W42, Proposed: 27</title></path>
+<text class="mut" x="176.7" y="342" font-size="10" text-anchor="middle">2026W42</text>
+<text class="fg val" x="176.7" y="116.8" font-size="10" text-anchor="middle">304</text>
+<rect class="seg s0" x="206.9" y="177.7" width="29.8" height="146.3"><title>2026W43, Decided: 220</title></rect>
+<rect class="seg s1" x="206.9" y="144.4" width="29.8" height="33.2"><title>2026W43, Amended: 50</title></rect>
+<rect class="seg s2" x="206.9" y="139.8" width="29.8" height="4.7"><title>2026W43, Superseded: 7</title></rect>
+<path class="seg s3" d="M206.9,139.8 V125.8 Q206.9,121.8 210.9,121.8 H232.6 Q236.6,121.8 236.6,125.8 V139.8 Z"><title>2026W43, Proposed: 27</title></path>
+<text class="mut" x="221.8" y="342" font-size="10" text-anchor="middle">2026W43</text>
 <text class="fg val" x="221.8" y="116.8" font-size="10" text-anchor="middle">304</text>
-<rect class="seg s0" x="252.0" y="177.7" width="29.8" height="146.3"><title>2026W43, Decided: 220</title></rect>
-<rect class="seg s1" x="252.0" y="144.4" width="29.8" height="33.2"><title>2026W43, Amended: 50</title></rect>
-<rect class="seg s2" x="252.0" y="139.8" width="29.8" height="4.7"><title>2026W43, Superseded: 7</title></rect>
-<path class="seg s3" d="M252.0,139.8 V125.8 Q252.0,121.8 256.0,121.8 H277.7 Q281.7,121.8 281.7,125.8 V139.8 Z"><title>2026W43, Proposed: 27</title></path>
-<text class="mut" x="266.8" y="342" font-size="10" text-anchor="middle">2026W43</text>
-<text class="fg val" x="266.8" y="116.8" font-size="10" text-anchor="middle">304</text>
-<rect class="seg s0" x="297.0" y="157.1" width="29.8" height="166.9"><title>2026W44, Decided: 251</title></rect>
-<rect class="seg s1" x="297.0" y="121.2" width="29.8" height="35.9"><title>2026W44, Amended: 54</title></rect>
-<rect class="seg s2" x="297.0" y="116.5" width="29.8" height="4.7"><title>2026W44, Superseded: 7</title></rect>
-<path class="seg s3" d="M297.0,116.5 V116.2 Q297.0,115.9 297.4,115.9 H326.5 Q326.8,115.9 326.8,116.2 V116.5 Z"><title>2026W44, Proposed: 1</title></path>
-<text class="mut" x="311.9" y="342" font-size="10" text-anchor="middle">2026W44</text>
+<rect class="seg s0" x="252.0" y="157.1" width="29.8" height="166.9"><title>2026W44, Decided: 251</title></rect>
+<rect class="seg s1" x="252.0" y="121.2" width="29.8" height="35.9"><title>2026W44, Amended: 54</title></rect>
+<rect class="seg s2" x="252.0" y="116.5" width="29.8" height="4.7"><title>2026W44, Superseded: 7</title></rect>
+<path class="seg s3" d="M252.0,116.5 V116.2 Q252.0,115.9 252.3,115.9 H281.4 Q281.7,115.9 281.7,116.2 V116.5 Z"><title>2026W44, Proposed: 1</title></path>
+<text class="mut" x="266.8" y="342" font-size="10" text-anchor="middle">2026W44</text>
+<text class="fg val" x="266.8" y="110.9" font-size="10" text-anchor="middle">313</text>
+<rect class="seg s0" x="297.0" y="159.1" width="29.8" height="164.9"><title>2026W45, Decided: 248</title></rect>
+<rect class="seg s1" x="297.0" y="121.2" width="29.8" height="37.9"><title>2026W45, Amended: 57</title></rect>
+<rect class="seg s2" x="297.0" y="116.5" width="29.8" height="4.7"><title>2026W45, Superseded: 7</title></rect>
+<path class="seg s3" d="M297.0,116.5 V116.2 Q297.0,115.9 297.4,115.9 H326.5 Q326.8,115.9 326.8,116.2 V116.5 Z"><title>2026W45, Proposed: 1</title></path>
+<text class="mut" x="311.9" y="342" font-size="10" text-anchor="middle">2026W45</text>
 <text class="fg val" x="311.9" y="110.9" font-size="10" text-anchor="middle">313</text>
-<rect class="seg s0" x="342.1" y="159.1" width="29.8" height="164.9"><title>2026W45, Decided: 248</title></rect>
-<rect class="seg s1" x="342.1" y="121.2" width="29.8" height="37.9"><title>2026W45, Amended: 57</title></rect>
-<rect class="seg s2" x="342.1" y="116.5" width="29.8" height="4.7"><title>2026W45, Superseded: 7</title></rect>
-<path class="seg s3" d="M342.1,116.5 V116.2 Q342.1,115.9 342.5,115.9 H371.5 Q371.9,115.9 371.9,116.2 V116.5 Z"><title>2026W45, Proposed: 1</title></path>
-<text class="mut" x="357.0" y="342" font-size="10" text-anchor="middle">2026W45</text>
-<text class="fg val" x="357.0" y="110.9" font-size="10" text-anchor="middle">313</text>
-<rect class="seg s0" x="387.2" y="158.4" width="29.8" height="165.6"><title>2026W46, Decided: 249</title></rect>
-<rect class="seg s1" x="387.2" y="117.8" width="29.8" height="40.6"><title>2026W46, Amended: 61</title></rect>
-<rect class="seg s2" x="387.2" y="113.2" width="29.8" height="4.7"><title>2026W46, Superseded: 7</title></rect>
-<path class="seg s3" d="M387.2,113.2 V112.9 Q387.2,112.5 387.5,112.5 H416.6 Q417.0,112.5 417.0,112.9 V113.2 Z"><title>2026W46, Proposed: 1</title></path>
-<text class="mut" x="402.1" y="342" font-size="10" text-anchor="middle">2026W46</text>
-<text class="fg val" x="402.1" y="107.5" font-size="10" text-anchor="middle">318</text>
-<rect class="seg s0" x="432.3" y="155.8" width="29.8" height="168.2"><title>2026W47, Decided: 253</title></rect>
-<rect class="seg s1" x="432.3" y="115.2" width="29.8" height="40.6"><title>2026W47, Amended: 61</title></rect>
-<rect class="seg s2" x="432.3" y="110.5" width="29.8" height="4.7"><title>2026W47, Superseded: 7</title></rect>
-<path class="seg s3" d="M432.3,110.5 V110.2 Q432.3,109.9 432.6,109.9 H461.7 Q462.0,109.9 462.0,110.2 V110.5 Z"><title>2026W47, Proposed: 1</title></path>
-<text class="mut" x="447.2" y="342" font-size="10" text-anchor="middle">2026W47</text>
-<text class="fg val" x="447.2" y="104.9" font-size="10" text-anchor="middle">322</text>
-<rect class="seg s0" x="477.4" y="153.1" width="29.8" height="170.9"><title>2026W48, Decided: 257</title></rect>
-<rect class="seg s1" x="477.4" y="112.5" width="29.8" height="40.6"><title>2026W48, Amended: 61</title></rect>
-<rect class="seg s2" x="477.4" y="107.9" width="29.8" height="4.7"><title>2026W48, Superseded: 7</title></rect>
-<path class="seg s3" d="M477.4,107.9 V107.5 Q477.4,107.2 477.7,107.2 H506.8 Q507.1,107.2 507.1,107.5 V107.9 Z"><title>2026W48, Proposed: 1</title></path>
-<text class="mut" x="492.2" y="342" font-size="10" text-anchor="middle">2026W48</text>
-<text class="fg val" x="492.2" y="102.2" font-size="10" text-anchor="middle">326</text>
-<rect class="seg s0" x="522.4" y="154.4" width="29.8" height="169.6"><title>2026W49, Decided: 255</title></rect>
-<rect class="seg s1" x="522.4" y="109.9" width="29.8" height="44.6"><title>2026W49, Amended: 67</title></rect>
-<rect class="seg s2" x="522.4" y="105.2" width="29.8" height="4.7"><title>2026W49, Superseded: 7</title></rect>
-<path class="seg s3" d="M522.4,105.2 V104.9 Q522.4,104.6 522.8,104.6 H551.9 Q552.2,104.6 552.2,104.9 V105.2 Z"><title>2026W49, Proposed: 1</title></path>
-<text class="mut" x="537.3" y="342" font-size="10" text-anchor="middle">2026W49</text>
-<text class="fg val" x="537.3" y="99.6" font-size="10" text-anchor="middle">330</text>
-<rect class="seg s0" x="567.5" y="153.8" width="29.8" height="170.2"><title>2026W50, Decided: 256</title></rect>
-<rect class="seg s1" x="567.5" y="107.2" width="29.8" height="46.5"><title>2026W50, Amended: 70</title></rect>
-<rect class="seg s2" x="567.5" y="102.6" width="29.8" height="4.7"><title>2026W50, Superseded: 7</title></rect>
-<path class="seg s3" d="M567.5,102.6 V102.2 Q567.5,101.9 567.8,101.9 H596.9 Q597.3,101.9 597.3,102.2 V102.6 Z"><title>2026W50, Proposed: 1</title></path>
-<text class="mut" x="582.4" y="342" font-size="10" text-anchor="middle">2026W50</text>
-<text class="fg val" x="582.4" y="96.9" font-size="10" text-anchor="middle">334</text>
-<rect class="seg s0" x="612.6" y="152.4" width="29.8" height="171.6"><title>2026W51, Decided: 258</title></rect>
-<rect class="seg s1" x="612.6" y="105.9" width="29.8" height="46.5"><title>2026W51, Amended: 70</title></rect>
-<rect class="seg s2" x="612.6" y="101.2" width="29.8" height="4.7"><title>2026W51, Superseded: 7</title></rect>
-<path class="seg s3" d="M612.6,101.2 V100.9 Q612.6,100.6 612.9,100.6 H642.0 Q642.3,100.6 642.3,100.9 V101.2 Z"><title>2026W51, Proposed: 1</title></path>
-<text class="mut" x="627.5" y="342" font-size="10" text-anchor="middle">2026W51</text>
+<rect class="seg s0" x="342.1" y="158.4" width="29.8" height="165.6"><title>2026W46, Decided: 249</title></rect>
+<rect class="seg s1" x="342.1" y="117.8" width="29.8" height="40.6"><title>2026W46, Amended: 61</title></rect>
+<rect class="seg s2" x="342.1" y="113.2" width="29.8" height="4.7"><title>2026W46, Superseded: 7</title></rect>
+<path class="seg s3" d="M342.1,113.2 V112.9 Q342.1,112.5 342.5,112.5 H371.5 Q371.9,112.5 371.9,112.9 V113.2 Z"><title>2026W46, Proposed: 1</title></path>
+<text class="mut" x="357.0" y="342" font-size="10" text-anchor="middle">2026W46</text>
+<text class="fg val" x="357.0" y="107.5" font-size="10" text-anchor="middle">318</text>
+<rect class="seg s0" x="387.2" y="155.8" width="29.8" height="168.2"><title>2026W47, Decided: 253</title></rect>
+<rect class="seg s1" x="387.2" y="115.2" width="29.8" height="40.6"><title>2026W47, Amended: 61</title></rect>
+<rect class="seg s2" x="387.2" y="110.5" width="29.8" height="4.7"><title>2026W47, Superseded: 7</title></rect>
+<path class="seg s3" d="M387.2,110.5 V110.2 Q387.2,109.9 387.5,109.9 H416.6 Q417.0,109.9 417.0,110.2 V110.5 Z"><title>2026W47, Proposed: 1</title></path>
+<text class="mut" x="402.1" y="342" font-size="10" text-anchor="middle">2026W47</text>
+<text class="fg val" x="402.1" y="104.9" font-size="10" text-anchor="middle">322</text>
+<rect class="seg s0" x="432.3" y="153.1" width="29.8" height="170.9"><title>2026W48, Decided: 257</title></rect>
+<rect class="seg s1" x="432.3" y="112.5" width="29.8" height="40.6"><title>2026W48, Amended: 61</title></rect>
+<rect class="seg s2" x="432.3" y="107.9" width="29.8" height="4.7"><title>2026W48, Superseded: 7</title></rect>
+<path class="seg s3" d="M432.3,107.9 V107.5 Q432.3,107.2 432.6,107.2 H461.7 Q462.0,107.2 462.0,107.5 V107.9 Z"><title>2026W48, Proposed: 1</title></path>
+<text class="mut" x="447.2" y="342" font-size="10" text-anchor="middle">2026W48</text>
+<text class="fg val" x="447.2" y="102.2" font-size="10" text-anchor="middle">326</text>
+<rect class="seg s0" x="477.4" y="154.4" width="29.8" height="169.6"><title>2026W49, Decided: 255</title></rect>
+<rect class="seg s1" x="477.4" y="109.9" width="29.8" height="44.6"><title>2026W49, Amended: 67</title></rect>
+<rect class="seg s2" x="477.4" y="105.2" width="29.8" height="4.7"><title>2026W49, Superseded: 7</title></rect>
+<path class="seg s3" d="M477.4,105.2 V104.9 Q477.4,104.6 477.7,104.6 H506.8 Q507.1,104.6 507.1,104.9 V105.2 Z"><title>2026W49, Proposed: 1</title></path>
+<text class="mut" x="492.2" y="342" font-size="10" text-anchor="middle">2026W49</text>
+<text class="fg val" x="492.2" y="99.6" font-size="10" text-anchor="middle">330</text>
+<rect class="seg s0" x="522.4" y="153.8" width="29.8" height="170.2"><title>2026W50, Decided: 256</title></rect>
+<rect class="seg s1" x="522.4" y="107.2" width="29.8" height="46.5"><title>2026W50, Amended: 70</title></rect>
+<rect class="seg s2" x="522.4" y="102.6" width="29.8" height="4.7"><title>2026W50, Superseded: 7</title></rect>
+<path class="seg s3" d="M522.4,102.6 V102.2 Q522.4,101.9 522.8,101.9 H551.9 Q552.2,101.9 552.2,102.2 V102.6 Z"><title>2026W50, Proposed: 1</title></path>
+<text class="mut" x="537.3" y="342" font-size="10" text-anchor="middle">2026W50</text>
+<text class="fg val" x="537.3" y="96.9" font-size="10" text-anchor="middle">334</text>
+<rect class="seg s0" x="567.5" y="152.4" width="29.8" height="171.6"><title>2026W51, Decided: 258</title></rect>
+<rect class="seg s1" x="567.5" y="105.9" width="29.8" height="46.5"><title>2026W51, Amended: 70</title></rect>
+<rect class="seg s2" x="567.5" y="101.2" width="29.8" height="4.7"><title>2026W51, Superseded: 7</title></rect>
+<path class="seg s3" d="M567.5,101.2 V100.9 Q567.5,100.6 567.8,100.6 H596.9 Q597.3,100.6 597.3,100.9 V101.2 Z"><title>2026W51, Proposed: 1</title></path>
+<text class="mut" x="582.4" y="342" font-size="10" text-anchor="middle">2026W51</text>
+<text class="fg val" x="582.4" y="95.6" font-size="10" text-anchor="middle">336</text>
+<rect class="seg s0" x="612.6" y="152.4" width="29.8" height="171.6"><title>2026W52, Decided: 258</title></rect>
+<rect class="seg s1" x="612.6" y="105.9" width="29.8" height="46.5"><title>2026W52, Amended: 70</title></rect>
+<rect class="seg s2" x="612.6" y="101.2" width="29.8" height="4.7"><title>2026W52, Superseded: 7</title></rect>
+<path class="seg s3" d="M612.6,101.2 V100.9 Q612.6,100.6 612.9,100.6 H642.0 Q642.3,100.6 642.3,100.9 V101.2 Z"><title>2026W52, Proposed: 1</title></path>
+<text class="mut" x="627.5" y="342" font-size="10" text-anchor="middle">2026W52</text>
 <text class="fg val" x="627.5" y="95.6" font-size="10" text-anchor="middle">336</text>
 <rect class="s3" x="672" y="64" width="11" height="11" rx="2"/>
 <text class="fg" y="74" font-size="11"><tspan x="689" dy="0">Proposed</tspan></text>
