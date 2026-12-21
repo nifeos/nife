@@ -1,6 +1,6 @@
 # Examples
 
-`rm *.log`, where the pattern is the grant: the shell expands it against the directory and
+`rm *.log`, where the pattern is the grant. The shell expands it against the directory, and
 the planner hands the program the names it matched, and no others.
 
 ```

@@ -86,13 +86,13 @@ The rate is bound by xenon's receive window against the round trip. Neither end 
 - The peer sends within 6 us (p50; p99 23 us) of an acknowledgment reaching it, in full
   1460-byte segments. It is not pacing itself.
 - xenon acknowledges every second segment, and `to reply` is 15 us or less at p50. Poll work is
-  3 us or less per frame at p50, there is no timed sleep, and the gaps between segments sit at
+  3 us or less per frame at p50, and there is no timed sleep. The gaps between segments sit at
   wire pace (8 to 15 us) or at the 32 to 127 us wait for the next window.
 - The round trip at the peer is 243 us at p50 (min 104 us). 16384 bytes per 243 us is about
   539 Mbit/s, which is the measured 532.6.
 
 Most of that round trip lies outside xenon. xenon sends one acknowledgment per two segments, and
-two segments take about 25 us on the wire, but the acknowledgments reach the peer's capture in
+two segments take about 25 us on the wire. The acknowledgments reach the peer's capture in
 clumps: 2.7 on average within 2 us of each other, one clump every 119 us on average (129 us at
 p50). That is what a USB adapter handing up received frames in batches looks like. A clump of 2.7
 frees about 5.5 segments, and 5.5 segments of 1460 bytes every 119 us is 533 Mbit/s.
@@ -242,9 +242,9 @@ on 2026-11-29 (UTC), a few hours after the runs above, and sits beside them for 
 
 The two wired runs differ in more than the window. They booted different nife commits (`eac7e716`
 merged with #4168's head, against `3da66f01`) and different initial ramdisks, 130 programs in
-7,050,240 bytes against 140 in 12,412,416, because the packer at both commits packed some programs
+7,050,240 bytes against 140 in 12,412,416. The packer at both commits packed some programs
 only when an earlier build had left them in `target` (#4527 made every archive a declared list).
-The archive does not account for the rate: the receive path never reads those entries, 941.6
+The archive does not account for the rate: the receive path never reads those entries. 941.6
 Mbit/s is 99.2% of what TCP carries on a gigabit line, and 532.6 Mbit/s is 98.7% of the 539.4
 Mbit/s that a 16384-byte window allows over the 243 us round trip.
 

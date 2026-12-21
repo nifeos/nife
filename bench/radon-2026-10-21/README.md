@@ -26,8 +26,8 @@ known. That re-enumeration also ended this capture (`Device not configured`).
 
 Both reached the `swish` prompt, the first radon boots in `bench/` to do so. Each printed `payload
 came from net`, `nife self-test: 11 of 13 passed, 2 absent: blockdev deviceirq`, `uart shape:
-registers 4 byte(s) apart, 32-bit access (device tree), passed to the console and input drivers`,
-`progenitor: network stack up; DHCP leased 192.168.8.200` and the prompt. `script/board-console
+registers 4 byte(s) apart, 32-bit access (device tree), passed to the console and input drivers`.
+Each printed `progenitor: network stack up; DHCP leased 192.168.8.200` and the prompt. `script/board-console
 --replay 890-boot-to-prompt.log --board radon --until prompt` reports `reached shell prompt`.
 
 `board-console` sends nothing but the soak's stop byte, so the keystrokes were written by a second,

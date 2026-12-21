@@ -1,14 +1,14 @@
 # The filesystem benchmark moves from RedoxFS to ext4 (2026-12-08, UTC)
 
 Milestone 1131 (ext4 becomes the launch store) pointed `fs_service::FILE_SERVER` at
-`ext4_server_program` and built the file disk with `ext4_from_tree`, so `kernel/src/bench/filesystem.rs`
+`ext4_server_program` and built the file disk with `ext4_from_tree`. So `kernel/src/bench/filesystem.rs`
 has run through `ext4_server` since `4ffb5382b8`. This directory holds the rows on either side of that
-change, so a reader of the series sees a change of backend and not a regression or a gain.
+change. So a reader of the series sees a change of backend and not a regression or a gain.
 
-**The backend changed here, and the two columns are not one series.** The operations are the same
-(`fs_read`, the six `fs_throughput` phases, `fs_walk`, `fs_walk_bound`: same client roles, same file,
-same fixed-seed offsets, same 16 transfers of 64 KiB). The device is the same virtio-blk disk, the
-block server is the same, and the file server and the volume format are the ones that differ.
+**The backend changed here, and the two columns are not one series.** The operations are the same:
+`fs_read`, the six `fs_throughput` phases, `fs_walk` and `fs_walk_bound`. They also share the client
+roles, file, fixed-seed offsets and 16 transfers of 64 KiB. The device is the same virtio-blk disk,
+and the block server is the same. The file server and the volume format are the ones that differ.
 
 | item | before | after |
 |---|---|---|
@@ -17,11 +17,11 @@ block server is the same, and the file server and the volume format are the ones
 | command | `NIFE_ACCEL=tcg script/bench --real --smp --release` | the same |
 | host | an x86_64 Linux host, QEMU 11.1.1 `virt`, 4 harts, plain TCG, wall clock | the same |
 
-Both runs carry one local edit that is not committed: the primitive rows before `fs_read` are skipped,
-because under TCG with four harts `ipc_rtt` asserts that no send blocked and panics before any
-filesystem row prints. One run each, so the numbers are indicative; TCG wall-clock figures move by a
-large factor from run to run (`fs_walk`'s five runs in `after-probes.txt` span 346 to 1150 ms). No
-Hypervisor.framework host was available; the HVF figures, when someone runs `script/bench --real
+Both runs carry one local edit that is not committed: the primitive rows before `fs_read` are skipped.
+Under TCG with four harts, `ipc_rtt` asserts that no send blocked and panics before any filesystem row
+prints. One run each, so the numbers are indicative. TCG wall-clock figures move by a large factor
+from run to run (`fs_walk`'s five runs in `after-probes.txt` span 346 to 1150 ms). No
+Hypervisor.framework host was available. The HVF figures, when someone runs `script/bench --real
 --smp` on one, belong in the next dated directory and continue from the `after` column.
 
 | row | RedoxFS ns/iter | ext4 ns/iter | RedoxFS MiB/s | ext4 MiB/s |
@@ -41,8 +41,8 @@ The full rows and probes are `before-rows.txt`, `before-probes.txt`, `after-rows
 
 ## What the change of backend explains, and what it does not
 
-- `fs_record_read` is defined by RedoxFS's 128 KiB record, which ext4 has no analogue of; its
+- `fs_record_read` is defined by RedoxFS's 128 KiB record, which ext4 has no analogue of. Its
   "record-aligned" read is an ordinary aligned read there. Its 67-fold slowdown is the one figure here
-  that is large and not understood, and is recorded as a BUGS entry on `fs_throughput`.
+  that is large and not understood. It is recorded as a BUGS entry on `fs_throughput`.
 - `fs_seq_read` and `fs_seq_write` run faster on ext4, and `fs_rand_write`, `fs_rand_read`, `fs_read`
   and the two walks slower. The cause of each is not separated here.

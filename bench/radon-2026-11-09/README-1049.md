@@ -29,7 +29,7 @@ ran the payload. `results.py` reads the last run in a log, so the table is the s
 ## What the table says
 
 Every judged row passed. The RECORDED rows are answers and carry their limits in
-the milestone's item 4 and in the crate's README "Hardware evidence" section: the reset state is
+the milestone's item 4 and in the crate's README "Hardware evidence" section. The reset state is
 what the bootloader left, `BCONF` bit 3's meaning holds only if nothing wrote `MODE` since reset, and
 no `LFSR_LOCKUP` appeared in 1,048,576 generations, so whether a reseed clears it is open. Row 9g
 reads "not run": no outside statistical suite was present, and the in-checker battery on one capture

@@ -4,7 +4,7 @@ A queue spinlock for `no_std` code whose waiters park. It is the MCS (Mellor-Cru
 lock of 1991 with the lock word of Linux's queued spinlock: one word holds a held bit and the slot
 of the last taker in line. A take that finds the word zero (free, nobody in line) takes the lock
 with one compare-and-swap, and an uncontended release is one compare-and-swap back; neither touches
-a node. Any other taker joins the line by writing its slot into the word, and waits its turn: the
+a node. Any other taker joins the line by writing its slot into the word, and waits its turn. The
 taker at the front waits for the held bit to clear, and every taker behind it waits on its own
 node, on its own cache line, for the one ahead to hand it the front. Takers in line enter in the
 order they joined.
@@ -29,9 +29,9 @@ not reentrant. It has no `try_lock`, because a taker that has joined cannot leav
 not poison, and it does not mask interrupts.
 
 `QueueLock::new` is `const`, so a static can hold one. `lock` waits its turn, `lock_queued` does the
-same and calls a closure once the taker holds its place (it took the free lock, or joined the line),
+same and calls a closure once the taker holds its place (it took the free lock, or joined the line).
 `lock_noting_wait` calls a closure only when the lock was held or had takers in line at the first
-look, and `get_mut`, `into_inner`, `Default` and `Debug` behave
+look. `get_mut`, `into_inner`, `Default` and `Debug` behave
 as they do on `std::sync::Mutex` (the debug print never takes the lock). `T` may be unsized.
 
 ## EXAMPLES
@@ -57,7 +57,7 @@ assert_eq!(*unsafe { HITS.lock(0) }, 2);
 Five loom models run the crate's own lock, with every waiter parking at once (a spin limit of zero),
 so loom explores the parking handshakes rather than the spin:
 
-- Two takers each append their slot and how they entered inside the lock: no update is lost, every
+- Two takers each append their slot and how they entered inside the lock. No update is lost, every
   access to the data is ordered against every other, a taker that joined behind another enters
   straight after it, and no parked waiter is left parked (loom reports a deadlock when every thread
   is parked).
@@ -71,17 +71,19 @@ so loom explores the parking handshakes rather than the spin:
 - The two-taker model with the releaser's fence removed loses a wake-up, as it must. That model
   passes only when loom reports the deadlock, so it shows the check can fire.
 
-Two Kani harnesses check the bookkeeping on the crate's own steps. For up to three slots moving
-through every step of a take and a release (the fast path, the join, the link, the hand-over, the
-take at the front, the release) in any order Kani chooses, at most one slot holds and the held bit
-says whether one does, the tail names the last slot still in line, at most one slot is at the
-front, a fast-path take never finds anyone in line, and a take through the line is always the
-earliest joiner still in it. The second checks that the words naming a slot round-trip for every
-slot and never collide with the held bit or with nobody.
+Two Kani harnesses check the bookkeeping on the crate's own steps. The first moves up to three
+slots through every step of a take and a release, in any order Kani chooses. The steps are the
+fast path, the join, the link, the hand-over, the take at the front and the release. It checks
+that at most one slot holds and the held bit says whether one does. It checks that the tail names
+the last slot still in line and that at most one slot is at the front. It checks that a fast-path
+take never finds anyone in line and that a take through the line is always the earliest joiner
+still in it. The second checks that the words naming a slot round-trip for every slot and never
+collide with the held bit or with nobody.
 
-Host tests run the standard methods, check that an uncontended take leaves the word clear, that a
-taker finding the lock free joins behind a waiter already in line, and that parked waiters enter
-in join order and are each woken, and run four threads through twenty thousand takes each.
+Host tests run the standard methods and check that an uncontended take leaves the word clear. They
+check that a taker finding the lock free joins behind a waiter already in line, and that parked
+waiters enter in join order and are each woken. They run four threads through twenty thousand takes
+each.
 
 Loom checks the ordering of every access to the data, which is exclusion and publication in one
 property. Loom runs one thread at a time, so for this lock the ordering check is the whole exclusion

@@ -10,7 +10,7 @@ halves. `no_std`; one dependency, `boot_ladder`, for the tally and the check nam
   in three words, the `flag` bits, and the facts listed in `word`. `KernelHalf::to_words` writes
   it and `KernelHalf::from_words` reads it, returning `None` for a page without the magic.
 - `self_test_program`: the program's capability slots (`slot`), where the kernel-half page, the
-  transcript and the image table are mapped, the image table's layout (`image`, `header`,
+  transcript and the image table are mapped. The rest is the image table's layout (`image`, `header`,
   `image_virtual_address`, `images_fit`), the entropy sources (`entropy_source`) and the two
   messages the program sends on its report endpoint (`message`).
 
