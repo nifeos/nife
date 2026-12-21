@@ -17,10 +17,12 @@ and cleaned with `briefs/bench-session.md` step 6's `tr`.
 
 Discovery, clocks and resets passed in the order the block lists them:
 
-    soak-test-watchdog: found the JH7110 watchdog: starfive,dskit-wdt at 0x13070000, its clocks and resets in the SYS CRG at 0x13020000 (named by this machine's tree)
-    soak-test-watchdog: 2 of 2 reset(s) released, 0 step(s) rejected, 0 specifier(s) skipped
-    soak-test-watchdog: the counter runs at 23999850 Hz, measured against this kernel's timer. ...
-    soak-test-watchdog: ARMED. THIS BUILD RESETS THE MACHINE IF THE SOAK STOPS BEATING: 720000000 ticks ...
+```
+soak-test-watchdog: found the JH7110 watchdog: starfive,dskit-wdt at 0x13070000, its clocks and resets in the SYS CRG at 0x13020000 (named by this machine's tree)
+soak-test-watchdog: 2 of 2 reset(s) released, 0 step(s) rejected, 0 specifier(s) skipped
+soak-test-watchdog: the counter runs at 23999850 Hz, measured against this kernel's timer. ...
+soak-test-watchdog: ARMED. THIS BUILD RESETS THE MACHINE IF THE SOAK STOPS BEATING: 720000000 ticks ...
+```
 
 The soak ran to `t=608s` with no reset. Every `petted` line read between 594,358,858 and
 599,367,957 of 720,000,000 ticks left: one beat's worth gone, and the reload taking each time.

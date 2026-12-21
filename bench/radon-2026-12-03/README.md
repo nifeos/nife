@@ -11,7 +11,7 @@ Each boot printed `nife: payload came from net`, and no boot printed a panic, tr
 
 ## What ran
 
-The kernel is `main` at `c033dbd61c380ba38e5aad21e8cfd64ec654df52` **plus `bench-diagnostic.diff`**
+The kernel is `main` at `c033dbd61c380ba38e5aad21e8cfd64ec654df52` plus `bench-diagnostic.diff`
 (this directory), a throwaway commit that was never pushed and is not for merging. The diff adds
 register reads, `BENCH` prints, and a wedge on a typed `w`. It adds no register write of its own.
 To rebuild, check out that commit, `git apply` the diff, and build the row's command.
@@ -27,7 +27,7 @@ network script, SHA-256 `a90daccb89ade8c34468265576f8f5f5207dac3e27c522bcddf0613
 D-pcie boot with the script quoted under [The served script](#the-served-script), SHA-256
 `e9b68ddb290a4f2d70ceea91bda035269cfe414681caf5e50221a22f752be904`.
 
-**The PCIe boots do not use the firmware's device tree.** That tree has two PCIe nodes. Both are
+The PCIe boots do not use the firmware's device tree. That tree has two PCIe nodes. Both are
 `status = "disabled"` with the vendor compatible `plda,pci-xpressrich3-axi`, so stock nife leaves the
 port off; boots 1 and 2 print `port One stays off`. The served script moves the tree to
 RAM and adds one `starfive,jh7110-pcie` node, `/soc/pcie@9c0000000`, with the values of Linux v6.12
@@ -79,7 +79,7 @@ All six PCIe boots (3 to 8) print the same values.
 - `link up after 1 read(s), status 0x00000130, 3 window(s) translated`, with the diagnostic's
   `3 us after the 100 ms wait`. A poll budget of 10 reads would also have passed these boots.
 - `33 function(s) over 2 bus(es)`: the root port `1556:1111` at 00:00.0, then the drive, `15b7:5009`
-  class `010802`, at 01:00.0 **and** at 01:01.0 through 01:1f.0. This bridge answers for each device
+  class `010802`, at 01:00.0 and at 01:01.0 through 01:1f.0. This bridge answers for each device
   number on bus 1 with the same drive. The drive is one device; the other 31 entries are aliases. No
   configuration read trapped.
 - Zero misses in five cold boots excludes only a miss rate above about 45 percent, at 95 percent.
@@ -90,7 +90,7 @@ Register words printed before and after the kernel's write, in all six boots:
 `0x600 0x0000003b -> 0x0000007b, 0x604 0 -> 0`.
 
 - `0x600` was `0x3b` before the write: enabled, with size field `0x1d`.
-- The kernel **ORs** in the size field `0x25`, so the result holds `0x3d`, not `0x25`. By the encoding
+- The kernel ORs in the size field `0x25`, so the result holds `0x3d`, not `0x25`. By the encoding
   in `translated_size_bytes`, `0x25` is 2^38 bytes, `0x1d` is 2^30 and `0x3d` is 2^62. The read-back
   therefore does not show the 2^38 window the code asks for. What the hardware does with `0x3d` is
   not known.

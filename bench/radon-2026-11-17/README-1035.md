@@ -16,7 +16,7 @@ of one network-booted image, judged by `helpers/crate_hardware_run.py`.
 
 Both boots show `nife: payload came from net`, so the card's old kernel did not run. The log
 copies went through the bench-session `tr` that drops control bytes (a backspace, NUL and SOH
-the UART emitted, 13 bytes per log, no line removed); the rest is as the board printed it, so the
+the UART emitted, 13 bytes per log, no line removed). The rest is as the board printed it. The
 board's serial number, MAC addresses and private LAN addresses are in, as in the milestone 1049
 logs. The unfiltered captures hash to `aba2b2b3bb4924e4f2ee4c07ca2492076d2b7421970f74af24a2e74767ddd6a0`
 (boot 1) and `ba52ccaa38a38849c6b23621864790cc2639070e264aeb371b4d625f5e30fdb6` (boot 2).
@@ -49,6 +49,6 @@ Exit status 0. The judge reads only the banner and the `true_random_number_gener
 shows that the crate version and commit the board printed are the ones the tag and the lockfile
 name, and that two boots that each started at the firmware banner drew different bytes. Two draws are two measurements; they do not
 show that the output is unpredictable (the logs of milestone 1049 (`jh7110_entropy` is ready to publish: the release review's findings) hold the statistics). Nothing in the logs
-records that the board was powered off for ten seconds between the boots (step 5); the two
+records that the board was powered off for ten seconds between the boots (step 5). The two
 captures were saved two minutes apart, and the `[drive: ...]` lines are the bench driver's own
 notes, not the board's.

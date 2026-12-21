@@ -55,13 +55,13 @@ machine it boots on, not the TCG one its configure step would dump.
 `build.sh` is the first build, with `ARM_CPU=cortex-a57`. `build4.sh` is the last, with
 `cortex-a53`. Between them, three edits were made by hand, in this order:
 
-1. **The 16-bit ASID check.** In each non-hyp copy of `kernel/src/arch/arm/kernel/boot.c`:
+1. The 16-bit ASID check. In each non-hyp copy of `kernel/src/arch/arm/kernel/boot.c`:
    `if (!config_set(CONFIG_ARM_HYPERVISOR_SUPPORT) && !check16BitASID())` became
    `if (0 && ...)`. Nothing else in the kernel was changed.
-2. **The loop-averaged IPC app.** `loop-patch.sh` was run in the copy that builds the loop variant.
+2. The loop-averaged IPC app. `loop-patch.sh` was run in the copy that builds the loop variant.
    It makes sel4bench's ipc app read `CNTVCT_EL0` and stamp before the first and after the last of
    10,000 passes. The kernel gets `-DKernelArmExportVCNTUser=ON` so EL0 may read the counter.
-3. **IPC only.** `-DHARDWARE=OFF -DFAULT=OFF -DIRQUSER=OFF -DSCHED=OFF -DSIGNAL=OFF -DMAPPING=OFF
+3. IPC only. `-DHARDWARE=OFF -DFAULT=OFF -DIRQUSER=OFF -DSCHED=OFF -DSIGNAL=OFF -DMAPPING=OFF
    -DSYNC=OFF -DAllowUnstableOverhead=ON`. The IRQ benchmark aborts the whole run on this platform
    ("Platform does not support ltimers") before the JSON is printed.
 

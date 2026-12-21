@@ -2,26 +2,28 @@
 
 Milestone 1133 (filesystem operations on one ext4 volume, through nife and through Linux), step 8
 of journey 6. Each architecture runs the same workload on a fresh copy of one ext4 image, once
-through nife's `ext4_server` and once through the Linux kernel's ext4 driver, as guests of the
-same QEMU on the same host at the same accelerator. A difference in a row belongs to the system
-under the file system, not to the file system.
+through nife's `ext4_server` and once through the Linux kernel's ext4 driver. The runs are guests
+of the same QEMU on the same host at the same accelerator. A difference in a row belongs to the
+system under the file system, not to the file system.
 
 The method choices below (which operations, which sizes, which cache state, `O_DIRECT` as the
-matching Linux row, the `sync` mount) are provisional: the milestone left them open, and they follow
-the common practice of a `fio` direct-I/O run for data and an `mdtest`-style loop for metadata.
+matching Linux row, the `sync` mount) are provisional. The milestone left them open, and they
+follow the common practice of a `fio` direct-I/O run for data and an `mdtest`-style loop for
+metadata.
 
 ## Host and tier
 
 - A two-socket x86_64 server with 80 logical CPUs visible to the run, QEMU 11.1.2 (the build
   `script/ci-qemu` pins), one QEMU at a time.
-- **x86_64: KVM on both sides.** The guest runs on the host's cores.
-- **aarch64 and riscv64: plain TCG on both sides.** An x86_64 host cannot virtualize either, so
+- x86_64: KVM on both sides. The guest runs on the host's cores.
+- aarch64 and riscv64: plain TCG on both sides. An x86_64 host cannot virtualize either, so
   both columns are emulated CPUs on the wall clock. They compare the two systems under emulation
   and say little about silicon, where the same comparison waits for the ext4 launch store.
 - Machines are the ones nife's own runners use: aarch64 `virt` with a Cortex-A72, GICv2, 256 MiB,
-  four harts, virtio-blk on the MMIO bus; x86_64 `q35`, `-cpu max`, 256 MiB, two harts, virtio-blk
-  on PCI; riscv64 `virt`, `rv64`, 256 MiB, two harts, virtio-blk on MMIO with OpenSBI. The image is a
-  raw file on the host's disk with QEMU's default cache mode, the same for both guests.
+  four harts, virtio-blk on the MMIO bus. On x86_64 they are `q35`, `-cpu max`, 256 MiB, two
+  harts, virtio-blk on PCI; on riscv64 they are `virt`, `rv64`, 256 MiB, two harts, virtio-blk on
+  MMIO with OpenSBI. The image is a raw file on the host's disk with QEMU's default cache mode, the
+  same for both guests.
 
 ## The volume
 
@@ -53,7 +55,7 @@ a phase, with eight untimed warm-up transfers before each read phase. `fs_record
 because it is a RedoxFS record geometry that ext4 has no analogue of (nife's `BUGS` on
 `fs_throughput`).
 
-**Linux rows.** Every row prints in ns per operation (a data row is one 64 KiB transfer).
+Linux rows. Every row prints in ns per operation (a data row is one 64 KiB transfer).
 
 - Data rows run twice. `fs_direct_*` opens with `O_DIRECT`: nife's server caches no data, so this is
   the matching row. `fs_buffered_*` is how an ordinary program reads and writes a file.
@@ -65,7 +67,7 @@ because it is a RedoxFS record geometry that ext4 has no analogue of (nife's `BU
   has no way to drop its caches, so it has no matching row. Every other `fs_ops_*` row is warm: it
   runs on a directory the run just made.
 
-**What is held equal and what is not.** Equal: image bytes, QEMU and its flags, accelerator, memory,
+What is held equal and what is not. Equal: image bytes, QEMU and its flags, accelerator, memory,
 hart count, offsets, payload generator, operation counts. Not equal, and worth a reader's weight:
 
 - nife's x86_64 runner puts its virtio devices behind an emulated IOMMU; the Linux guest has none.
@@ -103,18 +105,18 @@ The tables beside this file carry every row with its range and the other Linux r
 
 ### What the numbers say
 
-- **Against Linux's default mount, nife is slow on every operation that changes the volume**: 200
-  times on create, 190 times on rename, 400 times on unlink under KVM, and 14 to 24 times (create,
-  rename) and 23 to 51 times (unlink) under TCG. Linux answers those from memory and commits the
-  journal seconds later.
-- **Against Linux's `sync` mount, which commits each operation as nife appears to, the same rows
-  are within a factor of one to three** on x86_64 (rename 1.5, create 2.2, unlink 0.8) and at 0.5 to
-  1.0 times on aarch64 and riscv64 (create 0.9 to 1.0, rename 0.8, unlink 0.5 to 0.7). So most of the
-  metadata gap is that nife makes an operation durable before it replies, and a device flush
+- Against Linux's default mount, nife is slow on every operation that changes the volume. Under
+  KVM it is 200 times slower on create, 190 times on rename and 400 times on unlink. Under TCG it
+  is 14 to 24 times slower on create and rename and 23 to 51 times on unlink. Linux answers those
+  from memory and commits the journal seconds later.
+- Against Linux's `sync` mount, which commits each operation as nife appears to, the same rows are
+  within a factor of one to three on x86_64 (rename 1.5, create 2.2, unlink 0.8). They are at 0.5 to
+  1.0 times on aarch64 and riscv64 (create 0.9 to 1.0, rename 0.8, unlink 0.5 to 0.7). So most of
+  the metadata gap is that nife makes an operation durable before it replies, and a device flush
   dominates under both.
-- **The data path is 16 to 34 times Linux's `O_DIRECT` on x86_64 under KVM** (sequential write 26,
+- The data path is 16 to 34 times Linux's `O_DIRECT` on x86_64 under KVM (sequential write 26,
   random write 34, reads 16), and 5 to 18 times under TCG. The cause is not measured here.
-- **Listing is the one place nife is ahead under TCG** (0.3 to 0.5 times Linux's time), where Linux's
+- Listing is the one place nife is ahead under TCG (0.3 to 0.5 times Linux's time), where Linux's
   per-entry `readdir` cost is high on an emulated CPU, and 6 times behind under KVM.
 - `fs_ops_fsync` is within 1.4 times Linux's on x86_64 and 3 to 10 times behind under TCG, where
   nife's figure swings by a factor of 70 between runs.
@@ -124,14 +126,14 @@ The tables beside this file carry every row with its range and the other Linux r
 Recorded as a `BUGS` entry on `fs_operations` in `kernel/src/bench/filesystem.rs`; nothing here
 fixes them.
 
-- **Metadata operations that change the volume cost 4.7 to 8.2 ms each under KVM and 8 to 12 ms
-  under TCG.** The crate documentation of
+- Metadata operations that change the volume cost 4.7 to 8.2 ms each under KVM and 8 to 12 ms
+  under TCG. The crate documentation of
   `ext4_server` says writes are deferred to a commit interval, as on Linux, yet a create costs about
   what Linux's synchronous mount costs. The likely cause is a write-through of every changed block
   (inode, bitmaps, directory block, journal) to the block server for each operation, and a device
   flush per operation. Counting block requests and flushes per operation in `ext4_server` would show
   which; no such counter exists.
-- **A 64 KiB transfer costs 4 to 16 ms.** The block server's per-4 KiB cost, which milestone 38
+- A 64 KiB transfer costs 4 to 16 ms. The block server's per-4 KiB cost, which milestone 38
   measured at tens of microseconds on another host, accounts for about a tenth of it. The rest is not located.
 
 ## Reproduce
@@ -149,7 +151,7 @@ ACCEL=tcg systemd-run --user --scope -p MemoryMax=24G \
 ```
 
 The script builds nife's bench boot (`script/bench --real --smp --release --extra-features
-filesystem_rows_only`, with `--x86` or `--riscv64`), runs it five times from copies of one image,
-boots Linux five times from copies of the same image (`run_linux_fs_operations.sh`), and prints the
-table (`fs_operations_table.py`). Raw logs stay in `$OUT` (default `$HOME/.cache/nife-fsops/results/<arch>`),
+filesystem_rows_only`, with `--x86` or `--riscv64`). It runs it five times from copies of one
+image and boots Linux five times from copies of the same image (`run_linux_fs_operations.sh`). Then
+it prints the table (`fs_operations_table.py`). Raw logs stay in `$OUT` (default `$HOME/.cache/nife-fsops/results/<arch>`),
 off the tree.

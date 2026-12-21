@@ -32,9 +32,9 @@ digest `ae7fd5c3b1196aa09784f39fc90ad49daab39b7939f9194c83e77d0416fc87e8`.
 L0 ran on Fedora Workstation Live 44 (`Fedora-Workstation-Live-44-1.7.x86_64.iso`, SHA-256
 `1620295f6a00c27c3208f0c00b8ece4eab1ec69b9002152d97488bf26a426ddf`), kernel
 `6.19.10-300.fc44.x86_64`. The build record's rehearsal passed (`rehearse-fedora: pass`): it booted
-Fedora 44 Live under QEMU with SELinux enforcing and no denials, ran both capture scripts against
-stand-ins for the CH343 and the Ultra, and checked both line-coding directions, the L0 four lines
-and the scrub. The build record's probe check also passed (`check-probe: pass`): three waits, each
+Fedora 44 Live under QEMU with SELinux enforcing and no denials, and ran both capture scripts
+against stand-ins for the CH343 and the Ultra. It checked both line-coding directions, the L0 four
+lines and the scrub. The build record's probe check also passed (`check-probe: pass`): three waits, each
 before its `GET_MAX_LUN`, with timer gaps 1.055, 0.980 and 1.060 seconds.
 
 ## The arrangement
@@ -47,7 +47,7 @@ both. W1 therefore booted the probe from the Ultra in the front jack (controller
 own boot stick. The Cruzer (`0781:5530`) on controller port 4, the leftmost rear jack facing the
 back, was the control drive. The keyboard sat on port 7. A USB 2 hub on port 2, with its SuperSpeed
 half on port 23 and a microphone behind it, remained attached, and the mouse sat in the rear port 5
-jack; none of these touches the Ultra on root port 1.
+jack. None of these touches the Ultra on root port 1.
 
 For L0 the Cruzer held the Fedora 44 Live image and booted xenon. The Ultra was unplugged while the
 scripts were copied to `/tmp`; it was mounted only to copy them and, at the end, to receive the

@@ -59,7 +59,7 @@ Their ramdisks are `f758b2a8e6b4012ae30f1e32258ebfbf4857d4180ee99454f0b4da377b04
 its own `bootargs`; R6's is the build's own, unedited. Each head had passed CI before it booted.
 
 R1, R2, R5 and R6 booted through the card's own `boot.scr`. With no card in R3 and R4 there is no
-`boot.scr`, so the session stopped autoboot at the U-Boot prompt over the serial console and typed
+`boot.scr`, so the session stopped autoboot at the U-Boot prompt over the serial console. It typed
 `setenv autoload no`, `dhcp`, `setenv serverip <the TFTP host>`,
 `tftpboot 0x84000000 nife-network-boot.scr.uimg` and `source 0x84000000`. Each byte sent is
 noted in the log as `[uart.py sent ...]`.
@@ -86,9 +86,9 @@ were removed from each, so the files read as text.
 | card clock | 49500000 Hz on both slots, where the tree asks 50000000 Hz | the same | the same |
 
 Each recovery verdict is the same sequence: a 1-card-clock data read timeout injected into CMD18 of
-8 blocks from block 0 gives `DataTimeout { command: 18, .. }`, the automatic CMD12 does not answer,
-the driver sends one CMD12, CMD13 then reads state 4 (tran), and blocks 0..8 read again match the
-read before the injection.
+8 blocks from block 0 gives `DataTimeout { command: 18, .. }`, and the automatic CMD12 does not
+answer. The driver sends one CMD12, CMD13 then reads state 4 (tran), and blocks 0..8 read again
+match the read before the injection.
 
 R2's busy step, polled FIFO, eight writes of each kind over sectors 2040..2048, in microseconds to
 the first STATUS read with DAT0 released:

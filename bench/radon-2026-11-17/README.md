@@ -73,7 +73,8 @@ that this is what ran. The peer was `<host>:9494`.
 
 The kernel brought the port up, read RGMII from the syscon, found the MAC core at version
 `0x4152`, negotiated 1000 Mbit/s full duplex, leased an address by DHCP and received 104857600
-bytes in 5.445 s: 154.033 Mbit/s, 27139 receive calls. The rate is radon's own `transfer` line, from the board's 4 MHz counter.
+bytes in 5.445 s. That is 154.033 Mbit/s, 27139 receive calls. The rate is radon's own `transfer`
+line, from the board's 4 MHz counter.
 
 What it does not say: the peer was a laptop reaching the board through a USB ethernet adapter, and
 this is one run. The figure is bounded by that peer and adapter and says nothing about the link's ceiling, and
@@ -94,8 +95,8 @@ every component binary. Images: `nife-vf2.img` SHA-256
 `321fb83c6dd55f651d978cfb3a785eeb00b5fc256debdbc84805ab5df3bd6c0a`.
 
 The log has `reboot: JH7110: no PMIC route: this archive carries no route program`, then `reboot`
-typed at the prompt, `SBI SRST system_reset, reset type 1 (cold reboot)`, and no firmware banner:
-the console prints `i2c read: read reg 32 to` repeatedly and ends at `cannot read pmic power
+typed at the prompt, `SBI SRST system_reset, reset type 1 (cold reboot)`, and no firmware banner.
+The console prints `i2c read: read reg 32 to` repeatedly and ends at `cannot read pmic power
 register`. So in this run the SBI reset alone did not restart the board. The control run (step 1,
 route present, board reset through the route) is `pmic-route-step1-3499.log`, below.
 
@@ -117,7 +118,7 @@ and one card (29818 MiB). The eMMC socket answers `NoCard(NoResponse(1))`; it ho
   1.5 percent; the EL0 step then hit the refusal. Only the numbers count.
 - `storage-bench-scratch-488.log`: the build writes only the eight sectors before the first
   partition (sectors 2040 to 2047). Lines 1 to 24 are not part of this run: they are a late flush
-  of the UART buffer from an earlier run whose console was not logged, so the log opens mid-line
+  of the UART buffer from an earlier run whose console was not logged. So the log opens mid-line
   and holds that run's tail (writes verified, then the EL0 server start). The run proper starts at
   the U-Boot banner on line 25. It verified the polled and IDMAC writes (`Verified(2040, 8, true)`
   twice) and then `user thread 4294967302 killed: scause 0xf (code 15)`, the EL0 block server
@@ -160,9 +161,9 @@ beside its entry. `<host>` is the TFTP host's LAN address.
   board reset, which the withheld-route run did not do.
 - Caveats: this replaces the step 1 log of the first session, whose only copy was lost when its
   worktree was pruned. It is not the same run as that one. It has no card, so after the reset the
-  driver did not interrupt U-Boot, the autoboot countdown ran to 0, U-Boot found no card, tried a
-  net boot from the router instead of the TFTP host, got `TFTP server died`, and the log ends at
-  the `StarFive #` prompt. The earlier run, with a card, booted back to the shell. That difference
+  driver did not interrupt U-Boot, the autoboot countdown ran to 0, and U-Boot found no card. It
+  tried a net boot from the router instead of the TFTP host, got `TFTP server died`, and the log
+  ends at the `StarFive #` prompt. The earlier run, with a card, booted back to the shell. That difference
   is the card, not the route. Step 1 and step 2 differ in the packaged route program and are separate runs on one board.
 
 ### The fix for #3694 (`storage-bench-scratch-3695-fix.log`)

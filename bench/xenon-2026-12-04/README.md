@@ -39,17 +39,17 @@ in `session.log` and is not a result.
 
 ## What the log shows
 
-- **The PCI walk** (lines 167 to 187) lists the same 17 functions as
+- The PCI walk (lines 167 to 187) lists the same 17 functions as
   `bench/xenon-2026-12-03/keyboard-crate-8d2eb653.log` lines 88 to 108, byte for byte, ending
   `17 function(s) over 3 bus(es) of the 128 described`. The root ports `00:1b.0` and `00:1c.0` lead
   to buses 01 and 02, and each has one device: `01:00.0 1344:5411` and `02:00.0 8086:24fd`.
-- **Self-tests** (line 339): `v1 12 of 15 passed, 3 absent: block_device clock
+- Self-tests (line 339): `v1 12 of 15 passed, 3 absent: block_device clock
   true_random_number_generator`, the same three absences as 2026-12-03.
-- **Keyboard and screen**: line 245, `a keyboard on port 5 (low speed, c0f4:08f5); its keys reach the
+- Keyboard and screen: line 245, `a keyboard on port 5 (low speed, c0f4:08f5); its keys reach the
   shell`. Line 248, `3840x2116 pixels of it at scale 2 served by framebuffer_driver, a 137x40 terminal
   on it`.
-- **Network**: line 268, the e1000e has no link, so no stack started.
-- **`walk ends: NotPresent`** (line 326) is not the PCI walk. `report_walk` in
+- Network: line 268, the e1000e has no link, so no stack started.
+- `walk ends: NotPresent` (line 326) is not the PCI walk. `report_walk` in
   `kernel/src/arch/x86_64/exceptions.rs` prints it, as part of the page-table walk it reports for a user
   thread the self-tests kill on purpose. `bench/xenon-2026-12-03/keyboard-crate-8d2eb653.log` line 244
   has the same diagnostic in the same place, a level 2 entry `[5] = 0x0000000000000000` ending the walk.

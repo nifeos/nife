@@ -20,7 +20,7 @@ features `board,soak_test,reboot_soak_test`. The same build passed its QEMU rehe
 ## How the boots ran
 
 calef powered radon on once, at about 19:58 UTC. Every later boot was the previous draw's own
-reset: after 120 seconds of soak, the kernel wrote the AXP15060 directly (milestone 592 (radon's
+reset. After 120 seconds of soak, the kernel wrote the AXP15060 directly (milestone 592 (radon's
 cold reboot dies in OpenSBI's PMIC write)), and the board came back through `U-Boot SPL` and
 `nife: payload came from net`. That held on 13 of 13 draws, with no plug cycle after the first.
 

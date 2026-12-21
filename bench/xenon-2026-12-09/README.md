@@ -42,9 +42,9 @@ entry "Boot SystemRescue with serial console (ttyS0,115200n8)" puts the shell th
 
 ## The logs
 
-Each log is the capture with four changes: terminal escape sequences (GRUB's screen drawing and the
-shell's OSC 3008 marks) are removed, carriage returns become line ends, other control bytes are
-dropped, and every unit serial number is replaced with `<serial withheld>`. That covers the device
+Each log is the capture with four changes. Terminal escape sequences (GRUB's screen drawing and the
+shell's OSC 3008 marks) are removed, carriage returns become line ends, and other control bytes are
+dropped. Every unit serial number is replaced with `<serial withheld>`. That covers the device
 serials in dmesg, the NVMe serial in `nvme list`, the serial adapter's device node name, and one
 usbmon line whose payload is the Ultra's serial string descriptor in UTF-16, which reads
 `<serial string descriptor withheld>`. The probe images withhold serial strings themselves. The

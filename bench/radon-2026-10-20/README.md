@@ -31,11 +31,11 @@ directory served. Every boot printed `payload came from net` and `job-mix: done`
 
 ## Where the mechanics differed from the procedure
 
-- **Console capture.** The console was logged with GNU `screen`'s logging on the CH343 serial port,
+- Console capture. The console was logged with GNU `screen`'s logging on the CH343 serial port,
   not with `script/board-console`, because the lane had to type at U-Boot and
   `script/board-console` has no mode that does. `screen` logs what the board sends, so the typed
   commands appear only as U-Boot echoed them, and the key that stopped the countdown does not.
-- **Server address and archive name.** The card's boot script dates from 2026-09-16. It asks for an
+- Server address and archive name. The card's boot script dates from 2026-09-16. It asks for an
   older server address than patagonia's and fetches the archive under its old name,
   `nife-initrd.img`. At each boot's autoboot countdown the lane sent a key, then `setenv
   nife_boot_server 192.168.8.192` and `boot`. A copy of the archive was served as `nife-initrd.img`

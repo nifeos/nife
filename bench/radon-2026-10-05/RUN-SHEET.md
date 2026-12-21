@@ -27,11 +27,11 @@ on the linked ELF: `PERCPU_SHIFTED` at `0xffffffc080253880` (0 mod 128), so the 
 `...898`, 24 mod 128 (and 24 mod 64, which is what matters on the U74's 64-byte line). `main`'s
 blocks are 0 mod 128 by construction.
 
-**One confound in the control, carried over from HVF.** The wrapper makes `PERCPU` a reference, so
+One confound in the control, carried over from HVF. The wrapper makes `PERCPU` a reference, so
 every per-core access in the unaligned kernel is one extra load. That costs at one task as well as
 at four, so the 766 row below reads the *growth* difference, which subtracts it.
 
-**No console line names the payload.** The banner carries no commit or build id, and `main` and
+No console line names the payload. The banner carries no commit or build id, and `main` and
 `unaligned` print identical strings. The record of which payload a boot ran is the netboot log
 (`serving <root>` and the byte count of `nife-vf2.img` fetched), captured per boot below, checked
 against [`payloads.sha256`](payloads.sha256) and these sizes:
@@ -78,7 +78,7 @@ N=1; P=main
 script/board-console --for 30m --until none --log bench/radon-2026-10-05/raw-boot$N-$P.log
 ```
 
-calef, physically: **power-cycle smart plug 2 only** (radon). Never smart plug 3 (garcia). Never
+calef, physically: power-cycle smart plug 2 only (radon). Never smart plug 3 (garcia). Never
 unplug or touch the USB hub. Wait for `job-mix: done` in terminal B (U-Boot and the fetch are most
 of a boot; the timed windows are about 12 seconds), then end the console capture.
 
@@ -120,7 +120,7 @@ Ticks are radon's 4 MHz timer. Baselines are `bench/radon-2026-10-04-fix/`: `nul
 | 116 to 135 | partial: the lock was part of the rest. Boots 6 and 7 say whether `current_cap` still waits (it should not) and what the IPC rows still cost the cores |
 | 136 or above | the lock was not radon's remaining cause. If boots 6 and 7 show `current_cap` contention near zero and the job did not move, suspect the line traffic no counter sees (BUGS, `PERCPU`) |
 
-**Guard:** `null_syscall` at 1 task above 101 on `main` (99 plus 2%) is a regression to explain
+Guard: `null_syscall` at 1 task above 101 on `main` (99 plus 2%) is a regression to explain
 before any row above is claimed.
 
 This table is the 2026-10-04 one, unchanged. One thing differs from when it was written: 766 is now

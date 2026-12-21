@@ -39,7 +39,7 @@ xenon."* POST did not stop at a prompt.
 
 The firmware's boot order chose the NVMe, not the stick, because the stick is reached only through
 F12. So the boot after the reset is the kernel installed on xenon's NVMe on 2026-10-04 (a different
-entry address and an 11-region memory map, against the stick kernel's 38), which panics early:
+entry address and an 11-region memory map, against the stick kernel's 38). It panics early:
 `no PCI BAR window on this machine: the firmware map stops describing memory at 0xb759c000 but the
 host bridge's TOLUD says 0xd0000000`. That kernel does not read `SECOND_TO_STS`, so the chipset's
 own record of the reset went unread. The reset itself is the result; the second boot's failure
