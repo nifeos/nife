@@ -437,7 +437,7 @@ fi
 # the collision. An open pull request's number is the one its title names (`milestone 871 (a
 # sixth outsider pass attacks the confinement claim): ...`, `milestone/561: ...`) and only failing
 # that its branch's, because a renumbered lane keeps its branch
-# (notes/skills/developer-lane/SKILL.md, shared state) and its title is what moved. It
+# (notes/skills/developer-lane/shared-state.md) and its title is what moved. It
 # narrows the race rather than closing it: two claims in the same minute still both pass, and a
 # lane that renumbers by hand is not checked here at all. Offline, `gh` fails and this warns.
 case "$branch" in

@@ -28,7 +28,7 @@ architect: see [ARCHITECTS.md](../../../ARCHITECTS.md).
   pushed the moment it is cut, and every session lists remote branches before briefing a lane (`git
   ls-remote --heads`), because the pushed branch is the only lane ledger another session can see.
   A brief for work on an issue names the issue and tells the lane to claim it with
-  `script/claim <branch> --new-work --issue N` before anything else; check it first with
+  `script/claim <branch> --new-work --issue N` before anything else. Check it first with
   `helpers/issue_claim.py status --issue N`, and brief another issue when it is held.
   `helpers/issue_claim.py ready` lists the issues labeled `triaged` that this session's login
   may take, each with its claim command, everything that waits on the bench (`needs-bench`), and
@@ -45,9 +45,10 @@ architect: see [ARCHITECTS.md](../../../ARCHITECTS.md).
   conflicts itself, as the next section says.
 - Dequeueing. A removal rebuilds the merge group of every entry behind the one removed, and the
   builds in progress there are thrown away. Never dequeue an entry while another group builds
-  behind it unless the entry would fail: its own group has a failed check, it conflicts with `main`
-  or an entry ahead, or its group has no check runs ten minutes after the merge drain first saw it empty (at the head of the queue the
-  drain dequeues and enqueues that one itself, once, as it does a group whose runs all finished). A push is not a reason: use `script/push
+  behind it unless the entry would fail. Its own group has a failed check, it conflicts with `main`
+  or an entry ahead, or its group has no check runs ten minutes after the merge drain first saw it
+  empty. At the head of the queue the drain dequeues and enqueues that one itself, once, as it does
+  a group whose runs all finished. A push is not a reason: use `script/push
   --requeue`. When several entries must come out, remove them in one sweep, the one farthest from
   the head first, and enqueue them again in their old order, so no group is rebuilt twice. Look at
   the queue and the group's runs first; an entry that merely looks slow is not failing.
@@ -88,8 +89,8 @@ user-level agents directory (`.claude/agents` in your home directory) at its `ag
 This repository commits no copy and no link, so the definitions have one home.
 
 Ruled 2026-12-12 (UTC). A lane is a `senior-engineer`, on the model that the senior-model trial
-below gives it (Fable only when the architect asks):
-it claims, posts a specification on the pull request, and hands execution to `junior-engineer`
+below gives it (Fable only when the architect asks). It claims, posts a specification on the pull
+request, and hands execution to `junior-engineer`
 agents on the model that its definition's handoff step picks, and reviews their work. For risky
 work it has a fresh reviewer read its specification before the first handoff and its final head
 before arming (the plan and code reviews). Its definition is `agents/senior-engineer.md` in
@@ -131,7 +132,7 @@ senior lane picks its model in this order:
 When the lane ends, fill the two cells it leaves empty in its row, because only its launcher sees
 its usage: `limit_share` and `api_usd`, in the units the log's own description gives. The two
 cells hold the senior's own usage, as the harness reports it for the lane, summed over its launch
-and every resume. They do not hold the lane's total: the `notes` cell carries the usage of every
+and every resume. They do not hold the lane's total. The `notes` cell carries the usage of every
 junior and reviewer the lane launched, `rework_links` the later lanes that fixed its escaped
 defects, and the trial's analysis adds both to reach the total cost that nifeos/agent_workflow#60
 measures. How a token count is converted into a share of the weekly limit and into US dollars is
@@ -157,7 +158,7 @@ Public text never names either log or where it lives.
 
 The fuzz host files each held fuzz finding as a private security advisory. The maintainer raises at
 most one lane per open advisory, and writes a note on the advisory naming the lane that holds it,
-because the advisory list is the claim board for this kind of lane: by default such a lane works in
+because the advisory list is the claim board for this kind of lane. By default such a lane works in
 the advisory's temporary private fork and pushes nothing to nifeos/nife until its fix is approved,
 so `gh pr list --draft` shows nothing of it. Check the advisory for a holder before raising a lane. Open the private fork
 from the advisory before launching, and launch the lane on the fix-lane machine. The brief names
@@ -189,7 +190,7 @@ A maintainer session owns the kernel census's pull request: the one branch
 because a row other people quote is irreversible once it lands unreviewed. An agent reads every row
 against the `census-tsv-*` artifacts of the run the row names, and only then arms it with
 `helpers/arm.sh`. That script takes no head, so the agent compares `headRefOid` with the head it
-read just before arming and just after, and on a mismatch disarms it (`gh pr merge --disable-auto`),
+read just before arming and just after. On a mismatch the agent disarms it (`gh pr merge --disable-auto`),
 dequeues it if it is already queued (that command does not; the `dequeuePullRequest` mutation in
 `helpers/queue-hold.sh` does) and reads the new head. A later night adds its rows to the same pull
 request and disarms it. That disarm is best effort, and `helpers/queue-hold.sh` re-arms a held pull request without checking its
@@ -210,18 +211,8 @@ own finding rather than letting the silence stand for "nothing to do".
 
 ## Weekly failures
 
-A crate repository's weekly run is not a pull request gate, so a red one reaches a person only as an
-issue: the shared weekly workflow keeps one issue labeled `weekly-failure` open for each red crate and
-closes it when a later run is green. The maintainer reads them on every queue check, in both organizations:
-
-```
-gh search issues --owner nifeos --owner partsfoundry --label weekly-failure --state open
-```
-
-Each open issue gets a lane the same turn, in the repository that holds the issue; the lane reads
-the failing job in the linked run, fixes the cause by a pull request, and dispatches the weekly on
-the default branch, whose green run closes the issue. An issue left open is a red weekly that
-nobody is working.
+On every queue check, read the open `weekly-failure` issues in both organizations and give each one a
+lane the same turn ([weekly failures](weekly-failures.md)).
 
 ## What bounds lane count, and the three ceilings
 

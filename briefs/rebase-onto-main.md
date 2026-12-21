@@ -180,8 +180,8 @@ Two failures are common after a rebase and both are yours to fix:
   introduced moves to a free number; the one already on `origin/main` keeps it. Pick the lowest free
   number above 557. Rename with `git mv` and change the H1's number to match. The commit message
   and the pull request body say it was renumbered and why; the block does not (§298). Retitle the pull request with the new number and keep the branch name,
-  since renaming an open pull request's branch closes it ([the developer
-  lane](../notes/skills/developer-lane/SKILL.md), shared state).
+  since renaming an open pull request's branch closes it
+  ([shared state](../notes/skills/developer-lane/shared-state.md)).
 - A compile error about a function taking more arguments than were supplied. Some function grew
   a parameter on `main` while this branch sat. Find another call site of that function on `main` and
   pass what it passes.
