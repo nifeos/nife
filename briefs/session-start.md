@@ -139,7 +139,8 @@ session anywhere else leaves the bench list alone.
 ## 3. Treat what it reports as tasks, not as a status line
 
 Every `DIRTY` or `CONFLICTING` pull request and every `FAILURE` conclusion the survey names
-is a task to resolve, not a line to skim past ([why](session-start/reports-as-tasks.md)).
+is a task to resolve, ranked the same as keeping lanes full, not a line to skim past
+([why](session-start/reports-as-tasks.md)).
 
 ## 4. Tokens: lane count, model, and the watch list
 

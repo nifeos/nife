@@ -30,8 +30,8 @@ assert_eq!(with_bit(0x24, 6), 0x64);
 
 Host tests run the sequence against a simulated controller and target: the timing and the target
 programmed while the controller is disabled, the stop on the last command of a read and of a write.
-A read-modify-write keeps every other bit, and each stuck wait ends at its bound with the
-controller disabled.
+They also hold that a read-modify-write keeps every other bit and that each stuck wait ends at its
+bound with the controller disabled.
 
 ## BUGS
 

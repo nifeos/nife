@@ -12,8 +12,8 @@ the caller owns the transport. It is `no_std`, allocates nothing, has no `unsafe
   `TEST UNIT READY`, `INQUIRY`, `REQUEST SENSE`, `READ CAPACITY (10)` and `(16)`, `READ (10)`,
   `READ (16)`, `WRITE (10)`, `WRITE (16)`. The rest are `MODE SENSE (6)` and `(10)`,
   `SYNCHRONIZE CACHE (10)`, `START STOP UNIT` and `PREVENT ALLOW MEDIUM REMOVAL`. Addresses and
-  lengths go in big-endian at
-  their table offsets; every reserved bit and the `CONTROL` byte are zero.
+  lengths go in big-endian at their table offsets; every reserved bit and the `CONTROL` byte are
+  zero.
 - Each parser takes the bytes the device returned and answers a decoded value or a `ParseError`
   naming what was wrong. It checks the length before it reads, ignores bytes past the fields it
   reads, and never panics.

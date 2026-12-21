@@ -71,13 +71,14 @@ so loom explores the parking handshakes rather than the spin:
 - The two-taker model with the releaser's fence removed loses a wake-up, as it must. That model
   passes only when loom reports the deadlock, so it shows the check can fire.
 
-Two Kani harnesses check the bookkeeping on the crate's own steps. For up to three slots moving
-through every step of a take and a release, in any order Kani chooses, at most one slot holds and
-the held bit says whether one does. The steps are the fast path, the join, the link, the hand-over,
-the take at the front and the release. The tail names the last slot still in line, at most one slot
-is at the front. A fast-path take never finds anyone in line, and a take through the line is always
-the earliest joiner still in it. The second checks that the words naming a slot round-trip for every
-slot and never collide with the held bit or with nobody.
+Two Kani harnesses check the bookkeeping on the crate's own steps. The first moves up to three
+slots through every step of a take and a release, in any order Kani chooses. The steps are the
+fast path, the join, the link, the hand-over, the take at the front and the release. It checks
+that at most one slot holds and the held bit says whether one does. It checks that the tail names
+the last slot still in line and that at most one slot is at the front. It checks that a fast-path
+take never finds anyone in line and that a take through the line is always the earliest joiner
+still in it. The second checks that the words naming a slot round-trip for every slot and never
+collide with the held bit or with nobody.
 
 Host tests run the standard methods and check that an uncontended take leaves the word clear. They
 check that a taker finding the lock free joins behind a waiter already in line, and that parked
