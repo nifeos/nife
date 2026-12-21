@@ -9,12 +9,12 @@ leaves it to calef.*
 This is how a C program written for POSIX runs on nife without being changed. Three such programs
 run in the suite on all three architectures:
 
-- **SQLite 3.50.4's `speedtest1`** (266,378 lines of C), in memory and on a file. Both runs print
+- SQLite 3.50.4's `speedtest1` (266,378 lines of C), in memory and on a file. Both runs print
   `Verification Hash: 111130 1e792c9db61996c477b8ab5ce2d690052e8dae74824a430a`, the hash of every
   value SQLite read back, which is what the same program prints on macOS.
-- **ioping 1.3**, timing five 4 KiB reads of a file it creates in its granted directory. basalt
+- ioping 1.3, timing five 4 KiB reads of a file it creates in its granted directory. basalt
   builds it as a package, and `cargo xtask basalt-fetch` fetches that package (milestone 906 (ioping is packaged in basalt)).
-- **hackbench** (rt-tests 2.11) in its thread mode: up to fourteen `pthread`s passing messages
+- hackbench (rt-tests 2.11) in its thread mode: up to fourteen `pthread`s passing messages
   over pipes and socket pairs.
 
 Neither source is touched. What differs from a Linux build is on the command line.
@@ -23,15 +23,15 @@ Neither source is touched. What differs from a Linux build is on the command lin
 
 Two halves, in two places, so a reader and a gate can tell them apart.
 
-**relibc's code, in [`vendor/relibc/`](../vendor/relibc/).** Its header modules (`stdio`, `string`,
+relibc's code, in [`vendor/relibc/`](../vendor/relibc/). Its header modules (`stdio`, `string`,
 `stdlib`, `time`, `unistd`, `signal` and the rest, 29,419 lines over 152 files) were seeded once
-from relibc at a recorded commit, and nife owns them from then on: no upstream tracking, fixes
+from relibc at a recorded commit. Nife owns them from then on: no upstream tracking, fixes
 ported by hand. They reach the operating system only through relibc's `Pal` trait. Every edit nife
 made says `nife:` where it is. The C headers (`vendor/relibc/include/`) are generated from those
 modules by cbindgen, as relibc does, and committed. [`vendor/README.md`](../vendor/README.md) lists
 what was taken, what was left behind and why.
 
-**nife's code, here.** Every gate the tree runs reads these files:
+nife's code, here. Every gate the tree runs reads these files:
 
 | file | what it is |
 |---|---|
@@ -64,8 +64,8 @@ architecture, inside the 496 MiB an image may have.
 
 The program is a `std` program whose Rust `main` is one line, `c_library::start::run(nife_c_main)`.
 `std`'s `_start` sets up `std` (heap, arguments from nife's argument page, environment) and calls
-that `main`, which builds a C `argv` and `environ` and calls the C program's `main`, renamed
-`nife_c_main` in its object by `llvm-objcopy` so the two `main`s do not collide. When it returns,
+that `main`, which builds a C `argv` and `environ` and calls the C program's `main`. `llvm-objcopy`
+renames it to `nife_c_main` in its object so the two `main`s do not collide. When it returns,
 `exit` runs the `atexit` handlers, flushes the C streams and ends the process through
 `std::process::exit`. relibc's `crt0`, its dynamic linker and its TLS setup are not seeded.
 
@@ -170,20 +170,20 @@ $ helpers/c-library-headers.sh stdio
 
 §265 left these to milestone 835's block. All are reversible.
 
-- **Where the crate lives**: `c_library/` for nife's code, `vendor/relibc/` for the seed, so the
+- Where the crate lives: `c_library/` for nife's code, `vendor/relibc/` for the seed, so the
   gates read nife's code and treat the seed as somebody else's, as they do `vendor/redoxfs`.
-- **How the headers are made**: generated once by cbindgen, as relibc generates them, and
+- How the headers are made: generated once by cbindgen, as relibc generates them, and
   committed. No build runs cbindgen; `helpers/c-library-headers.sh` is how to remake them.
-- **How clang finds them**: `-isystem vendor/relibc/include` with `-nostdlibinc`, from
+- How clang finds them: `-isystem vendor/relibc/include` with `-nostdlibinc`, from
   `helpers/c-library-cflags.sh`, plus `-D__nife__`, which the headers' `target_os = "nife"` arms
   test. No compiler defines it, because none has a nife target.
-- **The startup path**: `std`'s, as above, rather than relibc's `crt0` and dynamic linker.
-- **The ABI values**: Linux's generic ones (open flags, clock ids, `struct stat`), by extending
+- The startup path: `std`'s, as above, rather than relibc's `crt0` and dynamic linker.
+- The ABI values: Linux's generic ones (open flags, clock ids, `struct stat`), by extending
   each of relibc's Linux `cfg` arms to nife, so a program's compile-time assumptions match the
   commonest platform. Error numbers are the exception: they are FreeBSD's (`sys/sys/errno.h`),
   as nife numbers its errors everywhere, from the `errno` module's own nife arm
   (`vendor/relibc/header/errno/nife.rs`).
-- **Dependencies**: relibc's own (about thirty crates) are replaced except `libm`, which `math.h`
+- Dependencies: relibc's own (about thirty crates) are replaced except `libm`, which `math.h`
   needs (calef, #1896); that is relibc's opt-in Rust `math` module rather than its default,
   openlibm, and `jiff` (ruled 2026-11-12, UTC), which takes the place of `chrono`. The rest were
   small enough to write: musl's `rand` for the `rand` crates, four-word bit sets for `cbitset`, a
@@ -191,107 +191,107 @@ $ helpers/c-library-headers.sh stdio
 
 Stage 2 (milestone 836) added these, also reversible:
 
-- **Threads are `std`'s**, not relibc's `clone` and control block, for the reason the platform layer
+- Threads are `std`'s, not relibc's `clone` and control block, for the reason the platform layer
   is on `std`. `bitflags` is a two-line struct.
-- **The address wait is a parking lot on `std::thread::park`**, rather than a new `std` export of the
+- The address wait is a parking lot on `std::thread::park`, rather than a new `std` export of the
   kernel's `WAIT` and `WAKE`, so `std` gains no public API (BUGS: a second crossing).
-- **Pipes and socket pairs are queues in the process**, needing no kernel object while both ends
+- Pipes and socket pairs are queues in the process, needing no kernel object while both ends
   are in one process.
 
 fio (milestone 833 (the same storage benchmark on nife and Linux)) added these on 2026-10-12 (UTC),
 also reversible: `sys/resource.h` without its limits, `libgen.h`, `select` and `pselect` on the
-platform layer's `poll`, `O_SYNC` and `O_DSYNC` (a write is synced before it returns), and the
-honest refusals in `dlfcn.h`, `syslog.h`, `netdb.h` and `sys/shm.h`, so a program that only links
-them builds. `nifeos/record:notes/fio-on-nife.md` has what fio needed and why. `fixtures/c/c_library_contract.c`
+platform layer's `poll`. It added `O_SYNC` and `O_DSYNC` (a write is synced before it returns), and
+the honest refusals in `dlfcn.h`, `syslog.h`, `netdb.h` and `sys/shm.h`, so a program that only
+links them builds. `nifeos/record:notes/fio-on-nife.md` has what fio needed and why. `fixtures/c/c_library_contract.c`
 checks each; `cargo xtask test` builds it (`helpers/build-c-library-contract.sh`) and
 `c_thread_tests` runs it.
 
 ## BUGS
 
-- **C's own thread-locals do not link.** A `__thread` or `_Thread_local` variable stops the link
+- C's own thread-locals do not link. A `__thread` or `_Thread_local` variable stops the link
   with `has an STT_TLS symbol but doesn't have a PT_TLS segment`: nife's thread pointer names
   `std`'s block, and nothing lays out an ELF one beside it. It is
   milestone 912 (C thread-locals on nife's thread pointer). fio does not need it: its `configure`
   finds `__thread` missing and uses `pthread_getspecific` instead.
-- **`getrusage` answers zeros.** The kernel keeps each thread's on-CPU time (milestone 282 (a
+- `getrusage` answers zeros. The kernel keeps each thread's on-CPU time (milestone 282 (a
   thread's CPU time, and the `top` it makes possible), §150 (how does a thread's CPU time reach
-  userspace?)), but a program reads it only through `SURVEY` on a capability it does not hold, and
+  userspace?)). A program reads it only through `SURVEY` on a capability it does not hold, and
   `std` has no way to it. Elapsed time is not passed off as CPU time, so fio prints `usr=0.00%,
   sys=0.00%`, which here means "not measured". The other fields are zero for the same reason, except
   `RUSAGE_CHILDREN`'s, which are true: there are none.
-- **No resource limits.** `getrlimit`, `setrlimit` and the `RLIMIT_*` constants are not declared,
+- No resource limits. `getrlimit`, `setrlimit` and the `RLIMIT_*` constants are not declared,
   because nife keeps no per-process limit to report; the bounds a process meets are its granted
   memory and 16 threads.
-- **`select` leaves `timeout` as it was given**, which POSIX allows; Linux writes back the time
+- `select` leaves `timeout` as it was given, which POSIX allows; Linux writes back the time
   left, so a program that reuses it without resetting it waits longer here.
-- **`O_DIRECT` asks for nothing the server is told.** The library keeps the flag on the
-  descriptor and `fcntl(F_SETFL)` may set or clear it, as on Linux, but the file contract has no way
+- `O_DIRECT` asks for nothing the server is told. The library keeps the flag on the
+  descriptor and `fcntl(F_SETFL)` may set or clear it, as on Linux. The file contract has no way
   to ask a server not to cache, so whether a read skips a cache is the server's. `redoxfs_server`
   caches, and there the flag changes nothing; the disk tree (`/disk`, milestone 834 (ioping on nife and Linux)) has no cache,
   so there every read reaches the device with or without it.
-- **`O_DSYNC` costs what `O_SYNC` does.** The file contract has one sync, `fsync`'s, so a data-only
+- `O_DSYNC` costs what `O_SYNC` does. The file contract has one sync, `fsync`'s, so a data-only
   sync also waits for the metadata.
-- **No log service.** `syslog` drops a message unless `openlog` asked for `LOG_PERROR` or
+- No log service. `syslog` drops a message unless `openlog` asked for `LOG_PERROR` or
   `LOG_CONS`, and then writes it to standard error with `%m` unexpanded.
-- **`scanf` reads no exponent, `inf`, `nan` or hexadecimal floating constant**, stores a `long
+- `scanf` reads no exponent, `inf`, `nan` or hexadecimal floating constant, stores a `long
   double` as a `double`, and reads `%F`, `%G` and `%A` as unknown conversions. A wide scan of a stream
   (`fwscanf`) always fails, because the conversion that reads a wide character is not built.
-- **`getline` does not read what `ungetc` gave back**, and `fgets` reads past a newline that
+- `getline` does not read what `ungetc` gave back, and `fgets` reads past a newline that
   `ungetc` gave back.
-- **`sys/user.h` does not compile**: it includes relibc's `arch/*/user.h`, which were not seeded.
-- **16 threads a process**, the main thread included (`std`'s limit). One more `pthread_create`
+- `sys/user.h` does not compile: it includes relibc's `arch/*/user.h`, which were not seeded.
+- 16 threads a process, the main thread included (`std`'s limit). One more `pthread_create`
   answers `EAGAIN`.
-- **Every stack comes out of the heap**, which on nife is memory already committed. relibc's
+- Every stack comes out of the heap, which on nife is memory already committed. relibc's
   default stack is 1 MiB, so a program given an ordinary `std` heap (256 pages) cannot start one
   thread with default attributes; hackbench asks for 64 KiB and its test gives it 1,024 pages.
   A heap that runs out mid-run leaves hackbench waiting on threads that never started, which is
   hackbench's own failure path.
-- **Cancellation is deferred, and acted on only at `pthread_testcancel`.** No signal can interrupt
+- Cancellation is deferred, and acted on only at `pthread_testcancel`. No signal can interrupt
   a thread, so a blocking call is not a cancellation point. A caller-supplied stack is refused.
-- **Scheduling parameters change nothing.** nife's scheduler has one class: every priority range
+- Scheduling parameters change nothing. nife's scheduler has one class: every priority range
   is 0, and `sched_setscheduler` answers `EPERM`. `sched_getcpu` and CPU affinity are not built.
-- **An address wait wake crosses twice**: `address_wait.rs` parks through `std`, which waits on a word of its own
+- An address wait wake crosses twice: `address_wait.rs` parks through `std`, which waits on a word of its own
   in the kernel, rather than on the program's word directly. A timed wait burns a core, as `std`'s
   do until the kernel's `WAIT` takes a deadline.
-- **File calls take turns.** Every call on a file holds the descriptor table's lock throughout,
+- File calls take turns. Every call on a file holds the descriptor table's lock throughout,
   which is also what makes `pread` and `pwrite` (seek, transfer, seek back) atomic. A pipe or
   socket call lets it go before it waits.
-- **Pipes and socket pairs cannot leave the process**, a write with no reader answers `EPIPE`
+- Pipes and socket pairs cannot leave the process, a write with no reader answers `EPIPE`
   without `SIGPIPE`, and `poll` is woken by any pipe's change, not only the ones it watches
   (`src/platform/stream.rs`).
-- **No `system_call()`**, by §265 and calef's ruling on #2009 (2026-10-12 UTC), so a program that
+- No `system_call()`, by §265 and calef's ruling on #2009 (2026-10-12 UTC), so a program that
   calls the kernel by Linux number, as schbench does, does not build.
-- **No wall clock without a clock grant.** `time`, `gettimeofday` and `clock_gettime(CLOCK_REALTIME)`
+- No wall clock without a clock grant. `time`, `gettimeofday` and `clock_gettime(CLOCK_REALTIME)`
   call `SystemTime::now()`, which stops a process holding no clock with a message naming the
   missing grant, as `std` does, rather than answer 1970. A C program that never asks is unaffected.
   The C answer would be an error, and that needs `std` to say whether it holds a clock without
   panicking, which it cannot yet.
-- **Local time is UTC.** nife has no time-zone database, so `localtime` is `gmtime`, `TZ` is not
+- Local time is UTC. nife has no time-zone database, so `localtime` is `gmtime`, `TZ` is not
   read, and years are limited to 0 to 9999 (`EOVERFLOW` outside).
-- **No file locks.** `fcntl`'s record locks answer `ENOLCK`, because the file contract has none.
+- No file locks. `fcntl`'s record locks answer `ENOLCK`, because the file contract has none.
   SQLite runs with `--vfs unix-none`, its VFS for a platform without locks, which is safe only with
   one process on the file.
-- **Inode numbers are path hashes.** `st_ino` is an FNV-1a hash of the path, which SQLite keys its
+- Inode numbers are path hashes. `st_ino` is an FNV-1a hash of the path, which SQLite keys its
   per-file state on. A renamed file gets a new number, which a real inode would not.
-- **`pread` and `pwrite` move the offset and move it back**, because the file contract has no
+- `pread` and `pwrite` move the offset and move it back, because the file contract has no
   positioned read; atomic because the descriptor table's lock is held throughout.
-- **No `dup`, `readdir`, symbolic links or hard links.** Each answers `ENOSYS` or, for
+- No `dup`, `readdir`, symbolic links or hard links. Each answers `ENOSYS` or, for
   `readlink`, `EINVAL`. `readdir` is the first a consumer will want; `std::fs::read_dir` can carry it.
-- **`mmap` of a file is refused** (`ENODEV`): the file contract offers no shared page. Anonymous
+- `mmap` of a file is refused (`ENODEV`): the file contract offers no shared page. Anonymous
   memory works. `mprotect` is refused.
-- **Signals never arrive from outside.** A handler runs only when the program raises its own
+- Signals never arrive from outside. A handler runs only when the program raises its own
   signal. `sigsuspend` and an untimed `sigtimedwait` refuse rather than wait forever.
-- **`getrandom` answers `ENOSYS`**, because `std::random` panics when the entropy service was not
+- `getrandom` answers `ENOSYS`, because `std::random` panics when the entropy service was not
   granted and a C program must get an error instead.
-- **No `long double` on x86_64.** The x87 is off in a nife process, and clang then refuses the type
+- No `long double` on x86_64. The x87 is off in a nife process, and clang then refuses the type
   outright, so no C program for x86_64 can use it. On aarch64 and riscv64 `%Lf` reaches relibc's
   conversion and is untested.
-- **`isatty` is always false**, there being no terminal interface.
-- **Static C destructors do not run**: `exit` does not walk `.fini_array`.
-- **`wcwidth` is 1 for every printable character**, which is wrong for East Asian wide characters
+- `isatty` is always false, there being no terminal interface.
+- Static C destructors do not run: `exit` does not walk `.fini_array`.
+- `wcwidth` is 1 for every printable character, which is wrong for East Asian wide characters
   and combining marks; relibc's `unicode-width` was not taken.
-- **The CPU-time clock is the monotonic one**, because nife accounts no CPU time to a process.
-- **No gate checks the generated headers.** `cargo xtask test` runs the contract program, so the merge
-  queue does; a check that regenerates the headers and fails on a difference is the open half of
+- The CPU-time clock is the monotonic one, because nife accounts no CPU time to a process.
+- No gate checks the generated headers. `cargo xtask test` runs the contract program, so the merge
+  queue does. A check that regenerates the headers and fails on a difference is the open half of
   milestone 869 (the C library's headers cannot drift, and its contract is tested in nife). Foreign
   programs run only as basalt's packages (`script/ci-build`'s `rg-threads` rows).
