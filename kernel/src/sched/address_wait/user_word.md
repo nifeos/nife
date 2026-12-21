@@ -8,7 +8,7 @@ The walk and every access through the returned reference run under `hold`, which
 and remove leaves under it. `revoke::revoke_region` unmaps a region's pages and cuts the page
 tables it paid for under it, before `memory_region::destroy` hands the frames back. So while
 `hold` lives, no table this walk reads can be cut, and a frame the walk finds mapped has not
-been unmapped. It has not been freed and reused. The reference borrows `hold`, so it cannot
+been unmapped. So it has not been freed and reused. The reference borrows `hold`, so it cannot
 outlive the lock.
 
 A device mapping is refused. The direct map does not reach every device (an aarch64 device page

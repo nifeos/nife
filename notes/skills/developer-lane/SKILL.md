@@ -207,5 +207,5 @@ work built with no reason, so a person asks. The reasoning is in
 
 ## Shared state: the tree's, and the machine's
 
-Never claim state global to the tree or the machine: the integrator assigns names at merge, and
+Never claim state global to the tree or the machine: the integrator assigns numbers at merge, and
 each worktree keeps its own links ([shared state](shared-state.md)).

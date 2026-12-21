@@ -1,7 +1,8 @@
 The JH7110 audio output driver (milestone 1172 (audio on radon: a tone out of the 3.5 mm
-jack, then I2S)). Interface 28 (`moho_abi::audio_output`) over the chip's pulse-width-modulation
-converter (PWMDAC), fed by the chip's DMA engine from a ring of blocks the engine plays in a
-loop. The logic is `jh7110_audio_output`; this file is its windows and serve loop.
+jack, then I2S)). It serves interface 28 (`moho_abi::audio_output`) over the chip's
+pulse-width-modulation converter (PWMDAC), fed by the chip's DMA engine from a ring of blocks
+the engine plays in a loop.
+The logic is `jh7110_audio_output`; this file is its windows and serve loop.
 
 It holds only what `kernel/src/user/jh7110_audio_output_service.rs` gives it, where the startup
 page says: both devices' register pages, the DMA region (descriptors and ring), the transfer
