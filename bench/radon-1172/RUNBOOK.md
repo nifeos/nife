@@ -31,31 +31,33 @@ at U-Boot's prompt (step 3). The driver's word is `pulse_width_modulation_audio`
 
 ## Steps
 
-1. **Build.** From the lane's worktree,
+1. Build. From the lane's worktree,
    `NIFE_BENCH_DRIVER_UNDER_TEST=pulse_width_modulation_audio script/board-image --tftp --extra-features bench_driver_under_test,audio_bench`.
    It must print `SEALED`, list the variable on its `features:` line, and exit 0.
-2. **Ask for the go.** Opening the serial port and power-cycling radon's outlet each need the
+2. Ask for the go. Opening the serial port and power-cycling radon's outlet each need the
    maintainer's go, as `briefs/bench-session.md` says. Start the recorder before power-on.
-3. **Boot with the owner's word.** Stop U-Boot's autoboot, run the boot script's commands by hand
+3. Boot with the owner's word. Stop U-Boot's autoboot, run the boot script's commands by hand
    with `nife.unconfined=pulse_width_modulation_audio` added to its `bootargs`, then `booti`. The
    console must show the kernel's bench-build line naming the driver, and the line that nothing
    confines its device. An `audio-bench:` line saying the DMA gate refused the driver means the
    word or the build is wrong; stop there.
-4. **Read the console while it plays.** `audio-bench:` lines give, in order: each pin-mux word
+4. Read the console while it plays. `audio-bench:` lines give, in order: each pin-mux word
    before and after the routing, the core clock and the DMA and transfer regions, the rate the
-   driver opened at with its channels, ring and block sizes and the divider, then one line as each
-   segment starts and one before each `WRITE` with the position so far. About half a second after
+   driver opened at with its channels, ring and block sizes and the divider. After that comes one
+   line as each segment starts and one before each `WRITE` with the position so far. About half a
+   second after
    `START`, a run of `audio-bench: engine` lines gives the engine's source address, link pointer
    and channel enable word every 5 ms, each with the block or descriptor it names, then one
    `write-back seen` line. The expected rate is 48,340 Hz (12.375 MHz over 256); a different number means
    the audio root's divider is not what the record assumed. The 10 seconds are, in order: 1 second
    of zero samples, 4 seconds of a 1 kHz triangle wave at a quarter of full scale on the left half
-   of each stereo word only, 4 seconds on the right half only, 1 second on both. The boot then
+   of each stereo word only. Then come 4 seconds on the right half only and 1 second on both. The
+   boot then
    stops the driver, prints the position line, closes it and prints `audio-bench: verdict`.
    `STOP` drops what the ring still holds, so the last segment is up to one ring (about a third of
    a second) short. A boot with no verdict 30 seconds after `audio-bench: start` gets one from its
    watch thread: `verdict FAILED: no verdict within 30 s`, naming the step it stood at.
-5. **Stop the recorder** and keep the file unedited. Note its SHA-256.
+5. Stop the recorder and keep the file unedited. Note its SHA-256.
 
 ## What to read off the recording
 

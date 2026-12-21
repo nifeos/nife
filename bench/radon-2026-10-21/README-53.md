@@ -1,9 +1,9 @@
 # radon, 2026-10-21 (UTC): milestone 53's storage read, run down
 
 Two boots that milestone 53 (the board's own peripherals: network and storage on real silicon)
-added, each netbooted from `script/board-image --tftp --extra-features storage_read_matrix`
-(SEALED) and watched by `script/board-console --until none`, cleaned with
-`briefs/bench-session.md` step 6's `tr`. Both are read-only: the banner says `Read-only build:
+added. Both netbooted from `script/board-image --tftp --extra-features storage_read_matrix`
+(SEALED), watched with `script/board-console --until none`, and cleaned with
+`briefs/bench-session.md` step 6's `tr`. Both are read-only. The banner says `Read-only build:
 nothing on any card is written.` Each ends with the build's own cold reset into the next image.
 
 | file | commit | what it shows |
@@ -13,5 +13,5 @@ nothing on any card is written.` Each ends with the build's own cold reset into 
 
 The first boot came from `reboot` at the prompt of milestone 890 (riscv64 and x86_64 join the shared
 boot path)'s fix image. Between the two, radon
-netbooted while the TFTP server was being restarted, fell back to its card's old image, and needed
-a power cycle (calef, on radon's own outlet). That boot is not kept.
+netbooted while the TFTP server was being restarted, and fell back to its card's old image. It
+needed a power cycle (calef, on radon's own outlet). That boot is not kept.
