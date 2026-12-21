@@ -1,4 +1,4 @@
-**A budget in timer ticks charged to one thread, for a wait on that thread's work.**
+A budget in timer ticks charged to one thread, for a wait on that thread's work.
 
 It runs out once the thread has been charged `ticks` since it began, so a thread that runs and
 never finishes is reported, and a thread the host or the guest does not run holds it open. A
