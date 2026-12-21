@@ -1,7 +1,7 @@
 # Examples
 
-`filter < in.txt > out.txt`, where `filter` writes while it reads, through a shell that
-writes `in.txt` into the stage and reads `out.txt` back from it:
+`filter < in.txt > out.txt`, where `filter` writes while it reads. A shell writes `in.txt` into
+the stage and reads `out.txt` back from it:
 
 ```
 use grant_plan::expansion::Expansion;

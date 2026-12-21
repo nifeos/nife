@@ -1,8 +1,8 @@
 # byte_sink_fixture
 
-Test data for the byte-sink contract, in one place so the programs that touch it agree: the bytes
-an indifferent writer writes, the name of the file a file sink writes them into, and the sentinels
-a sink and a writer report. `no_std`. Its one dependency is `moho_abi`, whose
+Test data for the byte-sink contract, in one place so the programs that touch it agree. It holds the
+bytes an indifferent writer writes, the name of the file a file sink writes them into, and the
+sentinels a sink and a writer report. `no_std`. Its one dependency is `moho_abi`, whose
 `byte_sink::SendError` it reports. It stays in nife and is not published.
 
 It is not a wire contract; the framing is in `moho_abi::byte_sink`.

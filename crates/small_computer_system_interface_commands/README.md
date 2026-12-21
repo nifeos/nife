@@ -2,7 +2,7 @@
 
 Small computer system interface (SCSI) commands for a block device, without I/O. This crate builds
 the command descriptor blocks a host sends to a direct-access device (a universal serial bus (USB)
-stick, a disk behind a SCSI or USB Attached SCSI bridge) and parses the replies, from the layouts of
+stick, a disk behind a SCSI or USB Attached SCSI bridge). It parses the replies, from the layouts of
 the T10 SCSI Primary Commands (`SPC-4`) and SCSI Block Commands (`SBC-3`) drafts. It moves no bytes:
 the caller owns the transport. It is `no_std`, allocates nothing, has no `unsafe` and no dependency.
 
@@ -10,9 +10,10 @@ the caller owns the transport. It is `no_std`, allocates nothing, has no `unsafe
 
 - Each builder in `command` is a `const fn` that returns the command block as a fixed array:
   `TEST UNIT READY`, `INQUIRY`, `REQUEST SENSE`, `READ CAPACITY (10)` and `(16)`, `READ (10)`,
-  `READ (16)`, `WRITE (10)`, `WRITE (16)`, `MODE SENSE (6)` and `(10)`, `SYNCHRONIZE CACHE (10)`,
-  `START STOP UNIT` and `PREVENT ALLOW MEDIUM REMOVAL`. Addresses and lengths go in big-endian at
-  their table offsets; every reserved bit and the `CONTROL` byte are zero.
+  `READ (16)`, `WRITE (10)`, `WRITE (16)`. The rest are `MODE SENSE (6)` and `(10)`,
+  `SYNCHRONIZE CACHE (10)`, `START STOP UNIT` and `PREVENT ALLOW MEDIUM REMOVAL`. Addresses and
+  lengths go in big-endian at their table offsets; every reserved bit and the `CONTROL` byte are
+  zero.
 - Each parser takes the bytes the device returned and answers a decoded value or a `ParseError`
   naming what was wrong. It checks the length before it reads, ignores bytes past the fields it
   reads, and never panics.
