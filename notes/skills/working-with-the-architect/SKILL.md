@@ -2,7 +2,7 @@
 name: working-with-the-architect
 description: >-
   How an architect and the agents working for one share a session in nife. Load at the start of any
-  top-level session, before putting a question, a ruling or a report to an architect, before
+  top-level session, before putting a question, a ruling or a report to an architect. Load before
   deciding a change is small enough to make yourself (it never is: every edit, push or CI fix goes
   to a lane), and before naming a machine in public text.
 ---

@@ -1,10 +1,10 @@
 # Contributing to nife
 
-This file is for a **person** deciding whether to work on this project: what it wants, what it will
+This file is for a person deciding whether to work on this project: what it wants, what it will
 cost you, and what you can decide for yourself. GitHub links it from the pull request UI, which is
 why it is here rather than folded into something longer.
 
-It deliberately does not restate the rules. **The rules are in [`AGENTS.md`](AGENTS.md)**, which is
+It deliberately does not restate the rules. The rules are in [`AGENTS.md`](AGENTS.md), which is
 the project's constitution and is written for whoever is doing the work, human or agent. This file
 tells you which parts of it you need before your first change, and in what order. Two copies of a
 standard is how one of them goes stale.
@@ -23,27 +23,27 @@ honest.
 
 ## Before you write anything
 
-**Read [`AGENTS.md`](AGENTS.md).** It is about 40 KB and you do not need all of it to start, but you
+Read [`AGENTS.md`](AGENTS.md). It is about 40 KB and you do not need all of it to start, but you
 do need these, and each one will otherwise cost you a rewrite:
 
-- **Where architecture-specific code lives.** All of it is under `kernel/src/arch/`. `asm!` outside
+- Where architecture-specific code lives. All of it is under `kernel/src/arch/`. `asm!` outside
   that directory is the bug, not the exception.
-- **What goes in `crates/` versus `components/src/` and `fixtures/src/`.** Anything two binaries must
-  agree on is a crate, never
-  a `#[path]` module, because a shared module inside a `no_std` binary is unreachable by host tests
-  and by Kani, and this project's whole method is pure logic in host-testable crates plus proofs.
-- **Names are an architect's call.** Ship a provisional one and say so in your pull request; do not
+- What goes in `crates/` versus `components/src/` and `fixtures/src/`. Anything two binaries must
+  agree on is a crate, never a `#[path]` module. A shared module inside a `no_std` binary is
+  unreachable by host tests and by Kani, and this project's whole method is pure logic in
+  host-testable crates plus proofs.
+- Names are an architect's call. Ship a provisional one and say so in your pull request; do not
   wait, and do not rename anything on your own initiative. [`design/naming.md`](https://github.com/nifeos/record/blob/main/design/naming.md)
   has the conventions, and `script/names --unratified` lists what is still waiting on a ruling.
-- **[`design/decisions/`](https://github.com/nifeos/record/tree/main/design/decisions) section numbers are assigned at merge**, never claimed by a branch. Put your
+- [`design/decisions/`](https://github.com/nifeos/record/tree/main/design/decisions) section numbers are assigned at merge, never claimed by a branch. Put your
   reasoning in `notes/` and in the pull request instead.
-- **The ladder.** When something must not go wrong, prefer making the wrong state unrepresentable
+- The ladder. When something must not go wrong, prefer making the wrong state unrepresentable
   over a gate that fails loudly, over a written record at the thing itself, over a note. "Somebody
   will notice" is not a mechanism.
 
 The reading order for everything else is at the top of [`README.md`](README.md#start-here).
 
-**When you need a specific answer rather than an order, search for it.** `script/apropos <word>`
+When you need a specific answer rather than an order, search for it. `script/apropos <word>`
 searches this repository's notes and root documents, and every crate's and program's module header,
 and prints the path of each page that says the word:
 
@@ -66,17 +66,17 @@ script/setup     # installs the pinned Rust toolchain, python3, gh and ruby, the
 script/test      # host crates, then the kernel under QEMU on all three ISAs
 ```
 
-**The first `script/setup` builds this project's own QEMU, and says so before it starts.** Tests and
-benchmarks mean what they mean only on the version `.qemu-version` pins, and few distributions ship a
+The first `script/setup` builds this project's own QEMU, and says so before it starts. Tests and
+benchmarks mean what they mean only on the version `.qemu-version` pins. Few distributions ship a
 QEMU with `riscv-iommu-pci`, a device the project refuses to drop because a confinement test that
 quietly stops testing is worse than a red build. So `script/setup` runs `script/ci-qemu` after
 `script/bootstrap`, and when the QEMU on PATH is not exactly the pin, ci-qemu builds it. That takes
 about twelve minutes the first time and is cached afterwards; `script/bootstrap` itself installs no
 QEMU.
 
-**Build through `script/*` or `cargo xtask`, never a bare `cargo build` at the root.** The workspace
+Build through `script/*` or `cargo xtask`, never a bare `cargo build` at the root. The workspace
 holds `no_std` programs that only build for the bare-metal targets, so `cargo build --workspace`
-fails on the host with "unwinding panics are not supported without std", which reads like a broken
+fails on the host with "unwinding panics are not supported without std". That reads like a broken
 tree and is only the wrong entry point.
 
 The full command reference is [`notes/scripts.md`](notes/scripts.md). The few worth knowing on day
@@ -84,24 +84,24 @@ one are in the README's [Try it](README.md#try-it) block.
 
 ## What kind of change is wanted
 
-**Whole pieces.** A complete, correct, tested change that lands with its documentation is worth more
+Whole pieces. A complete, correct, tested change that lands with its documentation is worth more
 here than a large one that lands without. That is not politeness; the documentation is part of the
 deliverable, because a demonstrator that nobody can read demonstrates nothing.
 
 Concretely, a change is finished when:
 
-- It has a test that proves something **specific that nothing else would have caught**. `.bss` was
+- It has a test that proves something specific that nothing else would have caught. `.bss` was
   zeroed, `sp` is aligned, the era pivot happens at the right second. Filler tests are worse than no
   test, because they cost a reader's attention and buy nothing.
-- Pure logic lives in a crate that compiles for the **host**, so it runs in milliseconds without an
+- Pure logic lives in a crate that compiles for the host, so it runs in milliseconds without an
   emulator, and so Kani can reach it.
-- It works on **every ISA** (aarch64, riscv64 and x86_64), or a scope note records the gap and the
+- It works on every ISA (aarch64, riscv64 and x86_64), or a scope note records the gap and the
   plan. A feature that works on aarch64 and silently not on the others is the bug.
-- Any limitation it has is written in a **`BUGS` section next to the feature**, not in a tracker and
-  not left for the reader to discover. This is the convention the project reaches for hardest, and it
-  is not modesty: a newcomer who hits a limitation the docs named will trust the docs, and one who
+- Any limitation it has is written in a `BUGS` section next to the feature, not in a tracker and
+  not left for the reader to discover. This is the convention the project reaches for hardest, and
+  it is not modesty: a newcomer who hits a limitation the docs named will trust the docs. One who
   hits a limitation the docs hid will not trust anything again.
-- Anything measurable is **measured**. `script/bench` runs icount microbenchmarks against a committed
+- It measures anything measurable. `script/bench` runs icount microbenchmarks against a committed
   baseline. An honest tie recorded plainly is worth more than an overclaimed win.
 - Its prose stays within budget. [§212 (a prose budget)](https://github.com/nifeos/record/blob/main/design/decisions/0212-a-prose-budget-for-every-document.md)
   caps a document's main body at 3,000 words, and
@@ -168,7 +168,7 @@ dispatch the workflows by hand to gate it earlier; [`briefs/gate-in-ci.md`](brie
 has the commands.
 
 Landing is automatic once you arm it, which is the second half of that last command: an armed
-pull request lands through GitHub's merge queue when green, and the queue batches and rebases it, so
+pull request lands through GitHub's merge queue when green. The queue batches and rebases it, so
 you do not need to keep the branch current. Nothing arms it for you. A ready pull request left
 unarmed for 30 minutes, ejected from the queue, or conflicting with `main` is labeled
 `needs-maintainer` by `merge-drain.yml`, for a maintainer to pick up. A pull request from a fork
@@ -178,12 +178,12 @@ its body opens with the `**Lane:**` line AGENTS.md describes, so a reader can te
 That rule is about the maintainer's account. If you are not on the project, use any tools you like;
 you do not need to say which.
 
-**One purpose per commit, and the message explains why rather than what** (the diff already shows
+One purpose per commit, and the message explains why rather than what (the diff already shows
 what). If a commit records a correction or a surprise, say so in the message: those are the most
 useful commits in this history. `git blame` is the test. A reader tracing why a line looks the way it
 does has to land on a commit that explains it.
 
-**If your change is a design argument rather than code**, it goes in [`design/decisions/`](https://github.com/nifeos/record/tree/main/design/decisions) as a file
+If your change is a design argument rather than code, it goes in [`design/decisions/`](https://github.com/nifeos/record/tree/main/design/decisions) as a file
 whose frontmatter says `status: PROPOSED` ([the schema](https://github.com/nifeos/record/blob/main/design/decisions/README.md)). It says what is
 being decided, the options, the recommendation with its reason, and what is blocked until it is
 answered. Work you found but are not doing goes in
@@ -193,7 +193,7 @@ is in the medium this project exists to get things out of.
 ## Where the arguments are
 
 - [`design/decisions/`](https://github.com/nifeos/record/blob/main/design/decisions/README.md) is what was chosen, what was rejected, and why,
-  **including the decisions that were refused**. That is on purpose: you can disagree with an
+  including the decisions that were refused. That is on purpose: you can disagree with an
   argument, but not with an authority.
 - [`design/roadmap/`](https://github.com/nifeos/record/blob/main/design/roadmap/README.md) is the only status in the tree: one file per
   milestone, with `script/roadmap` in nifeos/record as the index. It has a fixed status vocabulary
@@ -211,8 +211,8 @@ and that no reply window is promised. The file says why, and what it costs.
 
 ## Reporting a bug, and reporting a security bug
 
-Ordinary bugs: open a GitHub issue. The bug template asks for the **commit sha** you were on,
-because `main` moves, and for which ISA and how you ran it, because parity is a gate here and one
+Ordinary bugs: open a GitHub issue. The bug template asks for the commit sha you were on,
+because `main` moves, and for which ISA and how you ran it. Parity is a gate here, and one
 architecture working while the other does not is itself a finding.
 
 Anything you believe lets a confined process escape goes through [`SECURITY.md`](SECURITY.md)
@@ -226,23 +226,23 @@ is dual licensed the same way, with no additional terms. There is no CLA.
 
 ## BUGS
 
-- **This file is not a substitute for [`AGENTS.md`](AGENTS.md), and following only this file will get
-  your first pull request sent back.** It names the five rules that most often cost a rewrite; there
+- This file is not a substitute for [`AGENTS.md`](AGENTS.md), and following only this file will get
+  your first pull request sent back. It names the five rules that most often cost a rewrite; there
   are more, and some of them (the ladder, the record-versus-code distinction, the worktree hazards)
   are judgment rather than checklist. The split is deliberate: this file is for deciding whether to
   contribute, that one is for doing the work.
-- **`AGENTS.md` is about 40 KB and reads as a constitution rather than a manual**, which is a real cost to
+- `AGENTS.md` is about 40 KB and reads as a constitution rather than a manual, which is a real cost to
   a first-time reader and is known. `CLAUDE.md` at the root is a symlink to it, kept so agent tooling
   keeps finding it; a human who opens `CLAUDE.md` and a human who opens `AGENTS.md` get the same
   file.
-- **The issue templates route more than they invite.** A bug report is a real channel and prompts
+- The issue templates route more than they invite. A bug report is a real channel and prompts
   for the commit sha and the ISA. A feature request and a design argument both tell you the outcome
-  is a file in [`design/roadmap/`](https://github.com/nifeos/record/tree/main/design/roadmap) or [`design/decisions/`](https://github.com/nifeos/record/tree/main/design/decisions) rather than a thread, which is honest about
-  where work lives here and is also more work than opening an issue elsewhere would be. Blank issues
-  are off, so there is no way to file something that skips the prompts.
-- **The contribution path assumes you can run QEMU on all three ISAs.** A change that only touches the
+  is a file in [`design/roadmap/`](https://github.com/nifeos/record/tree/main/design/roadmap) or [`design/decisions/`](https://github.com/nifeos/record/tree/main/design/decisions) rather than a thread. That is honest
+  about where work lives here and is also more work than opening an issue elsewhere would be. Blank
+  issues are off, so there is no way to file something that skips the prompts.
+- The contribution path assumes you can run QEMU on all three ISAs. A change that only touches the
   host-testable crates does not, but nothing here tells you which crates those are without reading
   `script/test`.
-- **Written 2026-08-18 by the third run of milestone 117 (the stranger test), which is an agent and not a person.**
+- Written 2026-08-18 by the third run of milestone 117 (the stranger test), which is an agent and not a person.
   Every friction estimate in this file is therefore a lower bound: an agent does not get bored and
   reads further before asking than a human would.

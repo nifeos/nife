@@ -2,7 +2,7 @@
 name: naming-authority
 description: >-
   Who names things in nife. Load before minting, choosing or changing the name of a crate, program,
-  module, script or public function, or before ratifying or performing a rename: names are an
+  module, script or public function, or before ratifying or performing a rename. Names are an
   architect's call, so ship a provisional name, say so, and never rename on your own initiative.
 ---
 

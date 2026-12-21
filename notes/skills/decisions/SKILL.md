@@ -3,9 +3,9 @@ name: decisions
 description: >-
   How nife decides and takes a question to an architect. Load before choosing between options or
   recommending one, and when something may be an architect's call (a design fork, a wire format, a
-  name, the system call surface, a new dependency, a design/decisions/ section, a published number):
-  before holding work for one, adding needs-architect, writing a "## What I need from you" comment
-  or a PROPOSED decision file.
+  name, the system call surface, a new dependency, a design/decisions/ section, a published number).
+  Load before holding work for one, adding needs-architect, writing a "## What I need from you"
+  comment or a PROPOSED decision file.
 ---
 
 # Deciding, and taking a decision to an architect
@@ -110,18 +110,20 @@ section with nothing to ask opens with "Nothing." on a line of its own, or with 
 (helpers/ask-section-check.sh; heading name provisional).
 
 Every question asked of calef is also posted on its pull request or issue as a `## What I need from
-you` comment, with `needs-architect`, including one first raised in a chat (lane/architect-queue,
-2026-10-06 UTC; ruled that the architect needs a reliable work queue, as the agents have). A question that lives
-only in a chat is missing from his queue, `script/architect-queue`, which lists an item when it
-carries the label or has an unanswered ask. Record his answer with `script/record-ruling`, which
-posts it and swaps `needs-architect` for `architect-ruled` (plus `held-by-lane` on a send-back) in
-one step. In the tree, write the ruling as the rule in force, with its date, rewritten in place. The
-ruling it replaces and the conversation that led to it stay on the pull request and in git, and a
-replaced decision's frontmatter names its successor (§298 (a document states what is in force now)). Where the label and the open questions disagree, the drain repairs one direction and
-flags the other (calef's ruling on #1792, 2026-10-06 UTC): an open question or a moved surface with
-no label gets `needs-architect` added by the bot, since a wrong add costs calef a glance; a label
-with no open question gets `needs-maintainer` and is never removed by the bot, since a wrong removal
-could merge a pull request without his ruling (helpers/needs-maintainer.jq).
+you` comment, with `needs-architect`. That includes a question first raised in a chat
+(lane/architect-queue, 2026-10-06 UTC; ruled that the architect needs a reliable work queue, as the
+agents have). A question that lives only in a chat is missing from his queue,
+`script/architect-queue`, which lists an item when it carries the label or has an unanswered ask.
+Record his answer with `script/record-ruling`, which posts it and swaps `needs-architect` for
+`architect-ruled` (plus `held-by-lane` on a send-back) in one step. In the tree, write the ruling as
+the rule in force, with its date, rewritten in place. The ruling it replaces and the conversation
+that led to it stay on the pull request and in git, and a replaced decision's frontmatter names its
+successor (§298 (a document states what is in force now)). Where the label and the open questions
+disagree, the drain repairs one direction and flags the other (calef's ruling on #1792, 2026-10-06
+UTC). An open question or a moved surface with no label gets `needs-architect` added by the bot,
+since a wrong add costs calef a glance. A label with no open question gets `needs-maintainer` and is
+never removed by the bot, since a wrong removal could merge a pull request without his ruling
+(helpers/needs-maintainer.jq).
 
 The watchers run unattended as `nife-smelter[bot]` in scheduled Actions workflows (calef,
 2026-09-23; the watch that reads a machine's own lane worktrees stays per developer). A session

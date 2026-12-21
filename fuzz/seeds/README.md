@@ -4,10 +4,10 @@ Inputs a fuzz target starts from, committed on purpose. See [notes/fuzzing.md](h
 for the whole discipline; this file is the part a reader meets when they open the directory and find
 almost nothing in it.
 
-**Almost nothing is the point.** A fuzzer starting from `[]` spends its first minutes rediscovering
+Almost nothing is the point. A fuzzer starting from `[]` spends its first minutes rediscovering
 that a device tree begins `d0 0d fe ed`, which with a sixty-second CI budget means it never gets past
-the magic check. So seeds matter. But the seeds this project needs mostly **already exist in the
-tree**, committed for their own reasons and tested by their own tests:
+the magic check. So seeds matter. But the seeds this project needs mostly already exist in the
+tree, committed for their own reasons and tested by their own tests:
 
 | Target | Seeds from | What they are |
 |---|---|---|
@@ -25,10 +25,10 @@ would make a second copy of bytes that already have one, and a second copy drift
 
 ## What does not go here
 
-**The working corpus.** libFuzzer writes every input that reaches a new edge into
+The working corpus. libFuzzer writes every input that reaches a new edge into
 `fuzz/corpus/<target>/`, which grows without limit and is machine-specific. Gitignored.
 
-**Crash artifacts.** When a target finds a crash, the input becomes a host test in the crate that
+Crash artifacts. When a target finds a crash, the input becomes a host test in the crate that
 owns the bug, where it runs in milliseconds forever and where a reader meets it next to the code.
 the `device_tree_blob` package's `tests/hostile.rs` is the worked example. A hand-built blob with a docstring saying what
 it attacks is worth more than a 7,642-byte file named after its SHA-1.
