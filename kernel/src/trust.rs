@@ -36,8 +36,9 @@ pub fn verify(name: &str, bytes: &[u8]) -> Result<(), measured_boot::VerifyError
 /// mismatch is not recoverable, since there is no second progenitor: this prints what it expected
 /// and measured, loudly, because a silent halt at boot looks like a hardware problem. The progenitor
 /// is held to the loader's `nife.progenitor` first, then to the trust root. The match on
-/// [`measured_boot::VerifyError`] keeps a wildcard arm, since that enum is `#[non_exhaustive]`; the
-/// arm refuses exactly as `Mismatch` does, so a variant a later release adds fails the boot closed.
+/// [`measured_boot::VerifyError`] keeps an `Err(_)` arm, since that enum is `#[non_exhaustive]`;
+/// the arm refuses exactly as `Mismatch` does, so a variant a later release adds fails the boot
+/// closed.
 pub(crate) fn require(name: &str, bytes: &[u8]) {
     let measured = measured_boot::sha256(bytes);
     if name == crate::user::PROGENITOR_ENTRY {
@@ -73,7 +74,7 @@ pub(crate) fn require(name: &str, bytes: &[u8]) {
             crate::println!("  halting rather than handing the archive to the progenitor.");
             crate::sched::exit();
         }
-        _ => {
+        Err(_) => {
             crate::println!();
             crate::println!(
                 "  MEASURED BOOT REFUSED: '{name}' is not what this kernel image was built against"
@@ -195,7 +196,7 @@ pub(crate) fn require_program_in<'a>(fs: &nifefs::Fs<'a>, name: &str) -> Option<
             crate::println!("  halting rather than entering a program nothing vouches for.");
             crate::sched::exit();
         }
-        _ => {
+        Err(_) => {
             crate::println!();
             crate::println!(
                 "  MEASURED BOOT REFUSED: '{name}' is not what the archive's measurement table says"
@@ -244,8 +245,8 @@ pub(crate) fn base_digest() -> Option<measured_boot::Digest> {
 
 /// Hold `measured`, the entry `name`'s digest, to the loader's `word`, or halt saying which part
 /// of the handoff failed. The match on [`Refusal`] keeps a wildcard arm, since that enum is
-/// `#[non_exhaustive]`; the arm still halts, and the refusal's own `Display` says which word and
-/// why.
+/// `#[non_exhaustive]`; the arm still halts, and prints the refusal's own `Display`, which names
+/// the word and leaves a wrapped cause to `source`.
 fn require_from_loader(name: &str, word: Word, measured: &measured_boot::Digest) {
     let recorded = *LOADER_DIGESTS.lock();
     let refusal = match recorded {
