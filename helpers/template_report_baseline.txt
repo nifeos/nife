@@ -101,8 +101,6 @@ machine_discovery abbreviations 455
 machine_discovery prose_acronyms 126
 machine_discovery readme_acronyms 4
 machine_discovery register_names 48
-measured_boot abbreviations 10
-measured_boot prose_acronyms 3
 memory_corruption_canary_gate abbreviations 2
 memory_regions abbreviations 23
 moho_partition_types abbreviations 3

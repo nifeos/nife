@@ -13,7 +13,7 @@ workspace = true
 
 [dependencies]
 # The digest's text form and its one parser (§197 (a package is one archive file)'s digest ruling).
-measured_boot = { version = "0.1.0", path = "../measured_boot" }
+measured_boot = { version = "0.1.0", git = "https://github.com/nifeos/measured_boot", rev = "0cad67c1a097636919626195f9471c546a944f56" }
 # What `name` and `name@version` mean, and whether fetched bytes may be installed: the same two
 # functions the progenitor's catalog lookup and installer call, so an index cannot disagree with them.
 package_archive = { version = "0.1.0", path = "../package_archive" }

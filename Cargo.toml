@@ -74,7 +74,6 @@ members = [
     "crates/line_editor_component",
     "crates/loaded_image_check",
     "crates/documentation",
-    "crates/measured_boot",
     "crates/disk_tree",
     "crates/driver_process_contract",
     "crates/work_steal_slot",
@@ -244,17 +243,12 @@ manual_let_else = "warn"
 # prose where it should be `code`, which rustdoc then renders as an English word.
 doc_markdown = "warn"
 
-# The measured-boot hash is compiled optimized even in a debug build (milestone 22 phase B.1). The
-# progenitor is a 1.2 MB ELF and the kernel hashes it before every boot, including six times per
-# aarch64 test run; an unoptimized SHA-256 makes that a visible tax under TCG for no benefit, since
-# the crate is pure arithmetic with nothing a debugger would want to step through. Its correctness
-# is pinned by host tests against the published FIPS vectors, so the optimized build is not less
-# trustworthy.
-[profile.dev.package.measured_boot]
-opt-level = 2
-
-# The same SHA-256 hash, now in partsfoundry/sha256_digest, is compiled optimized even in a debug
-# build for the same reason: the kernel hashes the 1.2 MB progenitor before every boot.
+# The measured-boot hash, now `partsfoundry/sha256_digest`, is compiled optimized even in a debug
+# build. The progenitor is a 1.2 MB ELF and the kernel hashes it before every boot, including six
+# times per aarch64 test run; an unoptimized SHA-256 makes that a visible tax under TCG for no
+# benefit, since the crate is pure arithmetic with nothing a debugger would want to step through.
+# Its correctness is pinned by host tests against the published FIPS vectors, so the optimized
+# build is not less trustworthy.
 [profile.dev.package.sha256_digest]
 opt-level = 2
 
@@ -267,7 +261,7 @@ opt-level = 2
 opt-level = 2
 
 # The credential KDF, compiled optimized even in a debug build (milestone 56, the credential half).
-# Exactly the reasoning `measured_boot` records above, one order of magnitude louder: Argon2id at the
+# Exactly the SHA-256 override's reasoning above, one order of magnitude louder: Argon2id at the
 # wired cost (4 MiB, three passes) is **5 ms optimised and 67 ms not**, per derivation, on this
 # machine, and every one of those milliseconds is multiplied by TCG when the credential service runs
 # under QEMU. Argon2 is memory-hard on purpose, so an unoptimised build does not make an attacker's
@@ -285,10 +279,10 @@ opt-level = 2
 [profile.dev.package.digest]
 opt-level = 2
 
-# The screen console, optimised even in a debug build (2026-10-04, #1645), for `measured_boot`'s
-# reason above with TCG as the multiplier. Its scroll became a redraw of changed cells from RAM, so
-# a full screen of text no longer moves by one optimised `memmove` but by glyph rows built in this
-# crate. Unoptimised, the OVMF kernel suite (`cargo xtask uefi-test`, whose kernel prints every test
+# The screen console, optimised even in a debug build (2026-10-04, #1645), for the `sha256_digest`
+# override's reason above with TCG as the multiplier. Its scroll became a redraw of changed cells
+# from RAM, so a full screen of text no longer moves by one optimised `memmove` but by glyph rows
+# built in this crate. Unoptimised, the OVMF kernel suite (`cargo xtask uefi-test`, whose kernel prints every test
 # onto a 1280x800 screen) went from under 30 s to over 60 s against a 90 s bound, and CI's run of
 # it timed out. `bitmap_font` is the lookup inside the loop.
 [profile.dev.package.screen_console]

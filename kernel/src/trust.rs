@@ -71,6 +71,20 @@ pub(crate) fn require(name: &str, bytes: &[u8]) {
             crate::println!("  halting rather than handing the archive to the progenitor.");
             crate::sched::exit();
         }
+        // `VerifyError` is `#[non_exhaustive]`, so a variant a later release adds reaches this
+        // kernel as a refusal, not a compile error. Fail closed exactly as `Mismatch` does.
+        _ => {
+            crate::println!();
+            crate::println!(
+                "  MEASURED BOOT REFUSED: '{name}' is not what this kernel image was built against"
+            );
+            if let Some(want) = measured_boot::expected(TRUST_ROOT, name) {
+                crate::println!("    expected sha256 {}", Hex(&want));
+            }
+            crate::println!("    measured sha256 {}", Hex(&measured));
+            crate::println!("  halting rather than handing the archive to the progenitor.");
+            crate::sched::exit();
+        }
     }
 }
 
@@ -181,6 +195,16 @@ pub(crate) fn require_program_in<'a>(fs: &nifefs::Fs<'a>, name: &str) -> Option<
             crate::println!("  halting rather than entering a program nothing vouches for.");
             crate::sched::exit();
         }
+        // The same non-exhaustive enum as `require`'s: a later variant refuses here too.
+        _ => {
+            crate::println!();
+            crate::println!(
+                "  MEASURED BOOT REFUSED: '{name}' is not what the archive's measurement table says"
+            );
+            crate::println!("    measured sha256 {}", Hex(&measured_boot::sha256(bytes)));
+            crate::println!("  halting rather than entering a program nothing vouches for.");
+            crate::sched::exit();
+        }
     }
 }
 
@@ -258,6 +282,11 @@ fn require_from_loader(name: &str, word: Word, measured: &measured_boot::Digest)
         Refusal::Malformed(bad, why) => crate::println!(
             "  MEASURED BOOT REFUSED: the command line's {} is not a digest ({why:?})",
             bad.key()
+        ),
+        // `Refusal` is `#[non_exhaustive]`: a refusal a later release adds still halts the boot,
+        // and its own message says which word and why.
+        other => crate::println!(
+            "  MEASURED BOOT REFUSED: the command line's digest words are refused ({other})"
         ),
     }
     crate::println!("    the archive entry '{name}' has nothing to be measured against.");

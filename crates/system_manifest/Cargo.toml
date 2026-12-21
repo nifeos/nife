@@ -14,6 +14,6 @@ workspace = true
 [dependencies]
 # The digest's text form and its one parser, so a manifest line, a catalog line and an index line
 # cannot drift apart.
-measured_boot = { version = "0.1.0", path = "../measured_boot" }
+measured_boot = { version = "0.1.0", git = "https://github.com/nifeos/measured_boot", rev = "0cad67c1a097636919626195f9471c546a944f56" }
 # The longest stem a package can have.
 package_archive = { version = "0.1.0", path = "../package_archive" }
