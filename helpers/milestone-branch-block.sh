@@ -22,7 +22,7 @@
 # pull request. #1901 was cut as `milestone/868-...`, renumbered to 870 and then 871, and kept the
 # 868 branch. So a branch whose number has no block passes when a block records where the lane
 # went: one whose slug equals the branch's slug, or whose text names the branch verbatim
-# (notes/skills/developer-lane/SKILL.md, shared state).
+# (notes/skills/developer-lane/shared-state.md).
 #
 # Name: provisional, 2026-10-10 (UTC), describing what it checks. calef has not ruled on it.
 
@@ -66,5 +66,5 @@ echo "  The blocks are read from the design record at the commit basalt pins; a 
 echo "  after that pin is seen once basalt's pin moves past it." >&2
 echo "  If this lane was renumbered, keep the branch name (renaming the branch closes its pull" >&2
 echo "  request) and let the moved block record it: the same slug as the branch, or the" >&2
-echo "  branch name written in the block (notes/skills/developer-lane/SKILL.md, shared state)." >&2
+echo "  branch name written in the block (notes/skills/developer-lane/shared-state.md)." >&2
 exit 1

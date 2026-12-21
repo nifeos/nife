@@ -3,22 +3,3 @@
 AGENTS.md near-cap 2803 the split into docs/ is a change of its own, not this move's
 CODE_OF_CONDUCT.md longest 52 verbatim adopted Contributor Covenant 2.1 text is treated like vendor/** and left unmodified; ruled 2026-12-21 (UTC) on nifeos/nife#5135
 CODE_OF_CONDUCT.md bold 13.6 verbatim adopted Contributor Covenant 2.1 text is treated like vendor/** and left unmodified; ruled 2026-12-21 (UTC) on nifeos/nife#5135
-components/src/jh7110_audio_output/jh7110_audio_output.md longest 47 nifeos/nife#4995 pays the longest finding down; the row leaves when the document meets the cap
-components/src/jh7110_audio_output/jh7110_audio_output.md bold 20.6 nifeos/nife#4995 pays the bold finding down; the row leaves when the document meets the cap
-components/src/usb_keyboard_driver/main.md bold 28.4 nifeos/nife#4995 pays the bold finding down; the row leaves when the document meets the cap
-components/src/usb_keyboard_key_codes/usb_keyboard_key_codes.md bold 12.5 nifeos/nife#4995 pays the bold finding down; the row leaves when the document meets the cap
-components/src/usb_transfer_service/usb_transfer_service.md median 25 nifeos/nife#4995 pays the median finding down; the row leaves when the document meets the cap
-kernel/src/arch/x86_64/lock_parking.md longest 62 nifeos/nife#4995 pays the longest finding down; the row leaves when the document meets the cap
-kernel/src/arch/x86_64/lock_parking.md bold 5.0 nifeos/nife#4995 pays the bold finding down; the row leaves when the document meets the cap
-kernel/src/sched/address_wait/user_word.md median 31 nifeos/nife#4995 pays the median finding down; the row leaves when the document meets the cap
-kernel/src/sched/address_wait/user_word.md longest 60 nifeos/nife#4995 pays the longest finding down; the row leaves when the document meets the cap
-kernel/src/sched/address_wait/user_word.md bold 4.3 nifeos/nife#4995 pays the bold finding down; the row leaves when the document meets the cap
-kernel/src/sched/ipc_tables/maximum_threads.md longest 43 nifeos/nife#4995 pays the longest finding down; the row leaves when the document meets the cap
-kernel/src/storage_bench_recovery_and_busy/run_recovery_step.md median 21.5 nifeos/nife#4995 pays the median finding down; the row leaves when the document meets the cap
-kernel/src/storage_bench_recovery_and_busy/run_recovery_step.md longest 58 nifeos/nife#4995 pays the longest finding down; the row leaves when the document meets the cap
-kernel/src/storage_bench_recovery_and_busy/run_recovery_step.md bold 10.0 nifeos/nife#4995 pays the bold finding down; the row leaves when the document meets the cap
-kernel/src/testing/thread_tick_budget.md bold 9.4 nifeos/nife#4995 pays the bold finding down; the row leaves when the document meets the cap
-notes/skills/developer-lane/SKILL.md words 3051 nifeos/nife#4995 pays the words finding down; the row leaves when the document meets the cap
-notes/skills/developer-lane/SKILL.md longest 51 nifeos/nife#4995 pays the longest finding down; the row leaves when the document meets the cap
-notes/skills/maintainer/SKILL.md near-cap 2787 nifeos/nife#4995 pays the near-cap finding down; the row leaves when the document meets the cap
-notes/skills/maintainer/SKILL.md longest 71 nifeos/nife#4995 pays the longest finding down; the row leaves when the document meets the cap
