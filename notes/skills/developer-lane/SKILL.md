@@ -1,5 +1,6 @@
 ---
 name: developer-lane
+
 description: >-
   Rules for a developer lane in nife, one milestone in its own worktree and branch: the claim, what
   a lane may never do, never polling CI, stops, the report and handoff, identified work and shared
@@ -58,18 +59,18 @@ The maintainer side of the same queue is in [the maintainer](../maintainer/SKILL
   while the draft it names is open. A lane that stops without finishing gives the issue
   back with `helpers/issue_claim.py release --issue N --reason "<why>"`. A lane whose next step
   needs the hardware bench pushes and runs `helpers/issue_claim.py handoff --issue N` in its
-  worktree; `handoff` and `release` set the draft's owner to `none` and clear the worktree's
-  `lane.owner`; `--continue` checks the owner line and takes it. A session on a machine with
+  worktree. `handoff` and `release` set the draft's owner to `none` and clear the worktree's
+  `lane.owner`. `--continue` checks the owner line and takes it. A session on a machine with
   `git config --global nife.bench true` continues the same
   branch and draft with `script/claim <branch> --issue N --continue`. An outside contributor
   claims the same issues by commenting `/claim` (`.github/workflows/issue-claim.yml`), and each
   mechanism refuses the other's claim.
-- **Push the real commits, confirm the remote head, and only then mark the pull request ready.**
+- Push the real commits, confirm the remote head, and only then mark the pull request ready.
   Push with `script/push`, which reads the branch back from origin. Then confirm the head is the
   commit you mean: `git ls-remote origin refs/heads/<branch>` prints the same commit as
   `git rev-parse HEAD`, and `gh pr view <number> --json headRefOid --jq .headRefOid` agrees. Run
   `gh pr ready <number>` and `helpers/arm.sh <number>` after that and not before. `helpers/arm.sh`
-  is the one way to arm: it refuses a draft, a held pull request, a head whose only `lint` is the
+  is the one way to arm. It refuses a draft, a held pull request, a head whose only `lint` is the
   draft run's skip (arm once the ready run's `lint` has passed), and a head the queue has removed
   for failed checks. It runs
   `script/queue-conflicts`, which merges the pull request against `main` plus the entries ahead of
@@ -84,8 +85,8 @@ The maintainer side of the same queue is in [the maintainer](../maintainer/SKILL
 - **Run `script/lint --quick` before the full lint, and again before each push.** It runs the
   cheap sections that fail a lane's first run most often (citations and their glosses, roadmap
   status, the prose, module-block and parent-index ratchets, em-dashes, package boundaries;
-  `script/lint --quick --list` names them) in a fraction of the full run's time, so a missing gloss
-  costs seconds and not a rerun. Commit first: the citations sections judge the committed tip and
+  `script/lint --quick --list` names them). It does so in a fraction of the full run's time, so a
+  missing gloss costs seconds and not a rerun. Commit first: the citations sections judge the committed tip and
   refuse uncommitted edits. It covers fewer sections than the full run, which still gates the push
   and CI, so it never replaces `script/lint`. Run the full lint once when the work is done, read
   every failure it names (it runs all sections and lists them all at the end), and fix them
@@ -94,7 +95,7 @@ The maintainer side of the same queue is in [the maintainer](../maintainer/SKILL
   lane reaches past its own worktree, and every agent runs as one user on one machine, so a name
   or a pid found by searching may be another lane's gate or a person's program. The rule hook
   refuses both forms (`kill-by-name` and `kill-foreign`, nifeos/agent_workflow
-  `script/hooks/refuse-rule-breaks`). Stop your own by the record its start wrote: `kill $!` in
+  `script/hooks/refuse-rule-breaks`). Stop your own by the record its start wrote. `kill $!` in
   the command that started it, `kill "$(cat <your pid file>)"`, the harness's own stop for a
   background task, or `kill -- -"$(cat <your process group file>)"` for a group you started. A
   process with no such record belongs to another lane or to a person: report it with its command
@@ -135,7 +136,7 @@ built the reading side. A finding the architect judges low severity is the excep
 says so, and the lane follows the regular workflow with a public draft pull request, keeping the
 rules below on reading the advisory and naming no reproducer.
 
-- **Read the advisory, and only the advisory.** No lane opens, copies, prints or moves anything under
+- Read the advisory, and only the advisory. No lane opens, copies, prints or moves anything under
   the fuzz host's held directory, and none looks for a credential. The advisory is the one way a lane
   learns a finding. `script/read-advisory GHSA-xxxx-xxxx-xxxx` reads it with the one-hour reader token
   the lane was launched with, from the channel named at the top of that script, and refuses without
@@ -157,7 +158,7 @@ rules below on reading the advisory and naming no reproducer.
   the report and the fork's pull request body.
 - **Land the reviewed fix through the queue.** Nobody merges from the private fork: main's ruleset
   has no bypass actor, and the fork's merge button needs one. Once a person approves the fix in the
-  fork, push the same commits to the lane's branch on nifeos/nife with `script/push`, confirm the
+  fork, push the same commits to the lane's branch on nifeos/nife with `script/push`. Confirm the
   remote head, open the pull request ready (not as a draft) with the same neutral title, and arm
   auto-merge. The merge queue runs every gate on it. A person publishes the advisory when it merges,
   and no lane publishes.
@@ -206,36 +207,5 @@ work built with no reason, so a person asks. The reasoning is in
 
 ## Shared state: the tree's, and the machine's
 
-Anything global to the tree is assigned by the integrator at merge, never claimed by a lane.
-Concurrent lanes cannot see each other, so a lane that reaches for a shared resource is guessing.
-The collisions that produced this rule are in
-[design/tenets/shared-state.md](https://github.com/nifeos/record/blob/main/design/tenets/shared-state.md).
-
-- `nifeos/record:design/decisions/` section numbers. Preferred: a lane does not touch `nifeos/record:design/decisions/` beyond
-  recording a ruling it was given, puts the reasoning in `notes/` and in its report, and the
-  integrator mints the section at merge.
-  If a lane must write the section to make its own gates pass, the number is provisional: say so in
-  the report, and expect renumbering.
-- Milestone numbers a lane mints are provisional the same way. When one collides, renumber the
-  block's file and H1, the commits that name the number, and the pull request title, but keep the
-  branch name: renaming the head branch of an open pull request closes the pull request (#1901,
-  2026-10-10 UTC, cut as 868 and merged as 871). The pull request title carries the new number,
-  and the body's first paragraph gives the old number, the branch it kept and why. The block states
-  only the milestone as it now is (§298 (a document states what is in force now)). `script/lint`
-  4b finds the moved block when its slug equals the branch's or its text names the branch, so a
-  lane that also retitles writes the branch name into the block. `script/claim` refuses a number
-  an open pull request's title or branch already holds.
-- Counts that span the tree. Take such a number at merge, from the merged tree.
-
-Some shared state is global to the *machine*, not the repo, and `rustup toolchain link` is the one
-that has bitten. Until 2026-10-10 every worktree linked one `nife-dev` name, and every lane that
-gated took it from the others. Each worktree now links its own, `nife-dev-<directory>-<hash>`, so a
-lane takes nothing, reports nothing and relinks nothing. Leave the bare `nife-dev` alone: lanes cut
-before that date still write it, and the maintainer removes it once they are gone
-([`briefs/merge-and-cleanup.md`](../../../briefs/merge-and-cleanup.md) step 4). The mechanism is in
-[`notes/std.md`](https://github.com/nifeos/record/blob/main/notes/std.md).
-
-An unmerged branch is either abandoned or it is holding knowledge that is not on `main`, and the
-second case is a bug in where the knowledge lives. Nobody reads branches. If a branch holds a
-finding worth keeping, land the finding in `notes/` and then delete the branch; do not keep the
-branch as the record.
+Never claim state global to the tree or the machine: the integrator assigns names at merge, and
+each worktree keeps its own links ([shared state](shared-state.md)).

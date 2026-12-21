@@ -3,5 +3,3 @@
 AGENTS.md near-cap 2803 the split into docs/ is a change of its own, not this move's
 CODE_OF_CONDUCT.md longest 52 verbatim adopted Contributor Covenant 2.1 text is treated like vendor/** and left unmodified; ruled 2026-12-21 (UTC) on nifeos/nife#5135
 CODE_OF_CONDUCT.md bold 13.6 verbatim adopted Contributor Covenant 2.1 text is treated like vendor/** and left unmodified; ruled 2026-12-21 (UTC) on nifeos/nife#5135
-notes/skills/developer-lane/SKILL.md words 3051 nifeos/nife#4995 pays the words finding down; the row leaves when the document meets the cap
-notes/skills/developer-lane/SKILL.md longest 51 nifeos/nife#4995 pays the longest finding down; the row leaves when the document meets the cap
