@@ -25,7 +25,7 @@ Two halves, in two places, so a reader and a gate can tell them apart.
 
 relibc's code, in [`vendor/relibc/`](../vendor/relibc/). Its header modules (`stdio`, `string`,
 `stdlib`, `time`, `unistd`, `signal` and the rest, 29,419 lines over 152 files) were seeded once
-from relibc at a recorded commit. Nife owns them from then on: no upstream tracking, fixes
+from relibc at a recorded commit. nife owns them from then on: no upstream tracking, fixes
 ported by hand. They reach the operating system only through relibc's `Pal` trait. Every edit nife
 made says `nife:` where it is. The C headers (`vendor/relibc/include/`) are generated from those
 modules by cbindgen, as relibc does, and committed. [`vendor/README.md`](../vendor/README.md) lists

@@ -101,7 +101,7 @@ Concretely, a change is finished when:
   not left for the reader to discover. This is the convention the project reaches for hardest, and
   it is not modesty: a newcomer who hits a limitation the docs named will trust the docs. One who
   hits a limitation the docs hid will not trust anything again.
-- Measure anything measurable. `script/bench` runs icount microbenchmarks against a committed
+- It measures anything measurable. `script/bench` runs icount microbenchmarks against a committed
   baseline. An honest tie recorded plainly is worth more than an overclaimed win.
 - Its prose stays within budget. [§212 (a prose budget)](https://github.com/nifeos/record/blob/main/design/decisions/0212-a-prose-budget-for-every-document.md)
   caps a document's main body at 3,000 words, and
