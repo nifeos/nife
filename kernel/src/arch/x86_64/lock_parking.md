@@ -6,10 +6,10 @@ reschedule interrupt could end it, and a waiter here never parks there. KVM offe
 guest that finds `KVM_FEATURE_PV_UNHALT` (bit 7 of `EAX` in leaf `0x40000001`, after the `KVMKVMKVM`
 signature at leaf `0x40000000`; Linux `Documentation/virt/kvm/x86/cpuid.rst`) may halt a virtual CPU
 with interrupts masked. It may wake the virtual CPU with the `KVM_HC_KICK_CPU` hypercall (number 5,
-the target's APIC id in `RCX`, flags 0 in `RBX`; `Documentation/virt/kvm/x86/
-hypercalls.rst`, section 5), as Linux's `kvm_wait` and `kvm_kick_cpu` do. Elsewhere it spins. The
-hypercall is `VMCALL` on Intel and `VMMCALL` on AMD and Hygon (`hypercalls.rst`'s opening); KVM
-traps the other one too, at the cost of a second exit.
+the target's APIC id in `RCX`, flags 0 in `RBX`; `Documentation/virt/kvm/x86/hypercalls.rst`,
+section 5), as Linux's `kvm_wait` and `kvm_kick_cpu` do. Elsewhere it spins. The hypercall is
+`VMCALL` on Intel and `VMMCALL` on AMD and Hygon (`hypercalls.rst`'s opening); KVM traps the other
+one too, at the cost of a second exit.
 
 # BUGS
 
