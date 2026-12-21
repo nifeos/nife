@@ -16,4 +16,4 @@ workspace = true
 nifefs = { version = "0.1.0", git = "https://github.com/nifeos/nifefs", rev = "01062b2a6a2a61a6c51d5c776370327ee22267c4" }
 # The tree's one SHA-256 and the one manifest parser. Using any other would make this check able to
 # disagree with the kernel's, which is the single thing it must never do.
-measured_boot = { version = "0.1.0", git = "https://github.com/nifeos/measured_boot", rev = "0cad67c1a097636919626195f9471c546a944f56" }
+measured_boot = { version = "0.1.0", git = "https://github.com/nifeos/measured_boot", rev = "e293f20b63aa200359acd54c3463339f4cee387f" }

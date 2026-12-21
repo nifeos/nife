@@ -46,7 +46,7 @@ installed_programs = { path = "../crates/installed_programs" }
 approval_file = { path = "../crates/approval_file" }
 # The digest's text form, for the `approved` line's `sha256:` (milestone 911): the same spelling
 # every record and the answered lines use.
-measured_boot = { version = "0.1.0", git = "https://github.com/nifeos/measured_boot", rev = "0cad67c1a097636919626195f9471c546a944f56" }
+measured_boot = { version = "0.1.0", git = "https://github.com/nifeos/measured_boot", rev = "e293f20b63aa200359acd54c3463339f4cee387f" }
 socket_fixture = { path = "../crates/socket_fixture" }
 std_runtime_contract = { path = "../crates/std_runtime_contract" }
 user_mode_runtime = { version = "0.1.0", git = "https://github.com/nifeos/user_mode_runtime", rev = "9096ce30f2b5c028a0c8621148dd8171c3c58ff0" }

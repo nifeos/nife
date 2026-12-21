@@ -198,7 +198,7 @@ jh7110_audio_output = { version = "0.1.0-pre.1", git = "https://github.com/parts
 # The terminal contract's IPC framing (DECISIONS §21): the kernel's display-terminal tests play both
 # an application (Operation::WRITE) and an input driver (Operation::BYTES), so they speak the same protocol the
 # serial terminal's clients and drivers do rather than a second one invented for a test.
-measured_boot = { version = "0.1.0", git = "https://github.com/nifeos/measured_boot", rev = "0cad67c1a097636919626195f9471c546a944f56" }
+measured_boot = { version = "0.1.0", git = "https://github.com/nifeos/measured_boot", rev = "e293f20b63aa200359acd54c3463339f4cee387f" }
 # The installed-programs table's names and line format (milestone 198 (a package manager)), which the harness
 # writes when a test installs a program the way an installer would: milestone 152 (durable
 # delegation) runs a scheduled job from it. Only the system tests do, so only their feature links it.
@@ -252,7 +252,7 @@ minicov = { version = "=0.3.9", default-features = false, optional = true }
 [build-dependencies]
 # The measured-boot digest parser, shared with the kernel proper so the manifest the build writes and
 # the trust root the kernel checks have exactly one definition of the format (milestone 22 phase B.1).
-measured_boot = { version = "0.1.0", git = "https://github.com/nifeos/measured_boot", rev = "0cad67c1a097636919626195f9471c546a944f56" }
+measured_boot = { version = "0.1.0", git = "https://github.com/nifeos/measured_boot", rev = "e293f20b63aa200359acd54c3463339f4cee387f" }
 
 # **What only the kernel's own unit tests link.** A dev-dependency is built for `cargo test` and
 # never for `cargo build`. The whole-system suite's crates moved with it to `system_tests/`

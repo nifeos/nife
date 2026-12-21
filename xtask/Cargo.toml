@@ -51,7 +51,7 @@ boot_slot = { version = "0.1.0", path = "../crates/boot_slot" }
 # The measured-boot hash (milestone 22 (trusted init: verify it, and shrink what a broken one can
 # do) phase B.1): the build and the kernel measure the progenitor through the same implementation,
 # so there is one definition of the digest. Ours, in its own repository.
-measured_boot = { version = "0.1.0", git = "https://github.com/nifeos/measured_boot", rev = "0cad67c1a097636919626195f9471c546a944f56" }
+measured_boot = { version = "0.1.0", git = "https://github.com/nifeos/measured_boot", rev = "e293f20b63aa200359acd54c3463339f4cee387f" }
 # **The owner's DMA opt-in word**, which the card writer must never write (§86 (whether an NVMe driver can leave the kernel)): `cargo xtask
 # board-script` refuses words that carry it, reading the spelling from the kernel's own gate.
 machine_discovery = { version = "0.1.0", path = "../crates/machine_discovery" }

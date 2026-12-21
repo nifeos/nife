@@ -1012,7 +1012,7 @@ dependencies = [
 [[package]]
 name = "measured_boot"
 version = "0.1.0"
-source = "git+https://github.com/nifeos/measured_boot?rev=0cad67c1a097636919626195f9471c546a944f56#0cad67c1a097636919626195f9471c546a944f56"
+source = "git+https://github.com/nifeos/measured_boot?rev=e293f20b63aa200359acd54c3463339f4cee387f#e293f20b63aa200359acd54c3463339f4cee387f"
 dependencies = [
  "sha256_digest",
  "static_elf",
