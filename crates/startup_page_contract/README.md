@@ -23,7 +23,7 @@ module gives the page size and the band the page sits in.
   `StartupPage::parse(bytes)` reads one, and `StartupPage::mapped()` reads the one at the fixed
   address.
 - `StartupWindow` is the reader a program keeps as a `static`: it names a kind and the bytes the
-  program uses, and `virtual_address()` reads the page on first use and panics, naming the kind,
+  program uses. `virtual_address()` reads the page on first use and panics, naming the kind,
   when the page is missing, lists no such window, or lists one too short.
 
 ## EXAMPLES
@@ -49,8 +49,8 @@ assert_eq!(read.window(DATA_PLANE), None);
 ## What is proven
 
 Host tests only, no Kani harness. They hold that a written page reads back entry for entry, that a
-reader skips a kind it does not know, that bytes which are not a page read as none, that the
-writer refuses each malformed list and writes nothing for it, that a full page holds exactly
+reader skips a kind it does not know, that bytes which are not a page read as none. They hold that
+the writer refuses each malformed list and writes nothing for it, that a full page holds exactly
 `MAXIMUM_WINDOWS`, and that the page sits in the runtime band clear of its neighbors.
 
 ## Building and testing

@@ -25,7 +25,7 @@ assert!((49152..=65535).contains(&port));
 
 ## What is proven
 
-Three Kani harnesses cover the cursor: every position maps to a port in range and the clock never
+Three Kani harnesses cover the cursor. Every position maps to a port in range and the clock never
 runs backwards; an allocation never moves the cursor back and never returns a held port; and a
 stack started four milliseconds later starts past every port used. Each has a falsification patch
 under `falsifications/`.

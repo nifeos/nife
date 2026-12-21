@@ -1,4 +1,4 @@
-**The two digests a loader hands the kernel**, as two words on the kernel's command line (§235
+The two digests a loader hands the kernel. They are two words on the kernel's command line (§235
 (the OS is built and updated from packages), T4 with T2): `nife.progenitor=sha256:<hex>`, the
 boot program the kernel may enter, and `nife.base=sha256:<hex>`, the archive's
 [`PROGRAM_MEASUREMENTS`] table (ruled 2026-11-01 UTC). The kernel checks the progenitor
