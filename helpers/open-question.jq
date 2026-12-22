@@ -4,8 +4,9 @@
 # lane/architect-queue, 2026-10-06 (UTC). Ruled: the architect needs a reliable work queue, as the
 # agents have. The queue is the `needs-architect` label, and that day it failed both ways: #1783 kept the
 # label after the ruling (the label said the pull request still needed the architect's attention), and #1745 changed
-# the system call surface without it. The invariant this file makes checkable: an item carries
-# `needs-architect` if and only if it has an open ask. Two readers splice it in front of their
+# the system call surface without it. The invariant this file makes checkable: an item that carries
+# `needs-architect` has an open `Ask:` comment; an ask without the label is waiting for the
+# repository owner's review. Two readers splice it in front of their
 # own program, the way helpers/queue-eligible.jq is spliced (jq cannot compose `-f` with an inline
 # program): helpers/needs-maintainer.jq's two architect causes, and script/architect-queue.
 #
