@@ -126,10 +126,11 @@
 #     scheduled workflow plus two calls per failing run examined, on every pass that reads it.
 #     That cost is why the watching loop below does not call it; the Actions relay is the reader.
 #   - **A repeat row reports, and the issue the relay opens is its home and its close condition.**
-#     What the row asks for ("run the audit") is a lane and a day. `helpers/repeat_issue.py` opens
-#     one issue per workflow on the `trunk-health.yml` pass, and the issue body names the close:
-#     the audit lane's report pull request says `Closes #N`. This script's own output still closes
-#     nothing, and the watching loop below opens nothing either.
+#     What the row asks for (for `audit-cadence`, "run the audit") is a lane and a day.
+#     `helpers/repeat_issue.py` opens one issue per workflow on the `trunk-health.yml` pass, and
+#     the issue body names the close: the report pull request for the lane that takes the issue
+#     says `Closes #N`. This script's own output still closes nothing, and the watching loop
+#     below opens nothing either.
 #
 # Name: unrecorded. Provisional, minted 2026-08-04 and not yet put to calef. `trunk` rather than
 # `main` because the branch could be renamed and the concept could not, and because "trunk health"
@@ -400,12 +401,12 @@ due() {
 # repeat re-announces on every pass, which that workflow's own BUGS owns.
 #
 # **A repeat row reports, and its home is the issue the relay opens**, not this script. What a
-# repeat row asks for ("run the audit") is a lane and a day, and the home ruled for it is one open
-# issue per workflow: `trunk-health.yml` hands this section's REPEAT rows to
-# `helpers/repeat_issue.py`, which dedupes by workflow name, updates the body when the line drifts,
-# and leaves the close to the audit lane's report pull request (`Closes #N`, routed by the
-# audit-cadence step summary). This script opens nothing itself, and the watching loop below opens
-# nothing either.
+# repeat row asks for (for `audit-cadence`, "run the audit") is a lane and a day, and the home
+# ruled for it is one open issue per workflow: `trunk-health.yml` hands this section's REPEAT
+# rows to `helpers/repeat_issue.py`, which dedupes by workflow name, updates the body when the
+# line drifts, and leaves the close to the report pull request for the lane that takes the issue
+# (`Closes #N`; for `audit-cadence`, the workflow's step summary in nifeos/record hands that lane
+# out). This script opens nothing itself, and the watching loop below opens nothing either.
 #
 # Names here are provisional (milestone 422): `repeat`, `repeat_line`, and the REPEAT and CHURN
 # row labels. So are the `--repeat` and `--repo` flags, minted 2026-11-24 (UTC) for
