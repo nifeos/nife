@@ -32,9 +32,9 @@ or a `BUGS` entry written where a reader meets the feature. Say "none" if there 
 -->
 
 <!--
-If the change is a one-way decision (a design fork, the system call surface, a new dependency, a
-public name, or anything two programs agree on), post one `Ask:` comment on the pull request in the
-fixed form (nifeos/agent_workflow `skills/writing/SKILL.md`, "Asking for a ruling"), add the
-`blocked` label, and keep the pull request a draft. Never add `needs-architect`: the repository
-owner reviews the ask and adds it. Do not put the ask in the body.
+If the change is a one-way decision, post one `Ask:` comment on the pull request. A one-way decision
+is a design fork, the system call surface, a new dependency, a public name, or anything two programs
+agree on. Write the comment in the fixed form (nifeos/agent_workflow `skills/writing/SKILL.md`,
+"Asking for a ruling"), add the `blocked` label, and keep the pull request a draft. Never add
+`needs-architect`: the repository owner reviews the ask and adds it. Do not put the ask in the body.
 -->
