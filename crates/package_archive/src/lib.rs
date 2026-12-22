@@ -65,7 +65,7 @@ pub const HEADER_LEN: usize = 8 + NAME_LEN * 3 + 4 + 4;
 ///
 /// `offset` is absolute rather than relative to the member area, so a reader never has to know
 /// where the table ends. Each member carries its own digest, so a spawner handed one program can
-/// ask whether that member is the reviewed one; the table of contents is `crates/measured_boot`'s
+/// ask whether that member is the reviewed one; the table of contents is `measured_boot`'s
 /// name-to-digest map travelling with its bytes. Members are 8-byte aligned because the largest is
 /// an ELF. A name uses at most [`NAME_LEN`] bytes, unterminated when full, which is `nifefs`'s
 /// ceiling on every spawnable name.

@@ -14,4 +14,4 @@ workspace = true
 # reads it. A second SHA-256 would be a second thing to be wrong about, on the one path where being
 # wrong is silent: a package whose digest is computed differently by the producer and the consumer
 # fails open only if the two agree on being wrong.
-measured_boot = { version = "0.1.0", path = "../measured_boot" }
+measured_boot = { version = "0.1.0", git = "https://github.com/nifeos/measured_boot", rev = "e293f20b63aa200359acd54c3463339f4cee387f" }
