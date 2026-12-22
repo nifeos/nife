@@ -93,7 +93,7 @@ reach past the boundaries the kernel enforces. Anything that breaks one of these
   service), §31 (the foreign-language seam); [notes/c-seam.md](https://github.com/nifeos/record/blob/main/notes/c-seam.md),
   [notes/redoxfs-audit.md](https://github.com/nifeos/record/blob/main/notes/redoxfs-audit.md)).
 - The boot trust root. Anything that lets an unmeasured or altered progenitor run as though it were
-  measured (`crates/measured_boot`, [notes/trusted-init.md](https://github.com/nifeos/record/blob/main/notes/trusted-init.md)). This one has been exercised on real
+  measured (`measured_boot`, [notes/trusted-init.md](https://github.com/nifeos/record/blob/main/notes/trusted-init.md)). This one has been exercised on real
   hardware in the failing direction, which is the useful direction: the kernel refused bench boot 12
   at the trust boundary because the image on the card vouched for the previous archive. The kernel
   halted rather than hand it to the progenitor. A way to get past that refusal is a report.

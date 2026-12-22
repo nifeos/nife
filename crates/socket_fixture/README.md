@@ -1,6 +1,6 @@
 # socket_fixture
 
-Test data for a network stack, in one place so the programs that touch it agree: the port the
+Test data for a network stack, in one place so the programs that touch it agree. It holds the port the
 inbound gate listens on, the port it probes and must be refused, the two messages, and the
 addresses of the QEMU runners' echo peer and package source. `no_std`, with no dependencies; its
 tests check it against the socket grants of `moho_abi::socket`. It stays in nife and is not

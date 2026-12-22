@@ -22,59 +22,60 @@
 <text class="mut" x="56" y="127.5" font-size="10" text-anchor="end">6</text>
 <line class="grid" x1="64" y1="58.0" x2="650.0" y2="58.0" stroke-width="1"/>
 <text class="mut" x="56" y="61.0" font-size="10" text-anchor="end">8</text>
-<rect class="seg s0" x="71.7" y="266.3" width="29.8" height="57.7"><title>2026W39, home undecided: 1.7</title></rect>
-<path class="seg s1" d="M71.7,266.3 V238.2 Q71.7,234.2 75.7,234.2 H97.4 Q101.4,234.2 101.4,238.2 V266.3 Z"><title>2026W39, home provisional: 1.0</title></path>
-<text class="mut" x="86.5" y="342" font-size="10" text-anchor="middle">2026W39</text>
-<text class="fg val" x="86.5" y="229.2" font-size="10" text-anchor="middle">2.7</text>
-<rect class="seg s0" x="116.7" y="258.2" width="29.8" height="65.8"><title>2026W40, home undecided: 2.0</title></rect>
-<path class="seg s1" d="M116.7,258.2 V226.4 Q116.7,222.4 120.7,222.4 H142.5 Q146.5,222.4 146.5,226.4 V258.2 Z"><title>2026W40, home provisional: 1.1</title></path>
-<text class="mut" x="131.6" y="342" font-size="10" text-anchor="middle">2026W40</text>
-<text class="fg val" x="131.6" y="217.4" font-size="10" text-anchor="middle">3.1</text>
-<rect class="seg s0" x="161.8" y="231.7" width="29.8" height="92.3"><title>2026W41, home undecided: 2.8</title></rect>
-<path class="seg s1" d="M161.8,231.7 V177.1 Q161.8,173.1 165.8,173.1 H187.6 Q191.6,173.1 191.6,177.1 V231.7 Z"><title>2026W41, home provisional: 1.8</title></path>
-<text class="mut" x="176.7" y="342" font-size="10" text-anchor="middle">2026W41</text>
-<text class="fg val" x="176.7" y="168.1" font-size="10" text-anchor="middle">4.5</text>
-<rect class="seg s0" x="206.9" y="218.0" width="29.8" height="106.0"><title>2026W42, home undecided: 3.2</title></rect>
-<path class="seg s1" d="M206.9,218.0 V145.4 Q206.9,141.4 210.9,141.4 H232.6 Q236.6,141.4 236.6,145.4 V218.0 Z"><title>2026W42, home provisional: 2.3</title></path>
-<text class="mut" x="221.8" y="342" font-size="10" text-anchor="middle">2026W42</text>
-<text class="fg val" x="221.8" y="136.4" font-size="10" text-anchor="middle">5.5</text>
-<rect class="seg s0" x="252.0" y="202.7" width="29.8" height="121.3"><title>2026W43, home undecided: 3.6</title></rect>
-<path class="seg s1" d="M252.0,202.7 V124.0 Q252.0,120.0 256.0,120.0 H277.7 Q281.7,120.0 281.7,124.0 V202.7 Z"><title>2026W43, home provisional: 2.5</title></path>
-<text class="mut" x="266.8" y="342" font-size="10" text-anchor="middle">2026W43</text>
-<text class="fg val" x="266.8" y="115.0" font-size="10" text-anchor="middle">6.1</text>
-<rect class="seg s0" x="297.0" y="201.0" width="29.8" height="123.0"><title>2026W44, home undecided: 3.7</title></rect>
-<path class="seg s1" d="M297.0,201.0 V110.1 Q297.0,106.1 301.0,106.1 H322.8 Q326.8,106.1 326.8,110.1 V201.0 Z"><title>2026W44, home provisional: 2.9</title></path>
-<text class="mut" x="311.9" y="342" font-size="10" text-anchor="middle">2026W44</text>
-<text class="fg val" x="311.9" y="101.1" font-size="10" text-anchor="middle">6.6</text>
-<rect class="seg s0" x="342.1" y="300.8" width="29.8" height="23.2"><title>2026W45, home undecided: 0.7</title></rect>
-<path class="seg s1" d="M342.1,300.8 V104.0 Q342.1,100.0 346.1,100.0 H367.9 Q371.9,100.0 371.9,104.0 V300.8 Z"><title>2026W45, home provisional: 6.0</title></path>
-<text class="mut" x="357.0" y="342" font-size="10" text-anchor="middle">2026W45</text>
-<text class="fg val" x="357.0" y="95.0" font-size="10" text-anchor="middle">6.7</text>
-<rect class="seg s0" x="387.2" y="294.4" width="29.8" height="29.6"><title>2026W46, home undecided: 0.9</title></rect>
-<path class="seg s1" d="M387.2,294.4 V95.2 Q387.2,91.2 391.2,91.2 H413.0 Q417.0,91.2 417.0,95.2 V294.4 Z"><title>2026W46, home provisional: 6.1</title></path>
-<text class="mut" x="402.1" y="342" font-size="10" text-anchor="middle">2026W46</text>
-<text class="fg val" x="402.1" y="86.2" font-size="10" text-anchor="middle">7.0</text>
-<rect class="seg s0" x="432.3" y="293.3" width="29.8" height="30.7"><title>2026W47, home undecided: 0.9</title></rect>
-<path class="seg s1" d="M432.3,293.3 V90.9 Q432.3,86.9 436.3,86.9 H458.0 Q462.0,86.9 462.0,90.9 V293.3 Z"><title>2026W47, home provisional: 6.2</title></path>
-<text class="mut" x="447.2" y="342" font-size="10" text-anchor="middle">2026W47</text>
-<text class="fg val" x="447.2" y="81.9" font-size="10" text-anchor="middle">7.1</text>
-<rect class="seg s0" x="477.4" y="290.4" width="29.8" height="33.6"><title>2026W48, home undecided: 1.0</title></rect>
-<path class="seg s1" d="M477.4,290.4 V204.8 Q477.4,200.8 481.4,200.8 H503.1 Q507.1,200.8 507.1,204.8 V290.4 Z"><title>2026W48, home provisional: 2.7</title></path>
-<text class="mut" x="492.2" y="342" font-size="10" text-anchor="middle">2026W48</text>
-<text class="fg val" x="492.2" y="195.8" font-size="10" text-anchor="middle">3.7</text>
-<rect class="seg s0" x="522.4" y="288.9" width="29.8" height="35.1"><title>2026W49, home undecided: 1.1</title></rect>
-<path class="seg s1" d="M522.4,288.9 V196.5 Q522.4,192.5 526.4,192.5 H548.2 Q552.2,192.5 552.2,196.5 V288.9 Z"><title>2026W49, home provisional: 2.9</title></path>
-<text class="mut" x="537.3" y="342" font-size="10" text-anchor="middle">2026W49</text>
-<text class="fg val" x="537.3" y="187.5" font-size="10" text-anchor="middle">4.0</text>
-<rect class="seg s0" x="567.5" y="289.9" width="29.8" height="34.1"><title>2026W50, home undecided: 1.0</title></rect>
-<path class="seg s1" d="M567.5,289.9 V188.4 Q567.5,184.4 571.5,184.4 H593.3 Q597.3,184.4 597.3,188.4 V289.9 Z"><title>2026W50, home provisional: 3.2</title></path>
-<text class="mut" x="582.4" y="342" font-size="10" text-anchor="middle">2026W50</text>
-<text class="fg val" x="582.4" y="179.4" font-size="10" text-anchor="middle">4.2</text>
-<rect class="seg s0" x="612.6" y="289.8" width="29.8" height="34.2"><title>2026W51, home undecided: 1.0</title></rect>
-<rect class="seg s1" x="612.6" y="199.1" width="29.8" height="90.7"><title>2026W51, home provisional: 2.7</title></rect>
-<path class="seg s2" d="M612.6,199.1 V199.0 Q612.6,199.0 612.6,199.0 H642.3 Q642.3,199.0 642.3,199.0 V199.1 Z"><title>2026W51, home ratified: 0.0</title></path>
-<text class="mut" x="627.5" y="342" font-size="10" text-anchor="middle">2026W51</text>
-<text class="fg val" x="627.5" y="194.0" font-size="10" text-anchor="middle">3.8</text>
+<rect class="seg s0" x="71.7" y="258.2" width="29.8" height="65.8"><title>2026W40, home undecided: 2.0</title></rect>
+<path class="seg s1" d="M71.7,258.2 V226.4 Q71.7,222.4 75.7,222.4 H97.4 Q101.4,222.4 101.4,226.4 V258.2 Z"><title>2026W40, home provisional: 1.1</title></path>
+<text class="mut" x="86.5" y="342" font-size="10" text-anchor="middle">2026W40</text>
+<text class="fg val" x="86.5" y="217.4" font-size="10" text-anchor="middle">3.1</text>
+<rect class="seg s0" x="116.7" y="231.7" width="29.8" height="92.3"><title>2026W41, home undecided: 2.8</title></rect>
+<path class="seg s1" d="M116.7,231.7 V177.1 Q116.7,173.1 120.7,173.1 H142.5 Q146.5,173.1 146.5,177.1 V231.7 Z"><title>2026W41, home provisional: 1.8</title></path>
+<text class="mut" x="131.6" y="342" font-size="10" text-anchor="middle">2026W41</text>
+<text class="fg val" x="131.6" y="168.1" font-size="10" text-anchor="middle">4.5</text>
+<rect class="seg s0" x="161.8" y="218.0" width="29.8" height="106.0"><title>2026W42, home undecided: 3.2</title></rect>
+<path class="seg s1" d="M161.8,218.0 V145.4 Q161.8,141.4 165.8,141.4 H187.6 Q191.6,141.4 191.6,145.4 V218.0 Z"><title>2026W42, home provisional: 2.3</title></path>
+<text class="mut" x="176.7" y="342" font-size="10" text-anchor="middle">2026W42</text>
+<text class="fg val" x="176.7" y="136.4" font-size="10" text-anchor="middle">5.5</text>
+<rect class="seg s0" x="206.9" y="202.7" width="29.8" height="121.3"><title>2026W43, home undecided: 3.6</title></rect>
+<path class="seg s1" d="M206.9,202.7 V124.0 Q206.9,120.0 210.9,120.0 H232.6 Q236.6,120.0 236.6,124.0 V202.7 Z"><title>2026W43, home provisional: 2.5</title></path>
+<text class="mut" x="221.8" y="342" font-size="10" text-anchor="middle">2026W43</text>
+<text class="fg val" x="221.8" y="115.0" font-size="10" text-anchor="middle">6.1</text>
+<rect class="seg s0" x="252.0" y="201.0" width="29.8" height="123.0"><title>2026W44, home undecided: 3.7</title></rect>
+<path class="seg s1" d="M252.0,201.0 V110.1 Q252.0,106.1 256.0,106.1 H277.7 Q281.7,106.1 281.7,110.1 V201.0 Z"><title>2026W44, home provisional: 2.9</title></path>
+<text class="mut" x="266.8" y="342" font-size="10" text-anchor="middle">2026W44</text>
+<text class="fg val" x="266.8" y="101.1" font-size="10" text-anchor="middle">6.6</text>
+<rect class="seg s0" x="297.0" y="300.8" width="29.8" height="23.2"><title>2026W45, home undecided: 0.7</title></rect>
+<path class="seg s1" d="M297.0,300.8 V104.0 Q297.0,100.0 301.0,100.0 H322.8 Q326.8,100.0 326.8,104.0 V300.8 Z"><title>2026W45, home provisional: 6.0</title></path>
+<text class="mut" x="311.9" y="342" font-size="10" text-anchor="middle">2026W45</text>
+<text class="fg val" x="311.9" y="95.0" font-size="10" text-anchor="middle">6.7</text>
+<rect class="seg s0" x="342.1" y="294.4" width="29.8" height="29.6"><title>2026W46, home undecided: 0.9</title></rect>
+<path class="seg s1" d="M342.1,294.4 V95.2 Q342.1,91.2 346.1,91.2 H367.9 Q371.9,91.2 371.9,95.2 V294.4 Z"><title>2026W46, home provisional: 6.1</title></path>
+<text class="mut" x="357.0" y="342" font-size="10" text-anchor="middle">2026W46</text>
+<text class="fg val" x="357.0" y="86.2" font-size="10" text-anchor="middle">7.0</text>
+<rect class="seg s0" x="387.2" y="293.3" width="29.8" height="30.7"><title>2026W47, home undecided: 0.9</title></rect>
+<path class="seg s1" d="M387.2,293.3 V90.9 Q387.2,86.9 391.2,86.9 H413.0 Q417.0,86.9 417.0,90.9 V293.3 Z"><title>2026W47, home provisional: 6.2</title></path>
+<text class="mut" x="402.1" y="342" font-size="10" text-anchor="middle">2026W47</text>
+<text class="fg val" x="402.1" y="81.9" font-size="10" text-anchor="middle">7.1</text>
+<rect class="seg s0" x="432.3" y="290.4" width="29.8" height="33.6"><title>2026W48, home undecided: 1.0</title></rect>
+<path class="seg s1" d="M432.3,290.4 V204.8 Q432.3,200.8 436.3,200.8 H458.0 Q462.0,200.8 462.0,204.8 V290.4 Z"><title>2026W48, home provisional: 2.7</title></path>
+<text class="mut" x="447.2" y="342" font-size="10" text-anchor="middle">2026W48</text>
+<text class="fg val" x="447.2" y="195.8" font-size="10" text-anchor="middle">3.7</text>
+<rect class="seg s0" x="477.4" y="288.9" width="29.8" height="35.1"><title>2026W49, home undecided: 1.1</title></rect>
+<path class="seg s1" d="M477.4,288.9 V196.5 Q477.4,192.5 481.4,192.5 H503.1 Q507.1,192.5 507.1,196.5 V288.9 Z"><title>2026W49, home provisional: 2.9</title></path>
+<text class="mut" x="492.2" y="342" font-size="10" text-anchor="middle">2026W49</text>
+<text class="fg val" x="492.2" y="187.5" font-size="10" text-anchor="middle">4.0</text>
+<rect class="seg s0" x="522.4" y="289.9" width="29.8" height="34.1"><title>2026W50, home undecided: 1.0</title></rect>
+<path class="seg s1" d="M522.4,289.9 V188.4 Q522.4,184.4 526.4,184.4 H548.2 Q552.2,184.4 552.2,188.4 V289.9 Z"><title>2026W50, home provisional: 3.2</title></path>
+<text class="mut" x="537.3" y="342" font-size="10" text-anchor="middle">2026W50</text>
+<text class="fg val" x="537.3" y="179.4" font-size="10" text-anchor="middle">4.2</text>
+<rect class="seg s0" x="567.5" y="289.7" width="29.8" height="34.3"><title>2026W51, home undecided: 1.0</title></rect>
+<rect class="seg s1" x="567.5" y="199.0" width="29.8" height="90.7"><title>2026W51, home provisional: 2.7</title></rect>
+<path class="seg s2" d="M567.5,199.0 V199.0 Q567.5,199.0 567.5,199.0 H597.2 Q597.3,199.0 597.3,199.0 V199.0 Z"><title>2026W51, home ratified: 0.0</title></path>
+<text class="mut" x="582.4" y="342" font-size="10" text-anchor="middle">2026W51</text>
+<text class="fg val" x="582.4" y="194.0" font-size="10" text-anchor="middle">3.8</text>
+<rect class="seg s0" x="612.6" y="289.6" width="29.8" height="34.4"><title>2026W52, home undecided: 1.0</title></rect>
+<rect class="seg s1" x="612.6" y="198.9" width="29.8" height="90.7"><title>2026W52, home provisional: 2.7</title></rect>
+<path class="seg s2" d="M612.6,198.9 V198.9 Q612.6,198.9 612.6,198.9 H642.3 Q642.3,198.9 642.3,198.9 V198.9 Z"><title>2026W52, home ratified: 0.0</title></path>
+<text class="mut" x="627.5" y="342" font-size="10" text-anchor="middle">2026W52</text>
+<text class="fg val" x="627.5" y="193.9" font-size="10" text-anchor="middle">3.8</text>
 <rect class="s2" x="672" y="64" width="11" height="11" rx="2"/>
 <text class="fg" y="74" font-size="11"><tspan x="689" dy="0">home ratified</tspan></text>
 <rect class="s1" x="672" y="83" width="11" height="11" rx="2"/>

@@ -28,7 +28,6 @@ interfaces = [
     "std_runtime_contract",
     "supervision_contract",
     "hot_swap_contract",
-    "measured_boot",
     "package_archive",
     "package_index",
     "system_manifest",

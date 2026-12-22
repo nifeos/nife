@@ -42,7 +42,7 @@ written, so each one has to stand on its own.
 - In a worktree, `origin/*` is not a fixed point. Agent worktrees share one `.git`, so
   `origin/main` moves under a lane while it works; read it when you merge it, never cache it.
 - `git stash` is unsafe in these worktrees, for the same reason one level over: the stash stack is
-  per-`.git`, so it is shared machine-wide across every lane, and on a fleet clone it fails
+  per-`.git`, so it is shared machine-wide across every lane. On a fleet clone it fails
   ("Cannot save the current status") because `helpers/stash-block.sh` holds a ref that blocks it.
   Use a patch file (`git diff >
   /tmp/<lane>-<what>.patch`, later `git apply`) instead, and name it what no other lane would.

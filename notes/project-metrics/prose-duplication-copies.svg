@@ -26,44 +26,44 @@
 <text class="mut" x="56" y="105.3" font-size="10" text-anchor="end">1250</text>
 <line class="grid" x1="64" y1="58.0" x2="650.0" y2="58.0" stroke-width="1"/>
 <text class="mut" x="56" y="61.0" font-size="10" text-anchor="end">1500</text>
-<path class="seg s0" d="M71.7,324.0 V215.0 Q71.7,211.0 75.7,211.0 H97.4 Q101.4,211.0 101.4,215.0 V324.0 Z"><title>2026W39, copies: 637</title></path>
-<text class="mut" x="86.5" y="342" font-size="10" text-anchor="middle">2026W39</text>
+<path class="seg s0" d="M71.7,324.0 V215.0 Q71.7,211.0 75.7,211.0 H97.4 Q101.4,211.0 101.4,215.0 V324.0 Z"><title>2026W40, copies: 637</title></path>
+<text class="mut" x="86.5" y="342" font-size="10" text-anchor="middle">2026W40</text>
 <text class="fg val" x="86.5" y="206.0" font-size="10" text-anchor="middle">637</text>
-<path class="seg s0" d="M116.7,324.0 V215.0 Q116.7,211.0 120.7,211.0 H142.5 Q146.5,211.0 146.5,215.0 V324.0 Z"><title>2026W40, copies: 637</title></path>
-<text class="mut" x="131.6" y="342" font-size="10" text-anchor="middle">2026W40</text>
-<text class="fg val" x="131.6" y="206.0" font-size="10" text-anchor="middle">637</text>
-<path class="seg s0" d="M161.8,324.0 V149.8 Q161.8,145.8 165.8,145.8 H187.6 Q191.6,145.8 191.6,149.8 V324.0 Z"><title>2026W41, copies: 1005</title></path>
-<text class="mut" x="176.7" y="342" font-size="10" text-anchor="middle">2026W41</text>
-<text class="fg val" x="176.7" y="140.8" font-size="10" text-anchor="middle">1005</text>
-<path class="seg s0" d="M206.9,324.0 V131.2 Q206.9,127.2 210.9,127.2 H232.6 Q236.6,127.2 236.6,131.2 V324.0 Z"><title>2026W42, copies: 1110</title></path>
-<text class="mut" x="221.8" y="342" font-size="10" text-anchor="middle">2026W42</text>
-<text class="fg val" x="221.8" y="122.2" font-size="10" text-anchor="middle">1110</text>
-<path class="seg s0" d="M252.0,324.0 V125.8 Q252.0,121.8 256.0,121.8 H277.7 Q281.7,121.8 281.7,125.8 V324.0 Z"><title>2026W43, copies: 1140</title></path>
-<text class="mut" x="266.8" y="342" font-size="10" text-anchor="middle">2026W43</text>
-<text class="fg val" x="266.8" y="116.8" font-size="10" text-anchor="middle">1140</text>
-<path class="seg s0" d="M297.0,324.0 V121.8 Q297.0,117.8 301.0,117.8 H322.8 Q326.8,117.8 326.8,121.8 V324.0 Z"><title>2026W44, copies: 1163</title></path>
-<text class="mut" x="311.9" y="342" font-size="10" text-anchor="middle">2026W44</text>
-<text class="fg val" x="311.9" y="112.8" font-size="10" text-anchor="middle">1163</text>
-<path class="seg s0" d="M342.1,324.0 V124.2 Q342.1,120.2 346.1,120.2 H367.9 Q371.9,120.2 371.9,124.2 V324.0 Z"><title>2026W45, copies: 1149</title></path>
-<text class="mut" x="357.0" y="342" font-size="10" text-anchor="middle">2026W45</text>
-<text class="fg val" x="357.0" y="115.2" font-size="10" text-anchor="middle">1149</text>
-<path class="seg s0" d="M387.2,324.0 V110.4 Q387.2,106.4 391.2,106.4 H413.0 Q417.0,106.4 417.0,110.4 V324.0 Z"><title>2026W46, copies: 1227</title></path>
-<text class="mut" x="402.1" y="342" font-size="10" text-anchor="middle">2026W46</text>
-<text class="fg val" x="402.1" y="101.4" font-size="10" text-anchor="middle">1227</text>
-<path class="seg s0" d="M432.3,324.0 V100.3 Q432.3,96.3 436.3,96.3 H458.0 Q462.0,96.3 462.0,100.3 V324.0 Z"><title>2026W47, copies: 1284</title></path>
-<text class="mut" x="447.2" y="342" font-size="10" text-anchor="middle">2026W47</text>
-<text class="fg val" x="447.2" y="91.3" font-size="10" text-anchor="middle">1284</text>
-<path class="seg s0" d="M477.4,324.0 V288.1 Q477.4,284.1 481.4,284.1 H503.1 Q507.1,284.1 507.1,288.1 V324.0 Z"><title>2026W48, copies: 225</title></path>
-<text class="mut" x="492.2" y="342" font-size="10" text-anchor="middle">2026W48</text>
-<text class="fg val" x="492.2" y="279.1" font-size="10" text-anchor="middle">225</text>
-<path class="seg s0" d="M522.4,324.0 V288.3 Q522.4,284.3 526.4,284.3 H548.2 Q552.2,284.3 552.2,288.3 V324.0 Z"><title>2026W49, copies: 224</title></path>
-<text class="mut" x="537.3" y="342" font-size="10" text-anchor="middle">2026W49</text>
-<text class="fg val" x="537.3" y="279.3" font-size="10" text-anchor="middle">224</text>
-<path class="seg s0" d="M567.5,324.0 V293.1 Q567.5,289.1 571.5,289.1 H593.3 Q597.3,289.1 597.3,293.1 V324.0 Z"><title>2026W50, copies: 197</title></path>
-<text class="mut" x="582.4" y="342" font-size="10" text-anchor="middle">2026W50</text>
-<text class="fg val" x="582.4" y="284.1" font-size="10" text-anchor="middle">197</text>
-<path class="seg s0" d="M612.6,324.0 V293.4 Q612.6,289.4 616.6,289.4 H638.3 Q642.3,289.4 642.3,293.4 V324.0 Z"><title>2026W51, copies: 195</title></path>
-<text class="mut" x="627.5" y="342" font-size="10" text-anchor="middle">2026W51</text>
+<path class="seg s0" d="M116.7,324.0 V149.8 Q116.7,145.8 120.7,145.8 H142.5 Q146.5,145.8 146.5,149.8 V324.0 Z"><title>2026W41, copies: 1005</title></path>
+<text class="mut" x="131.6" y="342" font-size="10" text-anchor="middle">2026W41</text>
+<text class="fg val" x="131.6" y="140.8" font-size="10" text-anchor="middle">1005</text>
+<path class="seg s0" d="M161.8,324.0 V131.2 Q161.8,127.2 165.8,127.2 H187.6 Q191.6,127.2 191.6,131.2 V324.0 Z"><title>2026W42, copies: 1110</title></path>
+<text class="mut" x="176.7" y="342" font-size="10" text-anchor="middle">2026W42</text>
+<text class="fg val" x="176.7" y="122.2" font-size="10" text-anchor="middle">1110</text>
+<path class="seg s0" d="M206.9,324.0 V125.8 Q206.9,121.8 210.9,121.8 H232.6 Q236.6,121.8 236.6,125.8 V324.0 Z"><title>2026W43, copies: 1140</title></path>
+<text class="mut" x="221.8" y="342" font-size="10" text-anchor="middle">2026W43</text>
+<text class="fg val" x="221.8" y="116.8" font-size="10" text-anchor="middle">1140</text>
+<path class="seg s0" d="M252.0,324.0 V121.8 Q252.0,117.8 256.0,117.8 H277.7 Q281.7,117.8 281.7,121.8 V324.0 Z"><title>2026W44, copies: 1163</title></path>
+<text class="mut" x="266.8" y="342" font-size="10" text-anchor="middle">2026W44</text>
+<text class="fg val" x="266.8" y="112.8" font-size="10" text-anchor="middle">1163</text>
+<path class="seg s0" d="M297.0,324.0 V124.2 Q297.0,120.2 301.0,120.2 H322.8 Q326.8,120.2 326.8,124.2 V324.0 Z"><title>2026W45, copies: 1149</title></path>
+<text class="mut" x="311.9" y="342" font-size="10" text-anchor="middle">2026W45</text>
+<text class="fg val" x="311.9" y="115.2" font-size="10" text-anchor="middle">1149</text>
+<path class="seg s0" d="M342.1,324.0 V110.4 Q342.1,106.4 346.1,106.4 H367.9 Q371.9,106.4 371.9,110.4 V324.0 Z"><title>2026W46, copies: 1227</title></path>
+<text class="mut" x="357.0" y="342" font-size="10" text-anchor="middle">2026W46</text>
+<text class="fg val" x="357.0" y="101.4" font-size="10" text-anchor="middle">1227</text>
+<path class="seg s0" d="M387.2,324.0 V100.3 Q387.2,96.3 391.2,96.3 H413.0 Q417.0,96.3 417.0,100.3 V324.0 Z"><title>2026W47, copies: 1284</title></path>
+<text class="mut" x="402.1" y="342" font-size="10" text-anchor="middle">2026W47</text>
+<text class="fg val" x="402.1" y="91.3" font-size="10" text-anchor="middle">1284</text>
+<path class="seg s0" d="M432.3,324.0 V288.1 Q432.3,284.1 436.3,284.1 H458.0 Q462.0,284.1 462.0,288.1 V324.0 Z"><title>2026W48, copies: 225</title></path>
+<text class="mut" x="447.2" y="342" font-size="10" text-anchor="middle">2026W48</text>
+<text class="fg val" x="447.2" y="279.1" font-size="10" text-anchor="middle">225</text>
+<path class="seg s0" d="M477.4,324.0 V288.3 Q477.4,284.3 481.4,284.3 H503.1 Q507.1,284.3 507.1,288.3 V324.0 Z"><title>2026W49, copies: 224</title></path>
+<text class="mut" x="492.2" y="342" font-size="10" text-anchor="middle">2026W49</text>
+<text class="fg val" x="492.2" y="279.3" font-size="10" text-anchor="middle">224</text>
+<path class="seg s0" d="M522.4,324.0 V293.1 Q522.4,289.1 526.4,289.1 H548.2 Q552.2,289.1 552.2,293.1 V324.0 Z"><title>2026W50, copies: 197</title></path>
+<text class="mut" x="537.3" y="342" font-size="10" text-anchor="middle">2026W50</text>
+<text class="fg val" x="537.3" y="284.1" font-size="10" text-anchor="middle">197</text>
+<path class="seg s0" d="M567.5,324.0 V293.4 Q567.5,289.4 571.5,289.4 H593.3 Q597.3,289.4 597.3,293.4 V324.0 Z"><title>2026W51, copies: 195</title></path>
+<text class="mut" x="582.4" y="342" font-size="10" text-anchor="middle">2026W51</text>
+<text class="fg val" x="582.4" y="284.4" font-size="10" text-anchor="middle">195</text>
+<path class="seg s0" d="M612.6,324.0 V293.4 Q612.6,289.4 616.6,289.4 H638.3 Q642.3,289.4 642.3,293.4 V324.0 Z"><title>2026W52, copies: 195</title></path>
+<text class="mut" x="627.5" y="342" font-size="10" text-anchor="middle">2026W52</text>
 <text class="fg val" x="627.5" y="284.4" font-size="10" text-anchor="middle">195</text>
 <rect class="s0" x="672" y="64" width="11" height="11" rx="2"/>
 <text class="fg" y="74" font-size="11"><tspan x="689" dy="0">copies</tspan></text>

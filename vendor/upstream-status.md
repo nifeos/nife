@@ -15,24 +15,235 @@ watcher stays silent; a diff here means upstream moved.
 the pins in this directory were taken deliberately. What to do about a gap is in
 `vendor/README.md`'s "Bumping a pin" section.
 
-## crate-workflows
+## crate-workflows-names
 
-Pinned at upstream git commit `0a4d991e31fc`; no registry carries it.
+Pinned at upstream git commit `6a8a7c84dd65`; no registry carries it.
 
-**Upstream git: 5 non-merge commits** since the pinned sha (plus 4 merge commits, dropped), head `9b12c087c754`.
+**Upstream git: 145 non-merge commits** since the pinned sha (plus 97 merge commits, dropped), head `dcc443266dc5`.
 
-Full comparison: https://github.com/partsfoundry/crate-workflows/compare/0a4d991e31fc77be19b8c5ecb769d4dc6b58e2db...main
+Full comparison: https://github.com/partsfoundry/crate-workflows/compare/6a8a7c84dd658c3a584a23f17283fcd6ca8e45e8...main
 
-- 2026-11-30 `db2bffe5ed7` Fold the entries shipped in v11 under its heading
-- 2026-11-30 `06369a099e4` canary adopt: keep the inputs the canary sets itself
-- 2026-11-30 `1c904dc4184` register_names: a view may stand between virtual and address
-- 2026-11-30 `dc366fee794` kani-lint-shim: add the Arbitrary trait
-- 2026-11-30 `526b3802d09` Fold the entries shipped in v12 under its heading
+- 2026-12-15 `b7b3d1433bf` claim: issue 312, one setting for the organization and the release App
+- 2026-12-16 `a00a37fafd5` 319: the compared-crates check follows a page pointer
+- 2026-12-16 `d9110e977bb` 321: split the long sentence, and the rustdoc placeholder reads <dir>
+- 2026-12-16 `9c658b6d657` 321: the prose caps read docs/, held by a baseline with a reason per row
+- 2026-12-16 `af9f76982d6` 324: compared_crates reads the section at # or ##
+- 2026-12-16 `1ba38c81f60` 325: the changelog cap judges the file the fold writes, and history moves to an archive page
+- 2026-12-16 `a020bbfac5e` lane-owner: the worktree's lane.owner is the only lane owner
+- 2026-12-16 `9f761854427` release secrets: the neutral names, SMELTER_APP_ID and SMELTER_PRIVATE_KEY
+- 2026-12-16 `05b198e5aa8` helpers: nineteen generic engines from nife (nifeos/record#619 step 4)
+- 2026-12-16 `8412c19e585` 323: the reusable prose caps step reads README and CHANGELOG again
+- 2026-12-16 `c6845b330f7` 335: --record keeps the stored prose head when given a bare diff
+- 2026-12-16 `471be2b5d08` 340: a caller must grant the permission its release workflow asks for
+- 2026-12-16 `7aea3818c01` claim: 341: accessor widths as types, and dword expanded outside accessors
+- 2026-12-16 `64d27f10e2b` rust_names: a fn records whether its enclosing block is a trait
+- 2026-12-16 `10879ea8b9e` 340: the caller permission selftest reports a missing finding
+- 2026-12-16 `7f7dc597982` naming_words: dword is spelled double_word, and a trait accessor width word is left to its check
+- 2026-12-16 `daae5891fc6` access_widths: a register accessor names its width as the type it moves
+- 2026-12-16 `cb27feb712e` check: run the accessor width check in the naming step, and state the rule
+- 2026-12-16 `afb0551d619` changelog.d: the accessor width check
+- 2026-12-16 `64c7058bd56` spelled_out: skip a trait width word only where access_widths judges it
+- 2026-12-16 `b9061f638b9` naming checks: list access_widths in the exemptions manual and the gate table
+- 2026-12-16 `965f6a9de9c` docs: the test for growing a shared engine, and the seven counterpart rows
+- 2026-12-16 `7797e2d36ef` docs: name the one provisional name the page actually needs
+- 2026-12-16 `2434720576a` 336: --record accepts a move-only weakening
+- 2026-12-16 `a80e91d3907` 334: a public module reads its Name: block from the parent declaration
+- 2026-12-16 `ab7a585a717` claim: PCE-17 naming vocabulary and per-name register exemptions
+- 2026-12-16 `b0f86b927d2` workflow_shape: enforce the swallow rule on callers (#619)
+- 2026-12-16 `3c728b4fe16` naming rules: learn base and exponent, and accept a per-name exemption
+- 2026-12-16 `1e3b6c4a128` claim: #337 ordinal names check
+- 2026-12-16 `27c6dfb6678` ordinals: a check refuses ordinal names and first or last before a position noun
+- 2026-12-16 `5f284ede23c` check: run the ordinal names check in the naming step
+- 2026-12-16 `4bb098e54d4` changelog.d: the ordinal names check
+- 2026-12-16 `c9154359e35` claim: #300 AGENTS.md Name: block sentence
+- 2026-12-16 `bb927fbe07d` AGENTS.md: correct the Name: block sentence to the ruling grammar
+- 2026-12-16 `8752683c4b4` claim: 327: AGENTS.md comparison-section-file sentence
+- 2026-12-16 `bb0e284a6d9` claim: 352: publish gate ratified-mode selftests and messages
+- 2026-12-16 `c3821464495` 327: state comparison-section-file in AGENTS.md
+- 2026-12-16 `89b5ec1800e` name-block: read renamed re-exports and macro invocations in ratified mode
+- 2026-12-16 `e6ddbb35633` claim: naming rules: GPU is a shared kept acronym
+- 2026-12-16 `f4ec04d8048` naming rules: GPU is a shared kept acronym
+- 2026-12-16 `5090663e3f2` settings: one template block answers which organization this is
+- 2026-12-16 `b210ed02856` bot_pull_request: take the trusted logins and repositories from the setting
+- 2026-12-16 `a10ae5c02cd` architect-label-rules: judge own dependencies for the repository organization
+- 2026-12-16 `fd1d2f701de` lint: the workflows read the trusted apps and owner from the setting
+- 2026-12-16 `6765d2ed387` README, docs, changelog.d: the template one organization setting
+- 2026-12-16 `12d83e71bb9` ordinals: fix the manual and key package exemptions by bare name
+- 2026-12-16 `54be64e4930` organization: answer the code review findings
+- 2026-12-16 `6046679ce91` naming rules: JPEG is a shared kept acronym
+- 2026-12-17 `2da97121fe0` release-weekly: derive the next tag from the newest v<N> tag
+- 2026-12-17 `51693c0ab9c` claim: lane/repo-owner-pilot
+- 2026-12-17 `fe89c044937` settings: add the triaged and blocked labels for the repo-owner pilot
+- 2026-12-17 `6549223c389` claim: lane/adopter-contract
+- 2026-12-17 `242e25d10de` docs: the adopter contract, worked example and canary runbook
+- 2026-12-17 `3e718c0406b` changelog.d: the adopter contract
+- 2026-12-17 `fc64c64f1d0` docs: require a description before apply-settings
+- 2026-12-17 `56d3adf0962` claim: lane/selftest-ready-for-review
+- 2026-12-17 `3db7196647d` selftest: start a run when a draft is marked ready
+- 2026-12-17 `be23c8f5c40` claim: lane/366-fold-baseline
+- 2026-12-17 `7d125f59b65` fold: judge the changelog page under its own baseline name
+- 2026-12-17 `710edbd455f` fold: cover the baseline row that matches no page finding
+- 2026-12-17 `50c5b0f0de0` claim: lane/367-exemptions-line
+- 2026-12-17 `ee83b59f64b` naming: say whether register_names read an exemptions file
+- 2026-12-17 `438e11cb0c6` Fold the entries shipped in v34 under its heading
+- 2026-12-18 `738ba1840b2` helpers: baseline_layout lays out a shrinking row baseline
+- 2026-12-18 `11def3a7b35` claim: name ext4 in the settings
+- 2026-12-18 `6e0b94dbaa4` Name ext4 in the settings
+- 2026-12-18 `d61d6f8e8d2` helpers: observed_failing takes its cutoff and note from the caller
+- 2026-12-18 `f133dcdbaac` Write down that the settings file describes crates, not the template
+- 2026-12-18 `173a34ce713` settings: a nifeos repository takes nifeos's maintainers team
+- 2026-12-18 `d9f2a337cf1` helpers: replay_line_check takes the seed prefix from the caller
+- 2026-12-18 `1fb879fa2c6` helpers: counted_claims reads the counted-claim markers for any caller
+- 2026-12-18 `f9b7490cd6c` helpers: stdlib_imports takes the scanned and local directories from the caller
+- 2026-12-18 `6ba650b30cd` helpers: cache_save_scope takes the warmer job and the root from the caller
+- 2026-12-18 `5537da40560` helpers: apt_packages reads a package list the caller names
+- 2026-12-18 `f68f1474ae4` helpers: live_process tells a zombie from a running process
+- 2026-12-18 `45728488e8f` helpers: qemu_bounded bounds a process and kills what it started
+- 2026-12-18 `fd248365e4b` ci: bump the actions group with 3 updates
+- 2026-12-18 `a3cc65a0f1a` helpers: coverage_floor gains a build script, a stale entry and a summary
+- 2026-12-18 `9a2e56138d5` ci: bump codeql-action to 4.39.7 for GHSA-r4rr-x8p7-qv2x
+- 2026-12-18 `04f0932c0d1` helpers: fmt derives every workspace boundary in a tree
+- 2026-12-19 `e41ac3a6e0e` docs: the empty-repository bootstrap order
+- 2026-12-19 `38073887e54` Judge a repository by a declared profile, not by its organization
+- 2026-12-19 `878bb6b756c` A carried fork is judged by nothing, not by the crate rules
+- 2026-12-19 `c1085247ebe` nifeos.org needs a reusable workflow the shared patterns do not admit
+- 2026-12-19 `32261cc09d1` A not-rust repository still needs the queue's labels
+- 2026-12-19 `2d926f3e7f4` helpers: fmt names one manifest, not --all
+- 2026-12-19 `c45c06ed0d5` Retire the upstream-fork profile: a fork lives outside the organizations
+- 2026-12-19 `62d815a754c` not-rust: require a descriptions entry, and judge it
+- 2026-12-19 `e622cad1dc8` apply-settings: --defer merge_queue, for a caller without the trigger
+- 2026-12-19 `483b6912032` claim: judge each repository's homepage by the empty fallback rule
+- 2026-12-19 `54fec6a4543` settings_homepage: judge a repository's homepage by the empty fallback rule
+- 2026-12-19 `4cb02a61b05` settings: declare the own sites and describe the homepage rule
+- 2026-12-19 `a57b16cd923` settings: judge and apply the homepage by the rule
+- 2026-12-19 `b968327fc13` settings-census: ask whose crate a crate-profile row's package name is
+- 2026-12-19 `4da7f818874` docs: describe the homepage rule and the first-publish gap
+- 2026-12-19 `f9f986b84d2` settings-main-selftest: restore the final newline
+- 2026-12-19 `4fd8aa2f7b5` settings_homepage: restore the final newline
+- 2026-12-20 `d94168c92b9` claim: the Work issue form (nifeos/agent_workflow#270)
+- 2026-12-20 `7aad48d3cfe` Add the Work issue form, with the six fields triage reads (nifeos/agent_workflow#270)
+- 2026-12-20 `4264726c179` claim: the draft Blocked on prompt in the pull request templates
+- 2026-12-20 `6862f87573d` claim: falsify --loom --record replays the loom model
+- 2026-12-20 `813274da804` claim: falsify --record stops the prose head at a plain diff
+- 2026-12-20 `222438bbf68` claim: refuse a workspace repository without --member
+- 2026-12-20 `af9f58c8a26` settings: refuse a workspace repository without --member
+- 2026-12-20 `9a1f35e320b` check-settings: compare required checks with run job names
+- 2026-12-20 `581351f2dc8` Add the Blocked on prompt to both pull request templates (#377)
+- 2026-12-20 `ffd961df0bd` falsify: record a plain unified diff weakening and refuse overlapping hunks
+- 2026-12-20 `f0b2a138bcf` settings: do not refuse a one-member workspace
+- 2026-12-20 `faf1ca7144f` docs: record the workspace refusal and check comparison in the changelog
+- 2026-12-20 `3554267ab77` falsify: replay a loom model recorded with --loom --record
+- 2026-12-20 `3956f9ae073` falsify: rewrap the patch_architectures docstring to 100 columns
+- 2026-12-21 `ae22ca0a75c` claim: #405 release check caller census
+- 2026-12-21 `437fde78bbd` claim: falsify --record refusal names the reason
+- 2026-12-21 `b2bf49d18f5` claim: correct the Actions read limitation for check-settings
+- 2026-12-21 `a7604db8fe9` claim: keep a check-settings lookup error notice on one line
+- 2026-12-21 `972dc0f8124` check-settings: strip a trailing newline from a lookup error notice
+- 2026-12-21 `95875f4141e` falsify: name the reason in a --record refusal
+- 2026-12-21 `1e842044210` docs: narrow the Actions read limit to what was measured
+- 2026-12-21 `d8a47042cf5` check_census: census a refusing check over every caller and file its rename issues
+- 2026-12-21 `88b347c11e4` docs: state the caller census step before a refusing release
+- 2026-12-21 `ca714332fca` check_census: count caller repositories in the release notes
+- 2026-12-21 `2a9afe4a369` changelog.d: the caller census for a refusing check
+- 2026-12-21 `cfa566709dc` check_census: use American spelling in the selftest fixture
+- 2026-12-21 `922af53d6db` Fold the entries shipped in v35 under its heading
+- 2026-12-21 `10d9e6fe0a1` check_census: answer the final review of the issue and notes paths
+- 2026-12-21 `d0aff254dfe` claim: measure the Actions reads for private repositories, SETTINGS_TOKEN and github.token
+- 2026-12-21 `71661f6f187` claim: escape the notice lines in check-settings and apply-settings
+- 2026-12-21 `b4d05ef8c18` check_census: treat a zero-byte workflow file as no call
+- 2026-12-21 `5247deb9b38` docs: state the measured Actions read behavior for check-settings
+- 2026-12-21 `da0962c6ed3` check-settings: escape workflow-command data in every notice line
+- 2026-12-21 `430756b8c21` docs: say a private repository skips the check comparison
+- 2026-12-21 `7f8f4c5c88d` settings-main-selftest: cover the notice printers end to end
+- 2026-12-21 `5b10b32264d` claim: refuse falsification patches no record names and accept a patch list
+- 2026-12-21 `8676334e154` docs: wrap the CHANGELOG bullet as the specification writes it
+- 2026-12-21 `0749db2e343` docs: scope the README's private-repository waiver to the token measured
+- 2026-12-21 `181b6a6a32e` falsify: refuse an unclaimed patch and accept a patch list
+- 2026-12-21 `aafc6721226` docs: state the falsification patch list and claim requirement
+- 2026-12-21 `1c64f3b1113` falsify: refuse a repeated patch path and end unfalsifiable path reads
+- 2026-12-21 `c8aa99a3f25` falsify selftest: isolate the repeated-path finding from the unclaimed one
+- 2026-12-21 `32d2f39f9bb` falsify selftest: name the repeated-path label apart
+- 2026-12-21 `2c3a3d2c34c` docs: shorten the README's check-settings paragraph under the prose cap
+- 2026-12-21 `3f426900891` falsify selftest: name the list replay survivor label apart
+- 2026-12-21 `dcb76ddb8b0` claim: arm the weekly fold whose changelog.d removals the caller's bot-paths miss
+- 2026-12-21 `94db1c20169` arm-this-repository: name every path the weekly fold writes
+- 2026-12-21 `fb5c4562449` docs: the paths this repository's arm caller names
 
 **Upstream has edited files our `include` list names**, so a bump changes what we run there:
 
-- `helpers/naming_words.toml`
-- `helpers/register_names.py`
+- `helpers/name_block.py`
+
+## crate-workflows
+
+Pinned at upstream git commit `f74a2ac86095`; no registry carries it.
+
+**Upstream git: 59 non-merge commits** since the pinned sha (plus 28 merge commits, dropped), head `dcc443266dc5`.
+
+Full comparison: https://github.com/partsfoundry/crate-workflows/compare/f74a2ac8609501ea98cbae71f09245367ab264b8...main
+
+- 2026-12-19 `c45c06ed0d5` Retire the upstream-fork profile: a fork lives outside the organizations
+- 2026-12-19 `62d815a754c` not-rust: require a descriptions entry, and judge it
+- 2026-12-19 `e622cad1dc8` apply-settings: --defer merge_queue, for a caller without the trigger
+- 2026-12-19 `483b6912032` claim: judge each repository's homepage by the empty fallback rule
+- 2026-12-19 `54fec6a4543` settings_homepage: judge a repository's homepage by the empty fallback rule
+- 2026-12-19 `4cb02a61b05` settings: declare the own sites and describe the homepage rule
+- 2026-12-19 `a57b16cd923` settings: judge and apply the homepage by the rule
+- 2026-12-19 `b968327fc13` settings-census: ask whose crate a crate-profile row's package name is
+- 2026-12-19 `4da7f818874` docs: describe the homepage rule and the first-publish gap
+- 2026-12-19 `f9f986b84d2` settings-main-selftest: restore the final newline
+- 2026-12-19 `4fd8aa2f7b5` settings_homepage: restore the final newline
+- 2026-12-20 `d94168c92b9` claim: the Work issue form (nifeos/agent_workflow#270)
+- 2026-12-20 `7aad48d3cfe` Add the Work issue form, with the six fields triage reads (nifeos/agent_workflow#270)
+- 2026-12-20 `4264726c179` claim: the draft Blocked on prompt in the pull request templates
+- 2026-12-20 `6862f87573d` claim: falsify --loom --record replays the loom model
+- 2026-12-20 `813274da804` claim: falsify --record stops the prose head at a plain diff
+- 2026-12-20 `222438bbf68` claim: refuse a workspace repository without --member
+- 2026-12-20 `af9f58c8a26` settings: refuse a workspace repository without --member
+- 2026-12-20 `9a1f35e320b` check-settings: compare required checks with run job names
+- 2026-12-20 `581351f2dc8` Add the Blocked on prompt to both pull request templates (#377)
+- 2026-12-20 `ffd961df0bd` falsify: record a plain unified diff weakening and refuse overlapping hunks
+- 2026-12-20 `f0b2a138bcf` settings: do not refuse a one-member workspace
+- 2026-12-20 `faf1ca7144f` docs: record the workspace refusal and check comparison in the changelog
+- 2026-12-20 `3554267ab77` falsify: replay a loom model recorded with --loom --record
+- 2026-12-20 `3956f9ae073` falsify: rewrap the patch_architectures docstring to 100 columns
+- 2026-12-21 `ae22ca0a75c` claim: #405 release check caller census
+- 2026-12-21 `437fde78bbd` claim: falsify --record refusal names the reason
+- 2026-12-21 `b2bf49d18f5` claim: correct the Actions read limitation for check-settings
+- 2026-12-21 `a7604db8fe9` claim: keep a check-settings lookup error notice on one line
+- 2026-12-21 `972dc0f8124` check-settings: strip a trailing newline from a lookup error notice
+- 2026-12-21 `95875f4141e` falsify: name the reason in a --record refusal
+- 2026-12-21 `1e842044210` docs: narrow the Actions read limit to what was measured
+- 2026-12-21 `d8a47042cf5` check_census: census a refusing check over every caller and file its rename issues
+- 2026-12-21 `88b347c11e4` docs: state the caller census step before a refusing release
+- 2026-12-21 `ca714332fca` check_census: count caller repositories in the release notes
+- 2026-12-21 `2a9afe4a369` changelog.d: the caller census for a refusing check
+- 2026-12-21 `cfa566709dc` check_census: use American spelling in the selftest fixture
+- 2026-12-21 `922af53d6db` Fold the entries shipped in v35 under its heading
+- 2026-12-21 `10d9e6fe0a1` check_census: answer the final review of the issue and notes paths
+- 2026-12-21 `d0aff254dfe` claim: measure the Actions reads for private repositories, SETTINGS_TOKEN and github.token
+- 2026-12-21 `71661f6f187` claim: escape the notice lines in check-settings and apply-settings
+- 2026-12-21 `b4d05ef8c18` check_census: treat a zero-byte workflow file as no call
+- 2026-12-21 `5247deb9b38` docs: state the measured Actions read behavior for check-settings
+- 2026-12-21 `da0962c6ed3` check-settings: escape workflow-command data in every notice line
+- 2026-12-21 `430756b8c21` docs: say a private repository skips the check comparison
+- 2026-12-21 `7f8f4c5c88d` settings-main-selftest: cover the notice printers end to end
+- 2026-12-21 `5b10b32264d` claim: refuse falsification patches no record names and accept a patch list
+- 2026-12-21 `8676334e154` docs: wrap the CHANGELOG bullet as the specification writes it
+- 2026-12-21 `0749db2e343` docs: scope the README's private-repository waiver to the token measured
+- 2026-12-21 `181b6a6a32e` falsify: refuse an unclaimed patch and accept a patch list
+- 2026-12-21 `aafc6721226` docs: state the falsification patch list and claim requirement
+- 2026-12-21 `1c64f3b1113` falsify: refuse a repeated patch path and end unfalsifiable path reads
+- 2026-12-21 `c8aa99a3f25` falsify selftest: isolate the repeated-path finding from the unclaimed one
+- 2026-12-21 `32d2f39f9bb` falsify selftest: name the repeated-path label apart
+- 2026-12-21 `2c3a3d2c34c` docs: shorten the README's check-settings paragraph under the prose cap
+- 2026-12-21 `3f426900891` falsify selftest: name the list replay survivor label apart
+- 2026-12-21 `dcb76ddb8b0` claim: arm the weekly fold whose changelog.d removals the caller's bot-paths miss
+- 2026-12-21 `94db1c20169` arm-this-repository: name every path the weekly fold writes
+- 2026-12-21 `fb5c4562449` docs: the paths this repository's arm caller names
+
+**Upstream has edited files our `include` list names**, so a bump changes what we run there:
+
+- `helpers/falsify.py`
 
 ## redoxfs
 
@@ -40,18 +251,20 @@ Pinned at upstream git commit `db847d87c680`, which no release carries; its mani
 
 **Releases: current.** 0.9.1 is still the newest published version that is neither yanked nor a prerelease.
 
-**Upstream git: 5 non-merge commits** since the pinned sha (plus 3 merge commits, dropped), head `c2d3d048a3df`.
+**Upstream git: 6 non-merge commits** since the pinned sha (plus 4 merge commits, dropped), head `581378a4d6f4`.
 
-Full comparison: https://gitlab.redox-os.org/redox-os/redoxfs/-/compare/db847d87c68052618d1427537c7277293a626a18...c2d3d048a3dfb873c666f2e22fa0bf2c987b774f
+Full comparison: https://gitlab.redox-os.org/redox-os/redoxfs/-/compare/db847d87c68052618d1427537c7277293a626a18...581378a4d6f4e2750478c1d010a65cdaca24cf03
 
 - 2026-10-31 `01140853` Avoid leaking a handle for each bound unix sockets
 - 2026-10-31 `5251b59b` Switch to the 2024 edition
 - 2026-10-31 `1134c94f` Directly provide socket entrypoint fd to the user
 - 2026-11-26 `c6413c22` Add hard-coded timeout on reading ring pipe
+- 2026-11-26 `6427c307` Change possible functions to async
 - 2026-11-26 `b7b2fabc` Fix hard-coded timeout ring notification from pipe
 
 **Upstream has edited files our divergence patch also touches**, so a bump is likely to conflict there:
 
+- `Cargo.lock`
 - `Cargo.toml`
 - `src/disk/mod.rs`
 - `src/filesystem.rs`

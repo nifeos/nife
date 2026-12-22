@@ -13,7 +13,8 @@
 #
 # So the allowlist below is proper nouns and deliberate prose capitalisations ONLY. Everything else
 # clippy flagged (registers like TTBR0_EL1, types like BTreeMap, constants like FRAME_BYTES, paths
-# like crates/measured_boot) got real backticks in the source, because the lint was right about them.
+# like crates/package_archive) got real backticks in the source, because the lint was right about
+# them.
 # Roughly 200 of each, which is the honest split and the reason this list is not longer.
 #
 # `".."` means "extend clippy's defaults", not "replace them". Without it, the built-in list

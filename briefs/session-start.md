@@ -25,18 +25,9 @@ environment, so `gh` and `git` act as the personal login; prefix each command wi
 
 ## 0. Is the week's budget burning faster than the week
 
-Write one line before anything else: the share of the weekly usage allowance used, against the
-share of the week elapsed. The window opens when the last limit message said it resets (5pm
-Pacific on 2026-10-02). The used figure is in Claude Code's `/usage` and on claude.ai's usage
-settings page, which only the person at the keyboard can read, so a session that cannot see it asks
-once. Used ahead of elapsed by more than ten points means fewer lanes, cheaper models, or a planned
-z.ai bridge (see the ledger), decided now rather than at the limit.
-
-Claude Code warns on its own, within a five-hour window and as the weekly limit nears, but both
-warnings come when most of the week is spent. This line exists to be earlier than they are. It is a
-rung-4 exception, and a foot gun: the meter is outside the tree, and nothing fails when the line is
-skipped. On 2026-09-28 the week's allowance ran out two and a half days in, and the merge rate fell
-for five days ([the correction](https://github.com/nifeos/record/blob/main/notes/coes/2026-10-03-the-merge-rate.md)).
+Write one line before anything else: the share of the weekly usage allowance used, against
+the share of the week elapsed. Used ahead of elapsed by more than ten points means fewer
+lanes or cheaper models, decided now ([the check](session-start/budget.md)).
 
 ## 1. Are the watchers alive
 
@@ -147,18 +138,9 @@ session anywhere else leaves the bench list alone.
 
 ## 3. Treat what it reports as tasks, not as a status line
 
-This is the whole reason step 2 exists, and it is the failure the steward role was meant to cover
-and did not, for a reason worth keeping: it reported and never acted. A stalled queue announced
-in a message is only useful if somebody reads the message and then does something.
-
-Every `DIRTY` or `CONFLICTING` pull request and every `FAILURE` conclusion the survey names is a task
-to resolve, ranked the same as keeping lanes full, not a line to skim past. A conflict needs judgment
-a watcher does not have: a queue reports, it does not resolve.
-
-Two of them already have briefs of their own:
-
-- a rebase needed: `briefs/rebase-onto-main.md`
-- a failing check to diagnose: `briefs/triage-a-failing-check.md`
+Every `DIRTY` or `CONFLICTING` pull request and every `FAILURE` conclusion the survey names
+is a task to resolve, ranked the same as keeping lanes full, not a line to skim past
+([why](session-start/reports-as-tasks.md)).
 
 ## 4. Tokens: lane count, model, and the watch list
 

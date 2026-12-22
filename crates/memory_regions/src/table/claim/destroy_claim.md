@@ -12,7 +12,7 @@ dropped claim, because a panic there would turn a caller's leak into a crash.
 # The two doctests below are a gate
 
 `#[derive(Clone)]` or a `pub` field would hand the kernel back a right to free pages the table
-no longer knows it gave out. The repository's lint pins this module's public items; these pin field
+no longer knows it gave out. The repository's lint pins this module's public items. These pin field
 visibility and the missing traits, each by its error code, since a bare `compile_fail` passes
 on any failure, a typo included. Private fields: a caller cannot build its own claim. A claim
 cannot be duplicated: two claims for one region is two callers in the free loop.

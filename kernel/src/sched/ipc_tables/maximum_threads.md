@@ -9,7 +9,7 @@ with it, and why 1024, are in nifeos/record:notes/ipc-tables-lock-inventory.md (
   capability holders) is the structural fix.
 - The peak is a whole-boot high-water and cannot name the test that pushed it.
 - A thread slot retires after 2^32 - 1 occupants (`generational_table` saturates rather than
-  wrap), and a spawn loop at the fastest measured rate retires one about every 93 minutes, all
+  wrap). A spawn loop at the fastest measured rate retires one about every 93 minutes, all
   1,024 in about 66 days, after which spawn fails until the next boot. Nothing sizes this
   table, or the other generational tables, against that time; notes/generational-names.md has
   the measurements.

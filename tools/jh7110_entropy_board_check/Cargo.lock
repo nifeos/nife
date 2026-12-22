@@ -4,9 +4,9 @@ version = 4
 
 [[package]]
 name = "device_tree_blob"
-version = "0.1.0"
+version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "15bea92038602839291b96d95873d71e66e4380909c742e75ca91c4e89bfb108"
+checksum = "8df3730719db517a75563508a41200674117e977eed8deadc133f16edb90cc6f"
 
 [[package]]
 name = "jh7110_clock_and_reset"

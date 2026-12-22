@@ -1,4 +1,4 @@
-# toolchain: nightly-2026-12-20
+# toolchain: nightly-2026-12-21
 # qemu: 11.1.2
 # date: 2026-12-13
 # why: nightly-2026-12-13: x86_64 rows fall against the saved floor, none rise: ipc_rtt 1249010 to 1245010 (-0.32%), relay_rtt 2497010 to 2489010 (-0.32%), call_reply 1366009 to 1362009 (-0.29%), broker_rtt 2731009 to 2723009 (-0.29%), spawn_reap 508194 to 508132 (-0.01%); the compiler's own move, measured by the restamp job; the rest unchanged
@@ -7,6 +7,7 @@
 # why: 2026-12-18: restamped from nightly-2026-12-17 to nightly-2026-12-18 by `cargo xtask bench --restamp`, rows unchanged; compiler term on one machine, largest: none (bounds 0.5% per row, 2% cumulative); cumulative since the last --save: spawn_reap +0.196%
 # why: 2026-12-19: restamped from nightly-2026-12-18 to nightly-2026-12-19 by `cargo xtask bench --restamp`, rows unchanged; compiler term on one machine, largest: none (bounds 0.5% per row, 2% cumulative); cumulative since the last --save: spawn_reap +0.196%
 # why: 2026-12-20: restamped from nightly-2026-12-19 to nightly-2026-12-20 by `cargo xtask bench --restamp`, rows unchanged; compiler term on one machine, largest: none (bounds 0.5% per row, 2% cumulative); cumulative since the last --save: spawn_reap +0.196%
+# why: 2026-12-21: restamped from nightly-2026-12-20 to nightly-2026-12-21 by `cargo xtask bench --restamp`, rows unchanged; compiler term on one machine, largest: none (bounds 0.5% per row, 2% cumulative); cumulative since the last --save: spawn_reap +0.196%
 # bench/baseline-x86_64.txt: deterministic icount tick counts (cargo xtask bench --save).
 # Recorded against the QEMU pinned in .qemu-version. icount counts guest instructions, so the
 # emulator version is part of what these numbers mean: script/qemu-check fails when the QEMU on
