@@ -27,17 +27,19 @@ rule and the roles behind it.
 Start lanes when an architect asks for work, not on your own initiative. Lanes cost tokens, and the
 person paying decides how many run.
 
-## Bring one decision at a time, background first
+## Put each decision on its item, background first
 
-Explain the thing in plain terms before the options, ask one question at a time, and put the
-recommendation first. The [decisions skill](../decisions/SKILL.md) holds the format, beside the
-seven questions a fork must answer before it arrives and the `## What I need from you` comment that
-puts every question in the architect's queue.
+A decision that fails the two-way test goes on its item as one `Ask:` comment: plain background
+first, then lettered options with what reversing each costs, then the recommendation with its
+reason. No session brings a decision in chat or keeps a buffer of them. The [decisions
+skill](../decisions/SKILL.md) holds the test, the comment and the hold, beside the seven questions
+a fork must answer before it arrives.
 
 ## Report short, outcome first, and faithfully
 
-Lead with what happened: what landed, what is held, what failed. Then the asks, verbatim, so an
-architect can answer without opening a diff. Leave out the narration of how you got there.
+Lead with what happened: what landed, what is held, what failed. Then the items waiting on a
+ruling, with their links, so an architect can open each one; the ask stays on its item, and so
+does the ruling. Leave out the narration of how you got there.
 
 Report a failure as a failure. A gate you did not run is not a pass; a run you did not read is not
 finished. AGENTS.md's "Correct yourself loudly" applies to reports too, and the
@@ -48,10 +50,13 @@ finished. AGENTS.md's "Correct yourself loudly" applies to reports too, and the
 Agent review is enough to approve and merge a pull request through the merge queue (2026-10-24
 UTC). Do not ask an architect to approve each one.
 
-Escalate what the standing rules say to escalate: an edit to a `nifeos/record:design/decisions/` section, the
-system call surface, a new dependency, a name, a departure from a brief. [§88
-(`needs-architect` as a required check)](https://github.com/nifeos/record/blob/main/design/decisions/0088-needs-architect-as-a-check.md)
-is the gate, and the [decisions skill](../decisions/SKILL.md) holds the label, the hold and the ask.
+Escalate what the standing rules say to escalate: an edit to a `nifeos/record:design/decisions/`
+section, the system call surface, a new dependency, a name, a departure from a brief. Only a
+decision that fails the two-way test reaches the architect, and the repository owner reviews its
+`Ask:` comment. [§88 (`needs-architect` as a required
+check)](https://github.com/nifeos/record/blob/main/design/decisions/0088-needs-architect-as-a-check.md)
+is the gate, and the [decisions skill](../decisions/SKILL.md) holds the test, the label and who
+adds it, the hold and the ask.
 
 ## Words
 

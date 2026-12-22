@@ -4,8 +4,8 @@ description: >-
   How nife decides and takes a question to an architect. Load before choosing between options or
   recommending one, and when something may be an architect's call (a design fork, a wire format, a
   name, the system call surface, a new dependency, a design/decisions/ section, a published number).
-  Load before holding work for one, adding needs-architect, writing a "## What I need from you"
-  comment or a PROPOSED decision file.
+  Load before holding work for a one-way call, posting an `Ask:` comment or writing a PROPOSED
+  decision file.
 ---
 
 # Deciding, and taking a decision to an architect
@@ -80,50 +80,47 @@ Open decisions live in a file, not in a conversation. One waiting on an architec
 being decided, the options, the recommendation with its reason, and what is blocked until it is
 answered.
 
-And work waiting on an architect carries its own label and its own ask (calef, 2026-08-04), both at
-the moment the decision to hold is made and not later:
+Work waiting on a decision goes on its item in the one queue and one ask form that
+[Asking for a ruling](https://github.com/nifeos/agent_workflow/blob/main/skills/writing/SKILL.md#asking-for-a-ruling)
+holds. No session brings a decision in chat or keeps a buffer of them. The decision-maker reads
+`label:needs-architect org:nifeos org:partsfoundry` and picks items in their own order.
 
-- The `needs-architect` label, so the queue is `gh pr list --label needs-architect` rather than a
-  paragraph somebody has to have read. It names the role, not the person. A thing lands there when
-  it is outside standing merge authority: the system call surface, a new dependency, or a
-  `nifeos/record:design/decisions/` section owed. It means waiting on calef and nothing else, so the list is his
-  worklist. An edit to a decision is his to approve unless it is bookkeeping: a link retargeted, a
-  backticked path moved, a paragraph rewrapped (calef, 2026-10-11 UTC; §88 (`needs-architect` as a
-  required check)'s amendment). A changed word still asks, a renamed identifier included.
-- A send-back swaps it for `held-by-lane` (2026-10-06). When a ruling asks the lane for a change,
-  take `needs-architect` off, put `held-by-lane` on, and add `architect-ruled` if the ruling covers
-  the diff. The `architect hold` check fails on `held-by-lane` even beside `architect-ruled`, the
-  labelers do not re-add `needs-architect` while it is on, and the merge drain dequeues it. The lane
-  removes it in the push that carries the change. It is a label rather than a return to draft
-  because drafts skip CI, and the rework needs its gates.
-- A `## What I need from you` comment naming the specific ask. It must be answerable without reading
-  the diff, it must say what happens if the architect says no, and it must separate what is blocking
-  from what is eventually the architect's.
+Only a decision that fails the two-way test goes to the architect: a one-way door, security and
+trust, money, an outward step, a public name, or a standing approval. Any other decision is a
+two-way door: it never carries `needs-architect`, and the repository owner rules it provisionally
+(`nifeos/agent_workflow` `agents/repo-owner.md`, "Asks"). The ask's author posts one `Ask:` comment
+on the item in the fixed form, adds `blocked` to keep it out of every lane, and makes a ready pull
+request a draft; the author never adds `needs-architect`. The repository owner reviews the ask at
+its next turn and checks the `Fails the two-way test:` line first. When the line is missing or its
+reason does not hold, the owner rules the ask. When the reason holds, the owner replaces `blocked`
+with `needs-architect`. The decision-maker replies on the item with a line that starts `Ruling:`.
 
-The merge drain reads every `## What I need from you` section as a question that holds the merge,
-and adds `needs-architect` to one that has no ruling since. So that section holds questions only,
-each with its question mark. A task for a person that needs the pull request merged first, such as
-a bench session on `main`, goes under `## After this merges`, which the drain does not read. A
-section with nothing to ask opens with "Nothing." on a line of its own, or with a sentence that begins
-"Nothing", "None" or "No question" and holds no question mark ("Nothing for this change. ..."). The
-`pr text asks a question under What I need from you` check refuses a body that breaks this
-(helpers/ask-section-check.sh; heading name provisional).
+The `needs-architect` label is the architect's queue, so `gh pr list --label needs-architect` and
+`script/architect-queue` show the items ready to rule. It names the role, not the person. A thing
+lands there when it is outside standing merge authority: the system call surface, a new dependency,
+or a `nifeos/record:design/decisions/` section owed. The repository owner adds the label after
+reviewing the ask; two bots also add it when a diff touches an architect's surface, the labeler and
+the merge drain (`surface-no-hold`). When a label is already on, the author posts the `Ask:` comment
+and leaves the labels alone; the repository owner reviews the ask with the label on. An edit to a
+decision is the architect's to approve unless it is bookkeeping: a link retargeted, a backticked
+path moved, a paragraph rewrapped (calef, 2026-10-11 UTC; §88 (`needs-architect` as a required
+check)'s amendment). A changed word still asks, a renamed identifier included.
 
-Every question asked of calef is also posted on its pull request or issue as a `## What I need from
-you` comment, with `needs-architect`. That includes a question first raised in a chat
-(lane/architect-queue, 2026-10-06 UTC; ruled that the architect needs a reliable work queue, as the
-agents have). A question that lives only in a chat is missing from his queue,
-`script/architect-queue`, which lists an item when it carries the label or has an unanswered ask.
-Record his answer with `script/record-ruling`, which posts it and swaps `needs-architect` for
-`architect-ruled` (plus `held-by-lane` on a send-back) in one step. In the tree, write the ruling as
-the rule in force, with its date, rewritten in place. The ruling it replaces and the conversation
-that led to it stay on the pull request and in git, and a replaced decision's frontmatter names its
-successor (§298 (a document states what is in force now)). Where the label and the open questions
-disagree, the drain repairs one direction and flags the other (calef's ruling on #1792, 2026-10-06
-UTC). An open question or a moved surface with no label gets `needs-architect` added by the bot,
-since a wrong add costs calef a glance. A label with no open question gets `needs-maintainer` and is
-never removed by the bot, since a wrong removal could merge a pull request without his ruling
-(helpers/needs-maintainer.jq).
+- A send-back swaps `needs-architect` for `held-by-lane` (2026-10-06). When a ruling asks the lane
+  for a change, take `needs-architect` off, put `held-by-lane` on, and add `architect-ruled` if the
+  ruling covers the diff. The `architect hold` check fails on `held-by-lane` even beside
+  `architect-ruled`, the labelers do not re-add `needs-architect` while it is on, and the merge
+  drain dequeues it. The lane removes it in the push that carries the change. It is a label rather
+  than a return to draft because drafts skip CI, and the rework needs its gates.
+- Record a ruling with `script/record-ruling`, which posts it and swaps `needs-architect` for
+  `architect-ruled` (plus `held-by-lane` on a send-back) in one step. In the tree, write the ruling
+  as the rule in force, with its date, rewritten in place. The ruling it replaces and the
+  conversation that led to it stay on the pull request and in git, and a replaced decision's
+  frontmatter names its successor (§298 (a document states what is in force now)).
+
+The merge drain flags an item carrying `needs-architect` with no open `Ask:` comment as
+`hold-no-ask`, and never removes the label itself (helpers/needs-maintainer.jq). It does not add
+`needs-architect` to an ask: the repository owner adds it after review, or a surface rule does.
 
 The watchers run unattended as `nife-smelter[bot]` in scheduled Actions workflows (calef,
 2026-09-23; the watch that reads a machine's own lane worktrees stays per developer). A session
@@ -146,23 +143,24 @@ A crate's review package has its own test, [clearing a
 package](https://github.com/nifeos/record/blob/main/notes/crate-reviews.md#clearing-a-package). A
 package it clears, and the repository for a move already ruled, are not asked again.
 
-## A ruling is asked plainly, one at a time
+## A ruling is asked plainly, on its item
 
 Ruled 2026-10-24 (UTC), after three questions in a row came back unanswerable for want of context.
 Each answer changed once the context came first: one moved off the recommended option, and one
 gained two hosts nobody had listed.
 
-So each question put to an architect, in a chat or a `## What I need from you` comment, follows one
-shape:
-
-- Two to four short paragraphs come first. They say what the thing is, why it matters now, what
-  constrains it and what each option costs.
-- Then the question, with the recommendation first and the options lettered after it.
-- No lane jargon in the question itself: no queue layouts, crate names or milestone shorthand that
-  the paragraphs above did not explain.
-- Name the constraint and not only your shortlist. An architect often brings an option nobody
-  listed.
-- One decision at a time. Ask, wait for the answer, then ask the next.
+Each `Ask:` comment follows the fixed form in
+[Asking for a ruling](https://github.com/nifeos/agent_workflow/blob/main/skills/writing/SKILL.md#asking-for-a-ruling).
+Two to four short `Background:` paragraphs come first. They say what the thing is, why it matters
+now, and what constrains it. Then the lettered `Options:`, each stating what reversing it costs,
+and the `Recommendation:` with its reason. No lane jargon appears in the question itself: no queue
+layouts, crate names or milestone shorthand that the background did not explain. Name the
+constraint and not only the shortlist, because an architect often brings an option nobody listed.
+Write one ask per item, with no separate section of questions in a pull request body; the ask
+comment is the one form for a decision, and a question asked only in chat is not in the queue. The
+`Ask:` comment opens with `Ask:`, not with the `**Lane:**` line; it is the one exception to that
+line rule in `AGENTS.md`. A task for a person that needs the merge first goes under
+`## After this merges`.
 
 ## A fork reaches an architect with its questions already answered
 
