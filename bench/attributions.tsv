@@ -952,3 +952,170 @@ aarch64	e391450cb1	spawn_el0	-0.023	nightly-2026-12-16, the compiler term alone:
 aarch64	e391450cb1	map_el0	-0.003	nightly-2026-12-16, the compiler term alone: the restamp A/B on one tree from nightly-2026-12-13 moved these rows; the save's net step also holds the code moves in this range
 aarch64	39c8dcb083	*	*	nightly-2026-12-17, the compiler term alone: the restamp A/B on one tree from nightly-2026-12-16 moved these rows, and the save changes no code
 aarch64	f88143833c	*	*	nightly-2026-12-19, the compiler term alone: the restamp A/B on one tree from nightly-2026-12-18 moved these rows, and the save changes no code
+
+riscv64	2061f5d24	broker_rtt	0.152	nife#4257, a lost reschedule in a release image reports itself: on_tick gains a call to the stall report's check; no tick lands in the timed window, so the check does not run there; removing that call removes the whole step, so code generation is the likely reason; measured against its parent
+riscv64	13d340abc	broker_rtt	-0.148	nife#4341, MSI through the AIA on riscv64: interrupt routing and an attribute on sync's rank, nothing on the IPC path; the merge changes no code on this row's path, so code generation is the likely reason, not measured
+riscv64	09692799e	broker_rtt	-0.296	nife#4454, the kernel-spawned block server takes its disk directly: virtual_io and the file service, nothing on the IPC path; the merge changes no code on this row's path, so code generation is the likely reason, not measured
+riscv64	33355fb5e	broker_rtt	0.147	nife#4422, the kernel uses only the screen rows that keep what is written: screen, console and memory, nothing on the IPC path; the merge changes no code on this row's path, so code generation is the likely reason, not measured
+riscv64	2e41ff529	broker_rtt	1.905	nife#4443, a reply is consumed and delivered under one hold: rendezvous takes one hold across both; measured against its parent
+riscv64	6623efc46	broker_rtt	0.791	nife#4480, filing a capability raises its table's high water mark: capability_object's filing path; measured against its parent
+riscv64	67f7b37c4	broker_rtt	1.570	nife#4581, a tick never switches out the thread it finds just switched in: switch, preemption and sync; measured against its parent
+riscv64	67f7b37c4	ipc_rtt	1.730	nife#4581, a tick never switches out the thread it finds just switched in: switch, preemption and sync; measured against its parent
+riscv64	67f7b37c4	relay_rtt	1.730	nife#4581, a tick never switches out the thread it finds just switched in: switch, preemption and sync; measured against its parent
+x86_64	67f7b37c4	tss_iomap_lazy_nop	2.118	nife#4581, a tick never switches out the thread it finds just switched in: switch, preemption and sync; measured against its parent
+x86_64	67f7b37c4	tss_iomap_lazy_switch	1.647	nife#4581, a tick never switches out the thread it finds just switched in: switch, preemption and sync; measured against its parent
+x86_64	67f7b37c4	yield_switch	2.291	nife#4581, a tick never switches out the thread it finds just switched in: switch, preemption and sync; measured against its parent
+x86_64	67f7b37c4	call_reply	1.103	nife#4581, a tick never switches out the thread it finds just switched in: switch, preemption and sync; measured against its parent
+x86_64	67f7b37c4	broker_rtt	1.104	nife#4581, a tick never switches out the thread it finds just switched in: switch, preemption and sync; measured against its parent
+riscv64	fa5b512eb	broker_rtt	-0.281	nife#4621, rulings 03a, 03c and 03e built in current_cpu_contract and socket_contract: publish, which schedule calls for a thread with an address space, computes its address another way; restoring the old arithmetic alone removes the whole step; these rows' threads have no address space, so publish does not run and code generation is the likely reason; measured against its parent
+riscv64	fa5b512eb	ipc_rtt	-0.309	nife#4621, rulings 03a, 03c and 03e built in current_cpu_contract and socket_contract: publish, which schedule calls for a thread with an address space, computes its address another way; restoring the old arithmetic alone removes the whole step; these rows' threads have no address space, so publish does not run and code generation is the likely reason; measured against its parent
+riscv64	fa5b512eb	relay_rtt	-0.309	nife#4621, rulings 03a, 03c and 03e built in current_cpu_contract and socket_contract: publish, which schedule calls for a thread with an address space, computes its address another way; restoring the old arithmetic alone removes the whole step; these rows' threads have no address space, so publish does not run and code generation is the likely reason; measured against its parent
+x86_64	e42cf7038	tss_iomap_lazy_nop	0.593	nife#4584, IPC_TABLES waits in ticket order: the ticket lock's take and release; measured against its parent
+x86_64	e42cf7038	tss_iomap_lazy_switch	0.461	nife#4584, IPC_TABLES waits in ticket order: the ticket lock's take and release; measured against its parent
+x86_64	e42cf7038	yield_switch	0.640	nife#4584, IPC_TABLES waits in ticket order: the ticket lock's take and release; measured against its parent
+x86_64	e42cf7038	call_reply	0.857	nife#4584, IPC_TABLES waits in ticket order: the ticket lock's take and release; measured against its parent
+x86_64	e42cf7038	broker_rtt	0.858	nife#4584, IPC_TABLES waits in ticket order: the ticket lock's take and release; measured against its parent
+x86_64	4b23482f3	call_reply	-0.232	nife#4640, jh7110_clock_and_reset pinned at v0.1.0-pre.5: one driver and the manifests, nothing on this row's path; the merge changes no code on this row's path, so code generation is the likely reason, not measured
+x86_64	4b23482f3	broker_rtt	-0.232	nife#4640, jh7110_clock_and_reset pinned at v0.1.0-pre.5: one driver and the manifests, nothing on this row's path; the merge changes no code on this row's path, so code generation is the likely reason, not measured
+riscv64	2af751339	broker_rtt	-0.553	nife#4642, the capability table pinned at v0.1.0-pre.3 with its adapters: the getter returns a reference and callers copy the entry; measured against its parent
+x86_64	2af751339	call_reply	-0.155	nife#4642, the capability table pinned at v0.1.0-pre.3 with its adapters: the getter returns a reference and callers copy the entry; measured against its parent
+x86_64	2af751339	broker_rtt	-0.155	nife#4642, the capability table pinned at v0.1.0-pre.3 with its adapters: the getter returns a reference and callers copy the entry; measured against its parent
+x86_64	76035fd6b	call_reply	0.310	nife#4664, jh7110_entropy pinned at v0.3.0-pre.4: manifests and lock files only; the merge changes no code on this row's path, so code generation is the likely reason, not measured
+x86_64	76035fd6b	broker_rtt	0.310	nife#4664, jh7110_entropy pinned at v0.3.0-pre.4: manifests and lock files only; the merge changes no code on this row's path, so code generation is the likely reason, not measured
+x86_64	1055092b9	call_reply	-0.232	nife#4626, a user-space DMA driver is refused without an IOMMU unless its owner opts in: virtual_io and the drivers, nothing on the IPC path; the merge changes no code on this row's path, so code generation is the likely reason, not measured
+x86_64	1055092b9	broker_rtt	-0.232	nife#4626, a user-space DMA driver is refused without an IOMMU unless its owner opts in: virtual_io and the drivers, nothing on the IPC path; the merge changes no code on this row's path, so code generation is the likely reason, not measured
+riscv64	f331b00ef	broker_rtt	1.389	nife#4648, a full capability table refuses the delivery, not the reply: rendezvous and its system call; measured against its parent
+x86_64	f331b00ef	call_reply	1.862	nife#4648, a full capability table refuses the delivery, not the reply: rendezvous and its system call; measured against its parent
+x86_64	f331b00ef	broker_rtt	1.863	nife#4648, a full capability table refuses the delivery, not the reply: rendezvous and its system call; measured against its parent
+x86_64	07a012269	call_reply	-0.609	nife#4673, device_tree_blob pinned at v0.1.0-pre.7 and every register address translated: machine discovery, memory and the screen, nothing on the IPC path; the merge changes no code on this row's path, so code generation is the likely reason, not measured
+x86_64	07a012269	broker_rtt	-0.610	nife#4673, device_tree_blob pinned at v0.1.0-pre.7 and every register address translated: machine discovery, memory and the screen, nothing on the IPC path; the merge changes no code on this row's path, so code generation is the likely reason, not measured
+riscv64	9c556eaa3	broker_rtt	-0.480	nife#4705, process teardown leaves no member mid-switch: sched process and switch; measured against its parent
+riscv64	9c556eaa3	ipc_rtt	0.904	nife#4705, process teardown leaves no member mid-switch: sched process and switch; measured against its parent
+riscv64	9c556eaa3	relay_rtt	0.904	nife#4705, process teardown leaves no member mid-switch: sched process and switch; measured against its parent
+x86_64	9c556eaa3	tss_iomap_lazy_nop	2.062	nife#4705, process teardown leaves no member mid-switch: sched process and switch; measured against its parent
+x86_64	9c556eaa3	tss_iomap_lazy_switch	1.607	nife#4705, process teardown leaves no member mid-switch: sched process and switch; measured against its parent
+x86_64	9c556eaa3	yield_switch	2.226	nife#4705, process teardown leaves no member mid-switch: sched process and switch; measured against its parent
+x86_64	9c556eaa3	call_reply	1.686	nife#4705, process teardown leaves no member mid-switch: sched process and switch; measured against its parent
+x86_64	9c556eaa3	broker_rtt	1.686	nife#4705, process teardown leaves no member mid-switch: sched process and switch; measured against its parent
+riscv64	ec31accc1	broker_rtt	1.515	nife#4714, intrusive_queue pinned at cee2b593: a queue link is two pointers wide, so every push and pop also writes the backward pointer; the pin change alone reproduces the whole step; measured against its parent
+riscv64	ec31accc1	ipc_rtt	0.896	nife#4714, intrusive_queue pinned at cee2b593: a queue link is two pointers wide, so every push and pop also writes the backward pointer; the pin change alone reproduces the whole step; measured against its parent
+riscv64	ec31accc1	relay_rtt	0.896	nife#4714, intrusive_queue pinned at cee2b593: a queue link is two pointers wide, so every push and pop also writes the backward pointer; the pin change alone reproduces the whole step; measured against its parent
+x86_64	ec31accc1	tss_iomap_lazy_nop	1.154	nife#4714, intrusive_queue pinned at cee2b593: a queue link is two pointers wide, so every push and pop also writes the backward pointer; the pin change alone reproduces the whole step; measured against its parent
+x86_64	ec31accc1	tss_iomap_lazy_switch	0.904	nife#4714, intrusive_queue pinned at cee2b593: a queue link is two pointers wide, so every push and pop also writes the backward pointer; the pin change alone reproduces the whole step; measured against its parent
+x86_64	ec31accc1	yield_switch	1.244	nife#4714, intrusive_queue pinned at cee2b593: a queue link is two pointers wide, so every push and pop also writes the backward pointer; the pin change alone reproduces the whole step; measured against its parent
+x86_64	ec31accc1	call_reply	0.603	nife#4714, intrusive_queue pinned at cee2b593: a queue link is two pointers wide, so every push and pop also writes the backward pointer; the pin change alone reproduces the whole step; measured against its parent
+x86_64	ec31accc1	broker_rtt	0.603	nife#4714, intrusive_queue pinned at cee2b593: a queue link is two pointers wide, so every push and pop also writes the backward pointer; the pin change alone reproduces the whole step; measured against its parent
+x86_64	6db7390e9	tss_iomap_lazy_nop	2.568	milestone 1249 (IPC_TABLES becomes a queue lock whose waiters park): IPC_TABLES taken and released with one compare-and-swap each, twice per switch; measured against its parent
+x86_64	6db7390e9	tss_iomap_lazy_switch	2.016	milestone 1249 (IPC_TABLES becomes a queue lock whose waiters park): IPC_TABLES taken and released with one compare-and-swap each, twice per switch; measured against its parent
+
+# Reversing steps, left without a line. On each row below, the first merge moves the count and the
+# second returns it to the earlier count within two ticks or 0.005%, so the pair cancels in the
+# chart. No measurement here says why either merge moved the row. Where neither changes code on the
+# row's path, whole-crate code generation is the likely reason.
+#
+# riscv64, broker_rtt, ipc_rtt and relay_rtt: ceec54542 moves broker_rtt +0.304%, ipc_rtt +0.472%
+# and relay_rtt +0.472%, and 03141d124 returns broker_rtt -0.303%, ipc_rtt -0.469% and relay_rtt
+# -0.470%; the counts return to the earlier cell.
+#
+# riscv64, ipc_rtt and relay_rtt: 2061f5d24 moves ipc_rtt +0.157% and relay_rtt +0.157%, and
+# 13d340abc returns ipc_rtt -0.157% and relay_rtt -0.157%; the counts return to the earlier cell.
+#
+# riscv64, relay_rtt: 1bf6fa8e5 moves it +0.004% and 896caecc0 returns it -0.004%; the counts return
+# to the earlier cell.
+#
+# riscv64, relay_rtt: b845fe910 moves it +0.004% and 2fe1ffb83 returns it -0.004%; the counts return
+# to the earlier cell.
+#
+# riscv64, relay_rtt: f49eedffa moves it +0.004% and bfccd4678 returns it -0.004%; the counts return
+# to the earlier cell.
+#
+# riscv64, broker_rtt, ipc_rtt and relay_rtt: a8fd7918e moves broker_rtt +2.355%, ipc_rtt +2.041%
+# and relay_rtt +2.042%, and 4af139ae0 returns broker_rtt -2.301%, ipc_rtt -2.000% and relay_rtt
+# -2.001%; the counts return to the earlier cell.
+#
+# riscv64, broker_rtt, ipc_rtt and relay_rtt: f5bc796cb moves broker_rtt +2.355%, ipc_rtt +2.041%
+# and relay_rtt +2.042%, and c033dbd61 returns broker_rtt -2.301%, ipc_rtt -2.000% and relay_rtt
+# -2.001%; the counts return to the earlier cell.
+#
+# riscv64, ipc_rtt: 446c01711 moves it +0.008% and 87c82b3d3 returns it -0.008%; the counts return
+# to the earlier cell.
+#
+# riscv64, broker_rtt, ipc_rtt and relay_rtt: 98767febd moves broker_rtt +0.296%, ipc_rtt +0.472%
+# and relay_rtt +0.472%, and 43c589927 returns broker_rtt -0.296%, ipc_rtt -0.469% and relay_rtt
+# -0.470%; the counts return to the earlier cell.
+#
+# riscv64, broker_rtt: 3afc7b68f moves it -1.294% and dda186063 returns it +1.311%; the counts
+# return to the earlier cell.
+#
+# riscv64, ipc_rtt and relay_rtt: eb0fc8c33 moves ipc_rtt +0.472% and relay_rtt +0.472%, and
+# 09692799e returns ipc_rtt -0.469% and relay_rtt -0.466%; the counts return to the earlier cell.
+#
+# riscv64, ipc_rtt and relay_rtt: 33355fb5e moves ipc_rtt +0.157% and relay_rtt +0.157%, and
+# 6623efc46 returns ipc_rtt -0.157% and relay_rtt -0.157%; the counts return to the earlier cell.
+#
+# riscv64, relay_rtt: 2e41ff529 moves it +0.004% and 3afc7b68f returns it -0.004%; the counts return
+# to the earlier cell.
+#
+# riscv64, ipc_rtt: 7429f42fe moves it +0.008% and 67a7ae9b6 returns it -0.008%; the counts return
+# to the earlier cell.
+#
+# riscv64, relay_rtt: f331b00ef moves it +0.004% and dfca36dbd returns it -0.004%; the counts return
+# to the earlier cell.
+#
+# riscv64, broker_rtt, ipc_rtt and relay_rtt: 3d0b1ca07 moves broker_rtt +0.137%, ipc_rtt +0.459%
+# and relay_rtt +0.452%, and 07a012269 returns broker_rtt -0.137%, ipc_rtt -0.457% and relay_rtt
+# -0.450%; the counts return to the earlier cell.
+#
+# riscv64, broker_rtt, ipc_rtt and relay_rtt: 6fe132190 moves broker_rtt +0.543%, ipc_rtt +1.627%
+# and relay_rtt +1.628%, and 1a9287eba returns broker_rtt -0.540%, ipc_rtt -1.601% and relay_rtt
+# -1.602%; the counts return to the earlier cell.
+#
+# riscv64, ipc_rtt: 67ec2ec61 moves it -0.007% and 26ebbcbbc returns it +0.007%; the counts return
+# to the earlier cell.
+#
+# x86_64, tss_iomap_lazy_nop, tss_iomap_lazy_switch, yield_switch, call_reply and broker_rtt:
+# 10b6d6cea moves tss_iomap_lazy_nop +1.481%, tss_iomap_lazy_switch +1.153%, yield_switch +0.640%,
+# call_reply +0.312% and broker_rtt +0.312%, and 6e65cf6ff returns tss_iomap_lazy_nop -1.459%,
+# tss_iomap_lazy_switch -1.140%, yield_switch -0.636%, call_reply -0.311% and broker_rtt -0.311%;
+# the counts return to the earlier cell.
+#
+# x86_64, call_reply and broker_rtt: 67a7ae9b6 moves call_reply +0.315% and broker_rtt +0.315%, and
+# 9ab47d771 returns call_reply -0.314% and broker_rtt -0.314%; the counts return to the earlier
+# cell.
+#
+# x86_64, tss_iomap_lazy_nop, tss_iomap_lazy_switch, yield_switch, call_reply and broker_rtt:
+# 5adb7b944 moves tss_iomap_lazy_nop +1.481%, tss_iomap_lazy_switch +1.153%, yield_switch +0.640%,
+# call_reply +0.312% and broker_rtt +0.312%, and 93afdb2a5 returns tss_iomap_lazy_nop -1.459%,
+# tss_iomap_lazy_switch -1.140%, yield_switch -0.636%, call_reply -0.311% and broker_rtt -0.311%;
+# the counts return to the earlier cell.
+#
+# x86_64, tss_iomap_lazy_nop, tss_iomap_lazy_switch, yield_switch, call_reply and broker_rtt:
+# a904eecd5 moves tss_iomap_lazy_nop +1.472%, tss_iomap_lazy_switch +1.148%, yield_switch +0.636%,
+# call_reply +0.310% and broker_rtt +0.310%, and d531ffd8e returns tss_iomap_lazy_nop -1.451%,
+# tss_iomap_lazy_switch -1.135%, yield_switch -0.632%, call_reply -0.309% and broker_rtt -0.309%;
+# the counts return to the earlier cell.
+#
+# x86_64, tss_iomap_lazy_nop, tss_iomap_lazy_switch and yield_switch: 76035fd6b moves
+# tss_iomap_lazy_nop +1.472%, tss_iomap_lazy_switch +1.148% and yield_switch +0.636%, and e4eb38acc
+# returns tss_iomap_lazy_nop -1.451%, tss_iomap_lazy_switch -1.135% and yield_switch -0.632%; the
+# counts return to the earlier cell.
+#
+# x86_64, call_reply and broker_rtt: dfca36dbd moves call_reply -0.609% and broker_rtt -0.610%, and
+# 358eadea4 returns call_reply +0.613% and broker_rtt +0.613%; the counts return to the earlier
+# cell.
+#
+# x86_64, tss_iomap_lazy_nop, tss_iomap_lazy_switch, yield_switch, call_reply and broker_rtt:
+# b422fb3c5 moves tss_iomap_lazy_nop +1.472%, tss_iomap_lazy_switch +1.148%, yield_switch +0.636%,
+# call_reply +0.305% and broker_rtt +0.305%, and d6c034011 returns tss_iomap_lazy_nop -1.451%,
+# tss_iomap_lazy_switch -1.135%, yield_switch -0.632%, call_reply -0.304% and broker_rtt -0.304%;
+# the counts return to the earlier cell.
+#
+# x86_64, tss_iomap_lazy_nop, tss_iomap_lazy_switch, yield_switch, call_reply and broker_rtt:
+# f816996b4 moves tss_iomap_lazy_nop +0.999%, tss_iomap_lazy_switch +0.784%, yield_switch +0.614%,
+# call_reply +0.300% and broker_rtt +0.300%, and 6fe132190 returns tss_iomap_lazy_nop -0.989%,
+# tss_iomap_lazy_switch -0.778%, yield_switch -0.611%, call_reply -0.299% and broker_rtt -0.299%;
+# the counts return to the earlier cell.
+#
+# riscv64 at the merge e42cf7038 (#4584): ipc_rtt and relay_rtt moved +2.95% and broker_rtt +1.97%
+# against the parent's reading. The ticket lock's own lines claim +0.91% and +0.69% of that. The
+# rest, about +2.02% and +1.27%, has no measured cause and no line.
