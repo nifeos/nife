@@ -959,7 +959,7 @@ aarch64	e391450cb1	map_el0	-0.003	nightly-2026-12-16, the compiler term alone: t
 aarch64	39c8dcb083	*	*	nightly-2026-12-17, the compiler term alone: the restamp A/B on one tree from nightly-2026-12-16 moved these rows, and the save changes no code
 aarch64	f88143833c	*	*	nightly-2026-12-19, the compiler term alone: the restamp A/B on one tree from nightly-2026-12-18 moved these rows, and the save changes no code
 
-riscv64	2061f5d24	broker_rtt	0.152	nife#4257, a lost reschedule in a release image reports itself: the stall report and one Thread field, whose addition shifts the struct's layout; measured against its parent
+riscv64	2061f5d24	broker_rtt	0.152	nife#4257, a lost reschedule in a release image reports itself: the stall report's check on every timer tick; removing that call removes the whole step; measured against its parent
 riscv64	13d340abc	broker_rtt	-0.148	nife#4341, MSI through the AIA on riscv64: interrupt routing and an attribute on sync's rank, nothing on the IPC path; the merge changes no code on this row's path, so code generation is the likely reason, not measured
 riscv64	09692799e	broker_rtt	-0.296	nife#4454, the kernel-spawned block server takes its disk directly: virtual_io and the file service, nothing on the IPC path; the merge changes no code on this row's path, so code generation is the likely reason, not measured
 riscv64	33355fb5e	broker_rtt	0.147	nife#4422, the kernel uses only the screen rows that keep what is written: screen, console and memory, nothing on the IPC path; the merge changes no code on this row's path, so code generation is the likely reason, not measured
@@ -1003,14 +1003,14 @@ x86_64	9c556eaa3	tss_iomap_lazy_switch	1.607	nife#4705, process teardown leaves 
 x86_64	9c556eaa3	yield_switch	2.226	nife#4705, process teardown leaves no member mid-switch: sched process and switch; measured against its parent
 x86_64	9c556eaa3	call_reply	1.686	nife#4705, process teardown leaves no member mid-switch: sched process and switch; measured against its parent
 x86_64	9c556eaa3	broker_rtt	1.686	nife#4705, process teardown leaves no member mid-switch: sched process and switch; measured against its parent
-riscv64	ec31accc1	broker_rtt	1.515	nife#4714, a notification unbinds a bound receiver in constant time: notification and rendezvous; measured against its parent
-riscv64	ec31accc1	ipc_rtt	0.896	nife#4714, a notification unbinds a bound receiver in constant time: notification and rendezvous; measured against its parent
-riscv64	ec31accc1	relay_rtt	0.896	nife#4714, a notification unbinds a bound receiver in constant time: notification and rendezvous; measured against its parent
-x86_64	ec31accc1	tss_iomap_lazy_nop	1.154	nife#4714, a notification unbinds a bound receiver in constant time: notification and rendezvous; measured against its parent
-x86_64	ec31accc1	tss_iomap_lazy_switch	0.904	nife#4714, a notification unbinds a bound receiver in constant time: notification and rendezvous; measured against its parent
-x86_64	ec31accc1	yield_switch	1.244	nife#4714, a notification unbinds a bound receiver in constant time: notification and rendezvous; measured against its parent
-x86_64	ec31accc1	call_reply	0.603	nife#4714, a notification unbinds a bound receiver in constant time: notification and rendezvous; measured against its parent
-x86_64	ec31accc1	broker_rtt	0.603	nife#4714, a notification unbinds a bound receiver in constant time: notification and rendezvous; measured against its parent
+riscv64	ec31accc1	broker_rtt	1.515	nife#4714, intrusive_queue pinned at cee2b593: a queue link is two pointers wide, so every push and pop also writes the backward pointer; the pin change alone reproduces the whole step; measured against its parent
+riscv64	ec31accc1	ipc_rtt	0.896	nife#4714, intrusive_queue pinned at cee2b593: a queue link is two pointers wide, so every push and pop also writes the backward pointer; the pin change alone reproduces the whole step; measured against its parent
+riscv64	ec31accc1	relay_rtt	0.896	nife#4714, intrusive_queue pinned at cee2b593: a queue link is two pointers wide, so every push and pop also writes the backward pointer; the pin change alone reproduces the whole step; measured against its parent
+x86_64	ec31accc1	tss_iomap_lazy_nop	1.154	nife#4714, intrusive_queue pinned at cee2b593: a queue link is two pointers wide, so every push and pop also writes the backward pointer; the pin change alone reproduces the whole step; measured against its parent
+x86_64	ec31accc1	tss_iomap_lazy_switch	0.904	nife#4714, intrusive_queue pinned at cee2b593: a queue link is two pointers wide, so every push and pop also writes the backward pointer; the pin change alone reproduces the whole step; measured against its parent
+x86_64	ec31accc1	yield_switch	1.244	nife#4714, intrusive_queue pinned at cee2b593: a queue link is two pointers wide, so every push and pop also writes the backward pointer; the pin change alone reproduces the whole step; measured against its parent
+x86_64	ec31accc1	call_reply	0.603	nife#4714, intrusive_queue pinned at cee2b593: a queue link is two pointers wide, so every push and pop also writes the backward pointer; the pin change alone reproduces the whole step; measured against its parent
+x86_64	ec31accc1	broker_rtt	0.603	nife#4714, intrusive_queue pinned at cee2b593: a queue link is two pointers wide, so every push and pop also writes the backward pointer; the pin change alone reproduces the whole step; measured against its parent
 x86_64	6db7390e9	tss_iomap_lazy_nop	2.568	milestone 1249 (IPC_TABLES becomes a queue lock whose waiters park): IPC_TABLES taken and released with one compare-and-swap each, twice per switch; measured against its parent
 x86_64	6db7390e9	tss_iomap_lazy_switch	2.016	milestone 1249 (IPC_TABLES becomes a queue lock whose waiters park): IPC_TABLES taken and released with one compare-and-swap each, twice per switch; measured against its parent
 
