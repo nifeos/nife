@@ -101,8 +101,9 @@
 # child) recorded `xtask/falsifications/swish_check.boot.swish_check_boot.patch` against row 31 of
 # nifeos/record:notes/confinement-claims.md and could only replay it by hand. Now a block above a function in
 # the harness (`xtask/src/swish_check/` today) is swept with `script/swish-check --arch <a>`,
-# opt-in like a kernel test, and the patch must name the typed line it breaks (`Line:`, provisional) because red counts
-# only when swish-check's own FAILED report names that line. **Only one such record can exist
+# opt-in like a kernel test (a function under `#[test]` there is a host test, not one of these), and
+# the patch must name the typed line it breaks (`Line:`, provisional) because red counts only when
+# swish-check's own FAILED report names that line. **Only one such record can exist
 # today**: the path is keyed on a function and every line is typed by `swish_check_boot`, so a
 # second line's record has no name to take. That is a §134 (a harness carries a machine-replayable falsification record) spelling question and an architect's;
 # nifeos/record:design/roadmap/0775-a-swish-check-line-has-a-falsification-path.md carries it.
@@ -1186,7 +1187,7 @@ def host_tests(pkgs=None):
 
 def swish_check_records(pkgs=None):
     """Every function in the harness's files (`swish_check_sources`) that carries a
-    `Falsification:` block.
+    `Falsification:` block. A host `#[test]` is not one of them: `host_tests` records it.
 
     Opt-in, like a kernel test: a function with no block is skipped, not reported.
     """
@@ -1198,7 +1199,8 @@ def swish_check_records(pkgs=None):
 
 
 def swish_check_records_in(pkgs, rel):
-    """The records in one of the harness's files."""
+    """The records in one of the harness's files. A function under `#[test]` is a host test, which
+    `host_tests` records, and is skipped here when the attribute is below the block."""
     if not os.path.exists(os.path.join(root, rel)):
         return []
     pkg = next((p for p in pkgs if rel.startswith(p.prefix)), None)
@@ -1213,15 +1215,18 @@ def swish_check_records_in(pkgs, rel):
         if not hit:
             continue
         record, record_line = None, None
+        is_test = False
         k = i - 1
         while k >= 0 and ATTR.match(lines[k].strip()):
+            if HOST_TEST.match(lines[k].strip()):
+                is_test = True
             k -= 1
         while k >= 0 and COMMENT.match(lines[k].strip()):
             got = RECORD.match(lines[k].strip())
             if got:
                 record, record_line = got.group(1).strip(), k + 1
             k -= 1
-        if record is not None:
+        if record is not None and not is_test:
             out.append(SwishCheckRecord(pkg, target, hit.group(1), rel, i + 1, record, record_line,
                                         mods[i]))
     return out
@@ -1490,6 +1495,65 @@ def check_selftest():
     return bad
 
 
+def swish_host_test_selftest():
+    """Holds `swish_check_records_in` to skipping a harness function under `#[test]`, so that
+    `host_tests` classifies it once and `check()` accepts the combined list. 0 when it holds.
+
+    Name: provisional, minted 2026-12-22 (UTC) by lane/5093-falsifications-host-test-once.
+    """
+    import tempfile
+    global root
+    kept, bad = root, 0
+    with tempfile.TemporaryDirectory() as root:
+        def git(*argv):
+            return subprocess.run(["git", "-c", "user.name=selftest", "-c", "user.email=selftest@localhost",
+                                   "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", "-C", root]
+                                  + list(argv), check=True, capture_output=True, text=True).stdout.strip()
+
+        def put(path, text):
+            with open(os.path.join(root, path), "w") as f:
+                f.write(text)
+
+        try:
+            git("init", "-q")
+            os.makedirs(os.path.join(root, "xtask/src/swish_check/cycle_verdict"))
+            os.makedirs(os.path.join(root, "xtask/falsifications"))
+            put("xtask/src/swish_check/cycle_verdict/tests.rs",
+                "/// Falsification: replayable "
+                "`xtask/falsifications/swish_check.cycle_verdict.tests.a_harness_host_test.patch`\n"
+                "#[test]\n"
+                "fn a_harness_host_test() {}\n"
+                "\n"
+                "/// Falsification: unfalsified. Nobody has a defect for it.\n"
+                "fn a_harness_helper() {}\n")
+            put("xtask/falsifications/swish_check.cycle_verdict.tests.a_harness_host_test.patch",
+                "A defect that makes `a_harness_host_test` red.\n"
+                "diff --git a/xtask/scratch.txt b/xtask/scratch.txt\n"
+                "new file mode 100644\n"
+                "--- /dev/null\n"
+                "+++ b/xtask/scratch.txt\n"
+                "@@ -0,0 +1 @@\n"
+                "+defect\n")
+            git("add", "-A")
+            git("commit", "-qm", "x")
+            pkg = Package("xtask", "xtask", [("xtask", "bin", "xtask/src/main.rs")])
+            swish = swish_check_records([pkg])
+            hosts = host_tests([pkg])
+            problems, gaps = check([], [pkg], swish + hosts)
+            for what, got, want in [
+                ("swish-check records", [t.name for t in swish], ["a_harness_helper"]),
+                ("host tests", [t.name for t in hosts], ["a_harness_host_test"]),
+                ("check() problems", problems, []),
+                ("check() gaps", gaps, []),
+            ]:
+                if got != want:
+                    print("falsifications --selftest: %s: wanted %s, got %s" % (what, want, got))
+                    bad += 1
+        finally:
+            root = kept
+    return bad
+
+
 def selftest():
     """Fixtures, the git ones in scratch repositories. Exit non-zero if any expectation fails."""
     # A hook exports GIT_DIR, which outranks `-C` and would aim the fixtures' git at the real
@@ -1614,7 +1678,7 @@ def selftest():
             print("falsifications --selftest: Replay line, %s: wanted %d problem(s), got %r"
                   % (what, want, problem))
             bad_heads += 1
-    if bad_heads or compile_selftest() or check_selftest():
+    if bad_heads or compile_selftest() or check_selftest() or swish_host_test_selftest():
         return 1
     old = "#[test_case]\nfn an_old_claim() {}\n"
     pre = ("kernel/", "system_tests/")
