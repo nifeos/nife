@@ -347,7 +347,7 @@ fi
 # --- the ruled home: one issue per distinct repeat, proved offline -------------------------------
 # calef ruled the repeat report's home on 2026-10-16 (UTC): an issue per workflow on the
 # helpers/watcher_watch.py pattern, deduped by workflow name, body updated when the failing line
-# or span drifts, CHURN opening nothing, and the close being the audit lane's `Closes #N`. The
+# or span drifts, CHURN opening nothing, and the close being the report pull request's `Closes #N`. The
 # stub gh here is a tiny GitHub: it records every call and keeps the issue store in a fixture, so
 # the dedupe and the drift update are proved against state, not against mocks of one call.
 iss="$tmp/issue"
