@@ -32,6 +32,12 @@ left alone. The state is GitHub's own, never a file, because the watcher that ca
 none either (trunk-health.yml's BUGS owns the re-announce every five minutes; the issue is what
 makes that re-announce cheap to ignore).
 
+Every repeat issue body opens with the six triage fields the repository's owner reads
+(`**Customer:**` through `**Priority:**`), a new issue naming the lane that takes it as customer,
+none as dependencies and medium as priority. An edit keeps the field lines an open issue already
+carries, so a person's hand triage survives the row drifting, and fills any missing field from the
+generated six.
+
 A closed issue is read too, because the row outlives the close: it keeps firing until three of the
 last six scheduled runs stop failing identically, days after the report lands for a daily workflow
 and about three weeks after for a weekly one. No new issue opens for a workflow whose newest issue
@@ -56,6 +62,10 @@ summary in nifeos/record hands the audit lane out.
 - Only the newest 200 closed issues matching the title search are read. A repository that closes
   more than that with this prefix would reopen an old one's workflow; that is far past today's
   count of one per workflow per audit.
+- An edit keeps one line for each of the six fields, bold or plain, under any alias triage reads
+  (What, Needs, Blocked-by). It drops everything else a person added: a field's second line, a
+  `Severity:` or `Agent ID:` line, a note, and a field written as an issue form's `### Customer`
+  heading, which the generated line replaces. Put such text in a comment.
 """
 
 import json
@@ -66,6 +76,27 @@ import sys
 
 REPO = "nifeos/nife"
 TITLE_PREFIX = "scheduled failure repeats: "
+
+# The six labeled lines the repository's owner triages an issue on
+# (nifeos/agent_workflow:skills/writing/SKILL.md, "Filing an issue"), and the aliases triage reads
+# for two of them (FIELDS and BLOCKED_NAMES in
+# nifeos/agent_workflow:agents/repo-owner/scripts/triage.py).
+TRIAGE_FIELDS = ("Customer", "Driver", "Scope", "Acceptance", "Dependencies", "Priority")
+TRIAGE_ALIASES = {
+    "customer": "Customer",
+    "driver": "Driver",
+    "scope": "Scope",
+    "what": "Scope",
+    "acceptance": "Acceptance",
+    "dependencies": "Dependencies",
+    "needs": "Dependencies",
+    "blocked-by": "Dependencies",
+    "blocked by": "Dependencies",
+    "priority": "Priority",
+}
+TRIAGE_LINE = re.compile(
+    r"^ {0,3}(?:\*\*)?([A-Za-z]+(?:[- ]by)?)(?:\*\*)?:\s*(?:\*\*)?(.*?)\s*$",
+    re.IGNORECASE)
 
 # One row as helpers/trunk-health.sh prints it: name, qualifier, then REPEAT: with the line and
 # the span of dates. The span is anchored at the end, because the failing line itself may hold
@@ -90,9 +121,46 @@ def parse_rows(text):
     return rows
 
 
-def issue_body(name, qualifier, line, first, last):
-    """The issue body for one repeat. Pure, and the only place the wording lives."""
-    return (
+def triage_fields(body):
+    """The triage field lines `body` carries, keyed by canonical field name. Pure.
+
+    Matches the labeled lines triage reads, bold or plain, including its Scope/What,
+    Dependencies/Needs and Blocked-by aliases. A field whose text after the colon is empty is
+    absent."""
+    found = {}
+    for line in body.splitlines():
+        m = TRIAGE_LINE.match(line)
+        if not m:
+            continue
+        label = TRIAGE_ALIASES.get(m.group(1).lower())
+        if label and m.group(2).strip() and label not in found:
+            found[label] = line
+    return found
+
+
+def triage_lines(workflow, fields=None):
+    """The six triage field lines a repeat issue opens with, keeping `fields` where present. Pure."""
+    defaults = {
+        "Customer": "**Customer:** the lane that takes the `%s` repeat row." % workflow,
+        "Driver": "**Driver:** scheduled runs of `%s` keep failing with the same final line; that "
+                  "can be the mechanism working, but a broken run can hide among correct reds."
+                  % workflow,
+        "Scope": "**Scope:** find why the `%s` runs repeat that line, say whether a broken run "
+                 "hides among them, and land the report pull request." % workflow,
+        "Acceptance": "**Acceptance:** the report pull request lands with `Closes #N` naming this "
+                      "issue in its body.",
+        "Dependencies": "**Dependencies:** none",
+        "Priority": "**Priority:** medium",
+    }
+    fields = fields or {}
+    return "\n".join(fields.get(label) or defaults[label] for label in TRIAGE_FIELDS)
+
+
+def issue_body(name, qualifier, line, first, last, fields=None):
+    """The issue body for one repeat: the triage lines, keeping `fields`, then the row's facts. Pure.
+
+    The wording lives here and in `triage_lines`."""
+    details = (
         "`%s` %s, failing with the same final line each time.\n\n"
         "The line, as the newest failing run's step printed it:\n\n"
         "    %s\n\n"
@@ -108,6 +176,7 @@ def issue_body(name, qualifier, line, first, last):
         "provisional. The thresholds behind the row are in `helpers/trunk-health.sh`'s repeat section."
         % (name, qualifier, line, first, last, name)
     )
+    return triage_lines(name, fields) + "\n\n" + details
 
 
 def plan(rows, open_issues, closed=None):
@@ -128,7 +197,10 @@ def plan(rows, open_issues, closed=None):
         if title in open_issues:
             number, current = open_issues[title]
             if current != body:
-                acts.append(("edit", number, title, body))
+                proposed = issue_body(name, qualifier, line, first, last,
+                                      fields=triage_fields(current))
+                if current.replace("\r\n", "\n").rstrip() != proposed:
+                    acts.append(("edit", number, title, proposed))
         elif title not in seen and not (title in closed and closed[title][:10] >= last):
             acts.append(("open", None, title, body))
         seen.add(title)
@@ -222,6 +294,9 @@ def selftest():
     body = issue_body("audit-cadence", "5 of last 6 failed", "the line", "2026-09-07", "2026-10-12")
     for needle in ("audit-cadence", "the line", "2026-09-07", "2026-10-12", "Closes #N"):
         expect("body names %s" % needle, needle in body, True)
+    # Every generated body carries the six fields a new issue is triaged on.
+    for field in ("Customer", "Driver", "Scope", "Acceptance", "Dependencies", "Priority"):
+        expect("body carries %s field" % field, "**%s:** " % field in body, True)
 
     # A workflow other than audit-cadence has no audit due and no audit-cadence routing.
     tool = issue_body("toolchain-bump", "3 of last 6 failed", "the line",
@@ -241,6 +316,46 @@ def selftest():
     expect("drifted body edits", plan(rows, {title: (7, drifted)}), [("edit", 7, title, body)])
     both = rows + [("mutation", "3 of last 6 failed", "other", "2026-09-21", "2026-10-12")]
     expect("two workflows, two actions", len(plan(both, {})), 2)
+
+    # A hand-triaged issue keeps its six field lines, and its generated text still updates.
+    rest = body.split("\n\n", 1)[1]
+    drifted_rest = drifted.split("\n\n", 1)[1]
+    hand_fields = ("**Customer:** the person triaging repeats\n"
+                   "**Driver:** a repeat\n"
+                   "**Scope:** audit it\n"
+                   "**Acceptance:** the audit lands\n"
+                   "**Dependencies:** none\n"
+                   "**Priority:** high")
+    expect("hand-triaged matching body is a no-op",
+           plan(rows, {title: (7, hand_fields + "\n\n" + rest)}), [])
+    expect("drift keeps hand-triaged fields",
+           plan(rows, {title: (7, hand_fields + "\n\n" + drifted_rest)}),
+           [("edit", 7, title, hand_fields + "\n\n" + rest)])
+    plain_fields = ("Customer: hand\nDriver: hand\nWhat: hand\n"
+                    "Acceptance: hand\nNeeds: none\nPriority: low")
+    expect("plain alias fields are kept",
+           plan(rows, {title: (7, plain_fields + "\n\n" + rest)}), [])
+    expect("old fieldless body gains the six fields",
+           plan(rows, {title: (7, rest)}), [("edit", 7, title, body)])
+    partial = "**Customer:** someone\n\n" + rest
+    filled = ("**Customer:** someone\n" +
+              "\n".join(line for line in body.split("\n\n", 1)[0].splitlines()
+                        if not line.startswith("**Customer:**")) +
+              "\n\n" + rest)
+    expect("partial fields are filled from the generated six",
+           plan(rows, {title: (7, partial)}), [("edit", 7, title, filled)])
+    expect("a trailing newline or CRLF is not drift",
+           plan(rows, {title: (7, (hand_fields + "\n\n" + rest + "\n").replace("\n", "\r\n"))}), [])
+    expect("an indented first field is not drift",
+           plan(rows, {title: (7, " " + hand_fields + "\n\n" + rest)}), [])
+    blocked = hand_fields.replace("**Dependencies:** none", "**Blocked-by:** nifeos/nife#1")
+    expect("a Blocked-by line is kept as Dependencies",
+           plan(rows, {title: (7, blocked + "\n\n" + drifted_rest)}),
+           [("edit", 7, title, blocked + "\n\n" + rest)])
+    expect("a Blocked-By line is read in any case",
+           triage_fields("**Blocked-By:** nifeos/nife#1"),
+           {"Dependencies": "**Blocked-By:** nifeos/nife#1"})
+    expect("an indented failing line is not a field", triage_fields("    scope: denied"), {})
 
     # A close answers the failures up to its date. The row keeps firing after it, so a close on or
     # after the row's last failure date opens nothing; a later failure opens a fresh issue.
