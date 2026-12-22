@@ -362,7 +362,11 @@ echo "==> the coverage floor: its exemptions, its skips and its summary"
 # The pinned engine's own fixtures: the floor and the exemptions written from the repository root,
 # a build script's failure paths, a stale report entry, a derived prefix, and the summary
 # `script/metrics` reads. script/coverage passes nife's skips to this engine.
-sh vendor/crate-workflows/helpers/coverage-floor-selftest.sh >/dev/null
+# helpers/coverage-floor-selftest.sh strips a trailing slash from TMPDIR (macOS's default;
+# partsfoundry/crate-workflows#431) and its own selftest emulates BSD and GNU mktemp, which keep
+# the doubled slash, so the strip is held on a host whose uutils mktemp collapses it.
+helpers/coverage-floor-selftest.sh --selftest >/dev/null
+helpers/coverage-floor-selftest.sh >/dev/null
 
 echo "==> the fmt engine derives every workspace boundary"
 # lint-scope: code

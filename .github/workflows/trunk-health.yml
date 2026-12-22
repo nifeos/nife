@@ -175,8 +175,8 @@ jobs:
       # whose healthy state is red, and nothing that notices it repeating), provisional). The
       # one-pass step above hands this the REPEAT rows; dedupe is by workflow name, the body
       # updates when the failing line or span drifts, and CHURN opens nothing. The close is the
-      # audit lane's report pull request saying `Closes #N`, routed by audit-cadence.yml's step
-      # summary; nothing here closes an issue. `always()` because a red trunk and a repeating
+      # report pull request for the lane that takes the issue, saying `Closes #N`; nothing here
+      # closes an issue. `always()` because a red trunk and a repeating
       # failure are independent findings, and continue-on-error for the reason the stopped-watcher
       # step below gives: a reporting failure must not turn the watcher red.
       - name: report a repeating failure
