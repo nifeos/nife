@@ -93,7 +93,9 @@ on the item in the fixed form, adds `blocked` to keep it out of every lane, and 
 request a draft; the author never adds `needs-architect`. The repository owner reviews the ask at
 its next turn and checks the `Fails the two-way test:` line first. When the line is missing or its
 reason does not hold, the owner rules the ask. When the reason holds, the owner replaces `blocked`
-with `needs-architect`. The decision-maker replies on the item with a line that starts `Ruling:`.
+with `needs-architect`. The decision-maker replies on the item with a line that starts `Ruling:`. On
+a pull request whose diff touches an architect's surface, record that ruling with
+`script/record-ruling`: without `architect-ruled` the drain adds `needs-architect` again.
 
 The `needs-architect` label is the architect's queue, so `gh pr list --label needs-architect` and
 `script/architect-queue` show the items ready to rule. It names the role, not the person. A thing
