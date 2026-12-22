@@ -125,11 +125,7 @@ jobs:
           script, so the normal gates on this pull request are the check.
 
           This branch is force-pushed on every scheduled run, so it always proposes the newest
-          qualifying Release. The run does not arm auto-merge; a maintainer arms it.
-
-          ## What I need from you
-
-          Nothing."
+          qualifying Release. The run does not arm auto-merge; a maintainer arms it."
           if [ -z "$USING_APP" ]; then
             helpers/pull-request-by-hand.sh "$branch" "$title" "$body"
             exit 0

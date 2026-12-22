@@ -14,17 +14,20 @@
 # lived in a chat and in a comment; the label swap was a second step somebody had to remember. This
 # makes them one command: it posts the ruling (or a link to where it is recorded), then removes
 # `needs-architect` and adds `architect-ruled`, plus `held-by-lane` when the ruling sends work back
-# to the lane. The labels keep their meanings: `needs-architect` is "an open question for calef",
+# to the lane. The labels keep their meanings: `needs-architect` is "an open ask for calef",
 # `architect-ruled` is "calef ruled", `held-by-lane` is "ruled, and the lane still owes the change".
 #
-# What makes forgetting visible anyway: the comment carries `<!-- architect-ruling -->`, which
-# helpers/open-question.jq reads as closing every older `## What I need from you`. If the label step
-# fails, the item is left with `needs-architect` and no open question, and the drain's `hold-no-ask`
+# What makes forgetting visible anyway: the posted comment carries `<!-- architect-ruling -->`, and
+# helpers/open-question.jq reads a ruling as closing every older ask, through a line starting
+# `Ruling:` (which the decision-maker posts, nifeos/agent_workflow `skills/writing/SKILL.md`,
+# "Asking for a ruling"), that marker, a `## Ruling` or `## Sent back` heading, or the
+# `architect-ruled` label. If the label step
+# fails, the item is left with `needs-architect` and no open ask, and the drain's `hold-no-ask`
 # cause (helpers/needs-maintainer.jq) labels it `needs-maintainer`. This script also exits 1 and says
 # so, but the gate does not depend on anyone reading that.
 #
 # `--partial` records a ruling on some of the asks (one fork of four, #1786) and leaves the labels
-# and the question open. The workflow architect-ruled-clears-hold.yml also removes `needs-architect`
+# and the ask open. The workflow architect-ruled-clears-hold.yml also removes `needs-architect`
 # when `architect-ruled` is applied by hand; this script does it in the same API call, so the queue
 # is right even where that workflow does not run (an issue, a fork's token).
 #

@@ -8,7 +8,7 @@
 # session must pick up, so the session finds it in the `needs-maintainer` listing
 # (briefs/session-start.md) and not by watching. Nothing here arms, enqueues or re-queues; it only names.
 #
-# Fifteen causes, each a fact nothing else reports to anyone:
+# Sixteen causes, each a fact nothing else reports to anyone:
 #
 #   ejected   the last removal from the queue was neither `merged` nor `manual`, nothing put it
 #             back since, and the head is still the one that was ejected. A removal whose event
@@ -27,7 +27,14 @@
 #             queue, its last `CI` or `verify` run finished. A lane arms in the same command as `gh pr ready`, so this is the one that
 #             forgot. Not raised beside `ejected` or `conflict`, which already say what is wrong,
 #             nor while a `Blocked-by:` pull request is still open, which is an unarmed pull
-#             request waiting on purpose.
+#             request waiting on purpose. A ready pull request with an open `Ask:` is
+#             `ask-not-draft`'s instead.
+#   ask-not-draft  ready, from this repository, unheld, with an open `Ask:`: the author adds
+#             `blocked` and makes it a draft, and `blocked` holds nothing, so an armed pull request
+#             merges unruled once its checks pass. Held labels (`needs-architect`, `held-by-lane`,
+#             `held-for-red-trunk`) fail the required `architect hold` check, so this skips them. It
+#             only flags and adds no `needs-architect`, so a maintainer must make it a draft before
+#             its checks pass.
 #   off-main  ready, not armed, and based on a branch other than `main`, for `$minutes` since it
 #             was opened or marked ready. The merge queue drains `main` only, so nothing will ever
 #             merge this, and `eligible` (below) never shows it to the other causes. #1640 on
@@ -46,8 +53,9 @@
 #             bot comment and every retarget bumps. #1644 had no commit after 2026-10-04 22:11 UTC
 #             once its lane's session ended, and every other cause skips a draft. A draft holding
 #             only its claim commit is not exempt: that is the clearest case of a lane that died.
-#             An open `Blocked-by:` holds it, as it holds `unarmed`, and so do `nm_parked_label`
-#             and `nm_bench_label`.
+#             An open `Blocked-by:` holds it, as it holds `unarmed`, and so do `nm_parked_label`,
+#             `nm_bench_label` and an open `Ask:` comment: a draft waiting on its own ask is not a
+#             lane that died.
 #   unmergeable  an open pull request whose merge-queue entry reads `UNMERGEABLE`: GitHub cannot
 #             build it on top of the entries ahead of it, usually because it conflicts with one of
 #             them rather than with `main`, so `conflict` never fires. The queue does not eject such
@@ -96,11 +104,11 @@
 #             own earlier `needs-maintainer:stuck-head-requeue` comment is on the pull request) is plain
 #             `stuck-head`: label and comment, no re-queue. Keyed on the group's head commit, so
 #             every stall gets its own comment. Do not extend this to another cause.
-#   hold-no-ask, ask-no-hold, surface-no-hold   the architect queue's invariant broken
+#   hold-no-ask, surface-no-hold   the architect queue's invariant broken
 #             (lane/architect-queue, 2026-10-06; definitions above `nm_decide`): `needs-architect`
-#             with no open question, an open question without it, and a diff the architect-label
-#             rules fire on with no hold or ruling label. They apply to drafts and held items too,
-#             and the first two to open issues as well as pull requests.
+#             with no open `Ask:` comment, and a diff the architect-label rules fire on with no hold
+#             or ruling label. They apply to drafts and held items too, and the first to open issues
+#             as well as pull requests.
 #   budget   an open issue wearing `nm_budget_label`: a CI job's merge-group runs have passed about
 #             85% of its milestone 721 (each merge-group CI job has a 20-minute budget) budget, and
 #             `helpers/ci_job_times.py sync` opened the issue (milestone 808 (every gate accounts for
@@ -135,7 +143,7 @@
 # Output, one object per pull request that has a cause or wears the label:
 #   { number, kind: "pr" | "issue", action: "label" | "keep" | "clear" | "hold", hold: bool,
 #     causes: [ { cause, key, ... } ] }
-# `hold` true means the shell adds `needs-architect` (the architect causes, below).
+# `hold` true means the shell adds `needs-architect` (the moved-surface cause, below).
 # and one per orphan branch that never had a pull request, for the shell to open a draft for:
 #   { number: null, branch, action: "adopt", causes: [ { cause: "orphan", ... } ] }
 #
@@ -272,6 +280,7 @@ def nm_unarmed($queued; $now; $minutes; $blockers):
   | select(($bs | index("OPEN")) == null)
   | select(nm_ci_in_flight | not)
   | select(($since | nm_ts) <= $now - $minutes * 60)
+  | select(oq_open == null)
   | { cause: "unarmed", key: $since, since: $since, blockers: $bs };
 
 def nm_off_main($now; $minutes; $blockers):
@@ -283,6 +292,18 @@ def nm_off_main($now; $minutes; $blockers):
   | select(($bs | index("OPEN")) == null)
   | select(($since | nm_ts) <= $now - $minutes * 60)
   | { cause: "off-main", key: $since, since: $since, base: $pr.baseRefName, branch: $pr.headRefName };
+
+# A ready pull request with an open `Ask:`: the author adds `blocked` and makes it a draft, and
+# `blocked` holds nothing, so an armed pull request merges unruled once its checks pass. Held
+# labels (`needs-architect`, `held-by-lane`, `held-for-red-trunk`) fail the required
+# `architect hold` check, so this skips them. It only flags: the drain adds `needs-architect`
+# only for `surface-no-hold`, so an armed pull request still merges if the maintainer does not
+# make it a draft before its checks pass.
+def nm_ask_not_draft:
+  oq_open as $ask
+  | nm_ready_unheld_any_base
+  | select($ask != null)
+  | { cause: "ask-not-draft", key: $ask.at, since: $ask.at, url: $ask.url, line: $ask.line };
 
 # When the label went on: the newest LabeledEvent for it among the ones the query fetched. A label
 # older than that window reads as the pull request's creation, which is long enough ago to count.
@@ -303,41 +324,38 @@ def nm_stale_draft($now; $blockers):
   | nm_unheld
   | select([.labels.nodes[].name] | (index(nm_parked_label) // index(nm_bench_label)) == null)
   | select(($bs | index("OPEN")) == null)
+  | select(oq_open == null)
   | select(($at | nm_ts) <= $now - nm_stale_draft_hours * 3600)
   | { cause: "stale-draft", key: $at, since: $at, head: $pr.headRefOid, branch: $pr.headRefName, blockers: $bs };
 
-# The three architect causes. calef's queue is `needs-architect`, and it is complete and honest only
-# while that label sits on exactly the items with an open question (helpers/open-question.jq, spliced
-# in front of this file, decides "open"). Each cause is one way the invariant breaks; none is held
-# by another label, because a held pull request is exactly where a stale or missing hold hides.
-# Each waits `$minutes` after the fact that started it, so a lane that labels and then asks, or
-# asks and then labels, is not caught between the two.
+# The two architect causes. calef's queue is `needs-architect`: an item that carries it has an open
+# `Ask:` comment, and an ask without the label is waiting for the repository owner's review
+# (helpers/open-question.jq, spliced in front of this file, decides "open"). Each cause is one way
+# the invariant breaks; neither is held by another label, because a held pull request is exactly
+# where a stale or missing hold hides. Each waits `$minutes` after the fact that started it, so a
+# lane that labels and then asks, or asks and then labels, is not caught between the two.
 #
-# The repair is asymmetric, by the ruling on #1792, 2026-10-06 (UTC): the bot adds
-# labels itself and only flags removals. `ask-no-hold` and `surface-no-hold` set `hold`, and the
-# shell ADDS `needs-architect` itself, without `needs-maintainer`: a wrong add costs calef a glance.
-# `hold-no-ask` only flags: a wrong removal could let a pull request merge without his ruling, which
-# cannot be undone, so a maintainer checks before the label comes off. Nothing here ever removes
-# `needs-architect`; helpers/needs-maintainer-selftest.sh fails if the drain learns to.
+# The repair is asymmetric, by the ruling on #1792, 2026-10-06 (UTC): `surface-no-hold` sets `hold`,
+# and the shell ADDS `needs-architect` itself, without `needs-maintainer`: a wrong add costs calef a
+# glance. `hold-no-ask` only flags: a wrong removal could let a pull request merge without his
+# ruling, which cannot be undone, so a maintainer checks before the label comes off. Nothing here
+# ever removes `needs-architect`; helpers/needs-maintainer-selftest.sh fails if the drain learns to.
+#
+# There is no ask-without-label cause, because the drain does not add `needs-architect` to an ask:
+# the repository owner reviews the ask and adds the label, or a surface rule does
+# (nifeos/agent_workflow `skills/writing/SKILL.md`, "Asking for a ruling").
 
 # When `needs-architect` last went on: the newest LabeledEvent the query fetched, else creation.
 def nm_architect_since:
   ([.labelEvents.nodes[]? | select(.label.name == "needs-architect") | .createdAt] | max) // .createdAt;
 
-# `needs-architect`, and no open question: the item sits in calef's queue with nothing to answer,
-# because a ruling was recorded without the label coming off (#1783) or nobody ever asked.
+# `needs-architect`, and no open `Ask:` comment: the item sits in calef's queue with nothing to
+# answer, because a ruling was recorded without the label coming off (#1783) or nobody ever asked.
 def nm_hold_no_ask($now; $minutes):
   select(oq_has_label("needs-architect") and oq_open == null)
   | nm_architect_since as $labeled_at
   | select(($labeled_at | nm_ts) <= $now - $minutes * 60)
   | { cause: "hold-no-ask", key: (oq_last_ruling // $labeled_at), since: $labeled_at, ruled: oq_last_ruling };
-
-# An open question, and no `needs-architect`: calef's queue cannot show it.
-def nm_ask_no_hold($now; $minutes):
-  oq_open as $ask
-  | select($ask != null and (oq_has_label("needs-architect") | not))
-  | select(($ask.at | nm_ts) <= $now - $minutes * 60)
-  | { cause: "ask-no-hold", key: $ask.at, at: $ask.at, url: $ask.url, line: $ask.line };
 
 # A diff helpers/architect-label-rules.py fires on, and no hold or ruling label: the labeler did not
 # run or did not finish. #1745 conflicted with `main`, and GitHub runs no `pull_request` workflow on
@@ -349,11 +367,11 @@ def nm_surface_no_hold:
   | { cause: "surface-no-hold", key: .headRefOid, head: .headRefOid, rules: .architectSurface };
 
 # The causes the drain repairs by adding `needs-architect` (calef, #1792; see above).
-def nm_hold_causes: ["ask-no-hold", "surface-no-hold"];
+def nm_hold_causes: ["surface-no-hold"];
 # Causes the shell answers by acting on the queue, not by labeling (calef, #1833). One, by design.
 def nm_requeue_causes: ["stuck-head-requeue"];
 
-def nm_architect($now; $minutes): [nm_hold_no_ask($now; $minutes)] + [nm_ask_no_hold($now; $minutes)];
+def nm_architect($now; $minutes): [nm_hold_no_ask($now; $minutes)];
 
 # An entry's pull requests ahead of it, by `position` (1 is the front), with their heads so the
 # shell can say which one a head conflicts with.
@@ -397,6 +415,7 @@ def nm_decide($label; $now; $minutes; $blockers):
             causes: ($hard + (if $hard == [] then [nm_unarmed($queued; $now; $minutes; $blockers)]
                                                 + [nm_off_main($now; $minutes; $blockers)] else [] end)
                      + [nm_stale_draft($now; $blockers)] + [nm_orphan_adopted]
+                     + [nm_ask_not_draft]
                      + nm_architect($now; $minutes) + [nm_surface_no_hold]) } ]
     + [ $d.repository.issues.nodes[]?
         | { number, kind: "issue", labeled: ([.labels.nodes[].name] | index($label) != null),

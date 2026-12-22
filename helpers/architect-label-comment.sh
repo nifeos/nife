@@ -69,7 +69,7 @@ $questions
 
 An answer is the ruling, and "no, nothing like that moved" on a false positive is one too: the maintainer records it with \`script/record-ruling $pr_number --text '<his words>'\`, which swaps the label for \`architect-ruled\`. Removing \`needs-architect\` by hand does not stick, because the merge drain adds it back while a rule still fires. The rules and their known false positives are in that file's docstring.
 
-A lane that knows more than the rule does should post its own ask under a \`## What I need from you\` heading (notes/skills/decisions/SKILL.md); a hold with no such ask is flagged \`needs-maintainer\` (\`hold-no-ask\`) after 30 minutes.
+A lane that knows more than the rule does posts one \`Ask:\` comment in the fixed form (nifeos/agent_workflow \`skills/writing/SKILL.md\`, "Asking for a ruling") and leaves the labels alone; the repository owner reviews the ask with the label on. A hold with no ask is flagged \`hold-no-ask\` after 30 minutes.
 
 <!-- $marker -->
 BODY

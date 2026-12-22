@@ -268,8 +268,9 @@ echo "==> no reproducer in this branch's commit messages (a replay line, a seed 
 # This run reads the commits the branch adds to origin/main, and says so when there is no origin/main.
 helpers/replay-line-check.sh --selftest >/dev/null
 helpers/read-advisory-selftest.sh >/dev/null
-# Beside it, .github/workflows/pr-text-ask-check.yml refuses a pull request body whose
-# `## What I need from you` section asks no question, through helpers/ask-section-check.sh; its
+# Beside it, .github/workflows/pr-text-ask-check.yml refuses a pull request body that carries the
+# retired `## What I need from you` section, through helpers/ask-section-check.sh: the ask is one
+# `Ask:` comment (nifeos/agent_workflow `skills/writing/SKILL.md`, "Asking for a ruling"), and its
 # selftest passes and refuses one body per shape (lane/after-this-merges-asks-nothing, provisional).
 helpers/ask-section-check.sh --selftest >/dev/null
 if git rev-parse --verify -q origin/main >/dev/null; then
