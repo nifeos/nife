@@ -33,14 +33,14 @@ none either (trunk-health.yml's BUGS owns the re-announce every five minutes; th
 makes that re-announce cheap to ignore).
 
 A closed issue is read too, because the row outlives the close: it keeps firing until three of the
-last six scheduled runs stop failing identically, about three weeks after the audit lands. No new
+last six scheduled runs stop failing identically, about three weeks after the report lands. No new
 issue opens for a workflow whose newest issue closed on or after the row's last failure date (UTC
 dates, so a close on the same day as the last failure counts as after). A failure on a later day
 than the close opens a fresh issue.
 
-The close is deliberate and human, and never this script's: the audit lane's report pull request
-says `Closes #N` naming this issue. That routing lives in audit-cadence.yml's step summary, which
-is what hands the audit lane out.
+The close is deliberate and human, and never this script's: the report pull request for the lane
+that takes the issue says `Closes #N` naming this issue. For `audit-cadence`, the workflow's step
+summary in nifeos/record hands the audit lane out.
 
 # BUGS
 
@@ -97,13 +97,13 @@ def issue_body(name, qualifier, line, first, last):
         "The line, as the newest failing run's step printed it:\n\n"
         "    %s\n\n"
         "Span of the repeated runs: %s to %s (UTC). A repeat is not a color: the same red kept\n"
-        "arriving on schedule, and for `%s` that is usually the audit being due, which is the\n"
-        "mechanism working, but a broken run can hide among correct reds, which is why the line\n"
-        "is named rather than only the count.\n\n"
-        "**What closes this issue:** the audit lane's report pull request lands with `Closes #N`\n"
-        "naming this issue in its body. The audit-cadence workflow's step summary routes that.\n"
-        "Closing it any other way leaves the row this issue exists for still firing. The row keeps\n"
-        "firing for weeks after the audit lands; no new issue opens for failures dated before the close.\n\n"
+        "arriving on schedule. For `%s` a repeating red can be the mechanism working rather than\n"
+        "a defect, but a broken run can hide among correct reds, which is why the line is named\n"
+        "rather than only the count.\n\n"
+        "**What closes this issue:** the report pull request for the lane that takes it lands with\n"
+        "`Closes #N` naming this issue in its body. Closing it any other way leaves the row this\n"
+        "issue exists for still firing. The row keeps firing for weeks after the report lands; no new\n"
+        "issue opens for failures dated before the close.\n\n"
         "Opened by `helpers/repeat_issue.py`, milestone 422 (a cadence job whose healthy state is red),\n"
         "provisional. The thresholds behind the row are in `helpers/trunk-health.sh`'s repeat section."
         % (name, qualifier, line, first, last, name)
@@ -222,6 +222,14 @@ def selftest():
     body = issue_body("audit-cadence", "5 of last 6 failed", "the line", "2026-09-07", "2026-10-12")
     for needle in ("audit-cadence", "the line", "2026-09-07", "2026-10-12", "Closes #N"):
         expect("body names %s" % needle, needle in body, True)
+
+    # A workflow other than audit-cadence has no audit due and no audit-cadence routing.
+    tool = issue_body("toolchain-bump", "3 of last 6 failed", "the line",
+                      "2026-12-16", "2026-12-19")
+    for needle in ("toolchain-bump", "the line", "2026-12-16", "2026-12-19", "Closes #N"):
+        expect("tool body names %s" % needle, needle in tool, True)
+    for absent in ("audit being due", "audit-cadence"):
+        expect("tool body omits %s" % absent, absent in tool, False)
 
     # One open issue per workflow: open, then leave alone, then edit only on drift. CHURN never
     # reaches here, but a row for a second workflow is independent.
