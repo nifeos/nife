@@ -31,10 +31,10 @@ doing someday" is neither. Either a proposed milestone (the integrator mints the
 or a `BUGS` entry written where a reader meets the feature. Say "none" if there is none.
 -->
 
-## Needs an architect
-
 <!--
-Delete this section unless something here is an architect's call: a design fork, the system call
-surface, a new dependency, a name, or anything two programs agree on. If it is, add the
-`needs-architect` label and say what the ask is, answerable without reading the diff, including what
-happens if the answer is no. -->
+If the change is a one-way decision (a design fork, the system call surface, a new dependency, a
+public name, or anything two programs agree on), post one `Ask:` comment on the pull request in the
+fixed form (nifeos/agent_workflow `skills/writing/SKILL.md`, "Asking for a ruling"), add the
+`blocked` label, and keep the pull request a draft. Never add `needs-architect`: the repository
+owner reviews the ask and adds it. Do not put the ask in the body.
+-->

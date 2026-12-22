@@ -83,8 +83,11 @@ run "held-by-lane is on" 1 '.labels.nodes += [{name: "held-by-lane"}]'
 run "a ruling was recorded" 1 '.comments.nodes += [{createdAt: "2026-11-11T01:00:00Z", url: "c2", body: "ruled\n<!-- architect-ruling -->", author: {__typename: "User", login: "calef"}}]'
 run "a partial ruling was recorded" 1 '.comments.nodes += [{createdAt: "2026-11-11T01:00:00Z", url: "c2", body: "fork 1\n<!-- architect-ruling partial -->", author: {__typename: "User", login: "calef"}}]'
 run "architect-ruled was applied once" 1 '.labelEvents.nodes = [{createdAt: "2026-11-10T00:00:00Z", label: {name: "architect-ruled"}, actor: {__typename: "User", login: "calef"}}] + .labelEvents.nodes'
-run "a question is open" 1 '.comments.nodes += [{createdAt: "2026-11-11T01:00:00Z", url: "c2", body: "## What I need from you\nIs this a wire format?", author: {__typename: "User", login: "calef"}}]'
-run "a question in the body" 1 '.body = "## What I need from you\nRule on the layout."'
+run "a question is open" 1 '.comments.nodes += [{createdAt: "2026-11-11T01:00:00Z", url: "c2", body: "Ask: Is this a wire format?", author: {__typename: "User", login: "calef"}}]'
+# The retired `## What I need from you` section is not an ask: every reader ignores it, so the
+# labeler's own flag comes off even when the body still carries one.
+run "an old ask section in the body" 0 '.body = "Summary.\n\n## What I need from you\n\nRule on the layout."'
+grep -qF -- 'pr edit 42 --repo o/r --remove-label needs-architect' "$tmp/log" || { echo "$me: an old body section kept the label" >&2; fail=1; }
 run "it adds a correction of error" 1 '.files.nodes += [{path: "notes/coes/2026-11-11-a-thing.md", changeType: "ADDED"}]'
 run "the file list is longer than a page" 1 '.files.pageInfo.hasNextPage = true'
 run "the file list is missing" 1 'del(.files)'

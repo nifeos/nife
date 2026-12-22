@@ -753,20 +753,14 @@ Any of these takes the label off."
 		;;
 	hold-no-ask)
 		since=$(printf '%s' "$c" | jq -r '.since')
-		ruled=$(printf '%s' "$c" | jq -r 'if .ruled then "A ruling was recorded at \(.ruled) and nothing has asked since." else "Nothing on it asks a question under a \"What I need from you\" heading." end')
-		what="IN CALEF'S QUEUE WITH NOTHING TO ANSWER: \`needs-architect\` has been on since $since, and there is no open question. $ruled The label is his work queue, so this costs him a look for nothing (#1783). The maintainer session owns the next step, one of:
+		ruled=$(printf '%s' "$c" | jq -r 'if .ruled then "A ruling was recorded at \(.ruled) and nothing has asked since." else "Nothing on it has an open `Ask:` comment since the last ruling." end')
+		what="IN CALEF'S QUEUE WITH NOTHING TO ANSWER: \`needs-architect\` has been on since $since, and there is no open \`Ask:\` comment. $ruled The label is his work queue, so this costs him a look for nothing (#1783). The maintainer session owns the next step, one of:
 
 - if calef has ruled, record it: \`script/record-ruling $1 --text '<his words>'\` (add \`--held-by-lane\` if the lane owes a change); it swaps the labels
-- if there is a question, post it as a comment under a \`## What I need from you\` heading
+- if there is a question, post one \`Ask:\` comment in the fixed form (nifeos/agent_workflow \`skills/writing/SKILL.md\`, "Asking for a ruling"); the label is already on, so leave it
 - if nothing was ever owed to an architect, remove \`needs-architect\`
 
 Any of these takes the label off."
-		;;
-	ask-no-hold)
-		at=$(printf '%s' "$c" | jq -r '.at')
-		url=$(printf '%s' "$c" | jq -r '.url')
-		line=$(printf '%s' "$c" | jq -r '.line')
-		what="A QUESTION FOR CALEF THAT HIS QUEUE COULD NOT SHOW: asked at $at ($url), with no ruling recorded since, and no \`needs-architect\` on this, so the drain added it (calef's ruling on #1792: the bot adds, and only flags removals). The question begins: \"$line\". If \`architect-ruled\` is on and this asks something the old ruling did not cover, remove \`architect-ruled\` so the hold blocks the merge. If calef has already answered, record it: \`script/record-ruling $1 --text '<his words>'\`. A section that asks for something to happen once this has merged is not a question: it belongs under \`## After this merges\`, which the drain does not read."
 		;;
 	surface-no-hold)
 		head=$(printf '%s' "$c" | jq -r '.head')
@@ -779,7 +773,7 @@ Any of these takes the label off."
 
 $rules
 
-So the drain added \`needs-architect\` (calef's ruling on #1792: the bot adds, and only flags removals). An answer is the ruling (\"nothing like that moved\" on a false positive included), and so is one calef already gave on this surface: record it with \`script/record-ruling $1\`. A lane that knows more than the rule does posts its own ask under a \`## What I need from you\` heading; a hold with no ask is flagged \`hold-no-ask\` after $NM_MINUTES minutes."
+So the drain added \`needs-architect\` (calef's ruling on #1792: the bot adds, and only flags removals). An answer is the ruling (\"nothing like that moved\" on a false positive included), and so is one calef already gave on this surface: record it with \`script/record-ruling $1\`. A lane that knows more than the rule does posts one \`Ask:\` comment in the fixed form (nifeos/agent_workflow \`skills/writing/SKILL.md\`, \"Asking for a ruling\") and leaves the labels alone; the repository owner reviews the ask with the label on. A hold with no ask is flagged \`hold-no-ask\` after $NM_MINUTES minutes."
 		;;
 	missing-check)
 		head=$(printf '%s' "$c" | jq -r '.head')
@@ -976,9 +970,9 @@ needs_maintainer() {
 			NM_KIND=$(printf '%s' "$rec" | jq -r '.kind // "pr"')
 			action=$(printf '%s' "$rec" | jq -r '.action')
 			causes=$(printf '%s' "$rec" | jq -r '.causes | map(.cause) | join(", ")')
-			# calef, #1792, 2026-10-06 (UTC): the drain adds `needs-architect` itself for an open
-			# question or a moved surface, and only flags the reverse (hold-no-ask), because a wrong
-			# removal could merge a pull request without his ruling. Never remove it here.
+			# calef, #1792, 2026-10-06 (UTC): the drain adds `needs-architect` itself only for a
+			# moved surface (`surface-no-hold`), and only flags the reverse (`hold-no-ask`), because
+			# a wrong removal could merge a pull request without his ruling. Never remove it here.
 			if [ "$(printf '%s' "$rec" | jq -r '.hold')" = true ]; then
 				if w gh "$NM_KIND" edit "$num" --repo "$REPO" --add-label "$HELD_LABEL"; then
 					echo "$ME: HELD #$num for an architect ($causes)"

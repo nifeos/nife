@@ -5,25 +5,23 @@
 #     script/architect-queue                 # nifeos/nife
 #     script/architect-queue --repo o/r
 #
-# Each line: the number, how long the ask has waited, the title, the question's first line, and a
-# link to the comment that asks it.
+# Each line: the number, how long the item has waited, the title, the first line of its open `Ask:`
+# comment, and a link to that comment.
 #
 #     #1783   3h  805: reboot at the prompt, the reboot object
-#             1. **Rule on the amendment** ...  https://github.com/nifeos/nife/pull/1783#issuecomment-...
+#             Ask: Should the amendment rule ...  https://github.com/nifeos/nife/pull/1783#issuecomment-...
 #
 # # Why this exists
 #
-# Ruled 2026-10-06 (UTC): the architect needs a reliable work queue, as the agents have. The queue was
-# `gh pr list --label needs-architect`, which shows a label and not a question, and the label had
-# drifted both ways that day (#1783 still on after his ruling, #1745 never on). This reads the
-# invariant instead: an item is in the queue when it carries `needs-architect` OR has an open
-# question (helpers/open-question.jq decides "open", the same file the drain's three architect causes
-# in helpers/needs-maintainer.jq read). Where the two disagree the line says so, `[unlabeled]` or
-# `[no open question]`, so a broken invariant is visible here before the drain's next pass labels it.
+# Ruled 2026-10-06 (UTC): the architect needs a reliable work queue, as the agents have. The queue is
+# the `needs-architect` label, which the repository owner adds after reviewing an ask
+# (nifeos/agent_workflow `skills/writing/SKILL.md`, "Asking for a ruling"). This lists the items
+# carrying that label and reads the open `Ask:` comment on each (helpers/open-question.jq, the same
+# file the drain's two architect causes read). An item that carries the label and no open ask is
+# still listed, flagged `[no open question]`, so the break is visible before the drain's next pass
+# flags it `hold-no-ask`.
 #
-# A question asked only in a chat is not here and cannot be: the decisions skill
-# (notes/skills/decisions/SKILL.md) requires every question to calef to be posted on its pull request
-# or issue as a `## What I need from you` comment, with `needs-architect`.
+# A question asked only in chat is not here and cannot be: the ask is one comment on the item.
 #
 # Reads the newest 100 open pull requests and 50 open issues, and the newest 30 comments on each (the
 # drain's window). An empty queue says how many items it read, so "nothing" is never a silent zero.
@@ -73,17 +71,16 @@ printf '%s' "$resp" | jq -r --argjson now "$(date +%s)" "$(cat "$repo_root/helpe
   | [ ($r.pullRequests.nodes[] | . + {kind: ""}), ($r.issues.nodes[] | . + {kind: "issue "}) ]
   | map(. as $it
         | oq_open as $ask
-        | oq_has_label("needs-architect") as $held
-        | select($ask != null or $held)
-        | { since: ($ask.at // ([$it.labelEvents.nodes[]? | select(.label.name == "needs-architect") | .createdAt] | max) // $it.createdAt),
+        | select(oq_has_label("needs-architect"))
+        | { since: (([$it.labelEvents.nodes[]? | select(.label.name == "needs-architect") | .createdAt] | max) // $it.createdAt),
             head: "\($it.kind)#\($it.number)",
             title: $it.title,
-            flag: (if $ask == null then "  [no open question]" elif $held | not then "  [unlabeled]" else "" end),
-            line: (if $ask == null then "needs-architect with no `What I need from you` since the last ruling"
+            flag: (if $ask == null then "  [no open question]" else "" end),
+            line: (if $ask == null then "needs-architect with no open ask since the last ruling"
                    else ($ask.line | .[0:110]) end),
             url: ($ask.url // $it.url) })
   | sort_by(.since | oq_ts)
-  | if length == 0 then "architect queue: empty (read \($prs) open pull requests and \($iss) open issues)"
+  | if length == 0 then "architect queue: empty (read \($prs) open pull requests and \($iss) open issues, none carrying needs-architect)"
     else (.[] | "\(.head)  \(.since | age)  \(.title)\(.flag)\n        \(.line)  \(.url)"),
          "architect queue: \(length) item(s), from \($prs) open pull requests and \($iss) open issues"
     end'

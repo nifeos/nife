@@ -32,7 +32,7 @@
         {
          "createdAt": "2026-10-03T20:00:00Z",
          "url": "https://github.com/o/r/pull/201#c0",
-         "body": "**Lane:** lane/x\n\n## What I need from you\n\n**Should X do Y?** Recommended: yes.\n"
+         "body": "Ask: Should X do Y?"
         }
        ]
       },
@@ -80,7 +80,7 @@
         {
          "createdAt": "2026-10-03T20:00:00Z",
          "url": "https://github.com/o/r/pull/202#c0",
-         "body": "**Lane:** lane/x\n\n## What I need from you\n\n**Should X do Y?** Recommended: yes.\n"
+         "body": "Ask: Should X do Y?"
         },
         {
          "createdAt": "2026-10-03T20:30:00Z",
@@ -133,7 +133,7 @@
         {
          "createdAt": "2026-10-03T20:00:00Z",
          "url": "https://github.com/o/r/pull/203#c0",
-         "body": "**Lane:** lane/x\n\n## What I need from you\n\n**Should X do Y?** Recommended: yes.\n"
+         "body": "Ask: Should X do Y?"
         },
         {
          "createdAt": "2026-10-03T20:30:00Z",
@@ -266,7 +266,7 @@
         {
          "createdAt": "2026-10-03T20:00:00Z",
          "url": "https://github.com/o/r/pull/206#c0",
-         "body": "**Lane:** lane/x\n\n## What I need from you\n\n**Should X do Y?** Recommended: yes.\n"
+         "body": "Ask: Should X do Y?"
         }
        ]
       },
@@ -303,7 +303,7 @@
         {
          "createdAt": "2026-10-03T21:45:00Z",
          "url": "https://github.com/o/r/pull/207#c0",
-         "body": "**Lane:** lane/x\n\n## What I need from you\n\n**Should X do Y?** Recommended: yes.\n"
+         "body": "Ask: Should X do Y?"
         }
        ]
       },
@@ -344,7 +344,7 @@
         {
          "createdAt": "2026-10-03T20:00:00Z",
          "url": "https://github.com/o/r/pull/208#c0",
-         "body": "**Lane:** lane/x\n\n## What I need from you\n\n**Should X do Y?** Recommended: yes.\n"
+         "body": "Ask: Should X do Y?"
         }
        ]
       },
@@ -395,7 +395,7 @@
         {
          "createdAt": "2026-10-03T21:00:00Z",
          "url": "https://github.com/o/r/pull/209#c0",
-         "body": "**Lane:** lane/x\n\n## What I need from you\n\n**Should X do Y?** Recommended: yes.\n"
+         "body": "Ask: Should X do Y?"
         }
        ]
       },
@@ -449,7 +449,7 @@
         {
          "createdAt": "2026-10-03T20:00:00Z",
          "url": "https://github.com/o/r/pull/210#c0",
-         "body": "**Lane:** lane/x\n\n## What I need from you\n\n**Should X do Y?** Recommended: yes.\n"
+         "body": "Ask: Should X do Y?"
         },
         {
          "createdAt": "2026-10-03T20:30:00Z",
@@ -745,7 +745,7 @@
         {
          "createdAt": "2026-10-03T20:00:00Z",
          "url": "https://github.com/o/r/pull/217#c0",
-         "body": "**Lane:** lane/x\n\n## What I need from you\n\n**Should X do Y?** Recommended: yes.\n"
+         "body": "Ask: Should X do Y?"
         }
        ]
       },
@@ -850,6 +850,250 @@
         {
          "commit": {
           "committedDate": "2026-10-03T21:00:00Z"
+         }
+        }
+       ]
+      }
+     },
+     {
+      "number": 222,
+      "isDraft": true,
+      "baseRefName": "main",
+      "isCrossRepository": false,
+      "headRefName": "lane/case-222",
+      "headRefOid": "0000000000000000000000000000000000000222",
+      "createdAt": "2026-10-03T19:00:00Z",
+      "mergeable": "MERGEABLE",
+      "body": "",
+      "url": "https://github.com/o/r/pull/222",
+      "labels": {
+       "nodes": [
+        {
+         "name": "needs-architect"
+        }
+       ]
+      },
+      "autoMergeRequest": null,
+      "comments": {
+       "nodes": [
+        {
+         "createdAt": "2026-10-03T20:00:00Z",
+         "url": "https://github.com/o/r/pull/222#c0",
+         "body": "Ask: Should X do Y?"
+        },
+        {
+         "createdAt": "2026-10-03T20:30:00Z",
+         "url": "https://github.com/o/r/pull/222#c1",
+         "body": "Ruling: Yes."
+        }
+       ]
+      },
+      "labelEvents": {
+       "nodes": [
+        {
+         "createdAt": "2026-10-03T20:00:00Z",
+         "label": {
+          "name": "needs-architect"
+         }
+        }
+       ]
+      },
+      "commits": {
+       "nodes": [
+        {
+         "commit": {
+          "committedDate": "2026-10-03T21:00:00Z"
+         }
+        }
+       ]
+      }
+     },
+     {
+      "number": 223,
+      "isDraft": true,
+      "baseRefName": "main",
+      "isCrossRepository": false,
+      "headRefName": "lane/case-223",
+      "headRefOid": "0000000000000000000000000000000000000223",
+      "createdAt": "2026-10-03T19:00:00Z",
+      "mergeable": "MERGEABLE",
+      "body": "",
+      "url": "https://github.com/o/r/pull/223",
+      "labels": {
+       "nodes": [
+        {
+         "name": "needs-architect"
+        }
+       ]
+      },
+      "autoMergeRequest": null,
+      "comments": {
+       "nodes": [
+        {
+         "createdAt": "2026-10-03T20:00:00Z",
+         "url": "https://github.com/o/r/pull/223#c0",
+         "body": "Ask: Should X do Y?\n\nRuling: Yes."
+        }
+       ]
+      },
+      "labelEvents": {
+       "nodes": [
+        {
+         "createdAt": "2026-10-03T20:00:00Z",
+         "label": {
+          "name": "needs-architect"
+         }
+        }
+       ]
+      },
+      "commits": {
+       "nodes": [
+        {
+         "commit": {
+          "committedDate": "2026-10-03T21:00:00Z"
+         }
+        }
+       ]
+      }
+     },
+     {
+      "number": 224,
+      "isDraft": true,
+      "baseRefName": "main",
+      "isCrossRepository": false,
+      "headRefName": "lane/case-224",
+      "headRefOid": "0000000000000000000000000000000000000224",
+      "createdAt": "2026-10-03T19:00:00Z",
+      "mergeable": "MERGEABLE",
+      "body": "",
+      "url": "https://github.com/o/r/pull/224",
+      "labels": {
+       "nodes": [
+        {
+         "name": "needs-architect"
+        }
+       ]
+      },
+      "autoMergeRequest": null,
+      "comments": {
+       "nodes": [
+        {
+         "createdAt": "2026-10-03T20:00:00Z",
+         "url": "https://github.com/o/r/pull/224#c0",
+         "body": "## What I need from you\n\n**Should X do Y?** Recommended: yes.\n"
+        }
+       ]
+      },
+      "labelEvents": {
+       "nodes": [
+        {
+         "createdAt": "2026-10-03T20:00:00Z",
+         "label": {
+          "name": "needs-architect"
+         }
+        }
+       ]
+      },
+      "commits": {
+       "nodes": [
+        {
+         "commit": {
+          "committedDate": "2026-10-03T21:00:00Z"
+         }
+        }
+       ]
+      }
+     },
+     {
+      "number": 225,
+      "isDraft": true,
+      "baseRefName": "main",
+      "isCrossRepository": false,
+      "headRefName": "lane/case-225",
+      "headRefOid": "0000000000000000000000000000000000000225",
+      "createdAt": "2026-10-03T19:00:00Z",
+      "mergeable": "MERGEABLE",
+      "body": "",
+      "url": "https://github.com/o/r/pull/225",
+      "labels": {
+       "nodes": [
+        {
+         "name": "needs-architect"
+        }
+       ]
+      },
+      "autoMergeRequest": null,
+      "comments": {
+       "nodes": [
+        {
+         "createdAt": "2026-10-03T20:00:00Z",
+         "url": "https://github.com/o/r/pull/225#c0",
+         "body": "Ask: Should X do Y?"
+        }
+       ]
+      },
+      "labelEvents": {
+       "nodes": [
+        {
+         "createdAt": "2026-10-03T20:00:00Z",
+         "label": {
+          "name": "needs-architect"
+         }
+        },
+        {
+         "createdAt": "2026-10-03T20:30:00Z",
+         "label": {
+          "name": "architect-ruled"
+         }
+        }
+       ]
+      },
+      "commits": {
+       "nodes": [
+        {
+         "commit": {
+          "committedDate": "2026-10-03T21:00:00Z"
+         }
+        }
+       ]
+      }
+     },
+     {
+      "number": 226,
+      "isDraft": true,
+      "baseRefName": "main",
+      "isCrossRepository": false,
+      "headRefName": "lane/case-226",
+      "headRefOid": "0000000000000000000000000000000000000226",
+      "createdAt": "2026-10-03T19:00:00Z",
+      "mergeable": "MERGEABLE",
+      "body": "",
+      "url": "https://github.com/o/r/pull/226",
+      "labels": {
+       "nodes": [
+        {
+         "name": "blocked"
+        }
+       ]
+      },
+      "autoMergeRequest": null,
+      "comments": {
+       "nodes": [
+        {
+         "createdAt": "2026-10-03T20:00:00Z",
+         "url": "https://github.com/o/r/pull/226#c0",
+         "body": "Ask: Should X do Y?"
+        }
+       ]
+      },
+      "labelEvents": {
+       "nodes": []
+      },
+      "commits": {
+       "nodes": [
+        {
+         "commit": {
+          "committedDate": "2026-10-03T10:00:00Z"
          }
         }
        ]

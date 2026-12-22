@@ -27,8 +27,8 @@
 #   orphan.json   the `orphan` cause (lane/orphan-work, 2026-10-06): one branch per shape in the
 #       `refs` listing, and the drafts the drain opens for a branch that never had a pull request.
 #       Built by hand in the query's shape; the shapes are the 2026-10-06 survey's (#1787).
-#   architect.json   the three architect causes (lane/architect-queue, 2026-10-06): the invariant
-#       that `needs-architect` sits on exactly the items with an open question, plus a diff the
+#   architect.json   the two architect causes (lane/architect-queue, 2026-10-06): the invariant
+#       that `needs-architect` sits on exactly the items with an open `Ask:` comment, plus a diff the
 #       architect-label rules fire on with no hold. Built by hand; the #1783 and #1745 shapes are
 #       cases 202 and 212. The drafts keep every other cause quiet. The held nodes in the two
 #       fixtures above (10, 26, 34 and the recorded #1564) gained an open ask comment that day, since
@@ -164,27 +164,30 @@ falsify 'def nm_orphan_hours: 2;' 'def nm_orphan_hours: 0;' 'the two-hour grace'
 falsify 'select($oid == $pr.headRefOid)' '.' "the adopted draft's head check"
 falsify 'select($last == null or (nm_parked([$last.labels.nodes[]?.name]) | not))' '.' 'the parked exemption'
 
-# 2d. The architect causes, at 22:00 UTC with a 30-minute grace. 201 held with an open ask:
-#     nothing. 202 held after a hand-written `## Ruling` (#1783): hold-no-ask. 203 the same, ruled
-#     by script/record-ruling's marker. 204 labeled 10 minutes ago with no ask yet: nothing. 205
-#     labeled two hours with no ask: hold-no-ask. 206 an ask, unlabeled: ask-no-hold. 207 the
-#     same, 15 minutes old: nothing yet. 208 an ask answered by `architect-ruled` going on after
-#     it: nothing. 209 a new ask after a send-back's labels: ask-no-hold. 210 held, and only a
-#     partial ruling since the ask: nothing. 211 a "Nothing." section: nothing. 212 the rules fire
-#     and no label (#1745): surface-no-hold. 213 the same under `architect-ruled`: nothing. 214 an
-#     ask in the body: ask-no-hold. 215 the labeler's own comment quoting the heading: nothing. 216
-#     its needs-maintainer cause gone: clear. 217 case 206 already wearing needs-maintainer:
-#     clear, and still held. 218 a post-merge task under `## After this merges`, unlabeled:
-#     nothing, since that heading asks calef nothing. 219 a section opening "Nothing for this change."
-#     with no question mark (#4581): nothing. 220 the same opening with a question mark in the
-#     section: ask-no-hold. 221 "Nothing." alone on its line, a question mark later:
-#     nothing (the #1651 form is exact). Issues 301 (held, no ask) and 302 (an ask in the body, unlabeled)
-#     take the first two causes, and come back as issues.
+# 2d. The architect causes, at 22:00 UTC with a 30-minute grace. 201 held with an open `Ask:`
+#     comment: nothing. 202 held after a hand-written `## Ruling` (#1783): hold-no-ask. 203 the
+#     same, ruled by script/record-ruling's marker. 204 labeled 10 minutes ago with no ask yet:
+#     nothing. 205 labeled two hours with no ask: hold-no-ask. 206 an ask, unlabeled: nothing, since
+#     the repository owner adds the label after review and the drain never does. 207 the same, 15
+#     minutes old: nothing. 208 an ask answered by `architect-ruled` going on after it: nothing. 209
+#     a new ask after a send-back's labels: nothing. 210 held, and only a partial ruling since the
+#     ask: nothing. 211 an old `## What I need from you` comment: nothing. 212 the rules fire and no
+#     label (#1745): surface-no-hold. 213 the same under `architect-ruled`: nothing. 214 an old ask
+#     section in the body: nothing. 215 the labeler's own comment quoting the heading: nothing. 216
+#     its needs-maintainer cause gone: clear. 217 case 206 already wearing needs-maintainer: clear.
+#     218 a post-merge task under `## After this merges`: nothing. 219 and 220 old body sections:
+#     nothing. 221 "Nothing." and a question mark later, in an old section: nothing. 222 a `Ruling:`
+#     line after the ask: hold-no-ask. 223 one `Ask:` comment carrying a `Ruling:` line: nothing,
+#     since an ask never rules. 224 an old-form comment where the label expects an ask: hold-no-ask.
+#     225 an `architect-ruled` label event after the ask: hold-no-ask, so the ruling label still
+#     closes it. 226 a draft with `blocked` and an open ask, its head 12 hours old: nothing, since a
+#     draft waiting on its ask is not stale. Issues 301 (held, no ask) and 302 (an old body section,
+#     which yields nothing) take the first cause and nothing else.
 #     The repair is asymmetric (calef, #1792, 2026-10-06 UTC): `+hold` marks the ADD of
-#     needs-architect the drain makes itself (ask-no-hold, surface-no-hold), with no
-#     needs-maintainer; hold-no-ask only flags. Section 5b holds the other half: the drain never
-#     removes needs-architect.
-arch_want='["202:pr:label:hold-no-ask","203:pr:label:hold-no-ask","205:pr:label:hold-no-ask","206:pr:hold+hold:ask-no-hold","209:pr:hold+hold:ask-no-hold","212:pr:hold+hold:surface-no-hold","214:pr:hold+hold:ask-no-hold","216:pr:clear","217:pr:clear+hold","220:pr:hold+hold:ask-no-hold","301:issue:label:hold-no-ask","302:issue:hold+hold:ask-no-hold"]'
+#     needs-architect the drain makes itself (surface-no-hold only), with no needs-maintainer;
+#     hold-no-ask only flags. Section 5b holds the other half: the drain never removes
+#     needs-architect.
+arch_want='["202:pr:label:hold-no-ask","203:pr:label:hold-no-ask","205:pr:label:hold-no-ask","212:pr:hold+hold:surface-no-hold","216:pr:clear","217:pr:clear","222:pr:label:hold-no-ask","224:pr:label:hold-no-ask","225:pr:label:hold-no-ask","301:issue:label:hold-no-ask"]'
 arch_decide() {
 	jq -c --arg l needs-maintainer --argjson now "$(jq -n '"2026-10-03T22:00:00Z" | fromdateiso8601')" \
 		"$1"'[ nm_decide($l; $now; 30; {})
@@ -208,13 +211,12 @@ arch_falsify() {
 }
 arch_falsify 'if $ask != null and ($ask.at | oq_ts) > $ruled then $ask else null end' '$ask' 'a ruling closing an ask'
 arch_falsify '(Ruling|Sent back)' '(NEVER-A-HEADING)' 'the hand-written ruling heading'
+arch_falsify 'test("(?m)^Ruling:' 'test("(?m)^NO-RULING-LINE:' 'the `Ruling:` line closing an ask'
 arch_falsify 'select(($labeled_at | nm_ts) <= $now - $minutes * 60)' 'select(true)' "hold-no-ask's grace"
 arch_falsify '(oq_has_label("needs-architect") or oq_has_label("architect-ruled") or oq_has_label("held-by-lane")) | not' 'true' "surface-no-hold's label exemption"
 arch_falsify '(.labelEvents.nodes[]? | select(.label.name == "architect-ruled" or .label.name == "held-by-lane") | .createdAt)' 'empty' 'a ruling label closing an ask'
-arch_falsify '(Nothing|None)' '(NEVER-EMPTY)' 'the "Nothing." exemption'
-arch_falsify '(Nothing|None|No questions?)' '(NEVER-EMPTY)' 'the "Nothing for this change" exemption'
-arch_falsify 'def nm_hold_causes: ["ask-no-hold", "surface-no-hold"];' 'def nm_hold_causes: [];' 'the drain adding needs-architect itself'
-arch_falsify 'def nm_hold_causes: ["ask-no-hold", "surface-no-hold"];' 'def nm_hold_causes: ["ask-no-hold", "surface-no-hold", "hold-no-ask"];' 'hold-no-ask staying flag-only'
+arch_falsify 'def nm_hold_causes: ["surface-no-hold"];' 'def nm_hold_causes: [];' 'the drain adding needs-architect itself'
+arch_falsify 'def nm_hold_causes: ["surface-no-hold"];' 'def nm_hold_causes: ["surface-no-hold", "hold-no-ask"];' 'hold-no-ask staying flag-only'
 
 # 2e. The `missing-check` cause (lane/drain-missing-check, 2026-10-07 UTC; names provisional), from
 #     #1814: CI finished `failure` with every job it had green, and the required "cpu matrix" job was
@@ -480,8 +482,8 @@ if [ -n "$removers" ]; then
 	exit 1
 fi
 if ! grep -qF -- '--add-label "$HELD_LABEL"' "$f"; then
-	echo "$me: merge-drain.sh no longer adds needs-architect for ask-no-hold and surface-no-hold (calef, #1792)." >&2
+	echo "$me: merge-drain.sh no longer adds needs-architect for a moved surface, surface-no-hold (calef, #1792)." >&2
 	exit 1
 fi
 
-echo "needs maintainer: ejected, conflicting, stale, unarmed, off-main, red, stale-draft, orphan, stuck-head and unmergeable pull requests, the three architect-queue causes, and a CI job near its budget, labeled, each cleared when its cause goes; the drain splices it and never arms, except to re-queue a stuck head once (#1833)"
+echo "needs maintainer: ejected, conflicting, stale, unarmed, off-main, red, stale-draft, orphan, stuck-head and unmergeable pull requests, the two architect-queue causes, and a CI job near its budget, labeled, each cleared when its cause goes; the drain splices it and never arms, except to re-queue a stuck head once (#1833)"

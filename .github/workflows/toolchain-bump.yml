@@ -15,10 +15,11 @@ name: toolchain bump
 #
 # **The default is to merge** (ruled 2026-09-24: the default is to merge, and a bump is blocked
 # only for a compelling reason). Once the floors are re-recorded and CI is green, the
-# bump is not labelled `needs-architect` and enters the queue on the auto-merge this job arms when
-# it opens or readies the pull request (the merge drain stopped arming on 2026-10-03). Hold it
-# (the label, plus a `## What I need from you` comment carrying the evidence) only for a compelling
-# reason, which is one of:
+# bump enters the queue on the auto-merge this job arms when
+# it opens or readies the pull request (the merge drain stopped arming on 2026-10-03). For a
+# compelling reason the lane posts one `Ask:` comment in the fixed form (nifeos/agent_workflow
+# `skills/writing/SKILL.md`, "Asking for a ruling"), adds `blocked` and makes the pull request a
+# draft; this job reads `blocked` and neither readies nor arms it. A compelling reason is one of:
 #
 #   - a Kani proof or falsification result that changed;
 #   - a bench tripwire that moved beyond tolerance;
@@ -555,8 +556,11 @@ jobs:
           $floors
 
           **The default is to merge** (calef, 2026-09-24). Once the floors name \`$TARGET\` and CI is
-          green, this pull request enters the queue on the auto-merge this workflow armed. Hold it with
-          \`needs-architect\` and a \`## What I need from you\` comment only for a compelling reason:
+          green, this pull request enters the queue on the auto-merge this workflow armed. For a
+          compelling reason, post one \`Ask:\` comment in the fixed form (nifeos/agent_workflow
+          \`skills/writing/SKILL.md\`, "Asking for a ruling"), add \`blocked\`, and make the pull
+          request a draft (\`gh pr ready <N> --undo\`); this workflow reads \`blocked\` and then
+          neither readies nor arms it. A compelling reason is:
           a changed proof or falsification result, a bench move beyond tolerance, a lint silenced
           only by a crate- or workspace-level allow, a changed test output, or a compile break too
           large to fix small.
@@ -609,8 +613,12 @@ jobs:
           git push --force origin "$branch"
           # One PR, updated in place. Force-pushing the branch updates an existing one's diff, but
           # not its title or body, so those are refreshed explicitly: a PR that still says "breaks the
-          # overlay" after the overlay was fixed is worse than no PR at all.
-          existing="$(gh pr list --head "$branch" --state open --json number --jq '.[].number')"
+          # overlay" after the overlay was fixed is worse than no PR at all. The same read finds a
+          # `blocked` label, which holds the pull request through the next daily run: the job then
+          # neither makes it ready nor arms it (the lane posted the ask and waits on its ruling).
+          pr="$(gh pr list --head "$branch" --state open --json number,labels \
+            --jq '.[0] // {} | "\(.number // "") \(((.labels // []) | map(.name) | index("blocked")) != null)"')"
+          existing="${pr% *}"; blocked="${pr##* }"
           if [ -z "$existing" ]; then
             # shellcheck disable=SC2086 # $draft is a deliberate word-split: either --draft or empty.
             gh pr create --head "$branch" --base main --title "$title" --body "$body" $draft
@@ -618,9 +626,10 @@ jobs:
             gh pr edit "$existing" --title "$title" --body "$body"
             # Draft state has to move BOTH ways. Yesterday's build may have succeeded (leaving the PR
             # ready to merge) while today's fails; retitling it "do not merge" while leaving the merge
-            # button live is the worst of both, so undo the ready state as well.
+            # button live is the worst of both, so undo the ready state as well. A `blocked` pull
+            # request stays as it is: making it ready would undo the lane's hold.
             if [ "$BUILD" = "success" ]; then
-              gh pr ready "$existing" || true
+              [ "$blocked" = true ] || gh pr ready "$existing" || true
             else
               gh pr ready "$existing" --undo || true
             fi
@@ -629,7 +638,7 @@ jobs:
           # **Arms its own pull request** (milestone 727 (a queue eviction goes to a maintainer session), provisional): since 2026-10-03 the merge drain
           # arms nothing, and a lane arms in the same command as `gh pr ready`. This workflow is the
           # lane here. If arming fails the pull request is labelled needs-maintainer after 30 minutes.
-          if [ "$BUILD" = "success" ]; then
+          if [ "$BUILD" = "success" ] && [ "$blocked" != true ]; then
             gh pr merge "$branch" --auto --merge || echo "::warning::could not arm the pull request"
           fi
 
@@ -637,8 +646,10 @@ jobs:
   # nightly, for the other input to the proofs that used to move by itself: this job runs
   # `script/kani-bump`, which changes `.kani-version` and nothing else, and opens the pull request;
   # `verify` on that pull request is the proof run on the new Kani; the default is to merge
-  # (calef, 2026-09-24), held with `needs-architect` and a `## What I need from you` comment only
-  # when a proof or falsification result changed, which is a red `verify`. Its own branch and
+  # (calef, 2026-09-24), and for a compelling reason the lane posts one `Ask:` comment in the fixed
+  # form (nifeos/agent_workflow `skills/writing/SKILL.md`, "Asking for a ruling"), adds `blocked` and
+  # makes the pull request a draft; this job reads `blocked` and then does not arm it. The reason is
+  # a Kani proof or falsification result that changed, which is a red `verify`. Its own branch and
   # pull request, so a Kani bump and a nightly bump never wait on each other. The riscv64 row builds
   # the calef/kani commit in `.kani-riscv64`, which `kani-riscv64-bump.yml` moves; a bump here is
   # red in script/lint until that commit holds the new release or the pin file carries a dated
@@ -709,8 +720,11 @@ jobs:
           pin stock Kani to a version bumped deliberately). The proof is this pull request's own
           \`verify\` run on the new Kani; the proposing job proves nothing.
 
-          **The default is to merge** (calef, 2026-09-24). Hold it with \`needs-architect\` and a
-          \`## What I need from you\` comment only when a Kani proof or falsification result changed
+          **The default is to merge** (calef, 2026-09-24). For a compelling reason, post one \`Ask:\`
+          comment in the fixed form (nifeos/agent_workflow \`skills/writing/SKILL.md\`, "Asking for a
+          ruling"), add \`blocked\`, and make the pull request a draft (\`gh pr ready <N> --undo\`);
+          this workflow reads \`blocked\` and then does not arm it. The reason is a Kani proof or
+          falsification result that changed
           (a red \`verify\` or \`falsifications\`), and record any harness whose result or time moved.
 
           The riscv64 row builds the calef/kani commit in \`.kani-riscv64\` until upstream
@@ -720,10 +734,16 @@ jobs:
 
           This branch is force-pushed daily, so it always proposes the newest stable release."
           git push --force origin "$branch"
-          existing="$(gh pr list --head "$branch" --state open --json number --jq '.[].number')"
+          # An existing pull request may carry `blocked`, which holds it through the next daily run:
+          # the lane posted its ask and waits on the ruling, so the job does not arm it.
+          pr="$(gh pr list --head "$branch" --state open --json number,labels \
+            --jq '.[0] // {} | "\(.number // "") \(((.labels // []) | map(.name) | index("blocked")) != null)"')"
+          existing="${pr% *}"; blocked="${pr##* }"
           if [ -z "$existing" ]; then
             gh pr create --head "$branch" --base main --title "$title" --body "$body"
           else
             gh pr edit "$existing" --title "$title" --body "$body"
           fi
-          gh pr merge "$branch" --auto --merge || echo "::warning::could not arm the pull request"
+          if [ "$blocked" != true ]; then
+            gh pr merge "$branch" --auto --merge || echo "::warning::could not arm the pull request"
+          fi
