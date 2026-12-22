@@ -13,7 +13,8 @@
 #      NIFE_KANI_SETUP_WITH_PRIVATE_RUSTUP=1 overrides.
 #   5. a transient release bundle download failure (curl HTTP 502 or timeout) is retried, on both
 #      the install and the repair path, until it clears or the attempts run out; HTTP 404 and any
-#      other setup failure are not retried. The stub `cargo kani setup` fails on demand.
+#      other setup failure are not retried. The stub `cargo kani setup` fails on demand. A retry
+#      count or wait that is not a whole number is refused before any setup.
 #   6. helpers/prune_toolchains.py --remove keeps the toolchain named in
 #      ~/.kani/kani-*/rust-toolchain-version and removes an unpinned dated nightly, and refuses
 #      --remove when ~/.kani holds a version directory with no readable pin.
@@ -168,6 +169,18 @@ retry other KANI_STUB_SETUP_FAIL=other KANI_STUB_SETUP_FAIL_TIMES=9
 installed other
 [ "$(setups other)" = 1 ] || fail "other: setup ran $(setups other) times, wanted 1"
 grep -q 'not retrying' "$tmp/other.out" || fail "other: did not say it is not retrying"
+
+retry badattempts KANI_INSTALL_RETRY_ATTEMPTS=three
+[ "$rc" = 1 ] || fail "badattempts: exit $rc, wanted 1"
+installed badattempts
+[ "$(setups badattempts)" = 0 ] || fail "badattempts: setup ran"
+grep -q 'KANI_INSTALL_RETRY_ATTEMPTS' "$tmp/badattempts.out" || fail "badattempts: the variable was not named"
+
+retry badbackoff KANI_INSTALL_RETRY_BACKOFF_SECONDS=1.5
+[ "$rc" = 1 ] || fail "badbackoff: exit $rc, wanted 1"
+installed badbackoff
+[ "$(setups badbackoff)" = 0 ] || fail "badbackoff: setup ran"
+grep -q 'KANI_INSTALL_RETRY_BACKOFF_SECONDS' "$tmp/badbackoff.out" || fail "badbackoff: the variable was not named"
 
 # 6. the prune keeps Kani's toolchain
 rm -rf "${tmp:?}/home" "${tmp:?}/repo"

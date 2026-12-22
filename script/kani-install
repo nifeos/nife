@@ -31,6 +31,7 @@
 # Nothing else is retried: a wrong pin (HTTP 404), any other setup failure and `cargo install` fail
 # at once. KANI_INSTALL_RETRY_ATTEMPTS (default 4) sets the attempts, and
 # KANI_INSTALL_RETRY_BACKOFF_SECONDS (default 5, tripled after each failure) the wait between them.
+# Setup is refused when the first is not a positive whole number or the second not a whole number.
 # The accepted worst case for a hanging connection is four of curl's own connection timeouts plus
 # 65 s of waits.
 #
@@ -76,13 +77,29 @@ refuse_private_rustup() {
 # `cargo kani setup`, retrying only a transient release bundle download (see the header). Its
 # output streams to the job log and is kept to classify a failure. Returns setup's exit status.
 kani_setup() {
+	attempts="${KANI_INSTALL_RETRY_ATTEMPTS:-4}"
+	delay="${KANI_INSTALL_RETRY_BACKOFF_SECONDS:-5}"
+	# A value `[ -ge ]` cannot compare reads as false there, and the loop would never end.
+	case "$attempts" in
+	*[!0-9]*) valid=0 ;;
+	*[1-9]*) valid=1 ;;
+	*) valid=0 ;;
+	esac
+	if [ "$valid" = 0 ]; then
+		echo "kani-install: KANI_INSTALL_RETRY_ATTEMPTS must be a positive whole number, found '$attempts'" >&2
+		exit 1
+	fi
+	case "$delay" in
+	*[!0-9]*)
+		echo "kani-install: KANI_INSTALL_RETRY_BACKOFF_SECONDS must be a whole number, found '$delay'" >&2
+		exit 1
+		;;
+	esac
 	work="$(mktemp -d "${TMPDIR:-/tmp}/nife-kani-install.XXXXXX")"
 	trap 'rm -rf "$work"' EXIT
 	trap 'exit 129' HUP
 	trap 'exit 130' INT
 	trap 'exit 143' TERM
-	attempts="${KANI_INSTALL_RETRY_ATTEMPTS:-4}"
-	delay="${KANI_INSTALL_RETRY_BACKOFF_SECONDS:-5}"
 	attempt=1
 	while :; do
 		# `||` keeps `set -e` from ending the group before the status is recorded.
