@@ -183,20 +183,20 @@ falsify 'select($last == null or (nm_parked([$last.labels.nodes[]?.name]) | not)
 #     225 an `architect-ruled` label event after the ask: hold-no-ask, so the ruling label still
 #     closes it. 226 a draft with `blocked` and an open ask, its head 12 hours old: nothing, since a
 #     draft waiting on its ask is not stale. 227 a ready pull request with `blocked` and an open
-#     ask: unarmed carries the open ask (`+ask`), so the drain tells the maintainer to make it a
-#     draft. Issues 301 (held, no ask) and 302 (an old body section, which yields nothing) take the
-#     first cause and nothing else.
+#     ask yields ask-not-draft, so the drain tells the maintainer to make it a draft, and `unarmed`
+#     skips it; 228 the same, armed, yields ask-not-draft, the flag an armed pull request with an
+#     open ask carries since `blocked` holds nothing. Issues 301 (held, no ask) and 302 (an old body
+#     section, which yields nothing) take the first cause and nothing else.
 #     The repair is asymmetric (calef, #1792, 2026-10-06 UTC): `+hold` marks the ADD of
 #     needs-architect the drain makes itself (surface-no-hold only), with no needs-maintainer;
 #     hold-no-ask only flags. Section 5b holds the other half: the drain never removes
 #     needs-architect.
-arch_want='["202:pr:label:hold-no-ask","203:pr:label:hold-no-ask","205:pr:label:hold-no-ask","212:pr:hold+hold:surface-no-hold","216:pr:clear","217:pr:clear","222:pr:label:hold-no-ask","224:pr:label:hold-no-ask","225:pr:label:hold-no-ask","227:pr:label:unarmed+ask","301:issue:label:hold-no-ask"]'
+arch_want='["202:pr:label:hold-no-ask","203:pr:label:hold-no-ask","205:pr:label:hold-no-ask","212:pr:hold+hold:surface-no-hold","216:pr:clear","217:pr:clear","222:pr:label:hold-no-ask","224:pr:label:hold-no-ask","225:pr:label:hold-no-ask","227:pr:label:ask-not-draft","228:pr:label:ask-not-draft","301:issue:label:hold-no-ask"]'
 arch_decide() {
 	jq -c --arg l needs-maintainer --argjson now "$(jq -n '"2026-10-03T22:00:00Z" | fromdateiso8601')" \
 		"$1"'[ nm_decide($l; $now; 30; {})
 			| "\(.number):\(.kind):\(.action)" + (if .hold then "+hold" else "" end)
-				+ (if .action == "clear" then "" else ":" + (.causes | map(.cause) | join(",")) end)
-				+ (if (.causes | any(.cause == "unarmed" and .ask != null)) then "+ask" else "" end) ]' \
+				+ (if .action == "clear" then "" else ":" + (.causes | map(.cause) | join(",")) end) ]' \
 		"$fx/architect.json"
 }
 expect "the architect causes decided wrong" "$(arch_decide "$program")" "$arch_want"
@@ -221,7 +221,10 @@ arch_falsify '(oq_has_label("needs-architect") or oq_has_label("architect-ruled"
 arch_falsify '(.labelEvents.nodes[]? | select(.label.name == "architect-ruled" or .label.name == "held-by-lane") | .createdAt)' 'empty' 'a ruling label closing an ask'
 arch_falsify 'def nm_hold_causes: ["surface-no-hold"];' 'def nm_hold_causes: [];' 'the drain adding needs-architect itself'
 arch_falsify 'def nm_hold_causes: ["surface-no-hold"];' 'def nm_hold_causes: ["surface-no-hold", "hold-no-ask"];' 'hold-no-ask staying flag-only'
-arch_falsify 'ask: oq_open' 'ask: null' 'the unarmed cause carrying its open ask'
+arch_falsify 'select($ask != null)' 'select($ask == null)' 'ask-not-draft seeing the open ask'
+arch_falsify 'def nm_ask_not_draft:' 'def nm_ask_not_draft: select(.autoMergeRequest == null) |' 'ask-not-draft firing on an armed pull request'
+arch_falsify 'select(oq_open == null)' 'select(true)' 'unarmed skipping a pull request with an open ask'
+arch_falsify 'select(.isDraft == false and .isCrossRepository == false)' 'select(true)' 'the ready-pull-request predicate ask-not-draft shares with the other causes'
 
 # 2e. The `missing-check` cause (lane/drain-missing-check, 2026-10-07 UTC; names provisional), from
 #     #1814: CI finished `failure` with every job it had green, and the required "cpu matrix" job was
@@ -491,4 +494,4 @@ if ! grep -qF -- '--add-label "$HELD_LABEL"' "$f"; then
 	exit 1
 fi
 
-echo "needs maintainer: ejected, conflicting, stale, unarmed, off-main, red, stale-draft, orphan, stuck-head and unmergeable pull requests, the two architect-queue causes, and a CI job near its budget, labeled, each cleared when its cause goes; the drain splices it and never arms, except to re-queue a stuck head once (#1833)"
+echo "needs maintainer: ejected, conflicting, stale, unarmed, off-main, red, stale-draft, ask-not-draft, orphan, stuck-head and unmergeable pull requests, the two architect-queue causes, and a CI job near its budget, labeled, each cleared when its cause goes; the drain splices it and never arms, except to re-queue a stuck head once (#1833)"

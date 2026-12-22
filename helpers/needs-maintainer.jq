@@ -8,7 +8,7 @@
 # session must pick up, so the session finds it in the `needs-maintainer` listing
 # (briefs/session-start.md) and not by watching. Nothing here arms, enqueues or re-queues; it only names.
 #
-# Fifteen causes, each a fact nothing else reports to anyone:
+# Sixteen causes, each a fact nothing else reports to anyone:
 #
 #   ejected   the last removal from the queue was neither `merged` nor `manual`, nothing put it
 #             back since, and the head is still the one that was ejected. A removal whose event
@@ -27,7 +27,14 @@
 #             queue, its last `CI` or `verify` run finished. A lane arms in the same command as `gh pr ready`, so this is the one that
 #             forgot. Not raised beside `ejected` or `conflict`, which already say what is wrong,
 #             nor while a `Blocked-by:` pull request is still open, which is an unarmed pull
-#             request waiting on purpose.
+#             request waiting on purpose. A ready pull request with an open `Ask:` is
+#             `ask-not-draft`'s instead.
+#   ask-not-draft  ready, from this repository, unheld, with an open `Ask:`: the author adds
+#             `blocked` and makes it a draft, and `blocked` holds nothing, so an armed pull request
+#             merges unruled once its checks pass. Held labels (`needs-architect`, `held-by-lane`,
+#             `held-for-red-trunk`) fail the required `architect hold` check, so this skips them. It
+#             only flags and adds no `needs-architect`, so a maintainer must make it a draft before
+#             its checks pass.
 #   off-main  ready, not armed, and based on a branch other than `main`, for `$minutes` since it
 #             was opened or marked ready. The merge queue drains `main` only, so nothing will ever
 #             merge this, and `eligible` (below) never shows it to the other causes. #1640 on
@@ -273,7 +280,8 @@ def nm_unarmed($queued; $now; $minutes; $blockers):
   | select(($bs | index("OPEN")) == null)
   | select(nm_ci_in_flight | not)
   | select(($since | nm_ts) <= $now - $minutes * 60)
-  | { cause: "unarmed", key: $since, since: $since, blockers: $bs, ask: oq_open };
+  | select(oq_open == null)
+  | { cause: "unarmed", key: $since, since: $since, blockers: $bs };
 
 def nm_off_main($now; $minutes; $blockers):
   . as $pr
@@ -284,6 +292,18 @@ def nm_off_main($now; $minutes; $blockers):
   | select(($bs | index("OPEN")) == null)
   | select(($since | nm_ts) <= $now - $minutes * 60)
   | { cause: "off-main", key: $since, since: $since, base: $pr.baseRefName, branch: $pr.headRefName };
+
+# A ready pull request with an open `Ask:`: the author adds `blocked` and makes it a draft, and
+# `blocked` holds nothing, so an armed pull request merges unruled once its checks pass. Held
+# labels (`needs-architect`, `held-by-lane`, `held-for-red-trunk`) fail the required
+# `architect hold` check, so this skips them. It only flags: the drain adds `needs-architect`
+# only for `surface-no-hold`, so an armed pull request still merges if the maintainer does not
+# make it a draft before its checks pass.
+def nm_ask_not_draft:
+  oq_open as $ask
+  | nm_ready_unheld_any_base
+  | select($ask != null)
+  | { cause: "ask-not-draft", key: $ask.at, since: $ask.at, url: $ask.url, line: $ask.line };
 
 # When the label went on: the newest LabeledEvent for it among the ones the query fetched. A label
 # older than that window reads as the pull request's creation, which is long enough ago to count.
@@ -395,6 +415,7 @@ def nm_decide($label; $now; $minutes; $blockers):
             causes: ($hard + (if $hard == [] then [nm_unarmed($queued; $now; $minutes; $blockers)]
                                                 + [nm_off_main($now; $minutes; $blockers)] else [] end)
                      + [nm_stale_draft($now; $blockers)] + [nm_orphan_adopted]
+                     + [nm_ask_not_draft]
                      + nm_architect($now; $minutes) + [nm_surface_no_hold]) } ]
     + [ $d.repository.issues.nodes[]?
         | { number, kind: "issue", labeled: ([.labels.nodes[].name] | index($label) != null),
