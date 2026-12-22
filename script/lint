@@ -362,8 +362,8 @@ echo "==> the coverage floor: its exemptions, its skips and its summary"
 # a build script's failure paths, a stale report entry, a derived prefix, and the summary
 # `script/metrics` reads. script/coverage passes nife's skips to this engine.
 # helpers/coverage-floor-selftest.sh strips a trailing slash from TMPDIR (macOS's default;
-# partsfoundry/crate-workflows#431) and its own selftest emulates BSD mktemp, so the strip is held
-# on Linux too, where uutils mktemp collapses the doubled slash.
+# partsfoundry/crate-workflows#431) and its own selftest emulates BSD and GNU mktemp, which keep
+# the doubled slash, so the strip is held on a host whose uutils mktemp collapses it.
 helpers/coverage-floor-selftest.sh --selftest >/dev/null
 helpers/coverage-floor-selftest.sh >/dev/null
 

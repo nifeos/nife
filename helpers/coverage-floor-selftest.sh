@@ -24,8 +24,8 @@
 set -eu
 fail() { echo "coverage-floor-selftest: $*" >&2; exit 1; }
 
-# Print TMPDIR with every trailing slash removed, so `//` and `///` become nothing and a lone `/`
-# stays `/`; an unset or empty TMPDIR prints `/tmp`, the pinned selftest's own default.
+# Print TMPDIR with every trailing slash removed. A value that is only slashes prints `/`; an unset
+# or empty TMPDIR prints `/tmp`, the pinned selftest's own default.
 stripped_tmpdir() {
 	case ${TMPDIR:-/tmp} in
 	/) printf '/\n' ;;
@@ -77,8 +77,8 @@ STUB
 	esac
 
 	# The strip helper, on the three forms script/lint and the pinned selftest see.
-	[ "$(unset TMPDIR; stripped_tmpdir)" = /tmp ] || fail "a trailing slash was kept"
-	[ "$(TMPDIR=/; stripped_tmpdir)" = / ] || fail "a trailing slash was kept"
+	[ "$(unset TMPDIR; stripped_tmpdir)" = /tmp ] || fail "an unset TMPDIR did not become /tmp"
+	[ "$(TMPDIR=/; stripped_tmpdir)" = / ] || fail "a lone / did not stay /"
 	[ "$(TMPDIR=/a//; stripped_tmpdir)" = /a ] || fail "a trailing slash was kept"
 
 	# The wrapper end to end, under the stub, with the slash and without it. Only the nested runs'
