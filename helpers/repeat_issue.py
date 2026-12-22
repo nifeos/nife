@@ -33,10 +33,10 @@ none either (trunk-health.yml's BUGS owns the re-announce every five minutes; th
 makes that re-announce cheap to ignore).
 
 A closed issue is read too, because the row outlives the close: it keeps firing until three of the
-last six scheduled runs stop failing identically, about three weeks after the report lands. No new
-issue opens for a workflow whose newest issue closed on or after the row's last failure date (UTC
-dates, so a close on the same day as the last failure counts as after). A failure on a later day
-than the close opens a fresh issue.
+last six scheduled runs stop failing identically, days after the report lands for a daily workflow
+and about three weeks after for a weekly one. No new issue opens for a workflow whose newest issue
+closed on or after the row's last failure date (UTC dates, so a close on the same day as the last
+failure counts as after). A failure on a later day than the close opens a fresh issue.
 
 The close is deliberate and human, and never this script's: the report pull request for the lane
 that takes the issue says `Closes #N` naming this issue. For `audit-cadence`, the workflow's step
@@ -101,9 +101,9 @@ def issue_body(name, qualifier, line, first, last):
         "a defect, but a broken run can hide among correct reds, which is why the line is named\n"
         "rather than only the count.\n\n"
         "**What closes this issue:** the report pull request for the lane that takes it lands with\n"
-        "`Closes #N` naming this issue in its body. Closing it any other way leaves the row this\n"
-        "issue exists for still firing. The row keeps firing for weeks after the report lands; no new\n"
-        "issue opens for failures dated before the close.\n\n"
+        "`Closes #N` naming this issue in its body. The close does not stop the row: it fires until\n"
+        "fewer than three of the last six scheduled runs fail with the same line, days for a daily\n"
+        "workflow and weeks for a weekly one. No new issue opens for failures dated before the close.\n\n"
         "Opened by `helpers/repeat_issue.py`, milestone 422 (a cadence job whose healthy state is red),\n"
         "provisional. The thresholds behind the row are in `helpers/trunk-health.sh`'s repeat section."
         % (name, qualifier, line, first, last, name)
