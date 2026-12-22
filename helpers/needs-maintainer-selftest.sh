@@ -28,7 +28,8 @@
 #       `refs` listing, and the drafts the drain opens for a branch that never had a pull request.
 #       Built by hand in the query's shape; the shapes are the 2026-10-06 survey's (#1787).
 #   architect.json   the two architect causes (lane/architect-queue, 2026-10-06): the invariant
-#       that `needs-architect` sits on exactly the items with an open `Ask:` comment, plus a diff the
+#       that an item carrying `needs-architect` has an open `Ask:` comment (an ask without the label
+#       waits for the repository owner's review), plus a diff the
 #       architect-label rules fire on with no hold. Built by hand; the #1783 and #1745 shapes are
 #       cases 202 and 212. The drafts keep every other cause quiet. The held nodes in the two
 #       fixtures above (10, 26, 34 and the recorded #1564) gained an open ask comment that day, since
@@ -181,18 +182,21 @@ falsify 'select($last == null or (nm_parked([$last.labels.nodes[]?.name]) | not)
 #     since an ask never rules. 224 an old-form comment where the label expects an ask: hold-no-ask.
 #     225 an `architect-ruled` label event after the ask: hold-no-ask, so the ruling label still
 #     closes it. 226 a draft with `blocked` and an open ask, its head 12 hours old: nothing, since a
-#     draft waiting on its ask is not stale. Issues 301 (held, no ask) and 302 (an old body section,
-#     which yields nothing) take the first cause and nothing else.
+#     draft waiting on its ask is not stale. 227 a ready pull request with `blocked` and an open
+#     ask: unarmed carries the open ask (`+ask`), so the drain tells the maintainer to make it a
+#     draft. Issues 301 (held, no ask) and 302 (an old body section, which yields nothing) take the
+#     first cause and nothing else.
 #     The repair is asymmetric (calef, #1792, 2026-10-06 UTC): `+hold` marks the ADD of
 #     needs-architect the drain makes itself (surface-no-hold only), with no needs-maintainer;
 #     hold-no-ask only flags. Section 5b holds the other half: the drain never removes
 #     needs-architect.
-arch_want='["202:pr:label:hold-no-ask","203:pr:label:hold-no-ask","205:pr:label:hold-no-ask","212:pr:hold+hold:surface-no-hold","216:pr:clear","217:pr:clear","222:pr:label:hold-no-ask","224:pr:label:hold-no-ask","225:pr:label:hold-no-ask","301:issue:label:hold-no-ask"]'
+arch_want='["202:pr:label:hold-no-ask","203:pr:label:hold-no-ask","205:pr:label:hold-no-ask","212:pr:hold+hold:surface-no-hold","216:pr:clear","217:pr:clear","222:pr:label:hold-no-ask","224:pr:label:hold-no-ask","225:pr:label:hold-no-ask","227:pr:label:unarmed+ask","301:issue:label:hold-no-ask"]'
 arch_decide() {
 	jq -c --arg l needs-maintainer --argjson now "$(jq -n '"2026-10-03T22:00:00Z" | fromdateiso8601')" \
 		"$1"'[ nm_decide($l; $now; 30; {})
 			| "\(.number):\(.kind):\(.action)" + (if .hold then "+hold" else "" end)
-				+ (if .action == "clear" then "" else ":" + (.causes | map(.cause) | join(",")) end) ]' \
+				+ (if .action == "clear" then "" else ":" + (.causes | map(.cause) | join(",")) end)
+				+ (if (.causes | any(.cause == "unarmed" and .ask != null)) then "+ask" else "" end) ]' \
 		"$fx/architect.json"
 }
 expect "the architect causes decided wrong" "$(arch_decide "$program")" "$arch_want"
@@ -217,6 +221,7 @@ arch_falsify '(oq_has_label("needs-architect") or oq_has_label("architect-ruled"
 arch_falsify '(.labelEvents.nodes[]? | select(.label.name == "architect-ruled" or .label.name == "held-by-lane") | .createdAt)' 'empty' 'a ruling label closing an ask'
 arch_falsify 'def nm_hold_causes: ["surface-no-hold"];' 'def nm_hold_causes: [];' 'the drain adding needs-architect itself'
 arch_falsify 'def nm_hold_causes: ["surface-no-hold"];' 'def nm_hold_causes: ["surface-no-hold", "hold-no-ask"];' 'hold-no-ask staying flag-only'
+arch_falsify 'ask: oq_open' 'ask: null' 'the unarmed cause carrying its open ask'
 
 # 2e. The `missing-check` cause (lane/drain-missing-check, 2026-10-07 UTC; names provisional), from
 #     #1814: CI finished `failure` with every job it had green, and the required "cpu matrix" job was

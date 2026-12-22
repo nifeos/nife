@@ -1098,6 +1098,47 @@
         }
        ]
       }
+     },
+     {
+      "number": 227,
+      "isDraft": false,
+      "baseRefName": "main",
+      "isCrossRepository": false,
+      "headRefName": "lane/case-227",
+      "headRefOid": "0000000000000000000000000000000000000227",
+      "createdAt": "2026-10-03T19:00:00Z",
+      "mergeable": "MERGEABLE",
+      "body": "",
+      "url": "https://github.com/o/r/pull/227",
+      "labels": {
+       "nodes": [
+        {
+         "name": "blocked"
+        }
+       ]
+      },
+      "autoMergeRequest": null,
+      "comments": {
+       "nodes": [
+        {
+         "createdAt": "2026-10-03T20:00:00Z",
+         "url": "https://github.com/o/r/pull/227#c0",
+         "body": "Ask: Should X do Y?"
+        }
+       ]
+      },
+      "labelEvents": {
+       "nodes": []
+      },
+      "commits": {
+       "nodes": [
+        {
+         "commit": {
+          "committedDate": "2026-10-03T10:00:00Z"
+         }
+        }
+       ]
+      }
      }
     ]
    },

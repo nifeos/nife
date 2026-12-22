@@ -693,9 +693,14 @@ Rebase or merge \`main\` (briefs/rebase-onto-main.md), push, and arm it. The lab
 	unarmed)
 		since=$(printf '%s' "$c" | jq -r '.since')
 		blockers=$(printf '%s' "$c" | jq -r 'if (.blockers | length) > 0 then " Its `Blocked-by:` pull requests have all resolved (" + (.blockers | join(", ")) + ")." else "" end')
+		if [ "$(printf '%s' "$c" | jq -r 'if .ask then "yes" else "no" end')" = yes ]; then
+			next="It has an open \`Ask:\`; make it a draft: \`gh pr ready $1 --undo\`. That takes the label off."
+		else
+			next="If it is done, arm it: \`helpers/arm.sh $1\`. If it is not, make it a draft again: \`gh pr ready $1 --undo\`. Either takes the label off."
+		fi
 		what="READY AND UNARMED since $since, over $NM_MINUTES minutes, and not in the merge queue.$blockers Nothing arms a pull request but its lane or a maintainer session, and a lane that has ended its turn is not running: the maintainer session owns this.
 
-If it is done, arm it: \`helpers/arm.sh $1\`. If it is not, make it a draft again: \`gh pr ready $1 --undo\`. Either takes the label off."
+$next"
 		;;
 	off-main)
 		since=$(printf '%s' "$c" | jq -r '.since')
@@ -753,7 +758,7 @@ Any of these takes the label off."
 		;;
 	hold-no-ask)
 		since=$(printf '%s' "$c" | jq -r '.since')
-		ruled=$(printf '%s' "$c" | jq -r 'if .ruled then "A ruling was recorded at \(.ruled) and nothing has asked since." else "Nothing on it has an open `Ask:` comment since the last ruling." end')
+		ruled=$(printf '%s' "$c" | jq -r 'if .ruled then "A ruling was recorded at \(.ruled) and nothing has asked since." else "Nothing on it is an `Ask:` comment." end')
 		what="IN CALEF'S QUEUE WITH NOTHING TO ANSWER: \`needs-architect\` has been on since $since, and there is no open \`Ask:\` comment. $ruled The label is his work queue, so this costs him a look for nothing (#1783). The maintainer session owns the next step, one of:
 
 - if calef has ruled, record it: \`script/record-ruling $1 --text '<his words>'\` (add \`--held-by-lane\` if the lane owes a change); it swaps the labels

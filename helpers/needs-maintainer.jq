@@ -273,7 +273,7 @@ def nm_unarmed($queued; $now; $minutes; $blockers):
   | select(($bs | index("OPEN")) == null)
   | select(nm_ci_in_flight | not)
   | select(($since | nm_ts) <= $now - $minutes * 60)
-  | { cause: "unarmed", key: $since, since: $since, blockers: $bs };
+  | { cause: "unarmed", key: $since, since: $since, blockers: $bs, ask: oq_open };
 
 def nm_off_main($now; $minutes; $blockers):
   . as $pr
@@ -308,12 +308,12 @@ def nm_stale_draft($now; $blockers):
   | select(($at | nm_ts) <= $now - nm_stale_draft_hours * 3600)
   | { cause: "stale-draft", key: $at, since: $at, head: $pr.headRefOid, branch: $pr.headRefName, blockers: $bs };
 
-# The two architect causes. calef's queue is `needs-architect`, and it is complete and honest only
-# while that label sits on exactly the items with an open `Ask:` comment (helpers/open-question.jq,
-# spliced in front of this file, decides "open"). Each cause is one way the invariant breaks; neither
-# is held by another label, because a held pull request is exactly where a stale or missing hold
-# hides. Each waits `$minutes` after the fact that started it, so a lane that labels and then asks,
-# or asks and then labels, is not caught between the two.
+# The two architect causes. calef's queue is `needs-architect`: an item that carries it has an open
+# `Ask:` comment, and an ask without the label is waiting for the repository owner's review
+# (helpers/open-question.jq, spliced in front of this file, decides "open"). Each cause is one way
+# the invariant breaks; neither is held by another label, because a held pull request is exactly
+# where a stale or missing hold hides. Each waits `$minutes` after the fact that started it, so a
+# lane that labels and then asks, or asks and then labels, is not caught between the two.
 #
 # The repair is asymmetric, by the ruling on #1792, 2026-10-06 (UTC): `surface-no-hold` sets `hold`,
 # and the shell ADDS `needs-architect` itself, without `needs-maintainer`: a wrong add costs calef a
