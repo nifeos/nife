@@ -1187,7 +1187,7 @@ def host_tests(pkgs=None):
 
 def swish_check_records(pkgs=None):
     """Every function in the harness's files (`swish_check_sources`) that carries a
-    `Falsification:` block.
+    `Falsification:` block. A host `#[test]` is not one of them: `host_tests` records it.
 
     Opt-in, like a kernel test: a function with no block is skipped, not reported.
     """
