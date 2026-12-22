@@ -31,7 +31,8 @@
 # Nothing else is retried: a wrong pin (HTTP 404), any other setup failure and `cargo install` fail
 # at once. KANI_INSTALL_RETRY_ATTEMPTS (default 4) sets the attempts, and
 # KANI_INSTALL_RETRY_BACKOFF_SECONDS (default 5, tripled after each failure) the wait between them.
-# Setup is refused when the first is not a positive whole number or the second not a whole number.
+# Setup is refused when the first is not a positive whole number, or the second not a whole number
+# with no leading zero.
 # The accepted worst case for a hanging connection is four of curl's own connection timeouts plus
 # 65 s of waits.
 #
@@ -90,8 +91,8 @@ kani_setup() {
 		exit 1
 	fi
 	case "$delay" in
-	*[!0-9]*)
-		echo "kani-install: KANI_INSTALL_RETRY_BACKOFF_SECONDS must be a whole number, found '$delay'" >&2
+	0[0-9]* | *[!0-9]*)
+		echo "kani-install: KANI_INSTALL_RETRY_BACKOFF_SECONDS must be a whole number with no leading zero, found '$delay'" >&2
 		exit 1
 		;;
 	esac

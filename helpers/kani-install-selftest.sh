@@ -182,6 +182,12 @@ installed badbackoff
 [ "$(setups badbackoff)" = 0 ] || fail "badbackoff: setup ran"
 grep -q 'KANI_INSTALL_RETRY_BACKOFF_SECONDS' "$tmp/badbackoff.out" || fail "badbackoff: the variable was not named"
 
+retry octalbackoff KANI_INSTALL_RETRY_BACKOFF_SECONDS=08
+[ "$rc" = 1 ] || fail "octalbackoff: exit $rc, wanted 1"
+installed octalbackoff
+[ "$(setups octalbackoff)" = 0 ] || fail "octalbackoff: setup ran"
+grep -q 'KANI_INSTALL_RETRY_BACKOFF_SECONDS' "$tmp/octalbackoff.out" || fail "octalbackoff: the variable was not named"
+
 # 6. the prune keeps Kani's toolchain
 rm -rf "${tmp:?}/home" "${tmp:?}/repo"
 mkdir -p "$tmp/home/.kani/kani-$pin" "${tmp:?}/repo"
