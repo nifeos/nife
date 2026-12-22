@@ -63,7 +63,8 @@ summary in nifeos/record hands the audit lane out.
   more than that with this prefix would reopen an old one's workflow; that is far past today's
   count of one per workflow per audit.
 - An edit keeps one line for each of the six fields, bold or plain, under any alias triage reads
-  (What, Needs, Blocked-by). It drops everything else a person added: a field's second line, a
+  (What, Needs, Blocked-by), and every `Blocked-by:` line after the first Dependencies line. It
+  drops everything else a person added: a field's second line, a
   `Severity:` or `Agent ID:` line, a note, and a field written as an issue form's `### Customer`
   heading, which the generated line replaces. Put such text in a comment.
 """
@@ -126,15 +127,20 @@ def triage_fields(body):
 
     Matches the labeled lines triage reads, bold or plain, including its Scope/What,
     Dependencies/Needs and Blocked-by aliases. A field whose text after the colon is empty is
-    absent."""
+    absent. A `Blocked-by:` line after the first Dependencies line is kept with it, because the
+    dependency graph reads it."""
     found = {}
     for line in body.splitlines():
         m = TRIAGE_LINE.match(line)
         if not m:
             continue
         label = TRIAGE_ALIASES.get(m.group(1).lower())
-        if label and m.group(2).strip() and label not in found:
+        if not label or not m.group(2).strip():
+            continue
+        if label not in found:
             found[label] = line
+        elif m.group(1).lower().startswith("blocked"):
+            found[label] += "\n" + line
     return found
 
 
@@ -352,6 +358,11 @@ def selftest():
     expect("a Blocked-by line is kept as Dependencies",
            plan(rows, {title: (7, blocked + "\n\n" + drifted_rest)}),
            [("edit", 7, title, blocked + "\n\n" + rest)])
+    waits = hand_fields.replace("**Dependencies:** none",
+                                "**Dependencies:** none\nBlocked-by: nifeos/nife#1")
+    expect("a Blocked-by line beside Dependencies is kept",
+           plan(rows, {title: (7, waits + "\n\n" + drifted_rest)}),
+           [("edit", 7, title, waits + "\n\n" + rest)])
     expect("a Blocked-By line is read in any case",
            triage_fields("**Blocked-By:** nifeos/nife#1"),
            {"Dependencies": "**Blocked-By:** nifeos/nife#1"})
