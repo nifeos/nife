@@ -545,15 +545,11 @@ mod tests {
         );
 
         // `memory::initialize`, second call: RAM.
-        let mut regions = [Region::new(0, 0); MAXIMUM_RAM];
-        let n = dt
-            .memory_regions(&mut regions)
+        let regions = dt
+            .memory_regions()
+            .collect::<Result<Vec<Region>, _>>()
             .expect("the memory nodes parse");
-        assert_eq!(n, 1);
-        assert_eq!(
-            (regions[0].start(), regions[0].size_bytes()),
-            (0x4000_0000, 0x1000_0000)
-        );
+        assert_eq!(regions, vec![Region::new(0x4000_0000, 0x1000_0000)]);
 
         // `memory::initialize`, third call: the console UART's interrupt, decoded through the root's
         // `interrupt-parent` phandle and the controller's `#interrupt-cells`. 33 is SPI 1, which

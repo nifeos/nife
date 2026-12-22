@@ -554,7 +554,7 @@ fn arm_watchdog() -> Option<Watchdog> {
         "{WATCHDOG_MARKER} found the JH7110 watchdog: {} at {:#x}, its clocks and resets in the \
          SYS CRG at {:#x} ({})",
         core::str::from_utf8(found.compatible).unwrap_or("?"),
-        found.base,
+        found.base_physical_address,
         sys.base_physical_address(),
         if sys.is_from_tree() {
             "named by this machine's tree"
@@ -577,7 +577,8 @@ fn arm_watchdog() -> Option<Watchdog> {
     // SAFETY: `memory::initialize` recorded this window only for a tree that names the watchdog,
     // and `mmu::map_everything` mapped its first page device-typed in the direct map.
     // `start_watchdog_clocks` has just read both clocks running and both resets released.
-    let mut dog = unsafe { Watchdog::new(arch::mmu::phys_to_virt(found.base) as usize) };
+    let mut dog =
+        unsafe { Watchdog::new(arch::mmu::phys_to_virt(found.base_physical_address) as usize) };
     dog.arm(load);
     let hertz = measure_watchdog_rate(&dog);
     if !jh7110_watchdog::rate_agrees(hertz, CORE_CLOCK_HERTZ) {
@@ -630,7 +631,7 @@ fn start_watchdog_clocks(
         println!(
             "{WATCHDOG_MARKER} NOT ARMED: the watchdog's node names no SYS-domain clock this \
              kernel can turn on ({} specifier(s) skipped).",
-            plan.skipped
+            plan.skipped_count
         );
         return false;
     }
@@ -660,7 +661,7 @@ fn start_watchdog_clocks(
         report.resets_released,
         report.resets,
         report.rejected,
-        plan.skipped,
+        plan.skipped_count,
         if report.was_already_up() {
             "; firmware had already started it"
         } else {

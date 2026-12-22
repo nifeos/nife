@@ -71,7 +71,7 @@ pub fn prefetch_window(node: &Node<'_>) -> Result<Option<Window>, Error> {
     };
     for range in ranges {
         let range = range?;
-        let high = range.pci_bus_address_high_cell();
+        let high = range.pci_address_high_cell();
         if high.space() == PciAddressSpace::Memory64Bit
             && high.is_prefetchable()
             && range.size_bytes() != 0

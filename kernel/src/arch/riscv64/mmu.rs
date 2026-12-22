@@ -531,8 +531,13 @@ where
     // 6e. The JH7110's watchdog, the registers the driver touches, in a soak that arms it.
     #[cfg(soak_watchdog)]
     if let Some((w, _sys)) = memory::jh7110_watchdog() {
-        let used = jh7110_watchdog::WINDOW_USED.min(w.size_bytes);
-        direct_map(m, w.base, w.base + used, Flags::device())?;
+        let used = jh7110_watchdog::WINDOW_USED_BYTES.min(w.size_bytes);
+        direct_map(
+            m,
+            w.base_physical_address,
+            w.base_physical_address + used,
+            Flags::device(),
+        )?;
     }
 
     // 6f. The JH7110's M.2 root port: the page of each register window its bring-up touches, the
@@ -561,9 +566,8 @@ where
     let named = crate::device_tree().is_ok_and(|dt| {
         // Whether a transport has a register block, not where: the window mapped is the constant
         // above, so no bus address is read here and none needs translating.
-        let mut slot = [device_tree_blob::BusRegion::default(); 1];
         dt.find_compatible(b"virtio,mmio")
-            .is_some_and(|transport| matches!(transport.register_regions(&mut slot), Ok(1..)))
+            .is_some_and(|transport| matches!(transport.register_regions().next(), Some(Ok(_))))
     });
     if named {
         direct_map(

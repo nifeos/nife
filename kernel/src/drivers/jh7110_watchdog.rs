@@ -8,7 +8,7 @@
 //!
 //! Name: provisional (milestone 593's lane, 2026-10-20 UTC), for the module and [`Jh7110Watchdog`].
 
-use jh7110_watchdog::{Access, CONTROL, CONTROL_ENABLE, VALUE};
+use jh7110_watchdog::{Access, CONTROL, CONTROL_ENABLE, REMAINING_COUNT};
 
 /// An armed or armable JH7110 watchdog: the window it lives in and the count each pet reloads.
 ///
@@ -24,7 +24,7 @@ impl Jh7110Watchdog {
     /// # Safety
     ///
     /// `base` must be the kernel virtual address of a mapped, device-typed window of at least
-    /// `jh7110_watchdog::WINDOW_USED` bytes belonging to a JH7110 watchdog whose clocks run and
+    /// `jh7110_watchdog::WINDOW_USED_BYTES` bytes belonging to a JH7110 watchdog whose clocks run and
     /// whose resets are released. A store to that window with its clock gated may hang the bus.
     ///
     /// Name: provisional, minted 2026-10-20 (UTC) by milestone/593-radon-watchdog.
@@ -33,7 +33,7 @@ impl Jh7110Watchdog {
     }
 
     fn read(&self, offset: usize) -> u32 {
-        // SAFETY: `new`'s contract; every offset the crate names is inside `WINDOW_USED`.
+        // SAFETY: `new`'s contract; every offset the crate names is inside `WINDOW_USED_BYTES`.
         unsafe { core::ptr::read_volatile((self.base + offset) as *const u32) }
     }
 
@@ -70,7 +70,7 @@ impl Jh7110Watchdog {
     ///
     /// Name: provisional, minted 2026-10-20 (UTC) by milestone/593-radon-watchdog.
     pub fn ticks_left(&self) -> u32 {
-        self.read(VALUE)
+        self.read(REMAINING_COUNT)
     }
 
     /// The count each pet reloads.

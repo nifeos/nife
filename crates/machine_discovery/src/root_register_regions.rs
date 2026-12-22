@@ -11,18 +11,17 @@
 //!
 //! # BUGS
 //!
-//! - At most eight entries are read from one node, whatever `out` holds; a node with more is
-//!   `ErrorKind::BufferTooSmall`. The widest node any caller here reads, a JH7110 clock-and-reset
-//!   window, has fewer.
+//! At most `out.len()` entries are read from one node. Later entries are ignored, malformed or not, so a caller with a one-slot buffer takes the first entry of a wider node.
 //!
 //! Name: provisional (`root_register_regions` for the module, `of_node`, `of_compatible` and
 //! `of_named` for its lookups). Considered: `translated_registers`, which says how and not where
 //! the result lives.
 
-use device_tree_blob::{BusRegion, DeviceTreeBlob, Error, Node, Region};
+use device_tree_blob::{DeviceTreeBlob, Error, Node, Region};
 
-/// **`node`'s `reg`, translated to the root's address space**, written into `out`. The count read;
-/// zero for a node with no `reg`, and for the root.
+/// **`node`'s `reg`, translated to the root's address space**, written into `out`. It writes at most
+/// `out.len()` regions and returns the count written: zero for a node with no `reg`, for the root,
+/// and when `out` is empty.
 ///
 /// # Errors
 ///
@@ -32,14 +31,12 @@ use device_tree_blob::{BusRegion, DeviceTreeBlob, Error, Node, Region};
 ///
 /// Name: provisional, see the module.
 pub fn of_node(node: &Node<'_>, out: &mut [Region]) -> Result<usize, Error> {
-    // Eight, the bound the module's BUGS names.
-    let mut bus = [BusRegion::default(); 8];
-    let room = out.len().min(bus.len());
-    let found = node.register_regions(&mut bus[..room])?;
-    for (slot, region) in out.iter_mut().zip(&bus[..found]) {
-        *slot = node.translate_to_root(*region)?;
+    let mut written = 0;
+    for (slot, region) in out.iter_mut().zip(node.register_regions()) {
+        *slot = node.translate_to_root(region?)?;
+        written += 1;
     }
-    Ok(found)
+    Ok(written)
 }
 
 /// **The first node listing `compatible`, in document order, and its translated `reg`.** `None`
@@ -91,4 +88,27 @@ fn names(wanted: &[u8], name: &[u8]) -> bool {
                 && name
                     .strip_prefix(wanted)
                     .is_some_and(|rest| rest.first() == Some(&b'@'))))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_tree::{cells, tree_with_node};
+
+    /// **A node wider than `out` fills `out` and stops**, and a malformed entry past `out` is not
+    /// read, as the module's BUGS states.
+    #[test]
+    fn a_node_wider_than_the_output_fills_it_and_stops() {
+        let wide = cells(&[0, 0x1000, 0, 0x100, 0, 0x2000, 0, 0x200]);
+        let overflowing = cells(&[0, 0x1000, 0, 0x100, u32::MAX, u32::MAX, 0, 2]);
+        for entries in [&wide, &overflowing] {
+            let blob = tree_with_node(b"device@1000", &[(b"reg", entries)]);
+            let tree = DeviceTreeBlob::from_bytes(&blob).unwrap();
+            let node = tree.find_node(b"/device").unwrap();
+            let mut one = [Region::new(0, 0); 1];
+            assert_eq!(of_node(&node, &mut one), Ok(1));
+            assert_eq!(one, [Region::new(0x1000, 0x100)]);
+            assert_eq!(of_node(&node, &mut []), Ok(0));
+        }
+    }
 }

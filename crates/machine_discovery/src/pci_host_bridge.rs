@@ -56,7 +56,7 @@ pub fn memory_window_32_bit_of(node: &Node<'_>) -> Result<Option<(u64, u64)>, Er
     };
     for range in ranges {
         let range = range?;
-        let high = range.pci_bus_address_high_cell();
+        let high = range.pci_address_high_cell();
         if high.space() != PciAddressSpace::Memory32Bit
             || high.is_prefetchable()
             || range.size_bytes() == 0
