@@ -163,7 +163,7 @@ designware_mobile_storage = { version = "0.1.0-pre.8", git = "https://github.com
 # Sector 0 of a card: the MBR's partition entries and the scratch range before the first partition
 # (`kernel/src/storage_bench_steps.rs`). It left `designware_mobile_storage` for a crate of its own.
 master_boot_record = { version = "0.1.0", git = "https://github.com/partsfoundry/master_boot_record", rev = "5b870d8834351e89cf96aea7ea02fc37e3b05634" }
-device_tree_blob = "0.1.0"
+device_tree_blob = "0.2.0"
 pci_configuration_space = "0.1.0"
 # The `e1000e` NIC family's register map, descriptors and ring logic (milestone 494 (a driver for the
 # network card a PC actually has)): the kernel resets the device and programs the rings' bases from
