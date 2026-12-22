@@ -110,7 +110,7 @@ else
 	# ships others is refused here rather than found out from a proof.
 	version="$(sed -n 's/^version = "\(.*\)"$/\1/p' "$src/Cargo.toml" | head -1)"
 	bundle="kani-$version-$host.tar.gz"
-	curl -fsSL "https://github.com/model-checking/kani/releases/download/kani-$version/$bundle" \
+	curl -fsSL --retry 4 --retry-delay 5 --retry-connrefused "https://github.com/model-checking/kani/releases/download/kani-$version/$bundle" \
 		-o "$prefix/$bundle"
 	for b in cbmc goto-cc goto-instrument goto-analyzer kissat; do
 		tar -xzf "$prefix/$bundle" -C "$prefix" "kani-$version/bin/$b"

@@ -11,7 +11,10 @@
 #   4. RUSTUP_HOME set to a private directory is refused with exit 1 before any setup, for both the
 #      repair path and the install path; the default $HOME/.rustup is allowed, and
 #      NIFE_KANI_SETUP_WITH_PRIVATE_RUSTUP=1 overrides.
-#   5. helpers/prune_toolchains.py --remove keeps the toolchain named in
+#   5. a transient release bundle download failure (curl HTTP 502 or timeout) is retried, on both
+#      the install and the repair path, until it clears or the attempts run out; HTTP 404 and any
+#      other setup failure are not retried. The stub `cargo kani setup` fails on demand.
+#   6. helpers/prune_toolchains.py --remove keeps the toolchain named in
 #      ~/.kani/kani-*/rust-toolchain-version and removes an unpinned dated nightly, and refuses
 #      --remove when ~/.kani holds a version directory with no readable pin.
 #
@@ -36,6 +39,15 @@ if [ "$1" = kani ] && [ "$2" = --version ]; then
     printf 'Kani Rust Verifier %s (cargo plugin)\nCBMC 6.11.0\n' "$KANI_STUB_VERSION"
 fi
 if [ "$1" = kani ] && [ "$2" = setup ]; then
+    if [ "$(grep -c '^kani setup$' "$KANI_STUB_LOG")" -le "${KANI_STUB_SETUP_FAIL_TIMES:-0}" ]; then
+        case "$KANI_STUB_SETUP_FAIL" in
+        502) printf '%s\n' 'curl: (22) The requested URL returned error: 502' 'Error: Failed to download Kani release bundle' >&2 ;;
+        404) printf '%s\n' 'curl: (22) The requested URL returned error: 404' 'Error: Failed to download Kani release bundle' >&2 ;;
+        timeout) printf '%s\n' 'curl: (28) Connection timed out' 'Error: Failed to download Kani release bundle' >&2 ;;
+        other) echo 'Error: rustup failed for an unrelated reason' >&2 ;;
+        esac
+        exit 1
+    fi
     mkdir -p "$HOME/.rustup/toolchains/nightly-fixed/bin"
     : >"$HOME/.rustup/toolchains/nightly-fixed/bin/rustc"
     chmod +x "$HOME/.rustup/toolchains/nightly-fixed/bin/rustc"
@@ -52,7 +64,8 @@ run() {
 	shift
 	: >"$tmp/$name.log"
 	set +e
-	env -u RUSTUP_HOME -u NIFE_KANI_SETUP_WITH_PRIVATE_RUSTUP HOME="$tmp/home" PATH="$tmp/bin:$PATH" \
+	env -u RUSTUP_HOME -u NIFE_KANI_SETUP_WITH_PRIVATE_RUSTUP \
+		-u KANI_INSTALL_RETRY_ATTEMPTS -u KANI_INSTALL_RETRY_BACKOFF_SECONDS HOME="$tmp/home" PATH="$tmp/bin:$PATH" \
 		KANI_STUB_LOG="$tmp/$name.log" KANI_STUB_VERSION="$pin" "$@" \
 		sh "$tmp/tree/script/kani-install" >"$tmp/$name.out" 2>&1
 	rc=$?
@@ -102,7 +115,61 @@ run override RUSTUP_HOME="$tmp/private-rustup" NIFE_KANI_SETUP_WITH_PRIVATE_RUST
 [ "$rc" = 0 ] || fail "override: exit $rc"
 [ "$(setups override)" = 1 ] || fail "override: setup did not run"
 
-# 5. the prune keeps Kani's toolchain
+# 5. a transient bundle download is retried, nothing else is
+# fresh_home: an empty HOME for the next case.
+fresh_home() {
+	rm -rf "${tmp:?}/home"
+	mkdir -p "$tmp/home"
+}
+# retry <name> [VAR=value ...]: the install path (the stub reports 0.0.1) with no backoff sleep.
+retry() {
+	name="$1"
+	shift
+	fresh_home
+	run "$name" KANI_STUB_VERSION=0.0.1 KANI_INSTALL_RETRY_BACKOFF_SECONDS=0 "$@"
+}
+installed() { grep -q '^install ' "$tmp/$1.log" || fail "$1: did not take the install path"; }
+
+retry retry502 KANI_STUB_SETUP_FAIL=502 KANI_STUB_SETUP_FAIL_TIMES=1
+[ "$rc" = 0 ] || fail "retry502: exit $rc"
+installed retry502
+[ "$(setups retry502)" = 2 ] || fail "retry502: setup ran $(setups retry502) times, wanted 2"
+grep -q '^curl: (22) The requested URL returned error: 502$' "$tmp/retry502.out" || fail "retry502: setup's output was not streamed"
+grep -q 'attempt 1 of 4' "$tmp/retry502.out" || fail "retry502: the retry was not announced"
+
+fresh_home
+mkdir -p "$tmp/home/.kani/kani-$pin"
+ln -s "$tmp/home/gone/toolchain" "$tmp/home/.kani/kani-$pin/toolchain"
+run repair502 KANI_INSTALL_RETRY_BACKOFF_SECONDS=0 KANI_STUB_SETUP_FAIL=502 KANI_STUB_SETUP_FAIL_TIMES=1
+[ "$rc" = 0 ] || fail "repair502: exit $rc"
+[ "$(setups repair502)" = 2 ] || fail "repair502: setup ran $(setups repair502) times, wanted 2"
+[ -x "$tmp/home/.kani/kani-$pin/toolchain/bin/rustc" ] || fail "repair502: the link does not resolve"
+
+retry timeout KANI_STUB_SETUP_FAIL=timeout KANI_STUB_SETUP_FAIL_TIMES=1
+[ "$rc" = 0 ] || fail "timeout: exit $rc"
+installed timeout
+[ "$(setups timeout)" = 2 ] || fail "timeout: setup ran $(setups timeout) times, wanted 2"
+
+retry allfail KANI_INSTALL_RETRY_ATTEMPTS=3 KANI_STUB_SETUP_FAIL=502 KANI_STUB_SETUP_FAIL_TIMES=9 GITHUB_ACTIONS=1
+[ "$rc" = 1 ] || fail "allfail: exit $rc, wanted 1"
+installed allfail
+[ "$(setups allfail)" = 3 ] || fail "allfail: setup ran $(setups allfail) times, wanted 3"
+grep -q 'failed 3 of 3 attempts' "$tmp/allfail.out" || fail "allfail: the exhaustion was not reported"
+grep -q '::error title=Kani bundle download::' "$tmp/allfail.out" || fail "allfail: no error annotation"
+
+retry notfound KANI_STUB_SETUP_FAIL=404 KANI_STUB_SETUP_FAIL_TIMES=9
+[ "$rc" = 1 ] || fail "notfound: exit $rc, wanted 1"
+installed notfound
+[ "$(setups notfound)" = 1 ] || fail "notfound: setup ran $(setups notfound) times, wanted 1"
+grep -q 'not retrying' "$tmp/notfound.out" || fail "notfound: did not say it is not retrying"
+
+retry other KANI_STUB_SETUP_FAIL=other KANI_STUB_SETUP_FAIL_TIMES=9
+[ "$rc" = 1 ] || fail "other: exit $rc, wanted 1"
+installed other
+[ "$(setups other)" = 1 ] || fail "other: setup ran $(setups other) times, wanted 1"
+grep -q 'not retrying' "$tmp/other.out" || fail "other: did not say it is not retrying"
+
+# 6. the prune keeps Kani's toolchain
 rm -rf "${tmp:?}/home" "${tmp:?}/repo"
 mkdir -p "$tmp/home/.kani/kani-$pin" "${tmp:?}/repo"
 echo nightly-2020-01-01 >"$tmp/home/.kani/kani-$pin/rust-toolchain-version"

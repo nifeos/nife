@@ -25,8 +25,18 @@
 #     RUSTUP_HOME is set to anything but $HOME/.rustup and it would run setup. A person who means
 #     it sets NIFE_KANI_SETUP_WITH_PRIVATE_RUSTUP=1.
 #
-# helpers/kani-install-selftest.sh proves both, in a temporary HOME. helpers/prune_toolchains.py
-# keeps the toolchain each ~/.kani/kani-*/rust-toolchain-version names, so a prune cannot dangle it.
+# `cargo kani setup` downloads the Kani release bundle from GitHub, and one failed download would
+# otherwise fail the job and eject a pull request from the merge queue, so it is retried when its
+# output says the bundle download failed with HTTP 429 or 5xx, or with a curl transport error.
+# Nothing else is retried: a wrong pin (HTTP 404), any other setup failure and `cargo install` fail
+# at once. KANI_INSTALL_RETRY_ATTEMPTS (default 4) sets the attempts, and
+# KANI_INSTALL_RETRY_BACKOFF_SECONDS (default 5, tripled after each failure) the wait between them.
+# The accepted worst case for a hanging connection is four of curl's own connection timeouts plus
+# 65 s of waits.
+#
+# helpers/kani-install-selftest.sh proves both guards and the retry, in a temporary HOME.
+# helpers/prune_toolchains.py keeps the toolchain each ~/.kani/kani-*/rust-toolchain-version names,
+# so a prune cannot dangle it.
 #
 # Name: provisional (milestone 795); no architect has ratified it.
 
@@ -63,6 +73,48 @@ refuse_private_rustup() {
 	fi
 }
 
+# `cargo kani setup`, retrying only a transient release bundle download (see the header). Its
+# output streams to the job log and is kept to classify a failure. Returns setup's exit status.
+kani_setup() {
+	work="$(mktemp -d "${TMPDIR:-/tmp}/nife-kani-install.XXXXXX")"
+	trap 'rm -rf "$work"' EXIT
+	trap 'exit 129' HUP
+	trap 'exit 130' INT
+	trap 'exit 143' TERM
+	attempts="${KANI_INSTALL_RETRY_ATTEMPTS:-4}"
+	delay="${KANI_INSTALL_RETRY_BACKOFF_SECONDS:-5}"
+	attempt=1
+	while :; do
+		# `||` keeps `set -e` from ending the group before the status is recorded.
+		{
+			rc=0
+			cargo kani setup 2>&1 || rc=$?
+			echo "$rc" >"$work/rc"
+		} | tee "$work/out"
+		rc="$(cat "$work/rc")"
+		if [ "$rc" = 0 ]; then
+			return 0
+		fi
+		if ! grep -q 'Failed to download Kani release bundle' "$work/out" ||
+			! grep -qE 'curl: \((22\) The requested URL returned error: (429|5[0-9][0-9])|(5|6|7|16|18|28|35|52|55|56|92)\))' "$work/out"; then
+			echo "kani-install: cargo kani setup failed (exit $rc) with an error that is not a transient Kani release bundle download; not retrying" >&2
+			return "$rc"
+		fi
+		if [ "$attempt" -ge "$attempts" ]; then
+			message="kani-install: cargo kani setup failed $attempts of $attempts attempts downloading the Kani release bundle"
+			echo "$message" >&2
+			if [ -n "${GITHUB_ACTIONS:-}" ]; then
+				echo "::error title=Kani bundle download::$message"
+			fi
+			return "$rc"
+		fi
+		echo "kani-install: attempt $attempt of $attempts at cargo kani setup failed downloading the Kani release bundle; retrying in ${delay}s" >&2
+		sleep "$delay"
+		delay=$((delay * 3))
+		attempt=$((attempt + 1))
+	done
+}
+
 if [ "$have" = "$pin" ]; then
 	link="$HOME/.kani/kani-$pin/toolchain"
 	resolved="$(CDPATH='' cd -P -- "$link" 2>/dev/null && pwd -P || true)"
@@ -71,11 +123,11 @@ if [ "$have" = "$pin" ]; then
 	fi
 	refuse_private_rustup
 	echo "==> Kani $pin is installed but '$link' does not resolve to a toolchain with a rustc (found '${resolved:-nothing}'); rerunning cargo kani setup"
-	cargo kani setup
+	kani_setup
 	exit 0
 fi
 
 refuse_private_rustup
 echo "==> installing Kani $pin (pinned in .kani-version; found '${have:-none}')"
 cargo install --locked kani-verifier --version "=$pin" --force
-cargo kani setup
+kani_setup
