@@ -757,7 +757,7 @@ Any of these takes the label off."
 		what="IN CALEF'S QUEUE WITH NOTHING TO ANSWER: \`needs-architect\` has been on since $since, and there is no open \`Ask:\` comment. $ruled The label is his work queue, so this costs him a look for nothing (#1783). The maintainer session owns the next step, one of:
 
 - if calef has ruled, record it: \`script/record-ruling $1 --text '<his words>'\` (add \`--held-by-lane\` if the lane owes a change); it swaps the labels
-- if there is a question, post one \`Ask:\` comment in the fixed form (nifeos/agent_workflow \`skills/writing/SKILL.md\`, "Asking for a ruling"); the label is already on, so leave it
+- if there is a question, post one \`Ask:\` comment in the fixed form (nifeos/agent_workflow \`skills/writing/SKILL.md\`, \"Asking for a ruling\"); the label is already on, so leave it
 - if nothing was ever owed to an architect, remove \`needs-architect\`
 
 Any of these takes the label off."
