@@ -132,7 +132,7 @@ took, its findings by disposition, and a link to the report. The record's `scrip
 is due, from the triggers [`design/decisions/0074-audit-cadence.md`](https://github.com/nifeos/record/blob/main/design/decisions/0074-audit-cadence.md) decided, and a weekly workflow asks
 the same question so that auditing does not depend on anyone remembering to.
 
-Sixteen <!--count:security-audits--> security audits are on the record, and reading them first will
+At most seventeen <!--count-at-most:security-audits--> security audits are on the record, and reading them first will
 save you time. Each took a lens the previous one did not, deliberately, because the value of an audit
 is the lens the last one lacked. (Documentation audits are in the same index and are not listed here;
 they read the tree for claims that had gone false, which is worth knowing if you find prose and code
@@ -231,6 +231,9 @@ disagreeing.)
   party on the other side turned hostile. The terminal took a window's stride off the compositor's
   control page unchecked, so a hostile compositor could send its writes past its surface; fixed.
   Three sites hold a Rust reference over memory a peer can write; proposed.
+- [design/audit-reports/2026-12-23-radons-pcie-root-port.md](https://github.com/nifeos/record/blob/main/design/audit-reports/2026-12-23-radons-pcie-root-port.md): radon's PCI
+  Express root port. With no IOMMU, a device whose driver the
+  kernel refuses keeps bus mastering; proposed.
 
 The machine-checked half is `script/verify` (Kani harnesses over the capability model, IPC, the MMU
 invariants, the DMA validator). [notes/verification.md](https://github.com/nifeos/record/blob/main/notes/verification.md) states what each proof covers and, more
