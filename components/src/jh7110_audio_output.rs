@@ -453,7 +453,7 @@ impl Session {
         let transfer = mapped(&TRANSFER);
         let (slot, first) = placement.first;
         copy_frames(&transfer, &ring, from_frame, slot, first);
-        copy_frames(&transfer, &ring, from_frame + first, 0, placement.second);
+        copy_frames(&transfer, &ring, from_frame + first, 0, placement.wrapped);
         placement.frames
     }
 
