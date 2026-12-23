@@ -710,7 +710,7 @@ startup_page_contract = { version = "0.1.0", path = "../crates/startup_page_cont
 # radon's audio-out driver (milestone 1172): the converter's words, the DMA engine's descriptors and
 # the ring's accounting, which jh7110_audio_output.rs stores.
 jh7110_audio_output = { version = "0.1.0-pre.2", git = "https://github.com/partsfoundry/jh7110_audio_output", rev = "b8f4e21c01fc5de5afe380a8bd0454a0cdfa78e1" }
-designware_mobile_storage = { version = "0.1.0-pre.8", git = "https://github.com/partsfoundry/designware_mobile_storage", rev = "c7f4b5b990955db50d93b8943d6e53355231f699" }
+designware_mobile_storage = { version = "0.1.0-pre.9", git = "https://github.com/partsfoundry/designware_mobile_storage", rev = "6302d2416734dd42f3e4d9c2651e1d1f20c3d45e" }
 # The JH7110 facts `designware_ethernet_control` needs and the driver crate does not hold: the
 # board's bus configuration and the always-on syscon's interface-select field.
 machine_discovery = { version = "0.1.0", path = "../crates/machine_discovery" }
