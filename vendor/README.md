@@ -182,15 +182,15 @@ and priced it is notes/redoxfs-audit.md).
   `script/vendor-verify` asks the different question those cannot: not "does it still build" but
   "is this tree what we say it is".
 
-## crate-workflows, at upstream commit f74a2ac86095
+## crate-workflows, at upstream commit 03b3b711061e
 
 The naming gates every repository shares, from `partsfoundry/crate-workflows`, the template that crate
 and package repositories call. A gate that is not specific to nife lives once, there; nife carries
 a pinned copy so it runs the same words as the crates do, and the two cannot drift.
 
-- **Source:** GitHub's archive of upstream commit `f74a2ac8609501ea98cbae71f09245367ab264b8` (main). The
+- **Source:** GitHub's archive of upstream commit `03b3b711061e056b0798135bdff0356ecb751d4c` (main). The
   pin's sha256 is of the archive's uncompressed tar stream,
-  `94aca041cc8b9993678c768f818339b8c3b632bd96fc6293913d84a0613375db`.
+  `726374c93a31761ede301bea01b08b7368db7e415e495c602ae8c745c75ef567`.
 - **What is vendored:** only the pin's `include` list: `helpers/naming_words.toml` (the words),
   `helpers/rust_names.py` (the Rust lexer), the checks `helpers/spelled_out.py`,
   `helpers/unit_symbols.py`, `helpers/british_spelling.py`, `helpers/service_model.py`,
@@ -219,7 +219,8 @@ a pinned copy so it runs the same words as the crates do, and the two cannot dri
 - **The public-text reproducer check:** `helpers/replay-line-check.sh` is a thin wrapper that calls the pinned engine with the seed prefix `NIFE_`; `script/lint` and `.github/workflows/pr-text-replay-check.yml` call the wrapper, and the selftest names that prefix too. The text it reads and the forms it refuses stay nife's.
 - **The counted-claim parser:** `script/lint` and `script/metrics` add `vendor/crate-workflows/helpers` to `sys.path` and import `counted_claims`. The markers, their names, the derivations and the charts stay in nife.
 - **The import check:** `helpers/stdlib_imports.py` is a thin wrapper that calls the pinned engine with nife's scanned directories (`helpers`, `script`, `.githooks` and both pins' helpers) and the directories an import may resolve in. The rule and its exempt directories stay nife's.
-- **The coverage floor:** `script/coverage` generates the lcov from nife's own selection and calls the pinned `helpers/coverage-floor.sh` with `--skip-build-scripts`, `--skip-missing-files`, the host-excluded prefixes and the stick_maker prefixes, and `--summary target/llvm-cov/floor.txt`, which `script/metrics` reads. The selection, the derivations and the floor itself stay nife's; `script/lint` runs the pinned selftest through `helpers/coverage-floor-selftest.sh`, which strips trailing slashes from `TMPDIR`, because the fixtures write the scratch path into the lcov report while the engine strips the repository root, and macOS's default `TMPDIR` ends in one (`partsfoundry/crate-workflows#431`).
+- **The falsification engine:** `helpers/falsify.py` is a thin wrapper around the pinned `vendor/crate-workflows/helpers/falsify.py`; it adds the paths `script/falsifications --engine-claims <manifest>` names to the engine's claimed-patch set for that package, so the engine's unclaimed-patch check agrees with nife's kernel `#[test_case]`, host `#[test]` and swish-check records, and every other engine check and replay is unchanged. `script/lint`, `script/falsifications`, `verify.yml` and `falsifications.yml` call the wrapper.
+- **The coverage floor:** `script/coverage` generates the lcov from nife's own selection and calls the pinned `helpers/coverage-floor.sh` with `--skip-build-scripts`, `--skip-missing-files`, the host-excluded prefixes and the stick_maker prefixes, and `--summary target/llvm-cov/floor.txt`, which `script/metrics` reads. The selection, the derivations and the floor itself stay nife's; `script/lint` runs the pinned selftest.
 - **The fmt engine:** `script/fmt` calls the pinned `helpers/fmt.sh`, which derives every workspace boundary in the tree (the root manifest and every tracked `Cargo.toml` declaring `[workspace]`), skips `vendor/`, and takes one `--exclude` for `c_library/`, which is rustfmt's `skip_children` over nife's own files because `cargo fmt` would follow its `#[path]` module into the vendored relibc. The engine is told about a boundary, never about a crate; `script/lint` runs the pinned selftest.
 - **The cache scope check:** `script/lint` calls `vendor/crate-workflows/helpers/cache_save_scope.py` with `--root . --warmer main-caches`; the warmer's job and steps stay in nife's `ci.yml`.
 - **The package list and the process bound:** `helpers/apt-packages.sh` and `helpers/qemu-bounded.sh` are thin wrappers, and `script/lint` runs the pinned `apt-packages-selftest.sh`, `live-process-selftest.sh` and `qemu-bounded-selftest.sh`; the package file and the emulator the bound starts stay nife's. `helpers/live-process.sh` is a wrapper over the pinned copy for the selftests that source it.

@@ -11,14 +11,14 @@
 name = crate-workflows
 # The template publishes no version. Its release tags (v7 and so on) mark the workflows callers
 # pin, not these files, so the abbreviated commit stands in.
-version = f74a2ac
+version = 03b3b71
 
 source = git
 
-url = https://github.com/partsfoundry/crate-workflows/archive/f74a2ac8609501ea98cbae71f09245367ab264b8.tar.gz
-sha256 = 94aca041cc8b9993678c768f818339b8c3b632bd96fc6293913d84a0613375db
+url = https://github.com/partsfoundry/crate-workflows/archive/03b3b711061e056b0798135bdff0356ecb751d4c.tar.gz
+sha256 = 726374c93a31761ede301bea01b08b7368db7e415e495c602ae8c745c75ef567
 
-vcs = f74a2ac8609501ea98cbae71f09245367ab264b8
+vcs = 03b3b711061e056b0798135bdff0356ecb751d4c
 
 divergence = vendor/crate-workflows.divergence.patch
 

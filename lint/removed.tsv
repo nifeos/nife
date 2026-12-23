@@ -21,3 +21,4 @@ helpers/comment_block_ratchet.py	2026-12-13	1ff7010ab29705c8570218b570fc86a060e3
 lint/comment-block-baseline.tsv	2026-12-13	9ecce90d36e9b900f07996be743ccf5d80bc52c5	its one cap row is the fixed limit in script/lint, and its in-body row moved to lint/ratchet.tsv (nifeos/record#609 F6 D)
 lint/passive-baseline.tsv	2026-12-13	2237fe65ed1a63e4cd2438a88064a248f53fec64	passive_voice.py --counts and crate-workflows' fixed checks and the ratchet in lint/ratchet.tsv replaced it (nifeos/record#609 F6 D)
 helpers/lane-owner-selftest.sh	2026-12-16	94d43b2ce364a5334c037e68167f6ceedfda83ef	the pinned template's vendor/crate-workflows/helpers/lane-owner-selftest.sh replaces it, and script/lint runs that copy (#4865)
+helpers/coverage-floor-selftest.sh	2026-12-23	5c549fc1f9a8ef45ead853b58df27fd1db6960d3	the pin carries partsfoundry/crate-workflows#431, so script/lint runs the pinned selftest directly (#5170)

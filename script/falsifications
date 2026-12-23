@@ -111,14 +111,17 @@
 # **Kani records are replayed by crate-workflows' engine, not by this script** (nifeos/record#609, F5
 # ruled D on 2026-12-13). A Kani record names its patch from its crate
 # (`falsifications/<module.path>.<harness>.patch`), the patch's own paths start at the crate, and
-# `vendor/crate-workflows/helpers/falsify.py --manifest-path <package>/Cargo.toml` replays it:
+# `helpers/falsify.py --manifest-path <package>/Cargo.toml` replays it through the pinned engine:
 # `--check --exact-patches` in `script/lint`, and `--shard K/N` in the sweeps, with `--plan` giving
 # each package's shard count (`--plan-kani`, `--plan-since`). A patch's `Architecture:` line names
 # the hosts that compile its harness, and the engine reports it hostless elsewhere; the riscv64
-# records are replayed with `--architecture riscv64` against the patched Kani. **What stays here
-# is the kernel `#[test_case]`, host-test and swish-check replay, `--mutants`, the new-test ratchet,
-# and the checks the engine does not make over Kani records (an unclaimed patch, a cover-only body,
-# the count `script/lint` compares).** This script still reads each Kani record, to check those.
+# records are replayed with `--architecture riscv64` against the patched Kani. The engine reads
+# only `#[kani::proof]` harnesses and loom models, so `helpers/falsify.py` passes this script's
+# `--engine-claims <manifest>` to its unclaimed-patch check: the paths nife's kernel `#[test_case]`,
+# host-test and swish-check records accept for that package. **What stays here is the kernel
+# `#[test_case]`, host-test and swish-check replay, `--mutants`, the new-test ratchet, the
+# unclaimed-patch and cover-only checks over every record kind, and the count `script/lint`
+# compares.** This script still reads each Kani record, to check those and for `--engine-claims`.
 #
 # The block, which is all the lint checks:
 #
@@ -143,6 +146,9 @@
 #                                           copied between scripts, and nothing notices when they drift))
 #   script/falsifications --plan-kani [<base>]   the Kani (package, shard) pairs, as a JSON list last
 #   script/falsifications --kani-manifests  the Cargo.toml of each package carrying a Kani harness
+#   script/falsifications --engine-claims <manifest>  paths in one package's falsifications/ that
+#                                           nife's records accept, package-relative, for the
+#                                           shared engine's unclaimed-patch check
 #   script/falsifications --sweep [package] apply every recorded patch, require red, revert
 #                                           (the weekly job, falsifications.yml, goes red on a finding,
 #                                           and on a selection that replays nothing)
@@ -1554,6 +1560,57 @@ def swish_host_test_selftest():
     return bad
 
 
+def engine_claims_selftest():
+    """Holds `engine_claims()` to the three directions a package can hold: a host record's patch
+    is claimed, a known gap is claimed, and a patch no record names and `unclaimed()` calls rot is
+    not. 0 when it holds.
+
+    Name: provisional, minted 2026-12-23 (UTC) by lane/5170-crate-workflows-pin.
+    """
+    import tempfile
+    global root
+    kept, bad = root, 0
+    with tempfile.TemporaryDirectory() as root:
+        def git(*argv):
+            return subprocess.run(["git", "-c", "user.name=selftest", "-c", "user.email=selftest@localhost",
+                                   "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", "-C", root]
+                                  + list(argv), check=True, capture_output=True, text=True).stdout.strip()
+
+        def put(path, text):
+            os.makedirs(os.path.dirname(os.path.join(root, path)), exist_ok=True)
+            with open(os.path.join(root, path), "w") as f:
+                f.write(text)
+
+        def diff(name):
+            return ("diff --git a/pkg/%s b/pkg/%s\n"
+                    "new file mode 100644\n"
+                    "--- /dev/null\n"
+                    "+++ b/pkg/%s\n"
+                    "@@ -0,0 +1 @@\n"
+                    "+defect\n") % (name, name, name)
+
+        try:
+            git("init", "-q")
+            put("pkg/src/lib.rs", "fn a_nontest() {}\n")
+            put("pkg/falsifications/m.a_host.patch", diff("a_host.txt"))
+            put("pkg/falsifications/m.a_nontest.patch",
+                "Falsifies `pkg::m::a_nontest`.\n" + diff("a_nontest.txt"))
+            put("pkg/falsifications/m.a_rot.patch", diff("a_rot.txt"))
+            git("add", "-A")
+            git("commit", "-qm", "x")
+            pkg = Package("pkg", "pkg", [])
+            record = HostTest(pkg, ("t", "lib", "t.rs"), "a_host", "pkg/src/lib.rs", 1,
+                              "replayable `pkg/falsifications/m.a_host.patch`", 1, [])
+            want = ["falsifications/m.a_host.patch", "falsifications/m.a_nontest.patch"]
+            got = engine_claims(pkg, [], [record])
+            if got != want:
+                print("falsifications --selftest: engine claims: wanted %s, got %s" % (want, got))
+                bad += 1
+        finally:
+            root = kept
+    return bad
+
+
 def selftest():
     """Fixtures, the git ones in scratch repositories. Exit non-zero if any expectation fails."""
     # A hook exports GIT_DIR, which outranks `-C` and would aim the fixtures' git at the real
@@ -1678,7 +1735,8 @@ def selftest():
             print("falsifications --selftest: Replay line, %s: wanted %d problem(s), got %r"
                   % (what, want, problem))
             bad_heads += 1
-    if bad_heads or compile_selftest() or check_selftest() or swish_host_test_selftest():
+    if (bad_heads or compile_selftest() or check_selftest() or swish_host_test_selftest()
+            or engine_claims_selftest()):
         return 1
     old = "#[test_case]\nfn an_old_claim() {}\n"
     pre = ("kernel/", "system_tests/")
@@ -1901,6 +1959,38 @@ def unclaimed(path, pkgs):
         return "rot", ("it falsifies `%s`, and no function of that name exists in `%s` any more"
                        % (target, pkg.reldir))
     return "gap", "%s (%s), which no Kani harness declares" % (target, found[0])
+
+
+def engine_claims(pkg, hs, kts):
+    """The patches in one package's `falsifications/` that nife's records accept, package-relative.
+
+    A Kani or loom record is the engine's own; every other record kind is nife's, and
+    `helpers/falsify.py` hands this list to the engine's unclaimed-patch check so a package holding
+    both kinds does not have the second called unclaimed. `hs` are the Kani harnesses and `kts` the
+    kernel-test, host-test and swish-check records; a record's patch is `patch` when it is
+    `replayable` and `attested_patch` otherwise, and one that names none is skipped. Every patch no
+    such record claimed is returned only when `unclaimed()` calls it a known gap; a patch it calls
+    rot stays the engine's to refuse.
+
+    Name: provisional, minted 2026-12-23 (UTC) by lane/5170-crate-workflows-pin.
+    """
+    claimed = set()
+    for h in list(hs) + list(kts):
+        if h.package != pkg.name:
+            continue
+        path = h.patch if h.state == "replayable" else h.attested_patch
+        if not path:
+            continue
+        if pkg.reldir and path.startswith(pkg.reldir + "/"):
+            path = path[len(pkg.reldir) + 1:]
+        claimed.add(path)
+    for path in patch_files([pkg]):
+        rel = path[len(pkg.reldir) + 1:] if pkg.reldir and path.startswith(pkg.reldir + "/") else path
+        if rel in claimed:
+            continue
+        if unclaimed(path, [pkg])[0] == "gap":
+            claimed.add(rel)
+    return sorted(claimed)
 
 
 def defining_files(repo, reldir, fn):
@@ -2991,7 +3081,7 @@ def sweep_plan(records, times):
 # at a time (`--manifest-path`), `KANI_RECORDS_PER_SHARD` replays to a shard. The engine counts the
 # shards itself (`--plan`), so a package with one record gets one and the kernel gets its share.
 KANI_RECORDS_PER_SHARD = 10
-FALSIFY = os.path.join(root, "vendor", "crate-workflows", "helpers", "falsify.py")
+FALSIFY = os.path.join(root, "helpers", "falsify.py")
 
 
 def kani_entries(names):
@@ -3449,6 +3539,19 @@ elif mode == "--kani-manifests":
     for pkg in sorted(pkgs, key=lambda p: p.reldir):
         if any(h.package == pkg.name for h in hs):
             print(pkg.reldir + "/Cargo.toml")
+elif mode == "--engine-claims":
+    # `helpers/falsify.py` asks one package's accepted paths through this mode, package-relative:
+    # the unit the engine's unclaimed-patch check reads.
+    if len(args) != 2:
+        sys.exit("usage: script/falsifications --engine-claims <manifest>")
+    manifest = os.path.realpath(os.path.join(root, args[1]))
+    found = next((p for p in pkgs
+                  if os.path.realpath(os.path.join(root, p.reldir, "Cargo.toml")) == manifest), None)
+    if found is None:
+        sys.exit("script/falsifications: --engine-claims: %s is not a workspace package's Cargo.toml"
+                 % args[1])
+    for path in engine_claims(found, hs, kts):
+        print(path)
 elif mode in ("--compile-since", "--plan-compile-since"):
     if len(args) < 2:
         sys.exit("usage: script/falsifications %s <base-ref>" % mode)

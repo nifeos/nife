@@ -362,11 +362,7 @@ echo "==> the coverage floor: its exemptions, its skips and its summary"
 # The pinned engine's own fixtures: the floor and the exemptions written from the repository root,
 # a build script's failure paths, a stale report entry, a derived prefix, and the summary
 # `script/metrics` reads. script/coverage passes nife's skips to this engine.
-# helpers/coverage-floor-selftest.sh strips a trailing slash from TMPDIR (macOS's default;
-# partsfoundry/crate-workflows#431) and its own selftest emulates BSD and GNU mktemp, which keep
-# the doubled slash, so the strip is held on a host whose uutils mktemp collapses it.
-helpers/coverage-floor-selftest.sh --selftest >/dev/null
-helpers/coverage-floor-selftest.sh >/dev/null
+sh vendor/crate-workflows/helpers/coverage-floor-selftest.sh >/dev/null
 
 echo "==> the fmt engine derives every workspace boundary"
 # lint-scope: code
@@ -3293,10 +3289,13 @@ echo "==> every Kani harness carries a falsification record"
 #    (nifeos/record#609, F5), package by package: a record names its patch from its crate, every
 #    harness carries a record, and each patch applies with no offset and no fuzz
 #    (`--exact-patches`). The package list is derived (`--kani-manifests`), never written here.
+#    The engine is called through `helpers/falsify.py`, which adds nife's accepted paths for the
+#    kernel, host-test and swish-check records to the engine's unclaimed-patch check; every other
+#    engine check remains the engine's own.
 for manifest in $("$(dirname "$0")/falsifications" --kani-manifests); do
-	python3 "$(dirname "$0")/../vendor/crate-workflows/helpers/falsify.py" --check --exact-patches \
+	python3 "$(dirname "$0")/../helpers/falsify.py" --check --exact-patches \
 		--manifest-path "$manifest" >/dev/null || {
-		python3 "$(dirname "$0")/../vendor/crate-workflows/helpers/falsify.py" --check --exact-patches \
+		python3 "$(dirname "$0")/../helpers/falsify.py" --check --exact-patches \
 			--manifest-path "$manifest"
 		exit 1
 	}

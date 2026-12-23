@@ -24,17 +24,29 @@ line has no record. The record's first line is
 
     /// Falsification: replayable `falsifications/<module.path>.<harness>.patch`
 
+or, for a harness with more than one scenario, a comma-separated list of patches on that one
+record:
+
+    /// Falsification: replayable `falsifications/<module.path>.<harness>.patch`, `falsifications/<module.path>.<harness>.<scenario>.patch`
+
 or
 
     /// Falsification: unfalsifiable, followed by at least a 200-character reason.
 
-`--check` is form only: every harness carries a record, the named patch exists, contains a
-unified diff, applies with `git apply --check -p1`, and an `unfalsifiable` reason is long enough
+One record per harness holds: the list goes on the one `Falsification:` line, never on a second
+`Falsification:` line, and may wrap onto the next `///` line only after a comma. Only the
+comma-separated list right after the state word names patches; prose after it and a second
+`Falsification:` line name none. Each patch in a list is applied and replayed alone, and each must
+turn the one harness red; the replay's red or failure line names the patch, so it still says which
+defect it caught. `--check` is form only: every harness carries a record, a record names no
+patch more than once, every `falsifications/*.patch` file is named by a replayable record (a file
+no record names fails, naming the file; there is no baseline), each named patch exists, contains
+a unified diff, applies with `git apply --check -p1`, and an `unfalsifiable` reason is long enough
 to be a reason. This is the half nife runs in its lint, and the half that never needs Kani.
 
 A patch is anchored on the text it replaces, not its line number. Each hunk of a recorded patch
-carries one line in its prose head, the text before its first `diff --git ` line, beside
-`Architecture:`:
+carries one line in its prose head, the text before its first `diff --git `, `--- ` or `@@ ` line,
+beside `Architecture:`:
 
     Region: <hunk> <path> <item> sha256:<64 lowercase hex digits>
 
@@ -47,24 +59,31 @@ removed lines, in file order, each terminated by one LF. The recorder and the fi
 
 The check finds that region inside the named item. A hunk whose region is at its recorded line is
 accepted silently. One that has moved, whole and unchanged, is accepted and prints one notice naming
-the line and the distance. One whose text changed is refused, even when it would still apply, and the
-refusal names the region. A patch with no `Region:` line is held to its line numbers exactly as
+the line and the distance. One whose text changed is refused, even when it would still apply, and
+the refusal names the region. A patch with no `Region:` line is held to its line numbers exactly as
 before, and warns. `--record` is the only writer of a header: it derives the patch from the source,
 repairs the hunk numbers, and stores nothing until the candidate has no region finding, applies with
-`git apply --check`, and, unless `--no-replay`, turns its harness red. A move-only weakening, whose
-removed and added lines are equal but whose post-image differs from its pre-image, is recorded like
-any other hunk: its `Region:` line digests the moved span's pre-image. A hunk whose post-image equals
-its pre-image weakens nothing and is refused. proofs.yml's
-`require-falsification-regions` input makes a missing or changed region fail.
+`git apply --check`, and, unless `--no-replay`, turns its harness or loom model red. A replay that
+does not is refused with the reason in parentheses after the refusal message: the loom detail from
+`loom_verdict`, or for Kani the timeout, the missing verdict line, the surviving harness or the
+count of harnesses that ran. With `--loom` it replays the loom model with `RUSTFLAGS="--cfg loom -D
+warnings" cargo test --release --lib <module path>::<model> -- --exact` and reads the `loom_verdict`
+verdict, as the `--loom` replay does; without it the Kani replay and its `VERDICT` judge the run. A
+move-only weakening, whose removed and added lines are equal but whose post-image differs from its
+pre-image, is recorded like any other hunk: its `Region:` line digests the moved span's pre-image. A
+hunk whose post-image equals its pre-image weakens nothing and is refused. proofs.yml's
+`require-falsification-regions` input makes a missing or changed region fail. `--record` writes the
+record's single patch; a record naming a list needs `--write PATH`.
 
 
-Without `--check` the patches replay: each is applied, its harness runs alone, and the run must
-FAIL. The verdict comes from Kani's own summary line, `N successfully verified harnesses, M
-failures, T total`: the patch did its work only when exactly one harness ran and it failed. A
-harness that still passes with its patch applied is a survivor, and survivors fail this gate; a
-run whose summary cannot be parsed is an error, which is neither red nor a survivor and also
-fails. A patch that no longer applies is a failure, never a skip: a stale patch is a record that
-lies.
+Without `--check` the patches replay: each patch a record names is applied alone, its harness runs
+alone, and the run must FAIL. Every patch in a list must turn the one harness red, so a list where
+one patch turns it red and another survives, errors or fails to apply fails the record. The verdict
+comes from Kani's own summary line, `N successfully verified harnesses, M failures, T total`: the
+patch did its work only when exactly one harness ran and it failed. A harness that still passes
+with its patch applied is a survivor, and survivors fail this gate; a run whose summary cannot be
+parsed is an error, which is neither red nor a survivor and also fails. A patch that no longer
+applies is a failure, never a skip: a stale patch is a record that lies.
 
 Each harness replays in its own Cargo target. `cargo metadata` gives the package's library and
 binary targets (`crate_targets`); a harness's module path is computed from its target's root, so a
@@ -81,11 +100,13 @@ own session is not killed; if it holds the output, the read stops DRAIN_SECONDS 
 kill. A timeout still fails the record.
 
 A harness only some hosts compile is declared in its patch's prose head, the text before the first
-`diff --git ` line, by one line `Architecture: aarch64` or `Architecture: aarch64, x86_64` naming
-architectures from `ARCHITECTURES` (aarch64, riscv64, x86_64). `--check` fails on a line that is
-malformed, repeated or names another architecture. When a replay gets no verdict line, Kani says
+`diff --git `, `--- ` or `@@ ` line, by one line `Architecture: aarch64` or
+`Architecture: aarch64, x86_64` naming architectures from `ARCHITECTURES` (aarch64, riscv64,
+x86_64). `--check` fails on a line that is malformed, repeated or names another architecture. When
+a replay gets no verdict line, Kani says
 `Failed to match the following harness`, the patch declares architectures and this host is not one
-of them, the verdict is `hostless` and is not a failure; every other case keeps its verdict.
+of them, the verdict is `hostless` and is not a failure; every other case keeps its verdict. Every
+patch in one record declares the same `Architecture:` set; `--check` fails when two differ.
 
 A foreign run replays for an architecture other than the host's, `--architecture ARCH` (one of
 `ARCHITECTURES`, default the host's). Stock Kani compiles for the host it runs on, and cargo finds
@@ -110,11 +131,12 @@ harness's own `#[kani::stub]` attributes are the per-proof part; the table enabl
 `--loom` reads loom models instead, for the loom job. A loom model is a `#[test]` whose body names
 `loom::model`. Its record is opt-in: a model with no `Falsification:` line above it (attributes
 such as `#[should_panic]` may sit between) is not counted, and a crate whose models carry none has
-nothing to falsify. A record has the same form and the same `--check`. The replay applies the
-patch, runs that one model with `RUSTFLAGS="--cfg loom -D warnings" cargo test --release --lib
-<module path>::<model> -- --exact`, and reads cargo's summary: the patch did its work only when
-exactly one test ran and it failed (`running 1 test`, `test result: FAILED. 0 passed; 1 failed`).
-A model that still passes is a survivor, and a run that selects no test or several is an error.
+nothing to falsify. A record has the same form and the same `--check`, list form included. The
+replay applies each patch a record names alone, runs that one model with `RUSTFLAGS="--cfg loom -D
+warnings" cargo test --release --lib <module path>::<model> -- --exact`, and reads cargo's summary:
+the patch did its work only when exactly one test ran and it failed (`running 1 test`,
+`test result: FAILED. 0 passed; 1 failed`). Every patch must fail that one model. A model that
+still passes is a survivor, and a run that selects no test or several is an error.
 
 `--plan PER_SHARD` prints how many shards the Kani replays take: the replayable records divided
 by PER_SHARD, rounded up, and 0 when there is none. `--shard K/N` replays only shard K (counted
@@ -157,16 +179,13 @@ DRAIN_SECONDS = 5
 
 def patch_architectures(text):
     """The architectures a patch declares in its prose head (the text before its first
-    `diff --git ` line), as a tuple; None when the head has no line starting `Architecture:`.
+    `diff --git `, `--- ` or `@@ ` line), as a tuple; None when the head has no line starting
+    `Architecture:`.
 
     The line is `Architecture: aarch64` or `Architecture: aarch64, x86_64`, one line only, every
     name in ARCHITECTURES. Anything else raises ValueError naming the line.
     """
-    head = []
-    for line in text.splitlines():
-        if line.startswith('diff --git '):
-            break
-        head.append(line)
+    head = patch_head(text)
     declared = [l for l in head if l.startswith('Architecture:')]
     if not declared:
         return None
@@ -252,10 +271,10 @@ def region_digest(lines):
 
 
 def patch_head(text):
-    """The patch's prose head: its lines before the first `diff --git ` line."""
+    """The patch's prose head: its lines before the first `diff --git `, `--- ` or `@@ ` line."""
     out = []
     for line in text.splitlines():
-        if line.startswith('diff --git '):
+        if line.startswith(('diff --git ', '--- ', '@@ ')):
             break
         out.append(line)
     return out
@@ -607,13 +626,14 @@ def weakening_hunks(text):
     """(target_path, [(old_start_or_None, body)]) from a weakening as a unified diff.
 
     `diff --git` and `---`/`+++` lines are optional, and `@@` lines are optional but honored as a
-    line hint.
+    line hint. A `+++ ` line's path is cut at its first tab, where GNU `diff -u` writes a
+    timestamp.
     """
     lines = text.splitlines()
     path = None
     for line in lines:
         if line.startswith('+++ '):
-            target = line[4:].strip()
+            target = line[4:].split('\t', 1)[0].strip()
             path = target[2:] if target.startswith('b/') else target
             break
     starts = [i for i, line in enumerate(lines) if line.startswith('@@ ')]
@@ -647,14 +667,16 @@ def _range(start, count):
 
 
 def record(root, harness, patch_rel, weakening=None, dry_run=False, no_replay=False,
-           out=None, err=None):
+           out=None, err=None, loom=False):
     """Record a patch's Region: headers from the source. Returns an exit code.
 
-    The only writer of a Region: line and a hunk header. It derives each hunk from the tree,
-    refuses when the weakening is stale or ambiguous, and stores nothing until the candidate has
-    no region finding, applies with `git apply --check`, and, unless `no_replay`, turns its
-    harness red. A text with no prose head of its own, such as a bare diff, keeps the head of the
-    patch already stored at that path.
+    The only writer of a Region: line and a hunk header. It derives each hunk from the tree, refuses
+    when the weakening is stale or ambiguous, and stores nothing until the candidate has no region
+    finding, applies with `git apply --check`, and, unless `no_replay`, turns its harness or loom
+    model red. A replay that does not turn it red is refused naming the reason. `loom` chooses the
+    loom model reader and the loom replay, as `--loom` does; false replays the Kani harness. A text
+    with no prose head of its own, such as a bare diff, keeps the head of the patch already stored
+    at that path.
     """
     out = out or sys.stdout
     err = err or sys.stderr
@@ -717,6 +739,13 @@ def record(root, harness, patch_rel, weakening=None, dry_run=False, no_replay=Fa
             start = chosen[0]
         else:
             start = occ[0]
+        for prev in infos:
+            prev_start = prev['found'] - 1
+            if start < prev_start + prev['old_count'] and prev_start < start + len(pre):
+                print(f'hunk {n}: the text it replaces overlaps hunk {prev["n"]} at line '
+                      f'{prev["found"]} of {target_path}; a weakening replaces each line once',
+                      file=err)
+                return 1
         item = item_at(file_text, start + removed[0] + 1) or '-'
         digest = region_digest(pre)
         old_count = len(pre)
@@ -789,22 +818,51 @@ def record(root, harness, patch_rel, weakening=None, dry_run=False, no_replay=Fa
             timed_out = False
             try:
                 targets, _ = crate_layout(root)
-                match = next((r for r in records(root)
+                source = loom_records(root) if loom else records(root)
+                match = next((r for r in source
                               if module_prefix(r[0], root, targets) + r[2] == harness), None)
                 if match is None:
-                    print(f'record: {harness} names no harness in this crate', file=err)
+                    if loom:
+                        print(f'record: {harness} names no loom model in this crate', file=err)
+                    else:
+                        print(f'record: {harness} names no harness in this crate', file=err)
                     return 1
                 f, line, name, state, _path, _rest = match
                 qualified = module_prefix(f, root, targets) + name
-                _code, verdict, _elapsed, timed_out = run_bounded(
-                    kani_argv(f, root, targets, qualified), 900, root)
+                if loom:
+                    _code, verdict_out, _elapsed, timed_out = run_bounded(
+                        ['cargo', 'test', '--release', '--lib', qualified, '--', '--exact'], 900,
+                        root, {'RUSTFLAGS': '--cfg loom -D warnings'})
+                else:
+                    _code, verdict, _elapsed, timed_out = run_bounded(
+                        kani_argv(f, root, targets, qualified), 900, root)
             finally:
                 git_apply(root, Path(tmp_rel), '-R')
-            m = VERDICT.search(verdict)
-            if timed_out or m is None or not (int(m.group(3)) == 1 and int(m.group(2)) == 1):
-                print(f'record: {harness} did not turn red under the candidate; nothing written',
-                      file=err)
-                return 1
+            if loom:
+                loom_state, detail = loom_verdict(verdict_out)
+                red = not timed_out and loom_state == 'red'
+                if not red:
+                    reason = 'the replay exceeded 900s' if timed_out else detail
+                    print(f'record: {harness} did not turn red under the candidate; nothing '
+                          f'written ({reason})', file=err)
+                    return 1
+            else:
+                m = VERDICT.search(verdict)
+                if timed_out:
+                    reason = 'the replay exceeded 900s'
+                elif m is None:
+                    reason = 'no Kani verdict line; the run errored'
+                elif int(m.group(3)) == 1 and int(m.group(2)) == 0:
+                    reason = 'the harness passed with the patch applied'
+                elif int(m.group(3)) == 1 and int(m.group(2)) == 1:
+                    reason = ''
+                else:
+                    reason = (f'ran {m.group(3)} harnesses ({m.group(2)} failures); the patch '
+                              f'must turn exactly one red')
+                if reason:
+                    print(f'record: {harness} did not turn red under the candidate; nothing '
+                          f'written ({reason})', file=err)
+                    return 1
         if dry_run:
             out.write(candidate)
         else:
@@ -898,11 +956,23 @@ def inline_modules(text):
     return per_line
 
 
+def record_paths(rest):
+    """The patch paths in the leading comma-separated list at the start of a record's rest, in
+    order; () when it names none. Only the list right after the state word names patches, so a
+    later backticked path in the prose names none. (Provisional name, minted by this lane.)"""
+    m = re.match(r'^((?:`[^`]+\.patch`)(?:\s*,\s*`[^`]+\.patch`)*)', rest)
+    if not m:
+        return ()
+    return tuple(re.findall(r'`([^`]+\.patch)`', m.group(1)))
+
+
 def records(root):
-    """[(file, line, fn, state, path, reason)] for every Kani harness under root.
+    """[(file, line, fn, state, paths, reason)] for every Kani harness under root.
 
     fn is the harness name inside its file: the enclosing inline modules, then the function
     (`verification::h`). The file's own module path is added in front when Kani is asked for it.
+    For a replayable record, paths is a tuple of the patch paths the record names, in order; it is
+    () for an unfalsifiable record or when it names none.
     """
     out = []
     for f in sorted((root / 'src').rglob('*.rs')):
@@ -921,7 +991,7 @@ def records(root):
             if name is not None and n < len(nested) and nested[n]:
                 name = '::'.join(nested[n] + [name])
             if name is None:
-                out.append((f, n + 1, None, '', '', 'no fn follows the harness attribute'))
+                out.append((f, n + 1, None, '', (), 'no fn follows the harness attribute'))
                 continue
             start = n
             while start > 0 and lines[start - 1].lstrip().startswith('#['):
@@ -935,19 +1005,15 @@ def records(root):
             if record is not None:
                 m = re.match(r'Falsification:\s*(\w+)[,: ]*(.*)', ' '.join(comment[record:]))
             if not m:
-                out.append((f, n + 1, name, '', '',
+                out.append((f, n + 1, name, '', (),
                             'the comment above the harness carries no "Falsification:" record'))
                 continue
             state, rest = m.group(1), m.group(2)
             if state not in STATES:
-                out.append((f, n + 1, name, state, '',
+                out.append((f, n + 1, name, state, (),
                             f'unknown state {state!r}; want replayable or unfalsifiable'))
                 continue
-            path = ''
-            pm = re.search(r'`([^`]+\.patch)`', rest)
-            if pm:
-                path = pm.group(1)
-            out.append((f, n + 1, name, state, path, rest))
+            out.append((f, n + 1, name, state, record_paths(rest) if state == 'replayable' else (), rest))
     return out
 
 
@@ -973,9 +1039,11 @@ def body_of(code, start):
 
 
 def loom_records(root):
-    """[(file, line, fn, state, path, reason)] for every loom model under root that carries a
+    """[(file, line, fn, state, paths, reason)] for every loom model under root that carries a
     `Falsification:` record. A loom model is a `#[test]` whose body names `loom::model`; a model
-    without a record is skipped, since loom records are opt-in."""
+    without a record is skipped, since loom records are opt-in. For a replayable record, paths is a
+    tuple of the patch paths the record names, in order; it is () for an unfalsifiable record or
+    when it names none."""
     out = []
     for f in sorted((root / 'src').rglob('*.rs')):
         source = f.read_text()
@@ -1009,13 +1077,16 @@ def loom_records(root):
             if record is None:
                 continue
             m = re.match(r'Falsification:\s*(\w+)[,: ]*(.*)', ' '.join(comment[record:]))
+            if not m:
+                out.append((f, n + 1, name, '', (),
+                            'the comment above the model carries no "Falsification:" state'))
+                continue
             state, rest = m.group(1), m.group(2)
             if state not in STATES:
-                out.append((f, n + 1, name, state, '',
+                out.append((f, n + 1, name, state, (),
                             f'unknown state {state!r}; want replayable or unfalsifiable'))
                 continue
-            pm = re.search(r'`([^`]+\.patch)`', rest)
-            out.append((f, n + 1, name, state, pm.group(1) if pm else '', rest))
+            out.append((f, n + 1, name, state, record_paths(rest) if state == 'replayable' else (), rest))
     return out
 
 
@@ -1163,8 +1234,10 @@ def signal_session(session_id, sig):
 def replay_loom(root, recs, limit, targets):
     bad = False
     env = dict(os.environ, RUSTFLAGS='--cfg loom -D warnings')
-    for f, line, name, state, path, _rest in recs:
-        if state != 'replayable' or not path:
+    for f, line, name, state, path, _rest in ((*r[:4], p, r[5]) for r in recs for p in (r[4] or ('',))):
+        if state != 'replayable':
+            continue
+        if not path:
             continue
         qualified = module_prefix(f, root, targets) + name
         apply_in = git_apply(root, Path(path), '')
@@ -1267,11 +1340,55 @@ def file_mods(rel, targets):
     return tail
 
 
+def claimed_paths(root):
+    """The patch paths every replayable Kani harness and loom model record claims.
+
+    The union of both record kinds is intentional: a crate may carry Kani harness records and loom
+    model records in one `falsifications/` directory, so `--check` and `--loom --check` must not
+    call the other kind's patch unclaimed. (Provisional name, minted by this lane.)
+    """
+    return {path for r in records(root) + loom_records(root) if r[3] == 'replayable' for path in r[4]}
+
+
 def check(root, recs, exact=False, require_regions=False):
     bad = False
-    for f, line, name, state, path, rest in recs:
+    claimed = claimed_paths(root)
+    for f, line, name, state, paths, _rest in recs:
+        if state != 'replayable' or len(paths) < 2:
+            continue
+        where = f'{f.relative_to(root)}:{line}'
+        for path in dict.fromkeys(paths):
+            if paths.count(path) > 1:
+                print(f'falsify: {where}: the record names {path} more than once', file=sys.stderr)
+                bad = True
+        declared_sets = []
+        for path in paths:
+            try:
+                text = (root / path).read_text()
+            except OSError:
+                continue
+            try:
+                declared = patch_architectures(text)
+            except ValueError:
+                continue  # the per-path loop reports the malformed line
+            declared_sets.append((path, set(declared or ())))
+        differing = next(((declared_sets[i], declared_sets[j])
+                          for i in range(len(declared_sets))
+                          for j in range(i + 1, len(declared_sets))
+                          if declared_sets[i][1] != declared_sets[j][1]), None)
+        if differing is not None:
+            (path1, a), (path2, b) = differing
+            print(f'falsify: {where}: the patches of one record must declare the same '
+                  f'Architecture: set; {path1} declares {", ".join(sorted(a)) or "none"}, '
+                  f'{path2} declares {", ".join(sorted(b)) or "none"}', file=sys.stderr)
+            bad = True
+    for f, line, name, state, path, rest in ((*r[:4], p, r[5]) for r in recs for p in (r[4] or ('',))):
         where = f'{f.relative_to(root)}:{line}'
         if name is None:
+            print(f'falsify: {where}: {rest}', file=sys.stderr)
+            bad = True
+            continue
+        if state not in STATES:
             print(f'falsify: {where}: {rest}', file=sys.stderr)
             bad = True
             continue
@@ -1324,8 +1441,9 @@ def check(root, recs, exact=False, require_regions=False):
                 else:
                     print(f'::warning title=falsification patch region::{msg}')
             continue
+        write = f' --write {path}' if len(record_paths(rest)) > 1 else ''
         sentence = (f'{where}: patch {path} carries no Region: line, so its hunks are held to '
-                    f'their line numbers; record it with python3 helpers/falsify.py --record {name}')
+                    f'their line numbers; record it with python3 helpers/falsify.py --record {name}{write}')
         if require_regions:
             print(f'falsify: {sentence}', file=sys.stderr)
             bad = True
@@ -1342,6 +1460,16 @@ def check(root, recs, exact=False, require_regions=False):
             else:
                 print(f'::warning title=falsification patch drifted::{msg} This becomes an error '
                       f'when the crate sets `exact-falsification-patches`.')
+    falsifications = root / 'falsifications'
+    if falsifications.is_dir():
+        for p in sorted(falsifications.glob('*.patch')):
+            if not p.is_file():
+                continue
+            rel = p.relative_to(root).as_posix()
+            if rel not in claimed:
+                print(f'falsify: {rel}: no Falsification: record names this patch; add it to a '
+                      f'replayable record\'s list or remove it', file=sys.stderr)
+                bad = True
     return bad
 
 
@@ -1380,7 +1508,7 @@ def select_records(root, recs, arch, host):
     record; a foreign run, only the replayable records whose patch declares `arch`."""
     if arch == host:
         return recs, 0
-    chosen = [r for r in recs if r[3] == 'replayable' and r[4] and declares(root, r[4], arch)]
+    chosen = [r for r in recs if r[3] == 'replayable' and any(declares(root, p, arch) for p in r[4])]
     return chosen, len(replayable(recs)) - len(chosen)
 
 
@@ -1409,8 +1537,10 @@ def replay(root, recs, limit, targets, arch=None, launcher=HOST_LAUNCHER, target
     foreign = arch != host
     triple = TARGET_TRIPLES[arch] if foreign else None
     bad = False
-    for f, line, name, state, path, _rest in recs:
-        if state != 'replayable' or not path:
+    for f, line, name, state, path, _rest in ((*r[:4], p, r[5]) for r in recs for p in (r[4] or ('',))):
+        if state != 'replayable':
+            continue
+        if not path:
             continue
         apply_in = git_apply(root, Path(path), '')
         if apply_in.returncode != 0:
@@ -1507,7 +1637,7 @@ def main(argv):
     ap.add_argument('--require-regions', action='store_true',
                     help='a patch whose recorded region is not where its header says fails, not warns')
     ap.add_argument('--record', metavar='HARNESS',
-                    help='write the patch named by this harness from the source, Region: lines and hunk numbers included')
+                    help='write the patch named by this harness or loom model from the source, Region: lines and hunk numbers included')
     ap.add_argument('--write', metavar='PATH', help='with --record, write this patch path instead of the record\'s')
     ap.add_argument('--weakening', metavar='FILE', help='with --record, the new weakening as a unified diff')
     ap.add_argument('--dry-run', action='store_true', help='with --record, print the candidate patch and write nothing')
@@ -1541,15 +1671,23 @@ def main(argv):
         if chosen is None:
             print(f'falsify: no replayable harness {args.record!r} under {root}', file=sys.stderr)
             return 1
-        patch_rel = args.write or chosen[4]
-        if not patch_rel:
+        if args.write:
+            patch_rel = args.write
+        elif len(chosen[4]) == 1:
+            patch_rel = chosen[4][0]
+        elif not chosen[4]:
             print(f'falsify: {args.record} names no patch; pass --write PATH', file=sys.stderr)
+            return 1
+        else:
+            print(f'falsify: {args.record} names {len(chosen[4])} patches; pass --write PATH',
+                  file=sys.stderr)
             return 1
         weakening = None
         if args.weakening:
             with open(args.weakening, encoding='utf-8', newline='') as fh:
                 weakening = fh.read()
-        return record(root, args.record, patch_rel, weakening, args.dry_run, args.no_replay)
+        return record(root, args.record, patch_rel, weakening, args.dry_run, args.no_replay,
+                      loom=args.loom)
     if args.loom and (args.plan is not None or args.shard is not None):
         print('falsify: --plan and --shard shard the Kani replays; the loom models run in one job',
               file=sys.stderr)
@@ -1598,15 +1736,19 @@ def main(argv):
             print(f'falsify: shard {k} of {n}: a record does not hold; see the findings above',
                   file=sys.stderr)
             return 1
-        print(f'==> falsify: shard {k} of {n}: {len(mine)} patch(es) turn their harness red')
+        print(f'==> falsify: shard {k} of {n}: '
+              f'{sum(len(r[4]) for r in mine)} patch(es) turn their harness red')
         return 0
+    bad = check(root, recs, args.exact_patches, args.require_regions)
     if not recs:
+        if bad:
+            print('falsify: a record does not hold; see the findings above', file=sys.stderr)
+            return 1
         if args.loom:
             print('falsify: no loom model under src/ carries a Falsification: record; nothing to falsify')
         else:
             print('falsify: no #[kani::proof] harness under src/; nothing to falsify')
         return 0
-    bad = check(root, recs, args.exact_patches, args.require_regions)
     if not args.check:
         try:
             targets, target_directory = crate_layout(root)
@@ -1652,9 +1794,9 @@ fn check_add() {
         recs = records(root)
         expect('one record', len(recs), 1)
         expect('state', recs[0][3], 'replayable')
-        expect('path', recs[0][4], 'falsifications/src.lib.check_add.patch')
+        expect('path', recs[0][4], ('falsifications/src.lib.check_add.patch',))
         expect('module path', file_mods('src/lib.rs', [('c', 'lib', 'src/lib.rs')]), [])
-        expect('conventional matches', bool(CONVENTIONAL.match(recs[0][4])), True)
+        expect('conventional matches', bool(CONVENTIONAL.match(recs[0][4][0])), True)
 
         (root / 'src' / 'lib.rs').write_text(
             '/// A comment with no record.\n#[kani::proof]\nfn h() {}\n')
@@ -1876,13 +2018,16 @@ fn check_add() {
         (root / 'falsifications').mkdir(exist_ok=True)
         for name, head in (('r', 'Architecture: riscv64\n'), ('x', 'Architecture: x86_64\n'), ('n', '')):
             (root / 'falsifications' / f'{name}.patch').write_text(head + body)
-        sel = [(root / 'src' / 'lib.rs', i, n, 'replayable', f'falsifications/{n}.patch', '')
+        sel = [(root / 'src' / 'lib.rs', i, n, 'replayable', (f'falsifications/{n}.patch',), '')
                for i, n in enumerate('rxn')]
+        sel.append((root / 'src' / 'lib.rs', 3, 'nr', 'replayable',
+                    ('falsifications/n.patch', 'falsifications/r.patch'), ''))
         expect('a foreign run selects the declaring record',
-               [r[2] for r in select_records(root, sel, 'riscv64', 'x86_64')[0]], ['r'])
+               [r[2] for r in select_records(root, sel, 'riscv64', 'x86_64')[0]], ['r', 'nr'])
         expect('a foreign run counts the rest', select_records(root, sel, 'riscv64', 'x86_64')[1], 2)
         expect('a host run selects every record',
-               [r[2] for r in select_records(root, sel, 'x86_64', 'x86_64')[0]], ['r', 'x', 'n'])
+               [r[2] for r in select_records(root, sel, 'x86_64', 'x86_64')[0]], ['r', 'x', 'n', 'nr'])
+        expect('a list record counts once', shard_count([sel[3]], 1), 1)
         expect('the left-out line', left_out_line(2, 'riscv64', 'x86_64'),
                '==> falsify: 2 record(s) declare no riscv64; a x86_64 run replays them')
 
@@ -1917,9 +2062,9 @@ fn check_add() {
         # Sharding: every replayable record lands on exactly one shard, round-robin in file order,
         # and an unfalsifiable record or a record with no patch is on none.
         f = root / 'src' / 'lib.rs'
-        fake = [(f, i, f'h{i}', 'replayable', f'falsifications/h{i}.patch', '') for i in range(7)]
-        fake.insert(3, (f, 99, 'u', 'unfalsifiable', '', 'reason'))
-        fake.insert(5, (f, 98, 'p', 'replayable', '', ''))
+        fake = [(f, i, f'h{i}', 'replayable', (f'falsifications/h{i}.patch',), '') for i in range(7)]
+        fake.insert(3, (f, 99, 'u', 'unfalsifiable', (), 'reason'))
+        fake.insert(5, (f, 98, 'p', 'replayable', (), ''))
         expect('shard count, rounded up', shard_count(fake, 3), 3)
         expect('shard count, exact', shard_count(fake, 7), 1)
         expect('shard count, none replayable', shard_count(fake[3:4], 3), 0)
@@ -1946,7 +2091,7 @@ fn check_add() {
             '    #[test]\n    fn h() {\n        let s = "loom::model";\n    }\n}\n')
         loom = loom_records(root)
         expect('loom records', [r[2] for r in loom], ['interleavings::m', 'interleavings::p'])
-        expect('loom patch path', loom[0][4], 'falsifications/interleavings.m.patch')
+        expect('loom patch path', loom[0][4], ('falsifications/interleavings.m.patch',))
         expect('loom ignores Kani', records(root), [])
         # A Kani record may follow doc prose and attributes, as a loom record may.
         for stale in (root / 'src').rglob('*.rs'):
@@ -1960,15 +2105,43 @@ fn check_add() {
             '/// Falsification: replayable `falsifications/e.patch`\n#[kani::proof]\nfn d() {}\n')
         kani = records(root)
         expect('prose and attribute: state', [r[3] for r in kani], ['replayable', '', 'unfalsifiable', 'replayable'])
-        expect('prose and attribute: path', kani[0][4], 'falsifications/a.patch')
+        expect('prose and attribute: path', kani[0][4], ('falsifications/a.patch',))
         expect('prose and attribute: later line joined', 'and more words' in kani[0][5], True)
         expect('prose only has no record', 'no "Falsification:" record' in kani[1][5], True)
         expect('record line and after, joined with a space', kani[2][5], 'a reason continued')
-        expect('the first record line wins', kani[3][4], 'falsifications/d.patch')
+        expect('the first record line wins', kani[3][4], ('falsifications/d.patch',))
         expect('loom red', loom_verdict('running 1 test\ntest result: FAILED. 0 passed; 1 failed;')[0], 'red')
         expect('loom survivor', loom_verdict('running 1 test\ntest result: ok. 1 passed;')[0], 'survivor')
         expect('loom none selected', loom_verdict('running 0 tests\ntest result: ok. 0 passed;')[0], 'error')
         expect('loom never ran', loom_verdict('error[E0308]: mismatched types')[0], 'error')
+
+        # A record's paths are the leading comma-separated list, and one record holds even when it
+        # names several. Prose after the list and a second Falsification: line name none.
+        expect('one path', record_paths('`falsifications/a.patch`'),
+               ('falsifications/a.patch',))
+        expect('a comma-separated list',
+               record_paths('`falsifications/a.patch`, `falsifications/b.patch`'),
+               ('falsifications/a.patch', 'falsifications/b.patch'))
+        expect('no backticked patch', record_paths('a reason with no patch'), ())
+        expect('prose after the list names nothing',
+               record_paths('`falsifications/a.patch`, and also `falsifications/b.patch`'),
+               ('falsifications/a.patch',))
+        for stale in (root / 'src').rglob('*.rs'):
+            stale.unlink()
+        (root / 'src' / 'lib.rs').write_text(
+            '/// Falsification: replayable `falsifications/a.patch`,\n'
+            '/// `falsifications/b.patch`\n'
+            '#[kani::proof]\nfn a() {}\n\n'
+            '/// Falsification: replayable `falsifications/c.patch`, `falsifications/d.patch`\n'
+            '#[test]\nfn m() {\n    loom::model(|| {});\n}\n')
+        list_record = records(root)
+        expect('a list is one Kani record', len(list_record), 1)
+        expect('a Kani list wraps after a comma', list_record[0][4],
+               ('falsifications/a.patch', 'falsifications/b.patch'))
+        list_loom = loom_records(root)
+        expect('a list is one loom record', len(list_loom), 1)
+        expect('the loom list', list_loom[0][4],
+               ('falsifications/c.patch', 'falsifications/d.patch'))
     with tempfile.TemporaryDirectory() as tmp:
         # Exactness: the same patch applies cleanly, then at an offset once a line is added above.
         root = Path(tmp)
@@ -2239,6 +2412,43 @@ fn check_add() {
         expect('the move-only patch has no finding',
                region_findings(root, 'falsifications/move.patch'), ([], []))
 
+        # 17. A weakening given as a plain unified diff, with no `diff --git` line, records.
+        reset()
+        plain = ('--- a/src/lib.rs\n+++ b/src/lib.rs\n'
+                 '@@ -14,3 +14,3 @@\n     let v8 = 8;\n-    let target = 0;\n+    let target = 1;\n }\n')
+        expect('a plain diff has no head of its own', patch_head(plain), [])
+        expect('record a plain diff weakening', rec('h', plain), 0)
+        recorded = (root / region_rel()).read_text()
+        expect('the plain diff records its Region: line first',
+               recorded.splitlines()[0].startswith('Region: 1 src/lib.rs first sha256:'), True)
+        expect('the plain diff records a synthetic diff --git section',
+               '\ndiff --git a/src/lib.rs b/src/lib.rs\n--- a/src/lib.rs\n+++ b/src/lib.rs\n'
+               in recorded, True)
+        expect('the recorded plain diff has no finding',
+               region_findings(root, region_rel()), ([], []))
+        expect('the recorded plain diff applies',
+               git_apply(root, Path(region_rel()), '--check').returncode, 0)
+        prose = 'Falsifies `h`: the total is wrong.\n\n'
+        expect('record a prose-headed plain diff', rec('h', prose + plain), 0)
+        headed = (root / region_rel()).read_text()
+        expect('a plain diff keeps its own prose head', headed.startswith(prose + 'Region: '), True)
+        expect('the prose head carries no diff line',
+               '--- a/src/lib.rs' in headed.split('Region: ', 1)[0], False)
+        expect('record again from the headless plain diff', rec('h', plain), 0)
+        expect('a headless plain diff keeps the stored prose head',
+               (root / region_rel()).read_text().startswith(prose + 'Region: '), True)
+
+        # A real GNU `diff -u` puts a tab and timestamp after each path.
+        timed = ('--- src/lib.rs.orig\t2026-01-01 00:00:00.000000000 +0000\n'
+                 '+++ src/lib.rs\t2026-01-01 00:00:00.000000000 +0000\n'
+                 '@@ -14,3 +14,3 @@\n     let v8 = 8;\n-    let target = 0;\n+    let target = 1;\n }\n')
+        expect('a timestamped plain diff has no head of its own', patch_head(timed), [])
+        reset()
+        expect('record a timestamped plain diff weakening', rec('h', timed), 0)
+        expect('the timestamped plain diff records its Region: line',
+               (root / region_rel()).read_text().splitlines()[0].startswith(
+                   'Region: 1 src/lib.rs first sha256:'), True)
+
     # 1 and 10: a headerless patch takes today's path, and the crate's switch changes the polarity.
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
@@ -2275,6 +2485,581 @@ fn check_add() {
         code, out, err = headerless('--require-regions')
         expect('a headerless patch fails under --require-regions', code, 1)
         expect('stderr names the recorder command', '--record' in err, True)
+
+    # The claim: every falsifications/*.patch is named by a replayable record, and a list record
+    # is checked path by path.
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        (root / 'src').mkdir()
+        (root / 'falsifications').mkdir()
+        subprocess.run(['git', 'init', '-q'], cwd=root)
+        lines = ''.join(f'// line {i}\n' for i in range(30))
+        source = (lines + '\n/// Falsification: replayable `falsifications/src.lib.h.patch`, '
+                  '`falsifications/src.lib.h.second.patch`\n#[kani::proof]\nfn h() {}\n')
+        (root / 'src' / 'lib.rs').write_text(source)
+
+        def weakening(at):
+            return ('diff --git a/src/lib.rs b/src/lib.rs\n--- a/src/lib.rs\n+++ b/src/lib.rs\n'
+                    f'@@ -{at},3 +{at},3 @@\n // line {at - 1}\n-// line {at}\n'
+                    f'+// weakened {at}\n // line {at + 1}\n')
+
+        def record_at(name, at):
+            return record(root, 'h', f'falsifications/{name}.patch', weakening(at), no_replay=True,
+                          out=io.StringIO(), err=io.StringIO())
+
+        expect('record the first patch of the list', record_at('src.lib.h', 14), 0)
+        expect('record the second patch of the list', record_at('src.lib.h.second', 20), 0)
+
+        def form():
+            out, err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                code = main(['falsify.py', '--manifest-path', str(root / 'Cargo.toml'), '--check'])
+            return code, out.getvalue(), err.getvalue()
+
+        code, out, err = form()
+        expect('a two-patch record passes the form check', code, 0)
+        expect('no patch is called unclaimed',
+               'no Falsification: record names this patch' in err, False)
+        third = root / 'falsifications' / 'src.lib.h.unclaimed.patch'
+        third.write_text((root / 'falsifications' / 'src.lib.h.second.patch').read_text())
+        code, out, err = form()
+        expect('an unclaimed patch is refused', code, 1)
+        expect('the finding names the unclaimed patch',
+               'falsifications/src.lib.h.unclaimed.patch' in err, True)
+        expect('the finding says no record names it',
+               'no Falsification: record names this patch' in err, True)
+        third.unlink()
+        second = root / 'falsifications' / 'src.lib.h.second.patch'
+        kept_second = second.read_text()
+        second.write_text(''.join(line for line in kept_second.splitlines(True)
+                                  if not line.startswith('Region:')))
+        code, out, err = form()
+        expect('a list patch with no Region: line warns, not fails', code, 0)
+        expect('the warning names the write command for the list',
+               '--record h --write' in out, True)
+        expect('the warning names the second patch',
+               'falsifications/src.lib.h.second.patch' in out, True)
+        second.write_text(kept_second)
+        first = root / 'falsifications' / 'src.lib.h.patch'
+        kept_first = first.read_text()
+        first.write_text('Architecture: aarch64\n' + kept_first)
+        code, out, err = form()
+        expect('a list whose patches differ in Architecture: set is refused', code, 1)
+        expect('the finding says the sets must match',
+               'the patches of one record must declare the same Architecture: set' in err, True)
+        second.write_text('Architecture: aarch64\n' + kept_second)
+        code, out, err = form()
+        expect('a list whose patches declare one set passes', code, 0)
+        first.write_text(kept_first)
+        second.unlink()
+        (root / 'src' / 'lib.rs').write_text(
+            source.replace('`falsifications/src.lib.h.second.patch`',
+                           '`falsifications/src.lib.h.patch`'))
+        code, out, err = form()
+        expect('a record naming one patch twice is refused', code, 1)
+        expect('the finding names the repeated patch',
+               'the record names falsifications/src.lib.h.patch more than once' in err, True)
+        expect('the repeated-path case calls no patch unclaimed',
+               'no Falsification: record names this patch' in err, False)
+        second.write_text(kept_second)
+        (root / 'src' / 'lib.rs').write_text(source)
+
+    # An unfalsifiable record carries no path tuple, even when its reason opens with backticked
+    # paths, so its reason-length finding prints once.
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        (root / 'src').mkdir()
+        (root / 'src' / 'lib.rs').write_text(
+            '/// Falsification: unfalsifiable `falsifications/x.patch`, `falsifications/y.patch` short\n'
+            '#[kani::proof]\nfn h() {}\n')
+        kani = records(root)
+        expect('an unfalsifiable record carries no path tuple', kani[0][4], ())
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = main(['falsify.py', '--manifest-path', str(root / 'Cargo.toml'), '--check'])
+        expect('a short unfalsifiable reason exits 1', code, 1)
+        expect('the short-reason finding prints once',
+               err.getvalue().count('an unfalsifiable reason is'), 1)
+
+    # A crate with no harness and an unclaimed patch is refused, not exited 0 (the fixed early
+    # return).
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        (root / 'src').mkdir()
+        (root / 'falsifications').mkdir()
+        subprocess.run(['git', 'init', '-q'], cwd=root)
+        (root / 'src' / 'lib.rs').write_text(''.join(f'// line {i}\n' for i in range(30)))
+        (root / 'falsifications' / 'src.lib.h.patch').write_text(
+            'diff --git a/src/lib.rs b/src/lib.rs\n--- a/src/lib.rs\n+++ b/src/lib.rs\n'
+            '@@ -14,3 +14,3 @@\n // line 13\n-// line 14\n+// weakened\n // line 15\n')
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = main(['falsify.py', '--manifest-path', str(root / 'Cargo.toml'), '--check'])
+        expect('a crate with no harness and an unclaimed patch is refused', code, 1)
+        expect('the finding names the patch file',
+               'falsifications/src.lib.h.patch' in err.getvalue(), True)
+
+    # The claims are the union of the Kani and the loom records; an unfalsifiable record claims
+    # nothing.
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        (root / 'src').mkdir()
+        (root / 'src' / 'lib.rs').write_text(
+            '/// Falsification: replayable `falsifications/a.patch`\n#[kani::proof]\nfn h() {}\n\n'
+            '/// Falsification: replayable `falsifications/b.patch`\n#[test]\n'
+            'fn m() {\n    loom::model(|| {});\n}\n')
+        expect('the claims of both record kinds', claimed_paths(root),
+               {'falsifications/a.patch', 'falsifications/b.patch'})
+        (root / 'src' / 'lib.rs').write_text(
+            '/// Falsification: unfalsifiable, ' + 'x' * 250 + ' `falsifications/a.patch`\n'
+            '#[kani::proof]\nfn h() {}\n')
+        expect('an unfalsifiable record claims nothing', claimed_paths(root), set())
+
+    # A loom model above a bare Falsification: line is one record with no state and no path.
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        (root / 'src').mkdir()
+        (root / 'falsifications').mkdir()
+        subprocess.run(['git', 'init', '-q'], cwd=root)
+        (root / 'src' / 'lib.rs').write_text(
+            '/// Falsification:\n#[test]\nfn m() {\n    loom::model(|| {});\n}\n')
+        loom = loom_records(root)
+        expect('a bare Falsification: line is one record', len(loom), 1)
+        expect('it carries no path', loom[0][4], ())
+        expect('it names the missing state', loom[0][5],
+               'the comment above the model carries no "Falsification:" state')
+        expect('it claims no patch', claimed_paths(root), set())
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = main(['falsify.py', '--loom', '--check', '--manifest-path',
+                         str(root / 'Cargo.toml')])
+        expect('--loom --check refuses the bare record', code, 1)
+        expect('it says the state is missing', 'no "Falsification:" state' in err.getvalue(), True)
+        expect('no traceback with --loom', 'Traceback' in err.getvalue(), False)
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = main(['falsify.py', '--check', '--manifest-path', str(root / 'Cargo.toml')])
+        expect('the Kani run finds no harness and no unclaimed patch', code, 0)
+        expect('no traceback without --loom', 'Traceback' in err.getvalue(), False)
+
+    # 17. --loom --record replays the loom model through main() and writes the patch only when the
+    # model turns red. The fixture carries no Kani harness, so a replay that still reads
+    # records(root) fails instead of passing silently.
+    import contextlib, io
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp) / 'crate'
+        (root / 'src').mkdir(parents=True)
+        (root / 'falsifications').mkdir()
+        subprocess.run(['git', 'init', '-q'], cwd=root)
+        model = (
+            '#[cfg(all(test, loom))]\n'
+            'mod interleavings {\n'
+            '    /// Falsification: replayable `falsifications/interleavings.m.patch`\n'
+            '    #[test]\n'
+            '    fn m() {\n'
+            '        loom::model(|| {\n'
+            '            let weakened = 0;\n'
+            '        });\n'
+            '    }\n'
+            '}\n')
+        (root / 'src' / 'lib.rs').write_text(model)
+        weakening = (
+            'diff --git a/src/lib.rs b/src/lib.rs\n'
+            '--- a/src/lib.rs\n'
+            '+++ b/src/lib.rs\n'
+            '@@ -6,3 +6,3 @@\n'
+            '         loom::model(|| {\n'
+            '-            let weakened = 0;\n'
+            '+            let weakened = 1;\n'
+            '         });\n')
+        weakening_path = Path(tmp) / 'weakening.diff'
+        weakening_path.write_text(weakening)
+        patch = root / 'falsifications' / 'interleavings.m.patch'
+        calls = []
+        answer = [(0, '', 0.0, False)]
+
+        def fake_layout(path):
+            return ([('loom_mailbox', 'lib', 'src/lib.rs')], str(root / 'target'))
+
+        def fake_run(argv, limit, cwd, env=None):
+            calls.append((argv, limit, cwd, env))
+            return answer[0]
+
+        def reset():
+            for stale in (root / 'falsifications').glob('*'):
+                stale.unlink()
+            (root / 'src' / 'lib.rs').write_text(model)
+            calls.clear()
+
+        def run_record():
+            out, err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                code = main(['falsify.py', '--loom', '--manifest-path', str(root / 'Cargo.toml'),
+                             '--record', 'interleavings::m', '--weakening', str(weakening_path)])
+            return code, out.getvalue(), err.getvalue()
+
+        def expect_restored(label):
+            expect(f'the tree is restored: {label}', (root / 'src' / 'lib.rs').read_text(), model)
+            expect(f'no .tmp remains: {label}',
+                   [p.name for p in (root / 'falsifications').glob('*.tmp')], [])
+
+        g = globals()
+        saved = g['crate_layout'], g['run_bounded']
+        g['crate_layout'], g['run_bounded'] = fake_layout, fake_run
+        try:
+            reset()
+            answer[0] = (1, 'running 1 test\ntest result: FAILED. 0 passed; 1 failed;\n', 0.0, False)
+            code, out, err = run_record()
+            expect('loom --record exits 0 on a red model', code, 0)
+            expect('loom --record writes the patch', patch.is_file(), True)
+            expect('the patch carries its Region: line',
+                   patch.is_file() and 'Region: 1 src/lib.rs' in patch.read_text(), True)
+            expect_restored('red')
+            expect('one replay ran', len(calls), 1)
+            argv, _limit, cwd, env = calls[0] if calls else (None, None, None, None)
+            expect('the loom replay argv', argv,
+                   ['cargo', 'test', '--release', '--lib', 'interleavings::m', '--', '--exact'])
+            expect('the replay runs in the crate', cwd, root.resolve())
+            expect('the replay carries --cfg loom', (env or {}).get('RUSTFLAGS'),
+                   '--cfg loom -D warnings')
+
+            reset()
+            answer[0] = (0, 'running 1 test\ntest result: ok. 1 passed;\n', 0.0, False)
+            code, out, err = run_record()
+            expect('a surviving loom model exits 1', code, 1)
+            expect('a surviving loom model writes nothing', patch.exists(), False)
+            expect('stderr names the survivor', 'did not turn red under the candidate' in err, True)
+            expect('stderr gives the survivor reason',
+                   '(the model passed with the patch applied)' in err, True)
+            expect_restored('survivor')
+
+            reset()
+            answer[0] = (0, 'running 0 tests\ntest result: ok. 0 passed;\n', 0.0, False)
+            code, out, err = run_record()
+            expect('a run selecting no test exits 1', code, 1)
+            expect('a run selecting no test writes nothing', patch.exists(), False)
+            expect('stderr names the no-test run', 'did not turn red under the candidate' in err,
+                   True)
+            expect('stderr gives the no-test reason',
+                   '(the filter selected 0 tests, not 1)' in err, True)
+            expect_restored('no test selected')
+
+            reset()
+            answer[0] = (101, 'error[E0308]: mismatched types\n', 0.0, False)
+            code, out, err = run_record()
+            expect('a loom run that does not compile exits 1', code, 1)
+            expect('a loom run that does not compile writes nothing', patch.exists(), False)
+            expect('stderr names the non-compiling run',
+                   'did not turn red under the candidate' in err, True)
+            expect('stderr gives the non-compiling reason',
+                   '(the test binary never ran; the patch may not compile)' in err, True)
+            expect_restored('does not compile')
+
+            reset()
+            answer[0] = (None, 'running 1 test\ntest result: FAILED. 0 passed; 1 failed;\n', 0.0,
+                         True)
+            code, out, err = run_record()
+            expect('a timed-out replay exits 1', code, 1)
+            expect('a timed-out replay writes nothing', patch.exists(), False)
+            expect('stderr names the timeout', 'did not turn red under the candidate' in err, True)
+            expect('stderr gives the timeout reason', '(the replay exceeded 900s)' in err, True)
+            expect_restored('timed out')
+        finally:
+            g['crate_layout'], g['run_bounded'] = saved
+
+    # 18. Kani --record refusals name the reason, as the loom refusals do.
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp) / 'crate'
+        (root / 'src').mkdir(parents=True)
+        (root / 'falsifications').mkdir()
+        subprocess.run(['git', 'init', '-q'], cwd=root)
+        harness = (
+            '/// Falsification: replayable `falsifications/src.lib.h.patch`\n'
+            '#[kani::proof]\n'
+            'fn h() {\n'
+            '    let weakened = 0;\n'
+            '}\n')
+        (root / 'src' / 'lib.rs').write_text(harness)
+        weakening = (
+            'diff --git a/src/lib.rs b/src/lib.rs\n'
+            '--- a/src/lib.rs\n'
+            '+++ b/src/lib.rs\n'
+            '@@ -3,3 +3,3 @@\n'
+            ' fn h() {\n'
+            '-    let weakened = 0;\n'
+            '+    let weakened = 1;\n'
+            ' }\n')
+        weakening_path = Path(tmp) / 'weakening.diff'
+        weakening_path.write_text(weakening)
+        patch = root / 'falsifications' / 'src.lib.h.patch'
+        calls = []
+        answer = [(0, '', 0.0, False)]
+
+        def fake_layout(path):
+            return ([('crate', 'lib', 'src/lib.rs')], str(root / 'target'))
+
+        def fake_run(argv, limit, cwd, env=None):
+            calls.append((argv, limit, cwd, env))
+            return answer[0]
+
+        def reset():
+            for stale in (root / 'falsifications').glob('*'):
+                stale.unlink()
+            (root / 'src' / 'lib.rs').write_text(harness)
+            calls.clear()
+
+        def run_record():
+            out, err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                code = main(['falsify.py', '--manifest-path', str(root / 'Cargo.toml'),
+                             '--record', 'h', '--weakening', str(weakening_path)])
+            return code, out.getvalue(), err.getvalue()
+
+        def expect_restored(label):
+            expect(f'the Kani tree is restored: {label}', (root / 'src' / 'lib.rs').read_text(),
+                   harness)
+            expect(f'no Kani .tmp remains: {label}',
+                   [p.name for p in (root / 'falsifications').glob('*.tmp')], [])
+
+        g = globals()
+        saved = g['crate_layout'], g['run_bounded']
+        g['crate_layout'], g['run_bounded'] = fake_layout, fake_run
+        try:
+            reset()
+            answer[0] = (0, '1 successfully verified harnesses, 1 failures, 1 total\n', 0.0, False)
+            code, out, err = run_record()
+            expect('Kani --record exits 0 on a red harness', code, 0)
+            expect('Kani --record writes the patch', patch.is_file(), True)
+            expect('the Kani patch carries its Region: line',
+                   patch.is_file() and 'Region: 1 src/lib.rs h ' in patch.read_text(), True)
+            expect_restored('red')
+            expect('one Kani replay ran', len(calls), 1)
+            argv, _limit, cwd, env = calls[0] if calls else (None, None, None, None)
+            expect('the Kani replay argv', argv, ['cargo', 'kani', '--harness', 'h', '--exact'])
+            expect('the Kani replay runs in the crate', cwd, root.resolve())
+
+            reset()
+            answer[0] = (1, 'error: could not compile `crate`\n', 0.0, False)
+            code, out, err = run_record()
+            expect('a Kani run that does not compile exits 1', code, 1)
+            expect('a Kani run that does not compile writes nothing', patch.exists(), False)
+            expect('stderr names the Kani refusal',
+                   'did not turn red under the candidate; nothing written' in err, True)
+            expect('stderr gives the non-compile reason',
+                   '(no Kani verdict line; the run errored)' in err, True)
+            expect_restored('does not compile')
+
+            reset()
+            answer[0] = (0, '0 successfully verified harnesses, 0 failures, 0 total\n', 0.0, False)
+            code, out, err = run_record()
+            expect('a Kani run with no harness exits 1', code, 1)
+            expect('a Kani run with no harness writes nothing', patch.exists(), False)
+            expect('stderr names the no-harness run',
+                   'did not turn red under the candidate; nothing written' in err, True)
+            expect('stderr gives the no-harness reason',
+                   '(ran 0 harnesses (0 failures); the patch must turn exactly one red)' in err,
+                   True)
+            expect_restored('no harness')
+
+            reset()
+            answer[0] = (0, '1 successfully verified harnesses, 0 failures, 1 total\n', 0.0, False)
+            code, out, err = run_record()
+            expect('a Kani survivor exits 1', code, 1)
+            expect('a Kani survivor writes nothing', patch.exists(), False)
+            expect('stderr gives the Kani survivor reason',
+                   '(the harness passed with the patch applied)' in err, True)
+            expect_restored('survivor')
+
+            reset()
+            answer[0] = (None, '1 successfully verified harnesses, 1 failures, 1 total\n', 0.0,
+                         True)
+            code, out, err = run_record()
+            expect('a timed-out Kani replay exits 1', code, 1)
+            expect('a timed-out Kani replay writes nothing', patch.exists(), False)
+            expect('stderr gives the Kani timeout reason',
+                   '(the replay exceeded 900s)' in err, True)
+            expect_restored('timed out')
+        finally:
+            g['crate_layout'], g['run_bounded'] = saved
+
+    # 19. A Kani record naming a list replays each patch alone, and each must turn the harness red.
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp) / 'crate'
+        (root / 'src').mkdir(parents=True)
+        (root / 'falsifications').mkdir()
+        subprocess.run(['git', 'init', '-q'], cwd=root)
+        lines = ''.join(f'// line {i}\n' for i in range(30))
+        harness = (lines + '\n/// Falsification: replayable `falsifications/src.lib.h.patch`, '
+                   '`falsifications/src.lib.h.second.patch`\n#[kani::proof]\nfn h() {}\n')
+        (root / 'src' / 'lib.rs').write_text(harness)
+
+        def weakening(at):
+            return ('diff --git a/src/lib.rs b/src/lib.rs\n--- a/src/lib.rs\n+++ b/src/lib.rs\n'
+                    f'@@ -{at},3 +{at},3 @@\n // line {at - 1}\n-// line {at}\n'
+                    f'+// weakened {at}\n // line {at + 1}\n')
+
+        for name, at in (('src.lib.h', 14), ('src.lib.h.second', 20)):
+            expect(f'record the list patch {name}',
+                   record(root, 'h', f'falsifications/{name}.patch', weakening(at), no_replay=True,
+                          out=io.StringIO(), err=io.StringIO()), 0)
+        red = (0, '1 successfully verified harnesses, 1 failures, 1 total\n', 0.0, False)
+        survivor = (0, '1 successfully verified harnesses, 0 failures, 1 total\n', 0.0, False)
+        calls, answers = [], []
+
+        def fake_layout(path):
+            return ([('crate', 'lib', 'src/lib.rs')], str(root / 'target'))
+
+        def fake_run(argv, limit, cwd, env=None):
+            calls.append((argv, limit, cwd, env))
+            return answers.pop(0)
+
+        def reset():
+            (root / 'src' / 'lib.rs').write_text(harness)
+            calls.clear()
+            answers.clear()
+
+        def run(*extra):
+            out, err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                code = main(['falsify.py', '--manifest-path', str(root / 'Cargo.toml'), *extra])
+            return code, out.getvalue(), err.getvalue()
+
+        weakness_path = Path(tmp) / 'written.diff'
+        weakness_path.write_text(weakening(14))
+        g = globals()
+        saved = g['crate_layout'], g['run_bounded']
+        g['crate_layout'], g['run_bounded'] = fake_layout, fake_run
+        try:
+            reset()
+            answers.extend([red, red])
+            code, out, err = run()
+            expect('a two-patch list where both turn red exits 0', code, 0)
+            expect('both patches replayed', len(calls), 2)
+            expect('the red line names the first patch',
+                   'red at its own assertion (patch falsifications/src.lib.h.patch)' in out, True)
+            expect('the red line names the second patch',
+                   'red at its own assertion (patch falsifications/src.lib.h.second.patch)' in out,
+                   True)
+            expect('the tree is restored after a red list',
+                   (root / 'src' / 'lib.rs').read_text(), harness)
+            reset()
+            answers.extend([red, survivor])
+            code, out, err = run()
+            expect('a survivor in a list exits 1', code, 1)
+            expect('both patches of the list replay', len(calls), 2)
+            expect("the list replay's stderr names a survivor", 'SURVIVOR' in err, True)
+            expect('stderr names the surviving patch',
+                   'falsifications/src.lib.h.second.patch' in err, True)
+            expect('the tree is restored after a survivor',
+                   (root / 'src' / 'lib.rs').read_text(), harness)
+            reset()
+            answers.extend([red, red])
+            code, out, err = run('--shard', '0/1')
+            expect('the shard summary counts patches',
+                   '2 patch(es) turn their harness red' in out, True)
+            expect('the shard replay holds', code, 0)
+            expect('the shard replay restored the tree',
+                   (root / 'src' / 'lib.rs').read_text(), harness)
+            reset()
+            code, out, err = run('--record', 'h')
+            expect('--record refuses a list without --write', code, 1)
+            expect('stderr says the record names two patches',
+                   'names 2 patches; pass --write PATH' in err, True)
+            expect('nothing was written for the list',
+                   (root / 'falsifications' / 'src.lib.h.written.patch').exists(), False)
+            written = root / 'falsifications' / 'src.lib.h.written.patch'
+            code, out, err = run('--record', 'h', '--weakening', str(weakness_path), '--no-replay',
+                                 '--write', 'falsifications/src.lib.h.written.patch')
+            expect('--record --write writes the named path', code, 0)
+            expect('the named path exists', written.is_file(), True)
+            written.unlink()
+        finally:
+            g['crate_layout'], g['run_bounded'] = saved
+
+    # 20. A loom record naming a list replays each patch alone, and each must fail that one model.
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp) / 'crate'
+        (root / 'src').mkdir(parents=True)
+        (root / 'falsifications').mkdir()
+        subprocess.run(['git', 'init', '-q'], cwd=root)
+        model = (
+            '#[cfg(all(test, loom))]\n'
+            'mod interleavings {\n'
+            '    /// Falsification: replayable `falsifications/interleavings.m.patch`, '
+            '`falsifications/interleavings.m.second.patch`\n'
+            '    #[test]\n'
+            '    fn m() {\n'
+            '        loom::model(|| {\n'
+            '            let a = 0;\n'
+            '            let b = 0;\n'
+            '        });\n'
+            '    }\n'
+            '}\n')
+        (root / 'src' / 'lib.rs').write_text(model)
+        a_patch = ('diff --git a/src/lib.rs b/src/lib.rs\n--- a/src/lib.rs\n+++ b/src/lib.rs\n'
+                   '@@ -8,4 +8,4 @@\n'
+                   '         loom::model(|| {\n'
+                   '-            let a = 0;\n'
+                   '+            let a = 1;\n'
+                   '             let b = 0;\n'
+                   '         });\n')
+        b_patch = ('diff --git a/src/lib.rs b/src/lib.rs\n--- a/src/lib.rs\n+++ b/src/lib.rs\n'
+                   '@@ -8,4 +8,4 @@\n'
+                   '         loom::model(|| {\n'
+                   '             let a = 0;\n'
+                   '-            let b = 0;\n'
+                   '+            let b = 1;\n'
+                   '         });\n')
+        for name, text in (('interleavings.m', a_patch), ('interleavings.m.second', b_patch)):
+            expect(f'record the loom list patch {name}',
+                   record(root, 'interleavings::m', f'falsifications/{name}.patch', text,
+                          no_replay=True, out=io.StringIO(), err=io.StringIO(), loom=True), 0)
+        red = (1, 'running 1 test\ntest result: FAILED. 0 passed; 1 failed;\n', 0.0, False)
+        green = (0, 'running 1 test\ntest result: ok. 1 passed;\n', 0.0, False)
+        calls, answers = [], []
+
+        def fake_layout(path):
+            return ([('loom_mailbox', 'lib', 'src/lib.rs')], str(root / 'target'))
+
+        def fake_run(argv, limit, cwd, env=None):
+            calls.append((argv, limit, cwd, env))
+            return answers.pop(0)
+
+        def reset():
+            (root / 'src' / 'lib.rs').write_text(model)
+            calls.clear()
+            answers.clear()
+
+        def run():
+            out, err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                code = main(['falsify.py', '--loom', '--manifest-path', str(root / 'Cargo.toml')])
+            return code, out.getvalue(), err.getvalue()
+
+        g = globals()
+        saved = g['crate_layout'], g['run_bounded']
+        g['crate_layout'], g['run_bounded'] = fake_layout, fake_run
+        try:
+            reset()
+            answers.extend([red, green])
+            code, out, err = run()
+            expect('a surviving loom patch in a list exits 1', code, 1)
+            expect('both loom patches replayed', len(calls), 2)
+            expect('both loom runs carry --cfg loom',
+                   [c[3]['RUSTFLAGS'] for c in calls], ['--cfg loom -D warnings'] * 2)
+            expect('stderr names the second patch on the survivor line',
+                   'SURVIVOR' in err and 'interleavings.m.second.patch' in err, True)
+            expect('the loom tree is restored after a survivor',
+                   (root / 'src' / 'lib.rs').read_text(), model)
+            reset()
+            answers.extend([red, red])
+            code, out, err = run()
+            expect('a loom list where both turn red exits 0', code, 0)
+            expect('both loom patches replayed again', len(calls), 2)
+            expect('the loom tree is restored after red',
+                   (root / 'src' / 'lib.rs').read_text(), model)
+        finally:
+            g['crate_layout'], g['run_bounded'] = saved
 
     print('falsify selftest: %s' % ('ok' if ok else 'FAILED'))
     return 0 if ok else 1

@@ -12,7 +12,8 @@
 # that cannot reach the floor without a change the repository may not make. An exemption is a
 # marked exception, so name the measured figure and the reason beside the path with a `#`. An entry
 # whose file is missing from the report, or is at the floor after all, fails, so the list can only
-# shrink. lcov names files by absolute path; the repository root is stripped from it first.
+# shrink. lcov names files by absolute path; the repository root is stripped from it first,
+# after repeated slashes are collapsed to one.
 #
 # Options, all off by default so a caller that names none sees today's shape:
 #
@@ -115,8 +116,17 @@ BEGIN {
 	npre = 0
 	n = split(prefixes, pre, " ")
 	for (i = 1; i <= n; i++) { if (pre[i] != "") pre[++npre] = pre[i] }
+	# mktemp under a TMPDIR ending in `/` returns a path with `//`, and lcov copies it into SF:;
+	# a shell may also keep one it inherits in PWD, so collapse runs of slashes on both sides.
+	gsub(/\/+/, "/", root)
+	gsub(/\/+/, "/", logical)
 }
-/^SF:/ { f = substr($0, 4); if (index(f, root) == 1) f = substr(f, length(root) + 1); else if (index(f, logical) == 1) f = substr(f, length(logical) + 1) }
+/^SF:/ {
+	f = substr($0, 4)
+	gsub(/\/+/, "/", f)
+	if (index(f, root) == 1) f = substr(f, length(root) + 1)
+	else if (index(f, logical) == 1) f = substr(f, length(logical) + 1)
+}
 /^LF:/ { lf = substr($0, 4) + 0 }
 /^LH:/ { lh = substr($0, 4) + 0 }
 /^end_of_record/ {
