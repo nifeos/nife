@@ -385,39 +385,64 @@ def deepest(root, skip=frozenset()):
     """Longest path cost from root, and the path. Cycles are cut and reported.
 
     `skip` prunes callees, for the one composition that needs it: see LOWER_EL_ARMS.
+    Callees are walked in sorted order, so the result does not depend on Python's hash seed.
+    A result that cut no cycle is kept in `memo` by node. One that did depends on the stack, but
+    only through the nodes still reachable from the node, so it is kept in `partial` under the node
+    and that set, and is never reused where a different set is reachable.
     """
-    memo, onstack, cycles = {}, set(), set()
+    memo, partial, onstack, cycles = {}, {}, set(), set()
+
+    def callees(table, n):
+        return [c for c in sorted(table.get(n, ())) if c in frames and c not in skip]
+
+    calls = {n: callees(edges, n) for n in frames}
+    jumps = {n: callees(tails, n) for n in frames}
+
+    def reachable(n):
+        seen, todo = {n}, [n]
+        while todo:
+            m = todo.pop()
+            for c in calls[m] + jumps[m]:
+                if c not in seen and c not in onstack and c not in memo:
+                    seen.add(c)
+                    todo.append(c)
+        return frozenset(seen)
 
     def visit(n):
         if n in memo:
-            return memo[n]
+            return memo[n] + (False,)
         if n in onstack:
             cycles.add(n)
-            return (0, [])
+            return 0, [], True
+        key = (n, reachable(n))
+        if key in partial:
+            return partial[key] + (True,)
         onstack.add(n)
+        cyclic = False
         best, bestpath = 0, []
-        for c in edges.get(n, ()):
-            if c not in frames or c in skip:
-                continue
-            cost, path = visit(c)
+        for c in calls[n]:
+            cost, path, cut = visit(c)
+            cyclic = cyclic or cut
             if cost > best:
                 best, bestpath = cost, path
         # A tail call reuses the frame rather than stacking on it.
         tbest, tpath = 0, []
-        for c in tails.get(n, ()):
-            if c not in frames or c in skip:
-                continue
-            cost, path = visit(c)
+        for c in jumps[n]:
+            cost, path, cut = visit(c)
+            cyclic = cyclic or cut
             if cost > tbest:
                 tbest, tpath = cost, path
         onstack.discard(n)
         own = frames.get(n, 0)
         res = (tbest, [n + " (tail)"] + tpath) if tbest > own + best else (own + best, [n] + bestpath)
-        memo[n] = res
-        return res
+        if cyclic:
+            partial[key] = res
+        else:
+            memo[n] = res
+        return res + (cyclic,)
 
     sys.setrecursionlimit(200000)
-    cost, path = visit(root)
+    cost, path, _ = visit(root)
     return cost, path, cycles
 
 
