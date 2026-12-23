@@ -225,7 +225,7 @@ disagreeing.)
   GMAC's control process and the PMIC route on radon, read as hostile holders. The server's page
   holds every clock and reset of three domains, CPU cores and DRAM included; accepted, with its
   only client the kernel. The narrowing is checked for bring up alone; proposed.
-- design/audit-reports/2026-11-24-the-graphical-drivers-parsers.md: the parsers milestone 600
+- [design/audit-reports/2026-11-24-the-graphical-drivers-parsers.md](https://github.com/nifeos/record/blob/main/design/audit-reports/2026-11-24-the-graphical-drivers-parsers.md): the parsers milestone 600
   (the graphical terminal stack is built in userspace) moved out of the kernel (the terminal engine,
   `display_terminal`, the compositor, `gpu_driver` and both keyboard drivers), each read as the
   party on the other side turned hostile. The terminal took a window's stride off the compositor's
