@@ -1,0 +1,81 @@
+name: Escaped defect
+description: A bug in code that has already merged to the repository's default branch, with its Severity, Origin and the Work form's fields.
+labels: ["escaped-defect"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A bug that breaks a trust boundary or is otherwise a vulnerability is never filed here:
+        report it through the repository's private security advisory.
+  - type: dropdown
+    id: severity
+    attributes:
+      label: Severity
+      description: "By the rubric in each option; when two levels fit, take the higher."
+      options:
+        - "high: it loses or corrupts data; breaks a trust boundary or isolation; crashes or hangs the kernel, a service, or a published crate's caller in ordinary use; or lets a test, proof or gate pass on code that carries a high defect of the kind that check exists to catch"
+        - "medium: a wrong result or a failure that has a workaround or needs uncommon input; an error where the call should succeed; a gate that passes on code it should refuse, where what it misses is not high, or that fails on correct code; a script or an instruction that leads a lane into wrong work"
+        - "low: no wrong result: a misleading message or document, a missing check that no caller reaches today, or a loss of speed with no effect on correctness"
+    validations:
+      required: true
+  - type: input
+    id: origin
+    attributes:
+      label: Origin
+      description: The pull request that introduced the bug, its merge commit, and that lane's senior model.
+      placeholder: "<owner>/<repo>#<N> (merge <sha7>); senior: <model>"
+    validations:
+      required: true
+  - type: input
+    id: customer
+    attributes:
+      label: Customer
+      description: Who needs it, a person, a project or a role.
+    validations:
+      required: true
+  - type: input
+    id: driver
+    attributes:
+      label: Driver
+      description: What calls it, or what it saves, in one sentence.
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope
+      description: The work, bounded so that a lane can finish it.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance
+      description: How the repository's owner judges it done.
+    validations:
+      required: true
+  - type: textarea
+    id: dependencies
+    attributes:
+      label: Dependencies
+      description: "none, or the issue or pull request it waits on. For an issue, add a native dependency with `gh issue edit <N> --add-blocked-by https://github.com/<owner>/<repo>/issues/<M>` (or `<M>` alone for an issue in the same repository); for an issue that waits on a pull request that closes no other issue, write a `Blocked-by: <owner>/<repo>#<N>` line."
+    validations:
+      required: true
+  - type: dropdown
+    id: priority
+    attributes:
+      label: Priority
+      description: "At least the Severity; leave blank to take it."
+      options:
+        - high
+        - medium
+        - low
+    validations:
+      required: false
+  - type: textarea
+    id: details
+    attributes:
+      label: Details
+      description: Anything else a lane needs, such as what is wrong today and the change it asks for.
+    validations:
+      required: false
