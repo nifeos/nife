@@ -4,8 +4,11 @@
 # Nothing here touches the real ~/.kani or ~/.rustup, and `cargo kani setup` is only ever the stub.
 #
 #   1. a matching version with no toolchain link runs setup again and says so.
-#   2. a matching version whose link dangles (its target deleted) does the same, and the link that
-#      is repaired by the stub's setup is then accepted without another setup.
+#   2. a matching version whose link into a deleted rustup dangles is removed before setup, setup
+#      runs again and says so, and the stub setup refuses a dangling link with `File exists (os
+#      error 17)` as the real setup does. The link the stub's setup repairs is then accepted
+#      without another setup. The install path removes the link too, as the case after case 3
+#      proves.
 #   3. a matching version with a link to a directory that has a rustc runs nothing but the version
 #      query.
 #   4. RUSTUP_HOME set to a private directory is refused with exit 1 before any setup, for both the
@@ -52,8 +55,13 @@ if [ "$1" = kani ] && [ "$2" = setup ]; then
     mkdir -p "$HOME/.rustup/toolchains/nightly-fixed/bin"
     : >"$HOME/.rustup/toolchains/nightly-fixed/bin/rustc"
     chmod +x "$HOME/.rustup/toolchains/nightly-fixed/bin/rustc"
+    link="$HOME/.kani/kani-$KANI_STUB_VERSION/toolchain"
     mkdir -p "$HOME/.kani/kani-$KANI_STUB_VERSION"
-    ln -sfn "$HOME/.rustup/toolchains/nightly-fixed" "$HOME/.kani/kani-$KANI_STUB_VERSION/toolchain"
+    if [ -L "$link" ] && [ ! -e "$link" ]; then
+        echo 'Error: File exists (os error 17)' >&2
+        exit 1
+    fi
+    ln -sfn "$HOME/.rustup/toolchains/nightly-fixed" "$link"
 fi
 exit 0
 STUB
@@ -82,13 +90,17 @@ run none
 [ "$(setups none)" = 1 ] || fail "no link: setup did not run once"
 grep -q "does not resolve" "$tmp/none.out" || fail "no link: the rerun was not announced"
 
-# 2. a dangling link, then the repaired link
+# 2. a dangling link into a deleted rustup is removed before setup, and the repaired link is
+# then accepted without another setup
 rm -rf "${tmp:?}/home"
-mkdir -p "$tmp/home/.kani/kani-$pin"
-ln -s "$tmp/home/gone/toolchain" "$tmp/home/.kani/kani-$pin/toolchain"
+mkdir -p "$tmp/home/.kani/kani-$pin" "$tmp/home/.rustup/toolchains/deleted/bin"
+: >"$tmp/home/.rustup/toolchains/deleted/bin/rustc"
+ln -s "$tmp/home/.rustup/toolchains/deleted" "$tmp/home/.kani/kani-$pin/toolchain"
+rm -rf "$tmp/home/.rustup/toolchains/deleted"
 run dangling
 [ "$rc" = 0 ] || fail "dangling: exit $rc"
 [ "$(setups dangling)" = 1 ] || fail "dangling: setup did not run once"
+grep -q "removing dangling toolchain link" "$tmp/dangling.out" || fail "dangling: the removal was not announced"
 grep -q "does not resolve" "$tmp/dangling.out" || fail "dangling: the rerun was not announced"
 run repaired
 [ "$rc" = 0 ] || fail "repaired: exit $rc"
@@ -96,6 +108,16 @@ run repaired
 
 # 3. a good link is left alone: only the version query reaches cargo
 grep -v '^kani --version$' "$tmp/repaired.log" | grep -q . && fail "good link: cargo ran more than the version query"
+
+# 2, on the install path: the stub reports 0.0.1, so its setup never touches the pin's link, and
+# only the script can have removed it
+rm -rf "${tmp:?}/home"
+mkdir -p "$tmp/home/.kani/kani-$pin"
+ln -s "$tmp/home/gone/toolchain" "$tmp/home/.kani/kani-$pin/toolchain"
+run danglinginstall KANI_STUB_VERSION=0.0.1
+[ "$rc" = 0 ] || fail "dangling (install): exit $rc"
+grep -q '^install ' "$tmp/danglinginstall.log" || fail "dangling (install): did not take the install path"
+[ ! -L "$tmp/home/.kani/kani-$pin/toolchain" ] || fail "dangling (install): the dangling link was not removed"
 
 # 4. a private RUSTUP_HOME
 rm -rf "${tmp:?}/home"
@@ -105,6 +127,7 @@ run private RUSTUP_HOME="$tmp/private-rustup"
 [ "$rc" = 1 ] || fail "private rustup (repair): exit $rc, wanted 1"
 [ "$(setups private)" = 0 ] || fail "private rustup (repair): setup ran"
 grep -q "NIFE_KANI_SETUP_WITH_PRIVATE_RUSTUP" "$tmp/private.out" || fail "private rustup: the message does not name the override"
+[ -L "$tmp/home/.kani/kani-$pin/toolchain" ] || fail "private rustup (repair): the dangling link was removed before the refusal"
 run privinstall RUSTUP_HOME="$tmp/private-rustup" KANI_STUB_VERSION=0.0.1
 [ "$rc" = 1 ] || fail "private rustup (install): exit $rc, wanted 1"
 grep -q '^install ' "$tmp/privinstall.log" && fail "private rustup (install): cargo install ran"
