@@ -29,18 +29,20 @@ Subcommands:
                     never reads the keychain
 
 Opt-in: NIFE_SMELTER=1. Without it `env` changes nothing, so the key's presence alone puts no
-session on the App. Configuration, all optional: NIFE_SMELTER_SCOPE (lane | maintainer), NIFE_SMELTER_KEY_FILE (a PEM
-file, instead of the macOS keychain), NIFE_SMELTER_APP_ID, NIFE_SMELTER_ORG, NIFE_SMELTER_API,
-NIFE_SMELTER_CACHE. The key's default home is the login keychain, generic password service
-`nife-smelter`, account `private-key`, holding the PEM base64-encoded on one line (`security -w`
-prints a value with newlines in it as hex, so the PEM itself cannot go there as is).
+session on the App. Configuration, all optional: NIFE_SMELTER_SCOPE (lane | maintainer),
+NIFE_SMELTER_KEY_FILE (a PEM file, instead of the macOS keychain), SMELTER_APP_ID, NIFE_SMELTER_ORG,
+NIFE_SMELTER_API, NIFE_SMELTER_CACHE. A set `NIFE_SMELTER_APP_ID` is refused, because
+`SMELTER_APP_ID` is the name read. The key's default home is the login keychain, generic password
+service `nife-smelter`, account `private-key`, holding the PEM base64-encoded on one line (`security
+-w` prints a value with newlines in it as hex, so the PEM itself cannot go there as is).
 nifeos/record:notes/session-identity.md has the setup steps.
 
-The release workflows in partsfoundry/crate-workflows read the same App from two organization secrets,
-visible to selected repositories only (ruled 2026-11-01 UTC):
-NIFE_SMELTER_APP_ID: the App id.
-NIFE_SMELTER_PRIVATE_KEY: the App's PEM.
-Nothing in this script reads either; it only names them so the notes that cite them resolve.
+Workflows read the same App from two organization secrets:
+SMELTER_APP_ID: the App id.
+SMELTER_PRIVATE_KEY: the App's PEM, which selected repositories alone may read (ruled
+2026-11-01 UTC).
+This script reads neither secret. It reads an environment variable that is also called
+SMELTER_APP_ID, for a session that signs as an App other than the default.
 
 Name provisional (milestone 128's lane, 2026-10-07 UTC); `nifeos/record:design/naming.md` is the rule.
 
@@ -82,7 +84,7 @@ import urllib.error
 import urllib.request
 from datetime import datetime, timezone
 
-APP_ID = os.environ.get("NIFE_SMELTER_APP_ID", "5053502")
+APP_ID = os.environ.get("SMELTER_APP_ID", "5053502")
 ORG = os.environ.get("NIFE_SMELTER_ORG", "nifeos")
 API = os.environ.get("NIFE_SMELTER_API", "https://api.github.com").rstrip("/")
 KEYCHAIN_SERVICE = "nife-smelter"
@@ -231,6 +233,11 @@ def write_cache(path, entry):
 
 def current():
     """The cached entry for this scope, minting one when the cache is missing or nearly expired."""
+    # Refused here and not in `env`: the gh shim and the git helper both come through here and stop
+    # without a token, while a failed `eval` of `env` would leave gh on the personal login.
+    if "NIFE_SMELTER_APP_ID" in os.environ:
+        raise Refusal("NIFE_SMELTER_APP_ID is set, but the App id is read from SMELTER_APP_ID; unset "
+                      "NIFE_SMELTER_APP_ID, and set SMELTER_APP_ID only to sign as another App")
     scope = scope_name()
     path = os.path.join(cache_dir(), "%s-%s-%s.json" % (ORG, APP_ID, scope))
     entry = read_cache(path)
@@ -467,12 +474,12 @@ def selftest():
         os.mkdir(home)
         os.mkdir(work)
         base_env = {k: v for k, v in os.environ.items()
-                    if not k.startswith(("NIFE_SMELTER", "GIT_CONFIG_"))}
+                    if not k.startswith(("NIFE_SMELTER", "SMELTER_", "GIT_CONFIG_"))}
         base_env.update({
             "NIFE_SMELTER_NO_KEYCHAIN": "1",  # never read calef's keychain from a test
             "NIFE_SMELTER_API": "http://127.0.0.1:%d" % server.server_address[1],
             "NIFE_SMELTER_CACHE": cache,
-            "NIFE_SMELTER_APP_ID": "5053502",
+            "SMELTER_APP_ID": "5053502",
             # An empty home and working directory, checked empty again at the end: nothing this
             # helper does may write a git or gh configuration file anywhere.
             "HOME": home,
@@ -530,6 +537,18 @@ def selftest():
         r = run(["check"], dict(opted, NIFE_SMELTER_ACTIVE="1"))
         check("opted and applied: check passes", r.returncode == 0, r.stderr)
 
+        # The retired variable is refused where a token is handed out, and `env` still puts the shim
+        # in place, so that `gh` stops rather than acting as the personal login.
+        retired = {"NIFE_SMELTER_APP_ID": "5053502"}
+        r = run(["token"], dict(keyed, **retired))
+        check("retired variable: token refuses", r.returncode == 3
+              and "read from SMELTER_APP_ID" in r.stderr and r.stdout == ""
+              and state["minted"] == 0, r.stdout + r.stderr)
+        r = run(["env"], dict(opted, **retired))
+        check("retired variable: env still puts the shim on PATH", r.returncode == 0 and
+              'export PATH="%s:$PATH"' % os.path.join(os.path.dirname(me), "smelter-bin")
+              in r.stdout, r.stdout + r.stderr)
+
         # The JSON form carries the same variables as the shell form, for a harness that sets them.
         r = run(["env", "--json"], opted)
         j = json.loads(r.stdout or "{}")
@@ -557,6 +576,9 @@ def selftest():
         r = run(["token"], keyed)
         check("cache: hit", r.stdout.strip() == "ghs_selftest1" and state["minted"] == 1,
               r.stdout)
+        r = run(["token"], dict(keyed, **retired))
+        check("retired variable: a cached token is refused too", r.returncode == 3
+              and r.stdout == "", r.stdout + r.stderr)
         cfile = os.path.join(cache, "nifeos-5053502-lane.json")
         check("cache: file is 0600", os.path.exists(cfile) and
               stat.S_IMODE(os.stat(cfile).st_mode) == 0o600)
@@ -650,10 +672,19 @@ def selftest():
         check("shim: off PATH for the real gh", "path=" in r.stdout and
               shim not in r.stdout.split("path=")[1].splitlines()[0], r.stdout)
         check("shim: arguments pass through", "args=pr list" in r.stdout, r.stdout)
+        r = run(["pr", "list"], dict(keyed, PATH=path, **retired), exe=shim_gh)
+        check("shim: retired variable, no token", r.returncode != 0 and "token=" not in r.stdout,
+              r.stdout + r.stderr)
         shutil.rmtree(cache)
         r = run(["pr", "list"], {"PATH": path}, exe=shim_gh)
         check("shim: no token, no fallback", r.returncode != 0 and "token=" not in r.stdout,
               r.stdout + r.stderr)
+
+        r = run(["token"], dict(keyed, SMELTER_APP_ID="77"))
+        check("SMELTER_APP_ID: signs as that App, caches apart", r.returncode == 0
+              and state["claims"][-1].get("iss") == "77"
+              and os.path.exists(os.path.join(cache, "nifeos-77-lane.json")),
+              str(state["claims"][-1:]) + r.stderr)
 
         # Nothing above wrote outside the session: the home and working directory are still empty,
         # and the stand-in global git config is byte for byte what the test wrote.
