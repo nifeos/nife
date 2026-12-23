@@ -903,6 +903,16 @@ else
     script/stack-frame-check || exit 1
 fi
 
+echo "==> the stack-frame symbol table: a zero-size linker symbol keeps no function's address"
+# lint-id: stack-frame-symbols
+# lint-scope: code
+# lint-quick
+# script/stack-frame-check builds its address-to-name table from `llvm-nm -C --defined-only -S`;
+# a zero-size linker symbol such as __text_hot_end shares an address with the function at that
+# point and must not take its name (nifeos/nife#5199). helpers/stack-frame-check-selftest.sh runs
+# the script's own Python against synthetic .stack_sizes and llvm-nm fixtures: no cargo, no build.
+helpers/stack-frame-check-selftest.sh >/dev/null
+
 # Every `unsafe fn` states its contract in a `# Safety` section (milestone 112).
 #
 # **Read what this does and does not claim, because the milestone it comes from is about exactly
