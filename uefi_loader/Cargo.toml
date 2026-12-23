@@ -66,7 +66,7 @@ screen_hold = []
 # It is not "in between" the two shapes §46 allows: `static_elf` is ours, in its own repository, with no
 # dependencies of its own, and the alternative to depending on it is the duplicate this milestone
 # deleted.
-static_elf = { version = "0.1.0-pre.2", git = "https://github.com/partsfoundry/static_elf", rev = "f71cf3405824b9a0a0942b8b34ca79a1c5f6a432" }
+static_elf = { version = "0.1.0-pre.3", git = "https://github.com/partsfoundry/static_elf", rev = "69dbcc69cf8e5e465adc2a325d807cc97f431dd9" }
 
 # **The painter the kernel uses, so the loader's last word and the kernel's first are the same
 # letters** (milestone 243's early-boot half). The loader paints one line into the framebuffer as
@@ -122,7 +122,7 @@ device_tree_blob = "0.2.0"
 # in its own repository, and already in this loader's build graph through `sealed_pair`; its two
 # dependencies are `static_elf` and `sha256_digest`, both ours. Not a §46 (thin primitives or whole
 # subsystems) decision.
-measured_boot = { version = "0.1.0", git = "https://github.com/nifeos/measured_boot", rev = "e293f20b63aa200359acd54c3463339f4cee387f" }
+measured_boot = { version = "0.1.0", git = "https://github.com/nifeos/measured_boot", rev = "3301c9bf5f3effdb43ef4995ad8f5b97880819aa" }
 
 # **The rewriter that tells a device-tree kernel where its archive is**: the firmware's tree copied
 # with `/chosen/linux,initrd-{start,end}` set (`src/loading.rs`), and the token writer
@@ -161,7 +161,7 @@ sealed_pair = { version = "0.1.0", path = "../crates/sealed_pair" }
 # file `cargo xtask` wrote beside the archive and checked with the kernel's own parser, so a loader
 # never embeds words the kernel would refuse. Ours, the same repository as the dependency of that
 # name above.
-measured_boot = { version = "0.1.0", git = "https://github.com/nifeos/measured_boot", rev = "e293f20b63aa200359acd54c3463339f4cee387f" }
+measured_boot = { version = "0.1.0", git = "https://github.com/nifeos/measured_boot", rev = "3301c9bf5f3effdb43ef4995ad8f5b97880819aa" }
 # And the archive reader that holds those words to the archive's own entries. Ours, no
 # dependencies, and already `sealed_pair`'s.
 nifefs = { version = "0.1.0", git = "https://github.com/nifeos/nifefs", rev = "01062b2a6a2a61a6c51d5c776370327ee22267c4" }
