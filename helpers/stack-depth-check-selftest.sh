@@ -106,6 +106,14 @@ cyc = {
     "cycle_b": (base + 0x2000, 0x200),
     "cycle_c": (base + 0x3000, 0x10),
     "cycle_d": (base + 0x4000, 0x3e8),
+    # The same frame as cycle_d, so only the sorted order decides which one the report names.
+    "cycle_e": (base + 0x4800, 0x3e8),
+    # tail_n tail-calls tail_a, which calls tail_n. Longest from user_thread_entry:
+    # user_thread_entry -> tail_z -> tail_n (tail) -> tail_a -> tail_x = 8 + 300 + 16 + 512.
+    "tail_a": (base + 0x4900, 0x10),
+    "tail_n": (base + 0x4a00, 0x8),
+    "tail_x": (base + 0x4b00, 0x200),
+    "tail_z": (base + 0x4c00, 0x12c),
 }
 # Eleven functions that all call each other: a walk that keeps no result under a cycle visits
 # every one of their orderings and does not finish.
@@ -127,12 +135,15 @@ for suffix, rows in (("syms4.txt", syms), ("syms-dem4.txt", syms_dem)):
         for addr, size, kind, name in rows:
             f.write(f"{addr:016x} {size:016x} {kind} {name}\n")
 
-cycle_edges = {"cycle_a": ("cycle_b", "cycle_d"), "cycle_b": ("cycle_a", "cycle_c")}
+cycle_edges = {"cycle_a": ("cycle_b", "cycle_d", "cycle_e"), "cycle_b": ("cycle_a", "cycle_c"),
+               "tail_a": ("tail_n", "tail_x"), "tail_n": ("tail_a",), "tail_z": ("tail_n",)}
+root_edges = {"thread_entry": ("cycle_a", "cycle_b", "clique_0"),
+              "user_thread_entry": ("tail_a", "tail_z")}
 cycle_edges.update({n: tuple(c for c in clique if c != n) for n in clique})
 dis4 = []
 for addr, name in roots:
     dis4.append(f"{addr:016x} <{name}>:")
-    targets = ("cycle_a", "cycle_b", "clique_0") if name == "thread_entry" else ()
+    targets = root_edges.get(name, ())
     if not targets:
         dis4.append(f"{addr:016x}:      \tret")
     for target in targets:
@@ -144,7 +155,8 @@ for name, (addr, size) in cyc.items():
     if not targets:
         dis4.append(f"{addr:016x}:      \tret")
     for target in targets:
-        dis4.append(f"{addr:016x}:      \tbl\t{cyc[target][0]:#x} <{target}>")
+        op = "b" if name == "tail_n" else "bl"
+        dis4.append(f"{addr:016x}:      \t{op}\t{cyc[target][0]:#x} <{target}>")
     dis4.append("")
 with open(os.path.join(work, "dis4.txt"), "w") as f:
     f.write("\n".join(dis4) + "\n")
@@ -197,6 +209,8 @@ for seed in 0 1 2 3 4 5 6 7 8 9; do
         REPORT=1 python3 "$work/gate.py")" || fail "case 4: --report exited non-zero under PYTHONHASHSEED=$seed"
     printf '%s\n' "$out" | grep -q 'deepest chain from thread_entry: 1544 bytes' \
         || fail "case 4: seed $seed did not report the longest path ($out)"
+    printf '%s\n' "$out" | grep -q 'deepest chain from user_thread_entry: 836 bytes' \
+        || fail "case 4: seed $seed did not report the longest path through a tail call ($out)"
     printf '%s\n' "$out" | grep -q 'kernel::cycle_d' \
         || fail "case 4: seed $seed did not name the cycle_d exit ($out)"
     printf '%s\n' "$out" | grep -q 'cycles cut at:' \
