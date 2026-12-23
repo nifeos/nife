@@ -20,7 +20,7 @@
 # helpers/trunk-health.sh, which is fleet tooling like the merge watchers. None needs a
 # network, `gh` or a token: every selftest here uses fixtures or a stub `gh`.
 #
-#     script/lint-fleet           # all 27, about ten seconds
+#     script/lint-fleet           # all 30, about ten seconds
 #
 # BUGS
 #
@@ -166,6 +166,9 @@ python3 "$(dirname "$0")/../helpers/session_steps.py" --selftest
 #     `gh` shim's refusal to fall back to a personal login, and the key never reaching output are
 #     each checked. No network, and it never reads a keychain.
 python3 "$(dirname "$0")/../helpers/smelter-token" --selftest >/dev/null
+#     And script/grant-org-secrets grants the App key only while its visibility is "selected", and
+#     verifies each grant. A stub `gh`, no network.
+"$(dirname "$0")/../helpers/grant-org-secrets-selftest.sh" >/dev/null
 #     And `Blocked-by: #N` (2026-09-27): the parser (helpers/blocked-by.sh, one number or several
 #     on the line) and the draft-unblock decision it feeds (helpers/blocked-by-resolution.jq:
 #     unblocked, still waiting, closed unmerged, already labelled) are each fixtures-only, no `gh`.
@@ -286,4 +289,4 @@ echo "==> a shell trap on HUP, INT or TERM exits"
 python3 vendor/crate-workflows/helpers/signal_traps.py --selftest
 git ls-files -z -- ':(exclude)vendor/' | xargs -0 python3 vendor/crate-workflows/helpers/signal_traps.py
 
-echo "lint-fleet: all 29 checks of the fleet tooling passed"
+echo "lint-fleet: all 30 checks of the fleet tooling passed"
