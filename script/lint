@@ -913,6 +913,17 @@ echo "==> the stack-frame symbol table: a zero-size linker symbol keeps no funct
 # the script's own Python against synthetic .stack_sizes and llvm-nm fixtures: no cargo, no build.
 helpers/stack-frame-check-selftest.sh >/dev/null
 
+echo "==> the stack-depth symbol table: a zero-size linker symbol takes no function's name"
+# lint-id: stack-depth-symbols
+# lint-scope: code
+# lint-quick
+# script/stack-depth-check builds its address-to-name table from the nonzero-size symbols of
+# `llvm-nm -S`; a zero-size linker label such as __text_hot_end shares an address with the function
+# at that point and must not take its name (nifeos/nife#5203). helpers/stack-depth-check-selftest.sh
+# runs the script's own Python against synthetic .stack_sizes, disassembly and llvm-nm fixtures: no
+# cargo, no build.
+helpers/stack-depth-check-selftest.sh >/dev/null
+
 # Every `unsafe fn` states its contract in a `# Safety` section (milestone 112).
 #
 # **Read what this does and does not claim, because the milestone it comes from is about exactly

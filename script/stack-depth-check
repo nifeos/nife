@@ -174,8 +174,11 @@ for arch in $arches; do
     "$tools/llvm-objcopy" --dump-section ".stack_sizes=$tmp/ss.bin" "$artifact" /dev/null
     "$tools/llvm-objdump" -d --no-show-raw-insn "$artifact" > "$tmp/dis.txt"
     "$tools/llvm-objdump" -d --no-show-raw-insn --demangle "$artifact" > "$tmp/dem.txt"
+    "$tools/llvm-nm" --defined-only -S "$artifact" > "$tmp/syms.txt"
+    "$tools/llvm-nm" -C --defined-only -S "$artifact" > "$tmp/syms-dem.txt"
 
-    ARCH="$arch" SS="$tmp/ss.bin" DIS="$tmp/dis.txt" DEM="$tmp/dem.txt" REPORT="$report_only" \
+    ARCH="$arch" SS="$tmp/ss.bin" DIS="$tmp/dis.txt" DEM="$tmp/dem.txt" \
+        SYMS="$tmp/syms.txt" SYMS_DEM="$tmp/syms-dem.txt" REPORT="$report_only" \
         python3 - <<'PYEOF' || status=1
 import os, re, struct, sys
 from collections import defaultdict
@@ -263,6 +266,28 @@ while i + 8 <= len(buf):
     size, i = uleb(buf, i)
     fsize[addr] = max(size, fsize.get(addr, 0))
 
+# **A function's name comes from the nonzero-size symbols `llvm-nm -S` lists, not from the
+# disassembly headers.** `llvm-objdump` heads a block with whichever symbol the object lists at that
+# address; a zero-size linker label such as `__text_hot_end` can share a function's address and
+# take the header, so the function's name vanishes from the table and its instructions hang on the
+# label instead (nifeos/nife#5203). A zero-size symbol still has an address, because a call can be
+# annotated with it, so keep its address to resolve the target to the function there.
+func_at, label_at = {}, {}
+for line in open(os.environ["SYMS"]):
+    p = line.split(None, 3)
+    if len(p) != 4:
+        continue
+    try:
+        addr = int(p[0], 16)
+        size = int(p[1], 16)
+    except ValueError:
+        continue
+    name = p[3].strip()
+    if size:
+        func_at[addr] = name
+    else:
+        label_at[name] = addr
+
 SYMLINE = re.compile(r"^([0-9a-f]+) <(.+)>:$")
 INSN = re.compile(r"^\s*([0-9a-f]+):\s+(.*)$")
 
@@ -280,6 +305,8 @@ for line in open(os.environ["DIS"]):
         if name.startswith(".L"):
             continue
         addr = int(m.group(1), 16)
+        # A zero-size linker label at a function's address is not the function (nifeos/nife#5203).
+        name = func_at.get(addr, name)
         cur = name
         addr2name[addr] = name
         frames[name] = max(fsize[addr] + RETADDR if addr in fsize else 0, frames.get(name, 0))
@@ -292,6 +319,9 @@ for line in open(os.environ["DIS"]):
     tgt = tm.group(1) if tm else None
     if tgt and ("+0x" in tgt or tgt.startswith(".L")):
         tgt = None                       # a branch inside a function, not a call
+    # A call annotation can name the zero-size label at the function's address.
+    if tgt and tgt in label_at:
+        tgt = func_at.get(label_at[tgt], tgt)
     op = text.split()[0] if text.split() else ""
     if ARCH == "aarch64":
         if op == "bl" and tgt:
@@ -328,6 +358,19 @@ for line in open(os.environ["DEM"]):
     m = SYMLINE.match(line.rstrip("\n"))
     if m:
         demangled[int(m.group(1), 16)] = m.group(2)
+# **The demangled headers have the same label problem**, so a nonzero-size symbol from
+# `llvm-nm -C --defined-only -S` overwrites them at its address.
+for line in open(os.environ["SYMS_DEM"]):
+    p = line.split(None, 3)
+    if len(p) != 4:
+        continue
+    try:
+        addr = int(p[0], 16)
+        size = int(p[1], 16)
+    except ValueError:
+        continue
+    if size:
+        demangled[addr] = p[3].strip()
 pretty = {n: demangled.get(a, n) for a, n in addr2name.items()}
 
 # The one indirect edge that has to be resolved by hand, and the only one on this path. A kernel
