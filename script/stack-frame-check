@@ -205,9 +205,14 @@ for line in open(os.environ["SYMS"]):
     p = line.split(None, 3)
     if len(p) == 4:
         try:
-            syms[int(p[0], 16)] = p[3].strip()
+            addr = int(p[0], 16)
+            size = int(p[1], 16)
         except ValueError:
-            pass
+            continue
+        # A zero-size symbol is a linker label such as __text_hot_end, and can share an address
+        # with the function at that point; skipping it keeps the function's name.
+        if size:
+            syms[addr] = p[3].strip()
 
 frames = {}
 for addr, size in entries:
