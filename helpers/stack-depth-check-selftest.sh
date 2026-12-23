@@ -11,6 +11,8 @@
 #      `--report` names the shim and its whole chain, and not the linker symbol.
 #   2. the same with `__text_hot_start`.
 #   3. a call annotated with `__text_hot_start` at a function's address resolves to the function.
+#   4. a graph with a cycle reports the longest path, with the same figures under several
+#      PYTHONHASHSEED values.
 
 set -eu
 cd "$(dirname "$0")/.."
@@ -96,6 +98,76 @@ def write(case, label, on_shim):
 write(1, "__text_hot_end", True)
 write(2, "__text_hot_start", True)
 write(3, "__text_hot_start", False)
+
+# A cycle: thread_entry calls cycle_a and cycle_b, which call each other and each have an exit.
+# Longest simple path: thread_entry -> cycle_b -> cycle_a -> cycle_d = 16 + 512 + 16 + 1000.
+cyc = {
+    "cycle_a": (base + 0x1000, 0x10),
+    "cycle_b": (base + 0x2000, 0x200),
+    "cycle_c": (base + 0x3000, 0x10),
+    "cycle_d": (base + 0x4000, 0x3e8),
+    # The same frame as cycle_d, so only the sorted order decides which one the report names.
+    "cycle_e": (base + 0x4800, 0x3e8),
+    # tail_n tail-calls tail_a, which calls tail_n. Longest from user_thread_entry:
+    # user_thread_entry -> tail_z -> tail_n (tail) -> tail_a -> tail_x = 8 + 300 + 16 + 512.
+    "tail_a": (base + 0x4900, 0x10),
+    "tail_n": (base + 0x4a00, 0x8),
+    "tail_x": (base + 0x4b00, 0x200),
+    "tail_z": (base + 0x4c00, 0x12c),
+}
+# Eleven functions that all call each other: a walk that keeps no result under a cycle visits
+# every one of their orderings and does not finish.
+clique = [f"clique_{i}" for i in range(11)]
+for i, name in enumerate(clique):
+    cyc[name] = (base + 0x5000 + i * 0x1000, 0x8)
+entries = [(thread, 0x10), (user, 0x8), (dispatch, 0x8), (body, 0x8)] + list(cyc.values())
+syms = [(thread, 0x10, "T", "thread_entry"), (user, 0x8, "T", "user_thread_entry"),
+        (dispatch, 0x8, "T", "exception_dispatch"), (body, 0x8, "T", "exception_body")]
+syms_dem = list(syms)
+for name, (addr, size) in cyc.items():
+    syms.append((addr, size, "t", name))
+    syms_dem.append((addr, size, "t", "kernel::" + name))
+with open(os.path.join(work, "ss4.bin"), "wb") as f:
+    for addr, size in entries:
+        f.write(struct.pack("<Q", addr) + uleb(size))
+for suffix, rows in (("syms4.txt", syms), ("syms-dem4.txt", syms_dem)):
+    with open(os.path.join(work, suffix), "w") as f:
+        for addr, size, kind, name in rows:
+            f.write(f"{addr:016x} {size:016x} {kind} {name}\n")
+
+cycle_edges = {"cycle_a": ("cycle_b", "cycle_d", "cycle_e"), "cycle_b": ("cycle_a", "cycle_c"),
+               "tail_a": ("tail_n", "tail_x"), "tail_n": ("tail_a",), "tail_z": ("tail_n",)}
+root_edges = {"thread_entry": ("cycle_a", "cycle_b", "clique_0"),
+              "user_thread_entry": ("tail_a", "tail_z")}
+cycle_edges.update({n: tuple(c for c in clique if c != n) for n in clique})
+dis4 = []
+for addr, name in roots:
+    dis4.append(f"{addr:016x} <{name}>:")
+    targets = root_edges.get(name, ())
+    if not targets:
+        dis4.append(f"{addr:016x}:      \tret")
+    for target in targets:
+        dis4.append(f"{addr:016x}:      \tbl\t{cyc[target][0]:#x} <{target}>")
+    dis4.append("")
+for name, (addr, size) in cyc.items():
+    dis4.append(f"{addr:016x} <{name}>:")
+    targets = cycle_edges.get(name, ())
+    if not targets:
+        dis4.append(f"{addr:016x}:      \tret")
+    for target in targets:
+        op = "b" if name == "tail_n" else "bl"
+        dis4.append(f"{addr:016x}:      \t{op}\t{cyc[target][0]:#x} <{target}>")
+    dis4.append("")
+with open(os.path.join(work, "dis4.txt"), "w") as f:
+    f.write("\n".join(dis4) + "\n")
+
+dem4 = []
+for addr, name in roots:
+    dem4 += [f"{addr:016x} <{name}>:", ""]
+for name, (addr, size) in cyc.items():
+    dem4 += [f"{addr:016x} <kernel::{name}>:", ""]
+with open(os.path.join(work, "dem4.txt"), "w") as f:
+    f.write("\n".join(dem4) + "\n")
 PY
 
 run_gate() { # run_gate <case> [report]
@@ -127,5 +199,26 @@ if printf '%s\n' "$out" | grep -q '__text_hot_start'; then
     fail "case 3: --report named the linker symbol"
 fi
 run_gate 3 >/dev/null || fail "case 3: the gate refused a graph whose call target is annotated with a linker label"
+
+# Case 4: a cycle in the graph reports the longest path, and the report is identical under any
+# PYTHONHASHSEED (nifeos/nife#5207).
+first=""
+for seed in 0 1 2 3 4 5 6 7 8 9; do
+    out="$(PYTHONHASHSEED="$seed" ARCH=aarch64 SS="$work/ss4.bin" DIS="$work/dis4.txt" \
+        DEM="$work/dem4.txt" SYMS="$work/syms4.txt" SYMS_DEM="$work/syms-dem4.txt" \
+        REPORT=1 python3 "$work/gate.py")" || fail "case 4: --report exited non-zero under PYTHONHASHSEED=$seed"
+    printf '%s\n' "$out" | grep -q 'deepest chain from thread_entry: 1544 bytes' \
+        || fail "case 4: seed $seed did not report the longest path ($out)"
+    printf '%s\n' "$out" | grep -q 'deepest chain from user_thread_entry: 836 bytes' \
+        || fail "case 4: seed $seed did not report the longest path through a tail call ($out)"
+    printf '%s\n' "$out" | grep -q 'kernel::cycle_d' \
+        || fail "case 4: seed $seed did not name the cycle_d exit ($out)"
+    printf '%s\n' "$out" | grep -q 'cycles cut at:' \
+        || fail "case 4: seed $seed did not report the cut cycle ($out)"
+    if [ -n "$first" ] && [ "$out" != "$first" ]; then
+        fail "case 4: output changed under PYTHONHASHSEED=$seed"
+    fi
+    first="$out"
+done
 
 echo "stack-depth-check-selftest: ok"
