@@ -19,7 +19,9 @@
 #     dangles (its target deleted) fails `cargo kani` for every lane. So after the version check
 #     this resolves the link with `cd -P` and `pwd -P` (`readlink -e` is GNU only, and BSD
 #     readlink refuses it), requires a directory with bin/rustc, and reruns setup, saying so, when
-#     it does not.
+#     it does not. A dangling link is removed before setup runs, because kani-verifier's setup
+#     removes an old link only when `path.exists()` is true, which a dangling link is not, and
+#     otherwise fails with `File exists (os error 17)`.
 #   - Setup follows RUSTUP_HOME at the moment it runs, so a lane with a private RUSTUP_HOME would
 #     point the shared link into a directory that lane may delete. This refuses, with exit 1, when
 #     RUSTUP_HOME is set to anything but $HOME/.rustup and it would run setup. A person who means
@@ -36,7 +38,8 @@
 # The accepted worst case for a hanging connection is four of curl's own connection timeouts plus
 # 65 s of waits.
 #
-# helpers/kani-install-selftest.sh proves both guards and the retry, in a temporary HOME.
+# helpers/kani-install-selftest.sh proves both guards, the dangling-link removal and the retry, in a
+# temporary HOME.
 # helpers/prune_toolchains.py keeps the toolchain each ~/.kani/kani-*/rust-toolchain-version names,
 # so a prune cannot dangle it.
 #
@@ -96,6 +99,14 @@ kani_setup() {
 		exit 1
 		;;
 	esac
+	# kani-verifier 0.68.0's symlink_rust_toolchain removes the old link only when path.exists(),
+	# which follows the link and is false for a dangling one; creating the new link then fails
+	# with File exists (os error 17), so remove a dangling link first.
+	shared_link="$HOME/.kani/kani-$pin/toolchain"
+	if [ -L "$shared_link" ] && [ ! -e "$shared_link" ]; then
+		echo "==> removing dangling toolchain link '$shared_link'"
+		rm "$shared_link"
+	fi
 	work="$(mktemp -d "${TMPDIR:-/tmp}/nife-kani-install.XXXXXX")"
 	trap 'rm -rf "$work"' EXIT
 	trap 'exit 129' HUP
