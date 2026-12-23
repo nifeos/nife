@@ -97,7 +97,21 @@ pub fn load(
 ) -> Result<(AddressSpace, u64), LoadError> {
     let elf = Elf::parse_with(image, static_elf::NATIVE_MACHINE, FRAME_PAGE_BYTES)
         .map_err(LoadError::NotLoadable)?;
-    check_image_band(&elf)?;
+    build_space(&elf, windowed, windows)
+}
+
+/// **Build the address space for a parsed image**: [`load`] after the parse, with the arguments,
+/// result and refusals [`load`] states.
+///
+/// Separate and never inlined so the parse does not run on top of this frame:
+/// `script/stack-depth-check` walks the thread-stack chain through it.
+#[inline(never)]
+fn build_space(
+    elf: &Elf,
+    windowed: u64,
+    windows: &[startup_page_contract::Window],
+) -> Result<(AddressSpace, u64), LoadError> {
+    check_image_band(elf)?;
 
     // Counted from the file before anything is carved: a binary that lies about its size exhausts
     // its own region and fails to map, spending nobody else's memory.
@@ -116,8 +130,23 @@ pub fn load(
     let mut space =
         AddressSpace::new(content).ok_or(LoadError::Unmappable(MapError::OutOfPageFrames))?;
 
-    map_segments_in_band(&mut space, &elf)?;
+    map_segments_in_band(&mut space, elf)?;
+    map_fixed_pages(&mut space, windows)?;
 
+    Ok((space, elf.entry()))
+}
+
+/// **Map the pages every loaded program gets whatever its image says**: the user stack page, the
+/// startup page carrying `windows`, and on `x86_64` and `riscv64` the timebase page. Refuses with
+/// the [`LoadError`] of the mapping or the startup page that failed.
+///
+/// Separate and never inlined so these mappings' temporaries are not live across the segment loop,
+/// which `script/stack-depth-check` walks on the thread-stack chain.
+#[inline(never)]
+fn map_fixed_pages(
+    space: &mut AddressSpace,
+    windows: &[startup_page_contract::Window],
+) -> Result<(), LoadError> {
     space
         .map_new(USER_STACK_VA, Flags::user_data())
         .map_err(LoadError::Unmappable)?;
@@ -147,7 +176,7 @@ pub fn load(
             .map_err(LoadError::Unmappable)?;
     }
 
-    Ok((space, elf.entry()))
+    Ok(())
 }
 
 /// **What the startup page costs a space's region**: the page itself, and the two tables under
@@ -220,14 +249,14 @@ pub fn map_timebase_page(space: &mut AddressSpace) -> Result<(), MapError> {
 /// progenitor's userspace loader mirrors it. A read-only segment gets `user_read_only_data`, not
 /// `user_data`, and `.bss` is free because `map_new` zeroes every page.
 pub fn map_segments(space: &mut AddressSpace, elf: &Elf) -> Result<(), LoadError> {
-    // Enforced here as well as in [`load`], which checks before it sizes a region so a huge image
-    // is told it is too large rather than that memory ran out.
+    // Enforced here as well as in [`build_space`], which checks before it sizes a region so a huge
+    // image is told it is too large rather than that memory ran out.
     check_image_band(elf)?;
     map_segments_in_band(space, elf)
 }
 
-/// [`map_segments`] after its band check, for [`load`], which has made that check already. A
-/// separate function so the check's frame and the mapping loop's do not stack: the deepest kernel
+/// [`map_segments`] after its band check, for [`build_space`], which has made that check already.
+/// A separate function so the check's frame and the mapping loop's do not stack: the deepest kernel
 /// thread chain on aarch64 runs through here, and with both frames on it the chain no longer fits
 /// the thread stack (`script/stack-depth-check`).
 fn map_segments_in_band(space: &mut AddressSpace, elf: &Elf) -> Result<(), LoadError> {
