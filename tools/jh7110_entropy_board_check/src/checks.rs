@@ -7,7 +7,7 @@
 //!
 //! Name: provisional.
 
-use device_tree_blob::{BusRegion, DeviceTreeBlob, ErrorKind, Node, Region};
+use device_tree_blob::{DeviceTreeBlob, ErrorKind, Node, Region};
 use jh7110_entropy::registers::{
     AUTOMATIC_RESEED_AGE_REGISTER, AUTOMATIC_RESEED_REQUESTS_REGISTER,
     BUILD_CONFIGURATION_REGISTER, FEATURES_REGISTER, INTERRUPT_ENABLE_REGISTER,
@@ -264,13 +264,15 @@ fn distribution(kind: &str, samples: &mut [u32], timeouts: u32, polls_median: u3
 /// Where the processor finds `node`'s one register block: its `reg` translated through every
 /// `ranges` above it. `Ok(None)` for a node with no `reg` or with more than one entry.
 fn register_window(node: &Node<'_>) -> Result<Option<Region>, device_tree_blob::Error> {
-    let mut regions = [BusRegion::default(); 1];
-    match node.register_regions(&mut regions) {
-        Ok(1) => node.translate_to_root(regions[0]).map(Some),
-        Ok(_) => Ok(None),
-        Err(error) if error.kind() == ErrorKind::BufferTooSmall => Ok(None),
-        Err(error) => Err(error),
+    let mut regions = node.register_regions();
+    let Some(first) = regions.next() else {
+        return Ok(None);
+    };
+    let region = first?;
+    if regions.next().is_some() {
+        return Ok(None);
     }
+    node.translate_to_root(region).map(Some)
 }
 
 /// Whether a lookup was refused because the node sits behind a bus the tree does not translate.

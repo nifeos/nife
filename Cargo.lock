@@ -399,9 +399,9 @@ source = "git+https://github.com/partsfoundry/designware_mobile_storage?rev=c7f4
 
 [[package]]
 name = "device_tree_blob"
-version = "0.1.0"
+version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "15bea92038602839291b96d95873d71e66e4380909c742e75ca91c4e89bfb108"
+checksum = "8df3730719db517a75563508a41200674117e977eed8deadc133f16edb90cc6f"
 
 [[package]]
 name = "device_tree_patch"
@@ -784,9 +784,8 @@ dependencies = [
 
 [[package]]
 name = "jh7110_watchdog"
-version = "0.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9c943d8af8dceaa760f8ce53b580fcff814c14322e7dffa54af443e481e0e901"
+version = "0.2.0"
+source = "git+https://github.com/partsfoundry/jh7110_watchdog?rev=495b30c0fdd041125279871f6744091d8ad07fb4#495b30c0fdd041125279871f6744091d8ad07fb4"
 dependencies = [
  "device_tree_blob",
  "jh7110_clock_and_reset",

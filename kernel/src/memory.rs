@@ -54,6 +54,37 @@ pub fn initialize() {
     initialize_from_device_tree();
 }
 
+/// **Copy every region `lookup` yields into `out`** and return how many there were. Panics with
+/// `unreadable` on a refusal, and naming `what` when more than `out` holds arrive.
+///
+/// `lookup` builds the iterator here and not in the caller, and `inline(never)` keeps it here: an
+/// iterator carries the cell counts of every open node, and three of them put
+/// [`initialize_from_device_tree`] over the 4,096-byte guard page. The loop borrows it, because an
+/// unoptimized build keeps a second copy of an iterator that a `for` takes by value.
+///
+/// Name: provisional.
+#[inline(never)]
+#[cfg(not(target_arch = "x86_64"))]
+fn read_regions<I: Iterator<Item = Result<Region, device_tree_blob::Error>>>(
+    lookup: impl FnOnce() -> I,
+    out: &mut [Region; MAXIMUM_REGIONS],
+    unreadable: &str,
+    what: &str,
+) -> usize {
+    let mut regions = lookup();
+    let mut count = 0;
+    for region in &mut regions {
+        let region = region.expect(unreadable);
+        assert!(
+            count < MAXIMUM_REGIONS,
+            "the device tree describes more than {MAXIMUM_REGIONS} {what}"
+        );
+        out[count] = region;
+        count += 1;
+    }
+    count
+}
+
 /// [`initialize`]'s device-tree front end.
 #[cfg(not(target_arch = "x86_64"))]
 fn initialize_from_device_tree() {
@@ -63,16 +94,22 @@ fn initialize_from_device_tree() {
     let dtb = crate::device_tree().expect("device tree is unreadable");
 
     let mut ram = [Region::new(0, 0); MAXIMUM_REGIONS];
-    let ram_count = dtb
-        .memory_regions(&mut ram)
-        .expect("cannot read the memory map");
+    let ram_count = read_regions(
+        || dtb.memory_regions(),
+        &mut ram,
+        "cannot read the memory map",
+        "memory regions",
+    );
     let ram = &ram[..ram_count];
     assert!(!ram.is_empty(), "the device tree describes no RAM at all");
 
     let mut reserved = [Region::new(0, 0); MAXIMUM_REGIONS];
-    let reserved_count = dtb
-        .memory_reservations(&mut reserved)
-        .expect("cannot read the memory reservations");
+    let reserved_count = read_regions(
+        || dtb.memory_reservations(),
+        &mut reserved,
+        "cannot read the memory reservations",
+        "memory reservations",
+    );
     let reserved = &reserved[..reserved_count];
 
     record_interrupt_controllers(&dtb);
@@ -120,9 +157,12 @@ fn initialize_from_device_tree() {
     // is where RISC-V firmware (OpenSBI) reserves its own region below the kernel; without it the
     // allocator would hand out OpenSBI's PMP-protected memory and the first write would fault.
     let mut resv_mem = [Region::new(0, 0); MAXIMUM_REGIONS];
-    let resv_mem_count = dtb
-        .reserved_memory_regions(&mut resv_mem)
-        .expect("cannot read /reserved-memory");
+    let resv_mem_count = read_regions(
+        || dtb.reserved_memory_regions(),
+        &mut resv_mem,
+        "cannot read /reserved-memory",
+        "reserved-memory regions",
+    );
     for r in &resv_mem[..resv_mem_count] {
         claim(*r);
     }

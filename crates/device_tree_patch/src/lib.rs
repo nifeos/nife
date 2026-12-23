@@ -580,18 +580,18 @@ mod tests {
             DeviceTreeBlob::from_bytes(a).unwrap(),
             DeviceTreeBlob::from_bytes(b).unwrap(),
         );
-        let mut ra = [Region::new(0, 0); 8];
-        let mut rb = [Region::new(0, 0); 8];
-        let na = a.memory_regions(&mut ra).unwrap();
-        let nb = b.memory_regions(&mut rb).unwrap();
-        assert_eq!(ra[..na], rb[..nb], "the RAM the kernel sees");
-        let na = a.reserved_memory_regions(&mut ra).unwrap();
-        let nb = b.reserved_memory_regions(&mut rb).unwrap();
-        assert_eq!(
-            ra[..na],
-            rb[..nb],
-            "the /reserved-memory the kernel honours"
-        );
+        let ra = a.memory_regions().collect::<Result<Vec<_>, _>>().unwrap();
+        let rb = b.memory_regions().collect::<Result<Vec<_>, _>>().unwrap();
+        assert_eq!(ra, rb, "the RAM the kernel sees");
+        let ra = a
+            .reserved_memory_regions()
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap();
+        let rb = b
+            .reserved_memory_regions()
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap();
+        assert_eq!(ra, rb, "the /reserved-memory the kernel honours");
         assert_eq!(
             a.node_property(b"chosen", b"stdout-path").unwrap(),
             b.node_property(b"chosen", b"stdout-path").unwrap()
@@ -942,14 +942,14 @@ mod tests {
             src[from..from + 48],
             "two entries and the zero one"
         );
-        let mut regions = [Region::new(0, 0); 4];
-        let n = DeviceTreeBlob::from_bytes(&out)
+        let regions = DeviceTreeBlob::from_bytes(&out)
             .unwrap()
-            .memory_reservations(&mut regions)
+            .memory_reservations()
+            .collect::<Result<Vec<Region>, _>>()
             .unwrap();
         assert_eq!(
-            regions[..n],
-            [
+            regions,
+            vec![
                 Region::new(0x8000_0000, 0x1000),
                 Region::new(0x9000_0000, 0x2_0000)
             ]
