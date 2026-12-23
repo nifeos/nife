@@ -67,6 +67,9 @@ BUGS
   at the next `--update` and needs no backfill.
 - An attribution line applies to every step whose range holds its commit, by ancestry. A line for a
   commit that later reaches `main` a second way (a revert, a cherry-pick) would count twice.
+- `parse_attributions` refuses a repeated numeric line only at the same resolved commit and percent.
+  A line on a merge and a line on a commit that merge carried, or two lines for one commit at
+  different percents, both count, even when they record one cost measured twice.
 """
 
 import csv
@@ -309,12 +312,29 @@ def history(arch, rev='HEAD'):
 
 # --- what explains a step, and what main measured ------------------------------------------------
 
-def parse_attributions(text):
+@functools.lru_cache(maxsize=None)
+def _resolve_commit(commit):
+    """The full SHA `commit` names, from git's rev-parse; an unknown or ambiguous commit raises
+    ValueError. `^{commit}` peels a tag to its commit and refuses any other object kind."""
+    done = subprocess.run(['git', 'rev-parse', '--verify', '--quiet', commit + '^{commit}'],
+                          capture_output=True)
+    if done.returncode != 0:
+        raise ValueError('%s does not resolve to one commit' % commit)
+    return done.stdout.decode().strip()
+
+
+def parse_attributions(text, resolve=None):
     """[{arch, commit, row, pct, cause}] from bench/attributions.tsv; a malformed line raises.
 
     `pct` is a float, or None for `*`: the whole step of the save `commit` names, which only a save
-    can claim (a merge's share of a step must carry its number)."""
-    out = []
+    can claim (a merge's share of a step must carry its number). `resolve(commit)` returns the full
+    SHA that `commit` names, defaulting to `_resolve_commit` (git rev-parse); a line whose commit
+    does not resolve raises, including a `*` line. A second numeric line with the same architecture,
+    resolved commit, row and percent raises, naming both lines: `step_explained` multiplies every
+    matching numeric line into a step, so it would count that share twice."""
+    if resolve is None:
+        resolve = _resolve_commit
+    out, seen = [], {}
     for n, line in enumerate(text.split('\n'), 1):
         if not line.strip() or line.startswith('#'):
             continue
@@ -330,6 +350,17 @@ def parse_attributions(text):
             value = None if pct == '*' else float(pct.rstrip('%'))
         except ValueError:
             raise ValueError('%s line %d: percent %r is neither a number nor *' % (ATTRIBUTIONS, n, pct))
+        try:
+            sha = resolve(commit)
+        except ValueError:
+            raise ValueError('%s line %d: commit %r does not resolve to one commit'
+                             % (ATTRIBUTIONS, n, commit))
+        if value is not None:
+            key = (arch, sha, row, value)
+            if key in seen:
+                raise ValueError('%s lines %d and %d: repeated numeric attribution for %s %s %s %s'
+                                 % (ATTRIBUTIONS, seen[key], n, arch, sha[:9], row, pct))
+            seen[key] = n
         out.append({'arch': arch, 'commit': commit, 'row': row, 'pct': value, 'cause': cause})
     return out
 
@@ -770,12 +801,24 @@ def unexplained_cases(state):
         got = unexplained('aarch64', anchor, list(saves), main or reading, lines, contains)
         return {k: round(v['unexplained'], 4) for k, v in got.items()}
 
-    def refused(text):
+    def refused(text, resolve=lambda c: c):
         try:
-            parse_attributions(text)
+            parse_attributions(text, resolve)
         except ValueError:
             return True
         return False
+
+    def refused_message(text, resolve=lambda c: c):
+        try:
+            parse_attributions(text, resolve)
+        except ValueError as e:
+            return str(e)
+        return ''
+
+    def same_commit(commit):
+        if commit in ('abcdef12', 'abcdef12ab'):
+            return 'a' * 40
+        raise ValueError(commit)
 
     def whole_on_a_merge():
         try:
@@ -837,10 +880,28 @@ def unexplained_cases(state):
          (False, True, {'a': 10.0, 'b': 5.0})),
         ('an attribution line parses, * as the whole step',
          [(l['commit'], l['pct']) for l in parse_attributions(
-             '# c\naarch64\tabcdef12\t*\t*\twhy\nriscv64\t1234567\tx\t+1.5\twhy\n')],
+             '# c\naarch64\tabcdef12\t*\t*\twhy\nriscv64\t1234567\tx\t+1.5\twhy\n',
+             lambda c: c)],
          [('abcdef12', None), ('1234567', 1.5)]),
         ('a line missing its cause is refused', refused('aarch64\tabcdef12\tx\t1.0\n'), True),
         ('an unknown architecture is refused', refused('arm\tabcdef12\tx\t1.0\tc\n'), True),
+        ('a repeated numeric line is refused, naming both lines',
+         refused_message('aarch64\tabcdef12\tx\t+1.5\tc\naarch64\tabcdef12\tx\t1.5%\tc\n'),
+         'bench/attributions.tsv lines 1 and 2: repeated numeric attribution for aarch64 '
+         'abcdef12 x 1.5%'),
+        ('a repeated line is refused across short and long commit forms',
+         refused('aarch64\tabcdef12\tx\t1.5\tc\naarch64\tabcdef12ab\tx\t1.5\tagain\n',
+                 same_commit), True),
+        ('lines differing in percent, commit, row or architecture, or a repeated whole-step line,'
+         ' are allowed',
+         (refused('aarch64\tabcdef12\tx\t1.5\tc\naarch64\tabcdef12\tx\t2.5\tc\n'),
+          refused('aarch64\tabcdef12\tx\t1.5\tc\naarch64\t1234567\tx\t1.5\tc\n'),
+          refused('aarch64\tabcdef12\tx\t1.5\tc\naarch64\tabcdef12\ty\t1.5\tc\n'),
+          refused('aarch64\tabcdef12\tx\t1.5\tc\nriscv64\tabcdef12\tx\t1.5\tc\n'),
+          refused('aarch64\tabcdef12\tx\t*\tc\naarch64\tabcdef12\tx\t*\tc\n')),
+         (False, False, False, False, False)),
+        ('a commit that does not resolve is refused',
+         refused('aarch64\tdeadbeef\tx\t1.5\tc\n', same_commit), True),
         ('the readings file round-trips', parse_readings(to_readings_csv(readings)), readings),
         ('the bench artifact parses', parse_artifact_tsv('x86_64\ta\t10\t2\nbad\n'),
          {'x86_64': {'a': (10, 2)}}),
