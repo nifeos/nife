@@ -73,6 +73,7 @@ expect "classified, bad name" 1 "does not parse" milestone-1-x --debt-paydown
 (NIFE_CLAIM_MODEL='Free Models Router'; export NIFE_CLAIM_MODEL; expect "a model with no row" 2 "not in script/claim's table" "$branch" --new-work) || exit 1
 (NIFE_CLAIM_MODEL='Free Models Router <noreply@anthropic.com>'; export NIFE_CLAIM_MODEL; expect "a row-less name under another address" 2 "not in script/claim's table" "$branch" --new-work) || exit 1
 (NIFE_CLAIM_MODEL='Claude Opus 5.5 <noreply@deepseek.com>'; export NIFE_CLAIM_MODEL; expect "a row's name with another address" 2 "not in script/claim's table" "$branch" --new-work) || exit 1
+(NIFE_CLAIM_MODEL='Claude Opus 5.6 <noreply@deepseek.com>'; export NIFE_CLAIM_MODEL; expect "a new row's name with another address" 2 "not in script/claim's table" "$branch" --new-work) || exit 1
 (NIFE_CLAIM_MODEL='Claude Opus 9'; export NIFE_CLAIM_MODEL; expect "a Claude name with no row" 2 "not in script/claim's table" "$branch" --new-work) || exit 1
 # The lane owner is named too: an agent with none, a malformed one, another host's, or one for
 # another harness is refused before git runs.
@@ -340,6 +341,11 @@ signed 11 'DeepSeek V4.1 Flash 1214 <noreply@deepseek.com>' '' 1 '' "opencode@$h
 [ "$(grep . "$work/msg" | tail -1)" = "Co-Authored-By: DeepSeek V4.1 Flash 1214 <noreply@deepseek.com>" ] || fail "signed 11: wrong trailer ($(cat "$work/msg"))"
 signed 12 'DeepSeek V4.1 Flash 1214' '' 1 '' "opencode@$host/ses_selftest"
 [ "$(grep . "$work/msg" | tail -1)" = "Co-Authored-By: DeepSeek V4.1 Flash 1214 <noreply@deepseek.com>" ] || fail "signed 12: wrong trailer ($(cat "$work/msg"))"
+# Each Claude 5.6 row, named alone, signs its whole trailer (nife#5181).
+signed 13 'Claude Opus 5.6' 1 '' "$NIFE_CLAIM_OWNER" "$NIFE_CLAIM_OWNER"
+[ "$(grep . "$work/msg" | tail -1)" = "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>" ] || fail "signed 13: wrong trailer ($(cat "$work/msg"))"
+signed 14 'Claude Sonnet 5.6' 1 '' "$NIFE_CLAIM_OWNER" "$NIFE_CLAIM_OWNER"
+[ "$(grep . "$work/msg" | tail -1)" = "Co-Authored-By: Claude Sonnet 5.6 <noreply@anthropic.com>" ] || fail "signed 14: wrong trailer ($(cat "$work/msg"))"
 rm -f "$work/called"
 # A top-level session's owner string names its session as the id.
 signed 7 'Claude Opus 5.5' 1 '' "claude-code@$host/session-0b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d" "claude-code@$host/session-0b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d"
