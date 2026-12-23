@@ -5,10 +5,11 @@
     helpers/falsify.py --plan <n> --manifest-path <package>/Cargo.toml
     helpers/falsify.py --selftest
 
-The engine is vendored at vendor/crate-workflows (pinned), where the rule, the four record kinds
-and the `BUGS` section live; every crate repository runs the same copy. The engine reads only
-`#[kani::proof]` harnesses and loom models, while `script/falsifications` also claims patches on
-kernel `#[test_case]`, host `#[test]` and swish-check records. A package holding both kinds would
+The engine is vendored at vendor/crate-workflows (pinned), where the rule for Kani and loom
+records lives; every crate repository runs the same copy. nife's other record kinds and the
+`BUGS` section are in `script/falsifications`. The engine reads only `#[kani::proof]`
+harnesses and loom models, while `script/falsifications` also claims patches on kernel
+`#[test_case]`, host `#[test]` and swish-check records. A package holding both kinds would
 therefore have nife's patches called unclaimed.
 
 This file extends exactly one thing: the engine's claimed-patch set for the manifest's package,
@@ -16,6 +17,8 @@ by the paths `script/falsifications --engine-claims <manifest>` accepts for it, 
 engine would otherwise call a patch in that package's `falsifications/` unclaimed. Every other
 engine check and replay is the engine's own: record form, `Architecture:` sets, list form, patch
 existence, exact application, regions, `--plan`, `--shard`, `--record` and the selftest.
+
+Name: provisional, minted 2026-12-23 (UTC) by lane/5170-crate-workflows-pin.
 """
 import importlib.util
 import os
