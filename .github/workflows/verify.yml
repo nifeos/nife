@@ -579,7 +579,7 @@ jobs:
       - name: Replay the riscv64 records
         run: |
           kani="$HOME/.cache/nife-kani-riscv64/kani"
-          PATH="$kani/cbmc/bin:$PATH" python3 vendor/crate-workflows/helpers/falsify.py \
+          PATH="$kani/cbmc/bin:$PATH" python3 helpers/falsify.py \
             --manifest-path kernel/Cargo.toml --architecture riscv64 \
             --cargo-kani "$kani/src/scripts/cargo-kani"
       - name: Check the job's wall time against its budget
@@ -682,7 +682,7 @@ jobs:
       - name: falsify.py --shard
         if: matrix.entry.kind == 'kani'
         run: |
-          python3 vendor/crate-workflows/helpers/falsify.py --manifest-path "${{ matrix.entry.manifest }}" \
+          python3 helpers/falsify.py --manifest-path "${{ matrix.entry.manifest }}" \
             --shard "${{ matrix.entry.shard }}/${{ matrix.entry.of }}"
       - name: script/falsifications --affected-since --shard
         if: matrix.entry.kind == 'host'

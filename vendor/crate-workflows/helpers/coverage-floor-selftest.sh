@@ -32,6 +32,22 @@ printf 'src/low.rs # 50%%\nsrc/high.rs # 90%%\n' >"$c/exempt"
 if (cd "$c" && sh "$helper" 85 lcov.info exempt) >/dev/null 2>&1; then fail "it kept an exemption for a file at the floor"; fi
 rm "$c/exempt"
 
+# A TMPDIR ending in `/` makes mktemp return a path with `//` on some hosts, and lcov copies it
+# into SF:; the root still strips, so a relative exemption matches the file.
+d="$work//doubled"
+mkdir -p "$d/src"
+printf 'SF:%s/src/low.rs\nLF:10\nLH:5\nend_of_record\n' "$d" >"$d/lcov.info"
+printf 'src/low.rs # 50%%, fixture\n' >"$d/exempt"
+(cd "$d" && sh "$helper" 85 lcov.info exempt) >"$work/out" ||
+	fail "a doubled slash in the SF path skipped a relative exemption"
+grep -q '^src/low.rs 50%, exempt$' "$work/out" ||
+	fail "a doubled slash in the SF path was not stripped from the root"
+# A shell may keep a `//` it inherits in PWD, so a root reached through a symlink strips too.
+ln -s doubled "$work/link"
+printf 'SF:%s//link/src/low.rs\nLF:10\nLH:5\nend_of_record\n' "$work" >"$d/lcov.info"
+(cd "$work/link" && env PWD="$work//link" sh "$helper" 85 lcov.info exempt) >/dev/null ||
+	fail "a doubled slash in the inherited PWD was not stripped from the root"
+
 # --skip-build-scripts: a build script never runs its failure paths, so it cannot reach a floor.
 b="$work/build"
 mkdir -p "$b/src"
