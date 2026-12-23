@@ -91,7 +91,7 @@ struct LoaderBuffers {
     notes: [u8; NOTES_BYTES],
     kept: [KeptNote; NOTE_SEGMENTS],
     kept_count: usize,
-    /// The notes did not fit, or a note segment lies past the end of the file.
+    /// The notes did not fit. [`static_elf::Headers::parse`] has already refused a note segment that lies past the end of the file.
     notes_refused: bool,
 }
 
@@ -337,7 +337,7 @@ impl Laying {
             return Self::refused(FAILED);
         };
         let (mut low, mut high) = (u64::MAX, 0);
-        for segment in headers.segments() {
+        for segment in headers.loadable_headers() {
             let start = segment.virtual_address() & !(PAGE - 1);
             let Some(end) = segment
                 .virtual_address()

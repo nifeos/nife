@@ -36,6 +36,7 @@ fn write_ehdr(out: &mut [u8], entry: u64, phnum: u16) {
     out[4] = 2; // ELFCLASS64
     out[5] = 1; // little-endian
     out[6] = 1; // EV_CURRENT
+    out[20..24].copy_from_slice(&1u32.to_le_bytes());
     out[16..18].copy_from_slice(&2u16.to_le_bytes()); // ET_EXEC
     out[18..20].copy_from_slice(&static_elf::NATIVE_MACHINE.to_le_bytes()); // this build's machine
     out[24..32].copy_from_slice(&entry.to_le_bytes()); // e_entry

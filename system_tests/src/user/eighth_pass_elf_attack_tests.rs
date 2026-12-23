@@ -22,6 +22,7 @@ fn forged(vaddr: u64, flags: u32, memsz: u64) -> [u8; 136] {
     out[4] = 2;
     out[5] = 1;
     out[6] = 1;
+    out[20..24].copy_from_slice(&1u32.to_le_bytes());
     out[16..18].copy_from_slice(&2u16.to_le_bytes());
     out[18..20].copy_from_slice(&static_elf::NATIVE_MACHINE.to_le_bytes());
     out[24..32].copy_from_slice(&vaddr.to_le_bytes());
@@ -52,6 +53,7 @@ fn forged_two_segment(second_vaddr: u64) -> [u8; 192] {
     out[4] = 2;
     out[5] = 1;
     out[6] = 1;
+    out[20..24].copy_from_slice(&1u32.to_le_bytes());
     out[16..18].copy_from_slice(&2u16.to_le_bytes());
     out[18..20].copy_from_slice(&static_elf::NATIVE_MACHINE.to_le_bytes());
     out[24..32].copy_from_slice(

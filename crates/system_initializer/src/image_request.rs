@@ -1467,6 +1467,7 @@ mod tests {
         v[4] = 2;
         v[5] = 1;
         v[6] = 1;
+        v[20..24].copy_from_slice(&1u32.to_le_bytes());
         v[16..18].copy_from_slice(&2u16.to_le_bytes());
         v[18..20].copy_from_slice(&static_elf::NATIVE_MACHINE.to_le_bytes());
         v[24..32].copy_from_slice(&0x40_0000u64.to_le_bytes());

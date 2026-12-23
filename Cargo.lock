@@ -1011,7 +1011,7 @@ dependencies = [
 [[package]]
 name = "measured_boot"
 version = "0.1.0"
-source = "git+https://github.com/nifeos/measured_boot?rev=e293f20b63aa200359acd54c3463339f4cee387f#e293f20b63aa200359acd54c3463339f4cee387f"
+source = "git+https://github.com/nifeos/measured_boot?rev=3301c9bf5f3effdb43ef4995ad8f5b97880819aa#3301c9bf5f3effdb43ef4995ad8f5b97880819aa"
 dependencies = [
  "sha256_digest",
  "static_elf",
@@ -1490,8 +1490,8 @@ dependencies = [
 
 [[package]]
 name = "static_elf"
-version = "0.1.0-pre.2"
-source = "git+https://github.com/partsfoundry/static_elf?rev=f71cf3405824b9a0a0942b8b34ca79a1c5f6a432#f71cf3405824b9a0a0942b8b34ca79a1c5f6a432"
+version = "0.1.0-pre.3"
+source = "git+https://github.com/partsfoundry/static_elf?rev=69dbcc69cf8e5e465adc2a325d807cc97f431dd9#69dbcc69cf8e5e465adc2a325d807cc97f431dd9"
 
 [[package]]
 name = "std_runtime_contract"

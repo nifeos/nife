@@ -32,6 +32,7 @@ fn forged_elf_sized(vaddr: u64, flags: u32, memsz: u64) -> [u8; 136] {
     out[4] = 2; // ELFCLASS64
     out[5] = 1; // little-endian
     out[6] = 1; // EV_CURRENT
+    out[20..24].copy_from_slice(&1u32.to_le_bytes());
     out[16..18].copy_from_slice(&2u16.to_le_bytes()); // ET_EXEC
     // This build's own machine, so the forgery gets past the machine check and reaches the
     // property under test rather than being refused for being foreign.
