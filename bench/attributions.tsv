@@ -959,6 +959,7 @@ riscv64	6623efc46	broker_rtt	0.791	nife#4480, filing a capability raises its tab
 riscv64	67f7b37c4	broker_rtt	1.570	nife#4581, a tick never switches out the thread it finds just switched in: switch, preemption and sync; measured against its parent
 riscv64	67f7b37c4	ipc_rtt	1.730	nife#4581, a tick never switches out the thread it finds just switched in: switch, preemption and sync; measured against its parent
 riscv64	67f7b37c4	relay_rtt	1.730	nife#4581, a tick never switches out the thread it finds just switched in: switch, preemption and sync; measured against its parent
+riscv64	67f7b37c4	yield_switch	3.481	nife#4581, a tick never switches out the thread it finds just switched in: switch, preemption and sync; measured against its parent
 x86_64	67f7b37c4	tss_iomap_lazy_nop	2.118	nife#4581, a tick never switches out the thread it finds just switched in: switch, preemption and sync; measured against its parent
 x86_64	67f7b37c4	tss_iomap_lazy_switch	1.647	nife#4581, a tick never switches out the thread it finds just switched in: switch, preemption and sync; measured against its parent
 x86_64	67f7b37c4	yield_switch	2.291	nife#4581, a tick never switches out the thread it finds just switched in: switch, preemption and sync; measured against its parent
@@ -967,6 +968,7 @@ x86_64	67f7b37c4	broker_rtt	1.104	nife#4581, a tick never switches out the threa
 riscv64	fa5b512eb	broker_rtt	-0.281	nife#4621, rulings 03a, 03c and 03e built in current_cpu_contract and socket_contract: publish, which schedule calls for a thread with an address space, computes its address another way; restoring the old arithmetic alone removes the whole step; these rows' threads have no address space, so publish does not run and code generation is the likely reason; measured against its parent
 riscv64	fa5b512eb	ipc_rtt	-0.309	nife#4621, rulings 03a, 03c and 03e built in current_cpu_contract and socket_contract: publish, which schedule calls for a thread with an address space, computes its address another way; restoring the old arithmetic alone removes the whole step; these rows' threads have no address space, so publish does not run and code generation is the likely reason; measured against its parent
 riscv64	fa5b512eb	relay_rtt	-0.309	nife#4621, rulings 03a, 03c and 03e built in current_cpu_contract and socket_contract: publish, which schedule calls for a thread with an address space, computes its address another way; restoring the old arithmetic alone removes the whole step; these rows' threads have no address space, so publish does not run and code generation is the likely reason; measured against its parent
+riscv64	fa5b512eb	yield_switch	-0.612	nife#4621, rulings 03a, 03c and 03e built in current_cpu_contract and socket_contract: publish, which schedule calls for a thread with an address space, computes its address another way; restoring the old arithmetic alone removes the whole step; these rows' threads have no address space, so publish does not run and code generation is the likely reason; measured against its parent
 x86_64	e42cf7038	tss_iomap_lazy_nop	0.593	nife#4584, IPC_TABLES waits in ticket order: the ticket lock's take and release; measured against its parent
 x86_64	e42cf7038	tss_iomap_lazy_switch	0.461	nife#4584, IPC_TABLES waits in ticket order: the ticket lock's take and release; measured against its parent
 x86_64	e42cf7038	yield_switch	0.640	nife#4584, IPC_TABLES waits in ticket order: the ticket lock's take and release; measured against its parent
@@ -989,6 +991,7 @@ x86_64	07a012269	broker_rtt	-0.610	nife#4673, device_tree_blob pinned at v0.1.0-
 riscv64	9c556eaa3	broker_rtt	-0.480	nife#4705, process teardown leaves no member mid-switch: sched process and switch; measured against its parent
 riscv64	9c556eaa3	ipc_rtt	0.904	nife#4705, process teardown leaves no member mid-switch: sched process and switch; measured against its parent
 riscv64	9c556eaa3	relay_rtt	0.904	nife#4705, process teardown leaves no member mid-switch: sched process and switch; measured against its parent
+riscv64	9c556eaa3	yield_switch	1.818	nife#4705, process teardown leaves no member mid-switch: sched process and switch; measured against its parent
 x86_64	9c556eaa3	tss_iomap_lazy_nop	2.062	nife#4705, process teardown leaves no member mid-switch: sched process and switch; measured against its parent
 x86_64	9c556eaa3	tss_iomap_lazy_switch	1.607	nife#4705, process teardown leaves no member mid-switch: sched process and switch; measured against its parent
 x86_64	9c556eaa3	yield_switch	2.226	nife#4705, process teardown leaves no member mid-switch: sched process and switch; measured against its parent
@@ -997,6 +1000,7 @@ x86_64	9c556eaa3	broker_rtt	1.686	nife#4705, process teardown leaves no member m
 riscv64	ec31accc1	broker_rtt	1.515	nife#4714, intrusive_queue pinned at cee2b593: a queue link is two pointers wide, so every push and pop also writes the backward pointer; the pin change alone reproduces the whole step; measured against its parent
 riscv64	ec31accc1	ipc_rtt	0.896	nife#4714, intrusive_queue pinned at cee2b593: a queue link is two pointers wide, so every push and pop also writes the backward pointer; the pin change alone reproduces the whole step; measured against its parent
 riscv64	ec31accc1	relay_rtt	0.896	nife#4714, intrusive_queue pinned at cee2b593: a queue link is two pointers wide, so every push and pop also writes the backward pointer; the pin change alone reproduces the whole step; measured against its parent
+riscv64	ec31accc1	yield_switch	0.595	nife#4714, intrusive_queue pinned at cee2b593: a queue link is two pointers wide, so every push and pop also writes the backward pointer; the pin change alone reproduces the whole step; measured against its parent
 x86_64	ec31accc1	tss_iomap_lazy_nop	1.154	nife#4714, intrusive_queue pinned at cee2b593: a queue link is two pointers wide, so every push and pop also writes the backward pointer; the pin change alone reproduces the whole step; measured against its parent
 x86_64	ec31accc1	tss_iomap_lazy_switch	0.904	nife#4714, intrusive_queue pinned at cee2b593: a queue link is two pointers wide, so every push and pop also writes the backward pointer; the pin change alone reproduces the whole step; measured against its parent
 x86_64	ec31accc1	yield_switch	1.244	nife#4714, intrusive_queue pinned at cee2b593: a queue link is two pointers wide, so every push and pop also writes the backward pointer; the pin change alone reproduces the whole step; measured against its parent
@@ -1014,8 +1018,9 @@ x86_64	6db7390e9	tss_iomap_lazy_switch	2.016	milestone 1249 (IPC_TABLES becomes 
 # and relay_rtt +0.472%, and 03141d124 returns broker_rtt -0.303%, ipc_rtt -0.469% and relay_rtt
 # -0.470%; the counts return to the earlier cell.
 #
-# riscv64, ipc_rtt and relay_rtt: 2061f5d24 moves ipc_rtt +0.157% and relay_rtt +0.157%, and
-# 13d340abc returns ipc_rtt -0.157% and relay_rtt -0.157%; the counts return to the earlier cell.
+# riscv64, ipc_rtt, relay_rtt and yield_switch: 2061f5d24 moves ipc_rtt +0.157%, relay_rtt
+# +0.157% and yield_switch +0.316%, and 13d340abc returns ipc_rtt -0.157%, relay_rtt -0.157%
+# and yield_switch -0.315%; the counts return to the earlier cell.
 #
 # riscv64, relay_rtt: 1bf6fa8e5 moves it +0.004% and 896caecc0 returns it -0.004%; the counts return
 # to the earlier cell.
@@ -1047,8 +1052,9 @@ x86_64	6db7390e9	tss_iomap_lazy_switch	2.016	milestone 1249 (IPC_TABLES becomes 
 # riscv64, ipc_rtt and relay_rtt: eb0fc8c33 moves ipc_rtt +0.472% and relay_rtt +0.472%, and
 # 09692799e returns ipc_rtt -0.469% and relay_rtt -0.466%; the counts return to the earlier cell.
 #
-# riscv64, ipc_rtt and relay_rtt: 33355fb5e moves ipc_rtt +0.157% and relay_rtt +0.157%, and
-# 6623efc46 returns ipc_rtt -0.157% and relay_rtt -0.157%; the counts return to the earlier cell.
+# riscv64, ipc_rtt, relay_rtt and yield_switch: 33355fb5e moves ipc_rtt +0.157%, relay_rtt
+# +0.157% and yield_switch +0.316%, and 6623efc46 returns ipc_rtt -0.157%, relay_rtt -0.157%
+# and yield_switch -0.315%; the counts return to the earlier cell.
 #
 # riscv64, relay_rtt: 2e41ff529 moves it +0.004% and 3afc7b68f returns it -0.004%; the counts return
 # to the earlier cell.
@@ -1069,6 +1075,21 @@ x86_64	6db7390e9	tss_iomap_lazy_switch	2.016	milestone 1249 (IPC_TABLES becomes 
 #
 # riscv64, ipc_rtt: 67ec2ec61 moves it -0.007% and 26ebbcbbc returns it +0.007%; the counts return
 # to the earlier cell.
+#
+# riscv64, yield_switch: 7159475e2 moves it +0.008% and f5e5c6b68 returns it -0.008%; the counts
+# return to the earlier cell.
+#
+# riscv64, yield_switch: 28e15544d moves it +0.008% and e508d77a5 returns it -0.008%; the counts
+# return to the earlier cell.
+#
+# riscv64, yield_switch: 3c3cd01b5 moves it +0.008% and e04465958 returns it -0.008%; the counts
+# return to the earlier cell.
+#
+# riscv64, yield_switch: 528ba3883 moves it +0.008% and 7ab2fbb09 returns it -0.008%; the counts
+# return to the earlier cell.
+#
+# riscv64, yield_switch: d531ffd8e moves it +0.008% and 0fb404121 returns it -0.008%; the counts
+# return to the earlier cell.
 #
 # x86_64, tss_iomap_lazy_nop, tss_iomap_lazy_switch, yield_switch, call_reply and broker_rtt:
 # 10b6d6cea moves tss_iomap_lazy_nop +1.481%, tss_iomap_lazy_switch +1.153%, yield_switch +0.640%,
@@ -1116,3 +1137,6 @@ x86_64	6db7390e9	tss_iomap_lazy_switch	2.016	milestone 1249 (IPC_TABLES becomes 
 # riscv64 at the merge e42cf7038 (#4584): ipc_rtt and relay_rtt moved +2.95% and broker_rtt +1.97%
 # against the parent's reading. The ticket lock's own lines claim +0.91% and +0.69% of that. The
 # rest, about +2.02% and +1.27%, has no measured cause and no line.
+#
+# riscv64, yield_switch at the same merge: it moved +1.538% against the parent's reading. The ticket
+# lock's own line claims +0.61% of that. The rest, about +0.92%, has no measured cause and no line.
