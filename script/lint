@@ -3975,11 +3975,15 @@ echo "==> exception markers the ratchets honor (a warning, never a failure)"
 # nothing when there are none, and it exits 0 whatever it finds. Fixtures first.
 python3 helpers/exception_markers.py --selftest
 python3 helpers/exception_markers.py
+echo "==> baseline drift arithmetic and the committed attribution file"
+# lint-scope: code
 # Milestone 415 (sub-tripwire drift accumulates across baseline saves), item 3's arithmetic
 # (helpers/baseline_drift.py), against fixtures and with no git:
 # the weekly drift report is a record other people quote, so its sums are checked where a change to
 # them lands rather than on the morning the workflow publishes them.
 python3 helpers/baseline_drift.py --selftest >/dev/null
+# The committed file too: a repeated or unresolvable line fails here, in the lane that adds it.
+python3 -c 'import sys; sys.path.insert(0, "helpers"); import baseline_drift; baseline_drift.read_attributions()'
 # Milestone 721 (each merge-group CI job has a 20-minute budget): every `ci.yml` job carries the wall-time budget steps and a
 # `timeout-minutes` within the budget plus five. The selftest runs first (fixtures, no tree), so a
 # green `lint` is not the checker silently passing everything.

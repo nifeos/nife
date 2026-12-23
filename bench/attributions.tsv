@@ -14,6 +14,8 @@
 # - a number claims that much of whichever step's range holds `commit` (a merge, or a commit
 #   inside one), compounded with the others. Write it against the merge's parent, as measured.
 # - row `*` is every row the save moved.
+# - a second numeric line for the same architecture, resolved commit, row and percent is refused,
+#   naming both lines: it would explain the step twice.
 # - a save that "absorbs drift already on main" or "mixes the compiler with drift on main" gets no
 #   line for that part; "partly" with no number gets none either. A split nobody measured is not
 #   a split.
