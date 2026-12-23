@@ -3976,6 +3976,8 @@ echo "==> exception markers the ratchets honor (a warning, never a failure)"
 # nothing when there are none, and it exits 0 whatever it finds. Fixtures first.
 python3 helpers/exception_markers.py --selftest
 python3 helpers/exception_markers.py
+echo "==> baseline drift arithmetic and the committed attribution file"
+# lint-scope: code
 # Milestone 415 (sub-tripwire drift accumulates across baseline saves), item 3's arithmetic
 # (helpers/baseline_drift.py), against fixtures and with no git:
 # the weekly drift report is a record other people quote, so its sums are checked where a change to

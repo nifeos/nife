@@ -69,7 +69,8 @@ BUGS
   commit that later reaches `main` a second way (a revert, a cherry-pick) would count twice.
 - `parse_attributions` refuses a repeated numeric line only at the same resolved commit and percent.
   A line on a merge and a line on a commit that merge carried, or two lines for one commit at
-  different percents, both count, even when they record one cost measured twice.
+  different percents, both count, even when they record one cost measured twice. A numeric line for
+  row `*` and one for a named row also both count.
 """
 
 import csv

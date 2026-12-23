@@ -116,6 +116,7 @@ review-status	1	-	-	1	-	both	crate reviews keep one closed set of finding states
 -	1	-	-	1	-	both	no line-number citations (§277: cite a heading or a symbol)
 -	1	-	-	0	-	record	the outsider-pass floor checker and launcher selftests
 -	1	-	-	0	-	both	exception markers the ratchets honor (a warning, never a failure)
+-	1	-	-	0	-	code	baseline drift arithmetic and the committed attribution file
 -	1	-	-	0	-	code	the prose-only classifier
 -	1	-	-	0	-	code	CI job wall-time budgets
 -	1	-	-	0	-	code	CI steps leave evidence when they hang
