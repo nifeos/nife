@@ -64,6 +64,11 @@ reach past the boundaries the kernel enforces. Anything that breaks one of these
   starts neither: the Ethernet processes wait for a bench boot to prove them, and the SD/MMC server,
   which a bench boot has proved, has no caller there.
 
+  The PCI Express root ports are outside the validator too. The kernel brings up only the ports the
+  board's device tree enables, and opens each to all of memory, so a device behind one reaches all
+  of memory. The booted system admits no NVMe or xHCI driver there, but that refusal does not yet
+  stop the device.
+
   Two processes the booted system does start on that board hold authority over the whole machine,
   and each is confined by its own code alone. The clock and reset server holds the one page of
   each of three clock and reset domains, which also holds the CPU cores' resets, the DRAM
