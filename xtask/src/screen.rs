@@ -24,10 +24,15 @@ use crate::{RISCV64_TARGET, TARGET, profile_dir};
 /// answers, so the bound is only ever paid by a failure.
 const WATCH_SECONDS: u64 = 300;
 
-/// How long, once the screen has the marker, the serial line is given to carry it too. The UART
-/// copy is printed after the screen's, by the progenitor before the prompt, and like the watch
-/// above the bound is only ever paid by a failure.
-const SERIAL_GRACE_SECONDS: u64 = 120;
+/// How long the serial line may go without growing, once the screen has shown the marker, before
+/// the wait ends. Growth resets the window, so a slow serial line that keeps arriving is waited for
+/// beyond 120 s on a loaded machine, while a serial line that never prints anything ends the wait
+/// after 120 s. Nothing here bounds a serial line that grows forever without the marker; the
+/// caller's own time limit ends that run.
+///
+/// Name: provisional. Considered `SERIAL_GRACE_SECONDS`, which named a fixed window rather than one
+/// growth resets.
+const SERIAL_IDLE_SECONDS: u64 = 120;
 
 /// [`screen_boot`] on its own: build what `script/test` has built by the time it gets there, then
 /// boot.
@@ -114,20 +119,22 @@ pub(crate) fn screen_boot(arch: &str) -> bool {
 
     // The screen can answer before the serial line does: the kernel paints the self-test's verdict
     // as soon as the program is done, and the progenitor prints the program's transcript to the
-    // UART only later, before the prompt. So once the screen has the marker, wait (within the same
-    // bound) for the serial line to carry it too before stopping the machine.
+    // UART only later, before the prompt. So once the screen has the marker, wait for the serial
+    // line to carry it too before stopping the machine; the wait ends when the serial line stops
+    // growing for SERIAL_IDLE_SECONDS or the machine exits, not at a fixed total.
     if seen
         .as_deref()
         .is_some_and(|text| serial_console::HEADS.self_test().is_in(text))
     {
-        let deadline =
-            std::time::Instant::now() + std::time::Duration::from_secs(SERIAL_GRACE_SECONDS);
-        while std::time::Instant::now() < deadline
-            && !serial_console::HEADS.self_test().is_in(&read_so_far())
-            && matches!(child.try_wait(), Ok(None))
-        {
-            std::thread::sleep(std::time::Duration::from_millis(250));
-        }
+        let started = std::time::Instant::now();
+        wait_for_the_serial_copy(
+            read_so_far,
+            || matches!(child.try_wait(), Ok(None)),
+            || started.elapsed(),
+            std::thread::sleep,
+            std::time::Duration::from_secs(SERIAL_IDLE_SECONDS),
+            std::time::Duration::from_millis(250),
+        );
     }
 
     // Stop the machine rather than waiting out its own bound: the kernel never exits.
@@ -264,16 +271,65 @@ fn screen_showed_the_tour(seen: Option<&str>, arch: &str, shot: &std::path::Path
     ok
 }
 
-/// **The serial line, as the control**: false when the tour never reached it either. When
-/// anything has failed (the screen, per `screen_ok`, or this), the transcript's tail is printed.
+/// Wait for the serial line to carry the marker the screen already showed.
+///
+/// The closures and durations are injected so the wait has no clock of its own in the tests. The
+/// wait returns `true` when the transcript carries the marker, and `false` when the line has been
+/// quiet for `quiet` or the machine has exited.
+///
+/// Name: provisional. Considered `wait_for_serial_marker`, since the wait also ends on silence or an
+/// exit.
+fn wait_for_the_serial_copy(
+    transcript: impl Fn() -> String,
+    mut still_running: impl FnMut() -> bool,
+    elapsed: impl Fn() -> std::time::Duration,
+    mut sleep: impl FnMut(std::time::Duration),
+    quiet: std::time::Duration,
+    poll: std::time::Duration,
+) -> bool {
+    let mut last_len = 0usize;
+    let mut last_growth = elapsed();
+    loop {
+        let text = transcript();
+        if serial_console::HEADS.self_test().is_in(&text) {
+            return true;
+        }
+        if text.len() > last_len {
+            last_len = text.len();
+            last_growth = elapsed();
+        }
+        if elapsed().saturating_sub(last_growth) >= quiet {
+            return false;
+        }
+        if !still_running() {
+            return false;
+        }
+        sleep(poll);
+    }
+}
+
+/// The line [`serial_control_holds`] prints when the serial line did not carry the marker.
+///
+/// Name: provisional. Considered `serial_failure_message`, since it names what is missing, the
+/// serial copy.
+fn serial_missing_message(screen_ok: bool) -> &'static str {
+    if screen_ok {
+        "screen-boot: the screen carried the marker but the serial copy did not arrive in time"
+    } else {
+        "screen-boot: the tour never reached the SERIAL line either, so this is a boot failure and not a screen one"
+    }
+}
+
+/// **The serial line, as the control**: false when the tour never reached it either. When the
+/// screen carried the marker, a missing serial marker is a serial copy that did not arrive in time;
+/// a marker missing from both is a boot failure. When anything has failed (the screen, per
+/// `screen_ok`, or this), the transcript's tail is printed.
 fn serial_control_holds(transcript: &str, screen_ok: bool) -> bool {
     let serial_ok = serial_console::HEADS.self_test().is_in(transcript);
     // The serial line is the control: the same marker on the channel the screen replaces separates
     // "the screen mechanism is broken" from "the machine did not boot".
     if !serial_ok {
-        eprintln!(
-            "screen-boot: the tour never reached the SERIAL line either, so this is a boot failure and not a screen one"
-        );
+        eprintln!("{}", serial_missing_message(screen_ok));
     }
     if !screen_ok || !serial_ok {
         let tail: Vec<&str> = transcript.lines().collect();
@@ -375,4 +431,68 @@ fn watch(sock: &str, shot: &std::path::Path) -> Option<String> {
         std::thread::sleep(std::time::Duration::from_millis(250));
     }
     if last.is_empty() { None } else { Some(last) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_slow_serial_line_that_keeps_arriving_passes() {
+        let clock = std::cell::Cell::new(std::time::Duration::ZERO);
+        let transcript = std::cell::RefCell::new(String::new());
+        let quiet = std::time::Duration::from_secs(SERIAL_IDLE_SECONDS);
+        let poll = std::time::Duration::from_secs(10);
+        let arrived = wait_for_the_serial_copy(
+            || transcript.borrow().clone(),
+            || true,
+            || clock.get(),
+            |step| {
+                let now = clock.get() + step;
+                clock.set(now);
+                if now.as_secs() % 30 == 0 {
+                    if now.as_secs() == 150 {
+                        transcript
+                            .borrow_mut()
+                            .push_str(&serial_console::HEADS.self_test().to_string());
+                    } else {
+                        transcript.borrow_mut().push('.');
+                    }
+                }
+            },
+            quiet,
+            poll,
+        );
+        assert!(arrived);
+        assert_eq!(clock.get(), std::time::Duration::from_secs(150));
+    }
+
+    #[test]
+    fn a_silent_serial_line_ends_the_wait_without_the_marker() {
+        let clock = std::cell::Cell::new(std::time::Duration::ZERO);
+        let quiet = std::time::Duration::from_secs(SERIAL_IDLE_SECONDS);
+        let poll = std::time::Duration::from_secs(10);
+        let arrived = wait_for_the_serial_copy(
+            String::new,
+            || true,
+            || clock.get(),
+            |step| clock.set(clock.get() + step),
+            quiet,
+            poll,
+        );
+        assert!(!arrived);
+        assert_eq!(clock.get(), std::time::Duration::from_secs(120));
+    }
+
+    #[test]
+    fn a_missing_serial_copy_is_not_called_a_boot_failure() {
+        let screen_only = serial_missing_message(true);
+        assert!(screen_only.contains("serial copy did not arrive in time"));
+        assert!(!screen_only.contains("boot failure"));
+        assert_eq!(
+            serial_missing_message(false),
+            "screen-boot: the tour never reached the SERIAL line either, so this is a boot failure and not a screen one"
+        );
+        assert!(!serial_control_holds("", true));
+    }
 }
