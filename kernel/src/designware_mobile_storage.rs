@@ -8,6 +8,7 @@
 
 use designware_mobile_storage::host_controller::RegisterWindowAndClock;
 use designware_mobile_storage::internal_direct_memory_access::DirectMemoryAccessRegion;
+use memory_address_kinds::VirtualDeviceAddress;
 
 /// A controller's register window in the direct map, and the counter as a microsecond clock.
 pub(crate) struct Window {
@@ -91,8 +92,8 @@ impl Region {
 // direct map, so it is reached only through this value's methods; `Region` is neither `Clone` nor
 // `Copy`. (4) The run is never freed, so it stays mapped for as long as the value lives.
 unsafe impl DirectMemoryAccessRegion for Region {
-    fn direct_memory_access_bus_address(&self) -> u64 {
-        self.phys
+    fn direct_memory_access_bus_address(&self) -> VirtualDeviceAddress {
+        VirtualDeviceAddress::new(self.phys)
     }
 
     fn size_bytes(&self) -> u32 {

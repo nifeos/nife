@@ -452,7 +452,7 @@ fn the_iommu_faults_a_dma_that_escapes_the_domain() {
         .physical_address();
     let id = register(
         Transport::pci(&d),
-        dma,
+        PhysicalMemoryAddress::new(dma),
         page_frames::FRAME_BYTES,
         Some(d.rid),
     )
@@ -467,7 +467,7 @@ fn the_iommu_faults_a_dma_that_escapes_the_domain() {
     // Drain any stale fault first, so what we observe is ours.
     while crate::iommu::take_fault().is_some() {}
 
-    provoke_iommu_escape(id, victim);
+    provoke_iommu_escape(id, PhysicalMemoryAddress::new(victim));
 
     // Poll the fault/event queue. QEMU records the fault as it processes the kick under TCG, so a
     // bounded spin is plenty; the loop bound turns "no fault ever" into a failure, not a hang.
@@ -532,7 +532,7 @@ fn a_device_write_to_the_read_only_shadow_is_refused() {
         .physical_address();
     let id = register(
         Transport::pci(&d),
-        dma,
+        PhysicalMemoryAddress::new(dma),
         page_frames::FRAME_BYTES,
         Some(d.rid),
     )
@@ -574,7 +574,12 @@ fn register_borrowed() -> Option<(u64, u64)> {
         .expect("no DMA frame")
         .physical_address();
     Some((
-        register(transport, dma, page_frames::FRAME_BYTES, None)?,
+        register(
+            transport,
+            PhysicalMemoryAddress::new(dma),
+            page_frames::FRAME_BYTES,
+            None,
+        )?,
         dma,
     ))
 }
@@ -705,8 +710,13 @@ fn a_direct_grant_ends_the_mediated_grants_of_its_function() {
         let dma = crate::memory::alloc_zeroed()
             .expect("no DMA frame")
             .physical_address();
-        let id = register(Transport::pci(&d), dma, page_frames::FRAME_BYTES, None)
-            .expect("registered with no IOMMU attach");
+        let id = register(
+            Transport::pci(&d),
+            PhysicalMemoryAddress::new(dma),
+            page_frames::FRAME_BYTES,
+            None,
+        )
+        .expect("registered with no IOMMU attach");
         (id, dma)
     };
     let (owned, owned_dma) = register_on_function();
@@ -773,8 +783,13 @@ fn a_mediated_release_never_overlaps_a_direct_grant() {
         .physical_address();
     let releaser = crate::sched::spawn(move || {
         while !DONE.load(Ordering::Acquire) {
-            let id = register(Transport::pci(&d), dma, page_frames::FRAME_BYTES, None)
-                .expect("registered with no IOMMU attach");
+            let id = register(
+                Transport::pci(&d),
+                PhysicalMemoryAddress::new(dma),
+                page_frames::FRAME_BYTES,
+                None,
+            )
+            .expect("registered with no IOMMU attach");
             unregister(id);
             crate::sched::yield_now();
         }
@@ -987,7 +1002,7 @@ fn a_virtual_io_mmio_device_is_refused_without_the_owners_word() {
         Transport::Mmio {
             mmio_phys: 0xdead_0000,
         },
-        0,
+        PhysicalMemoryAddress::new(0),
         0,
         None,
     );

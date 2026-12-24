@@ -135,12 +135,17 @@ impl KernelStack {
         let bottom = base + FRAME_BYTES;
         let top = bottom + STACK_PAGES as u64 * FRAME_BYTES;
 
-        let mut pages = [0u64; STACK_PAGES];
-        for (i, slot) in pages.iter_mut().enumerate() {
+        let mut stack = KernelStack {
+            guard,
+            bottom,
+            top,
+            pages: [0; STACK_PAGES],
+        };
+        for (i, slot) in stack.pages.iter_mut().enumerate() {
             // From the kernel's own budget (`kmem`), not the frame allocator, so stacks stay inside
             // the kernel's boot carve.
             let Some(phys) = crate::kmem::page() else {
-                return None; // `pages` so far are recorded; Drop recycles what we did map
+                return None; // `Drop` recycles the recorded pages and gives the slot back
             };
             let va = bottom + i as u64 * FRAME_BYTES;
 
@@ -160,12 +165,7 @@ impl KernelStack {
             crate::stack::paint(bottom, top);
         };
 
-        Some(KernelStack {
-            guard,
-            bottom,
-            top,
-            pages,
-        })
+        Some(stack)
     }
 
     /// Where `sp` starts. The stack grows **down** from here (notes/stack.md).

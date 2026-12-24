@@ -8,6 +8,7 @@
 use core::ffi::c_void;
 use core::sync::atomic::{AtomicU64, Ordering};
 
+use memory_address_kinds::VirtualCpuAddress;
 use page_tables::aarch64::memory_attribute_indirection;
 use page_tables::{Aarch64, Flags, Half, MapError, Mapper, PAGE_SIZE, PageSize, PageTable};
 
@@ -183,6 +184,8 @@ static KERNEL_ROOT: AtomicU64 = AtomicU64::new(0);
 /// empty TTBR0 so a stray low address faults. The boot core must have run [`initialize`] first.
 ///
 /// A secondary starts on the coarse boot map, which does not reach the thread-stack area.
+///
+/// `secondary_main` calls it twice, the second time after the join.
 pub(crate) fn initialize_secondary() {
     let root = KERNEL_ROOT.load(Ordering::Relaxed);
     debug_assert!(root != 0, "initialize_secondary before initialize");
@@ -579,8 +582,12 @@ unsafe fn set_ttbr0(ttbr: u64) {
 ///
 /// The leading `dsb ishst` makes earlier table stores visible to every walker before the
 /// invalidate is broadcast; the trailing pair completes it before return.
+///
+/// Interrupts are masked across it, because a `dsb` completes the maintenance that its own core
+/// issued.
 pub fn flush_asid(asid: u16) {
     let arg = (asid as u64) << 48; // tlbi aside1is takes the ASID in bits 63:48
+    let interrupts_were_enabled = crate::arch::interrupts::disable();
     // SAFETY: TLB maintenance is always sound.
     unsafe {
         core::arch::asm!(
@@ -592,6 +599,7 @@ pub fn flush_asid(asid: u16) {
             options(nostack),
         );
     }
+    crate::arch::interrupts::restore(interrupts_were_enabled);
 }
 
 /// Install a user address space. The low half of memory now means *that process*.
@@ -604,6 +612,7 @@ pub fn flush_asid(asid: u16) {
 /// afterwards.
 #[cfg_attr(not(feature = "system_tests"), allow(dead_code))]
 pub unsafe fn activate_user(ttbr: u64) {
+    synchronize_user_tables();
     // SAFETY: this function's own `# Safety` contract is exactly the one this call needs; it forwards, it does not weaken.
     unsafe { set_ttbr0(ttbr) };
 }
@@ -686,11 +695,11 @@ pub fn current_user_root() -> u64 {
 ///
 /// Revocation (§13 (capability revocation)) calls it for every holder's space, so `root` is
 /// explicit; the registry forgets a root before its tables are freed, so it is always live.
-pub(crate) fn unmap_user_at(root: u64, va: u64) -> Option<u64> {
+pub(crate) fn unmap_user_at(root: u64, va: VirtualCpuAddress) -> Option<u64> {
     // SAFETY: `root` is a live L0 table built with `Half::Low`; the direct map makes `phys_to_ptr`
     // valid; `unmap` allocates nothing.
     let mut mapper = unsafe { Mapper::<_, _, Aarch64>::new(root, Half::Low, || None, phys_to_ptr) };
-    let (pa, flush) = mapper.unmap(va).ok()?;
+    let (pa, flush) = mapper.unmap(va.get()).ok()?;
     flush.flush(flush_tlb);
     Some(pa)
 }
@@ -702,12 +711,16 @@ pub(crate) fn unmap_user_at(root: u64, va: u64) -> Option<u64> {
 ///
 /// One [`flush_asid`] after the last unmap replaces a broadcast `tlbi` per page (683 for the
 /// scanout). The caller must not hand any frame back before this returns.
-pub(crate) fn unmap_user_pages(root: u64, asid: u16, each: impl FnOnce(&mut dyn FnMut(u64))) {
+pub(crate) fn unmap_user_pages(
+    root: u64,
+    asid: u16,
+    each: impl FnOnce(&mut dyn FnMut(VirtualCpuAddress)),
+) {
     // SAFETY: as `unmap_user_at`.
     let mut mapper = unsafe { Mapper::<_, _, Aarch64>::new(root, Half::Low, || None, phys_to_ptr) };
     let mut unmapped = false;
     each(&mut |va| {
-        if let Ok((_, flush)) = mapper.unmap(va) {
+        if let Ok((_, flush)) = mapper.unmap(va.get()) {
             flush.flush(|_| {}); // owed to, and paid by, the one flush_asid below
             unmapped = true;
         }
@@ -726,13 +739,18 @@ pub(crate) fn unmap_user_pages(root: u64, asid: u16, each: impl FnOnce(&mut dyn 
 /// go back: see `page_tables::Mapper::unlink_table` for why the cut is one entry. The flush is by ASID
 /// rather than by page because the span is up to a whole table's reach and the walk caches above
 /// the leaves have to go too, and a by-tag flush reaches both on every core.
-pub(crate) fn cut_user_table(root: u64, va: u64, table: u64, asid: u16) -> Option<(u64, u64)> {
+pub(crate) fn cut_user_table(
+    root: u64,
+    va: VirtualCpuAddress,
+    table: u64,
+    asid: u16,
+) -> Option<(VirtualCpuAddress, u64)> {
     // SAFETY: `root` is a live low-half table (the registry forgets a root before its space frees
     // it); the direct map makes `phys_to_ptr` valid; a cut allocates nothing.
     let mut mapper = unsafe { Mapper::<_, _, Aarch64>::new(root, Half::Low, || None, phys_to_ptr) };
-    let (base, span, flush) = mapper.unlink_table(va, table)?;
+    let (base, span, flush) = mapper.unlink_table(va.get(), table)?;
     flush.flush(|_| flush_asid(asid));
-    Some((base, span))
+    Some((VirtualCpuAddress::new(base), span))
 }
 
 /// Ask the user page tables rooted at `root` what `va` maps to. Like [`translate_user`], but for an
@@ -753,12 +771,12 @@ pub fn translate_at(root: u64, va: u64) -> Option<(u64, Flags)> {
 /// Name: provisional, minted 2026-12-10 (UTC) by milestone/1248-list-cursor-is-a-user-address.
 pub(crate) fn next_mapped_at(
     root: u64,
-    cursor: u64,
+    cursor: VirtualCpuAddress,
     budget: usize,
 ) -> Result<page_tables::NextMapped, page_tables::MapError> {
     // SAFETY: `root` is a live user root; the direct map makes `phys_to_ptr` valid; no allocation.
     let mapper = unsafe { Mapper::<_, _, Aarch64>::new(root, Half::Low, || None, phys_to_ptr) };
-    mapper.next_mapped(cursor, budget)
+    mapper.next_mapped(cursor.get(), budget)
 }
 
 /// **Map a run of user pages into the current space and invalidate once, when the batch drops**,
@@ -782,7 +800,7 @@ impl UserMapBatch {
     /// Map one page as [`map_current_user_page_frame`] does, leaving its invalidate to the drop.
     pub(crate) fn map(
         &mut self,
-        va: u64,
+        va: VirtualCpuAddress,
         phys: u64,
         flags: Flags,
         alloc: impl FnMut() -> Option<u64>,
@@ -791,9 +809,9 @@ impl UserMapBatch {
         // SAFETY: as `map_current_user_page_frame`.
         let mut mapper =
             unsafe { Mapper::<_, _, Aarch64>::new(root, Half::Low, alloc, phys_to_ptr) };
-        mapper.map(va, phys, flags)?;
-        self.lo = self.lo.min(va);
-        self.hi = self.hi.max(va + PAGE_SIZE);
+        mapper.map(va.get(), phys, flags)?;
+        self.lo = self.lo.min(va.get());
+        self.hi = self.hi.max(va.get() + PAGE_SIZE);
         Ok(())
     }
 }
@@ -803,15 +821,7 @@ impl Drop for UserMapBatch {
         if self.lo >= self.hi {
             return;
         }
-        // The page-table writes must be visible to the table walker before the process touches
-        // any page of the run.
-        // No `nomem`. The Rust reference (Inline assembly, Options) defines it as a block that "does not
-        // read or write to any memory accessible outside of the `asm!` block", which lets the compiler
-        // cache values in registers and move loads and stores across it, and it adds that the compiler
-        // "also assumes that this `asm!` block does not perform any kind of synchronization with other
-        // threads, e.g. via fences". A barrier exists to order memory, so it must not claim either.
-        // SAFETY: a barrier is always sound.
-        unsafe { core::arch::asm!("dsb ishst", "isb", options(nostack, preserves_flags)) };
+        synchronize_new_leaf();
     }
 }
 
@@ -822,7 +832,7 @@ impl Drop for UserMapBatch {
 /// page the frame capability names, or the page `MemoryRegion::MAP` has just retyped. `alloc` supplies page-table nodes only, so a caller can point them at an untyped and
 /// keep the kernel out of the allocation entirely.
 pub(crate) fn map_current_user_page_frame(
-    va: u64,
+    va: VirtualCpuAddress,
     phys: u64,
     flags: Flags,
     alloc: impl FnMut() -> Option<u64>,
@@ -832,13 +842,9 @@ pub(crate) fn map_current_user_page_frame(
     // SAFETY: `root` is the live low-half table this thread owns; Half::Low refuses a high
     // address; the direct map makes `phys_to_ptr` valid for any page `alloc` returns.
     let mut mapper = unsafe { Mapper::<_, _, Aarch64>::new(root, Half::Low, alloc, phys_to_ptr) };
-    mapper.map(va, phys, flags)?;
+    mapper.map(va.get(), phys, flags)?;
 
-    // The page-table writes must be visible to the table walker before the process touches `va`.
-    // No `nomem`, for the reason at [`UserMapBatch`]'s `drop`: the compiler would otherwise be free
-    // to sink the page-table stores past the `dsb`.
-    // SAFETY: a barrier is always sound.
-    unsafe { core::arch::asm!("dsb ishst", "isb", options(nostack, preserves_flags)) };
+    synchronize_new_leaf();
     Ok(())
 }
 
@@ -852,6 +858,10 @@ pub(crate) fn reserved_root() -> u64 {
 ///
 /// Called on every switch. The register carries the ASID, so "same process" is one comparison
 /// and skips two barriers; a switch that happens flushes nothing.
+///
+/// Nothing here is needed for newly valid entries. The writer's `dsb ishst` has already made them
+/// visible to every walker, [`set_ttbr0`] has its own `dsb sy` and `isb`, and when the register
+/// already holds the value the return to EL0 synchronizes the context.
 ///
 /// # Safety
 /// `ttbr` must be a value [`ttbr0_value`] composed over a **live** `AddressSpace`'s L0 root and the
@@ -897,13 +907,36 @@ fn kernel_mapper() -> Mapper<impl FnMut() -> Option<u64>, fn(u64) -> *mut PageTa
     }
 }
 
-/// Map one page into the kernel's address space.
+/// What follows making an entry valid. An entry that faults is never held in a TLB, but the table
+/// write must reach the walkers, and later instructions must see it (Arm DDI 0487, "Ordering and
+/// completion of TLB maintenance instructions").
+///
+/// No `nomem`. The Rust reference (Inline assembly, Options) defines it as a block that "does not
+/// read or write to any memory accessible outside of the `asm!` block", which lets the compiler
+/// cache values in registers and move loads and stores across it, and it adds that the compiler
+/// "also assumes that this `asm!` block does not perform any kind of synchronization with other
+/// threads, e.g. via fences". A barrier exists to order memory, so it must not claim either.
+#[inline(always)]
+fn synchronize_new_leaf() {
+    // SAFETY: a barrier is always sound.
+    unsafe { core::arch::asm!("dsb ishst", "isb", options(nostack, preserves_flags)) };
+}
+
+/// What follows making a user address space's entries visible to a core that may walk them:
+/// [`synchronize_new_leaf`].
+pub(crate) fn synchronize_user_tables() {
+    synchronize_new_leaf();
+}
+
+/// Map one page into the kernel's address space, then run [`synchronize_new_leaf`].
 ///
 /// Refuses to overwrite an existing mapping (`MapError::AlreadyMapped`), which is what forces
 /// break-before-make: to *change* a mapping you must [`unmap_page`] first.
 pub(crate) fn map_page(va: u64, pa: u64, flags: Flags) -> Result<(), MapError> {
     let _guard = KERNEL_MMU.lock(); // exclusive: two cores must not mutate the tables at once
-    kernel_mapper().map(va, pa, flags)
+    kernel_mapper().map(va, pa, flags)?;
+    synchronize_new_leaf();
+    Ok(())
 }
 
 /// Remove one page from the kernel's address space, and **invalidate the TLB**.
@@ -923,7 +956,11 @@ pub(crate) fn unmap_page(va: u64) -> Result<u64, MapError> {
 ///
 /// Discharges a `page_tables::TranslationLookasideBufferFlush`: `tlbi vaae1is` (by VA, all ASIDs, EL1, inner shareable) on
 /// the page number. TLB maintenance is not synchronous, hence the `dsb ish` and `isb` after.
+///
+/// Interrupts are masked across it, because a `dsb` completes the maintenance that its own core
+/// issued.
 pub(crate) fn flush_tlb(va: u64) {
+    let interrupts_were_enabled = crate::arch::interrupts::disable();
     // SAFETY: TLB maintenance is always sound. Getting it wrong means a stale translation, not
     // memory unsafety in the Rust sense; but a stale translation IS memory unsafety in the
     // sense that matters here.
@@ -937,6 +974,7 @@ pub(crate) fn flush_tlb(va: u64) {
             options(nostack),
         );
     }
+    crate::arch::interrupts::restore(interrupts_were_enabled);
 }
 
 pub(crate) fn is_enabled() -> bool {

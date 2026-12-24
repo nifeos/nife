@@ -18,9 +18,9 @@ diff --git a/kernel/src/iommu.rs b/kernel/src/iommu.rs
 index 5830c861d..d767beef7 100644
 --- a/kernel/src/iommu.rs
 +++ b/kernel/src/iommu.rs
-@@ -241,7 +241,7 @@ pub fn virtual_io_regions(
+@@ -281,7 +281,7 @@ pub fn virtual_io_regions(
          DirectMemoryAccessRegion {
-             base: shadow_base,
+             base: shadow_base.get(),
              size: page_frames::FRAME_BYTES,
 -            writable: false,
 +            writable: true,

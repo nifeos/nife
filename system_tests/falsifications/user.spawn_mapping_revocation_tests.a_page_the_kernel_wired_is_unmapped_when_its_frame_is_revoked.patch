@@ -42,31 +42,44 @@ because that is where it was replayed, not because the defect is; the test passe
 riscv64 and x86_64.
 
 diff --git a/kernel/src/user/address_space.rs b/kernel/src/user/address_space.rs
-index 657684240..a9f4f012b 100644
+index 4e38efe..9232a27 100644
 --- a/kernel/src/user/address_space.rs
 +++ b/kernel/src/user/address_space.rs
-@@ -261,7 +261,8 @@ impl AddressSpace {
+@@ -263,13 +263,8 @@ impl AddressSpace {
          flags: Flags,
          under: crate::revoke::PageMapSource,
      ) -> Result<(), MapError> {
--        self.map_physical_held(&mut crate::revoke::hold(), va, phys, flags, under)
+-        self.map_physical_held(
+-            &mut crate::revoke::hold(),
+-            VirtualCpuAddress::new(va),
+-            phys,
+-            flags,
+-            under,
+-        )
 +        let _ = under;
 +        self.map_at(va, phys, flags)
      }
  
      /// [`Self::map_physical`] under a [`MappingHold`](crate::revoke::MappingHold) the caller already
 diff --git a/kernel/src/user/address_space_registry.rs b/kernel/src/user/address_space_registry.rs
-index f70f5484b..b69878d5a 100644
+index 1521250..1dc6d97 100644
 --- a/kernel/src/user/address_space_registry.rs
 +++ b/kernel/src/user/address_space_registry.rs
-@@ -216,6 +216,12 @@ pub fn user_address_space_map(
+@@ -222,6 +222,19 @@ pub fn user_address_space_map(
          .space;
  
      space.map_physical(va, phys, flags, under)?;
-+    if let Err(refused) =
-+        crate::revoke::hold().record_mapping(phys, space.root(), va, flags, under)
-+    {
-+        mmu::unmap_user_at(space.root(), va);
++    if let Err(refused) = crate::revoke::hold().record_mapping(
++        phys,
++        space.root(),
++        memory_address_kinds::VirtualCpuAddress::new(va),
++        flags,
++        under,
++    ) {
++        mmu::unmap_user_at(
++            space.root(),
++            memory_address_kinds::VirtualCpuAddress::new(va),
++        );
 +        return Err(refused);
 +    }
      // The I-cache is not coherent with the D-cache on aarch64, so a code page a loader filled with

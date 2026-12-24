@@ -43,6 +43,7 @@ use driver_process_contract::non_volatile_memory_express::{
     IO_SUBMISSION_QUEUE_PAGE, MAXIMUM_DOORBELL_STRIDE, QUEUE_PAIR, REGISTER_KIND, REGISTER_PAGES,
     RETIRE, administration_slots, newest_command_status, next_command_id, take_completion,
 };
+use memory_address_kinds::VirtualDeviceAddress;
 use non_volatile_memory_express::{
     Capabilities, Command, CommandId, Completion, CompletionQueue, Doorbell, IdentifyError,
     Namespace, SubmissionQueue, registers,
@@ -279,7 +280,7 @@ impl Controller {
             cid,
             non_volatile_memory_express::CONTROLLER_OR_NAMESPACE_STRUCTURE_NAMESPACE,
             NSID,
-            self.dma + IDENTIFY_PAGE * PAGE_BYTES,
+            VirtualDeviceAddress::new(self.dma + IDENTIFY_PAGE * PAGE_BYTES),
         ))?;
         let mut data = [0u8; IDENTIFY_BYTES];
         mapped(&ADMIN_QUEUES).copy_to_slice(IDENTIFY_PAGE * PAGE_BYTES, &mut data);
@@ -345,7 +346,7 @@ impl Controller {
             cid,
             IO_QID,
             ENTRIES,
-            data_plane + IO_COMPLETION_QUEUE_PAGE * PAGE_BYTES,
+            VirtualDeviceAddress::new(data_plane + IO_COMPLETION_QUEUE_PAGE * PAGE_BYTES),
         ))?;
         self.has_completion_queue = true;
         let cid = self.next_cid();
@@ -354,7 +355,7 @@ impl Controller {
             IO_QID,
             ENTRIES,
             IO_QID,
-            data_plane + IO_SUBMISSION_QUEUE_PAGE * PAGE_BYTES,
+            VirtualDeviceAddress::new(data_plane + IO_SUBMISSION_QUEUE_PAGE * PAGE_BYTES),
         ))?;
         self.has_submission_queue = true;
         Ok(())

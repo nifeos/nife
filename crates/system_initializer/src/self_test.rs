@@ -200,7 +200,7 @@ fn run_measured(
                     moho_abi::address_space::MAP_READ_ONLY,
                 ),
                 (
-                    moho_abi::machine_statistics::PAGE_VIRTUAL_ADDRESS,
+                    moho_abi::machine_statistics::PAGE_VIRTUAL_ADDRESS.get(),
                     g.machine_page,
                     moho_abi::address_space::MAP_READ_ONLY,
                 ),

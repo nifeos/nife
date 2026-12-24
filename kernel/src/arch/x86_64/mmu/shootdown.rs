@@ -102,9 +102,9 @@ fn broadcast(kind: u8, word: u64) {
         return;
     }
 
-    // Masked for the whole round, whatever the caller held: `flush_asid` calls this unmasked, and a
-    // tick in the ack wait could preempt the holder of `SHOOTDOWN_LOCK` into a reap that comes back
-    // here and spins on it. Masking also pins the `cpu::id()` read below to this core.
+    // Masked for the whole round, whatever the caller held: a tick in the ack wait could preempt
+    // the holder of `SHOOTDOWN_LOCK` into a reap that comes back here and spins on it. Masking also
+    // pins the `cpu::id()` read below to this core.
     let interrupts_were_enabled = crate::arch::interrupts::disable();
     #[cfg(test)]
     if crate::arch::interrupts::is_enabled() {
@@ -188,17 +188,18 @@ pub fn serve_shootdown_nmi() -> bool {
 
 /// Set if a round ever ran with interrupts enabled: the witness [`tests`] reads. Test builds only.
 #[cfg(test)]
-static ROUND_RAN_UNMASKED: AtomicBool = AtomicBool::new(false);
+pub(super) static ROUND_RAN_UNMASKED: AtomicBool = AtomicBool::new(false);
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// **A shootdown round masks interrupts even when its caller did not.** `flush_asid` is the
-    /// caller that arrives unmasked (an `AddressSpace` drop), and a tick taken inside its round
-    /// could preempt the holder of [`SHOOTDOWN_LOCK`] and deadlock the machine; [`broadcast`]'s
-    /// comment has the hang. Red without the masking: this calls `flush_asid` with interrupts on,
-    /// on the two-core machine the x86_64 leg boots, and the round records that it ran unmasked.
+    /// **A shootdown round masks interrupts even when its caller did not.** A tick taken inside a
+    /// round could preempt the holder of [`SHOOTDOWN_LOCK`] and deadlock the machine;
+    /// [`broadcast`]'s comment has the hang. Both halves of a round also run on one core, because
+    /// the local half covers the core that runs it and the mask leaves out the core that reads it.
+    /// This calls `shoot_down_others`, then `flush_asid`, then `flush_tlb` with interrupts on, on
+    /// the two-core machine the x86_64 leg boots, and a round that ran unmasked records it.
     ///
     /// Falsification: replayable `kernel/falsifications/arch.x86_64.mmu.shootdown.tests.a_shootdown_round_masks_interrupts_whatever_its_caller_held.patch`
     ///
@@ -212,7 +213,9 @@ mod tests {
         let was = crate::arch::interrupts::disable();
         crate::arch::interrupts::enable();
         ROUND_RAN_UNMASKED.store(false, Ordering::Relaxed);
+        shoot_down_others(SHOOTDOWN_ALL);
         super::super::flush_asid(0);
+        super::super::flush_tlb(0);
         let unmasked = ROUND_RAN_UNMASKED.load(Ordering::Relaxed);
         crate::arch::interrupts::restore(was);
         assert!(

@@ -370,7 +370,7 @@ fn compositing_the_whole_screen_matches_the_expected_picture() {
     }
     if !cfg!(miri) {
         assert_eq!(
-            graphics_contract::checksum(|i| screen[i]),
+            surface_checksum(SCREEN_W, SCREEN_H, |i| screen[i]),
             expected_screen_checksum(SCENE.len()),
             "the digest the guest reports and the picture the host checks must agree",
         );
@@ -465,7 +465,7 @@ fn an_uncommitted_window_is_not_drawn() {
     }
     if !cfg!(miri) {
         assert_eq!(
-            graphics_contract::checksum(|i| screen[i]),
+            surface_checksum(SCREEN_W, SCREEN_H, |i| screen[i]),
             expected_screen_checksum(0),
             "the empty screen must be the n=0 expected picture",
         );
@@ -534,13 +534,6 @@ fn only_an_on_screen_rectangle_becomes_a_flush() {
         Some((SCREEN_W - 5, 0, 5, 5)),
         "exactly against the right edge is",
     );
-    // And what the driver is handed round-trips through its own packing.
-    let (x, y, w, h) = Rect::new(9, 8, 7, 6).as_flush_rect().unwrap();
-    assert_eq!(
-        graphics_contract::unrect(graphics_contract::rect(x, y, w, h)),
-        (9, 8, 7, 6)
-    );
-    assert!(graphics_contract::rect_in_surface(x, y, w, h));
 }
 
 /// The control page and the window list fit in one frame each, with no field overlapping another.
@@ -599,6 +592,16 @@ fn the_request_words_round_trip() {
         2,
         "the protocol grew a verb without a decision"
     );
+    // The operand is masked, so it cannot reach the opcode.
+    assert_eq!(proto::req(proto::COMMIT, 5), 0x0200_0000_0000_0005);
+    assert_eq!(proto::operand(proto::req(proto::COMMIT, 5)), 5);
+    assert_eq!(proto::req(proto::COMMIT, u64::MAX), 0x02ff_ffff_ffff_ffff);
+}
+
+/// The scene's coordinates assume this screen.
+#[test]
+fn the_screen_is_the_size_the_scene_was_laid_out_for() {
+    assert_eq!((SCREEN_W, SCREEN_H, SCREEN_PIXELS), (1120, 624, 698_880));
 }
 
 /// The per-window digest a client reports is the digest of that window's pattern, and no two

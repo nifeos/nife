@@ -1,0 +1,21 @@
+Falsifies `kernel::arch::riscv64::mmu::tests::a_kernel_map_flushes_the_page_it_made_valid`.
+
+Architecture: riscv64
+
+The defect removes the call to `flush_new_leaf` from `map_page`, so a kernel map that succeeds
+takes no step after the leaf becomes valid.
+
+Expected to fail: "the map did not flush its page".
+
+diff --git a/kernel/src/arch/riscv64/mmu.rs b/kernel/src/arch/riscv64/mmu.rs
+index a2bbc95a1e..b9c12e853b 100644
+--- a/kernel/src/arch/riscv64/mmu.rs
++++ b/kernel/src/arch/riscv64/mmu.rs
+@@ -1169,7 +1169,6 @@ pub(crate) fn map_page(va: u64, pa: u64, flags: Flags) -> Result<(), MapError> {
+     })
+     .map(va, pa, flags);
+     if result.is_ok() {
+-        flush_new_leaf(va, table_created);
+     } else if table_created {
+         flush_every_translation();
+     }

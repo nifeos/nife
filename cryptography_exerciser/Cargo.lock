@@ -528,7 +528,7 @@ dependencies = [
 [[package]]
 name = "moho_abi"
 version = "0.1.0-pre.2"
-source = "git+https://github.com/nifeos/moho_abi?rev=9151e33b5d5a9dcc4f550cc215cfbbae8b710afc#9151e33b5d5a9dcc4f550cc215cfbbae8b710afc"
+source = "git+https://github.com/nifeos/moho_abi?rev=a48dd443513375ebfe03098032bb13c4cc964dec#a48dd443513375ebfe03098032bb13c4cc964dec"
 dependencies = [
  "domain_name_stub_resolver",
  "memory_address_kinds",
@@ -951,7 +951,7 @@ checksum = "8ecb6da28b8a351d773b68d5825ac39017e680750f980f3a1a85cd8dd28a47c1"
 [[package]]
 name = "user_mode_runtime"
 version = "0.1.0"
-source = "git+https://github.com/nifeos/user_mode_runtime?rev=9096ce30f2b5c028a0c8621148dd8171c3c58ff0#9096ce30f2b5c028a0c8621148dd8171c3c58ff0"
+source = "git+https://github.com/nifeos/user_mode_runtime?rev=320b51ef48315adacb82cfd2443e8229566aaaf1#320b51ef48315adacb82cfd2443e8229566aaaf1"
 dependencies = [
  "memory_address_kinds",
  "moho_abi",

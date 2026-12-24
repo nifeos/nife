@@ -1327,6 +1327,8 @@ mod tests {
     //! device's DMA outside its grant is refused) is the escape tests', which run on the same
     //! machine: `virtual_io::tests` and `system_tests`' NVMe test.
 
+    use memory_address_kinds::PhysicalMemoryAddress;
+
     use super::*;
     use crate::arch::x86_64::iommu::tests::{
         read_message, vector_pends_within_wait, write_message,
@@ -1866,7 +1868,7 @@ mod tests {
             .physical_address();
         let id = crate::virtual_io::register(
             crate::virtual_io::Transport::pci(&forger),
-            dma,
+            PhysicalMemoryAddress::new(dma),
             page_frames::FRAME_BYTES,
             Some(forger.rid),
         )

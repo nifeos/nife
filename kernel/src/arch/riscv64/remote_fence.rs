@@ -35,6 +35,39 @@ pub fn remote_fence_count() -> u64 {
     REMOTE_FENCES.load(core::sync::atomic::Ordering::Relaxed)
 }
 
+/// Set if a round ever ran with interrupts enabled: the witness `mmu::tests` reads. Test builds
+/// only.
+#[cfg(test)]
+pub(super) static ROUND_RAN_UNMASKED: core::sync::atomic::AtomicBool =
+    core::sync::atomic::AtomicBool::new(false);
+
+/// **One maintenance round**: `local` on this hart, then `remote`, handed the mask of every other
+/// online hart when there is one.
+///
+/// Both halves run on one core, because the local half covers the core that runs it and the mask
+/// leaves out the core that reads it. So interrupts are masked from before `local` until `remote`
+/// returns, whatever the caller held, and then restored.
+///
+/// Either the mask load sees a joining hart, or what that hart runs after its join sees this hart's
+/// write.
+#[inline(always)]
+pub(super) fn fence_every_hart(local: impl FnOnce(), remote: impl FnOnce(usize)) {
+    let interrupts_were_enabled = interrupts::disable();
+    #[cfg(test)]
+    if interrupts::is_enabled() {
+        ROUND_RAN_UNMASKED.store(true, core::sync::atomic::Ordering::Relaxed);
+    }
+    local();
+    // PAIR: the sweep after the `ONLINE_MASK` join in `secondary_main` (`smp.rs`), and the
+    // `fence.i` a joining hart runs after that join (`initialize_secondary`).
+    core::sync::atomic::fence(core::sync::atomic::Ordering::SeqCst);
+    let others = crate::smp::online_harts_mask() & !(1usize << crate::cpu::id());
+    if others != 0 {
+        remote(others);
+    }
+    interrupts::restore(interrupts_were_enabled);
+}
+
 /// Shoot down the translations for `[start, start + size)` on the harts in `hart_mask` through SBI
 /// RFENCE, since RISC-V has no hardware TLB broadcast. See `mmu::flush_tlb`.
 pub fn sbi_remote_sfence_vma(hart_mask: usize, start: usize, size: usize) {
