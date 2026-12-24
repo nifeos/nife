@@ -12,9 +12,9 @@
 //!
 //! - slot 0, a **report** endpoint: its verdict goes to whoever spawned it;
 //! - slot 1, the **doorbell** (WRITE): where it rings the compositor;
-//! - slot 2, an **input** endpoint (READ), *only if it was granted one*. Holding it makes a client
-//!   eligible for focus; without it nobody can send it a keystroke, and the kernel refuses its
-//!   receive there with `NoSuchSlot`;
+//! - slot 2, an **input** notification (READ), *only if it was granted one*, beside an input ring
+//!   page. Holding them makes a client eligible for focus; without them nobody can send it a
+//!   keystroke, and the kernel refuses its wait there with `NoSuchSlot`;
 //! - a **control page** and a **surface**: its own geometry, its own damage rectangle, its own
 //!   pixels.
 
@@ -34,10 +34,13 @@
 #![allow(missing_docs)]
 #![no_main]
 
+use core::sync::atomic::{Ordering, fence};
+
 use compositor::proto::{ctl, wlist};
 use compositor::status;
+use moho_abi::compositor::input_ring;
 use user_mode_runtime::mapped_window::MappedWindow;
-use user_mode_runtime::{call, exit, invoke, map_page_frame, receive_request, reply, send};
+use user_mode_runtime::{call, exit, map_page_frame, notification_wait, send};
 
 /// Capability slots, by convention with `kernel/src/user/compositor_service.rs`.
 const REPORT: u64 = 0;
@@ -69,6 +72,14 @@ const SURFACE_VA: u64 = moho_abi::layout::PAIR_PAGES
     ))
     .start()
     .get();
+/// This client's input ring, mapped **only** for a focusable client. Above the largest surface,
+/// four pages from `SURFACE_VA`.
+const INPUT_RING_VA: u64 = moho_abi::layout::PAIR_PAGES
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_0062_0000,
+    ))
+    .start()
+    .get();
 /// The screen and the window list, read-only, and **only** for a client granted them.
 ///
 /// `SCREEN_VA` is 2 MiB-aligned (milestone 142 (a text display good enough that people use it
@@ -92,9 +103,9 @@ const WLIST_VA: u64 = moho_abi::layout::PAIR_PAGES
 
 /// Roles, as a bitmask in `arg0`. A plain window is 0.
 const ROLE_INPUT: u64 = 1 << 0;
-/// Receive on the input slot it was **not** granted. The refusal is `moho_abi::Error::NoSuchSlot` (-1),
-/// "there is nothing there", which is what no-ambient-authority reads like from the inside: not a
-/// permission error from a server that consulted a list.
+/// Wait on the input slot it was **not** granted. The refusal is `moho_abi::Error::NoSuchSlot`
+/// (-1), "there is nothing there", which is what no-ambient-authority reads like from the inside:
+/// not a permission error from a server that consulted a list.
 const ROLE_PROBE_INPUT: u64 = 1 << 1;
 /// Write at the address where its neighbor's pixels really do live, one page past its own grant.
 /// The kernel hands it that address, so it is a perfectly informed attacker; it faults anyway,
@@ -149,6 +160,8 @@ const E_COMMIT: u64 = 0x04;
 const E_REPORT: u64 = 0x05;
 /// [`ROLE_CAPTURE`]'s own `PageFrame::MAP` of the screen was refused.
 const E_SCREEN: u64 = 0x06;
+/// The wait on the input notification was refused.
+const E_INPUT: u64 = 0x07;
 
 fn rd32(va: u64) -> u32 {
     // SAFETY: inside a page the kernel mapped into this process at spawn.
@@ -293,13 +306,8 @@ fn start(role: u64, neighbor_va: u64, _arg2: u64) -> ! {
 
     // --- The refusal that needs no attack: ask for something we hold no capability for. ---
     if role & ROLE_PROBE_INPUT != 0 {
-        // SAFETY: `svc`/`ecall`. The slot is empty, so the kernel refuses; nothing happens. Left as
-        // a raw `invoke` (milestone 139 round 7's own survey of the whole `invoke` cluster): this is
-        // the one call site of its kind, deliberately probing the raw negative `moho_abi::Error` a RECEIVE
-        // against an empty slot returns, which `user_mode_runtime::receive`'s own contract discards (it assumes
-        // success and returns the three data words, not the system call's own return code). A wrapper
-        // exposing the raw code would be a second `receive` for one caller, not a real reduction.
-        let r = unsafe { invoke(INPUT, moho_abi::rendezvous::RECEIVE, 0, 0, 0) };
+        // The slot is empty, so the kernel refuses and nothing happens.
+        let r = notification_wait(INPUT);
         send(REPORT, status::WIN_REFUSED, r as u64, WHAT_INPUT);
     }
 
@@ -432,28 +440,37 @@ fn read_validated_geometry() -> (u32, u32, u32, u32) {
     (id, w, h, bytes)
 }
 
-/// Answer every input request on [`INPUT`] and report each byte it carried, forever.
+/// Wait on the [`INPUT`] notification, take every byte waiting in the input ring, and report each,
+/// forever.
 fn report_every_keystroke() -> ! {
-    // Focus routing: we hold an input endpoint, so keystrokes can reach us. A client without this
-    // capability cannot be sent one, however the compositor feels about it.
+    // Focus routing: we hold an input notification and ring, so keystrokes can reach us. A client
+    // without them cannot be sent one, however the compositor feels about it.
     let mut count = 0u64;
+    // Our consumed count of the ring.
+    let mut taken = 0u32;
     loop {
-        let req = receive_request(INPUT);
-        let (w0, bytes) = (req.w0, req.w1);
-        // Answer first: the compositor is blocked in CALL, the terminal contract's driver-half
-        // rendezvous, and it is the flow control for a fast source.
-        if let Some(to) = req.delivered.into_reply() {
-            reply(to, 0, 0);
+        // We look at the ring only after a wait returns: a signal sent early is kept in the word.
+        if notification_wait(INPUT) < 0 {
+            die(E_INPUT);
         }
-        // Clamp to the eight bytes one word carries. `proto::len` is a full 32-bit field, so
-        // an unclamped count shifts past 63 at `k == 8` and spins up to 2^32 times.
-        // `display_terminal.rs` and `line_editor.rs` both clamp here; this was the one that
-        // did not (milestone 43, nifeos/record:notes/shared-page-audit.md finding 4).
-        let n = moho_abi::terminal::len(w0).min(8);
-        for k in 0..n {
+        let produced = rd32(INPUT_RING_VA + input_ring::PRODUCED_OFFSET_BYTES as u64);
+        // PAIR: the release fence in `deliver` in components/src/compositor.rs.
+        fence(Ordering::Acquire);
+        let (first, waiting) = input_ring::unread(taken, produced);
+        for k in 0..waiting {
+            let at = INPUT_RING_VA + input_ring::byte_offset_bytes(first.wrapping_add(k)) as u64;
+            // SAFETY: inside the ring page the spawner mapped for a focusable client.
+            let byte = unsafe { core::ptr::read_volatile(at as *const u8) };
             count += 1;
-            send(REPORT, status::WIN_INPUT, (bytes >> (8 * k)) & 0xff, count);
+            send(REPORT, status::WIN_INPUT, byte as u64, count);
         }
+        taken = first.wrapping_add(waiting);
+        // PAIR: the acquire fence in `deliver` in components/src/compositor.rs.
+        fence(Ordering::Release);
+        wr32(
+            INPUT_RING_VA + input_ring::CONSUMED_OFFSET_BYTES as u64,
+            taken,
+        );
     }
 }
 

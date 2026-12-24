@@ -2,11 +2,15 @@
 //!
 //! It is `gpu_driver`'s client exactly as `painter` was, and holds only: slot 0, a report
 //! endpoint; slot 1, the display endpoint (WRITE, `gfx FLUSH(damage)`); slot 2, the doorbell
-//! (READ) every client rings; slots 3.., one input endpoint per focusable client (WRITE). Focus is
-//! which input capability it uses, so a client holding none cannot be sent input. Its mappings are
-//! the scanout, the window-list page, the input ring and each client's control page and surface;
-//! it holds no device, interrupt, DMA authority or physical address. Nothing in a doorbell message
-//! is trusted, and its one wait point lets a silent client stall it. See nifeos/record:notes/compositor.md.
+//! (READ) every client rings; slot 3, the screen; slot 4, its map budget; slots 5.., one
+//! notification per focusable client (WRITE). Focus is which client's input ring it writes and
+//! which notification it signals, so a client with neither cannot be sent input. Its mappings are
+//! the scanout, the window-list page, the source's input ring, each focusable client's input ring
+//! and each client's control page and surface; it holds no device, interrupt, DMA authority or
+//! physical address. Nothing in a doorbell message is trusted. It makes no call to any client, so
+//! a client that never takes its input stalls nothing, and a client may ring the doorbell at any
+//! moment (`moho_abi::compositor`, "Input"). What can still stop it is its display driver. See
+//! nifeos/record:notes/compositor.md.
 //!
 //! Name: ratified 2026-07-30 (calef, DECISIONS §39, landed by milestone 46), replacing `compd`.
 //! Refused `compd` (the `-d` claim). Sharing the crate's name is deliberate: the crate is this
@@ -19,10 +23,16 @@
 #![allow(missing_docs)]
 #![no_main]
 
-use compositor::proto::{ctl, ring, wlist};
+use core::sync::atomic::{Ordering, fence};
+
+use compositor::proto::{ctl, wlist};
 use compositor::{Rect, SCENE};
+use driver_process_contract::compositor_input::COMPOSITOR_RINGS_KIND;
 use graphics_contract as gfx;
-use user_mode_runtime::{call, map_page_frame, receive_request, reply, send};
+use moho_abi::compositor::input_ring;
+use startup_page_contract::StartupWindow;
+use user_mode_runtime::mapped_window::PAGE_BYTES;
+use user_mode_runtime::{call, map_page_frame, notification_signal, receive_request, reply, send};
 
 /// Capability slots, by convention with `kernel/src/user/compositor_service.rs`.
 const REPORT: u64 = 0;
@@ -36,7 +46,7 @@ const DOORBELL: u64 = 2;
 const SCREEN_FRAME: u64 = 3;
 /// The untyped [`SCREEN_FRAME`]'s `MAP` draws its page tables from.
 const BUDGET: u64 = 4;
-/// The first per-client input endpoint. Client `i` (for `i < focusable`) is at `INPUT + i`.
+/// The first per-client notification. Client `i` (for `i < focusable`) is at `INPUT + i`.
 const INPUT: u64 = 5;
 
 /// Where the kernel maps what this process is given. Must match `compositor_service`.
@@ -74,6 +84,16 @@ const CLIENT_BASE: u64 = moho_abi::layout::PAIR_PAGES
     .get();
 const CLIENT_STRIDE: u64 = 0x0000_0000_0010_0000;
 
+// SAFETY: the spawner (`compositor_service`) lists this window on the startup page when a client
+// can have focus, and maps the page of each such client read/write before `_start` runs. Only
+// those pages are touched.
+static CLIENT_RINGS: StartupWindow = unsafe {
+    StartupWindow::new(
+        COMPOSITOR_RINGS_KIND,
+        compositor::MAXIMUM_WINDOWS as u64 * PAGE_BYTES,
+    )
+};
+
 /// Bring-up failures, reported in a `0xDEAD_...` word so a failure names its step instead of hanging.
 const E_TOO_MANY_WINDOWS: u64 = 0x01;
 const E_FLUSH: u64 = 0x02;
@@ -86,6 +106,11 @@ fn ctl_va(i: usize) -> u64 {
 
 fn surface_va(i: usize) -> u64 {
     ctl_va(i) + 0x1000
+}
+
+/// Client `i`'s input ring page. Call it only for a focusable client: the others have no page.
+fn client_ring_va(i: usize) -> u64 {
+    CLIENT_RINGS.virtual_address() + i as u64 * PAGE_BYTES
 }
 
 fn rd32(va: u64) -> u32 {
@@ -178,23 +203,51 @@ fn flush(damage: Rect) {
     }
 }
 
-/// **Drain the input ring and route what is in it.** The ring is a page shared with the input source
-/// alone, so a keystroke's authority is a mapping no client has: this is why input cannot be forged
-/// over the shared doorbell.
+/// What this process keeps about input from one frame to the next.
+struct Input {
+    /// The window that has focus.
+    focus: u32,
+    /// How many bytes of the source's ring this process has taken: its consumed count.
+    taken: u32,
+    /// How many bytes this process has put in each client's ring: its produced counts.
+    produced: [u32; compositor::MAXIMUM_WINDOWS],
+}
+
+/// **Put one byte in client `client`'s input ring** by the writer's rule of
+/// `moho_abi::compositor::input_ring`, and say whether there was room. The byte is dropped when
+/// [`input_ring::CAPACITY_BYTES`] are unread.
+///
+/// The client's consumed count is untrusted. A false one costs that client its own keys and
+/// nothing else.
+fn deliver(client: usize, produced: &mut u32, byte: u8) -> bool {
+    let ring = client_ring_va(client);
+    let consumed = rd32(ring + input_ring::CONSUMED_OFFSET_BYTES as u64);
+    // PAIR: the reader's release fence before it writes its consumed count, in
+    // fixtures/src/window.rs and components/src/display_terminal.rs.
+    fence(Ordering::Acquire);
+    if produced.wrapping_sub(consumed) >= input_ring::CAPACITY_BYTES as u32 {
+        return false;
+    }
+    let at = ring + input_ring::byte_offset_bytes(*produced) as u64;
+    // SAFETY: inside this client's ring page, which the kernel mapped read/write.
+    unsafe { core::ptr::write_volatile(at as *mut u8, byte) };
+    *produced = produced.wrapping_add(1);
+    // PAIR: the reader's acquire fence after it loads the produced count, in
+    // fixtures/src/window.rs and components/src/display_terminal.rs.
+    fence(Ordering::Release);
+    wr32(ring + input_ring::PRODUCED_OFFSET_BYTES as u64, *produced);
+    true
+}
+
+/// **Drain the source's input ring and route what is in it.** The ring is a page shared with the
+/// input source alone, so a keystroke's authority is a mapping no client has: this is why input
+/// cannot be forged over the shared doorbell.
 ///
 /// `FOCUS_NEXT` moves focus, which is the compositor's decision and nobody else's. Every other byte
-/// goes to the focused client as `moho_abi::terminal::Operation::BYTES`, the terminal contract's driver half
-/// verbatim, so a terminal is a client of this compositor without either contract changing.
-fn drain_input(focusable: usize, focus: &mut u32) {
-    let mut head = rd32(RING_VA + ring::HEAD);
-    let tail = rd32(RING_VA + ring::TAIL);
-    // **At most one ring's worth a frame.** Both indices sit on a page the input source writes,
-    // so `tail - head` is whatever it says, up to four billion bytes of `CALL`s into the focused
-    // client before this frame could end. The ring holds `CAPACITY` bytes, so anything older was
-    // overwritten already and only the newest `CAPACITY` can be real.
-    if tail.wrapping_sub(head) > ring::CAPACITY {
-        head = tail.wrapping_sub(ring::CAPACITY);
-    }
+/// goes into the focused client's ring, and each client that got one is signaled once. Nothing
+/// here waits on a client.
+fn drain_input(focusable: usize, input: &mut Input) {
+    let produced = rd32(RING_VA + input_ring::PRODUCED_OFFSET_BYTES as u64);
     // **The acquire half of `keyboard_driver::ring_publish`'s release** (milestone 43,
     // nifeos/record:notes/shared-page-audit.md finding 7). The producer fences before it stores the tail, with a
     // comment saying the bytes must be visible before the tail that advertises them; that orders
@@ -205,34 +258,43 @@ fn drain_input(focusable: usize, focus: &mut u32) {
     // here; the userspace reader of the same contract did not.
     // PAIR: `keyboard_driver::ring_publish`'s release fence in the input source (milestone 43,
     // nifeos/record:notes/shared-page-audit.md finding 7), which fences before it stores the tail loaded above.
-    core::sync::atomic::fence(core::sync::atomic::Ordering::Acquire);
-    while head != tail {
-        let at = RING_VA + ring::BYTES + (head % ring::CAPACITY) as u64;
+    fence(Ordering::Acquire);
+    // **At most one ring's worth a frame.** The produced count sits on a page the input source
+    // writes, so it says whatever the source likes; `unread` never names more than the ring holds.
+    let (first, count) = input_ring::unread(input.taken, produced);
+    let mut got = [false; compositor::MAXIMUM_WINDOWS];
+    for k in 0..count {
+        let at = RING_VA + input_ring::byte_offset_bytes(first.wrapping_add(k)) as u64;
         // SAFETY: inside the ring page, which the kernel mapped read/write.
         let byte = unsafe { core::ptr::read_volatile(at as *const u8) };
-        head = head.wrapping_add(1);
 
         if byte == compositor::proto::FOCUS_NEXT {
             if focusable > 0 {
-                *focus = (*focus + 1) % focusable as u32;
-                wr32(WLIST_VA + wlist::FOCUSED, *focus);
+                input.focus = (input.focus + 1) % focusable as u32;
+                wr32(WLIST_VA + wlist::FOCUSED, input.focus);
             }
             continue;
         }
-        if (*focus as usize) < focusable {
-            // A CALL, not a SEND, because that is what the terminal contract's driver half does: the
-            // client answers, and the answer is the flow control that keeps a fast source from
-            // outrunning a slow client. It also means a focused client that stops answering stalls
-            // this loop, which is the honest cost of one wait point (see the module note).
-            let w0 = moho_abi::terminal::request(moho_abi::terminal::Operation::BYTES, 1)
-                .expect("a count the operation takes");
-            let _ = call(INPUT + *focus as u64, w0, byte as u64);
+        let focus = input.focus as usize;
+        if focus < focusable && deliver(focus, &mut input.produced[focus], byte) {
+            got[focus] = true;
         }
-        // A byte with no focusable client to receive it is dropped. Not silently: there is nobody
-        // holding an input capability, so there is nowhere for it to go, which is the correct
-        // behaviour rather than a queue that grows forever.
+        // A byte with no focusable client to receive it is dropped, and so is one whose ring is
+        // full. Neither is a queue that grows forever.
     }
-    wr32(RING_VA + ring::HEAD, head);
+    input.taken = first.wrapping_add(count);
+    for (i, _) in got.iter().enumerate().filter(|(_, got)| **got) {
+        // The answer is ignored: a client that is gone has nothing to hear.
+        let _ = notification_signal(INPUT + i as u64, input_ring::BYTES_WAITING);
+    }
+    // PAIR: the source's acquire fence after it loads the consumed count, which
+    // `moho_abi::compositor::input_ring` requires of a writer. Neither producer in this tree
+    // loads that count.
+    fence(Ordering::Release);
+    wr32(
+        RING_VA + input_ring::CONSUMED_OFFSET_BYTES as u64,
+        input.taken,
+    );
 }
 
 /// **Serve one frame.** Read every client's control page, composite whatever changed, flush exactly
@@ -244,11 +306,11 @@ fn drain_input(focusable: usize, focus: &mut u32) {
 fn serve_frame(
     n: usize,
     focusable: usize,
-    focus: &mut u32,
+    input: &mut Input,
     last_seq: &mut [u32],
     committed: &mut [bool],
 ) {
-    drain_input(focusable, focus);
+    drain_input(focusable, input);
 
     let mut damage = compositor::EMPTY;
     for i in 0..n {
@@ -309,7 +371,11 @@ fn start(windows: u64, focusable: u64, _arg2: u64) -> ! {
     if n > SCENE.len() || n > compositor::MAXIMUM_WINDOWS || focusable > n {
         die(E_TOO_MANY_WINDOWS);
     }
-    let mut focus: u32 = 0;
+    let mut input = Input {
+        focus: 0,
+        taken: 0,
+        produced: [0; compositor::MAXIMUM_WINDOWS],
+    };
     let mut last_seq = [0u32; compositor::MAXIMUM_WINDOWS];
     let mut committed = [false; compositor::MAXIMUM_WINDOWS];
 
@@ -320,7 +386,7 @@ fn start(windows: u64, focusable: u64, _arg2: u64) -> ! {
         die(E_SCREEN);
     }
 
-    publish(n, focus);
+    publish(n, input.focus);
 
     // **Paint the background once, over the whole screen.** Every frame after this is damage-only, so
     // without this pass the parts of the screen no window ever damages would keep whatever the frames
@@ -330,7 +396,12 @@ fn start(windows: u64, focusable: u64, _arg2: u64) -> ! {
     // predict rather than "whatever was in those frames".
     paint(n, Rect::screen(), &committed);
 
-    send(REPORT, compositor::status::COMP_UP, n as u64, focus as u64);
+    send(
+        REPORT,
+        compositor::status::COMP_UP,
+        n as u64,
+        input.focus as u64,
+    );
 
     loop {
         // One wait point, and everything arrives here: a client's HELLO or COMMIT, and the input
@@ -345,7 +416,7 @@ fn start(windows: u64, focusable: u64, _arg2: u64) -> ! {
         let r0: i64 = match compositor::proto::operation(w0) {
             compositor::proto::HELLO => 0,
             compositor::proto::COMMIT => {
-                serve_frame(n, focusable, &mut focus, &mut last_seq, &mut committed);
+                serve_frame(n, focusable, &mut input, &mut last_seq, &mut committed);
                 0
             }
             _ => compositor::proto::EBADOP,

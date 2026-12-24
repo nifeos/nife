@@ -1,0 +1,24 @@
+Falsifies `system_tests::user::compositor_tests::a_client_that_never_takes_its_input_does_not_stop_the_compositor`.
+
+Architecture: aarch64
+
+The defect: `deliver` skips the test for room, so it overwrites bytes the client has not taken.
+
+Expected to fail: `assert_eq!` "(consumed, produced): a full ring must drop the new byte, not
+overwrite an unread one". Measured 2026-12-24 (UTC): red, with `left: (0, 300)` against
+`right: (0, 256)`.
+
+diff --git a/components/src/compositor.rs b/components/src/compositor.rs
+index 6bf3b478ea..8584227296 100644
+--- a/components/src/compositor.rs
++++ b/components/src/compositor.rs
+@@ -225,9 +225,6 @@ fn deliver(client: usize, produced: &mut u32, byte: u8) -> bool {
+     // PAIR: the reader's release fence before it writes its consumed count, in
+     // fixtures/src/window.rs and components/src/display_terminal.rs.
+     fence(Ordering::Acquire);
+-    if produced.wrapping_sub(consumed) >= input_ring::CAPACITY_BYTES as u32 {
+-        return false;
+-    }
+     let at = ring + input_ring::byte_offset_bytes(*produced) as u64;
+     // SAFETY: inside this client's ring page, which the kernel mapped read/write.
+     unsafe { core::ptr::write_volatile(at as *mut u8, byte) };

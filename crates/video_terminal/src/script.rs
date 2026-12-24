@@ -52,7 +52,7 @@ pub const WINDOW_BANNER: [&[u8]; 2] = [b"term0", b"term1"];
 ///
 /// The letters differ so that focus routing is checkable from the *picture*: an `A` appearing in
 /// window 1, or a `B` in both, is a compositor that sent a keystroke to a client that should not
-/// have received it. Since a client can only be sent input because it *holds* an input endpoint
+/// have received it. Since a client can only be sent input because it *holds* an input notification
 /// (DECISIONS §33), this is the capability claim made visible in pixels.
 pub const WINDOW_TYPED: [&[u8]; 2] = [b"\r\nA", b"\r\nB"];
 
