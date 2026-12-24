@@ -57,6 +57,10 @@ never read as inches; "1 in 10" is far more common here than a length.
   or records a past fact (a CI job's name on a date), which a sweep must not rewrite.
 - Trees that are somebody else's text, as `_typos.toml` already excludes them: `vendor/`,
   `patches/`, lockfiles, `target/`, and board transcripts (`bench/**/*.log`).
+- The terminal replay harness's captured directory (`crates/video_terminal/recordings/`): what a
+  program painted on a screen on a date, a past fact which a sweep must not rewrite. The exclusion
+  also skips README.md, manifest.toml and ncurses_screen_test.c, which people write there, so
+  check their spelling by hand.
 - This file, which has to spell the words it counts.
 
 **At zero, this file retires.** `locale = "en-us"` in `_typos.toml` then makes the spelling gate
@@ -95,10 +99,12 @@ CEILINGS = {
 
 # --- what is out of scope -----------------------------------------------------------------------
 
-EXCLUDED_PREFIXES = ('vendor/', 'patches/', 'target/')
-# `.rec` and `.expected.txt` are the terminal replay harness's committed captures
+EXCLUDED_PREFIXES = ('vendor/', 'patches/', 'target/', 'crates/video_terminal/recordings/')
+# The terminal replay harness's captured directory holds `.rec` and `.expected.txt` files
 # (crates/video_terminal/recordings/README.md): what a program painted on a screen on a date,
-# the bench transcript's category, not prose anybody wrote.
+# the bench transcript's category, not prose anybody wrote. The exclusion also skips three files
+# people write there, README.md, manifest.toml and ncurses_screen_test.c, so check their spelling
+# by hand.
 EXCLUDED_SUFFIXES = ('.lock', '.csv', '.tsv', '.svg', '.rec', '.expected.txt')
 
 
