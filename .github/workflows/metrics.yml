@@ -297,7 +297,7 @@ jobs:
           NEAR_BUDGET_READ_TOKEN: ${{ github.token }}
         run: |
           GH_TOKEN="${{ github.token }}" gh label create near-budget --repo "${{ github.repository }}" \
-            --color FBCA04 --description "A CI job near its budget (helpers/ci_job_times.py)" 2>/dev/null || true
+            --color DDDDAA --description "A CI job near its budget (helpers/ci_job_times.py)" 2>/dev/null || true
           python3 helpers/ci_job_times.py sync
 
       - name: Recompute this week's row and redraw the charts

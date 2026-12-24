@@ -180,7 +180,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh label create needs-maintainer --repo "$GITHUB_REPOSITORY" --force --color FBCA04 \
+          gh label create needs-maintainer --repo "$GITHUB_REPOSITORY" --force --color AA7700 \
             --description "A maintainer session must pick this up; set and cleared by the merge drain (milestone 727)"
           gh label delete queue-ejected --repo "$GITHUB_REPOSITORY" --yes 2>/dev/null || true
 

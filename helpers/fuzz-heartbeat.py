@@ -283,8 +283,9 @@ class GhBackend:
         # The label may not exist yet; creating it is idempotent here because an existing one is fine.
         description = {ISSUE_LABEL: "the continuous fuzz loop is broken",
                        PARKED_LABEL: "fuzz causes parked on the fuzz host wait for a rule"}[label]
-        subprocess.run(["gh", "label", "create", label, "--repo", REPO, "--description", description],
-                       capture_output=True)
+        color = {ISSUE_LABEL: "ff0000", PARKED_LABEL: "889900"}[label]
+        subprocess.run(["gh", "label", "create", label, "--repo", REPO, "--color", color,
+                        "--description", description], capture_output=True)
         self._gh("issue", "create", "--repo", REPO, "--label", label, "--title", title, "--body", body)
 
     def edit_issue_body(self, number, body):
