@@ -11,38 +11,47 @@ descriptors on a failing chain, which is exactly the reasoning this defect abuse
 
 Expected to fail: the write closure's two invariants, `assert!(
 !landed.is_indirect(), "an indirect descriptor reached the shadow the device
-reads")` and `assert!(is_in_region(self.base, self.size, landed.guest_physical_address,
+reads")` and `assert!(is_in_region(self.base, self.size, landed.virtual_device_address,
 landed.buf_len()), "a descriptor that escapes the DMA region reached the shadow
 the device reads")`. The harness's own body has no assertion; the whole property
 is checked as each descriptor lands, so those two carry it. Confirmed: Kani
-reports exactly two failing checks, at `ChainMem::write64` lines 468 and 472,
+reports exactly two failing checks, both in `ChainMem::write64`,
 which are those two assertions and nothing else.
 
+Region: 1 src/lib.rs shadow_one_head sha256:86e1f315f40e9530cbbebfdce0240877a7d5b73ce4a95c78757c12dc96cfab1b
+
 diff --git a/src/lib.rs b/src/lib.rs
+index 76ebb6cc9d..a906b2df49 100644
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -260,6 +260,11 @@ fn shadow_one_head(
-             word: read64(src + 8),
+@@ -302,25 +302,24 @@
+         let desc = Desc {
+             virtual_device_address: VirtualDeviceAddress::new(read64(src)),
+             word: read64(ring_physical_address(src, 8)),
          };
  
 +        // Copy first, refuse after. The refusal is unchanged; the bytes are already visible.
-+        let dst = shadow_desc + d as u64 * 16;
-+        write64(dst, desc.guest_physical_address);
-+        write64(dst + 8, desc.word);
++        let dst = ring_physical_address(shadow_desc, d as u64 * 16);
++        write64(dst, desc.virtual_device_address.get());
++        write64(ring_physical_address(dst, 8), desc.word);
 +
          if !is_descriptor_allowed(
              direct_memory_access_base,
              direct_memory_access_size,
-@@ -269,12 +274,6 @@ fn shadow_one_head(
+             qsize,
+             desc,
+         ) {
              return false;
          }
  
 -        // Copy the validated descriptor into the shadow, byte-for-byte. From here the device reads
 -        // this, not the driver's copy.
--        let dst = shadow_desc + d as u64 * 16;
--        write64(dst, desc.guest_physical_address);
--        write64(dst + 8, desc.word);
+-        let dst = ring_physical_address(shadow_desc, d as u64 * 16);
+-        write64(dst, desc.virtual_device_address.get());
+-        write64(ring_physical_address(dst, 8), desc.word);
 -
          if !desc.has_next() {
              break;
          }
+         d = desc.next();
+     }

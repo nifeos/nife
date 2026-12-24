@@ -2629,15 +2629,12 @@ crates/graphics_contract/src/lib.rs::HEIGHT
 
 crates/graphics_contract/src/lib.rs::INFO
 
-crates/graphics_contract/src/lib.rs::NO_MISMATCH
 
 crates/graphics_contract/src/lib.rs::OPERATION_SHIFT
 
-crates/graphics_contract/src/lib.rs::PAINTED
 
 crates/graphics_contract/src/lib.rs::PIXELS
 
-crates/graphics_contract/src/lib.rs::RESP_OK_NODATA
 
 crates/graphics_contract/src/lib.rs::STRIDE
 
@@ -2651,9 +2648,7 @@ crates/graphics_contract/src/lib.rs::WIDTH
 
 crates/graphics_contract/src/lib.rs::checksum
 
-crates/graphics_contract/src/lib.rs::expected_checksum
 
-crates/graphics_contract/src/lib.rs::first_mismatch
 
 crates/graphics_contract/src/lib.rs::offset_of
 
@@ -2661,9 +2656,7 @@ crates/graphics_contract/src/lib.rs::operand
 
 crates/graphics_contract/src/lib.rs::operation
 
-crates/graphics_contract/src/lib.rs::pixel
 
-crates/graphics_contract/src/lib.rs::pixel_at
 
 crates/graphics_contract/src/lib.rs::rect
 

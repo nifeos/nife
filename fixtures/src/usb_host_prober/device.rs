@@ -587,7 +587,7 @@ fn configure_hub(host: &mut Host, d: usize, path: Path, hub: Hub) -> Option<HubD
     let told = host.set_hub(
         d,
         context::Hub {
-            ports: descriptor.ports(),
+            port_count: descriptor.ports(),
             // Alternate setting 0 runs a hub with a translator per port as one with a single one.
             multiple_transaction_translators: false,
             think_time: TransactionTranslatorThinkTime::from_bit_times(

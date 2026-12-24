@@ -15,10 +15,12 @@ around: it passes closures that panic on any access, so *reaching memory at all*
 the failure, and `assert!(!ok, "an oversized batch was accepted instead of
 refused")` at the end is the weaker backstop that is never reached.
 
+Region: 1 src/lib.rs validate_and_shadow sha256:96f95324a5d7bc09416b1629a75a2aac2cc27b4b1aca9e5b2c35e3b7d0d2d6cc
+
 diff --git a/src/lib.rs b/src/lib.rs
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -191,9 +191,7 @@ pub fn validate_and_shadow(
+@@ -230,9 +230,7 @@
      // device consuming some. A larger jump in avail.idx is malformed or hostile, and walking it would
      // spin this loop up to 65535 times under the caller's lock with interrupts masked. Refuse it
      // before touching a single descriptor. (wrapping_sub because avail.idx wraps at u16.)

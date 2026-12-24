@@ -3,6 +3,8 @@
 //!
 //! Name: provisional, minted 2026-12-02 (UTC) by lane/1060-xhci-bench-probe.
 
+use memory_address_kinds::VirtualDeviceAddress;
+
 use super::*;
 
 impl Host {
@@ -101,7 +103,11 @@ impl Host {
         self.devices[d] = Some(Device {
             slot,
             control: ProducerRing::new(
-                self.dma_phys + device_base(d) + direct_memory_access::CONTROL_RING_OFFSET_BYTES,
+                VirtualDeviceAddress::new(
+                    self.dma_phys
+                        + device_base(d)
+                        + direct_memory_access::CONTROL_RING_OFFSET_BYTES,
+                ),
                 direct_memory_access::CONTROL_RING_ENTRIES,
             ),
             context: slot_context,
@@ -140,7 +146,7 @@ impl Host {
             context::control_endpoint(packet0, device.control.dequeue_pointer()),
         );
         self.command(TransferRequestBlock::address_device(
-            self.phys(direct_memory_access::INPUT_CONTEXT),
+            VirtualDeviceAddress::new(self.phys(direct_memory_access::INPUT_CONTEXT)),
             slot,
         ))?;
 
@@ -162,7 +168,7 @@ impl Host {
             self.input_context(0, context::input_control(0b10, 0));
             self.input_context(2, context::control_endpoint(packet, pointer));
             self.command(TransferRequestBlock::evaluate_context(
-                self.phys(direct_memory_access::INPUT_CONTEXT),
+                VirtualDeviceAddress::new(self.phys(direct_memory_access::INPUT_CONTEXT)),
                 slot,
             ))?;
         }
@@ -241,14 +247,14 @@ impl Host {
         // Configure Endpoint: the interrupt IN endpoint, its ring, its interval.
         zero_page(direct_memory_access::INTERRUPT_RING);
         self.interrupt = ProducerRing::new(
-            self.phys(direct_memory_access::INTERRUPT_RING),
+            VirtualDeviceAddress::new(self.phys(direct_memory_access::INTERRUPT_RING)),
             direct_memory_access::RING_ENTRIES,
         );
         #[cfg(feature = "xhci_port_probe")]
         self.probe_new_device();
         let dci = context::endpoint_index(keyboard.endpoint());
         let slot_context = SlotContext {
-            entries: dci,
+            context_entries: dci,
             ..device.context
         };
         zero_page(direct_memory_access::INPUT_CONTEXT);
@@ -268,7 +274,7 @@ impl Host {
             ),
         );
         self.command(TransferRequestBlock::configure_endpoint(
-            self.phys(direct_memory_access::INPUT_CONTEXT),
+            VirtualDeviceAddress::new(self.phys(direct_memory_access::INPUT_CONTEXT)),
             device.slot,
         ))?;
         let Some(configured) = self.devices[d].as_mut() else {
