@@ -1645,6 +1645,8 @@ mod proofs {
 
 #[cfg(test)]
 pub(super) mod tests {
+    use memory_address_kinds::PhysicalMemoryAddress;
+
     use super::*;
 
     /// **Interrupt remapping is on in every unit whose hardware and platform offer it, and off in
@@ -1832,7 +1834,7 @@ pub(super) mod tests {
             .physical_address();
         let id = crate::virtual_io::register(
             crate::virtual_io::Transport::pci(&forger),
-            dma,
+            PhysicalMemoryAddress::new(dma),
             page_frames::FRAME_BYTES,
             Some(forger.rid),
         )

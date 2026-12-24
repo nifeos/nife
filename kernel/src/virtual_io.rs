@@ -9,6 +9,7 @@
 use crate::arch::mmu::{
     self, VIRTUAL_IO_INTERRUPT_NUMBER_BASE, VIRTUAL_IO_MMIO_BASE, VIRTUAL_IO_SLOT_STRIDE,
 };
+use crate::iommu::identity_device_address;
 
 /// The virtio-mmio slot stride, from the arch: aarch64's `virt` has 32 slots 0x200 apart, RISC-V's
 /// has 8 slots 0x1000 apart. The probe walks `mmu::virtual_io_slots()` of them, which is zero on a
@@ -483,7 +484,15 @@ impl Transport {
     /// are the kernel's choice (the shadow page and the driver's used ring); that this method is
     /// the only way they reach the device is the confinement. On PCI the queue's doorbell is
     /// resolved here (it is only readable with the queue selected) and remembered per queue.
-    fn setup_queue(&mut self, q: u16, num: u16, desc: u64, avail: u64, used: u64) {
+    fn setup_queue(
+        &mut self,
+        q: u16,
+        num: u16,
+        desc: VirtualDeviceAddress,
+        avail: VirtualDeviceAddress,
+        used: VirtualDeviceAddress,
+    ) {
+        let (desc, avail, used) = (desc.get(), avail.get(), used.get());
         match self {
             Transport::Mmio { mmio_phys } => {
                 let m = *mmio_phys;
@@ -584,6 +593,13 @@ const _: () = assert!(
     "the shadow frame cannot hold every queue's ring block",
 );
 
+/// The address `offset_bytes` past `base`, inside a region the caller has checked holds it.
+///
+/// Name: provisional, minted 2026-12-24 (UTC) by lane/virtual-io-address-kinds.
+const fn at_offset(base: PhysicalMemoryAddress, offset_bytes: u64) -> PhysicalMemoryAddress {
+    PhysicalMemoryAddress::new(base.get() + offset_bytes)
+}
+
 /// Queue `q`'s ring block base, relative to a region (driver DMA or shadow) base. The proved
 /// function, for the same reason the constants above are aliases.
 const fn queue_block(q: u16) -> u64 {
@@ -608,9 +624,9 @@ struct Device {
     /// The thread whose death releases this device (see [`bind_to_current_thread`]), or `None`
     /// for a device that lives for the boot.
     owner: Option<crate::thread::ThreadId>, // [D]
-    transport: Transport,           // [D]
-    direct_memory_access_base: u64, // [D]
-    direct_memory_access_size: u64, // [D]
+    transport: Transport,                             // [D]
+    direct_memory_access_base: PhysicalMemoryAddress, // [D]
+    direct_memory_access_size: u64,                   // [D]
     /// The last available-ring index we have already validated and forwarded, **per queue**.
     /// Descriptors are only ever *added* by the driver, so we validate the new ones each notify;
     /// RX and TX advance independently, so each queue keeps its own high-water mark.
@@ -623,7 +639,7 @@ struct Device {
     /// Physical base of the kernel-private shadow page: the descriptor table and available ring
     /// the device reads, copied here by `notify` after validation, so the bytes the device reads
     /// are the bytes the kernel validated. See nifeos/record:notes/dma.md, "The shadow descriptor ring".
-    shadow_base: u64, // [D]
+    shadow_base: PhysicalMemoryAddress, // [D]
     /// Whether another entry for the same hardware has reset the device since this entry's driver
     /// last touched it. Set by [`write_register`] when another entry's driver resets the device and
     /// the reset reads back; cleared whenever this entry's driver writes a register, sets up a
@@ -694,7 +710,7 @@ static OWNED: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize:
 /// line says why.
 pub(crate) fn register(
     transport: Transport,
-    direct_memory_access_base: u64,
+    direct_memory_access_base: PhysicalMemoryAddress,
     direct_memory_access_size: u64,
     rid: Option<u32>,
 ) -> Option<u64> {
@@ -706,7 +722,7 @@ pub(crate) fn register(
         .ok()?;
     }
     // Zeroed so a stale word can never look like a valid descriptor before the first copy.
-    let shadow_base = crate::memory::alloc_zeroed()?.physical_address();
+    let shadow_base = PhysicalMemoryAddress::new(crate::memory::alloc_zeroed()?.physical_address());
 
     // Confine the device in hardware before it is entered in the table. Done outside the DEVICES
     // lock: building the domain allocates page-table frames, and the IOMMU attach takes its own
@@ -720,7 +736,9 @@ pub(crate) fn register(
             shadow_base,
         );
         if crate::iommu::confine(rid, &regions).is_err() {
-            crate::memory::free(page_frames::PageFrame::from_physical_address(shadow_base));
+            crate::memory::free(page_frames::PageFrame::from_physical_address(
+                shadow_base.get(),
+            ));
             return None;
         }
         crate::user::virtual_io_grant::domain_replaced(rid);
@@ -818,7 +836,7 @@ pub(crate) fn unregister(id: u64) -> bool {
         OWNED.fetch_sub(1, core::sync::atomic::Ordering::Release);
     }
     crate::memory::free(page_frames::PageFrame::from_physical_address(
-        removed.shadow_base,
+        removed.shadow_base.get(),
     ));
     true
 }
@@ -864,7 +882,7 @@ pub(crate) fn take_for_direct_grant(d: &crate::pci::PciVirtualIoDevice) {
         transport.reset_has_landed();
     }
     for shadow in shadows.into_iter().flatten() {
-        crate::memory::free(page_frames::PageFrame::from_physical_address(shadow));
+        crate::memory::free(page_frames::PageFrame::from_physical_address(shadow.get()));
     }
 }
 
@@ -924,24 +942,24 @@ fn reg_write(mmio_phys: u64, off: u64, v: u32) {
 
 /// Read `n` bytes from a physical address in the DMA region, through the direct map. Used by the
 /// validator to walk the driver's descriptor table and available ring.
-fn direct_memory_access_read16(phys: u64) -> u16 {
+fn direct_memory_access_read16(phys: PhysicalMemoryAddress) -> u16 {
     // SAFETY: `phys` lies in the DMA region, which `mmu::map_everything` covers, so `phys_to_virt` names mapped memory. Volatile because this is the DRIVER's memory: the validator must read what is there now, not a value the compiler cached.
-    unsafe { core::ptr::read_volatile(mmu::phys_to_virt(phys) as *const u16) }
+    unsafe { core::ptr::read_volatile(mmu::phys_to_virt(phys.get()) as *const u16) }
 }
-fn direct_memory_access_read64(phys: u64) -> u64 {
+fn direct_memory_access_read64(phys: PhysicalMemoryAddress) -> u64 {
     // SAFETY: `phys` lies in the DMA region, which `mmu::map_everything` covers, so `phys_to_virt` names mapped memory. Volatile because this is the DRIVER's memory: the validator must read what is there now, not a value the compiler cached.
-    unsafe { core::ptr::read_volatile(mmu::phys_to_virt(phys) as *const u64) }
+    unsafe { core::ptr::read_volatile(mmu::phys_to_virt(phys.get()) as *const u64) }
 }
 
 /// Write into the kernel-private shadow ring, through the direct map. The shadow page is a
 /// kernel-owned frame, so this is a plain store to memory only the kernel names.
-fn direct_memory_access_write16(phys: u64, v: u16) {
+fn direct_memory_access_write16(phys: PhysicalMemoryAddress, v: u16) {
     // SAFETY: the shadow ring is a kernel-owned frame reached through the direct map, so this is an ordinary store to memory only the kernel names.
-    unsafe { core::ptr::write_volatile(mmu::phys_to_virt(phys) as *mut u16, v) }
+    unsafe { core::ptr::write_volatile(mmu::phys_to_virt(phys.get()) as *mut u16, v) }
 }
-fn direct_memory_access_write64(phys: u64, v: u64) {
+fn direct_memory_access_write64(phys: PhysicalMemoryAddress, v: u64) {
     // SAFETY: the shadow ring is a kernel-owned frame reached through the direct map, so this is an ordinary store to memory only the kernel names.
-    unsafe { core::ptr::write_volatile(mmu::phys_to_virt(phys) as *mut u64, v) }
+    unsafe { core::ptr::write_volatile(mmu::phys_to_virt(phys.get()) as *mut u64, v) }
 }
 
 /// The security-critical step: validate the driver's descriptors and copy them into the shadow
@@ -1106,10 +1124,19 @@ pub(crate) fn setup_queue(id: u64, num: u16, queue: u16) -> Result<(), Transport
         return Err(TransportError::BadQueue);
     }
 
-    let desc = dev.shadow_base + block + DESCRIPTOR_TABLE_OFFSET_BYTES; // the SHADOW descriptor table (device-read)
-    let avail = dev.shadow_base + block + AVAILABLE_RING_OFFSET_BYTES; // the SHADOW available ring
-    let used = dev.direct_memory_access_base + block + USED_RING_OFFSET_BYTES; // the used ring stays in the driver's region
-    dev.transport.setup_queue(queue, num, desc, avail, used);
+    let desc = at_offset(dev.shadow_base, block + DESCRIPTOR_TABLE_OFFSET_BYTES); // the SHADOW descriptor table (device-read)
+    let avail = at_offset(dev.shadow_base, block + AVAILABLE_RING_OFFSET_BYTES); // the SHADOW available ring
+    let used = at_offset(
+        dev.direct_memory_access_base,
+        block + USED_RING_OFFSET_BYTES,
+    ); // the used ring stays in the driver's region
+    dev.transport.setup_queue(
+        queue,
+        num,
+        identity_device_address(desc),
+        identity_device_address(avail),
+        identity_device_address(used),
+    );
     Ok(())
 }
 
@@ -1119,9 +1146,8 @@ pub(crate) fn setup_queue(id: u64, num: u16, queue: u16) -> Result<(), Transport
 /// not published, the device is NOT notified, and the driver gets `DmaEscape`. Each queue keeps its
 /// own last-validated index, so a receive submit and a transmit submit never interfere.
 ///
-/// The device uses the region at its physical address: the IOMMU domain maps it at itself
-/// (`iommu::confine`), and a device with no IOMMU in front of it uses physical addresses. So the
-/// region's physical base is also the device's base here.
+/// The validator bounds descriptors against the region's device address, which
+/// [`identity_device_address`] gives.
 pub(crate) fn notify(id: u64, queue: u16) -> Result<(), TransportError> {
     if queue as usize >= MAXIMUM_QUEUES {
         return Err(TransportError::BadQueue);
@@ -1136,25 +1162,31 @@ pub(crate) fn notify(id: u64, queue: u16) -> Result<(), TransportError> {
     }
 
     let block = queue_block(queue);
-    let driver_desc = dev.direct_memory_access_base + block + DESCRIPTOR_TABLE_OFFSET_BYTES;
-    let driver_avail = dev.direct_memory_access_base + block + AVAILABLE_RING_OFFSET_BYTES;
-    let shadow_desc = dev.shadow_base + block + DESCRIPTOR_TABLE_OFFSET_BYTES;
-    let shadow_avail = dev.shadow_base + block + AVAILABLE_RING_OFFSET_BYTES;
-    let to_idx = direct_memory_access_read16(driver_avail + 2); // the driver's avail.idx for this queue
+    let driver_desc = at_offset(
+        dev.direct_memory_access_base,
+        block + DESCRIPTOR_TABLE_OFFSET_BYTES,
+    );
+    let driver_avail = at_offset(
+        dev.direct_memory_access_base,
+        block + AVAILABLE_RING_OFFSET_BYTES,
+    );
+    let shadow_desc = at_offset(dev.shadow_base, block + DESCRIPTOR_TABLE_OFFSET_BYTES);
+    let shadow_avail = at_offset(dev.shadow_base, block + AVAILABLE_RING_OFFSET_BYTES);
+    let to_idx = direct_memory_access_read16(at_offset(driver_avail, 2)); // the driver's avail.idx for this queue
 
     let ok = validate_and_shadow(
-        VirtualDeviceAddress::new(dev.direct_memory_access_base),
+        identity_device_address(dev.direct_memory_access_base),
         dev.direct_memory_access_size,
-        PhysicalMemoryAddress::new(driver_desc),
-        PhysicalMemoryAddress::new(driver_avail),
-        PhysicalMemoryAddress::new(shadow_desc),
-        PhysicalMemoryAddress::new(shadow_avail),
+        driver_desc,
+        driver_avail,
+        shadow_desc,
+        shadow_avail,
         dev.last_avail[queue as usize],
         to_idx,
-        &|p| direct_memory_access_read16(p.get()),
-        &|p| direct_memory_access_read64(p.get()),
-        &|p, v| direct_memory_access_write16(p.get(), v),
-        &|p, v| direct_memory_access_write64(p.get(), v),
+        &direct_memory_access_read16,
+        &direct_memory_access_read64,
+        &direct_memory_access_write16,
+        &direct_memory_access_write64,
     );
     if !ok {
         return Err(TransportError::DmaEscape);
@@ -1222,16 +1254,22 @@ pub(crate) fn provoke_write_to_shadow(id: u64) -> u16 {
     reset_to_features_ok(dev);
 
     let num = dev.transport.queue_num_max(0).min(QUEUE_ENTRIES);
-    let desc = dev.direct_memory_access_base + DESCRIPTOR_TABLE_OFFSET_BYTES;
-    let avail = dev.direct_memory_access_base + AVAILABLE_RING_OFFSET_BYTES;
-    let used = dev.shadow_base + USED_RING_OFFSET_BYTES;
+    let desc = at_offset(dev.direct_memory_access_base, DESCRIPTOR_TABLE_OFFSET_BYTES);
+    let avail = at_offset(dev.direct_memory_access_base, AVAILABLE_RING_OFFSET_BYTES);
+    let used = at_offset(dev.shadow_base, USED_RING_OFFSET_BYTES);
     // avail = { flags, idx = 0 }: nothing to process. used.flags = the canary.
     direct_memory_access_write16(avail, 0);
-    direct_memory_access_write16(avail + 2, 0);
+    direct_memory_access_write16(at_offset(avail, 2), 0);
     direct_memory_access_write16(used, 0xffff);
-    direct_memory_access_write16(used + 2, 0);
+    direct_memory_access_write16(at_offset(used, 2), 0);
     crate::arch::direct_memory_access_write_barrier();
-    dev.transport.setup_queue(0, num, desc, avail, used);
+    dev.transport.setup_queue(
+        0,
+        num,
+        identity_device_address(desc),
+        identity_device_address(avail),
+        identity_device_address(used),
+    );
     dev.transport.write_reg(REG_STATUS, TEST_HOOK_DRIVER_OK);
     // Under TCG QEMU handles the kick synchronously in this vCPU thread, so the device's writes
     // (or its refused attempts) are done when this returns.
@@ -1249,7 +1287,7 @@ pub(crate) fn provoke_write_to_shadow(id: u64) -> u16 {
 /// `avail_out_of_domain`, filled from the CPU (which the IOMMU does not police), and kicked. The
 /// device's first read is the out-of-domain IOVA. See nifeos/record:notes/iommu.md.
 #[cfg(test)]
-pub(crate) fn provoke_iommu_escape(id: u64, avail_out_of_domain: u64) {
+pub(crate) fn provoke_iommu_escape(id: u64, avail_out_of_domain: PhysicalMemoryAddress) {
     let mut devs = DEVICES.lock();
     let dev = devs
         .get_mut(id)
@@ -1259,17 +1297,22 @@ pub(crate) fn provoke_iommu_escape(id: u64, avail_out_of_domain: u64) {
     // Queue 0: descriptor table on the (in-domain) shadow, used ring in the (in-domain) driver
     // region, available ring pointed OUT of the domain. Then DRIVER_OK to make the queue live.
     let num = dev.transport.queue_num_max(0).min(QUEUE_ENTRIES);
-    let desc = dev.shadow_base + DESCRIPTOR_TABLE_OFFSET_BYTES;
-    let used = dev.direct_memory_access_base + USED_RING_OFFSET_BYTES;
-    dev.transport
-        .setup_queue(0, num, desc, avail_out_of_domain, used);
+    let desc = at_offset(dev.shadow_base, DESCRIPTOR_TABLE_OFFSET_BYTES);
+    let used = at_offset(dev.direct_memory_access_base, USED_RING_OFFSET_BYTES);
+    dev.transport.setup_queue(
+        0,
+        num,
+        identity_device_address(desc),
+        identity_device_address(avail_out_of_domain),
+        identity_device_address(used),
+    );
     dev.transport.write_reg(REG_STATUS, TEST_HOOK_DRIVER_OK);
 
     // Publish an available head from the CPU side (bypassing the IOMMU) so the device has a reason to
     // read the available ring. avail = { u16 flags; u16 idx; u16 ring[] }.
     direct_memory_access_write16(avail_out_of_domain, 0); // flags
-    direct_memory_access_write16(avail_out_of_domain + 2, 1); // idx = 1: one entry available
-    direct_memory_access_write16(avail_out_of_domain + 4, 0); // ring[0] = head 0
+    direct_memory_access_write16(at_offset(avail_out_of_domain, 2), 1); // idx = 1: one entry available
+    direct_memory_access_write16(at_offset(avail_out_of_domain, 4), 0); // ring[0] = head 0
     crate::arch::direct_memory_access_write_barrier();
 
     // Under TCG QEMU processes the kick synchronously in this vCPU thread, so the fault is
@@ -1302,41 +1345,50 @@ pub(crate) fn provoke_completion(id: u64) -> bool {
     let base = dev.direct_memory_access_base;
     let num = dev.transport.queue_num_max(0).min(QUEUE_ENTRIES);
     let (desc, avail, used) = (
-        base + DESCRIPTOR_TABLE_OFFSET_BYTES,
-        base + AVAILABLE_RING_OFFSET_BYTES,
-        base + USED_RING_OFFSET_BYTES,
+        at_offset(base, DESCRIPTOR_TABLE_OFFSET_BYTES),
+        at_offset(base, AVAILABLE_RING_OFFSET_BYTES),
+        at_offset(base, USED_RING_OFFSET_BYTES),
     );
     // The request's three buffers, past every queue's ring block and inside the one frame.
-    let header = base + MAXIMUM_QUEUES as u64 * RING_BLOCK_BYTES;
-    let (serial, status) = (header + 0x40, header + 0x80);
+    let header = at_offset(base, MAXIMUM_QUEUES as u64 * RING_BLOCK_BYTES);
+    let (serial, status) = (at_offset(header, 0x40), at_offset(header, 0x80));
     direct_memory_access_write64(header, GET_ID); // type, then reserved
-    direct_memory_access_write64(header + 8, 0); // sector
+    direct_memory_access_write64(at_offset(header, 8), 0); // sector
     direct_memory_access_write16(status, 0xff);
-    let chain: [(u64, u64, u16, u16); 3] = [
+    let chain: [(PhysicalMemoryAddress, u64, u16, u16); 3] = [
         (header, 16, VIRTQ_DESC_F_NEXT, 1),
         (serial, 20, VIRTQ_DESC_F_NEXT | DEVICE_WRITES, 2),
         (status, 1, DEVICE_WRITES, 0),
     ];
     for (i, (addr, len, flags, next)) in chain.into_iter().enumerate() {
-        let d = desc + i as u64 * 16;
-        direct_memory_access_write64(d, addr);
-        direct_memory_access_write64(d + 8, len | u64::from(flags) << 32 | u64::from(next) << 48);
+        let d = at_offset(desc, i as u64 * 16);
+        direct_memory_access_write64(d, identity_device_address(addr).get());
+        direct_memory_access_write64(
+            at_offset(d, 8),
+            len | u64::from(flags) << 32 | u64::from(next) << 48,
+        );
     }
     // avail = { flags 0 (interrupt wanted), idx 1, ring[0] = head 0 }; used.idx starts at 0.
     direct_memory_access_write16(avail, 0);
-    direct_memory_access_write16(avail + 2, 1);
-    direct_memory_access_write16(avail + 4, 0);
+    direct_memory_access_write16(at_offset(avail, 2), 1);
+    direct_memory_access_write16(at_offset(avail, 4), 0);
     direct_memory_access_write16(used, 0);
-    direct_memory_access_write16(used + 2, 0);
+    direct_memory_access_write16(at_offset(used, 2), 0);
     crate::arch::direct_memory_access_write_barrier();
-    dev.transport.setup_queue(0, num, desc, avail, used);
+    dev.transport.setup_queue(
+        0,
+        num,
+        identity_device_address(desc),
+        identity_device_address(avail),
+        identity_device_address(used),
+    );
     dev.transport.write_reg(REG_STATUS, TEST_HOOK_DRIVER_OK);
     dev.transport.notify_queue(0);
     // Polled, not read once: QEMU may finish the request on its I/O thread after the kick returns.
     // The interrupt follows the used ring's update, so a caller that wants it polls for it too.
     let completed = (0..2_000_000).any(|_| {
         core::hint::spin_loop();
-        direct_memory_access_read16(used + 2) == 1
+        direct_memory_access_read16(at_offset(used, 2)) == 1
     });
     dev.transport.write_reg(REG_STATUS, 0);
     completed

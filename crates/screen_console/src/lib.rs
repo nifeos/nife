@@ -205,9 +205,8 @@ impl Aperture {
     /// bytes from the screen's pixel (0, 0), already in the screen's byte order.
     ///
     /// Returns `false`, having written nothing, when the rectangle is empty or leaves the covered
-    /// part: **refused rather than clamped**, the same stance the framebuffer contract takes
-    /// (`graphics_contract::rect_in_surface`), because a clamp would absorb a client's coordinate
-    /// bug silently.
+    /// part: **refused rather than clamped**, the same stance the graphics driver takes, because a
+    /// clamp would absorb a client's coordinate bug silently.
     pub fn copy(
         &self,
         x: u32,
