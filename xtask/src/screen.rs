@@ -155,6 +155,9 @@ pub(crate) fn screen_boot(arch: &str) -> bool {
         ok &= aarch64_device_tree_was_split(&transcript);
     }
     let _ = std::fs::remove_file(&sock);
+    if ok {
+        let _ = std::fs::remove_file(&shot);
+    }
     ok
 }
 
