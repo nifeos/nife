@@ -1,11 +1,12 @@
 use graphics_contract as gfx;
+use painter_fixture::{NO_MISMATCH, PAINTED, expected_checksum};
 
 use super::*;
 use crate::sched;
 
 /// **A confined userspace driver puts a known pattern in a scanout framebuffer.**
 ///
-/// The pattern is a per-coordinate function ([`graphics_contract::pixel`]) under a
+/// The pattern is a per-coordinate function ([`painter_fixture::pixel`]) under a
 /// position-sensitive digest, so a blank, stale, shifted, transposed or truncated surface fails.
 /// Two witnesses in two address spaces digest it, the client after the flush and the driver after
 /// the device reported the transfer, and the kernel checks both against its own value. The backing
@@ -84,7 +85,7 @@ fn a_confined_userspace_driver_puts_a_known_pattern_in_a_framebuffer() {
     );
     assert_eq!(
         driver_digest,
-        gfx::expected_checksum(),
+        expected_checksum(),
         "the driver's digest of the frames it handed the device is not the pattern: the pixels \
          the device read are not the pixels the client painted",
     );
@@ -92,20 +93,19 @@ fn a_confined_userspace_driver_puts_a_known_pattern_in_a_framebuffer() {
     // 3. The client's verdict: the surface read back through its own mapping after the flush.
     let [tag, client_digest, mismatch, ..] = sched::ipc_receive(client_report);
     assert_eq!(
-        tag,
-        gfx::status::PAINTED,
+        tag, PAINTED,
         "the painting client did not report a verdict (it reported {tag:#x}; a 0xDEAD_.. word's \
          low byte names the step, see fixtures/src/painter.rs)",
     );
     assert_eq!(
         mismatch,
-        gfx::NO_MISMATCH,
+        NO_MISMATCH,
         "the client read back a wrong pixel at index {mismatch} of {}",
         gfx::PIXELS,
     );
     assert_eq!(
         client_digest,
-        gfx::expected_checksum(),
+        expected_checksum(),
         "the client's read-back digest is not the pattern it painted",
     );
 

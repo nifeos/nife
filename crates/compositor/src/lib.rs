@@ -287,7 +287,7 @@ pub const MAXIMUM_SURFACE_BYTES: u32 = {
 pub const SMALL_DAMAGE: Rect = Rect::new(4, 5, 9, 7);
 
 /// **What window `id` paints at its own `(x, y)`.** A per-coordinate, per-window function, for the
-/// reason `graphics_contract::pixel` is one: a fill proves nothing. A blank surface, a surface painted by the
+/// reason `painter_fixture::pixel` is one: a fill proves nothing. A blank surface, a surface painted by the
 /// wrong client, a surface blitted at the wrong offset, and a transposed surface all have to be
 /// visibly wrong, and they are, because no two windows agree on any pixel and no window is constant.
 ///
