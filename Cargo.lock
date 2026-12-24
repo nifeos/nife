@@ -566,6 +566,7 @@ dependencies = [
  "moho_abi",
  "network_time_protocol",
  "nifefs",
+ "painter_fixture",
  "primitive_benchmark_contract",
  "process_builder",
  "program_table",
@@ -1160,6 +1161,13 @@ version = "0.1.0"
 source = "git+https://github.com/partsfoundry/page_tables?rev=0c0c7e0e975e0afba1c1b4ba3146e594b2f4bce7#0c0c7e0e975e0afba1c1b4ba3146e594b2f4bce7"
 
 [[package]]
+name = "painter_fixture"
+version = "0.1.0"
+dependencies = [
+ "graphics_contract",
+]
+
+[[package]]
 name = "pci_configuration_space"
 version = "0.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1657,6 +1665,7 @@ dependencies = [
  "package_index",
  "page_frames",
  "page_tables",
+ "painter_fixture",
  "pgrep",
  "pmap",
  "process_builder",
@@ -2059,6 +2068,7 @@ dependencies = [
  "object",
  "package_archive",
  "package_index",
+ "painter_fixture",
  "program_asks",
  "program_table",
  "screen_console",

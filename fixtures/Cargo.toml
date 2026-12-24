@@ -688,6 +688,7 @@ nifefs = { version = "0.1.0", git = "https://github.com/nifeos/nifefs", rev = "0
 static_elf = { version = "0.1.0-pre.3", git = "https://github.com/partsfoundry/static_elf", rev = "69dbcc69cf8e5e465adc2a325d807cc97f431dd9" }
 file_system_fixture = { version = "0.1.0", git = "https://github.com/nifeos/file_system_fixture", rev = "40b83ba58b38527e64c1eb7b1b02ecdc67c734b3" }
 graphics_contract = { version = "0.1.0", path = "../crates/graphics_contract" }
+painter_fixture = { version = "0.1.0", path = "../crates/painter_fixture" }
 byte_sink_fixture = { version = "0.1.0", path = "../crates/byte_sink_fixture" }
 primitive_benchmark_contract = { version = "0.1.0", path = "../crates/primitive_benchmark_contract" }
 # The durable schedule store's shared names (milestone 152, DECISIONS §122 (the on-disk schedule
