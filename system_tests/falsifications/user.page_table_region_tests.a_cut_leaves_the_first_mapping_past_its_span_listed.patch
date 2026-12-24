@@ -11,15 +11,15 @@ Expected to fail: `assert!(NEXT_LISTED ..., "the cut forgot the record of {next:
 past its span, which it never took")`.
 
 diff --git a/kernel/src/revoke.rs b/kernel/src/revoke.rs
-index a54c49c34..edb751ca6 100644
+index 48679ce..9316416 100644
 --- a/kernel/src/revoke.rs
 +++ b/kernel/src/revoke.rs
-@@ -122,7 +122,7 @@ impl SpaceLog {
-     fn forget_mappings_within(&mut self, base: u64, span: u64) {
+@@ -128,7 +128,7 @@ impl SpaceLog {
+     fn forget_mappings_within(&mut self, base: VirtualCpuAddress, span: u64) {
          for (_, page) in self.log.pages_mut() {
              for e in page.used_mut() {
--                if e.is_mapping() && e.va >= base && e.va - base < span {
-+                if e.is_mapping() && e.va >= base && e.va - base <= span {
+-                if e.is_mapping() && e.va >= base && e.va.get() - base.get() < span {
++                if e.is_mapping() && e.va >= base && e.va.get() - base.get() <= span {
                      e.phys = 0;
                  }
              }

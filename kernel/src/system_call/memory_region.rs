@@ -5,6 +5,8 @@
 //! Name: provisional (lane maintainer/near-ceiling-splits, 2026-10-12 UTC), for the module and the
 //! file.
 
+use memory_address_kinds::VirtualCpuAddress;
+
 use super::*;
 use crate::arch::mmu;
 
@@ -27,7 +29,7 @@ pub(super) fn memory_region_invoke(
             if !capability.rights().allows(Rights::WRITE) {
                 return Err(Error::NotPermitted);
             }
-            memory_region_map(region, a0)
+            memory_region_map(region, VirtualCpuAddress::new(a0))
         }
         moho_abi::memory_region::RETYPE_OBJECT => {
             if !capability.rights().allows(Rights::WRITE) {
@@ -76,10 +78,10 @@ pub(super) fn memory_region_invoke(
 /// the retype, the map and the record, so a `DESTROY` either refuses the retype or finds the
 /// record; beneath it, `MEMORY_REGION` for each page retyped.
 #[inline(never)]
-pub(super) fn memory_region_map(region: u64, va: u64) -> Result<i64, Error> {
+pub(super) fn memory_region_map(region: u64, va: VirtualCpuAddress) -> Result<i64, Error> {
     // Before the retype, or each refused address spends a page of the caller's region. An
     // already-mapped `va` still costs one page.
-    if !page_tables::is_user_page_virtual_address::<crate::arch::mmu::Format>(va) {
+    if !page_tables::is_user_page_virtual_address::<crate::arch::mmu::Format>(va.get()) {
         return Err(Error::BadPointer);
     }
     #[cfg(feature = "system_tests")]

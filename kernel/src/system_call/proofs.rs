@@ -1,4 +1,6 @@
-use super::address_space::run_end_virtual_address;
+use memory_address_kinds::VirtualCpuAddress;
+
+use super::address_space::{run_end_virtual_address, run_page_virtual_address};
 use super::*;
 
 /// The page size the run arithmetic steps by, spelled once so the harnesses below and
@@ -23,13 +25,13 @@ fn the_run_end_is_exact_and_refuses_exactly_what_does_not_fit() {
 
     let want = va as u128 + (count as u128 - 1) * PAGE;
 
-    match run_end_virtual_address(va, count) {
+    match run_end_virtual_address(VirtualCpuAddress::new(va), count) {
         Some(last) => {
             assert!(
-                last as u128 == want,
+                last.get() as u128 == want,
                 "the last page of the run is va + (count - 1) * PAGE_SIZE, with no wrap"
             );
-            assert!(last >= va, "the run cannot end below where it starts");
+            assert!(last.get() >= va, "the run cannot end below where it starts");
         }
         None => assert!(
             want > u64::MAX as u128,
@@ -57,7 +59,7 @@ fn every_page_between_the_checked_ends_is_itself_a_user_page() {
     kani::assume(k < count);
 
     // The guard the call sites apply, verbatim.
-    let Some(last_va) = run_end_virtual_address(va, count) else {
+    let Some(last_va) = run_end_virtual_address(VirtualCpuAddress::new(va), count) else {
         return;
     };
     kani::assume(page_tables::is_user_page_virtual_address::<
@@ -65,16 +67,16 @@ fn every_page_between_the_checked_ends_is_itself_a_user_page() {
     >(va));
     kani::assume(page_tables::is_user_page_virtual_address::<
         crate::arch::mmu::Format,
-    >(last_va));
+    >(last_va.get()));
 
     // What the loop body computes. In a release build this is wrapping arithmetic; the claim
     // is that it never gets the chance to wrap.
     let offset = k as u128 * PAGE;
     assert!(
-        va as u128 + offset <= last_va as u128,
+        va as u128 + offset <= last_va.get() as u128,
         "no page of the run is computed past the end the guard checked"
     );
-    let page_va = va + k * page_tables::PAGE_SIZE;
+    let page_va = run_page_virtual_address(VirtualCpuAddress::new(va), k).get();
     assert!(
         page_tables::is_user_page_virtual_address::<crate::arch::mmu::Format>(page_va),
         "every page the map loop touches is an aligned user-half page"

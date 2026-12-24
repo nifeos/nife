@@ -10,6 +10,7 @@
 use core::ffi::c_void;
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
+use memory_address_kinds::VirtualCpuAddress;
 use page_tables::{Flags, Half, MapError, Mapper, PAGE_SIZE, PageSize, PageTable};
 
 use super::instructions;
@@ -942,11 +943,11 @@ pub fn current_user_root() -> u64 {
 
 /// Unmap one user page at `va` in the space rooted at `root`, invalidate the TLB, and return the
 /// frame it named.
-pub(crate) fn unmap_user_at(root: u64, va: u64) -> Option<u64> {
+pub(crate) fn unmap_user_at(root: u64, va: VirtualCpuAddress) -> Option<u64> {
     // SAFETY: `root` is a live low-half-owning root; `unmap` allocates nothing; the direct map makes
     // `phys_to_ptr` valid.
     let mut mapper = unsafe { Mapper::<_, _, Format>::new(root, Half::Low, || None, phys_to_ptr) };
-    let (pa, flush) = mapper.unmap(va).ok()?;
+    let (pa, flush) = mapper.unmap(va.get()).ok()?;
     flush.flush(flush_tlb);
     Some(pa)
 }
@@ -956,12 +957,16 @@ pub(crate) fn unmap_user_at(root: u64, va: u64) -> Option<u64> {
 ///
 /// `each` calls the unmap it is handed once per address; unmapped pages are skipped. The caller
 /// must not free any frame before this returns. See nifeos/record:notes/riscv-port/memory.md.
-pub(crate) fn unmap_user_pages(root: u64, asid: u16, each: impl FnOnce(&mut dyn FnMut(u64))) {
+pub(crate) fn unmap_user_pages(
+    root: u64,
+    asid: u16,
+    each: impl FnOnce(&mut dyn FnMut(VirtualCpuAddress)),
+) {
     // SAFETY: as `unmap_user_at`.
     let mut mapper = unsafe { Mapper::<_, _, Format>::new(root, Half::Low, || None, phys_to_ptr) };
     let mut unmapped = false;
     each(&mut |va| {
-        if let Ok((_, flush)) = mapper.unmap(va) {
+        if let Ok((_, flush)) = mapper.unmap(va.get()) {
             flush.flush(|_| {}); // owed to, and paid by, the one flush_asid below
             unmapped = true;
         }
@@ -976,13 +981,18 @@ pub(crate) fn unmap_user_pages(root: u64, asid: u16, each: impl FnOnce(&mut dyn 
 ///
 /// Returns the span that went with it as `(base, size)`, or `None` if the walk no longer passes
 /// through `table`. By tag, because the walk caches above the leaves must go too.
-pub(crate) fn cut_user_table(root: u64, va: u64, table: u64, asid: u16) -> Option<(u64, u64)> {
+pub(crate) fn cut_user_table(
+    root: u64,
+    va: VirtualCpuAddress,
+    table: u64,
+    asid: u16,
+) -> Option<(VirtualCpuAddress, u64)> {
     // SAFETY: `root` is a live low-half table (the registry forgets a root before its space frees
     // it); the direct map makes `phys_to_ptr` valid; a cut allocates nothing.
     let mut mapper = unsafe { Mapper::<_, _, Format>::new(root, Half::Low, || None, phys_to_ptr) };
-    let (base, span, flush) = mapper.unlink_table(va, table)?;
+    let (base, span, flush) = mapper.unlink_table(va.get(), table)?;
     flush.flush(|_| flush_asid(asid));
-    Some((base, span))
+    Some((VirtualCpuAddress::new(base), span))
 }
 
 /// Translate `va` in the space rooted at physical `root`.
@@ -1000,12 +1010,12 @@ pub fn translate_at(root: u64, va: u64) -> Option<(u64, Flags)> {
 /// Name: provisional, minted 2026-12-10 (UTC) by milestone/1248-list-cursor-is-a-user-address.
 pub(crate) fn next_mapped_at(
     root: u64,
-    cursor: u64,
+    cursor: VirtualCpuAddress,
     budget: usize,
 ) -> Result<page_tables::NextMapped, page_tables::MapError> {
     // SAFETY: `root` is a live user root; the direct map makes `phys_to_ptr` valid; no allocation.
     let mapper = unsafe { Mapper::<_, _, Format>::new(root, Half::Low, || None, phys_to_ptr) };
-    mapper.next_mapped(cursor, budget)
+    mapper.next_mapped(cursor.get(), budget)
 }
 
 /// A run of user pages mapped into the current space, invalidated once when it drops, for
@@ -1032,7 +1042,7 @@ impl UserMapBatch {
     /// Map one page as [`map_current_user_page_frame`] does, leaving its invalidate to the drop.
     pub(crate) fn map(
         &mut self,
-        va: u64,
+        va: VirtualCpuAddress,
         phys: u64,
         flags: Flags,
         mut alloc: impl FnMut() -> Option<u64>,
@@ -1047,9 +1057,9 @@ impl UserMapBatch {
         // SAFETY: as `map_current_user_page_frame`.
         let mut mapper =
             unsafe { Mapper::<_, _, Format>::new(root, Half::Low, alloc, phys_to_ptr) };
-        mapper.map(va, phys, flags)?;
-        self.lo = self.lo.min(va);
-        self.hi = self.hi.max(va + PAGE_SIZE);
+        mapper.map(va.get(), phys, flags)?;
+        self.lo = self.lo.min(va.get());
+        self.hi = self.hi.max(va.get() + PAGE_SIZE);
         Ok(())
     }
 }
@@ -1081,7 +1091,7 @@ impl Drop for UserMapBatch {
 /// `alloc`, then take the step [`flush_new_leaf`] describes. A failed map that created a table
 /// sweeps too.
 pub(crate) fn map_current_user_page_frame(
-    va: u64,
+    va: VirtualCpuAddress,
     phys: u64,
     flags: Flags,
     mut alloc: impl FnMut() -> Option<u64>,
@@ -1095,9 +1105,9 @@ pub(crate) fn map_current_user_page_frame(
     };
     // SAFETY: `root` is the live installed root; the direct map makes `phys_to_ptr` valid.
     let mut mapper = unsafe { Mapper::<_, _, Format>::new(root, Half::Low, alloc, phys_to_ptr) };
-    let result = mapper.map(va, phys, flags);
+    let result = mapper.map(va.get(), phys, flags);
     if result.is_ok() {
-        flush_new_leaf(va, table_created);
+        flush_new_leaf(va.get(), table_created);
     } else if table_created {
         flush_every_translation();
     }

@@ -15,7 +15,7 @@ diff --git a/src/arch/riscv64/mmu.rs b/src/arch/riscv64/mmu.rs
 index 05a73b9545..9ec80b1a78 100644
 --- a/src/arch/riscv64/mmu.rs
 +++ b/src/arch/riscv64/mmu.rs
-@@ -374,7 +374,7 @@ fn probe_asid_bits() -> usize {
+@@ -375,7 +375,7 @@ fn probe_asid_bits() -> usize {
      // SAFETY: `original` is the value the hardware was walking a moment ago.
      unsafe { instructions::write_satp(original) };
      instructions::sfence_vma_all();

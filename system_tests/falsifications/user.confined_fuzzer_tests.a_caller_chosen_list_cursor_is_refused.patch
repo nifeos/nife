@@ -20,18 +20,18 @@ lane/moho-abi-list-cursor-pin.
 diff --git a/kernel/src/system_call/address_space.rs b/kernel/src/system_call/address_space.rs
 --- a/kernel/src/system_call/address_space.rs
 +++ b/kernel/src/system_call/address_space.rs
-@@ -318,9 +318,7 @@
- fn address_space_list(frame: &mut TrapFrame, name: u64, cursor: u64) -> Result<i64, Error> {
+@@ -335,9 +335,7 @@ fn address_space_list(
+ ) -> Result<i64, Error> {
      type Format = crate::arch::mmu::Format;
      let end = <Format as page_tables::PageFormat>::LOW_HALF_MAPPING_END;
--    if cursor != end && !page_tables::is_user_page_virtual_address::<Format>(cursor) {
+-    if cursor.get() != end && !page_tables::is_user_page_virtual_address::<Format>(cursor.get()) {
 -        return Err(Error::InvalidArgument);
 -    }
 +    let _ = end;
      let done = |frame: &mut TrapFrame| {
          frame.set_arg(1, 0);
          frame.set_arg(2, 0);
-@@ -353,8 +351,7 @@
+@@ -370,8 +368,7 @@ fn address_space_list(
                  frame.set_arg(2, moho_abi::address_space::UNMAPPED_GAP);
                  Ok(resume as i64)
              }

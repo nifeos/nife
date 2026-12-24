@@ -4,6 +4,8 @@
 //! Name: provisional (lane maintainer/near-ceiling-splits, 2026-10-12 UTC), for the module and the
 //! file.
 
+use memory_address_kinds::VirtualCpuAddress;
+
 use super::*;
 use crate::arch::mmu;
 
@@ -20,7 +22,7 @@ pub(super) fn address_space_invoke(
     match method {
         // `(virtual_address, mode, frame_slot)`, in `moho_abi`'s word order.
         moho_abi::address_space::MAP_INTO => {
-            address_space_layout_into(capability, name, a0, a1, a2)
+            address_space_layout_into(capability, name, VirtualCpuAddress::new(a0), a1, a2)
         }
         // `ENUMERATE`, not `WRITE`: seeing a space is not shaping it (DECISIONS §114 (`pmap`
         // gets its listing: `ENUMERATE` extends to the address-space object)).
@@ -28,14 +30,14 @@ pub(super) fn address_space_invoke(
             if !capability.rights().allows(Rights::ENUMERATE) {
                 return Err(Error::NotPermitted);
             }
-            address_space_list(frame, name, a0)
+            address_space_list(frame, name, VirtualCpuAddress::new(a0))
         }
         // `WRITE`, the right `MAP_INTO` takes: shaping a space is one right in both directions.
         moho_abi::address_space::UNMAP => {
             if !capability.rights().allows(Rights::WRITE) {
                 return Err(Error::NotPermitted);
             }
-            address_space_unmap(name, a0)
+            address_space_unmap(name, VirtualCpuAddress::new(a0))
         }
         // §269 (how threads share a process) fork 2.
         moho_abi::address_space::ADDRESS_WAIT | moho_abi::address_space::ADDRESS_WAKE => {
@@ -63,7 +65,7 @@ pub(super) fn address_space_invoke(
 fn address_space_layout_into(
     capability: crate::capability_object::Capability,
     name: u64,
-    va: u64,
+    va: VirtualCpuAddress,
     mode: u64,
     frame_slot: u64,
 ) -> Result<i64, Error> {
@@ -115,8 +117,8 @@ fn address_space_layout_into(
         let Some(last_va) = run_end_virtual_address(va, count) else {
             return Err(Error::BadPointer);
         };
-        if !page_tables::is_user_page_virtual_address::<crate::arch::mmu::Format>(va)
-            || !page_tables::is_user_page_virtual_address::<crate::arch::mmu::Format>(last_va)
+        if !page_tables::is_user_page_virtual_address::<crate::arch::mmu::Format>(va.get())
+            || !page_tables::is_user_page_virtual_address::<crate::arch::mmu::Format>(last_va.get())
         {
             return Err(Error::BadPointer);
         }
@@ -128,7 +130,7 @@ fn address_space_layout_into(
         for k in 0..count {
             let (page_phys, page_va) = (
                 phys + k * page_tables::PAGE_SIZE,
-                va + k * page_tables::PAGE_SIZE,
+                run_page_virtual_address(va, k),
             );
             // `phys` is the object the capability names in both arms (§132 (what
             // `PageFrame::REVOKE` owes an overlapping run)).
@@ -190,8 +192,8 @@ fn device_flags(rights: Rights, mode: u64) -> Result<page_tables::Flags, Error> 
 /// Takes `USER_SPACES` (rank `ADDRESS_SPACES`), then the mapping hold (`MAPPINGS`), the
 /// order `MAP_INTO` takes them, so the two are ordered whole on one `va`.
 #[inline(never)]
-fn address_space_unmap(name: u64, va: u64) -> Result<i64, Error> {
-    if !page_tables::is_user_page_virtual_address::<crate::arch::mmu::Format>(va) {
+fn address_space_unmap(name: u64, va: VirtualCpuAddress) -> Result<i64, Error> {
+    if !page_tables::is_user_page_virtual_address::<crate::arch::mmu::Format>(va.get()) {
         return Err(Error::BadPointer);
     }
     crate::user::with_user_address_space(name, |space| {
@@ -217,8 +219,19 @@ fn address_space_unmap(name: u64, va: u64) -> Result<i64, Error> {
 /// paths guard on it, and `system_call::proofs` proves it exact.
 ///
 /// Name: ratified 2026-11-11 (UTC). Refused `run_end_va` (`va` abbreviates "virtual address").
-pub(super) fn run_end_virtual_address(va: u64, count: u64) -> Option<u64> {
+pub(super) fn run_end_virtual_address(
+    va: VirtualCpuAddress,
+    count: u64,
+) -> Option<VirtualCpuAddress> {
     va.checked_add(count.checked_sub(1)?.checked_mul(page_tables::PAGE_SIZE)?)
+}
+
+/// The address of page `page`, counted from 0, of a run that starts at `start`. The caller has checked the run's end with
+/// [`run_end_virtual_address`], so the sum does not overflow for a page of the run.
+///
+/// Name: provisional, minted 2026-12-24 (UTC) by lane/map-call-address-kinds.
+pub(super) fn run_page_virtual_address(start: VirtualCpuAddress, page: u64) -> VirtualCpuAddress {
+    VirtualCpuAddress::new(start.get() + page * page_tables::PAGE_SIZE)
 }
 
 /// The error a mapping method answers for a page it could not map: `NotPermitted` when the space
@@ -245,13 +258,13 @@ pub(super) fn unmap_run_prefix(
     hold: &mut crate::revoke::MappingHold,
     root: u64,
     phys: u64,
-    va: u64,
+    va: VirtualCpuAddress,
     mapped: u64,
 ) {
     for k in 0..mapped {
         let (page_phys, page_va) = (
             phys + k * page_tables::PAGE_SIZE,
-            va + k * page_tables::PAGE_SIZE,
+            run_page_virtual_address(va, k),
         );
         mmu::unmap_user_at(root, page_va);
         hold.forget_mapping(page_phys, root, page_va);
@@ -315,10 +328,14 @@ pub const LIST_ENTRY_BUDGET: usize = 512;
 /// the walk. The kind comes from the leaf the walk read under `SPACES`: read here, after `SPACES`
 /// drops, the tables could already be freed (a teardown, or a region reclaim's cut).
 #[inline(never)]
-fn address_space_list(frame: &mut TrapFrame, name: u64, cursor: u64) -> Result<i64, Error> {
+fn address_space_list(
+    frame: &mut TrapFrame,
+    name: u64,
+    cursor: VirtualCpuAddress,
+) -> Result<i64, Error> {
     type Format = crate::arch::mmu::Format;
     let end = <Format as page_tables::PageFormat>::LOW_HALF_MAPPING_END;
-    if cursor != end && !page_tables::is_user_page_virtual_address::<Format>(cursor) {
+    if cursor.get() != end && !page_tables::is_user_page_virtual_address::<Format>(cursor.get()) {
         return Err(Error::InvalidArgument);
     }
     let done = |frame: &mut TrapFrame| {
@@ -349,7 +366,7 @@ fn address_space_list(frame: &mut TrapFrame, name: u64, cursor: u64) -> Result<i
                 Ok((virtual_address + page_tables::PAGE_SIZE) as i64)
             }
             Some(Ok(page_tables::NextMapped::Gap { resume })) => {
-                frame.set_arg(1, cursor);
+                frame.set_arg(1, cursor.get());
                 frame.set_arg(2, moho_abi::address_space::UNMAPPED_GAP);
                 Ok(resume as i64)
             }
