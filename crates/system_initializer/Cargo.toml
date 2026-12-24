@@ -9,10 +9,10 @@ license.workspace = true
 workspace = true
 
 [dependencies]
-moho_abi = { version = "0.1.0-pre.2", git = "https://github.com/nifeos/moho_abi", rev = "9151e33b5d5a9dcc4f550cc215cfbbae8b710afc" }
+moho_abi = { version = "0.1.0-pre.2", git = "https://github.com/nifeos/moho_abi", rev = "a48dd443513375ebfe03098032bb13c4cc964dec" }
 # The processor-address type `moho_abi::layout` takes and returns.
 memory_address_kinds = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/memory_address_kinds", rev = "708ac40ed8bbff77d27d8727938f4d90e5e0404d" }
-caretaker_start_conventions = { version = "0.1.0", git = "https://github.com/nifeos/caretaker_start_conventions", rev = "b66d7233c885150d87a802a1a21336d8d2af81ba" }
+caretaker_start_conventions = { version = "0.1.0", git = "https://github.com/nifeos/caretaker_start_conventions", rev = "1c26147fc511516a603aa35c1f5bf8e0e459fb20" }
 # The boot self-test's shared terms (milestone 1063 (the boot self-test's spawning checks run from
 # userspace)): the kernel half's page and the slots, addresses and messages of `boot_self_test`,
 # which this crate builds before the shell.
@@ -84,7 +84,7 @@ process_builder = { version = "0.1.0", path = "../process_builder" }
 # The std runtime contract (milestone 595 (provisional)): the slots and pages the spawn service
 # places a `std` child's capabilities at. Constants only, no dependencies.
 std_runtime_contract = { version = "0.1.0", path = "../std_runtime_contract" }
-user_mode_runtime = { version = "0.1.0", git = "https://github.com/nifeos/user_mode_runtime", rev = "9096ce30f2b5c028a0c8621148dd8171c3c58ff0" }
+user_mode_runtime = { version = "0.1.0", git = "https://github.com/nifeos/user_mode_runtime", rev = "320b51ef48315adacb82cfd2443e8229566aaaf1" }
 # The two graphical programs' status words (milestone 600 (provisional)): `gpu_driver`'s `UP` and
 # `FLUSHED`, `display_terminal`'s `TERM_UP` and mode, and `keyboard_driver`'s `KEYBOARD_UP`, which
 # this crate receives now that it builds the graphical stack the kernel used to. Rule 7: what two
