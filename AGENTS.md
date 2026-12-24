@@ -1,6 +1,7 @@
 # Working on nife
 
-The reasons behind these rules are in [design/tenets/](https://github.com/nifeos/record/tree/main/design/tenets).
+The reasons behind these rules, and some further rules, are in
+[design/tenets/](https://github.com/nifeos/record/tree/main/design/tenets).
 [Project history](https://github.com/nifeos/record/blob/main/design/tenets/project-history.md) explains old names.
 
 ## What this project is
@@ -16,6 +17,8 @@ correct, tested, documented and benchmarked milestones. Commit per proven piece,
 and push after green.
 
 ## Read these when the work calls for them
+
+A lane brief names the ones its lane needs.
 
 - Before you brief, gate or merge a lane, or clean up after one:
   [maintainer](notes/skills/maintainer/SKILL.md).
@@ -38,7 +41,7 @@ each.
 1. The ranking function is the shortest path to a system a customer runs. While that path is
    vacant, the tie breaks toward
    [the fatal risks](https://github.com/nifeos/record/blob/main/design/fatal-risks/README.md).
-2. The method is a result: many agents in parallel lanes, one person reviewing. Record it
+2. The method is a result. Record it
    [with its caveats](https://github.com/nifeos/record/blob/main/notes/how-this-is-built.md). It works
    because of the gates, the proofs, the honest `BUGS` sections and the review discipline, not the
    speed. This tree passed two hundred thousand lines of Rust in under three months (written
@@ -76,7 +79,7 @@ with the data in hand.
 
 ## Pull requests and comments an agent writes
 
-Every pull request and comment an agent writes opens with one line, first thing in the body:
+Every pull request and comment an agent writes opens with one line:
 `**Lane:** <branch or milestone>`. A lane's draft also names its owner there (developer-lane
 skill). No nifeos or partsfoundry repository requires a contribution to say that an agent wrote it;
 saying so is the author's choice, neither required nor forbidden (ruled 2026-12-12 UTC).
@@ -124,15 +127,15 @@ specific that nothing else would have caught. Pure logic belongs in crates that 
 ## Every date in this tree is UTC
 
 Write UTC everywhere: provenance blocks, records, notes and commit messages. Where a date is
-load-bearing and the hour is near midnight, record the time too, because a reader cannot recover it
-later.
+load-bearing and the hour is near midnight, record the time too.
 
 ## Comments
 
 [The comment decision](https://github.com/nifeos/record/blob/main/design/decisions/0267-a-comment-states-the-constraint-as-it-is-now.md)
 holds the rule for first-party Rust. A comment in a function body states a constraint the code cannot
-show: a `// SAFETY:` argument, or a memory ordering and what it pairs with. A doc comment names any
-lock the function takes or needs held, and says whether it runs in interrupt context.
+show, such as a hardware quirk, a `// SAFETY:` argument, or a memory ordering and what it pairs with.
+A doc comment names any lock the function takes or needs held, and says whether it runs in interrupt
+context.
 
 ## Style
 
