@@ -3,7 +3,11 @@
 //! Name: provisional (lane maintainer/near-ceiling-splits, 2026-10-12 UTC), for the module and the
 //! file.
 
-use super::address_space::{map_refusal, run_end_virtual_address, unmap_run_prefix};
+use memory_address_kinds::VirtualCpuAddress;
+
+use super::address_space::{
+    map_refusal, run_end_virtual_address, run_page_virtual_address, unmap_run_prefix,
+};
 use super::*;
 use crate::arch::mmu;
 
@@ -20,7 +24,12 @@ use crate::arch::mmu;
 /// Takes the mapping hold (`MAPPINGS`) for the whole run; beneath it, the caller's
 /// capability table for the two slot reads and `MEMORY_REGION` for each page table retyped.
 #[inline(never)]
-pub(super) fn page_frame_map(slot: u64, va: u64, mode: u64, ut_slot: u64) -> Result<i64, Error> {
+pub(super) fn page_frame_map(
+    slot: u64,
+    va: VirtualCpuAddress,
+    mode: u64,
+    ut_slot: u64,
+) -> Result<i64, Error> {
     #[cfg(feature = "system_tests")]
     crate::delegation_pause::here(); // no lock held
     let mut hold = crate::revoke::hold();
@@ -35,8 +44,8 @@ pub(super) fn page_frame_map(slot: u64, va: u64, mode: u64, ut_slot: u64) -> Res
     let Some(last_va) = run_end_virtual_address(va, count) else {
         return Err(Error::BadPointer);
     };
-    if !page_tables::is_user_page_virtual_address::<crate::arch::mmu::Format>(va)
-        || !page_tables::is_user_page_virtual_address::<crate::arch::mmu::Format>(last_va)
+    if !page_tables::is_user_page_virtual_address::<crate::arch::mmu::Format>(va.get())
+        || !page_tables::is_user_page_virtual_address::<crate::arch::mmu::Format>(last_va.get())
     {
         return Err(Error::BadPointer);
     }
@@ -67,7 +76,7 @@ pub(super) fn page_frame_map(slot: u64, va: u64, mode: u64, ut_slot: u64) -> Res
     for k in 0..count {
         let (page_phys, page_va) = (
             phys + k * page_tables::PAGE_SIZE,
-            va + k * page_tables::PAGE_SIZE,
+            run_page_virtual_address(va, k),
         );
         // Recorded before the leaf, and refused there when the space already maps the page
         // executable: unrecordable means unmappable (§13 (capability revocation and untyped

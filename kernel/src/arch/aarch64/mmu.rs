@@ -8,6 +8,7 @@
 use core::ffi::c_void;
 use core::sync::atomic::{AtomicU64, Ordering};
 
+use memory_address_kinds::VirtualCpuAddress;
 use page_tables::aarch64::memory_attribute_indirection;
 use page_tables::{Aarch64, Flags, Half, MapError, Mapper, PAGE_SIZE, PageSize, PageTable};
 
@@ -686,11 +687,11 @@ pub fn current_user_root() -> u64 {
 ///
 /// Revocation (§13 (capability revocation)) calls it for every holder's space, so `root` is
 /// explicit; the registry forgets a root before its tables are freed, so it is always live.
-pub(crate) fn unmap_user_at(root: u64, va: u64) -> Option<u64> {
+pub(crate) fn unmap_user_at(root: u64, va: VirtualCpuAddress) -> Option<u64> {
     // SAFETY: `root` is a live L0 table built with `Half::Low`; the direct map makes `phys_to_ptr`
     // valid; `unmap` allocates nothing.
     let mut mapper = unsafe { Mapper::<_, _, Aarch64>::new(root, Half::Low, || None, phys_to_ptr) };
-    let (pa, flush) = mapper.unmap(va).ok()?;
+    let (pa, flush) = mapper.unmap(va.get()).ok()?;
     flush.flush(flush_tlb);
     Some(pa)
 }
@@ -702,12 +703,16 @@ pub(crate) fn unmap_user_at(root: u64, va: u64) -> Option<u64> {
 ///
 /// One [`flush_asid`] after the last unmap replaces a broadcast `tlbi` per page (683 for the
 /// scanout). The caller must not hand any frame back before this returns.
-pub(crate) fn unmap_user_pages(root: u64, asid: u16, each: impl FnOnce(&mut dyn FnMut(u64))) {
+pub(crate) fn unmap_user_pages(
+    root: u64,
+    asid: u16,
+    each: impl FnOnce(&mut dyn FnMut(VirtualCpuAddress)),
+) {
     // SAFETY: as `unmap_user_at`.
     let mut mapper = unsafe { Mapper::<_, _, Aarch64>::new(root, Half::Low, || None, phys_to_ptr) };
     let mut unmapped = false;
     each(&mut |va| {
-        if let Ok((_, flush)) = mapper.unmap(va) {
+        if let Ok((_, flush)) = mapper.unmap(va.get()) {
             flush.flush(|_| {}); // owed to, and paid by, the one flush_asid below
             unmapped = true;
         }
@@ -726,13 +731,18 @@ pub(crate) fn unmap_user_pages(root: u64, asid: u16, each: impl FnOnce(&mut dyn 
 /// go back: see `page_tables::Mapper::unlink_table` for why the cut is one entry. The flush is by ASID
 /// rather than by page because the span is up to a whole table's reach and the walk caches above
 /// the leaves have to go too, and a by-tag flush reaches both on every core.
-pub(crate) fn cut_user_table(root: u64, va: u64, table: u64, asid: u16) -> Option<(u64, u64)> {
+pub(crate) fn cut_user_table(
+    root: u64,
+    va: VirtualCpuAddress,
+    table: u64,
+    asid: u16,
+) -> Option<(VirtualCpuAddress, u64)> {
     // SAFETY: `root` is a live low-half table (the registry forgets a root before its space frees
     // it); the direct map makes `phys_to_ptr` valid; a cut allocates nothing.
     let mut mapper = unsafe { Mapper::<_, _, Aarch64>::new(root, Half::Low, || None, phys_to_ptr) };
-    let (base, span, flush) = mapper.unlink_table(va, table)?;
+    let (base, span, flush) = mapper.unlink_table(va.get(), table)?;
     flush.flush(|_| flush_asid(asid));
-    Some((base, span))
+    Some((VirtualCpuAddress::new(base), span))
 }
 
 /// Ask the user page tables rooted at `root` what `va` maps to. Like [`translate_user`], but for an
@@ -753,12 +763,12 @@ pub fn translate_at(root: u64, va: u64) -> Option<(u64, Flags)> {
 /// Name: provisional, minted 2026-12-10 (UTC) by milestone/1248-list-cursor-is-a-user-address.
 pub(crate) fn next_mapped_at(
     root: u64,
-    cursor: u64,
+    cursor: VirtualCpuAddress,
     budget: usize,
 ) -> Result<page_tables::NextMapped, page_tables::MapError> {
     // SAFETY: `root` is a live user root; the direct map makes `phys_to_ptr` valid; no allocation.
     let mapper = unsafe { Mapper::<_, _, Aarch64>::new(root, Half::Low, || None, phys_to_ptr) };
-    mapper.next_mapped(cursor, budget)
+    mapper.next_mapped(cursor.get(), budget)
 }
 
 /// **Map a run of user pages into the current space and invalidate once, when the batch drops**,
@@ -782,7 +792,7 @@ impl UserMapBatch {
     /// Map one page as [`map_current_user_page_frame`] does, leaving its invalidate to the drop.
     pub(crate) fn map(
         &mut self,
-        va: u64,
+        va: VirtualCpuAddress,
         phys: u64,
         flags: Flags,
         alloc: impl FnMut() -> Option<u64>,
@@ -791,9 +801,9 @@ impl UserMapBatch {
         // SAFETY: as `map_current_user_page_frame`.
         let mut mapper =
             unsafe { Mapper::<_, _, Aarch64>::new(root, Half::Low, alloc, phys_to_ptr) };
-        mapper.map(va, phys, flags)?;
-        self.lo = self.lo.min(va);
-        self.hi = self.hi.max(va + PAGE_SIZE);
+        mapper.map(va.get(), phys, flags)?;
+        self.lo = self.lo.min(va.get());
+        self.hi = self.hi.max(va.get() + PAGE_SIZE);
         Ok(())
     }
 }
@@ -822,7 +832,7 @@ impl Drop for UserMapBatch {
 /// page the frame capability names, or the page `MemoryRegion::MAP` has just retyped. `alloc` supplies page-table nodes only, so a caller can point them at an untyped and
 /// keep the kernel out of the allocation entirely.
 pub(crate) fn map_current_user_page_frame(
-    va: u64,
+    va: VirtualCpuAddress,
     phys: u64,
     flags: Flags,
     alloc: impl FnMut() -> Option<u64>,
@@ -832,7 +842,7 @@ pub(crate) fn map_current_user_page_frame(
     // SAFETY: `root` is the live low-half table this thread owns; Half::Low refuses a high
     // address; the direct map makes `phys_to_ptr` valid for any page `alloc` returns.
     let mut mapper = unsafe { Mapper::<_, _, Aarch64>::new(root, Half::Low, alloc, phys_to_ptr) };
-    mapper.map(va, phys, flags)?;
+    mapper.map(va.get(), phys, flags)?;
 
     // The page-table writes must be visible to the table walker before the process touches `va`.
     // No `nomem`, for the reason at [`UserMapBatch`]'s `drop`: the compiler would otherwise be free

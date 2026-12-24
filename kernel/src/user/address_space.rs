@@ -4,6 +4,8 @@
 //! Name: provisional (milestone 872's lane, 2026-10-11 UTC; §281 (the kernel's user-mode file
 //! splits into child modules of `user`)).
 
+use memory_address_kinds::VirtualCpuAddress;
+
 use super::*;
 
 /// A user address space: a root table for `TTBR0`, the region every page hanging off it comes
@@ -261,7 +263,13 @@ impl AddressSpace {
         flags: Flags,
         under: crate::revoke::PageMapSource,
     ) -> Result<(), MapError> {
-        self.map_physical_held(&mut crate::revoke::hold(), va, phys, flags, under)
+        self.map_physical_held(
+            &mut crate::revoke::hold(),
+            VirtualCpuAddress::new(va),
+            phys,
+            flags,
+            under,
+        )
     }
 
     /// [`Self::map_physical`] under a [`MappingHold`](crate::revoke::MappingHold) the caller already
@@ -272,14 +280,14 @@ impl AddressSpace {
     pub fn map_physical_held(
         &mut self,
         hold: &mut crate::revoke::MappingHold,
-        va: u64,
+        va: VirtualCpuAddress,
         phys: u64,
         flags: Flags,
         under: crate::revoke::PageMapSource,
     ) -> Result<(), MapError> {
         let root = self.root.physical_address();
         let recorded = hold.record_mapping(phys, root, va, flags, under)?;
-        if let Err(e) = self.map_at(va, phys, flags) {
+        if let Err(e) = self.map_at(va.get(), phys, flags) {
             hold.forget_recorded(root, recorded);
             return Err(e);
         }

@@ -6,6 +6,8 @@
 //! Name: provisional (lane maintainer/near-ceiling-splits, 2026-10-12 UTC), for the module and the
 //! file.
 
+use memory_address_kinds::VirtualCpuAddress;
+
 use super::*;
 
 /// **A Reply method other than `REPLY`**: `REPLY_CAPABILITY` answers with `a0`, `a1` and the
@@ -322,7 +324,7 @@ pub(super) fn frame_or_device_invoke(
     match *capability.object() {
         Object::PageFrame(phys, count) => match method {
             // `MAP` checks its rights inside `page_frame_map`, because they depend on `a1`.
-            moho_abi::page_frame::MAP => page_frame_map(slot, a0, a1, a2),
+            moho_abi::page_frame::MAP => page_frame_map(slot, VirtualCpuAddress::new(a0), a1, a2),
             // Both `REVOKE` arms test `GRANT` here rather than through `Capability::delegate`,
             // because a revoke takes authority back and mints nothing. No harness covers the arm:
             // `allows` is proved in `capability_table`, and proving the arm itself would mean

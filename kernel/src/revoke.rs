@@ -7,6 +7,8 @@
 //! untyped reclamation) and §132 (what `PageFrame::REVOKE` owes an overlapping run); the design is
 //! nifeos/record:notes/mapping-log.md.
 
+use memory_address_kinds::VirtualCpuAddress;
+
 use crate::arch::mmu;
 use crate::sync::{InterruptSafeGuard, InterruptSafeMutualExclusionLock, rank};
 
@@ -23,7 +25,7 @@ use crate::sync::{InterruptSafeGuard, InterruptSafeMutualExclusionLock, rank};
 #[derive(Clone, Copy)]
 struct LogEntry {
     phys: u64,
-    va: u64,
+    va: VirtualCpuAddress,
     /// The base address of the run named by the capability this mapping was made under, or
     /// [`TABLE`] for a page table rather than a mapping.
     object: u64,
@@ -123,10 +125,10 @@ impl SpaceLog {
     /// being listed or revoked. Table records in the span are left alone: one that was beneath the
     /// cut is unreachable and its own region's destroy drops it, and one above it is still linked
     /// and still owed its own cut.
-    fn forget_mappings_within(&mut self, base: u64, span: u64) {
+    fn forget_mappings_within(&mut self, base: VirtualCpuAddress, span: u64) {
         for (_, page) in self.log.pages_mut() {
             for e in page.used_mut() {
-                if e.is_mapping() && e.va >= base && e.va - base < span {
+                if e.is_mapping() && e.va >= base && e.va.get() - base.get() < span {
                     e.phys = 0;
                 }
             }
@@ -407,7 +409,7 @@ impl MappingHold {
         &mut self,
         phys: u64,
         root: u64,
-        va: u64,
+        va: VirtualCpuAddress,
         flags: page_tables::Flags,
         under: PageMapSource,
     ) -> Result<Recorded, page_tables::MapError> {
@@ -451,7 +453,7 @@ impl MappingHold {
                 if !e.is_mapping() || e.phys != phys {
                     continue;
                 }
-                if let Some((leaf_phys, leaf_flags)) = mmu::translate_at(root, e.va)
+                if let Some((leaf_phys, leaf_flags)) = mmu::translate_at(root, e.va.get())
                     && leaf_phys == phys
                     && leaf_flags.makes_writable_executable_pair(flags)
                 {
@@ -489,7 +491,12 @@ impl MappingHold {
     /// in the second case the retyped page stays spent until the region is destroyed.
     ///
     /// Runs with `SPACES` held; takes `MEMORY_REGION` to retype.
-    pub(crate) fn retype_table(&mut self, region: u64, root: u64, va: u64) -> Option<u64> {
+    pub(crate) fn retype_table(
+        &mut self,
+        region: u64,
+        root: u64,
+        va: VirtualCpuAddress,
+    ) -> Option<u64> {
         let table = crate::memory_region::retype_page(region)?;
         self.file(
             root,
@@ -539,7 +546,7 @@ impl MappingHold {
     /// the space or the record is unknown: there is nothing left to undo.
     ///
     /// Runs with `SPACES` held.
-    pub(crate) fn forget_mapping(&mut self, phys: u64, root: u64, va: u64) {
+    pub(crate) fn forget_mapping(&mut self, phys: u64, root: u64, va: VirtualCpuAddress) {
         let Some(space) = self.spaces.live_mut().find(|s| s.root == root) else {
             return;
         };
@@ -561,7 +568,7 @@ impl MappingHold {
     /// A table record at `va` stays (`nifeos/record:notes/unmap.md`'s `BUGS`).
     ///
     /// Runs with `SPACES` held.
-    pub(crate) fn forget_mapping_at(&mut self, root: u64, va: u64) -> Option<u64> {
+    pub(crate) fn forget_mapping_at(&mut self, root: u64, va: VirtualCpuAddress) -> Option<u64> {
         let space = self.spaces.live_mut().find(|s| s.root == root)?;
         for (_, page) in space.log.pages_mut() {
             for e in page.used_mut() {
@@ -591,7 +598,7 @@ impl MappingHold {
 /// Name: provisional, minted 2026-12-10 (UTC) by milestone/1248-list-cursor-is-a-user-address.
 pub fn next_mapped_page(
     root: u64,
-    cursor: u64,
+    cursor: VirtualCpuAddress,
     budget: usize,
 ) -> Option<Result<page_tables::NextMapped, page_tables::MapError>> {
     let mut spaces = SPACES.lock();
@@ -606,7 +613,7 @@ pub fn next_mapped_page(
 ///
 /// Name: provisional, minted 2026-12-10 (UTC) by milestone/1248-list-cursor-is-a-user-address.
 #[cfg(any(test, feature = "system_tests"))]
-pub fn records_mapping_at(root: u64, va: u64) -> bool {
+pub fn records_mapping_at(root: u64, va: VirtualCpuAddress) -> bool {
     let mut spaces = SPACES.lock();
     let Some(space) = spaces.live_mut().find(|s| s.root == root) else {
         return false;
@@ -644,7 +651,7 @@ pub fn has_mapping_records(root: u64) -> Option<bool> {
 pub fn for_each_mapped_page(root: u64, mut each: impl FnMut(u64)) {
     let mut cursor = 0;
     loop {
-        match next_mapped_page(root, cursor, 512) {
+        match next_mapped_page(root, VirtualCpuAddress::new(cursor), 512) {
             Some(Ok(page_tables::NextMapped::Page {
                 virtual_address, ..
             })) => {
@@ -666,7 +673,11 @@ pub fn for_each_mapped_page(root: u64, mut each: impl FnMut(u64)) {
 ///
 /// Takes `SPACES` and calls `paid` under it, so `paid` takes no lock.
 #[cfg(any(test, feature = "system_tests"))]
-pub fn tables_built_within(root: u64, vas: core::ops::Range<u64>, mut paid: impl FnMut(u64)) {
+pub fn tables_built_within(
+    root: u64,
+    vas: core::ops::Range<VirtualCpuAddress>,
+    mut paid: impl FnMut(u64),
+) {
     let mut spaces = SPACES.lock();
     let Some(space) = spaces.live_mut().find(|s| s.root == root) else {
         return;
@@ -1233,7 +1244,7 @@ mod tests {
                 .expect("map the page");
         }
 
-        hold().forget_mapping(page, space.root(), forgotten);
+        hold().forget_mapping(page, space.root(), VirtualCpuAddress::new(forgotten));
         revoke_page_frame(page);
 
         assert!(
@@ -1245,7 +1256,7 @@ mod tests {
             "the forgotten record was still found by the revoke",
         );
 
-        mmu::unmap_user_at(space.root(), forgotten);
+        mmu::unmap_user_at(space.root(), VirtualCpuAddress::new(forgotten));
         crate::memory::free(page_frames::PageFrame::from_physical_address(page));
     }
 
@@ -1364,17 +1375,21 @@ mod tests {
         let payer = crate::memory_region::create(4).expect("no region");
         let (va_a, va_b) = (0x40_0000u64, 0x80_0000u64);
         let table_a = hold()
-            .retype_table(payer, a.root(), va_a)
+            .retype_table(payer, a.root(), VirtualCpuAddress::new(va_a))
             .expect("no table for a");
         let table_b = hold()
-            .retype_table(payer, b.root(), va_b)
+            .retype_table(payer, b.root(), VirtualCpuAddress::new(va_b))
             .expect("no table for b");
         let reported = |root, vas: core::ops::Range<u64>| {
             let (mut count, mut last) = (0, 0);
-            tables_built_within(root, vas, |table| {
-                count += 1;
-                last = table;
-            });
+            tables_built_within(
+                root,
+                VirtualCpuAddress::new(vas.start)..VirtualCpuAddress::new(vas.end),
+                |table| {
+                    count += 1;
+                    last = table;
+                },
+            );
             (count, last)
         };
         let all = 0..va_b + page_frames::FRAME_BYTES;
@@ -1400,7 +1415,9 @@ mod tests {
         let count = |root| {
             let (mut cursor, mut listed) = (0, 0u64);
             loop {
-                match next_mapped_page(root, cursor, 512).expect("the space is live") {
+                match next_mapped_page(root, VirtualCpuAddress::new(cursor), 512)
+                    .expect("the space is live")
+                {
                     Ok(page_tables::NextMapped::Page {
                         virtual_address, ..
                     }) => {
