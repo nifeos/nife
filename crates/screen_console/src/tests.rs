@@ -839,18 +839,19 @@ fn every_qword_store_is_eight_aligned_in_the_apertures_own_address_space() {
 /// most one head word and one tail word, never a narrower pair.
 #[test]
 fn the_wide_copy_uses_one_qword_per_pair_and_never_more_than_two_edge_words() {
-    use graphics_contract as gfx;
-
     use super::Aperture;
+
+    const WIDTH: u32 = 1120;
+    const HEIGHT: u32 = 624;
+    const STRIDE: u32 = WIDTH * 4;
     let found = Framebuffer {
         base: 0,
-        width: gfx::WIDTH,
-        height: gfx::HEIGHT,
-        stride: gfx::STRIDE,
+        width: WIDTH,
+        height: HEIGHT,
+        stride: STRIDE,
         order: PixelOrder::Bgrx,
     };
-    let aperture =
-        Aperture::new(&found, bitmap_font::GLYPH_W, gfx::WIDTH, gfx::HEIGHT).expect("the scanout");
+    let aperture = Aperture::new(&found, bitmap_font::GLYPH_W, WIDTH, HEIGHT).expect("the scanout");
     let (w, h) = aperture.size();
     let mut qwords = 0u32;
     let mut words = 0u32;
@@ -867,7 +868,7 @@ fn the_wide_copy_uses_one_qword_per_pair_and_never_more_than_two_edge_words() {
     assert_eq!(words, 0, "an even width on an aligned stride has no edges");
     assert_eq!(
         qwords,
-        (gfx::WIDTH / 2) * gfx::HEIGHT,
+        (WIDTH / 2) * HEIGHT,
         "one qword per pixel pair, whole surface"
     );
 

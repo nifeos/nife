@@ -280,9 +280,6 @@ dependencies = [
 [[package]]
 name = "compositor"
 version = "0.1.0"
-dependencies = [
- "graphics_contract",
-]
 
 [[package]]
 name = "confined_system_call_fuzzer_contract"
@@ -1349,7 +1346,6 @@ name = "screen_console"
 version = "0.1.0"
 dependencies = [
  "bitmap_font",
- "graphics_contract",
  "machine_discovery",
  "video_terminal",
 ]

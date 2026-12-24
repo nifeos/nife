@@ -124,9 +124,6 @@ dependencies = [
 [[package]]
 name = "compositor"
 version = "0.1.0"
-dependencies = [
- "graphics_contract",
-]
 
 [[package]]
 name = "cpufeatures"
@@ -292,10 +289,6 @@ dependencies = [
  "byte_glob",
  "moho_abi",
 ]
-
-[[package]]
-name = "graphics_contract"
-version = "0.1.0"
 
 [[package]]
 name = "http_response"
