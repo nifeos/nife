@@ -17,13 +17,14 @@
 //!   write. Where PCIe DMA is not cache coherent, a failure could be the cache and not the driver.
 //! - The audit starts from the newest command the first read leaves in the rings, so it checks that
 //!   later commands follow on, not the absolute position the pair started at.
+//!
 //! Name: provisional, minted 2026-12-09 (UTC) by lane/nvme-ordering-bench.
 
 use driver_process_contract::non_volatile_memory_express::{
     DISK_TREE_WINDOW, FIRST_TRANSFER_PAGE, IO_COMPLETION_QUEUE_PAGE, IO_QUEUE_ENTRIES, IO_QUEUE_ID,
     IO_SUBMISSION_QUEUE_PAGE,
 };
-use file_system_contract::block;
+use moho_abi::block;
 
 use crate::println;
 use crate::user::non_volatile_memory_express_service::Wiring;
@@ -162,11 +163,7 @@ fn audit(rings: &Rings, newest: &Newest, command: u64) -> Result<(), Mismatch> {
         let got = rings.completion(slot);
         let checks: [(&'static str, u32, u32); 7] = [
             ("submission opcode", OPCODE_READ, sent & 0xff),
-            (
-                "submission command id",
-                expected_id.into(),
-                (sent >> 16).into(),
-            ),
+            ("submission command id", expected_id.into(), sent >> 16),
             (
                 "completion command id",
                 expected_id.into(),
