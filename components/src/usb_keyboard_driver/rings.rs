@@ -82,11 +82,11 @@ impl Host {
         self.set_reg64(
             self.capabilities
                 .interrupter(registers::EVENT_RING_DEQUEUE_POINTER_REGISTER),
-            self.events.dequeue_pointer() | registers::EVENT_RING_DEQUEUE_POINTER_BUSY,
+            self.events.dequeue_pointer().get() | registers::EVENT_RING_DEQUEUE_POINTER_BUSY,
         );
         #[cfg(feature = "xhci_port_probe")]
         self.probe_event_ring(
-            self.events.dequeue_pointer() | registers::EVENT_RING_DEQUEUE_POINTER_BUSY,
+            self.events.dequeue_pointer().get() | registers::EVENT_RING_DEQUEUE_POINTER_BUSY,
         );
         let e = Event::decode(t);
         // Every command completion frees its entry and those before it, a late one included, so
@@ -129,7 +129,7 @@ impl Host {
                 endpoint,
                 ..
             } => {
-                let completion = (transfer_request_block, residual_bytes, code);
+                let completion = (transfer_request_block.get(), residual_bytes, code);
                 if self
                     .keyboard
                     .is_some_and(|k| Some(k.slot) == slot && Some(k.dci) == endpoint)
@@ -141,7 +141,7 @@ impl Host {
                 } else if let Some(k) = self.keyboard.filter(|k| {
                     Some(k.slot) == slot && endpoint == Some(context::endpoint_index(0))
                 }) {
-                    self.lights_completed(k, transfer_request_block, code);
+                    self.lights_completed(k, transfer_request_block.get(), code);
                 } else if let Some(d) = self.hub_status_of(slot, endpoint) {
                     self.statuses[d] = Some(completion);
                 }
@@ -283,11 +283,15 @@ impl Host {
             // abandon the rest, and the next transfer's completion frees them.
             let _ = ring.complete(trb);
             match code {
-                CompletionCode::SUCCESS | CompletionCode::SHORT_PACKET if trb == status_at => {
+                CompletionCode::SUCCESS | CompletionCode::SHORT_PACKET
+                    if trb.get() == status_at =>
+                {
                     barrier();
                     return Ok(moved);
                 }
-                CompletionCode::SUCCESS | CompletionCode::SHORT_PACKET if Some(trb) == data_at => {
+                CompletionCode::SUCCESS | CompletionCode::SHORT_PACKET
+                    if Some(trb.get()) == data_at =>
+                {
                     moved = usize::from(len).saturating_sub(residual as usize);
                 }
                 CompletionCode::SUCCESS | CompletionCode::SHORT_PACKET => {}

@@ -3,6 +3,7 @@
 //! Name: provisional, minted 2026-12-02 (UTC) by lane/1060-xhci-bench-probe.
 
 use components::usb_keyboard_key_codes::evdev_code;
+use memory_address_kinds::VirtualDeviceAddress;
 
 use super::*;
 
@@ -16,7 +17,7 @@ impl Host {
         if Host::place(
             &mut self.interrupt,
             direct_memory_access::INTERRUPT_RING * PAGE_BYTES,
-            TransferRequestBlock::normal(buffer, count),
+            TransferRequestBlock::normal(VirtualDeviceAddress::new(buffer), count),
         )
         .is_some()
         {
@@ -72,7 +73,7 @@ impl Host {
             // its port change instead, and this fails harmlessly. The failed TRB and those before
             // it are consumed; the reads after it are abandoned by the dequeue move, and the next
             // completion frees them.
-            let _ = self.interrupt.complete(trb);
+            let _ = self.interrupt.complete(VirtualDeviceAddress::new(trb));
             self.repeat.stop();
             if self
                 .recover(k.slot, k.dci, self.interrupt.dequeue_pointer())
@@ -98,7 +99,11 @@ impl Host {
         }
         // A completion for a TRB that is not outstanding (one already reported, or never queued)
         // queues nothing, so the reads outstanding never exceed the ring.
-        if self.interrupt.complete(trb).is_err() {
+        if self
+            .interrupt
+            .complete(VirtualDeviceAddress::new(trb))
+            .is_err()
+        {
             return;
         }
         let sent = Host::read_trb(
