@@ -24,4 +24,4 @@ index 5006d51eba..60cebb7f84 100644
 +    va.checked_add(count.checked_sub(1)?.saturating_sub(1).checked_mul(page_tables::PAGE_SIZE)?)
  }
  
- /// The address of page `page`, counted from 0, of a run that starts at `start`. The caller has checked the run's end with
+ /// The address of page `page`, counted from 0, of a run that starts at `start`. The caller has

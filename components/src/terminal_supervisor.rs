@@ -554,7 +554,8 @@ impl<'a> Child<'a> {
     /// reserve is free again when the answer goes back. `NEEDS_RESERVE`, retryable, when nothing
     /// was lent or what was lent cannot hold an instance and its handoff. Its budget holds one bay;
     /// the reserve (`supervisor::SWAP_RESERVE_PAGES`) arrives by `LEND` on the swap endpoint.
-    /// A hang on either hop is `REPLACED_HUNG`, with the milliseconds that hop waited for.
+    /// A hang on either hop is `REPLACED_HUNG`, with the milliseconds that hop waited for, unless
+    /// the move home is then refused, which is `IN_RESERVE`.
     fn swap_through_reserve(&mut self, sup: &Supervisor, lent: &mut Option<u64>) -> (u64, u64) {
         let Some(reserve) = *lent else {
             return (s::NEEDS_RESERVE, 0);

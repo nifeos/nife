@@ -966,8 +966,8 @@ fn direct_memory_access_write64(phys: PhysicalMemoryAddress, v: u64) {
 /// ring the device reads. Returns false if any descriptor escapes the DMA region.
 ///
 /// A thin adapter over `crates/direct_memory_access_validator::validate_and_shadow`, which Kani
-/// proves for every input: ring physical addresses, the direct-map closures and `QUEUE_ENTRIES` pass
-/// straight through. See nifeos/record:notes/dma.md and nifeos/record:notes/verification.md.
+/// proves for every input: ring physical addresses, the direct-map functions and `QUEUE_ENTRIES`
+/// pass straight through. See nifeos/record:notes/dma.md and nifeos/record:notes/verification.md.
 #[allow(clippy::too_many_arguments)]
 fn validate_and_shadow(
     direct_memory_access_base: VirtualDeviceAddress,
