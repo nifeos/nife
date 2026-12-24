@@ -154,6 +154,11 @@ pub fn permit_kernel_access_to_user_pages(_allowed: bool) -> bool {
     true
 }
 
+/// Nothing: a not-present entry is never cached at any level, and stores are ordered (Intel SDM
+/// volume 3, "Optional Invalidation"). The other two architectures have a step here.
+#[inline(always)]
+pub(crate) fn synchronize_user_tables() {}
+
 /// Install a user address space unconditionally, by writing `CR3`. The running kernel installs
 /// through [`switch_user_root`]; this is for a test asserting about one specific address space.
 ///

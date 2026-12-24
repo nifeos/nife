@@ -604,6 +604,7 @@ pub fn flush_asid(asid: u16) {
 /// afterwards.
 #[cfg_attr(not(feature = "system_tests"), allow(dead_code))]
 pub unsafe fn activate_user(ttbr: u64) {
+    synchronize_user_tables();
     // SAFETY: this function's own `# Safety` contract is exactly the one this call needs; it forwards, it does not weaken.
     unsafe { set_ttbr0(ttbr) };
 }
@@ -902,6 +903,12 @@ fn kernel_mapper() -> Mapper<impl FnMut() -> Option<u64>, fn(u64) -> *mut PageTa
 fn synchronize_new_leaf() {
     // SAFETY: a barrier is always sound.
     unsafe { core::arch::asm!("dsb ishst", "isb", options(nostack, preserves_flags)) };
+}
+
+/// What follows making a user address space's entries visible to a core that may walk them:
+/// [`synchronize_new_leaf`].
+pub(crate) fn synchronize_user_tables() {
+    synchronize_new_leaf();
 }
 
 /// Map one page into the kernel's address space, then run [`synchronize_new_leaf`].

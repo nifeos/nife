@@ -893,6 +893,7 @@ pub fn permit_kernel_access_to_user_pages(allowed: bool) -> bool {
 /// instruction fetch faults); the caller owns that invariant, as on aarch64.
 #[cfg_attr(not(feature = "system_tests"), allow(dead_code))] // the system tests are the callers, as on the other two
 pub unsafe fn activate_user(satp: u64) {
+    synchronize_user_tables();
     // SAFETY: this function's own `# Safety` contract is exactly the one this call needs; it
     // forwards, it does not weaken.
     unsafe { write_satp(satp) };
@@ -1173,6 +1174,12 @@ fn flush_every_translation() {
     if others != 0 {
         super::sbi_remote_sfence_vma(others, 0, super::remote_fence::SBI_RFENCE_ALL);
     }
+}
+
+/// What follows making a user address space's entries visible to a hart that may walk them:
+/// [`flush_every_translation`].
+pub(crate) fn synchronize_user_tables() {
+    flush_every_translation();
 }
 
 /// What follows making the leaf for `va` valid.

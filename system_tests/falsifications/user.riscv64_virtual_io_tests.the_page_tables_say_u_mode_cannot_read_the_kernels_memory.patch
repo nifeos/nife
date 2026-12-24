@@ -51,10 +51,10 @@ and the red would be about the checker rather than about the kernel.
 of row 21 on this ISA and not the write half.
 
 diff --git a/kernel/src/arch/riscv64/mmu.rs b/kernel/src/arch/riscv64/mmu.rs
-index 4f7bfea83d..7a15a14fc8 100644
+index 9e62132c06..fabf94089e 100644
 --- a/kernel/src/arch/riscv64/mmu.rs
 +++ b/kernel/src/arch/riscv64/mmu.rs
-@@ -925,7 +925,7 @@ fn translate_in_either_half(va: u64) -> Option<(u64, Flags)> {
+@@ -926,7 +926,7 @@ fn translate_in_either_half(va: u64) -> Option<(u64, Flags)> {
  /// (`the_page_tables_say_u_mode_cannot_read_the_kernels_memory`).
  #[cfg_attr(not(feature = "system_tests"), allow(dead_code))]
  pub fn user_can_read(va: u64) -> bool {

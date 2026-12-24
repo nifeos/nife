@@ -181,6 +181,7 @@ pub fn user_address_space_create(region: u64) -> Result<u64, moho_abi::Error> {
         thread_pages: [0; moho_abi::current_cpu::THREAD_PAGE_SLOTS],
         thread_pages_made: 0,
         thread_pages_in_use: 0,
+        live: false,
     };
 
     // No timebase page either: the userspace loader (`process_builder::build_child_space`)
@@ -280,6 +281,7 @@ pub(crate) fn bind_user_address_space(
         return Err(moho_abi::Error::WrongState);
     }
     entry.space.attach_current_cpu_page();
+    entry.space.make_live(); // a refused bind leaves it live, which costs a step on later maps
     let holder = bind(BoundSpace::of(name, &entry.space))?;
     // A thread that is a process of its own reads slot 0, the space's own page; a process's first
     // member takes slot 0 when it joins (`take_thread_page`).
@@ -356,9 +358,10 @@ pub(crate) fn give_back_thread_page(name: u64, slot: u8) {
 /// callers are kernel spawn paths, which could not act on an error, so it panics rather than return
 /// one.
 pub(crate) fn register_bound_address_space(
-    space: AddressSpace,
+    mut space: AddressSpace,
     tid: crate::thread::ThreadId,
 ) -> BoundSpace {
+    space.make_live();
     let mut spaces = USER_SPACES.lock();
     let mut copy = None;
     spaces
@@ -467,6 +470,7 @@ mod tests {
                 thread_pages: [0; moho_abi::current_cpu::THREAD_PAGE_SLOTS],
                 thread_pages_made: 0,
                 thread_pages_in_use: 0,
+                live: false,
             },
             bound: None,
         }
