@@ -152,9 +152,9 @@ gained two hosts nobody had listed.
 
 Each `Ask:` comment follows one of the two fixed forms in
 [Asking for a ruling](https://github.com/nifeos/agent_workflow/blob/main/skills/writing/SKILL.md#asking-for-a-ruling).
-In a full ask, two to four short `Background:` paragraphs come first. They say what the thing is,
-why it matters now, and what constrains it. Then the lettered `Options:`, each stating what
-reversing it costs, and the `Recommendation:` with its reason. No lane jargon appears in the
+In a full ask, two to four short `Background:` paragraphs come before the options. They say what the
+thing is, why it matters now, and what constrains it. Then the lettered `Options:`, each stating
+what reversing it costs, and the `Recommendation:` with its reason. No lane jargon appears in the
 question itself: no queue layouts, crate names or milestone shorthand that the background did not
 explain. Name the constraint and not only the shortlist, because an architect often brings an option
 nobody listed. Write one ask per item, with no separate section of questions in a pull request body;
