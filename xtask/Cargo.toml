@@ -68,9 +68,11 @@ sealed_pair = { version = "0.1.0", path = "../crates/sealed_pair" }
 # four the conversion reads and writes, which brings `crc32fast` and `foldhash` new to the tree;
 # `memchr`, `hashbrown` and `indexmap` were already here.
 object = { version = "0.41.0", default-features = false, features = ["read_core", "elf", "write_core", "pe"] }
-# The framebuffer contract (milestone 29): the host-side scanout check compares QEMU's screendump
-# against the same pattern the guest painted, from the same definition, so the two cannot drift.
+# The surface size of milestone 29 (a display terminal), and the picture painter puts on it: the
+# host-side scanout check compares QEMU's screendump against the same definition the guest painted
+# from, so the two cannot drift.
 graphics_contract = { version = "0.1.0", path = "../crates/graphics_contract" }
+painter_fixture = { version = "0.1.0", path = "../crates/painter_fixture" }
 # The real board's serial console (milestone 216): the recogniser that says how far a boot got, and
 # the loop that stops instead of hanging. A crate rather than code in here for the reason every
 # host-logic crate in this tree gives: the interesting half is text, and text is worth a thousand

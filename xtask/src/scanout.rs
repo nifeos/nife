@@ -41,10 +41,10 @@ fn gpu_text_path(arch: &str) -> PathBuf {
 
 /// Does this PPM hold the pattern rung one's client painted (milestone 29 (a display terminal))?
 ///
-/// Compares against `graphics_contract::pixel`, the same definition the client painted from and the kernel
+/// Compares against `painter_fixture::pixel`, the same definition the client painted from and the kernel
 /// test digested against, so the host cannot disagree with the guest about what the pattern is.
 fn scanout_holds_the_pattern(ppm: &[u8]) -> Result<(), String> {
-    scanout_matches(ppm, graphics_contract::pixel)
+    scanout_matches(ppm, painter_fixture::pixel)
 }
 
 /// Does this PPM hold the screen rung two's compositor composed (milestone 33)?
@@ -742,7 +742,7 @@ impl ScanoutReferee {
         match matched {
             Some(path) => eprintln!(
                 "scanout check ({arch}): the {}x{} pattern reached the DEVICE's scanout, verified pixel \
-             for pixel against graphics_contract::pixel ({path})",
+             for pixel against painter_fixture::pixel ({path})",
                 graphics_contract::WIDTH,
                 graphics_contract::HEIGHT,
             ),
@@ -1002,7 +1002,7 @@ mod tests {
     }
 
     fn pattern_rgb(x: u32, y: u32) -> (u8, u8, u8) {
-        let w = graphics_contract::pixel(x, y);
+        let w = painter_fixture::pixel(x, y);
         (
             ((w >> 16) & 0xff) as u8,
             ((w >> 8) & 0xff) as u8,
