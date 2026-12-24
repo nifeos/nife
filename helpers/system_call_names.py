@@ -33,7 +33,9 @@ the owner wrote keeps it. Each entry is keyed by file, holds the identifiers (or
 that keep `syscall`, and says whose word it is. An entry is removed by renaming what it names; a
 public item that keeps the word carries `#[doc(alias = "syscall")]` beside its expansion. Out of
 scope for a stated reason, not a backlog: `vendor/` and `target/`, which are somebody else's code or
-no code at all, and `patches/*.patch`, which are diffs of somebody else's code. The std overlay under
+no code at all; `patches/*.patch`, which are diffs of somebody else's code; and
+`crates/video_terminal/recordings/`, the terminal replay harness's captured directory, whose
+recorded screens are captured data rather than this tree's names. The std overlay under
 `patches/std-nife/overlay/` is this tree's own and is read.
 
 Name: provisional. A shared helper under `helpers/`, which `script/names` puts out of its own
@@ -60,7 +62,7 @@ import vendored_name_gates  # noqa: E402
 
 SELF = 'helpers/system_call_names.py'
 WORDS = ('syscall', 'syscalls')
-EXCLUDED_PREFIXES = ('vendor/', 'target/')
+EXCLUDED_PREFIXES = ('vendor/', 'target/', 'crates/video_terminal/recordings/')
 
 # The count when this check landed, lowered by each sweep's `--bank`. Never raise it by hand: a new
 # `syscall` is spelled `system_call`, or it is a foreign name and goes in KEPT with its owner.
@@ -257,9 +259,12 @@ def selftest():
     if not _is_python('script/x', '#!/usr/bin/env python3\n') or _is_python('script/x', '#!/bin/sh\n'):
         failed += 1
         print('system_call selftest: a script\'s shebang was misread', file=sys.stderr)
+    if _scope('crates/video_terminal/recordings/htop.expected.txt'):
+        failed += 1
+        print('system_call selftest: a recorded screen is in scope', file=sys.stderr)
     if failed:
         return 1
-    print(f'system_call selftest: {len(cases) + 3} fixtures')
+    print(f'system_call selftest: {len(cases) + 4} fixtures')
     return 0
 
 
