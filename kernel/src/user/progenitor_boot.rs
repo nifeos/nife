@@ -5,7 +5,7 @@
 //! splits into child modules of `user`)).
 
 use boot_information_contract::Kind;
-use memory_address_kinds::PhysicalMemoryAddress;
+use memory_address_kinds::{PhysicalMemoryAddress, VirtualCpuAddress};
 
 use super::boot_information::{BootInformation, FixedSlot, grant_fixed};
 use super::*;
@@ -151,8 +151,13 @@ pub fn boot_progenitor(archive: &'static [u8]) -> Result<crate::thread::ThreadId
     // Last of the grants, so every frame the kernel takes for the boot is already taken and what
     // is left is the machine's to give.
     grant_build_region(tid);
-    crate::sched::configure_thread_control_block(tid, elf.entry(), USER_STACK_TOP, aspace_name)
-        .expect("configure");
+    crate::sched::configure_thread_control_block(
+        tid,
+        VirtualCpuAddress::new(elf.entry()),
+        VirtualCpuAddress::new(USER_STACK_TOP),
+        aspace_name,
+    )
+    .expect("configure");
     // Start word 0 = the console UART's register shape, which the progenitor hands its console and
     // input drivers (`moho_abi::uart`); word 1 = the archive length; word 2 = the file-service
     // rights; word 3 = the kernel's version pair (`moho_abi::VERSION`), which the progenitor checks

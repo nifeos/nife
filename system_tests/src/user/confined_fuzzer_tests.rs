@@ -53,6 +53,7 @@ use confined_system_call_fuzzer_contract as proto;
 use confined_system_call_fuzzer_contract::report;
 use moho_abi::Error;
 
+use super::address_wait_tests::wake_one;
 use super::*;
 use crate::capability_object::{
     Capability, Object, Rights, address_space_capability, memory_region_capability_rights,
@@ -379,7 +380,7 @@ impl Conductor {
             // A fuzzer that drew `AddressSpace::WAIT` on its own space with the one admitted form
             // and a matching word (milestone 812 (`std::thread::spawn` runs real threads in one
             // address space)) is parked on an address wait, which a wake of its key releases.
-            Wait::Address(k) => sched::address_wake(k.address_space, k.virtual_address, 1) == 1,
+            Wait::Address(k) => wake_one(k.address_space, k.virtual_address) == 1,
             // Only a TCB's holder can suspend a thread (DECISIONS §300 (the paused state, a TCB
             // verb, silent)), and no fuzzer is given or can make one, so a fuzzer parked here
             // reached authority it was never granted.

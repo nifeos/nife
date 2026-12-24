@@ -235,7 +235,7 @@ fn start_with_stack(
         return Err(moho_abi::Error::WrongState); // already started
     }
     // Whole, or refuse: without a space or an entry it would drop to user mode with no code.
-    if t.space.is_none() || t.entry.0 == 0 {
+    if t.space.is_none() || t.entry.0.get() == 0 {
         return Err(moho_abi::Error::WrongState); // configure it first
     }
     // The last refusal, before the first change: a refused `START` keeps the fault capability in
