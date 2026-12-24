@@ -1,0 +1,13 @@
+[package]
+name = "painter_fixture"
+version = "0.1.0"
+edition = "2024"
+description = "The test picture painter puts on the display: the pixel function, its expected digest and the client's status word"
+publish = false     # the default; the allowlist lint holds the exception (crates/publish-allowlist.txt)
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+graphics_contract = { version = "0.1.0", path = "../graphics_contract" }

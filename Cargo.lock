@@ -174,7 +174,7 @@ dependencies = [
 [[package]]
 name = "caretaker_start_conventions"
 version = "0.1.0"
-source = "git+https://github.com/nifeos/caretaker_start_conventions?rev=b66d7233c885150d87a802a1a21336d8d2af81ba#b66d7233c885150d87a802a1a21336d8d2af81ba"
+source = "git+https://github.com/nifeos/caretaker_start_conventions?rev=1c26147fc511516a603aa35c1f5bf8e0e459fb20#1c26147fc511516a603aa35c1f5bf8e0e459fb20"
 dependencies = [
  "moho_abi",
 ]
@@ -496,7 +496,7 @@ source = "git+https://github.com/partsfoundry/ethernet_link_state?rev=d608c86cd4
 [[package]]
 name = "ext4_server"
 version = "0.0.0"
-source = "git+https://github.com/nifeos/ext4?rev=a2110000ef6e35df2a7fd1a0b0cf31375b574888#a2110000ef6e35df2a7fd1a0b0cf31375b574888"
+source = "git+https://github.com/nifeos/ext4?rev=f03d95da695d4975b698ace8ad7211b576d5815f#f03d95da695d4975b698ace8ad7211b576d5815f"
 dependencies = [
  "moho_abi",
  "subtree_scope",
@@ -519,7 +519,7 @@ checksum = "783bcd55af8cb11f4340a2d9e9e1408d838bede278092007e6cd4cddfb04b97b"
 [[package]]
 name = "file_system_fixture"
 version = "0.1.0"
-source = "git+https://github.com/nifeos/file_system_fixture?rev=40b83ba58b38527e64c1eb7b1b02ecdc67c734b3#40b83ba58b38527e64c1eb7b1b02ecdc67c734b3"
+source = "git+https://github.com/nifeos/file_system_fixture?rev=1d2a1b93a6a7866ba240b12e6cd0525e1019c42a#1d2a1b93a6a7866ba240b12e6cd0525e1019c42a"
 dependencies = [
  "moho_abi",
 ]
@@ -567,6 +567,7 @@ dependencies = [
  "moho_abi",
  "network_time_protocol",
  "nifefs",
+ "painter_fixture",
  "primitive_benchmark_contract",
  "process_builder",
  "program_table",
@@ -1042,8 +1043,9 @@ dependencies = [
 [[package]]
 name = "memory_region_heap"
 version = "0.1.0"
-source = "git+https://github.com/nifeos/memory_region_heap?rev=dc05c4de487c0cef37554dc27ffce39fc09e3e6e#dc05c4de487c0cef37554dc27ffce39fc09e3e6e"
+source = "git+https://github.com/nifeos/memory_region_heap?rev=4f64dcddd5e724ae1d0f744998b472d68b66d952#4f64dcddd5e724ae1d0f744998b472d68b66d952"
 dependencies = [
+ "memory_address_kinds",
  "moho_abi",
  "talc",
  "user_mode_runtime",
@@ -1070,7 +1072,7 @@ dependencies = [
 [[package]]
 name = "moho_abi"
 version = "0.1.0-pre.2"
-source = "git+https://github.com/nifeos/moho_abi?rev=9151e33b5d5a9dcc4f550cc215cfbbae8b710afc#9151e33b5d5a9dcc4f550cc215cfbbae8b710afc"
+source = "git+https://github.com/nifeos/moho_abi?rev=a48dd443513375ebfe03098032bb13c4cc964dec#a48dd443513375ebfe03098032bb13c4cc964dec"
 dependencies = [
  "domain_name_stub_resolver",
  "memory_address_kinds",
@@ -1159,6 +1161,13 @@ source = "git+https://github.com/partsfoundry/page_frames?rev=1554790c81baffbe94
 name = "page_tables"
 version = "0.1.0"
 source = "git+https://github.com/partsfoundry/page_tables?rev=0c0c7e0e975e0afba1c1b4ba3146e594b2f4bce7#0c0c7e0e975e0afba1c1b4ba3146e594b2f4bce7"
+
+[[package]]
+name = "painter_fixture"
+version = "0.1.0"
+dependencies = [
+ "graphics_contract",
+]
 
 [[package]]
 name = "pci_configuration_space"
@@ -1521,7 +1530,7 @@ checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 [[package]]
 name = "subtree_scope"
 version = "0.1.0"
-source = "git+https://github.com/nifeos/subtree_scope?rev=652707c6aa9721108c97eb46e2d520ecdb601e26#652707c6aa9721108c97eb46e2d520ecdb601e26"
+source = "git+https://github.com/nifeos/subtree_scope?rev=96dc8b4c96db104757110a1a90682458e84fdcc3#96dc8b4c96db104757110a1a90682458e84fdcc3"
 dependencies = [
  "moho_abi",
 ]
@@ -1658,6 +1667,7 @@ dependencies = [
  "package_index",
  "page_frames",
  "page_tables",
+ "painter_fixture",
  "pgrep",
  "pmap",
  "process_builder",
@@ -1934,7 +1944,7 @@ dependencies = [
 [[package]]
 name = "user_mode_runtime"
 version = "0.1.0"
-source = "git+https://github.com/nifeos/user_mode_runtime?rev=9096ce30f2b5c028a0c8621148dd8171c3c58ff0#9096ce30f2b5c028a0c8621148dd8171c3c58ff0"
+source = "git+https://github.com/nifeos/user_mode_runtime?rev=320b51ef48315adacb82cfd2443e8229566aaaf1#320b51ef48315adacb82cfd2443e8229566aaaf1"
 dependencies = [
  "memory_address_kinds",
  "moho_abi",
@@ -2060,6 +2070,7 @@ dependencies = [
  "object",
  "package_archive",
  "package_index",
+ "painter_fixture",
  "program_asks",
  "program_table",
  "screen_console",
