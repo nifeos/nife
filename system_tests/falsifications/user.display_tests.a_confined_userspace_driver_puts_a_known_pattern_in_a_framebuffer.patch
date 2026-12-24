@@ -1,0 +1,26 @@
+Falsifies `system_tests::user::display_tests::a_confined_userspace_driver_puts_a_known_pattern_in_a_framebuffer`.
+
+Architecture: aarch64
+
+The defect is `gpu_driver` passing 0 to `graphics_answer::answer` in place of the request's second
+word, so a size query that sets it is answered as a good one. The painter sends that query and
+expects `Code::InvalidInput`.
+
+Expected to fail: "the painting client did not report a verdict (it reported
+0xdead000000000007".
+Confirmed red on 2026-12-24 (UTC) with `script/test --arch aarch64 --test
+a_confined_userspace_driver_puts`.
+
+diff --git a/components/src/gpu_driver.rs b/components/src/gpu_driver.rs
+index 9b9bec3f5d..1e70e30a48 100644
+--- a/components/src/gpu_driver.rs
++++ b/components/src/gpu_driver.rs
+@@ -579,7 +579,7 @@ fn start(arg0: u64, _arg1: u64, arg2: u64) -> ! {
+         let req = receive_request(DISPLAY);
+         let reply_slot = req.delivered.into_reply();
+         let mut shown = false;
+-        let (r0, r1) = answer(req.w0, req.w1, SURFACE, |rectangle| {
++        let (r0, r1) = answer(req.w0, 0, SURFACE, |rectangle| {
+             let result = flush(direct_memory_access_phys, rectangle);
+             shown = result.is_ok();
+             result
