@@ -7,6 +7,7 @@
 //! the device emits faults. Each driver's `initialize` denies every unattached device, so the
 //! window between Bus-Master Enable and `confine` is closed by the hardware. See nifeos/record:notes/iommu.md.
 
+use memory_address_kinds::{PhysicalMemoryAddress, VirtualDeviceAddress};
 use page_tables::domain::{DirectMemoryAccessRegion, build_identity_domain};
 
 // The fault-reporting surface. Only the confinement tests drain it, without naming `Fault`, so
@@ -218,6 +219,20 @@ pub(crate) fn confine(rid: u32, regions: &[DirectMemoryAccessRegion]) -> Result<
     })
 }
 
+/// The address at which a virtio device reaches the memory at `physical`: the same number.
+///
+/// This function states the identity and does not choose it. [`build_identity_domain`] maps each
+/// region of a device's domain at its own physical address, and a device that no IOMMU translates
+/// uses physical addresses. A userspace driver relies on it too: it builds its descriptors from its
+/// region's physical base. A domain that maps a region elsewhere changes all three together.
+///
+/// Name: provisional, minted 2026-12-24 (UTC) by lane/virtual-io-address-kinds.
+pub(crate) const fn identity_device_address(
+    physical: PhysicalMemoryAddress,
+) -> VirtualDeviceAddress {
+    VirtualDeviceAddress::new(physical.get())
+}
+
 /// **Build an identity domain over exactly `regions` in format `F`, and return its root.** The
 /// architecture's `build_domain` names `F`; this is the part that is the same everywhere: the
 /// frame allocator and the pointer projection the kernel's own `Mapper` uses.
@@ -253,18 +268,18 @@ pub(crate) fn build_identity<F: page_tables::PageFormat>(
 /// table and available ring (virtio 1.2, section 2.7).
 /// `virtual_io::tests::a_device_write_to_the_read_only_shadow_is_refused` holds it on every IOMMU.
 pub(crate) fn virtual_io_regions(
-    direct_memory_access_base: u64,
+    direct_memory_access_base: PhysicalMemoryAddress,
     direct_memory_access_size: u64,
-    shadow_base: u64,
+    shadow_base: PhysicalMemoryAddress,
 ) -> [DirectMemoryAccessRegion; 2] {
     [
         DirectMemoryAccessRegion {
-            base: direct_memory_access_base,
+            base: direct_memory_access_base.get(),
             size: direct_memory_access_size,
             writable: true,
         },
         DirectMemoryAccessRegion {
-            base: shadow_base,
+            base: shadow_base.get(),
             size: page_frames::FRAME_BYTES,
             writable: false,
         },

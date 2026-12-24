@@ -5,6 +5,7 @@
 //! splits into child modules of `user`)).
 
 use boot_information_contract::Kind;
+use memory_address_kinds::PhysicalMemoryAddress;
 
 use super::boot_information::{BootInformation, FixedSlot, grant_fixed};
 use super::*;
@@ -538,9 +539,12 @@ fn grant_file_system_disk(
         return None;
     };
     let dma = dma.physical_address();
-    let Some(vid) =
-        crate::virtual_io::register(dev.transport, dma, pages as u64 * FRAME_BYTES, dev.rid)
-    else {
+    let Some(vid) = crate::virtual_io::register(
+        dev.transport,
+        PhysicalMemoryAddress::new(dma),
+        pages as u64 * FRAME_BYTES,
+        dev.rid,
+    ) else {
         crate::println!("  fs disk: REFUSED, the transport did not register it");
         for page in 0..pages as u64 {
             crate::memory::free(PageFrame::from_physical_address(dma + page * FRAME_BYTES));
