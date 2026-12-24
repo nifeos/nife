@@ -31,7 +31,7 @@ extensible_host_controller_interface = { version = "0.1.0-pre.9", git = "https:/
 designware_inter_integrated_circuit = { version = "0.1.0", path = "../designware_inter_integrated_circuit" }
 # The block server answers `blk`, and its block size sets how many card sectors a block is.
 # The NVMe handoff's doorbell stride bound is checked against the crate's doorbell arithmetic.
-non_volatile_memory_express = { version = "0.1.0-pre.8", git = "https://github.com/partsfoundry/non_volatile_memory_express", rev = "680f433d8c6216fb44cb932f7e31355d6a2e1927" }
+non_volatile_memory_express = { version = "0.1.0-pre.9", git = "https://github.com/partsfoundry/non_volatile_memory_express", rev = "c54b130746f08b19fac460f7e9aff1b5af37b548" }
 # The virtio window is drawn from the function's capability list, which `pci` walks.
 pci_configuration_space = "0.1.0"
 # The processor-address type `moho_abi::layout` takes and returns, and the bus address the driver

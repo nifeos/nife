@@ -37,6 +37,7 @@ use driver_process_contract::non_volatile_memory_express::{
     SUBMISSION_RING_FULL, client_window, data_plane_slots, newest_command_status, next_command_id,
     refusal_word, take_completion,
 };
+use memory_address_kinds::VirtualDeviceAddress;
 use moho_abi::block;
 use moho_abi::service_error::Code;
 use non_volatile_memory_express::{Command, CommandId, Completion, Direction, Doorbell, Namespace};
@@ -249,7 +250,13 @@ impl Plane {
         )
         .map_err(|_| u16::MAX)?;
         let cmd = namespace
-            .transfer_command(cid, NSID, block, data_phys, direction)
+            .transfer_command(
+                cid,
+                NSID,
+                block,
+                VirtualDeviceAddress::new(data_phys),
+                direction,
+            )
             .map_err(|_| u16::MAX)?;
         self.transact(cmd)
     }
@@ -393,8 +400,8 @@ fn serve(mut plane: Plane) -> ! {
 fn run_dma_escape(plane: &mut Plane, victim: u64) -> ! {
     let blocks = plane.handoff.blocks_per_transfer;
     let pages = non_volatile_memory_express::PhysicalRegionPagePair {
-        first_entry: victim,
-        second_entry: 0,
+        first_entry: VirtualDeviceAddress::new(victim),
+        second_entry: VirtualDeviceAddress::new(0),
     };
     // disk -> victim: the controller would overwrite a frame outside the region.
     let rd = {
