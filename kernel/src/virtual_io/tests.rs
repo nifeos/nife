@@ -6,8 +6,8 @@ use super::*;
 const VIRTQ_DESC_F_WRITE: u16 = 2;
 
 // Read/write the direct map at a physical address. One set serves both the fake driver region
-// and the fake shadow region below, since they take absolute addresses. Passed to
-// `validate_and_shadow` as `&dyn Fn` (function items coerce).
+// and the fake shadow region below, since they take absolute addresses. `run_q` wraps these
+// functions in closures that unwrap the address.
 fn r16(p: u64) -> u16 {
     // SAFETY: `phys` lies in the DMA region, which `mmu::map_everything` covers, so `phys_to_virt` names mapped memory. Volatile because this is the DRIVER's memory: the validator must read what is there now, not a value the compiler cached.
     unsafe { core::ptr::read_volatile(mmu::phys_to_virt(p) as *const u16) }
@@ -62,18 +62,18 @@ fn run(driver: u64, size: u64, shadow: u64, from: u16, to: u16) -> bool {
 fn run_q(driver: u64, size: u64, shadow: u64, q: u16, from: u16, to: u16) -> bool {
     let block = queue_block(q);
     validate_and_shadow(
-        driver,
+        VirtualDeviceAddress::new(driver),
         size,
-        driver + block + DESCRIPTOR_TABLE_OFFSET_BYTES,
-        driver + block + AVAILABLE_RING_OFFSET_BYTES,
-        shadow + block + DESCRIPTOR_TABLE_OFFSET_BYTES,
-        shadow + block + AVAILABLE_RING_OFFSET_BYTES,
+        PhysicalMemoryAddress::new(driver + block + DESCRIPTOR_TABLE_OFFSET_BYTES),
+        PhysicalMemoryAddress::new(driver + block + AVAILABLE_RING_OFFSET_BYTES),
+        PhysicalMemoryAddress::new(shadow + block + DESCRIPTOR_TABLE_OFFSET_BYTES),
+        PhysicalMemoryAddress::new(shadow + block + AVAILABLE_RING_OFFSET_BYTES),
         from,
         to,
-        &r16,
-        &r64,
-        &w16,
-        &w64,
+        &|p| r16(p.get()),
+        &|p| r64(p.get()),
+        &|p, v| w16(p.get(), v),
+        &|p, v| w64(p.get(), v),
     )
 }
 

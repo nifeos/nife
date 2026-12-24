@@ -3,6 +3,8 @@
 //!
 //! Name: provisional, minted 2026-12-02 (UTC) by lane/1060-xhci-bench-probe.
 
+use memory_address_kinds::VirtualDeviceAddress;
+
 use super::*;
 
 impl Host {
@@ -39,12 +41,14 @@ impl Host {
 
         let endpoint = context::endpoint_index(hub.endpoint());
         let slot_context = SlotContext {
-            entries: endpoint,
+            context_entries: endpoint,
             hub: Some(slot_context_hub(&hub_descriptor)),
             ..device.context
         };
         let status = ProducerRing::new(
-            self.dma_phys + device_base(d) + direct_memory_access::STATUS_RING_OFFSET_BYTES,
+            VirtualDeviceAddress::new(
+                self.dma_phys + device_base(d) + direct_memory_access::STATUS_RING_OFFSET_BYTES,
+            ),
             direct_memory_access::STATUS_RING_ENTRIES,
         );
         zero_page(direct_memory_access::INPUT_CONTEXT);
@@ -55,7 +59,7 @@ impl Host {
             hub_status_endpoint_context(&hub, &hub_descriptor, speed, status.dequeue_pointer()),
         );
         self.command(TransferRequestBlock::configure_endpoint(
-            self.phys(direct_memory_access::INPUT_CONTEXT),
+            VirtualDeviceAddress::new(self.phys(direct_memory_access::INPUT_CONTEXT)),
             device.slot,
         ))?;
         if let Some(device) = self.devices[d].as_mut() {
@@ -119,7 +123,7 @@ impl Host {
         let placed = Host::place(
             &mut hub.status,
             device_base(d) + direct_memory_access::STATUS_RING_OFFSET_BYTES,
-            TransferRequestBlock::normal(buffer, count),
+            TransferRequestBlock::normal(VirtualDeviceAddress::new(buffer), count),
         )
         .is_some();
         if let Some(Device {
@@ -397,7 +401,7 @@ impl Host {
         };
         // A completion for a read that is not outstanding queues nothing, so the reads
         // outstanding never exceed the ring.
-        if hub.status.complete(trb).is_err() {
+        if hub.status.complete(VirtualDeviceAddress::new(trb)).is_err() {
             return;
         }
         if let Some(Device {

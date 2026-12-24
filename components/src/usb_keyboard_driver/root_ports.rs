@@ -2,6 +2,8 @@
 //!
 //! Name: provisional, minted 2026-12-02 (UTC) by lane/1060-xhci-bench-probe.
 
+use memory_address_kinds::VirtualDeviceAddress;
+
 use super::*;
 
 impl Host {
@@ -22,15 +24,15 @@ impl Host {
             capabilities,
             dma_phys: h.data_plane_physical_address,
             commands: ProducerRing::new(
-                phys(direct_memory_access::COMMAND_RING),
+                VirtualDeviceAddress::new(phys(direct_memory_access::COMMAND_RING)),
                 direct_memory_access::RING_ENTRIES,
             ),
             events: EventRing::new(
-                phys(direct_memory_access::EVENT_RING),
+                VirtualDeviceAddress::new(phys(direct_memory_access::EVENT_RING)),
                 direct_memory_access::RING_ENTRIES,
             ),
             interrupt: ProducerRing::new(
-                phys(direct_memory_access::INTERRUPT_RING),
+                VirtualDeviceAddress::new(phys(direct_memory_access::INTERRUPT_RING)),
                 direct_memory_access::RING_ENTRIES,
             ),
             ports_changed: false,
@@ -153,7 +155,7 @@ impl Host {
         self.set_reg64(
             self.capabilities
                 .interrupter(registers::EVENT_RING_DEQUEUE_POINTER_REGISTER),
-            self.events.dequeue_pointer(),
+            self.events.dequeue_pointer().get(),
         );
         self.set_reg64(
             self.capabilities
@@ -173,7 +175,7 @@ impl Host {
         let usbsts = self.op(registers::USB_STATUS_REGISTER);
         self.set_reg(
             usbcmd,
-            registers::COMMAND_RUN | registers::COMMAND_INTERRUPTS,
+            registers::COMMAND_RUN | registers::COMMAND_INTERRUPT_ENABLE,
         );
         let end = deadline(RUN_TIMEOUT_MILLISECONDS);
         while self.reg(usbsts) & registers::STATUS_HALTED != 0 {

@@ -1,0 +1,24 @@
+Falsifies `kernel::user::address_space::tests::a_live_space_synchronizes_each_later_map`.
+
+Architecture: riscv64
+
+The defect removes the step from `map_at`, so a map into a live space runs nothing after it.
+
+Expected to fail: "a map into a live space ran no step".
+
+diff --git a/kernel/src/user/address_space.rs b/kernel/src/user/address_space.rs
+index 3bc75e8dfa..b177206ac0 100644
+--- a/kernel/src/user/address_space.rs
++++ b/kernel/src/user/address_space.rs
+@@ -319,11 +319,6 @@ impl AddressSpace {
+         };
+ 
+         let result = mapper.map(va, phys, flags);
+-        if self.live {
+-            mmu::synchronize_user_tables();
+-            #[cfg(test)]
+-            LIVE_SYNCHRONIZATIONS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+-        }
+         result
+     }
+ 

@@ -42,11 +42,7 @@ pub fn direct_memory_access_write_barrier() {
 /// nifeos/record:notes/riscv-port/hal-leaks.md.
 pub fn sync_icache(va: u64, len: usize) {
     let _ = (va, len);
-    instructions::fence_i();
     // `fence.i` is local and has no broadcast form, so a thread moved to another hart could fetch
     // stale bytes. TCG's coherent icache hides this; the U74 does not.
-    let others = crate::smp::online_harts_mask() & !(1 << crate::cpu::id());
-    if others != 0 {
-        sbi_remote_fence_i(others);
-    }
+    fence_every_hart(instructions::fence_i, sbi_remote_fence_i);
 }

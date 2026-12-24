@@ -43,6 +43,7 @@ members = [
     "crates/byte_sink_fixture",
     "crates/firmware_configuration",
     "crates/graphics_contract",
+    "crates/painter_fixture",
     "crates/small_computer_system_interface_commands",
     "crates/moho_partition_types",
     "crates/designware_inter_integrated_circuit",
@@ -302,11 +303,13 @@ opt-level = 2
 [profile.dev.package.video_terminal]
 opt-level = 2
 # The compositor's and the framebuffer contract's per-pixel functions, for the same reason: the
-# compositor tests compute `compositor::expected_screen_pixel` and the pattern tests
-# `graphics_contract::pixel` for every pixel of the scanout.
+# compositor tests compute `compositor::expected_screen_pixel`, and the pattern tests
+# `painter_fixture::pixel` and `graphics_contract::checksum`, for every pixel of the scanout.
 [profile.dev.package.compositor]
 opt-level = 2
 [profile.dev.package.graphics_contract]
+opt-level = 2
+[profile.dev.package.painter_fixture]
 opt-level = 2
 
 # The benchmarked user programs and the system call wrappers under them, optimised even in a debug

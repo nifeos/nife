@@ -312,7 +312,7 @@ fn every_screen_pixel_distinguishes_its_owner() {
     }
 }
 
-/// A window's pattern is not a fill, is not symmetric, and is nobody else's. The `graphics_contract`
+/// A window's pattern is not a fill, is not symmetric, and is nobody else's. The `painter_fixture::pixel`
 /// pattern tests' properties, per window.
 #[test]
 fn a_window_pattern_cannot_be_produced_by_accident() {

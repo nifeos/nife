@@ -95,7 +95,7 @@ pub fn hub_power_good_milliseconds(descriptor: &HubDescriptors) -> u16 {
 pub fn slot_context_hub(descriptor: &HubDescriptors) -> context::Hub {
     match descriptor {
         HubDescriptors::HighSpeed(descriptor) => context::Hub {
-            ports: descriptor.ports(),
+            port_count: descriptor.ports(),
             multiple_transaction_translators: false,
             think_time: TransactionTranslatorThinkTime::from_bit_times(
                 descriptor.transaction_translator_think_time_bit_times(),
@@ -103,7 +103,7 @@ pub fn slot_context_hub(descriptor: &HubDescriptors) -> context::Hub {
             .unwrap_or(TransactionTranslatorThinkTime::ThirtyTwoBitTimes),
         },
         HubDescriptors::SuperSpeed(descriptor) => context::Hub {
-            ports: descriptor.ports(),
+            port_count: descriptor.ports(),
             multiple_transaction_translators: false,
             think_time: TransactionTranslatorThinkTime::ThirtyTwoBitTimes,
         },
@@ -122,7 +122,7 @@ pub fn hub_depth_request(
 ) -> Result<Option<SetupPacket>, RouteString> {
     match descriptor {
         HubDescriptors::HighSpeed(_) => Ok(None),
-        HubDescriptors::SuperSpeed(_) => set_hub_depth(route.tiers()).map(Some).ok_or(route),
+        HubDescriptors::SuperSpeed(_) => set_hub_depth(route.tier_count()).map(Some).ok_or(route),
     }
 }
 
@@ -618,7 +618,7 @@ mod tests {
         let hub = slot_context_hub(&qemu);
         assert_eq!(
             (
-                hub.ports,
+                hub.port_count,
                 hub.multiple_transaction_translators,
                 hub.think_time
             ),
@@ -634,7 +634,7 @@ mod tests {
         let hub = slot_context_hub(&realtek);
         assert_eq!(
             (
-                hub.ports,
+                hub.port_count,
                 hub.multiple_transaction_translators,
                 hub.think_time
             ),
@@ -1017,7 +1017,7 @@ mod tests {
         let dci = context::endpoint_index(hub.endpoint());
         assert_eq!(dci.get(), 3);
         let slot = SlotContext {
-            entries: dci,
+            context_entries: dci,
             hub: Some(slot_context_hub(&descriptor)),
             ..SlotContext::on_root_port(PortSpeed::SUPER, PortNumber::new(23).unwrap(), dci)
         };
@@ -1036,14 +1036,14 @@ mod tests {
         assert_eq!(high.status_change_bitmap_size_bytes(), 1);
         assert_eq!(hub_power_good_milliseconds(&high), 100);
         let hub = slot_context_hub(&high);
-        assert_eq!(hub.ports, 4);
+        assert_eq!(hub.port_count, 4);
         assert!(!hub.multiple_transaction_translators);
         assert_eq!(
             hub.think_time,
             TransactionTranslatorThinkTime::SixteenBitTimes
         );
         let slot = SlotContext {
-            entries: dci,
+            context_entries: dci,
             hub: Some(hub),
             ..SlotContext::on_root_port(PortSpeed::HIGH, PortNumber::new(2).unwrap(), dci)
         };
@@ -1062,7 +1062,7 @@ mod tests {
         let high_descriptor =
             parse_hub_descriptor(Speed::High, &HIGH_SPEED_HUB_DESCRIPTOR).unwrap();
         let high_hub = SlotContext {
-            entries: dci,
+            context_entries: dci,
             hub: Some(slot_context_hub(&high_descriptor)),
             ..SlotContext::on_root_port(PortSpeed::HIGH, PortNumber::new(2).unwrap(), dci)
         };
@@ -1083,7 +1083,7 @@ mod tests {
         let super_descriptor =
             parse_hub_descriptor(Speed::Super, &SUPER_SPEED_HUB_DESCRIPTOR).unwrap();
         let super_hub = SlotContext {
-            entries: dci,
+            context_entries: dci,
             hub: Some(slot_context_hub(&super_descriptor)),
             ..SlotContext::on_root_port(PortSpeed::SUPER, PortNumber::new(23).unwrap(), dci)
         };

@@ -5,7 +5,7 @@ milestone 705 (the graphical terminal runs full-screen programs)'s step 0a. One 
 three files, and they move together:
 
 - `<name>.rec`, the recording: the bytes the program wrote, with the offsets of its keystrokes.
-- `<name>.expected.txt`, the oracle's screen at each graded checkpoint.
+- `<name>.expected.txt`, the reference screen at each graded checkpoint.
 - the session's row in `manifest.toml`: what ran, when, under which TERM, the checkpoint count,
   and the match count the gate holds.
 
@@ -38,6 +38,29 @@ visible screen at every graded checkpoint, with trailing blanks trimmed, control
 blanks, and the same text-only rule the census states. The generator lands in the tree as a
 host-only dev-dependency of `xtask` when the hold lifts. Until then, regenerating a session's
 screens means repeating that recipe against this file's format.
+
+## Captured data, and corrected screens
+
+This directory holds captured data. Its recordings hold what a program wrote on the day of
+capture, and its expected screens hold what those bytes draw; no tree-wide spelling sweep or
+other mechanical rewrite edits anything here, and the sweeps exclude this directory.
+
+Most committed screens are the oracle's output. These checkpoints hold corrected references,
+which follow the recording bytes rather than the oracle alone:
+
+- `htop.expected.txt` checkpoint 5: the help screen says `s: trace syscalls with strace`, which is
+  what `htop.rec` holds.
+- `vim.expected.txt`, `nvim.expected.txt`, `less.expected.txt` and `nano.expected.txt` checkpoint
+  0: the census line holds `e` and U+0301 (a combining acute) in one cell, which the
+  one-character-per-cell generator dropped.
+- `vttest-2.expected.txt` screens 2.7 and 2.9: the text sits inside the scrolling region, rows 12
+  and 13, with `Push <RETURN>` on row 12. `alacritty_terminal` 0.26.0 lets `ESC[24A` move the
+  cursor out of the region in origin mode and draws the text on the first row. tmux 3.6 and
+  libghostty-vt 1.1.0 draw the corrected rows from the same bytes.
+
+A corrected reference no longer comes from the oracle alone, so a correction can change a
+session's `matches` count in `manifest.toml`. These corrections changed none. Regenerating a
+session with the recipe above loses its corrections, so apply them again.
 
 ## Recording a session again
 

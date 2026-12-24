@@ -723,8 +723,8 @@ self_test_contract = { version = "0.1.0", path = "../crates/self_test_contract" 
 # `unstable` builds the reboot object, whose reasons `reboot` prints (decision 1128 step 10). A
 # program's manifest is carried in its own bytes with `moho_abi::carry!` (milestone 597 (a program
 # carries its manifest in an ELF note), provisional).
-moho_abi = { version = "0.1.0-pre.2", git = "https://github.com/nifeos/moho_abi", rev = "9151e33b5d5a9dcc4f550cc215cfbbae8b710afc", features = ["unstable"] }
-caretaker_start_conventions = { version = "0.1.0", git = "https://github.com/nifeos/caretaker_start_conventions", rev = "b66d7233c885150d87a802a1a21336d8d2af81ba" }
+moho_abi = { version = "0.1.0-pre.2", git = "https://github.com/nifeos/moho_abi", rev = "a48dd443513375ebfe03098032bb13c4cc964dec", features = ["unstable"] }
+caretaker_start_conventions = { version = "0.1.0", git = "https://github.com/nifeos/caretaker_start_conventions", rev = "1c26147fc511516a603aa35c1f5bf8e0e459fb20" }
 # Named here so the first cut's `carry_interfaces!` lists can read these interfaces' ids and
 # versions (milestone 956 (the linked interfaces carry checkable versions)); each program already
 # links them through `user_mode_runtime` or `grant_plan`.
@@ -799,7 +799,7 @@ measured_boot = { version = "0.1.0", git = "https://github.com/nifeos/measured_b
 # and it brings only `measured_boot`, already above.
 installed_programs = { version = "0.1.0", path = "../crates/installed_programs" }
 disk_tree = { version = "0.1.0", path = "../crates/disk_tree" }
-file_system_fixture = { version = "0.1.0", git = "https://github.com/nifeos/file_system_fixture", rev = "40b83ba58b38527e64c1eb7b1b02ecdc67c734b3" }
+file_system_fixture = { version = "0.1.0", git = "https://github.com/nifeos/file_system_fixture", rev = "1d2a1b93a6a7866ba240b12e6cd0525e1019c42a" }
 # The NVMe queue arithmetic (milestone 53's crate, milestone 261's consumer):
 # non_volatile_memory_express.rs is the volatile shell of ring copies and doorbell writes over it,
 # the crate/program pair this tree already uses for `jh7110_entropy` and `line_editor`.
@@ -817,7 +817,7 @@ memory_address_kinds = { version = "0.1.0-pre.1", git = "https://github.com/part
 # descriptors and boot reports, and the xHCI ring and context arithmetic. What it agrees on with the
 # kernel (the handoff, the register window and the bring-up report) is in `driver_process_contract`.
 universal_serial_bus_host = "0.2.0"
-extensible_host_controller_interface = { version = "0.1.0-pre.8", git = "https://github.com/partsfoundry/extensible_host_controller_interface", rev = "9a5245d55d7f575256b02f0576fd745a77e89a62" }
+extensible_host_controller_interface = { version = "0.1.0-pre.9", git = "https://github.com/partsfoundry/extensible_host_controller_interface", rev = "a7f653496a2d9568b127530220b6ffb6380fc3ba" }
 graphics_contract = { version = "0.1.0", path = "../crates/graphics_contract" }
 # The aperture arithmetic `framebuffer_driver` copies through: the clipped geometry, the stride and
 # the byte order, host-tested there because this program has no harness of its own.
@@ -841,9 +841,9 @@ timetable = { version = "0.1.0", path = "../crates/timetable" }
 # names and the manifest format `login.rs` writes at a login and reads at start-up, which neither
 # `timetable` nor `moho_abi::file_system` already owns.
 timetable_store = { version = "0.1.0", path = "../crates/timetable_store" }
-user_mode_runtime = { version = "0.1.0", git = "https://github.com/nifeos/user_mode_runtime", rev = "9096ce30f2b5c028a0c8621148dd8171c3c58ff0" }
+user_mode_runtime = { version = "0.1.0", git = "https://github.com/nifeos/user_mode_runtime", rev = "320b51ef48315adacb82cfd2443e8229566aaaf1" }
 # The heap, for the programs that name one (a program that names none links neither it nor `alloc`).
-memory_region_heap = { version = "0.1.0", git = "https://github.com/nifeos/memory_region_heap", rev = "dc05c4de487c0cef37554dc27ffce39fc09e3e6e" }
+memory_region_heap = { version = "0.1.0", git = "https://github.com/nifeos/memory_region_heap", rev = "4f64dcddd5e724ae1d0f744998b472d68b66d952" }
 video_terminal = { version = "0.1.0", path = "../crates/video_terminal" }
 # The register-block idiom milestone 139 (drive the unsafe count down) round 5 brought to `user` (ruled 2026-08-24: take the
 # dependency for user): compile-time-checked device register layouts for the fixed-layout blocks

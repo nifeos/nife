@@ -24,17 +24,20 @@ sees a double fetch.
 What it does not reach: the crate's `BUGS` entry, a device reading the shadow between the two
 `write64`s of one descriptor. Nothing here models a concurrent reader.
 
+Region: 1 src/lib.rs shadow_one_head sha256:fd15b027ed88e9fba6bb082624b7263445ca330dadb9a0d59cafc79d74ef333d
+
 diff --git a/src/lib.rs b/src/lib.rs
+index 76ebb6cc9d..66f4fa7ee8 100644
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -272,8 +272,8 @@ fn shadow_one_head(
+@@ -316,8 +316,8 @@
          // Copy the validated descriptor into the shadow, byte-for-byte. From here the device reads
          // this, not the driver's copy.
-         let dst = shadow_desc + d as u64 * 16;
--        write64(dst, desc.guest_physical_address);
--        write64(dst + 8, desc.word);
+         let dst = ring_physical_address(shadow_desc, d as u64 * 16);
+-        write64(dst, desc.virtual_device_address.get());
+-        write64(ring_physical_address(dst, 8), desc.word);
 +        write64(dst, read64(src));
-+        write64(dst + 8, read64(src + 8));
++        write64(ring_physical_address(dst, 8), read64(ring_physical_address(src, 8)));
  
          if !desc.has_next() {
              break;

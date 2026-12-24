@@ -9,9 +9,10 @@ and two threads share one space, which §105 (`std::thread::spawn` stays decline
 Expected to fail: the `WrongObject` assertion, which gets `Ok(0)`.
 
 diff --git a/kernel/src/user/address_space_registry.rs b/kernel/src/user/address_space_registry.rs
+index 7040f84fbd..29b1b533a8 100644
 --- a/kernel/src/user/address_space_registry.rs
 +++ b/kernel/src/user/address_space_registry.rs
-@@ -273,9 +273,6 @@ pub(crate) fn bind_user_address_space(
+@@ -277,9 +277,6 @@ pub(crate) fn bind_user_address_space(
      let entry = spaces
          .get_mut(space_entry(name))
          .ok_or(moho_abi::Error::NoSuchSlot)?;
@@ -19,5 +20,5 @@ diff --git a/kernel/src/user/address_space_registry.rs b/kernel/src/user/address
 -        return Err(moho_abi::Error::WrongState);
 -    }
      entry.space.attach_current_cpu_page();
+     entry.space.make_live(); // a refused bind leaves it live, which costs a step on later maps
      let holder = bind(BoundSpace::of(name, &entry.space))?;
-     // A thread that is a process of its own reads slot 0, the space's own page; a process's first

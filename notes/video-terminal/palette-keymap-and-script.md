@@ -77,7 +77,7 @@ a foreign component)'s tests put on the screen. Text on a screen is proved only 
 independent witness can compute the picture. The kernel-side test sends these bytes and predicts
 the framebuffer by running the engine; the host-side scanout check runs the same engine and grades
 what QEMU displays. Neither reads the other's answer, and the terminal component holds none of
-it. `graphics_contract::pixel` and `compositor::SCENE` make the same move for rungs one and two.
+it. `painter_fixture::pixel` and `compositor::SCENE` make the same move for rungs one and two.
 
 `script::COLS` is a literal because this crate does not depend on the framebuffer contract; the
 component and the kernel wiring assert at compile time that the two agree. The greeting is built

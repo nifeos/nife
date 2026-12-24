@@ -68,9 +68,9 @@ free abbreviations 5
 glyph_atlas abbreviations 16
 glyph_atlas prose_acronyms 1
 grant_plan abbreviations 78
-graphics_contract abbreviations 9
-graphics_contract prose_acronyms 7
-graphics_contract readme_acronyms 2
+graphics_contract abbreviations 6
+graphics_contract prose_acronyms 6
+graphics_contract readme_acronyms 1
 hot_swap_contract abbreviations 40
 hot_swap_contract prose_acronyms 7
 hot_swap_contract readme_acronyms 2

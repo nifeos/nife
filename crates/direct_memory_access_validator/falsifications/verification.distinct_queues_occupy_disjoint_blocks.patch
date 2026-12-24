@@ -23,10 +23,12 @@ assert!(RINGS_END_OFFSET_BYTES <= RING_BLOCK_BYTES) }`, deliberately, so the lay
 error is a build failure rather than a proof failure. A patch expressing it would
 not compile, and a falsification that does not run proves nothing.
 
+Region: 1 src/lib.rs queue_block sha256:357e055d6317467f69bb3814bef08dc11c5db7d83e7bc9b6fe84f313a772fb66
+
 diff --git a/src/lib.rs b/src/lib.rs
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -302,8 +302,8 @@ pub const MAXIMUM_QUEUES: u64 = 2;
+@@ -346,8 +346,8 @@
  /// descriptor table, available ring, and used ring sit at `queue_block(q)` plus
  /// `DESCRIPTOR_TABLE_OFFSET_BYTES`, `AVAILABLE_RING_OFFSET_BYTES` and `USED_RING_OFFSET_BYTES`,
  /// so distinct queues validate on disjoint blocks and never read or write each other's rings.

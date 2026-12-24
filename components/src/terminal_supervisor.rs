@@ -554,6 +554,7 @@ impl<'a> Child<'a> {
     /// reserve is free again when the answer goes back. `NEEDS_RESERVE`, retryable, when nothing
     /// was lent or what was lent cannot hold an instance and its handoff. Its budget holds one bay;
     /// the reserve (`supervisor::SWAP_RESERVE_PAGES`) arrives by `LEND` on the swap endpoint.
+    /// A hang on either hop is `REPLACED_HUNG`, with the milliseconds that hop waited for.
     fn swap_through_reserve(&mut self, sup: &Supervisor, lent: &mut Option<u64>) -> (u64, u64) {
         let Some(reserve) = *lent else {
             return (s::NEEDS_RESERVE, 0);
@@ -570,7 +571,7 @@ impl<'a> Child<'a> {
             self.places[1] = reserve;
             self.run = run as u64;
         }
-        let out = if self.current == 0 {
+        let mut out = if self.current == 0 {
             match self.hop(sup) {
                 None => (s::NEEDS_RESERVE, 2),
                 Some(Hop::RolledBack(why)) => (s::ROLLED_BACK, why),
@@ -583,7 +584,8 @@ impl<'a> Child<'a> {
         if self.current == 1 {
             // Home, with the image now running, which reads its own blob.
             match self.hop(sup) {
-                Some(Hop::Swapped | Hop::Hung(_)) => {}
+                Some(Hop::Swapped) => {}
+                Some(Hop::Hung(waited)) => out = (s::REPLACED_HUNG, waited),
                 Some(Hop::RolledBack(why)) => return (s::IN_RESERVE, why),
                 None => fail(),
             }
