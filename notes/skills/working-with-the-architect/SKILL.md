@@ -29,11 +29,12 @@ person paying decides how many run.
 
 ## Put each decision on its item, background first
 
-A decision that fails the two-way test goes on its item as one `Ask:` comment: plain background
-first, then lettered options with what reversing each costs, then the recommendation with its
-reason. No session brings a decision in chat or keeps a buffer of them. The [decisions
-skill](../decisions/SKILL.md) holds the test, the comment and the hold, beside the seven questions
-a fork must answer before it arrives.
+A decision that fails the two-way test goes on its item as one `Ask:` comment: plain background,
+then lettered options with what reversing each costs, then the recommendation with its reason. No
+session brings a decision in chat or keeps a buffer of them.
+[Asking for a ruling](https://github.com/nifeos/agent_workflow/blob/main/skills/writing/SKILL.md#asking-for-a-ruling)
+holds the test, the comment and the hold. The [decisions skill](../decisions/SKILL.md) holds the
+seven questions a fork must answer before it arrives.
 
 ## Report short, outcome first, and faithfully
 
@@ -53,10 +54,11 @@ UTC). Do not ask an architect to approve each one.
 Escalate what the standing rules say to escalate: an edit to a `nifeos/record:design/decisions/`
 section, the system call surface, a new dependency, a name, a departure from a brief. Only a
 decision that fails the two-way test reaches the architect, and the repository owner reviews its
-`Ask:` comment. [§88 (`needs-architect` as a required
-check)](https://github.com/nifeos/record/blob/main/design/decisions/0088-needs-architect-as-a-check.md)
-is the gate, and the [decisions skill](../decisions/SKILL.md) holds the test, the label and who
-adds it, the hold and the ask.
+`Ask:` comment.
+[§88 (`needs-architect` as a required check)](https://github.com/nifeos/record/blob/main/design/decisions/0088-needs-architect-as-a-check.md)
+is the gate, and the [decisions skill](../decisions/SKILL.md) holds the label and who adds it.
+[Asking for a ruling](https://github.com/nifeos/agent_workflow/blob/main/skills/writing/SKILL.md#asking-for-a-ruling)
+holds the test, the hold and the ask.
 
 ## Words
 
