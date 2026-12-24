@@ -19,10 +19,10 @@
 
 //! # What it proves
 //!
-//! It paints [`graphics_contract::pixel`], a per-coordinate function rather than a fill, then flushes, then
+//! It paints [`painter_fixture::pixel`], a per-coordinate function rather than a fill, then flushes, then
 //! **reads the whole surface back and digests it**. The digest and the index of the first wrong pixel
 //! go to the report endpoint, where the kernel test compares them against a value it computed itself
-//! from the contract. So a pass means the pattern this process wrote is the pattern that was in the
+//! from the same crate. So a pass means the pattern this process wrote is the pattern that was in the
 //! frames the device read, byte for byte, and the driver agreed about it from its own address space.
 //! See nifeos/record:notes/framebuffer-contract.md for what that does and does not prove about the screen.
 //!
@@ -37,6 +37,7 @@
 #![no_main]
 
 use graphics_contract as gfx;
+use painter_fixture::{NO_MISMATCH, PAINTED, first_mismatch, pixel};
 use user_mode_runtime::mapped_window::MappedWindow;
 use user_mode_runtime::{call, exit, send};
 
@@ -113,10 +114,10 @@ fn start(_arg0: u64, _arg1: u64, _arg2: u64) -> ! {
 
     // Paint. Every pixel is a function of its coordinates, so no accident produces this buffer:
     // zeroed memory, a fill, a loop that never advanced, and a transposed or shifted write all fail
-    // the digest below (crates/graphics_contract asserts exactly those properties on the host).
+    // the digest below (crates/painter_fixture asserts exactly those properties on the host).
     for y in 0..h {
         for x in 0..w {
-            px_write((y * w + x) as usize, gfx::pixel(x, y));
+            px_write((y * w + x) as usize, pixel(x, y));
         }
     }
 
@@ -149,8 +150,8 @@ fn start(_arg0: u64, _arg1: u64, _arg2: u64) -> ! {
     // digest is position sensitive, so a surface that came back shifted, mirrored, truncated, or
     // stale cannot match.
     let digest = gfx::checksum(px_read);
-    let mismatch = gfx::first_mismatch(px_read).map_or(gfx::NO_MISMATCH, |i| i as u64);
-    send(REPORT, gfx::status::PAINTED, digest, mismatch);
+    let mismatch = first_mismatch(px_read).map_or(NO_MISMATCH, |i| i as u64);
+    send(REPORT, PAINTED, digest, mismatch);
 
     // One-shot: reported, so exit and be reaped rather than spin.
     exit();
