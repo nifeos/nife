@@ -475,10 +475,11 @@ dependencies = [
 
 [[package]]
 name = "e1000e_ethernet"
-version = "0.1.0-pre.8"
-source = "git+https://github.com/partsfoundry/e1000e_ethernet?rev=85f22e1ed5e68c7cb30116b1ad85faafa97f470e#85f22e1ed5e68c7cb30116b1ad85faafa97f470e"
+version = "0.1.0-pre.9"
+source = "git+https://github.com/partsfoundry/e1000e_ethernet?rev=f33a364ab1fddef378fee1c1e2de66d60ce6c439#f33a364ab1fddef378fee1c1e2de66d60ce6c439"
 dependencies = [
  "ethernet_link_state",
+ "ethernet_physical_layer_device",
  "memory_address_kinds",
 ]
 
@@ -492,6 +493,14 @@ checksum = "877a4ace8713b0bcf2a4e7eec82529c029f1d0619886d18145fea96c3ffe5c0f"
 name = "ethernet_link_state"
 version = "0.1.0-pre.1"
 source = "git+https://github.com/partsfoundry/ethernet_link_state?rev=d608c86cd4e83bc9c24069e0b15bbb4b4295e133#d608c86cd4e83bc9c24069e0b15bbb4b4295e133"
+
+[[package]]
+name = "ethernet_physical_layer_device"
+version = "0.1.0-pre.1"
+source = "git+https://github.com/partsfoundry/ethernet_physical_layer_device?rev=d43779e1ba9a5c2d91fb624ee869cce999e189b3#d43779e1ba9a5c2d91fb624ee869cce999e189b3"
+dependencies = [
+ "ethernet_link_state",
+]
 
 [[package]]
 name = "ext4_server"
@@ -643,6 +652,9 @@ dependencies = [
 [[package]]
 name = "graphics_contract"
 version = "0.1.0"
+dependencies = [
+ "driver_process_contract",
+]
 
 [[package]]
 name = "hash32"

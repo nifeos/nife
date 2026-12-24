@@ -304,10 +304,11 @@ opt-level = 2
 opt-level = 2
 # The compositor's and the framebuffer contract's per-pixel functions, for the same reason: the
 # compositor tests compute `compositor::expected_screen_pixel`, and the pattern tests
-# `painter_fixture::pixel` and `graphics_contract::checksum`, for every pixel of the scanout.
+# `painter_fixture::pixel` and `driver_process_contract::display::checksum`, for every pixel of the
+# scanout.
 [profile.dev.package.compositor]
 opt-level = 2
-[profile.dev.package.graphics_contract]
+[profile.dev.package.driver_process_contract]
 opt-level = 2
 [profile.dev.package.painter_fixture]
 opt-level = 2
