@@ -3,6 +3,8 @@
 //!
 //! Name: provisional (lane maintainer/split-parents-to-zero, 2026-10-13 UTC).
 
+use memory_address_kinds::VirtualCpuAddress;
+
 use super::*;
 
 /// Give up the CPU voluntarily.
@@ -18,7 +20,7 @@ pub fn exit() -> ! {
 /// `SYSTEM_CALL_EXIT_THREAD`: end the calling thread, and its process only if no other
 /// member runs. `word`, if not zero, is cleared and its address wait waiters woken first: see
 /// `address_wait::clear_and_wake`. Never returns.
-pub fn exit_thread(word: u64) -> ! {
+pub fn exit_thread(word: VirtualCpuAddress) -> ! {
     address_wait::clear_and_wake(word);
     depart(moho_abi::fault::EVENT_EXIT, 0, 0, false)
 }

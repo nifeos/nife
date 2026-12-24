@@ -4,6 +4,7 @@
 //!
 //! Name: provisional (milestone 812's lane, 2026-10-10 UTC).
 
+use memory_address_kinds::VirtualCpuAddress;
 use moho_abi::Error;
 
 use crate::arch::exceptions::TrapFrame;
@@ -27,7 +28,13 @@ pub(super) fn thread_control_block_invoke(
             if !rights.allows(Rights::WRITE) {
                 return Err(Error::NotPermitted);
             }
-            thread_control_block_configure(tid, a0, a1, a2, frame.arg(5))
+            thread_control_block_configure(
+                tid,
+                VirtualCpuAddress::new(a0),
+                VirtualCpuAddress::new(a1),
+                a2,
+                frame.arg(5),
+            )
         }
         moho_abi::thread_control_block::SET_THREAD_POINTER => {
             if !rights.allows(Rights::WRITE) {
@@ -73,8 +80,8 @@ pub(super) fn thread_control_block_invoke(
 #[inline(never)]
 fn thread_control_block_configure(
     tid: crate::thread::ThreadId,
-    entry: u64,
-    stack: u64,
+    entry: VirtualCpuAddress,
+    stack: VirtualCpuAddress,
     aspace_slot: u64,
     thread_pointer: u64,
 ) -> Result<i64, Error> {

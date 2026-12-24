@@ -14,6 +14,7 @@
 //!   mechanism, so these tests wait for members to go rather than asserting they are gone the
 //!   instant a process ends. `nifeos/record:notes/processes.md` records it.
 
+use memory_address_kinds::VirtualCpuAddress;
 use moho_abi::Error;
 use moho_abi::address_wait::{PRIVATE, WIDTH_32_BITS};
 use moho_abi::fault::{EVENT_EXIT, FAULT_RENDEZVOUS_SLOT};
@@ -320,7 +321,10 @@ fn two_threads_of_one_process_share_its_space_its_table_and_an_address_wait() {
     let flags = PRIVATE | WIDTH_32_BITS;
     sched::start_thread_control_block(waiter, [0, VA, flags, 0]).expect("start the waiter");
     assert!(
-        wait_for(5, || sched::address_wait_waiters(space, VA) == 1),
+        wait_for(5, || sched::address_wait_waiters(
+            space,
+            VirtualCpuAddress::new(VA)
+        ) == 1),
         "the waiter never parked on the shared word",
     );
     sched::start_thread_control_block(waker, [0, VA, flags, 0]).expect("start the waker");
@@ -1066,7 +1070,10 @@ fn park_waiter(waiter: u64, space: u64, pid: sched::ProcessId) {
     .expect("insert the address space");
     sched::start_thread_control_block(waiter, [0, VA, PRIVATE | WIDTH_32_BITS, 0]).expect("start");
     assert!(
-        wait_for(5, || sched::address_wait_waiters(space, VA) == 1),
+        wait_for(5, || sched::address_wait_waiters(
+            space,
+            VirtualCpuAddress::new(VA)
+        ) == 1),
         "the waiter never parked",
     );
     assert!(
@@ -1333,7 +1340,10 @@ fn a_member_stranded_killed_on_an_address_wait_is_finished_and_reaped() {
     );
     sched::start_thread_control_block(waiter, [0, VA, PRIVATE | WIDTH_32_BITS, 0]).expect("start");
     assert!(
-        wait_for(5, || sched::address_wait_waiters(space, VA) == 1),
+        wait_for(5, || sched::address_wait_waiters(
+            space,
+            VirtualCpuAddress::new(VA)
+        ) == 1),
         "the waiter never parked",
     );
     assert!(
@@ -1348,7 +1358,7 @@ fn a_member_stranded_killed_on_an_address_wait_is_finished_and_reaped() {
         "a member stranded killed on an address wait was never finished",
     );
     assert_eq!(
-        sched::address_wait_waiters(space, VA),
+        sched::address_wait_waiters(space, VirtualCpuAddress::new(VA)),
         0,
         "the finished member is still on the address wait"
     );
@@ -1401,7 +1411,7 @@ fn a_member_killed_while_switching_out_finishes_itself_once_off_its_core() {
         "a member killed while switching out was never finished",
     );
     assert_eq!(
-        sched::address_wait_waiters(space, VA),
+        sched::address_wait_waiters(space, VirtualCpuAddress::new(VA)),
         0,
         "the finished member is still on the address wait"
     );
@@ -1455,8 +1465,10 @@ fn destroying_a_process_walks_the_thread_table_once_for_all_its_members() {
             .expect("start");
     }
     assert!(
-        wait_for(5, || sched::address_wait_waiters(space, VA)
-            == PARKED_MEMBERS),
+        wait_for(5, || sched::address_wait_waiters(
+            space,
+            VirtualCpuAddress::new(VA)
+        ) == PARKED_MEMBERS),
         "the members never all parked",
     );
     assert!(
@@ -1717,7 +1729,10 @@ fn a_member_that_has_left_does_not_name_a_freed_table() {
     );
     sched::start_thread_control_block(waiter, [0, VA, PRIVATE | WIDTH_32_BITS, 0]).expect("start");
     assert!(
-        wait_for(5, || sched::address_wait_waiters(space, VA) == 1),
+        wait_for(5, || sched::address_wait_waiters(
+            space,
+            VirtualCpuAddress::new(VA)
+        ) == 1),
         "the waiter never parked",
     );
     assert!(
@@ -1917,7 +1932,10 @@ fn destroying_a_process_whose_members_sleep_frees_the_callers_it_collected() {
 
     sched::start_thread_control_block(waiter, [0, VA, PRIVATE | WIDTH_32_BITS, 0]).expect("start");
     assert!(
-        wait_for(5, || sched::address_wait_waiters(space, VA) == 1),
+        wait_for(5, || sched::address_wait_waiters(
+            space,
+            VirtualCpuAddress::new(VA)
+        ) == 1),
         "the waiter never parked",
     );
     assert!(

@@ -13,11 +13,11 @@ the user half, which gets the thread's current-CPU page instead of `BadPointer`.
 diff --git a/kernel/src/sched/configure.rs b/kernel/src/sched/configure.rs
 --- a/kernel/src/sched/configure.rs
 +++ b/kernel/src/sched/configure.rs
-@@ -202,7 +202,8 @@
+@@ -210,7 +210,8 @@
  ///
  /// Name: provisional (lane/x86-noncanonical-user-rip, 2026-12-08 UTC).
- fn is_user_entry(entry: u64, user_sp: u64) -> bool {
--    is_user_address(entry) && is_user_address(user_sp)
+ fn is_user_entry(entry: VirtualCpuAddress, user_sp: VirtualCpuAddress) -> bool {
+-    is_user_address(entry.get()) && is_user_address(user_sp.get())
 +    let _ = (entry, user_sp);
 +    true
  }

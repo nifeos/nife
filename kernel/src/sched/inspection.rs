@@ -197,7 +197,7 @@ pub fn overwrite_embryo_entry(tid: ThreadId, entry: u64) -> Option<()> {
     if t.handshake.state != State::Embryo {
         return None;
     }
-    t.entry.0 = entry;
+    t.entry.0 = memory_address_kinds::VirtualCpuAddress::new(entry);
     Some(())
 }
 
