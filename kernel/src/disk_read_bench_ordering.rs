@@ -9,7 +9,6 @@
 //! `SQID`, phase tag and status. The EL0 server checks some of these itself; this audit does not
 //! lean on that. Before each read it overwrites dwords 0 to 2 of every completion entry with all
 //! ones (the phase tag stays), so a field the controller did not write this lap shows.
-//!
 //! Read-only on the disk: the audit requires the `READ` opcode in every submission slot.
 //!
 //! # BUGS
@@ -17,13 +16,14 @@
 //!   write. Where PCIe DMA is not cache coherent, a failure could be the cache and not the driver.
 //! - The audit starts from the newest command the first read leaves in the rings, so it checks that
 //!   later commands follow on, not the absolute position the pair started at.
+//!
 //! Name: provisional, minted 2026-12-09 (UTC) by lane/nvme-ordering-bench.
 
 use driver_process_contract::non_volatile_memory_express::{
     DISK_TREE_WINDOW, FIRST_TRANSFER_PAGE, IO_COMPLETION_QUEUE_PAGE, IO_QUEUE_ENTRIES, IO_QUEUE_ID,
     IO_SUBMISSION_QUEUE_PAGE,
 };
-use file_system_contract::block;
+use moho_abi::block;
 
 use crate::println;
 use crate::user::non_volatile_memory_express_service::Wiring;
@@ -79,19 +79,21 @@ impl Rings {
         }
     }
 
-    fn dword(base: usize, slot: usize, size: usize, dword: usize) -> u32 {
+    fn read_u32(base: usize, slot: usize, size: usize, double_word_index: usize) -> u32 {
         // SAFETY: `base` is a ring page of the data-plane run, which the direct map covers, and
         // `slot < ENTRIES` keeps the entry inside it. The server is blocked in a request this
         // thread is not making, so nothing else writes the host side of it.
-        unsafe { core::ptr::read_volatile((base + slot * size + dword * 4) as *const u32) }
+        unsafe {
+            core::ptr::read_volatile((base + slot * size + double_word_index * 4) as *const u32)
+        }
     }
 
-    fn submission_dword(&self, slot: usize, dword: usize) -> u32 {
-        Self::dword(self.submission, slot, 64, dword)
+    fn submission_double_word(&self, slot: usize, double_word_index: usize) -> u32 {
+        Self::read_u32(self.submission, slot, 64, double_word_index)
     }
 
     fn completion(&self, slot: usize) -> Entry {
-        let word = |dword| Self::dword(self.completion, slot, 16, dword);
+        let word = |double_word_index| Self::read_u32(self.completion, slot, 16, double_word_index);
         let (two, three) = (word(2), word(3));
         Entry {
             phase: three >> 16 & 1 == 1,
@@ -105,11 +107,11 @@ impl Rings {
     /// Overwrite dwords 0 to 2 of every completion entry, leaving the phase tag in dword 3.
     fn poison_completions(&self) {
         for slot in 0..ENTRIES {
-            for dword in 0..3 {
-                // SAFETY: as `dword`; no command is in flight, so the controller is not writing.
+            for double_word_index in 0..3 {
+                // SAFETY: as `read_u32`; no command is in flight, so the controller is not writing.
                 unsafe {
                     core::ptr::write_volatile(
-                        (self.completion + slot * 16 + dword * 4) as *mut u32,
+                        (self.completion + slot * 16 + double_word_index * 4) as *mut u32,
                         POISON,
                     );
                 }
@@ -120,8 +122,10 @@ impl Rings {
         core::sync::atomic::fence(core::sync::atomic::Ordering::SeqCst);
     }
 
-    fn completion_dword_is_poison(&self, slot: usize) -> bool {
-        (0..3).any(|dword| Self::dword(self.completion, slot, 16, dword) == POISON)
+    fn completion_double_word_is_poison(&self, slot: usize) -> bool {
+        (0..3).any(|double_word_index| {
+            Self::read_u32(self.completion, slot, 16, double_word_index) == POISON
+        })
     }
 }
 
@@ -154,19 +158,15 @@ fn audit(rings: &Rings, newest: &Newest, command: u64) -> Result<(), Mismatch> {
             expected,
             found,
         };
-        if rings.completion_dword_is_poison(slot) {
+        if rings.completion_double_word_is_poison(slot) {
             return Err(bad("completion dwords 0..3 rewritten this lap", 0, POISON));
         }
         let expected_id = newest.command_id.wrapping_sub(back as u16);
-        let sent = rings.submission_dword(slot, 0);
+        let sent = rings.submission_double_word(slot, 0);
         let got = rings.completion(slot);
         let checks: [(&'static str, u32, u32); 7] = [
             ("submission opcode", OPCODE_READ, sent & 0xff),
-            (
-                "submission command id",
-                expected_id.into(),
-                (sent >> 16).into(),
-            ),
+            ("submission command id", expected_id.into(), sent >> 16),
             (
                 "completion command id",
                 expected_id.into(),
@@ -233,7 +233,7 @@ pub(crate) fn run(disk: &Wiring, total_blocks: u64) -> Result<Clean, &'static st
     let reads = COMMANDS / COMMANDS_PER_READ;
     let (mut submission_laps, mut completion_laps) = (0, 0);
     let (mut seen_submission, mut seen_completion) = (
-        rings.submission_dword(0, 0) >> 16,
+        rings.submission_double_word(0, 0) >> 16,
         rings.completion(0).command_id as u32,
     );
     for index in 1..=reads {
@@ -266,7 +266,7 @@ pub(crate) fn run(disk: &Wiring, total_blocks: u64) -> Result<Clean, &'static st
         // Laps are counted from the rings, not from the arithmetic above: slot 0 of each ring
         // holds a different command identifier once per lap.
         let (now_submission, now_completion) = (
-            rings.submission_dword(0, 0) >> 16,
+            rings.submission_double_word(0, 0) >> 16,
             rings.completion(0).command_id as u32,
         );
         submission_laps += u64::from(now_submission != seen_submission);
