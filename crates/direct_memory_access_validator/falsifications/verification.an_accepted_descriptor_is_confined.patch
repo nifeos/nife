@@ -23,10 +23,12 @@ The harness still catches that, and it is the more obvious of the two defects; i
 replaced rather than kept because a harness carries one record and the guard-drop was
 never the blind spot.
 
+Region: 1 src/lib.rs Desc::is_indirect sha256:be91c62a823b31f33837e55323de33f845deec97fb43c5f3823513792fff63da
+
 diff --git a/src/lib.rs b/src/lib.rs
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -101,7 +101,7 @@ impl Desc {
+@@ -139,7 +139,7 @@
      /// Whether `F_INDIRECT` is set: the buffer holds a table of further descriptors rather than
      /// data, which this validator refuses to chase (see the confinement decision above).
      pub const fn is_indirect(self) -> bool {

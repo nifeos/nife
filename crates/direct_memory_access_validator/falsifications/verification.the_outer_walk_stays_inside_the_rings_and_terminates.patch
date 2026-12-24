@@ -13,13 +13,16 @@ closures rather than in its body, so that assertion is where this property is
 actually stated. Confirmed: one failing check, located in this harness's
 `read64` closure at the line holding that assertion.
 
+Region: 1 src/lib.rs validate_and_shadow sha256:efbff33e4bff80331684de323de81f39d6da2ccb460d04a931b4dc14e7b696e3
+
 diff --git a/src/lib.rs b/src/lib.rs
+index 76ebb6cc9d..e54b184695 100644
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -200,9 +200,6 @@ pub fn validate_and_shadow(
+@@ -239,9 +239,6 @@
      while idx != to_idx {
          let slot = (idx % qsize) as u64;
-         let head = read16(driver_avail + 4 + slot * 2);
+         let head = read16(ring_physical_address(driver_avail, 4 + slot * 2));
 -        if head >= qsize {
 -            return false; // head index out of the descriptor table
 -        }
