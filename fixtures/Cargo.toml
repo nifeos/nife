@@ -640,7 +640,7 @@ bench = false
 components = { version = "0.1.0", path = "../components" }
 driver_process_contract = { version = "0.1.0", path = "../crates/driver_process_contract" }
 universal_serial_bus_host = "0.2.0"
-extensible_host_controller_interface = { version = "0.1.0-pre.9", git = "https://github.com/partsfoundry/extensible_host_controller_interface", rev = "a7f653496a2d9568b127530220b6ffb6380fc3ba" }
+extensible_host_controller_interface = { version = "0.1.0-pre.10", git = "https://github.com/partsfoundry/extensible_host_controller_interface", rev = "2ae91133576c43cb04a7e8564a0ebbcb1e2a36f8" }
 moho_abi = { version = "0.1.0-pre.2", git = "https://github.com/nifeos/moho_abi", rev = "a48dd443513375ebfe03098032bb13c4cc964dec" }
 # The processor-address type `moho_abi::layout` takes and returns.
 memory_address_kinds = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/memory_address_kinds", rev = "708ac40ed8bbff77d27d8727938f4d90e5e0404d" }

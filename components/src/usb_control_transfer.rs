@@ -76,7 +76,10 @@ pub fn place_control_transfer(
     let mut place = |block| {
         let placement = ring.try_enqueue(block)?;
         put(placement);
-        Some(ring.entry_physical_address(placement.index).get())
+        Some(
+            ring.entry_direct_memory_access_bus_address(placement.index)
+                .get(),
+        )
     };
     place(setup)?;
     let data_at = match data {
