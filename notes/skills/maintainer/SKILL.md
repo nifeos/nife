@@ -8,9 +8,7 @@ description: >-
 
 # The maintainer and the steward
 
-Moved whole from `AGENTS.md` on 2026-10-06 (UTC) by lane/agents-md-skills, wording unchanged apart
-from heading levels and link paths, so where it says "this file" it means `AGENTS.md`. Its name was
-ratified by calef on 2026-10-06 (UTC); notes/skills/README.md records it.
+This skill's name was ratified by calef on 2026-10-06 (UTC); notes/skills/README.md records it.
 
 A maintainer briefs, gates and merges against [the developer lane](../developer-lane/SKILL.md), so
 read that too. Forks and work held for an architect are in [decisions](../decisions/SKILL.md).
