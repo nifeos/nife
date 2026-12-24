@@ -8,7 +8,7 @@
 //! See nifeos/record:notes/riscv-port/memory.md.
 
 use core::ffi::c_void;
-use core::sync::atomic::{AtomicBool, AtomicU64, Ordering, fence};
+use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use page_tables::{Flags, Half, MapError, Mapper, PAGE_SIZE, PageSize, PageTable};
 
@@ -862,19 +862,11 @@ pub fn asid_of(satp: u64) -> u16 {
 ///
 /// Local `sfence.vma x0, asid` first, which leaves the global kernel half alone, then an SBI RFENCE
 /// that returns once every other online hart has run it. See nifeos/record:notes/riscv-tlb-shootdown.md.
-///
-/// The fence between the two: either the mask load sees a joining hart, or that hart's
-/// `sfence.vma` after its join sees this table write.
 pub fn flush_asid(asid: u16) {
-    // Local first: it orders this hart's page-table writes before the others are told.
-    instructions::sfence_vma_asid(asid as u64);
-    // PAIR: the fence after the `ONLINE_MASK` join in `secondary_main` (`smp.rs`).
-    fence(Ordering::SeqCst);
-
-    let others = crate::smp::online_harts_mask() & !(1usize << crate::cpu::id());
-    if others != 0 {
-        super::sbi_remote_sfence_vma_asid(others, asid);
-    }
+    super::fence_every_hart(
+        || instructions::sfence_vma_asid(asid as u64),
+        |others| super::sbi_remote_sfence_vma_asid(others, asid),
+    );
 }
 
 /// Let S-mode load and store through `U` pages (`sstatus.SUM`) when `allowed`, else forbid it;
@@ -1020,9 +1012,8 @@ pub(crate) fn next_mapped_at(
 /// `PageFrame::MAP`. Name provisional (lane 2451, 2026-10-20 UTC).
 ///
 /// Holds the span mapped so far. The drop fences each page locally and every other hart once, or
-/// sweeps every translation if the run created a table ([`flush_new_leaf`] has the rule). Either
-/// the drop's mask load sees a joining hart, or that hart's `sfence.vma` after its join sees these
-/// table writes. See nifeos/record:notes/riscv-port/memory.md.
+/// sweeps every translation if the run created a table ([`flush_new_leaf`] has the rule). See
+/// nifeos/record:notes/riscv-port/memory.md.
 pub(crate) struct UserMapBatch {
     lo: u64,
     hi: u64,
@@ -1072,15 +1063,17 @@ impl Drop for UserMapBatch {
         if self.lo >= self.hi {
             return;
         }
-        for va in (self.lo..self.hi).step_by(PAGE_SIZE as usize) {
-            instructions::sfence_vma_page(va);
-        }
-        // PAIR: the fence after the `ONLINE_MASK` join in `secondary_main` (`smp.rs`).
-        fence(Ordering::SeqCst);
-        let others = crate::smp::online_harts_mask() & !(1usize << crate::cpu::id());
-        if others != 0 {
-            super::sbi_remote_sfence_vma(others, self.lo as usize, (self.hi - self.lo) as usize);
-        }
+        super::fence_every_hart(
+            || {
+                for va in (self.lo..self.hi).step_by(PAGE_SIZE as usize) {
+                    instructions::sfence_vma_page(va);
+                }
+            },
+            |others| {
+                let size = (self.hi - self.lo) as usize;
+                super::sbi_remote_sfence_vma(others, self.lo as usize, size);
+            },
+        );
     }
 }
 
@@ -1177,17 +1170,10 @@ pub(crate) fn map_page(va: u64, pa: u64, flags: Flags) -> Result<(), MapError> {
 }
 
 /// Sweep every translation, on this hart and on every other online hart.
-///
-/// Either the mask load sees a joining hart, or that hart's `sfence.vma` after its join sees the
-/// table write.
 fn flush_every_translation() {
-    instructions::sfence_vma_all();
-    // PAIR: the fence after the `ONLINE_MASK` join in `secondary_main` (`smp.rs`).
-    fence(Ordering::SeqCst);
-    let others = crate::smp::online_harts_mask() & !(1usize << crate::cpu::id());
-    if others != 0 {
+    super::fence_every_hart(instructions::sfence_vma_all, |others| {
         super::sbi_remote_sfence_vma(others, 0, super::remote_fence::SBI_RFENCE_ALL);
-    }
+    });
 }
 
 /// What follows making a user address space's entries visible to a hart that may walk them:
@@ -1242,22 +1228,16 @@ pub(crate) fn unmap_page(va: u64) -> Result<u64, MapError> {
 /// `page_tables::TranslationLookasideBufferFlush`.
 ///
 /// `sfence.vma` orders the preceding page-table write and completes locally, so the local fence
-/// needs no barrier. The load of the mask does. Either this load sees the joining hart, or that
-/// hart's `sfence.vma` after its join sees this table write. Other harts get an SBI RFENCE once
-/// they are online.
+/// needs no barrier. Other harts get an SBI RFENCE once they are online.
 pub(crate) fn flush_tlb(va: u64) {
     #[cfg(test)]
     if va == WATCHED_PAGE.load(Ordering::Relaxed) {
         WATCHED_PAGE_FLUSHES.fetch_add(1, Ordering::Relaxed);
     }
-    instructions::sfence_vma_page(va);
-    // PAIR: the fence after the `ONLINE_MASK` join in `secondary_main` (`smp.rs`).
-    fence(Ordering::SeqCst);
-
-    let others = crate::smp::online_harts_mask() & !(1usize << crate::cpu::id());
-    if others != 0 {
-        super::sbi_remote_sfence_vma(others, va as usize, PAGE_SIZE as usize);
-    }
+    super::fence_every_hart(
+        || instructions::sfence_vma_page(va),
+        |others| super::sbi_remote_sfence_vma(others, va as usize, PAGE_SIZE as usize),
+    );
 }
 
 /// Whether paging is on: `satp`'s MODE field is not Bare (0). True from `boot.s`'s Sv39 switch on.

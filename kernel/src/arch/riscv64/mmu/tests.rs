@@ -376,3 +376,25 @@ fn the_satp_carries_the_address_spaces_asid() {
         "two address spaces share a root table",
     );
 }
+
+/// **A maintenance round masks interrupts even when its caller did not.** Both halves of a round
+/// run on one core, because the local half covers the core that runs it and the mask leaves out the
+/// core that reads it. One hart is enough: the witness is set before the mask is read.
+///
+/// Falsification: replayable `kernel/falsifications/arch.riscv64.mmu.tests.a_fence_round_masks_interrupts_whatever_its_caller_held.patch`
+#[test_case]
+fn a_fence_round_masks_interrupts_whatever_its_caller_held() {
+    use core::sync::atomic::Ordering;
+
+    use super::super::remote_fence::ROUND_RAN_UNMASKED;
+
+    let was = crate::arch::interrupts::disable();
+    crate::arch::interrupts::enable();
+    ROUND_RAN_UNMASKED.store(false, Ordering::Relaxed);
+    super::flush_asid(0);
+    super::synchronize_user_tables();
+    crate::arch::sync_icache(0, 0);
+    let unmasked = ROUND_RAN_UNMASKED.load(Ordering::Relaxed);
+    crate::arch::interrupts::restore(was);
+    assert!(!unmasked, "a fence round ran with interrupts enabled");
+}

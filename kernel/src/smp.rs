@@ -472,7 +472,7 @@ pub(crate) extern "C" fn secondary_main(cpu_id: usize) -> ! {
     ONLINE_MASK.fetch_or(1 << cpu::id(), Ordering::Release);
     // riscv64 and x86_64 fence only the cores in the mask, so sweep once more now that this core is
     // in it. The fence orders the join before the sweep, and pairs with `flush_tlb`.
-    // PAIR: the fences before the mask load in `arch/riscv64/mmu.rs` (`flush_tlb`).
+    // PAIR: the fence before the mask load in `fence_every_hart` (`arch/riscv64/remote_fence.rs`).
     fence(Ordering::SeqCst);
     arch::mmu::initialize_secondary();
     ONLINE.fetch_add(1, Ordering::Release);
