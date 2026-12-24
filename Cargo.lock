@@ -425,6 +425,7 @@ dependencies = [
 name = "direct_memory_access_validator"
 version = "0.1.0"
 dependencies = [
+ "memory_address_kinds",
  "moho_abi",
 ]
 

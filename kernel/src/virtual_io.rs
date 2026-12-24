@@ -561,6 +561,7 @@ impl Transport {
 // `crates/direct_memory_access_validator` use too, so the layout
 // `distinct_queues_occupy_disjoint_blocks` proves is the layout that runs and the layout each
 // driver reads.
+use memory_address_kinds::{PhysicalMemoryAddress, VirtualDeviceAddress};
 use moho_abi::virtual_io::{
     AVAILABLE_RING_OFFSET_BYTES, DESCRIPTOR_TABLE_OFFSET_BYTES, QUEUE_ENTRIES, RING_BLOCK_BYTES,
     RINGS_END_OFFSET_BYTES, USED_RING_OFFSET_BYTES,
@@ -951,18 +952,18 @@ fn direct_memory_access_write64(phys: u64, v: u64) {
 /// straight through. See nifeos/record:notes/dma.md and nifeos/record:notes/verification.md.
 #[allow(clippy::too_many_arguments)]
 fn validate_and_shadow(
-    direct_memory_access_base: u64,
+    direct_memory_access_base: VirtualDeviceAddress,
     direct_memory_access_size: u64,
-    driver_desc: u64,
-    driver_avail: u64,
-    shadow_desc: u64,
-    shadow_avail: u64,
+    driver_desc: PhysicalMemoryAddress,
+    driver_avail: PhysicalMemoryAddress,
+    shadow_desc: PhysicalMemoryAddress,
+    shadow_avail: PhysicalMemoryAddress,
     from_idx: u16,
     to_idx: u16,
-    read16: &dyn Fn(u64) -> u16,
-    read64: &dyn Fn(u64) -> u64,
-    write16: &dyn Fn(u64, u16),
-    write64: &dyn Fn(u64, u64),
+    read16: &dyn Fn(PhysicalMemoryAddress) -> u16,
+    read64: &dyn Fn(PhysicalMemoryAddress) -> u64,
+    write16: &dyn Fn(PhysicalMemoryAddress, u16),
+    write64: &dyn Fn(PhysicalMemoryAddress, u64),
 ) -> bool {
     direct_memory_access_validator::validate_and_shadow(
         direct_memory_access_base,
@@ -1117,6 +1118,10 @@ pub(crate) fn setup_queue(id: u64, num: u16, queue: u16) -> Result<(), Transport
 /// and only then ring the device. If any descriptor escapes the driver's DMA region, the shadow is
 /// not published, the device is NOT notified, and the driver gets `DmaEscape`. Each queue keeps its
 /// own last-validated index, so a receive submit and a transmit submit never interfere.
+///
+/// The device uses the region at its physical address: the IOMMU domain maps it at itself
+/// (`iommu::confine`), and a device with no IOMMU in front of it uses physical addresses. So the
+/// region's physical base is also the device's base here.
 pub(crate) fn notify(id: u64, queue: u16) -> Result<(), TransportError> {
     if queue as usize >= MAXIMUM_QUEUES {
         return Err(TransportError::BadQueue);
@@ -1138,18 +1143,18 @@ pub(crate) fn notify(id: u64, queue: u16) -> Result<(), TransportError> {
     let to_idx = direct_memory_access_read16(driver_avail + 2); // the driver's avail.idx for this queue
 
     let ok = validate_and_shadow(
-        dev.direct_memory_access_base,
+        VirtualDeviceAddress::new(dev.direct_memory_access_base),
         dev.direct_memory_access_size,
-        driver_desc,
-        driver_avail,
-        shadow_desc,
-        shadow_avail,
+        PhysicalMemoryAddress::new(driver_desc),
+        PhysicalMemoryAddress::new(driver_avail),
+        PhysicalMemoryAddress::new(shadow_desc),
+        PhysicalMemoryAddress::new(shadow_avail),
         dev.last_avail[queue as usize],
         to_idx,
-        &|p| direct_memory_access_read16(p),
-        &|p| direct_memory_access_read64(p),
-        &|p, v| direct_memory_access_write16(p, v),
-        &|p, v| direct_memory_access_write64(p, v),
+        &|p| direct_memory_access_read16(p.get()),
+        &|p| direct_memory_access_read64(p.get()),
+        &|p, v| direct_memory_access_write16(p.get(), v),
+        &|p, v| direct_memory_access_write64(p.get(), v),
     );
     if !ok {
         return Err(TransportError::DmaEscape);
