@@ -8,7 +8,7 @@
 /// is observable where it belongs: in the frames, and at the display endpoint.
 pub const TERM_UP: u64 = 0x7E7_0001;
 
-/// The terminal drives a display endpoint directly (`gfx FLUSH`), owning the whole scanout.
+/// The terminal drives a display endpoint directly (`FLUSH`), owning the whole scanout.
 pub const MODE_DISPLAY: u64 = 0;
 /// The terminal is a compositor client, owning one window (`compose COMMIT`).
 pub const MODE_WINDOW: u64 = 1;

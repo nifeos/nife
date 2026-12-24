@@ -63,13 +63,13 @@ const SURFACE_VA: u64 = moho_abi::layout::PAIR_PAGES
     .get();
 
 /// Failure codes, reported in a `0xDEAD_...` word so a failure names its step.
+// Provisional names: E_DIMENSIONS, E_UNKNOWN_OPERATION, E_SECOND_WORD and E_VERSION.
 const E_DIMENSIONS: u64 = 0x01;
 const E_GEOMETRY: u64 = 0x02;
 const E_FLUSH: u64 = 0x03;
 const E_PARTIAL_FLUSH: u64 = 0x04;
 /// A surface frame would not map: this program was handed the pixels it could not put anywhere.
 const E_SURFACE: u64 = 0x05;
-/// Provisional names, the three below.
 const E_UNKNOWN_OPERATION: u64 = 0x06;
 const E_SECOND_WORD: u64 = 0x07;
 const E_VERSION: u64 = 0x08;
