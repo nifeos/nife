@@ -37,6 +37,11 @@ carries `architect-ruled` or `held-by-lane` is answered: `--against` returns not
 it runs `git` (`--label`), and a dependency finding is kept once per package even when several
 manifests make the same change (`drop_manifest_echoes`, both nife#4947).
 
+While a rule still fires, only calef's ruling releases the hold; a provisional ruling by the
+repository owner is a recommendation. A false match that text can prove false is fixed here, with a
+fixture. The labeler takes back a label a bot added when no rule fires any longer and the pull
+request holds no ask or ruling (`helpers/architect-label-unflag.sh`).
+
 # The six rules (the brief's wording; this file is the one place that has to agree with it)
 
 1. **abi-surface**: an object type, method number or system call number moved under `crates/moho_abi/`.
@@ -114,7 +119,9 @@ manifests make the same change (`drop_manifest_echoes`, both nife#4947).
    named a register `offset` and cited `bits 35:32` of it); a table row in it still does. A plain `//` comment, a line under `#[test]`
    or `#[cfg(test)]`, and a removed/added pair (in one file or across the diff) with the same
    constant or the same numbers and layout words do not fire: an identifier renamed in the
-   sentence, a constant moved to another crate, `pub(crate)` widened to `pub`. A crate the diff adds
+   sentence, a constant moved to another crate, `pub(crate)` widened to `pub`. A `bits N` statement
+   that one side wraps over a line break pairs too, within one file, when every wrapped statement
+   the diff changes finds its partner. A crate the diff adds
    whole, with no removed side to pair against, is read against the revision the base pins it at
    (a first-party git dependency at a full commit): when its `VERSION`/`MAGIC` constants equal that
    revision's, name and value alike, none of them fires, and a layout statement the pin also holds
@@ -352,6 +359,12 @@ by design: #2416's handoff crosses a live swap and #2512's page is read by publi
   is missed unless a constant moves with it. A comment line with no digit and no table bar is
   prose and never counts, so a sentence that says "offset" fires nothing (#3640). Residual and unmeasured: the table-row form is the one
   this tree's layouts use (#1402); revisit if a layout change slips by.
+- **format-crate reads a wrapped statement only as a partner.** A `bits N` statement that a line
+  break splits never fires, so an edit to its numbers alone is missed, and an `offset` or `width`
+  whose number is on the next line is not read at all. Both gaps exist without the pairing, which
+  closes neither. A wrapped statement that goes away or appears can pair with another field that has
+  its numbers, as a one-line statement can. When the wrapped statement moved to or from a form this
+  rule does not read, that move is missed.
 """
 import collections
 import itertools
@@ -2201,9 +2214,35 @@ def rule_format_crate_diff(files, out, ctx):
                 # A layout line moved from a struct to a fn's doc pairs off. A moved crate's files
                 # are all added, so no removed line and no pin can matter here.
                 take(removed_layout, sig, fd['path'], (False,))
+    # A statement that one side wraps over a line break is a partner only: it never fires.
+    # Every one the diff changes, in any file, must find its partner, or none is a partner: one left
+    # over may be a field that moved, and the numbers it left must not excuse the field that took
+    # them.
+    wrapped = {fd['path']: {side: wrapped_layout_signatures(fd, side) for side in '-+'}
+               for fd in files if fd['path'].endswith('.rs')}
+
+    def take_wrapped(path, side, sig):
+        if sig in wrapped[path][side]:
+            wrapped[path][side].remove(sig)
+            return True
+        return False
+
+    excused = []
     for fd, n, line, sig in unpaired:
-        if not take(removed_layout, sig, fd['path'], (True,)):
+        if take(removed_layout, sig, fd['path'], (True,)):
+            continue
+        if take_wrapped(fd['path'], '-', sig):
+            excused.append((fd['path'], n, line))
+        else:
             firing.setdefault(fd['path'], []).append((n, line))
+    given = [entry for entry in removed_layout if not entry[2] and not entry[QUIET]
+             and take_wrapped(entry[1], '+', entry[0])]
+    if any(sides[side] for sides in wrapped.values() for side in '-+'):
+        for path, n, line in excused:
+            firing.setdefault(path, []).append((n, line))
+    else:
+        for entry in given:
+            entry[2] = True
 
     for fd, crate, skipped, added in checked:
         if fd['path'] in firing:
@@ -2219,6 +2258,27 @@ def rule_format_crate_diff(files, out, ctx):
                 fired = fired or entry[3]
         if fired:
             out.append(('format-crate', fd['path'], fired.strip()))
+
+
+def wrapped_layout_signatures(fd, side):
+    """The signatures of the layout statements on `side` of `fd` that a line break splits
+    (`opcode in bits` / `63:56`), which `states_layout` cannot see because it reads one line."""
+    found = []
+    previous = None
+    mask = iter(test_code_mask(base_lines(fd) if side == '-' else head_lines(fd)))
+    for prefix, line in fd['lines']:
+        if prefix not in (' ', side):
+            continue
+        tested = next(mask)
+        words = re.match(r'\s*(//[/!])(?!/)\s?(.*)', line)
+        here = None if tested or not words or '|' in line else (words[1], words[2], prefix == side)
+        if previous and here and previous[0] == here[0] and (previous[2] or here[2]):
+            joined = f'{here[0]} {previous[1].rstrip()} {here[1].lstrip()}'
+            seam = len(f'{here[0]} {previous[1].rstrip()}')
+            if any(m.start() < seam < m.end() for m in LAYOUT_COMMENT_RE.finditer(joined)):
+                found.append(layout_signature(joined))
+        previous = here
+    return found
 
 
 def states_layout(line):
@@ -5509,6 +5569,298 @@ diff --git a/crates/driver_process_contract/src/non_volatile_memory_express.rs b
 +/// Logical blocks per filesystem block, `1..=8`.
 +pub const RETIRE: u64 = 7;
  pub fn handoff() {}
+""", 'format-crate'),
+
+    ("format-crate: #5234's shape, a wrapped `bits` statement put on one line stays quiet", """\
+diff --git a/crates/nifefs/src/lib.rs b/crates/nifefs/src/lib.rs
+--- a/crates/nifefs/src/lib.rs
++++ b/crates/nifefs/src/lib.rs
+@@ -1,4 +1,3 @@
+ pub const MAGIC: u64 = 1;
+-/// opcode in bits
+-/// 63:56.
++/// opcode in bits 63:56.
+-const X: u8 = 1;
++const X: u8 = 2;
+""", None),
+
+    ("format-crate: the reverse, a `bits` statement wrapped over two lines stays quiet", """\
+diff --git a/crates/nifefs/src/lib.rs b/crates/nifefs/src/lib.rs
+--- a/crates/nifefs/src/lib.rs
++++ b/crates/nifefs/src/lib.rs
+@@ -1,3 +1,4 @@
+ pub const MAGIC: u64 = 1;
+-/// opcode in bits 63:56.
++/// opcode in bits
++/// 63:56.
+-const X: u8 = 1;
++const X: u8 = 2;
+""", None),
+
+    ("format-crate: a wrapped statement unwrapped with other numbers fires", """\
+diff --git a/crates/nifefs/src/lib.rs b/crates/nifefs/src/lib.rs
+--- a/crates/nifefs/src/lib.rs
++++ b/crates/nifefs/src/lib.rs
+@@ -1,4 +1,3 @@
+ pub const MAGIC: u64 = 1;
+-/// opcode in bits
+-/// 63:56.
++/// opcode in bits 55:48.
+-const X: u8 = 1;
++const X: u8 = 2;
+""", 'format-crate'),
+
+    ("format-crate: a statement wrapped with other numbers fires", """\
+diff --git a/crates/nifefs/src/lib.rs b/crates/nifefs/src/lib.rs
+--- a/crates/nifefs/src/lib.rs
++++ b/crates/nifefs/src/lib.rs
+@@ -1,3 +1,4 @@
+ pub const MAGIC: u64 = 1;
+-/// opcode in bits 63:56.
++/// opcode in bits
++/// 55:48.
+-const X: u8 = 1;
++const X: u8 = 2;
+""", 'format-crate'),
+
+    ("format-crate: a further number on a wrapped line fires", """\
+diff --git a/crates/nifefs/src/lib.rs b/crates/nifefs/src/lib.rs
+--- a/crates/nifefs/src/lib.rs
++++ b/crates/nifefs/src/lib.rs
+@@ -1,4 +1,3 @@
+ pub const MAGIC: u64 = 1;
+-/// A 4 byte word (opcode in bits
+-/// 63:56)
++/// opcode in bits 63:56
+-const X: u8 = 1;
++const X: u8 = 2;
+""", 'format-crate'),
+
+    ("format-crate: a wrapped statement excuses one added line, not a second statement", """\
+diff --git a/crates/nifefs/src/lib.rs b/crates/nifefs/src/lib.rs
+--- a/crates/nifefs/src/lib.rs
++++ b/crates/nifefs/src/lib.rs
+@@ -1,4 +1,4 @@
+ pub const MAGIC: u64 = 1;
+-/// opcode in bits
+-/// 63:56.
++/// opcode in bits 63:56.
++/// kind in bits 63:56.
+-const X: u8 = 1;
++const X: u8 = 2;
+""", 'format-crate'),
+
+    ("format-crate: an unchanged wrapped statement excuses no added line", """\
+diff --git a/crates/nifefs/src/lib.rs b/crates/nifefs/src/lib.rs
+--- a/crates/nifefs/src/lib.rs
++++ b/crates/nifefs/src/lib.rs
+@@ -1,5 +1,6 @@
+ pub const MAGIC: u64 = 1;
+ /// opcode in bits
+ /// 63:56.
+ pub struct A;
++/// The kind is in bits 63:56.
+-const X: u8 = 1;
++const X: u8 = 2;
+""", 'format-crate'),
+
+    ("format-crate: a wrapped statement removed from one file excuses no line added in another", """\
+diff --git a/crates/nifefs/src/lib.rs b/crates/nifefs/src/lib.rs
+--- a/crates/nifefs/src/lib.rs
++++ b/crates/nifefs/src/lib.rs
+@@ -1,4 +1,2 @@
+ pub const MAGIC: u64 = 1;
+-/// opcode in bits
+-/// 63:56.
+-const X: u8 = 1;
++const X: u8 = 2;
+diff --git a/crates/nifefs/src/other.rs b/crates/nifefs/src/other.rs
+--- a/crates/nifefs/src/other.rs
++++ b/crates/nifefs/src/other.rs
+@@ -1,2 +1,3 @@
+ pub const MAGIC: u64 = 1;
++/// opcode in bits 63:56.
+-const X: u8 = 1;
++const X: u8 = 2;
+""", 'format-crate'),
+
+    ("format-crate: a field that takes the bits a wrapped statement gave up fires", """\
+diff --git a/crates/nifefs/src/lib.rs b/crates/nifefs/src/lib.rs
+--- a/crates/nifefs/src/lib.rs
++++ b/crates/nifefs/src/lib.rs
+@@ -1,5 +1,6 @@
+ pub const MAGIC: u64 = 1;
+ /// opcode in bits
+-/// 63:56.
++/// 55:48.
+ pub struct A;
++/// kind in bits 63:56.
+-const X: u8 = 1;
++const X: u8 = 2;
+""", 'format-crate'),
+
+    ("format-crate: a field that gives up the bits a wrapped statement takes fires", """\
+diff --git a/crates/nifefs/src/lib.rs b/crates/nifefs/src/lib.rs
+--- a/crates/nifefs/src/lib.rs
++++ b/crates/nifefs/src/lib.rs
+@@ -1,6 +1,5 @@
+ pub const MAGIC: u64 = 1;
+ /// opcode in bits
+-/// 55:48.
++/// 63:56.
+ pub struct A;
+-/// kind in bits 63:56.
+-const X: u8 = 1;
++const X: u8 = 2;
+""", 'format-crate'),
+
+    ("format-crate: a wrapped statement reworded on its first line excuses no other field", """\
+diff --git a/crates/nifefs/src/lib.rs b/crates/nifefs/src/lib.rs
+--- a/crates/nifefs/src/lib.rs
++++ b/crates/nifefs/src/lib.rs
+@@ -1,5 +1,6 @@
+ pub const MAGIC: u64 = 1;
+-/// opcode in bits
++/// the opcode in bits
+ /// 63:56.
+ pub struct A;
++/// kind in bits 63:56.
+-const X: u8 = 1;
++const X: u8 = 2;
+""", 'format-crate'),
+
+    ("format-crate: an unchanged wrapped statement beside #5234's shape stays quiet", """\
+diff --git a/crates/nifefs/src/lib.rs b/crates/nifefs/src/lib.rs
+--- a/crates/nifefs/src/lib.rs
++++ b/crates/nifefs/src/lib.rs
+@@ -1,7 +1,6 @@
+ pub const MAGIC: u64 = 1;
+ /// size in bits
+ /// 31:24.
+ pub struct A;
+-/// opcode in bits
+-/// 63:56.
++/// opcode in bits 63:56.
+-const X: u8 = 1;
++const X: u8 = 2;
+""", None),
+
+    ("format-crate: a wrapped statement in test code excuses nothing", """\
+diff --git a/crates/nifefs/src/lib.rs b/crates/nifefs/src/lib.rs
+--- a/crates/nifefs/src/lib.rs
++++ b/crates/nifefs/src/lib.rs
+@@ -1,7 +1,6 @@
+ pub const MAGIC: u64 = 1;
+ #[cfg(test)]
+ mod tests {
+-/// opcode in bits
+-/// 63:56.
+ }
++/// opcode in bits 63:56.
+-const X: u8 = 1;
++const X: u8 = 2;
+""", 'format-crate'),
+
+    ("format-crate: lines of two kinds of comment are not one statement", """\
+diff --git a/crates/nifefs/src/lib.rs b/crates/nifefs/src/lib.rs
+--- a/crates/nifefs/src/lib.rs
++++ b/crates/nifefs/src/lib.rs
+@@ -1,4 +1,3 @@
+ pub const MAGIC: u64 = 1;
+-/// opcode in bits
+-//! 63:56.
++/// opcode in bits 63:56.
+-const X: u8 = 1;
++const X: u8 = 2;
+""", 'format-crate'),
+
+    ("format-crate: a wrapped field that moves to another file fires", """\
+diff --git a/crates/nifefs/src/lib.rs b/crates/nifefs/src/lib.rs
+--- a/crates/nifefs/src/lib.rs
++++ b/crates/nifefs/src/lib.rs
+@@ -1,4 +1,3 @@
+ pub const MAGIC: u64 = 1;
+-/// opcode in bits
+-/// 63:56.
++/// kind in bits 63:56.
+-const X: u8 = 1;
++const X: u8 = 2;
+diff --git a/crates/nifefs/src/other.rs b/crates/nifefs/src/other.rs
+--- a/crates/nifefs/src/other.rs
++++ b/crates/nifefs/src/other.rs
+@@ -1,2 +1,4 @@
+ pub const MAGIC: u64 = 1;
++/// opcode in bits
++/// 55:48.
+-const X: u8 = 1;
++const X: u8 = 2;
+""", 'format-crate'),
+
+    ("format-crate: a wrapped field that arrives from another file fires", """\
+diff --git a/crates/nifefs/src/lib.rs b/crates/nifefs/src/lib.rs
+--- a/crates/nifefs/src/lib.rs
++++ b/crates/nifefs/src/lib.rs
+@@ -1,3 +1,4 @@
+ pub const MAGIC: u64 = 1;
+-/// kind in bits 63:56.
++/// opcode in bits
++/// 63:56.
+-const X: u8 = 1;
++const X: u8 = 2;
+diff --git a/crates/nifefs/src/other.rs b/crates/nifefs/src/other.rs
+--- a/crates/nifefs/src/other.rs
++++ b/crates/nifefs/src/other.rs
+@@ -1,4 +1,2 @@
+ pub const MAGIC: u64 = 1;
+-/// opcode in bits
+-/// 55:48.
+-const X: u8 = 1;
++const X: u8 = 2;
+""", 'format-crate'),
+
+    ("format-crate: one line that becomes two wrapped statements fires", """\
+diff --git a/crates/nifefs/src/lib.rs b/crates/nifefs/src/lib.rs
+--- a/crates/nifefs/src/lib.rs
++++ b/crates/nifefs/src/lib.rs
+@@ -1,4 +1,7 @@
+ pub const MAGIC: u64 = 1;
+-/// size in bits 63:56.
++/// size in bits
++/// 55:48.
+ pub struct Size;
++/// kind in bits
++/// 63:56.
+-const X: u8 = 1;
++const X: u8 = 2;
+""", 'format-crate'),
+
+    ("format-crate: two wrapped statements that become one line fire", """\
+diff --git a/crates/nifefs/src/lib.rs b/crates/nifefs/src/lib.rs
+--- a/crates/nifefs/src/lib.rs
++++ b/crates/nifefs/src/lib.rs
+@@ -1,7 +1,4 @@
+ pub const MAGIC: u64 = 1;
+-/// kind in bits
+-/// 63:56.
++/// size in bits 63:56.
+ pub struct Size;
+-/// size in bits
+-/// 55:48.
+-const X: u8 = 1;
++const X: u8 = 2;
+""", 'format-crate'),
+
+    ("format-crate: a line with a bar is not read as half of a statement", """\
+diff --git a/crates/nifefs/src/lib.rs b/crates/nifefs/src/lib.rs
+--- a/crates/nifefs/src/lib.rs
++++ b/crates/nifefs/src/lib.rs
+@@ -1,4 +1,3 @@
+ pub const MAGIC: u64 = 1;
+-/// flags | opcode in bits
+-/// 63:56.
++/// opcode in bits 63:56.
+-const X: u8 = 1;
++const X: u8 = 2;
 """, 'format-crate'),
 
     ("spawnproto: #2792's shape, a value naming a constant the diff renames, stays quiet", """\
