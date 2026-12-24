@@ -2613,19 +2613,14 @@ crates/free/src/lib.rs::write_report
 
 
 
-crates/graphics_contract/src/lib.rs::BACKING
 
-crates/graphics_contract/src/lib.rs::BYTES_PER_PIXEL
 
 crates/graphics_contract/src/lib.rs::EINVAL
 
 crates/graphics_contract/src/lib.rs::FLUSH
 
-crates/graphics_contract/src/lib.rs::FLUSHED
 
-crates/graphics_contract/src/lib.rs::FORMAT
 
-crates/graphics_contract/src/lib.rs::HEIGHT
 
 crates/graphics_contract/src/lib.rs::INFO
 
@@ -2633,24 +2628,16 @@ crates/graphics_contract/src/lib.rs::INFO
 crates/graphics_contract/src/lib.rs::OPERATION_SHIFT
 
 
-crates/graphics_contract/src/lib.rs::PIXELS
-
-
-crates/graphics_contract/src/lib.rs::STRIDE
-
-crates/graphics_contract/src/lib.rs::SURFACE_BYTES
-
-crates/graphics_contract/src/lib.rs::SURFACE_PAGE_FRAMES
-
-crates/graphics_contract/src/lib.rs::UP
-
-crates/graphics_contract/src/lib.rs::WIDTH
-
-crates/graphics_contract/src/lib.rs::checksum
 
 
 
-crates/graphics_contract/src/lib.rs::offset_of
+
+
+
+
+
+
+
 
 crates/graphics_contract/src/lib.rs::operand
 
