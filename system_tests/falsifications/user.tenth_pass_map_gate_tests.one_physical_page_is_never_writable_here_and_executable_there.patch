@@ -18,9 +18,9 @@ writable at 0xffffffffe000.
 diff --git a/kernel/src/revoke.rs b/kernel/src/revoke.rs
 --- a/kernel/src/revoke.rs
 +++ b/kernel/src/revoke.rs
-@@ -447,7 +447,7 @@
+@@ -455,7 +455,7 @@ impl MappingHold {
                  }
-                 if let Some((leaf_phys, leaf_flags)) = mmu::translate_at(root, e.va)
+                 if let Some((leaf_phys, leaf_flags)) = mmu::translate_at(root, e.va.get())
                      && leaf_phys == phys
 -                    && leaf_flags.makes_writable_executable_pair(flags)
 +                    && leaf_flags.makes_writable_executable_pair(leaf_flags)

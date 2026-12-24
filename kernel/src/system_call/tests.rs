@@ -1,3 +1,5 @@
+use memory_address_kinds::VirtualCpuAddress;
+
 use super::*;
 use crate::arch::mmu;
 
@@ -457,12 +459,18 @@ fn unmap_answers_0_when_only_one_half_finds_something() {
             crate::revoke::PageMapSource::NoCapability,
         )
         .expect("the page maps");
-        assert!(listed(root, at), "premise: the map recorded {at:#x}");
+        assert!(
+            listed(root, VirtualCpuAddress::new(at)),
+            "premise: the map recorded {at:#x}"
+        );
     }
 
     // A page with no record.
-    crate::revoke::hold().forget_mapping(pages[0], root, va);
-    assert!(!listed(root, va), "premise: the record of va is gone");
+    crate::revoke::hold().forget_mapping(pages[0], root, VirtualCpuAddress::new(va));
+    assert!(
+        !listed(root, VirtualCpuAddress::new(va)),
+        "premise: the record of va is gone"
+    );
     assert_eq!(
         unmap(space_slot, va),
         Ok(0),
@@ -475,7 +483,7 @@ fn unmap_answers_0_when_only_one_half_finds_something() {
 
     // A record with no page.
     assert!(
-        mmu::unmap_user_at(root, next).is_some(),
+        mmu::unmap_user_at(root, VirtualCpuAddress::new(next)).is_some(),
         "premise: the page at next is taken out of the tables",
     );
     assert_eq!(
@@ -484,7 +492,7 @@ fn unmap_answers_0_when_only_one_half_finds_something() {
         "UNMAP refused a record it forgot because the record had no page",
     );
     assert!(
-        !listed(root, next),
+        !listed(root, VirtualCpuAddress::new(next)),
         "UNMAP left the record with no page listed"
     );
 
