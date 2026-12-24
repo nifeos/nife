@@ -85,8 +85,6 @@
 # ends with 0 and the supervisor leaves through its own trap.
 #
 # **The disk is bounded.** Before each window, and before each look at main, the supervisor checks the free space on the filesystem holding `$NIFE_FUZZ_HOME`. Below
-# `append_row`, `valid_range` and `range_refused`: provisional, minted 2026-12-01 (UTC) by lane
-# lane/fuzz-loop-rows-seeds-headline. No architect has ruled on them.
 # `NIFE_FUZZ_FREE_FLOOR_GIGABYTES` (default 20) no window starts and main is not followed; the
 # supervisor writes one line when the space drops below the floor and one when it is back, and the
 # slots wait without logging. Each slot's `target/` is cleared before its first build with a newer
