@@ -6,8 +6,8 @@ use super::*;
 const VIRTQ_DESC_F_WRITE: u16 = 2;
 
 // Read/write the direct map at a physical address. One set serves both the fake driver region
-// and the fake shadow region below, since they take absolute addresses. Passed to
-// `validate_and_shadow` as `&dyn Fn` (function items coerce).
+// and the fake shadow region below, since they take absolute addresses. `run_q` wraps these
+// functions in closures that unwrap the address.
 fn r16(p: u64) -> u16 {
     // SAFETY: `phys` lies in the DMA region, which `mmu::map_everything` covers, so `phys_to_virt` names mapped memory. Volatile because this is the DRIVER's memory: the validator must read what is there now, not a value the compiler cached.
     unsafe { core::ptr::read_volatile(mmu::phys_to_virt(p) as *const u16) }
