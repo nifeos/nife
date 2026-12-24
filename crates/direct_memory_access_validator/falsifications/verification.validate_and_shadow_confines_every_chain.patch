@@ -15,7 +15,7 @@ reads")` and `assert!(is_in_region(self.base, self.size, landed.virtual_device_a
 landed.buf_len()), "a descriptor that escapes the DMA region reached the shadow
 the device reads")`. The harness's own body has no assertion; the whole property
 is checked as each descriptor lands, so those two carry it. Confirmed: Kani
-reports exactly two failing checks, at `ChainMem::write64` lines 468 and 472,
+reports exactly two failing checks, both in `ChainMem::write64`,
 which are those two assertions and nothing else.
 
 Region: 1 src/lib.rs shadow_one_head sha256:86e1f315f40e9530cbbebfdce0240877a7d5b73ce4a95c78757c12dc96cfab1b

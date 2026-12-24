@@ -114,8 +114,8 @@ pub struct Desc {
     /// specification names the field `addr`.
     ///
     /// Name: provisional. Refused `guest_physical_address` (names the physical space) and `addr`
-    /// (the virtio specification's abbreviation, kept as the alias). The drivers call the same
-    /// kind of address `bus_address`.
+    /// (the virtio specification's abbreviation, kept as the alias). The driver crates' ruled name
+    /// for the same kind of address is `direct_memory_access_bus_address`.
     #[doc(alias = "addr")]
     pub virtual_device_address: VirtualDeviceAddress,
     /// Length, flags and next-index packed into the second 64-bit word; decode with
