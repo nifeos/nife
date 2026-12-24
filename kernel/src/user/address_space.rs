@@ -4,6 +4,8 @@
 //! Name: provisional (milestone 872's lane, 2026-10-11 UTC; §281 (the kernel's user-mode file
 //! splits into child modules of `user`)).
 
+use memory_address_kinds::VirtualCpuAddress;
+
 use super::*;
 
 /// A user address space: a root table for `TTBR0`, the region every page hanging off it comes
@@ -53,6 +55,9 @@ pub struct AddressSpace {
 
     /// Which slots (bit `k`, slot 0 included) a live thread is using now.
     pub(crate) thread_pages_in_use: u16,
+
+    /// Whether a hart may have walked these tables.
+    pub(super) live: bool,
 }
 
 /// **Who returns the region an [`AddressSpace`] spends.**
@@ -130,6 +135,7 @@ impl AddressSpace {
             thread_pages: [0; moho_abi::current_cpu::THREAD_PAGE_SLOTS],
             thread_pages_made: 0,
             thread_pages_in_use: 0,
+            live: false,
         };
 
         // Here rather than at each hand-built spawn: every space this returns is one a thread will
@@ -216,6 +222,16 @@ impl AddressSpace {
         self.current_cpu_page.map(|(_, kernel_va)| kernel_va)
     }
 
+    /// Record that a hart may walk these tables from here on, and run
+    /// `mmu::synchronize_user_tables` for every entry made so far. [`Self::map_at`] runs it after
+    /// each later map.
+    pub(super) fn make_live(&mut self) {
+        self.live = true;
+        mmu::synchronize_user_tables();
+        #[cfg(test)]
+        LIVE_SYNCHRONIZATIONS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+    }
+
     /// Map one fresh, zeroed page at `va`, and hand back a **kernel** view of it.
     ///
     /// The returned slice is at `pa | KERNEL_VA_BASE` (the direct map), because the kernel
@@ -261,7 +277,13 @@ impl AddressSpace {
         flags: Flags,
         under: crate::revoke::PageMapSource,
     ) -> Result<(), MapError> {
-        self.map_physical_held(&mut crate::revoke::hold(), va, phys, flags, under)
+        self.map_physical_held(
+            &mut crate::revoke::hold(),
+            VirtualCpuAddress::new(va),
+            phys,
+            flags,
+            under,
+        )
     }
 
     /// [`Self::map_physical`] under a [`MappingHold`](crate::revoke::MappingHold) the caller already
@@ -272,14 +294,14 @@ impl AddressSpace {
     pub fn map_physical_held(
         &mut self,
         hold: &mut crate::revoke::MappingHold,
-        va: u64,
+        va: VirtualCpuAddress,
         phys: u64,
         flags: Flags,
         under: crate::revoke::PageMapSource,
     ) -> Result<(), MapError> {
         let root = self.root.physical_address();
         let recorded = hold.record_mapping(phys, root, va, flags, under)?;
-        if let Err(e) = self.map_at(va, phys, flags) {
+        if let Err(e) = self.map_at(va.get(), phys, flags) {
             hold.forget_recorded(root, recorded);
             return Err(e);
         }
@@ -304,7 +326,13 @@ impl AddressSpace {
             )
         };
 
-        mapper.map(va, phys, flags)
+        let result = mapper.map(va, phys, flags);
+        if self.live {
+            mmu::synchronize_user_tables();
+            #[cfg(test)]
+            LIVE_SYNCHRONIZATIONS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+        }
+        result
     }
 
     /// The physical address of the L0 table: what page-table walks (translate, unmap,
@@ -342,6 +370,11 @@ impl AddressSpace {
         result
     }
 }
+
+/// How often [`AddressSpace::make_live`] and `map_at` ran the step, for the tests.
+#[cfg(test)]
+static LIVE_SYNCHRONIZATIONS: core::sync::atomic::AtomicUsize =
+    core::sync::atomic::AtomicUsize::new(0);
 
 /// The machine's ASID allocator (milestone 15; the crate carries the proofs). Taken alone, at
 /// address-space creation and teardown, holding nothing else that matters; a leaf-adjacent rank.
@@ -392,5 +425,34 @@ impl Drop for AddressSpace {
         // owner could hit our stale translations.
         mmu::flush_asid(self.asid);
         ASIDS.lock().free(self.asid);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use core::sync::atomic::Ordering;
+
+    use super::*;
+
+    /// A space runs no step for a map until it is live, then one for each map.
+    ///
+    /// Falsification: replayable `kernel/falsifications/user.address_space.tests.a_live_space_synchronizes_each_later_map.patch`
+    #[test_case]
+    fn a_live_space_synchronizes_each_later_map() {
+        let count = || LIVE_SYNCHRONIZATIONS.load(Ordering::Relaxed);
+        let mut space = AddressSpace::new(4).expect("no space");
+        let map = |space: &mut AddressSpace, va| {
+            space.map_new(va, Flags::user_data()).expect("no page");
+        };
+
+        let start = count();
+        map(&mut space, 0x40_0000);
+        assert_eq!(count(), start, "a space no hart has walked ran the step");
+
+        space.make_live();
+        assert_eq!(count(), start + 1, "making the space live ran no step");
+
+        map(&mut space, 0x40_1000);
+        assert_eq!(count(), start + 2, "a map into a live space ran no step");
     }
 }

@@ -10,14 +10,17 @@
 //! live, by `video_terminal::component`'s `OPERATION_QUIESCE`/`START_ABSORB` exchange, and it takes
 //! the quiesce only on its supervisor's `moho_abi::terminal::Badge::SUPERVISOR` copy.
 
-//! # One endpoint, and why input does not ring the doorbell
+//! # One wait point: the served endpoint and the input ring
 //!
 //! With one wait point (§33 (the compositor's authority is memory, not messages)), output and
-//! keystrokes share the served endpoint, told apart by opcode; an application holding it can forge
-//! a keystroke into its own terminal and gains nothing. In [`MODE_WINDOW`] the compositor delivers
-//! a keystroke by `CALL`ing this process, so ringing the doorbell in answer would deadlock; the
-//! input source's own `COMMIT` shows it. `Operation::WRITE` does ring, since its blocked caller is
-//! the application. See nifeos/record:notes/glyphs/terminal-and-proof.md.
+//! keystrokes end the same receive. An application `CALL`s the served endpoint. In [`MODE_WINDOW`]
+//! the compositor writes keystrokes into an `input_ring` page it shares with this process alone and
+//! signals a notification that the spawner binds to this thread; this process holds no capability
+//! for it (`moho_abi::compositor`, "Input"). The compositor never calls this process, so every
+//! present in [`MODE_WINDOW`] rings the doorbell. In [`MODE_DISPLAY`] the input driver sends
+//! `Operation::BYTES` on the served endpoint. An application that holds the endpoint can send its
+//! own terminal a key that way and gains nothing. See
+//! nifeos/record:notes/glyphs/terminal-and-proof.md.
 //!
 //! Name: ratified 2026-08-01 (calef, milestone 63), replacing `vterm`. Refused `vterm` (an
 //! abbreviation), `text_console` (`console` is already a program) and `video_terminal` for the
@@ -32,12 +35,19 @@
 #![allow(missing_docs)]
 #![no_main]
 
+use core::sync::atomic::{Ordering, fence};
+
 use compositor::proto::ctl;
+use driver_process_contract::compositor_input::TERMINAL_RING_KIND;
 use graphics_contract as gfx;
+use moho_abi::compositor::input_ring;
 use moho_abi::service_error::Code;
 use moho_abi::terminal as proto;
-use user_mode_runtime::mapped_window::MappedWindow;
-use user_mode_runtime::{Delivered, call, receive_request, reply, send};
+use startup_page_contract::StartupWindow;
+use user_mode_runtime::mapped_window::{MappedWindow, PAGE_BYTES};
+use user_mode_runtime::{
+    Delivered, Received, call, receive_capability_message, receive_request, reply, send,
+};
 use video_terminal::status::{MODE_DISPLAY, MODE_WINDOW};
 use video_terminal::{component, handoff};
 
@@ -92,6 +102,10 @@ const CTL_VA: u64 = moho_abi::layout::PAIR_PAGES
     ))
     .start()
     .get();
+
+// SAFETY: the spawner of a [`MODE_WINDOW`] terminal (`compositor_service`) lists this window on
+// the startup page and maps its page read/write before `_start` runs. Only that mode reads it.
+static INPUT_RING: StartupWindow = unsafe { StartupWindow::new(TERMINAL_RING_KIND, PAGE_BYTES) };
 
 /// Failure codes, in a `0xDEAD_...` word so a failure names its step rather than hanging.
 const E_INFO: u64 = 0x01;
@@ -219,15 +233,39 @@ struct Wiring {
 }
 
 impl Wiring {
+    /// **Take every byte waiting in the input ring, feed each to the engine, and present once**, by
+    /// the reader's rule of `moho_abi::compositor::input_ring`. `taken` is this process's consumed
+    /// count. Only a [`MODE_WINDOW`] spawner lists the ring and binds the notification, so in the
+    /// other mode this does nothing.
+    fn take_input(&mut self, taken: &mut u32) {
+        if self.mode != MODE_WINDOW {
+            return;
+        }
+        let ring = INPUT_RING.virtual_address();
+        let produced = rd32(ring + input_ring::PRODUCED_OFFSET_BYTES as u64);
+        // PAIR: the release fence in `deliver` in components/src/compositor.rs.
+        fence(Ordering::Acquire);
+        let (first, count) = input_ring::unread(*taken, produced);
+        for k in 0..count {
+            let at = ring + input_ring::byte_offset_bytes(first.wrapping_add(k)) as u64;
+            // SAFETY: inside the ring page, which the kernel mapped read/write.
+            let byte = unsafe { core::ptr::read_volatile(at as *const u8) };
+            term().feed(&[byte]);
+        }
+        *taken = first.wrapping_add(count);
+        // PAIR: the acquire fence in `deliver` in components/src/compositor.rs.
+        fence(Ordering::Release);
+        wr32(ring + input_ring::CONSUMED_OFFSET_BYTES as u64, *taken);
+        self.present();
+    }
+
     /// **Put whatever changed on the screen.**
     ///
     /// `MODE_DISPLAY` calls rung one's `FLUSH(rect)` on the display endpoint; `MODE_WINDOW` writes
     /// the rectangle into its control page, bumps its sequence, and rings `COMMIT`. A scroll moves
     /// pixels with [`scroll_surface`] and renders only the reported rectangle, then hands onward
     /// the whole surface, because every row on the screen moved.
-    ///
-    /// `ring` is false for a keystroke: see the module note on the deadlock.
-    fn present(&mut self, ring: bool) {
+    fn present(&mut self) {
         let Some(damage) = term().take_damage() else {
             return;
         };
@@ -272,7 +310,7 @@ impl Wiring {
         // PAIR: whichever of the two paths below runs. `MODE_DISPLAY` pairs with `barrier()` in
         // components/src/gpu_driver.rs, the same as the compositor's `flush`; `MODE_WINDOW` pairs with
         // `serve_frame` in components/src/compositor.rs. Both are also ordered by the `call` each path
-        // makes, when it makes one; the second fence below is the case where it does not.
+        // makes.
         core::sync::atomic::fence(core::sync::atomic::Ordering::SeqCst);
 
         if self.mode == MODE_DISPLAY {
@@ -315,23 +353,19 @@ impl Wiring {
         // or the compositor could composite a frame we have not finished writing.
         //
         // PAIR: `serve_frame` in components/src/compositor.rs, which milestone 43's audit found had no
-        // fence (finding 7). **Read `ring` before assuming a rendezvous covers this one.** On a
-        // keystroke `ring` is false and no `call` follows, so the only edge is the reply this
-        // process is about to send to the compositor that `CALL`ed it. That reply does order it. The
-        // case the reader's fence is genuinely load-bearing for is a *second* window committing
-        // while `serve_frame` rescans every client's page; see the note in fixtures/src/window.rs and
+        // fence (finding 7). The `COMMIT` below orders this against the frame it asks for. The
+        // reader's fence is load-bearing for a *second* window committing while `serve_frame`
+        // rescans every client's page; see the note in fixtures/src/window.rs and
         // nifeos/record:notes/memory-ordering.md.
         core::sync::atomic::fence(core::sync::atomic::Ordering::SeqCst);
         wr32(CTL_VA + ctl::SEQ, self.seq);
-        if ring {
-            let (r0, _) = call(
-                PRESENT,
-                compositor::proto::req(compositor::proto::COMMIT, 0),
-                0,
-            );
-            if r0 as i64 != 0 {
-                die(E_PRESENT);
-            }
+        let (r0, _) = call(
+            PRESENT,
+            compositor::proto::req(compositor::proto::COMMIT, 0),
+            0,
+        );
+        if r0 as i64 != 0 {
+            die(E_PRESENT);
         }
     }
 }
@@ -578,7 +612,7 @@ fn start(mode: u64, control: u64, start: u64) -> ! {
     // The blank grid is a *defined* picture (spaces on the default background), so presenting it
     // before anyone has written a byte means the screen a spawner sees is black rather than whatever
     // was in those frames. A fresh `Vt` reports its whole grid as damage for exactly this reason.
-    wiring.present(true);
+    wiring.present();
     send(
         REPORT,
         video_terminal::status::TERM_UP,
@@ -586,14 +620,23 @@ fn start(mode: u64, control: u64, start: u64) -> ! {
         mode,
     );
 
+    // This process's consumed count of the input ring.
+    let mut taken = 0u32;
     loop {
-        // The one wait point. An application's `Operation::WRITE` and an input source's `Operation::BYTES` both
-        // arrive here and are told apart by opcode, because there is no wait-any to tell them apart
-        // by endpoint (DECISIONS §33).
+        // The one wait point. An application's `Operation::WRITE` and an input driver's
+        // `Operation::BYTES` both arrive here and are told apart by opcode, because there is no
+        // wait-any to tell them apart by endpoint (DECISIONS §33). The bound notification ends the
+        // same receive.
         //
         // A CALL's Reply, or nothing to answer (milestone 706 (a `CALL` server can tell a Reply
         // from a delegation)): a SEND_CAPABILITY is deleted rather than answered into.
-        let req = receive_request(TERM);
+        let req = match receive_capability_message(TERM) {
+            Received::Message(message) => message,
+            Received::Notification(_) => {
+                wiring.take_input(&mut taken);
+                continue;
+            }
+        };
         let (w0, w1) = (req.w0, req.w1);
         let reply_slot = req.delivered.into_reply();
         let mut r0: u64 = 0;
@@ -633,22 +676,17 @@ fn start(mode: u64, control: u64, start: u64) -> ! {
                     term().feed(&b);
                 }
                 r0 = n as u64;
-                // Ring: nobody else is going to ask for this frame.
-                wiring.present(true);
+                wiring.present();
             }
             // The driver half: one to eight raw wire bytes, packed little-endian in the second word.
-            // Byte for byte the framing `input.rs` sends and the compositor forwards, so this
-            // terminal is a focusable compositor client without either contract changing.
+            // Byte for byte the framing `input.rs` sends.
             proto::Operation::BYTES => {
                 let n = proto::len(w0).min(8);
                 for k in 0..n {
                     let b = [((w1 >> (8 * k)) & 0xff) as u8];
                     term().feed(&b);
                 }
-                // Do NOT ring in MODE_WINDOW: the compositor is blocked in its CALL to us. See the
-                // module note. In MODE_DISPLAY there is no such caller, so a flush is safe and
-                // necessary.
-                wiring.present(wiring.mode == MODE_DISPLAY);
+                wiring.present();
             }
             // A supervisor's quiesce (milestone 23). Every request queued ahead of it has been
             // served, and nothing is parked here to hand back, so the answer is immediate. From

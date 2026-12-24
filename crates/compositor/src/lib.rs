@@ -22,14 +22,14 @@
 // The screen.
 // ================================================================================================
 
-/// The screen's width. **The screen is rung one's surface**, so this is `graphics_contract`'s geometry rather
-/// than a second declaration of it: the compositor composites into the very frames `painter` used to
-/// paint, and flushes them through the same `FLUSH(rect)` the GPU driver already honours.
-pub const SCREEN_W: u32 = graphics_contract::WIDTH;
+/// The screen's width in pixels. The compositor owns this number: the kernel that wires it to a
+/// graphics driver asserts at compile time that the driver's surface has the same size
+/// (`kernel/src/user/compositor_service.rs`).
+pub const SCREEN_W: u32 = 1120;
 /// The screen's height. See [`SCREEN_W`].
-pub const SCREEN_H: u32 = graphics_contract::HEIGHT;
+pub const SCREEN_H: u32 = 624;
 /// Pixels in the screen.
-pub const SCREEN_PIXELS: usize = graphics_contract::PIXELS;
+pub const SCREEN_PIXELS: usize = (SCREEN_W as usize) * (SCREEN_H as usize);
 
 /// The most windows a scene may hold. Fixed because the compositor has no allocator and builds its
 /// window table as an array; four is what [`SCENE`] needs and what the kernel wires.
@@ -168,7 +168,7 @@ impl Rect {
         (self.w as u64) * (self.h as u64)
     }
 
-    /// This rectangle as unsigned screen coordinates, for [`graphics_contract::rect`]. `None` if it is empty
+    /// This rectangle as unsigned screen coordinates, for a flush request. `None` if it is empty
     /// or not wholly on the screen, because the GPU driver **refuses** an out-of-surface flush
     /// rather than clamping it (rung one's rule), so handing it one is a bug we should not paper over.
     pub const fn as_flush_rect(&self) -> Option<(u32, u32, u32, u32)> {
@@ -392,10 +392,10 @@ pub fn expected_screen_pixel_with(
     background_pixel(x, y)
 }
 
-/// The digest of the whole composed screen, using rung one's position-sensitive checksum so the
-/// guest-side witnesses and the kernel speak one language about "is the screen right".
+/// The digest of the whole composed screen, by [`surface_checksum`], so the witnesses in the guest
+/// and the kernel digest the same way.
 pub fn expected_screen_checksum(n: usize) -> u64 {
-    graphics_contract::checksum(|i| {
+    surface_checksum(SCREEN_W, SCREEN_H, |i| {
         let x = (i % SCREEN_W as usize) as u32;
         let y = (i / SCREEN_W as usize) as u32;
         expected_screen_pixel(n, x, y)
@@ -491,19 +491,19 @@ pub fn composite(screen: &mut [u32], sources: &[&[u32]], n: usize, damage: Rect)
 
     for i in 0..n.min(SCENE.len()).min(sources.len()) {
         let win = &SCENE[i];
-        let vis = win.rect().intersect(&damage);
-        if vis.is_empty() {
+        let visible = win.rect().intersect(&damage);
+        if visible.is_empty() {
             continue;
         }
         let src = sources[i];
         if src.is_empty() {
             continue; // never committed: not on screen
         }
-        for y in vis.y..vis.bottom() {
+        for y in visible.y..visible.bottom() {
             let sy = (y - win.origin_y) as u32 as usize;
             let drow = (y as u32 as usize) * SCREEN_W as usize;
             let srow = sy * win.w as usize;
-            for x in vis.x..vis.right() {
+            for x in visible.x..visible.right() {
                 let sx = (x - win.origin_x) as u32 as usize;
                 screen[drow + x as usize] = src[srow + sx];
             }
@@ -518,10 +518,30 @@ pub fn composite(screen: &mut [u32], sources: &[&[u32]], n: usize, damage: Rect)
 /// The IPC the compositor serves, and the shared-memory layouts that carry everything the IPC
 /// deliberately does not.
 ///
-/// Request words are packed the way `graphics_contract` and `moho_abi::terminal` pack theirs (opcode in bits
-/// 63:56), and the helpers are re-exported rather than redefined so all three contracts read alike.
+/// A request word has its opcode in bits 63:56, as `moho_abi::terminal` packs its own.
 pub mod proto {
-    pub use graphics_contract::{operand, operation, req};
+    const OPERATION_SHIFT: u32 = 56;
+
+    /// Build a request's first word from an opcode and a 56-bit operand.
+    ///
+    /// Name: provisional, as `graphics_contract` spelled it.
+    pub const fn req(operation: u64, operand: u64) -> u64 {
+        (operation << OPERATION_SHIFT) | (operand & ((1 << OPERATION_SHIFT) - 1))
+    }
+
+    /// The opcode of a request word.
+    ///
+    /// Name: provisional, as `graphics_contract` spelled it.
+    pub const fn operation(w0: u64) -> u64 {
+        w0 >> OPERATION_SHIFT
+    }
+
+    /// The operand of a request word.
+    ///
+    /// Name: provisional, as `graphics_contract` spelled it.
+    pub const fn operand(w0: u64) -> u64 {
+        w0 & ((1 << OPERATION_SHIFT) - 1)
+    }
 
     /// `CALL(req(HELLO, 0), 0)` -> `(0, 0)`. "I have started." Carries nothing, and its reply
     /// carries nothing: the client's geometry is in its own control page, which the compositor has
@@ -549,7 +569,7 @@ pub mod proto {
     // as a limit and the served-copy path as what would fix it.
 
     /// The reply to a word whose opcode the compositor does not implement. Negative-is-an-error, the
-    /// convention `moho_abi::file_system` set and `graphics_contract` follows.
+    /// convention `moho_abi::file_system` set.
     pub const EBADOP: i64 = -22;
 
     /// **A client's control page**: the per-client channel that carries everything the shared
@@ -628,9 +648,9 @@ pub mod proto {
     /// **The input ring**: one page the input source shares with the compositor, and nobody else.
     ///
     /// Keystrokes arrive here rather than in message words because the doorbell is shared, so a
-    /// keystroke in a message would be forgeable. The compositor forwards them to the focused
-    /// client as `moho_abi::terminal::Operation::BYTES`, the terminal contract's driver half
-    /// verbatim (`nifeos/record:notes/terminal-contract.md`), so a terminal needs no change to be a client.
+    /// keystroke in a message would be forgeable. The compositor puts them in the focused
+    /// client's own ring, `moho_abi::compositor::input_ring`, and signals that client's
+    /// notification.
     pub mod ring {
         /// u32, compositor: bytes consumed.
         pub const HEAD: u64 = 0x00;

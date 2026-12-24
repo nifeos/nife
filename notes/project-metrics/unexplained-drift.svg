@@ -70,7 +70,7 @@
 <path class="seg s1" d="M577.4,324.0 V196.1 Q577.4,193.1 580.4,193.1 H583.3 Q586.3,193.1 586.3,196.1 V324.0 Z"><title>2026W51, riscv64: 4.9</title></path>
 <path class="seg s2" d="M587.3,324.0 V234.4 Q587.3,231.4 590.3,231.4 H593.3 Q596.3,231.4 596.3,234.4 V324.0 Z"><title>2026W51, x86_64: 3.5</title></path>
 <text class="mut" x="582.4" y="342" font-size="10" text-anchor="middle">2026W51</text>
-<path class="seg s0" d="M612.6,324.0 V114.7 Q612.6,111.7 615.6,111.7 H618.5 Q621.5,111.7 621.5,114.7 V324.0 Z"><title>2026W52, aarch64: 8.0</title></path>
+<path class="seg s0" d="M612.6,324.0 V211.8 Q612.6,208.8 615.6,208.8 H618.5 Q621.5,208.8 621.5,211.8 V324.0 Z"><title>2026W52, aarch64: 4.3</title></path>
 <path class="seg s1" d="M622.5,324.0 V188.4 Q622.5,185.4 625.5,185.4 H628.4 Q631.4,185.4 631.4,188.4 V324.0 Z"><title>2026W52, riscv64: 5.2</title></path>
 <path class="seg s2" d="M632.4,324.0 V234.4 Q632.4,231.4 635.4,231.4 H638.3 Q641.3,231.4 641.3,234.4 V324.0 Z"><title>2026W52, x86_64: 3.5</title></path>
 <text class="mut" x="627.5" y="342" font-size="10" text-anchor="middle">2026W52</text>

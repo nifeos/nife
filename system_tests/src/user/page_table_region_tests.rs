@@ -11,6 +11,7 @@
 
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
+use memory_address_kinds::VirtualCpuAddress;
 use moho_abi::Error;
 
 use super::wait_for;
@@ -60,7 +61,7 @@ fn spent(region: u64) -> u64 {
 
 /// Does `root`'s mapping log hold a record for `va`?
 fn listed(root: u64, va: u64) -> bool {
-    crate::revoke::records_mapping_at(root, va)
+    crate::revoke::records_mapping_at(root, VirtualCpuAddress::new(va))
 }
 
 /// What the mapper saw, one round at a time.

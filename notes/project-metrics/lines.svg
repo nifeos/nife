@@ -98,10 +98,10 @@
 <text class="fg val" x="582.4" y="95.5" font-size="10" text-anchor="middle">420.1</text>
 <rect class="seg s0" x="612.6" y="289.8" width="29.8" height="34.2"><title>2026W52, kernel/src code: 64.2</title></rect>
 <rect class="seg s1" x="612.6" y="272.9" width="29.8" height="16.9"><title>2026W52, kernel/src comments: 31.8</title></rect>
-<rect class="seg s2" x="612.6" y="150.1" width="29.8" height="122.8"><title>2026W52, other code: 230.9</title></rect>
-<path class="seg s3" d="M612.6,150.1 V104.8 Q612.6,100.8 616.6,100.8 H638.3 Q642.3,100.8 642.3,104.8 V150.1 Z"><title>2026W52, other comments: 92.7</title></path>
+<rect class="seg s2" x="612.6" y="149.9" width="29.8" height="122.9"><title>2026W52, other code: 231.1</title></rect>
+<path class="seg s3" d="M612.6,149.9 V104.6 Q612.6,100.6 616.6,100.6 H638.3 Q642.3,100.6 642.3,104.6 V149.9 Z"><title>2026W52, other comments: 92.8</title></path>
 <text class="mut" x="627.5" y="342" font-size="10" text-anchor="middle">2026W52</text>
-<text class="fg val" x="627.5" y="95.8" font-size="10" text-anchor="middle">419.6</text>
+<text class="fg val" x="627.5" y="95.6" font-size="10" text-anchor="middle">419.9</text>
 <rect class="s3" x="672" y="64" width="11" height="11" rx="2"/>
 <text class="fg" y="74" font-size="11"><tspan x="689" dy="0">other comments</tspan></text>
 <rect class="s2" x="672" y="83" width="11" height="11" rx="2"/>

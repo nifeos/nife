@@ -17,6 +17,7 @@
 //! - **Intermediate tables are not checked.** `UNMAP` leaves them linked on purpose, and this module
 //!   does not assert either way.
 
+use memory_address_kinds::VirtualCpuAddress;
 use moho_abi::Error;
 
 use crate::arch::exceptions::TrapFrame;
@@ -184,8 +185,8 @@ fn unmap_takes_one_page_and_the_frame_capability_survives_it() {
         "the listing disagrees with the tables after UNMAP",
     );
     assert!(
-        !crate::revoke::records_mapping_at(root, VA)
-            && crate::revoke::records_mapping_at(root, NEXT),
+        !crate::revoke::records_mapping_at(root, VirtualCpuAddress::new(VA))
+            && crate::revoke::records_mapping_at(root, VirtualCpuAddress::new(NEXT)),
         "the mapping record disagrees with the tables after UNMAP",
     );
 

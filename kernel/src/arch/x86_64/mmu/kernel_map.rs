@@ -167,6 +167,8 @@ pub(super) unsafe fn install(root: u64) {
 /// trampoline (`boot.s`'s `secondary_boot`) already installed `boot_pml4`, and this just switches
 /// to the same fine root the boot core is already running on. Called from `secondary_main`'s step
 /// 3, same as the other two architectures.
+///
+/// `secondary_main` calls it twice, the second time to flush after the join.
 pub(crate) fn initialize_secondary() {
     let root = KERNEL_ROOT.load(Ordering::Relaxed);
     assert_ne!(
@@ -194,6 +196,9 @@ fn kernel_mapper() -> Mapper<impl FnMut() -> Option<u64>, fn(u64) -> *mut PageTa
 }
 
 /// Map one page in the kernel's address space.
+///
+/// Nothing follows the map: a not-present entry is never cached at any level, and stores are
+/// ordered (Intel SDM volume 3, "Optional Invalidation"), so the next walk reads the new entry.
 pub(crate) fn map_page(va: u64, pa: u64, flags: Flags) -> Result<(), MapError> {
     let _guard = KERNEL_MMU.lock(); // exclusive: two CPUs must not mutate the tables at once
     kernel_mapper().map(va, pa, flags)
@@ -218,11 +223,22 @@ pub(crate) fn unmap_page(va: u64) -> Result<u64, MapError> {
 /// frame away.
 ///
 /// Local first, so this core's own page-table write is retired before anyone is told to look.
+///
+/// No fence here: `invlpg` is serializing, so the table write precedes the mask load.
+///
+/// Interrupts are masked across both halves, because the mask leaves out the core that reads it, so
+/// that core must be the one that ran the local half.
 pub(crate) fn flush_tlb(va: u64) {
+    let interrupts_were_enabled = crate::arch::interrupts::disable();
+    #[cfg(test)]
+    if crate::arch::interrupts::is_enabled() {
+        super::shootdown::ROUND_RAN_UNMASKED.store(true, core::sync::atomic::Ordering::Relaxed);
+    }
     // Getting TLB maintenance wrong means a stale translation, which is the memory-unsafety that
     // matters here rather than Rust's.
     super::instructions::invlpg(va);
     shoot_down_others(va);
+    crate::arch::interrupts::restore(interrupts_were_enabled);
 }
 
 /// Translate a kernel virtual address through the live kernel tables.

@@ -37,6 +37,9 @@
 #![no_main]
 
 use graphics_contract as gfx;
+use moho_abi::graphics::{self, Dimensions, Operation, Rectangle};
+use moho_abi::served_versions::ServedVersions;
+use moho_abi::service_error::Code;
 use painter_fixture::{NO_MISMATCH, PAINTED, first_mismatch, pixel};
 use user_mode_runtime::mapped_window::MappedWindow;
 use user_mode_runtime::{call, exit, send};
@@ -60,12 +63,16 @@ const SURFACE_VA: u64 = moho_abi::layout::PAIR_PAGES
     .get();
 
 /// Failure codes, reported in a `0xDEAD_...` word so a failure names its step.
-const E_INFO: u64 = 0x01;
+const E_DIMENSIONS: u64 = 0x01;
 const E_GEOMETRY: u64 = 0x02;
 const E_FLUSH: u64 = 0x03;
 const E_PARTIAL_FLUSH: u64 = 0x04;
 /// A surface frame would not map: this program was handed the pixels it could not put anywhere.
 const E_SURFACE: u64 = 0x05;
+/// Provisional names, the three below.
+const E_UNKNOWN_OPERATION: u64 = 0x06;
+const E_SECOND_WORD: u64 = 0x07;
+const E_VERSION: u64 = 0x08;
 
 // SAFETY: the `MAP` loop in `_start` maps `gfx::SURFACE_FRAMES` frames (`gfx::SURFACE_BYTES` bytes)
 // read/write at `SURFACE_VA` before any pixel is touched, shared only with the driver (milestone 139
@@ -103,11 +110,14 @@ fn start(_arg0: u64, _arg1: u64, _arg2: u64) -> ! {
     // Ask the driver how big the surface is, rather than only trusting the compile-time constants.
     // Rung two hands a client a surface it did not choose, so the runtime question is the one that
     // will still make sense then.
-    let (r0, geometry) = call(DISPLAY, gfx::req(gfx::display::INFO, 0), 0);
-    if r0 as i64 != 0 {
-        die(E_INFO);
-    }
-    let (w, h) = ((geometry & 0xffff_ffff) as u32, (geometry >> 32) as u32);
+    let Ok(size_query) = graphics::bare(Operation::DIMENSIONS) else {
+        die(E_DIMENSIONS)
+    };
+    let (r0, r1) = call(DISPLAY, size_query, 0);
+    let Ok(dimensions) = Dimensions::decode(r0, r1) else {
+        die(E_DIMENSIONS)
+    };
+    let (w, h) = (dimensions.width(), dimensions.height());
     if w != gfx::WIDTH || h != gfx::HEIGHT {
         die(E_GEOMETRY);
     }
@@ -124,25 +134,38 @@ fn start(_arg0: u64, _arg1: u64, _arg2: u64) -> ! {
     // Show it. One whole-surface damage rectangle: the driver copies the pixels into the host
     // resource and puts that resource on the scanout, and does not reply until the device has
     // completed both.
-    let (r0, _) = call(
-        DISPLAY,
-        gfx::req(gfx::display::FLUSH, gfx::rect(0, 0, w, h)),
-        0,
-    );
-    if r0 as i64 != 0 {
+    let Ok(whole) = Rectangle::new(0, 0, w, h) else {
+        die(E_FLUSH)
+    };
+    let (r0, r1) = call(DISPLAY, graphics::flush(whole), 0);
+    if graphics::acknowledged(r0, r1).is_err() {
         die(E_FLUSH);
     }
 
     // A rectangle that runs one pixel off the right edge must be **refused, not clamped**: a clamp
     // would hide a client's coordinate bug, and this client is the only thing that can check the
-    // driver keeps that promise. Cheap, and it is the one negative case the contract has.
-    let (r0, _) = call(
-        DISPLAY,
-        gfx::req(gfx::display::FLUSH, gfx::rect(1, 0, w, h)),
-        0,
-    );
-    if r0 as i64 != gfx::EINVAL {
+    // driver keeps that promise.
+    let Ok(past_the_edge) = Rectangle::new(1, 0, w, h) else {
+        die(E_PARTIAL_FLUSH)
+    };
+    if call(DISPLAY, graphics::flush(past_the_edge), 0) != graphics::refusal(Code::InvalidInput) {
         die(E_PARTIAL_FLUSH);
+    }
+
+    // The interface's other refusals, and the version it serves.
+    if call(DISPLAY, 3 << moho_abi::OPERATION_SHIFT, 0) != graphics::refusal(Code::UnknownOperation)
+    {
+        die(E_UNKNOWN_OPERATION);
+    }
+    if call(DISPLAY, size_query, 1) != graphics::refusal(Code::InvalidInput) {
+        die(E_SECOND_WORD);
+    }
+    let Ok(version_query) = graphics::bare(Operation::VERSION_QUERY) else {
+        die(E_VERSION)
+    };
+    let served = ServedVersions::current_only(graphics::VERSION).word();
+    if call(DISPLAY, version_query, 0) != (served, 0) {
+        die(E_VERSION);
     }
 
     // Read the whole surface back and digest it. This is the client half of the pixel proof: the

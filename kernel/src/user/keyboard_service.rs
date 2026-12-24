@@ -1,4 +1,5 @@
 use driver_process_contract::device_hand_off::KeyboardRole;
+use memory_address_kinds::PhysicalMemoryAddress;
 
 use super::*;
 use crate::capability_object::{
@@ -89,7 +90,7 @@ fn wire_found_device(d: crate::pci::PciVirtualIoDevice) -> Option<KeyboardDevice
     // 1065 step 1).
     let Some(vid) = crate::virtual_io::register(
         crate::virtual_io::Transport::pci(&d),
-        dma,
+        PhysicalMemoryAddress::new(dma),
         DMA_PAGE_FRAMES * FRAME_BYTES,
         Some(d.rid),
     ) else {

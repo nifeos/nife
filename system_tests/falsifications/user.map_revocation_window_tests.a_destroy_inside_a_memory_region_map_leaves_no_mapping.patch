@@ -30,8 +30,8 @@ re-cut, at the headline assertion.
 diff --git a/kernel/src/system_call/memory_region.rs b/kernel/src/system_call/memory_region.rs
 --- a/kernel/src/system_call/memory_region.rs
 +++ b/kernel/src/system_call/memory_region.rs
-@@ -74,8 +74,6 @@
-     if !page_tables::is_user_page_virtual_address::<crate::arch::mmu::Format>(va) {
+@@ -84,8 +84,6 @@ pub(super) fn memory_region_map(region: u64, va: VirtualCpuAddress) -> Result<i6
+     if !page_tables::is_user_page_virtual_address::<crate::arch::mmu::Format>(va.get()) {
          return Err(Error::BadPointer);
      }
 -    #[cfg(feature = "system_tests")]
@@ -39,7 +39,7 @@ diff --git a/kernel/src/system_call/memory_region.rs b/kernel/src/system_call/me
      let mut hold = crate::revoke::hold();
      let root = mmu::current_user_root();
      // The leaf's page, then its record, then the tables, each table recorded as it is retyped:
-@@ -88,25 +86,31 @@
+@@ -98,25 +96,31 @@ pub(super) fn memory_region_map(region: u64, va: VirtualCpuAddress) -> Result<i6
      // revocation and untyped reclamation)). No capability names the page, and it is fresh, so the
      // record's writable-and-executable check finds nothing to refuse.
      let flags = page_tables::Flags::user_data();

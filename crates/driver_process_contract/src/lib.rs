@@ -1,5 +1,6 @@
 //! **What the kernel and a device-driver process agree on**: where the process finds each window
-//! the kernel maps for it, and the spawn words that say what it may touch. One module per driver.
+//! the kernel maps for it, and the spawn words that say what it may touch. Most modules serve one
+//! driver; [`compositor_input`] names the windows over the compositor's input rings.
 //!
 //! The device crates hold only device logic and ship on their own; the process layout around them
 //! is nife's, so it lives here, linked by the kernel that spawns each driver and by the component
@@ -12,6 +13,7 @@
 #![cfg_attr(not(test), no_std)]
 
 pub mod clock;
+pub mod compositor_input;
 pub mod designware_ethernet;
 pub mod designware_mobile_storage;
 pub mod device_hand_off;

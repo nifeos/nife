@@ -10,7 +10,7 @@ source = "git+https://github.com/partsfoundry/byte_glob?rev=5e580786338eaab536f8
 [[package]]
 name = "caretaker_start_conventions"
 version = "0.1.0"
-source = "git+https://github.com/nifeos/caretaker_start_conventions?rev=b66d7233c885150d87a802a1a21336d8d2af81ba#b66d7233c885150d87a802a1a21336d8d2af81ba"
+source = "git+https://github.com/nifeos/caretaker_start_conventions?rev=1c26147fc511516a603aa35c1f5bf8e0e459fb20#1c26147fc511516a603aa35c1f5bf8e0e459fb20"
 dependencies = [
  "moho_abi",
 ]
@@ -62,7 +62,7 @@ checksum = "0e9c71c2167ca323c882b99918929403426e2373ea17242ff5653e0d5e1058be"
 [[package]]
 name = "file_system_fixture"
 version = "0.1.0"
-source = "git+https://github.com/nifeos/file_system_fixture?rev=40b83ba58b38527e64c1eb7b1b02ecdc67c734b3#40b83ba58b38527e64c1eb7b1b02ecdc67c734b3"
+source = "git+https://github.com/nifeos/file_system_fixture?rev=1d2a1b93a6a7866ba240b12e6cd0525e1019c42a#1d2a1b93a6a7866ba240b12e6cd0525e1019c42a"
 dependencies = [
  "moho_abi",
 ]
@@ -83,7 +83,7 @@ source = "git+https://github.com/partsfoundry/memory_address_kinds?rev=708ac40ed
 [[package]]
 name = "moho_abi"
 version = "0.1.0-pre.2"
-source = "git+https://github.com/nifeos/moho_abi?rev=9151e33b5d5a9dcc4f550cc215cfbbae8b710afc#9151e33b5d5a9dcc4f550cc215cfbbae8b710afc"
+source = "git+https://github.com/nifeos/moho_abi?rev=a48dd443513375ebfe03098032bb13c4cc964dec#a48dd443513375ebfe03098032bb13c4cc964dec"
 dependencies = [
  "domain_name_stub_resolver",
  "memory_address_kinds",
@@ -139,7 +139,7 @@ dependencies = [
 [[package]]
 name = "user_mode_runtime"
 version = "0.1.0"
-source = "git+https://github.com/nifeos/user_mode_runtime?rev=9096ce30f2b5c028a0c8621148dd8171c3c58ff0#9096ce30f2b5c028a0c8621148dd8171c3c58ff0"
+source = "git+https://github.com/nifeos/user_mode_runtime?rev=320b51ef48315adacb82cfd2443e8229566aaaf1#320b51ef48315adacb82cfd2443e8229566aaaf1"
 dependencies = [
  "memory_address_kinds",
  "moho_abi",

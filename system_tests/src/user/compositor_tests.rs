@@ -87,6 +87,20 @@ fn wait_for_compositor(w: &Wiring) {
     assert_eq!(focus, 0, "focus should start on the bottom window");
 }
 
+/// Wait until client `i` has taken every byte in its input ring. A terminal serves nothing else
+/// between taking its bytes and presenting that frame, so a `print` after this follows the keys.
+fn wait_until_input_is_taken(w: &Wiring, i: usize) {
+    let taken = wait_for(|| {
+        let (consumed, produced) = w.input_counts(i);
+        consumed == produced
+    });
+    assert!(
+        taken,
+        "client {i} never took its input: the (consumed, produced) counts are {:?}",
+        w.input_counts(i),
+    );
+}
+
 /// Take a `CALL` a client parked on its report endpoint: `(the reply slot, its word)`.
 fn take_call(ep: sched::RendezvousId, want: u64) -> (u64, u64) {
     let m = sched::inter_process_communication_receive_capability(ep);
@@ -295,13 +309,14 @@ fn receive_within_bound(ep: sched::RendezvousId, what: &str) -> [u64; 5] {
     sched::ipc_receive(ep)
 }
 
-/// **Part 1 of claim 25: a client that was granted no input endpoint finds nothing in that slot.**
+/// **Part 1 of claim 25: a client that was granted no input notification finds nothing in that
+/// slot.**
 ///
 /// A non-focusable client holds two capabilities and slot 2 is empty because the spawner left it
-/// empty. Asking to receive there is `NoSuchSlot`, "there is nothing there", and not a refusal from a
-/// server that checked a list. The compositor holds a `WRITE` capability for every focusable client's
-/// input endpoint and uses exactly one at a time; this is what keeps a client that was never given
-/// one from being the receiving end of anything.
+/// empty. Asking to wait there is `NoSuchSlot`, "there is nothing there", and not a refusal from a
+/// server that checked a list. The compositor holds a `WRITE` capability for every focusable
+/// client's input notification and signals only those it gave a byte; this is what keeps a client
+/// that was never given one from being the receiving end of anything.
 ///
 /// Falsification: replayable `system_tests/falsifications/user.compositor_tests.a_client_with_no_input_grant_finds_nothing_in_the_input_slot.patch`
 #[test_case]
@@ -632,10 +647,10 @@ fn a_one_window_redraw_costs_one_rectangle_and_not_the_screen() {
 ///
 /// It separates three things Unix conflates. Who may deliver input: only the input source can write
 /// the ring page, so no client can inject a keystroke. Who may receive it: a client holding an
-/// input endpoint, so one without cannot be sent anything. Who decides: the compositor, in
-/// userspace, witnessed through the window-list page it publishes. After focus moves, the unfocused
-/// client must receive nothing, checked with `rendezvous_waiting_senders` rather than a receive
-/// that would block forever. See nifeos/record:notes/system-test-modules/compositor-tests.md.
+/// input notification and ring, so one without cannot be sent anything. Who decides: the
+/// compositor, in userspace, witnessed through the window-list page it publishes. After focus
+/// moves, the unfocused client must receive nothing, checked with `rendezvous_waiting_senders`
+/// rather than a receive that would block forever. See nifeos/record:notes/system-test-modules/compositor-tests.md.
 #[test_case]
 fn input_reaches_only_the_focused_client_and_focus_is_the_compositors_call() {
     let (display, screen, display_region) = kernel_display();
@@ -650,7 +665,10 @@ fn input_reaches_only_the_focused_client_and_focus_is_the_compositors_call() {
 
     assert_eq!(w.focused(), 0, "focus should start on window 0");
     w.type_bytes(b"a");
-    let [tag, byte, count, ..] = sched::ipc_receive(w.client_report[0]);
+    let [tag, byte, count, ..] = receive_within_bound(
+        w.client_report[0],
+        "the focused client reported no keystroke",
+    );
     assert_eq!(
         tag,
         status::WIN_INPUT,
@@ -671,7 +689,10 @@ fn input_reaches_only_the_focused_client_and_focus_is_the_compositors_call() {
     assert_eq!(unsafe { core::ptr::read_volatile(record as *const u32) }, 2);
 
     w.type_bytes(b"b");
-    let [tag, byte, ..] = sched::ipc_receive(w.client_report[1]);
+    let [tag, byte, ..] = receive_within_bound(
+        w.client_report[1],
+        "the newly focused client reported no keystroke",
+    );
     assert_eq!(
         tag,
         status::WIN_INPUT,
@@ -683,6 +704,12 @@ fn input_reaches_only_the_focused_client_and_focus_is_the_compositors_call() {
         0,
         "the unfocused client received a keystroke that was not routed to it",
     );
+    // A wrong report sent late would escape the check above; the count cannot.
+    assert_eq!(
+        w.input_counts(0).1,
+        1,
+        "the compositor put a byte typed at client 1 into client 0's ring",
+    );
     retire_kernel_display(display_region);
 }
 
@@ -692,10 +719,10 @@ fn input_reaches_only_the_focused_client_and_focus_is_the_compositors_call() {
 /// Two display terminals, each a compositor client with a window client's authority. An `A` typed
 /// while terminal 0 has focus appears in its grid, TAB moves focus, and a `B` appears in terminal
 /// 1's; the kernel compares every pixel of the composed screen against two engines it ran itself.
-/// Terminal 1 receives because it holds an input endpoint (§33 (the compositor's authority is
-/// memory, not messages)), and the compositor cannot tell a terminal from a `window` client. It
-/// uses the kernel's display stand-in, because a third `gpu_driver` would race the host's scanout
-/// check. See nifeos/record:notes/system-test-modules/compositor-tests.md.
+/// Terminal 1 receives because it has an input notification and ring (§33 (the compositor's
+/// authority is memory, not messages)), and the compositor cannot tell a terminal from a `window`
+/// client. It uses the kernel's display stand-in, because a third `gpu_driver` would race the
+/// host's scanout check. See nifeos/record:notes/system-test-modules/compositor-tests.md.
 ///
 /// Falsification: unfalsified. Renamed to the American spelling by record#609 F6.3; it carried no record before, and nobody has broken the code it guards to watch it go red.
 #[test_case]
@@ -758,6 +785,7 @@ fn focus_routes_a_keystroke_to_one_terminals_grid_and_not_its_neighbors() {
     // does; the authority it exercises is the ring mapping, and no client has one.
     assert_eq!(w.focused(), 0, "focus should start on the bottom window");
     w.type_bytes(video_terminal::script::WINDOW_TYPED[0]);
+    wait_until_input_is_taken(&w, 0);
     assert_eq!(w.focused(), 0, "typing must not move focus");
     w.type_bytes(&[compositor::proto::FOCUS_NEXT]);
     assert_eq!(
@@ -767,6 +795,7 @@ fn focus_routes_a_keystroke_to_one_terminals_grid_and_not_its_neighbors() {
          list so it can be witnessed rather than asked for",
     );
     w.type_bytes(video_terminal::script::WINDOW_TYPED[1]);
+    wait_until_input_is_taken(&w, 1);
 
     // **Scroll both windows.** A window-mode scroll publishes whole-window damage and moves the
     // terminal's own pixels, a paint path only a window pushed past its height reaches. One write
@@ -816,6 +845,82 @@ fn focus_routes_a_keystroke_to_one_terminals_grid_and_not_its_neighbors() {
         })),
         "the two terminals show the same thing: this test cannot tell mis-routed input from \
          correct input",
+    );
+    retire_kernel_display(display_region);
+}
+
+/// **A key that waits while a terminal prints is delivered, and both are answered** (#5233).
+///
+/// The key is put in the source ring and nothing rings, so the terminal's own `COMMIT`, sent while
+/// it prints, is what makes the compositor find it. A compositor that called the terminal there
+/// would wait on a process that waits on the compositor. The whole screen is then compared with an
+/// engine fed the first line, the key and the second line.
+///
+/// Falsification: replayable `system_tests/falsifications/user.compositor_tests.a_key_waiting_while_a_terminal_prints_is_delivered_and_both_are_answered.patch`
+#[test_case]
+fn a_key_waiting_while_a_terminal_prints_is_delivered_and_both_are_answered() {
+    const FIRST: &[u8] = b"first\r\n";
+    const KEY: &[u8] = b"k";
+    const SECOND: &[u8] = b"\r\nsecond";
+
+    let (display, screen, display_region) = kernel_display();
+    let mut w = compositor_service::start(1, 1, display, screen);
+    wait_for_compositor(&w);
+
+    let terminal = w.spawn_terminal(0);
+    let [tag, dims, ..] = sched::ipc_receive(w.client_report[0]);
+    assert_eq!(tag, video_terminal::status::TERM_UP);
+
+    // A `static` for the reason the focus test gives.
+    static mut TERM: video_terminal::Vt = video_terminal::Vt::new(1, 1);
+    let term_ptr = &raw mut TERM;
+    // SAFETY: test cases run one at a time and nothing else can name `TERM`.
+    let term: &mut video_terminal::Vt = unsafe { &mut *term_ptr };
+    term.reset_to((dims & 0xffff_ffff) as u32, (dims >> 32) as u32);
+
+    w.put_typed(KEY);
+    terminal.print(FIRST);
+    wait_until_input_is_taken(&w, 0);
+    terminal.print(SECOND);
+
+    term.feed(FIRST);
+    term.feed(KEY);
+    term.feed(SECOND);
+    for y in 0..compositor::SCREEN_H {
+        for x in 0..compositor::SCREEN_W {
+            let got = w.screen_pixel(x, y);
+            let want =
+                compositor::expected_screen_pixel_with(1, x, y, |_, sx, sy| term.pixel(sx, sy));
+            assert_eq!(
+                got, want,
+                "the composed screen is wrong at ({x},{y}): {got:#010x}, expected {want:#010x}",
+            );
+        }
+    }
+    retire_kernel_display(display_region);
+}
+
+/// **A client that never takes its input does not stop the compositor.**
+///
+/// The client paints and never reads its ring. Both `type_bytes` calls return, and the ring holds
+/// the first 256 bytes: the newest 44 were dropped.
+///
+/// Falsification: replayable `system_tests/falsifications/user.compositor_tests.a_client_that_never_takes_its_input_does_not_stop_the_compositor.patch`
+#[test_case]
+fn a_client_that_never_takes_its_input_does_not_stop_the_compositor() {
+    let (display, screen, display_region) = kernel_display();
+    let mut w = compositor_service::start(1, 1, display, screen);
+    wait_for_compositor(&w);
+
+    w.spawn_client(0, 0);
+    expect_painted(&w, 0);
+
+    w.type_bytes(&[b'x'; 200]);
+    w.type_bytes(&[b'y'; 100]);
+    assert_eq!(
+        w.input_counts(0),
+        (0, 256),
+        "(consumed, produced): a full ring must drop the new byte, not overwrite an unread one",
     );
     retire_kernel_display(display_region);
 }

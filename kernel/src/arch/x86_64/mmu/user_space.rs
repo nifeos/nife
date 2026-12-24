@@ -9,6 +9,8 @@
 //! Name: provisional (lane `maintainer/last-three-over-2000`, 2026-10-12 UTC), for the module and
 //! the file.
 
+use memory_address_kinds::VirtualCpuAddress;
+
 use super::*;
 
 // ---------------------------------------------------------------------------------------------
@@ -154,6 +156,11 @@ pub fn permit_kernel_access_to_user_pages(_allowed: bool) -> bool {
     true
 }
 
+/// Nothing: a not-present entry is never cached at any level, and stores are ordered (Intel SDM
+/// volume 3, "Optional Invalidation"). The other two architectures have a step here.
+#[inline(always)]
+pub(crate) fn synchronize_user_tables() {}
+
 /// Install a user address space unconditionally, by writing `CR3`. The running kernel installs
 /// through [`switch_user_root`]; this is for a test asserting about one specific address space.
 ///
@@ -182,14 +189,24 @@ pub fn deactivate_user() {
 /// someone else) takes a `CR3` reload. The remote half is [`shoot_down_others`]'s NMI, because
 /// `invlpg` and a `CR3` reload are both local. Under-flushing would let one process read another's
 /// memory with no fault to announce it.
+///
+/// Both halves of the round run on one core, because the reload covers the core that runs it and
+/// the mask leaves out the core that reads it. So interrupts are masked from before the reload until
+/// the remote half returns, whatever the caller held, and then restored.
 #[allow(dead_code)]
 pub fn flush_asid(asid: u16) {
     let _ = asid; // nothing to select on; see this function's doc comment
+    let interrupts_were_enabled = crate::arch::interrupts::disable();
+    #[cfg(test)]
+    if crate::arch::interrupts::is_enabled() {
+        super::shootdown::ROUND_RAN_UNMASKED.store(true, Ordering::Relaxed);
+    }
     // SAFETY: rewriting CR3 with the value it already holds changes no mapping and invalidates
     // every non-global entry, which is exactly the discharge this owes. TLB maintenance is always
     // sound; getting it wrong means a stale translation, which is the unsafety that matters here.
     unsafe { install(read_cr3()) };
     shoot_down_others(SHOOTDOWN_ALL);
+    crate::arch::interrupts::restore(interrupts_were_enabled);
 }
 
 /// **Map a run of user pages into the current space and invalidate once, when the batch drops**,
@@ -216,7 +233,7 @@ impl UserMapBatch {
     /// Map one page as [`map_current_user_page_frame`] does, leaving its invalidate to the drop.
     pub(crate) fn map(
         &mut self,
-        va: u64,
+        va: VirtualCpuAddress,
         phys: u64,
         flags: Flags,
         alloc: impl FnMut() -> Option<u64>,
@@ -224,9 +241,9 @@ impl UserMapBatch {
         let root = current_root();
         // SAFETY: as `map_current_user_page_frame`.
         let mut mapper = unsafe { Mapper::<_, _, Ia32e>::new(root, Half::Low, alloc, phys_to_ptr) };
-        mapper.map(va, phys, flags)?;
-        self.lo = self.lo.min(va);
-        self.hi = self.hi.max(va + PAGE_SIZE);
+        mapper.map(va.get(), phys, flags)?;
+        self.lo = self.lo.min(va.get());
+        self.hi = self.hi.max(va.get() + PAGE_SIZE);
         Ok(())
     }
 }
@@ -249,7 +266,7 @@ impl Drop for UserMapBatch {
 /// distinguishing the two cases here would be a foot gun for one `invlpg`.
 #[allow(dead_code)]
 pub(crate) fn map_current_user_page_frame(
-    va: u64,
+    va: VirtualCpuAddress,
     phys: u64,
     flags: page_tables::Flags,
     alloc: impl FnMut() -> Option<u64>,
@@ -258,19 +275,19 @@ pub(crate) fn map_current_user_page_frame(
     // SAFETY: `root` is the live installed root; the direct map makes `phys_to_ptr` valid for every
     // table frame it reaches.
     let mut mapper = unsafe { Mapper::<_, _, Ia32e>::new(root, Half::Low, alloc, phys_to_ptr) };
-    mapper.map(va, phys, flags)?;
-    flush_tlb(va);
+    mapper.map(va.get(), phys, flags)?;
+    flush_tlb(va.get());
     Ok(())
 }
 
 /// Unmap one user page at `va` in the space rooted at `root`, invalidate the TLB, and return the
 /// frame it named (the caller's to free; the mapper never owned it).
 #[allow(dead_code)]
-pub(crate) fn unmap_user_at(root: u64, va: u64) -> Option<u64> {
+pub(crate) fn unmap_user_at(root: u64, va: VirtualCpuAddress) -> Option<u64> {
     // SAFETY: `root` is a low-half-owning root; `unmap` allocates nothing, so the `|| None`
     // allocator is never called; the direct map makes `phys_to_ptr` valid.
     let mut mapper = unsafe { Mapper::<_, _, Ia32e>::new(root, Half::Low, || None, phys_to_ptr) };
-    let (pa, flush) = mapper.unmap(va).ok()?;
+    let (pa, flush) = mapper.unmap(va.get()).ok()?;
     flush.flush(flush_tlb);
     Some(pa)
 }
@@ -285,12 +302,16 @@ pub(crate) fn unmap_user_at(root: u64, va: u64) -> Option<u64> {
 /// [`flush_asid`] after the last unmap discharges every page's obligation, because each of them is
 /// a translation tagged `asid`. Until it runs another core may still hit a stale entry, so the
 /// caller must not hand any of these frames back before this returns.
-pub(crate) fn unmap_user_pages(root: u64, asid: u16, each: impl FnOnce(&mut dyn FnMut(u64))) {
+pub(crate) fn unmap_user_pages(
+    root: u64,
+    asid: u16,
+    each: impl FnOnce(&mut dyn FnMut(VirtualCpuAddress)),
+) {
     // SAFETY: as `unmap_user_at`.
     let mut mapper = unsafe { Mapper::<_, _, Ia32e>::new(root, Half::Low, || None, phys_to_ptr) };
     let mut unmapped = false;
     each(&mut |va| {
-        if let Ok((_, flush)) = mapper.unmap(va) {
+        if let Ok((_, flush)) = mapper.unmap(va.get()) {
             flush.flush(|_| {}); // owed to, and paid by, the one flush_asid below
             unmapped = true;
         }
@@ -309,13 +330,18 @@ pub(crate) fn unmap_user_pages(root: u64, asid: u16, each: impl FnOnce(&mut dyn 
 /// go back: see `page_tables::Mapper::unlink_table` for why the cut is one entry. The flush is by ASID
 /// rather than by page because the span is up to a whole table's reach and the walk caches above
 /// the leaves have to go too, and a by-tag flush reaches both on every core.
-pub(crate) fn cut_user_table(root: u64, va: u64, table: u64, asid: u16) -> Option<(u64, u64)> {
+pub(crate) fn cut_user_table(
+    root: u64,
+    va: VirtualCpuAddress,
+    table: u64,
+    asid: u16,
+) -> Option<(VirtualCpuAddress, u64)> {
     // SAFETY: `root` is a live low-half table (the registry forgets a root before its space frees
     // it); the direct map makes `phys_to_ptr` valid; a cut allocates nothing.
     let mut mapper = unsafe { Mapper::<_, _, Ia32e>::new(root, Half::Low, || None, phys_to_ptr) };
-    let (base, span, flush) = mapper.unlink_table(va, table)?;
+    let (base, span, flush) = mapper.unlink_table(va.get(), table)?;
     flush.flush(|_| flush_asid(asid));
-    Some((base, span))
+    Some((VirtualCpuAddress::new(base), span))
 }
 
 /// Translate `va` in the space rooted at physical `root`.
@@ -335,12 +361,12 @@ pub fn translate_at(root: u64, va: u64) -> Option<(u64, page_tables::Flags)> {
 /// Name: provisional, minted 2026-12-10 (UTC) by milestone/1248-list-cursor-is-a-user-address.
 pub(crate) fn next_mapped_at(
     root: u64,
-    cursor: u64,
+    cursor: VirtualCpuAddress,
     budget: usize,
 ) -> Result<page_tables::NextMapped, page_tables::MapError> {
     // SAFETY: `root` is a live user root; the direct map makes `phys_to_ptr` valid; no allocation.
     let mapper = unsafe { Mapper::<_, _, Ia32e>::new(root, Half::Low, || None, phys_to_ptr) };
-    mapper.next_mapped(cursor, budget)
+    mapper.next_mapped(cursor.get(), budget)
 }
 
 /// Translate `va` as a user address in the currently installed space.
