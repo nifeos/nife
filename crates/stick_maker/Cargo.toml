@@ -20,4 +20,4 @@ license.workspace = true
 workspace = true
 
 [dependencies]
-measured_boot = { version = "0.1.0", git = "https://github.com/nifeos/measured_boot", rev = "3301c9bf5f3effdb43ef4995ad8f5b97880819aa" }
+measured_boot = { version = "0.1.0", git = "https://github.com/nifeos/measured_boot", rev = "45553ad063d7c570f4128d49653346953c4bcacb" }

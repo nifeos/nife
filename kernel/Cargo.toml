@@ -179,7 +179,7 @@ memory_address_kinds = { version = "0.1.0-pre.1", git = "https://github.com/part
 # module is its volatile half, the same split as `pci` above. The window, the
 # handoff and the driver's bring-up report are `driver_process_contract`'s.
 extensible_host_controller_interface = { version = "0.1.0-pre.9", git = "https://github.com/partsfoundry/extensible_host_controller_interface", rev = "a7f653496a2d9568b127530220b6ffb6380fc3ba" }
-static_elf = { version = "0.1.0-pre.3", git = "https://github.com/partsfoundry/static_elf", rev = "69dbcc69cf8e5e465adc2a325d807cc97f431dd9" }
+static_elf = "0.1.0"
 page_frames = { version = "0.1.0", git = "https://github.com/partsfoundry/page_frames", rev = "1554790c81baffbe94d0bb292bbf494729d944b9" }
 intrusive_queue = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/intrusive_queue", rev = "cee2b5935d74fafbf10c62e7b9e8adb2c89570bd" }
 inter_process_communication = { version = "0.1.0", git = "https://github.com/nifeos/inter_process_communication", rev = "606bcf470e7bf17246cb163591c96469e65eec1a" }
@@ -198,7 +198,7 @@ jh7110_audio_output = { version = "0.1.0-pre.2", git = "https://github.com/parts
 # The terminal contract's IPC framing (DECISIONS §21): the kernel's display-terminal tests play both
 # an application (Operation::WRITE) and an input driver (Operation::BYTES), so they speak the same protocol the
 # serial terminal's clients and drivers do rather than a second one invented for a test.
-measured_boot = { version = "0.1.0", git = "https://github.com/nifeos/measured_boot", rev = "3301c9bf5f3effdb43ef4995ad8f5b97880819aa" }
+measured_boot = { version = "0.1.0", git = "https://github.com/nifeos/measured_boot", rev = "45553ad063d7c570f4128d49653346953c4bcacb" }
 # The installed-programs table's names and line format (milestone 198 (a package manager)), which the harness
 # writes when a test installs a program the way an installer would: milestone 152 (durable
 # delegation) runs a scheduled job from it. Only the system tests do, so only their feature links it.
@@ -252,7 +252,7 @@ minicov = { version = "=0.3.9", default-features = false, optional = true }
 [build-dependencies]
 # The measured-boot digest parser, shared with the kernel proper so the manifest the build writes and
 # the trust root the kernel checks have exactly one definition of the format (milestone 22 phase B.1).
-measured_boot = { version = "0.1.0", git = "https://github.com/nifeos/measured_boot", rev = "3301c9bf5f3effdb43ef4995ad8f5b97880819aa" }
+measured_boot = { version = "0.1.0", git = "https://github.com/nifeos/measured_boot", rev = "45553ad063d7c570f4128d49653346953c4bcacb" }
 
 # **What only the kernel's own unit tests link.** A dev-dependency is built for `cargo test` and
 # never for `cargo build`. The whole-system suite's crates moved with it to `system_tests/`
