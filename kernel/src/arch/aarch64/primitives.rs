@@ -63,11 +63,15 @@ pub fn direct_memory_access_write_barrier() {
 /// data cache to the point of unification, `ic ivau` invalidates the instruction cache, and the
 /// barriers order the two. Without it the CPU executes whatever was in the page before. RISC-V's
 /// twin is one `fence.i`; see nifeos/record:notes/riscv-port.md, leak #3.
+///
+/// Interrupts are masked across it, because a `dsb` completes the maintenance that its own core
+/// issued.
 pub fn sync_icache(va: u64, len: usize) {
     const LINE: u64 = 64; // conservative: the real size is in CTR_EL0
 
     let mut p = va & !(LINE - 1);
     let end = va + len as u64;
+    let interrupts_were_enabled = crate::arch::interrupts::disable();
 
     // SAFETY: cache maintenance on a mapped, readable range is always sound.
     unsafe {
@@ -84,4 +88,5 @@ pub fn sync_icache(va: u64, len: usize) {
         }
         core::arch::asm!("dsb ish", "isb", options(nostack));
     }
+    crate::arch::interrupts::restore(interrupts_were_enabled);
 }

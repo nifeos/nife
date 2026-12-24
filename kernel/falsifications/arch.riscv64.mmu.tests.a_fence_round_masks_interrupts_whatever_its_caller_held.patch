@@ -1,0 +1,22 @@
+Falsifies `kernel::arch::riscv64::mmu::tests::a_fence_round_masks_interrupts_whatever_its_caller_held`.
+
+Architecture: riscv64
+
+The defect leaves interrupts as the caller had them in `fence_every_hart`. The patch keeps the
+variable and its restore, so the only change is that nothing masks.
+
+Expected to fail: "a fence round ran with interrupts enabled".
+
+diff --git a/kernel/src/arch/riscv64/remote_fence.rs b/kernel/src/arch/riscv64/remote_fence.rs
+index c155929c7c..98395b765f 100644
+--- a/kernel/src/arch/riscv64/remote_fence.rs
++++ b/kernel/src/arch/riscv64/remote_fence.rs
+@@ -52,7 +52,7 @@ pub(super) static ROUND_RAN_UNMASKED: core::sync::atomic::AtomicBool =
+ /// write.
+ #[inline(always)]
+ pub(super) fn fence_every_hart(local: impl FnOnce(), remote: impl FnOnce(usize)) {
+-    let interrupts_were_enabled = interrupts::disable();
++    let interrupts_were_enabled = interrupts::is_enabled();
+     #[cfg(test)]
+     if interrupts::is_enabled() {
+         ROUND_RAN_UNMASKED.store(true, core::sync::atomic::Ordering::Relaxed);
