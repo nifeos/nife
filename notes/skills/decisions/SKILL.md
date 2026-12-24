@@ -138,9 +138,10 @@ pull request's own author: `gh pr edit N --add-reviewer calef` returns success a
 reviewers, because every pull request here is authored under calef's account by the `gh` token.
 Assignees and labels do work; reviewers do not.
 
-Stop for an architect only when it is genuinely the architect's call: a design fork not
-already decided, a test that will not pass after real effort, a hardware or external dependency, or
-the machine contradicting the plan. Otherwise proceed and report what you did.
+Stop only for a decision that is not yours to make, or for work that cannot go on. That is a design
+fork not already decided, a test that will not pass after real effort, a hardware or external
+dependency, or the machine contradicting the plan. A decision goes on its item as an ask, and the
+two-way test says who rules it. Otherwise proceed and report what you did.
 
 A crate's review package has its own test, [clearing a
 package](https://github.com/nifeos/record/blob/main/notes/crate-reviews.md#clearing-a-package). A
