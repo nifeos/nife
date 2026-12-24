@@ -135,7 +135,6 @@ impl KernelStack {
         let bottom = base + FRAME_BYTES;
         let top = bottom + STACK_PAGES as u64 * FRAME_BYTES;
 
-        // Built before the first page, so an early return runs `Drop` and gives the slot back.
         let mut stack = KernelStack {
             guard,
             bottom,
@@ -146,7 +145,7 @@ impl KernelStack {
             // From the kernel's own budget (`kmem`), not the frame allocator, so stacks stay inside
             // the kernel's boot carve.
             let Some(phys) = crate::kmem::page() else {
-                return None; // the pages so far are recorded; `Drop` recycles them
+                return None; // `Drop` recycles the recorded pages and gives the slot back
             };
             let va = bottom + i as u64 * FRAME_BYTES;
 
