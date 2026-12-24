@@ -4,6 +4,7 @@
 
 use components::usb_control_transfer::place_control_transfer;
 use components::usb_keyboard_lights::LightsCompletion;
+use memory_address_kinds::VirtualDeviceAddress;
 use universal_serial_bus_host::boot_keyboard::{Lights, set_lights};
 
 use super::*;
@@ -66,7 +67,7 @@ impl Host {
     /// One completion on the served keyboard's endpoint 0, outside [`Host::transfer_on`].
     pub(super) fn lights_completed(&mut self, k: Attached, trb: u64, code: CompletionCode) {
         if let Some(device) = self.devices[k.device].as_mut() {
-            let _ = device.control.complete(trb);
+            let _ = device.control.complete(VirtualDeviceAddress::new(trb));
         }
         let failed = code != CompletionCode::SUCCESS && code != CompletionCode::SHORT_PACKET;
         if self.lights.completed(trb, failed) == LightsCompletion::Halted {

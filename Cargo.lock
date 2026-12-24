@@ -503,8 +503,11 @@ dependencies = [
 
 [[package]]
 name = "extensible_host_controller_interface"
-version = "0.1.0-pre.8"
-source = "git+https://github.com/partsfoundry/extensible_host_controller_interface?rev=9a5245d55d7f575256b02f0576fd745a77e89a62#9a5245d55d7f575256b02f0576fd745a77e89a62"
+version = "0.1.0-pre.9"
+source = "git+https://github.com/partsfoundry/extensible_host_controller_interface?rev=a7f653496a2d9568b127530220b6ffb6380fc3ba#a7f653496a2d9568b127530220b6ffb6380fc3ba"
+dependencies = [
+ "memory_address_kinds",
+]
 
 [[package]]
 name = "file_allocation_table"

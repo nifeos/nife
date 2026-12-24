@@ -10,6 +10,7 @@ use extensible_host_controller_interface::{
     Direction, ProducerRing, TransferByteCount, TransferRequestBlock,
     TransferRequestBlockPlacement, TransferType,
 };
+use memory_address_kinds::VirtualDeviceAddress;
 use universal_serial_bus_host::request::SetupPacket;
 
 /// Where a placed control transfer's later stages are, as the physical addresses their completion
@@ -60,7 +61,9 @@ pub fn place_control_transfer(
     };
     let count = TransferByteCount::new(u32::from(length))?;
     let setup = TransferRequestBlock::setup(setup.to_u64(), transfer_type);
-    let data = data.map(|direction| TransferRequestBlock::data(buffer, count, direction));
+    let data = data.map(|direction| {
+        TransferRequestBlock::data(VirtualDeviceAddress::new(buffer), count, direction)
+    });
     let status = TransferRequestBlock::status(status);
 
     // The ring is `Copy`, so the trial places on a copy: the controller never sees a setup stage
@@ -73,7 +76,7 @@ pub fn place_control_transfer(
     let mut place = |block| {
         let placement = ring.try_enqueue(block)?;
         put(placement);
-        Some(ring.entry_physical_address(placement.index))
+        Some(ring.entry_physical_address(placement.index).get())
     };
     place(setup)?;
     let data_at = match data {
@@ -90,6 +93,7 @@ pub fn place_control_transfer(
 mod tests {
     use extensible_host_controller_interface::ProducerRing;
     use extensible_host_controller_interface::transfer_request_block_type::{DATA, SETUP, STATUS};
+    use memory_address_kinds::VirtualDeviceAddress;
     use universal_serial_bus_host::request::SetupPacket;
 
     use super::place_control_transfer;
@@ -98,7 +102,7 @@ mod tests {
     /// double word, which is the direction of a data or a status stage and 1 for device to host
     /// (xHCI 1.2 sections 6.4.1.2.2 and 6.4.1.2.3).
     fn after_setup(setup: SetupPacket, length: u16) -> [Option<(u8, u32)>; 2] {
-        let mut ring = ProducerRing::new(0x1000, 16);
+        let mut ring = ProducerRing::new(VirtualDeviceAddress::new(0x1000), 16);
         let mut blocks = [None; 3];
         let mut next = blocks.iter_mut();
         place_control_transfer(&mut ring, setup, 0x8000, length, |p| {
@@ -135,7 +139,7 @@ mod tests {
     /// A ring with room for two of three stages gets none of them.
     #[test]
     fn a_ring_without_room_for_every_stage_is_left_alone() {
-        let mut ring = ProducerRing::new(0x1000, 4);
+        let mut ring = ProducerRing::new(VirtualDeviceAddress::new(0x1000), 4);
         assert_eq!(ring.capacity(), 2);
         let mut puts = 0;
         let setup = SetupPacket::get_descriptor(1, 0, 8);
@@ -146,7 +150,7 @@ mod tests {
         assert_eq!(puts, 0);
         assert_eq!(
             ring.dequeue_pointer(),
-            ProducerRing::new(0x1000, 4).dequeue_pointer()
+            ProducerRing::new(VirtualDeviceAddress::new(0x1000), 4).dequeue_pointer()
         );
     }
 }
