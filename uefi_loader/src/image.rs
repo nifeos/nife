@@ -383,7 +383,8 @@ mod tests {
     /// cannot build those variants, so each is reached the way a broken build would reach it: a
     /// forged image with one field spoiled, handed to [`parse`]. Not one may fall through to
     /// [`UNNAMED_REFUSAL`], which is what deleting its arm would do, and no two may share a sentence.
-    /// The note refusals are reached through `static_elf::NoteSearch`, since the parse reads no notes.
+    /// The note refusals are reached through `static_elf::NoteSearch`, since the parse checks where
+    /// a note segment lies and not what it holds.
     #[test]
     fn every_refusal_with_fields_says_something_of_its_own() {
         const P: usize = 64;
