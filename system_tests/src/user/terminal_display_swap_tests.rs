@@ -17,14 +17,14 @@
 //!
 //! Name: provisional, minted 2026-10-19 (UTC) by the lane for milestone 23.
 
+use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+
 use line_editor_component::supervisor as s;
 use moho_abi::service_error::Code;
+use moho_abi::terminal as proto;
 use video_terminal::component as display;
 use video_terminal::handoff::HANDOFF_BYTES;
 use video_terminal::script::{COLS, ROWS};
-
-use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use moho_abi::terminal as proto;
 
 use super::*;
 use crate::capability_object::{
