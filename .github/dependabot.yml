@@ -81,7 +81,6 @@ updates:
       - "/pinned_tls_client"
       - "/pinned_tls_exerciser"
       - "/std_exerciser"
-      - "/tools/glyph_atlas_generator"
       - "/tools/host_reordering_litmus"
       - "/tools/jh7110_entropy_board_check"
       - "/tools/jh7110_clock_board_check"

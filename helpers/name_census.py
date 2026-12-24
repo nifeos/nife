@@ -38,12 +38,12 @@ BUGS. `_document_block` still reads a document's block from a README paragraph o
 `` `stem` Name: ``, until `helpers/document_name_migrate.py --apply`, run once the lanes of
 milestone 929 (comments across first-party Rust) have merged, moves the last one into its document; then that path goes.
 
-BUGS. `COVERAGE_OWED` holds 27 blocks whose quantifier claims ("every constant below") still hide
+BUGS. `COVERAGE_OWED` holds 25 blocks whose quantifier claims ("every constant below") still hide
 the names they cover from the worklist. `_coverage_problems` reads a claim from the block's first
 sentence only, so a claim made later in a block passes. Items a `macro_rules!` generates (the
 `fixed_slots!` constants) have no source line of their own and never reach the register. The module
-name of a crate's `src/lib.rs` whose directory is a package's own `src` reads as `src` (one case
-today, `tools/glyph_atlas_generator`).
+name of a crate's `src/lib.rs` whose directory is a package's own `src` reads as `src` (no case
+today).
 """
 
 import collections
@@ -405,7 +405,6 @@ def rules_at_pin(read, top):
 # and rewords the claim; a row with no claim behind it fails, and a row is never added.
 COVERAGE_OWED = frozenset({
     "crates/capability_witness_contract/src/lib.rs::process_composition",
-    "crates/glyph_atlas/src/lib.rs::glyph_atlas",
     "crates/hot_swap_contract/src/lib.rs::BROKER_WARN_VA",
     "crates/line_editor_component/src/lib.rs::line_editor_component",
     "crates/line_editor_component/src/lib.rs::supervisor",
@@ -430,7 +429,6 @@ COVERAGE_OWED = frozenset({
     "system_tests/src/user/ninth_pass_port_tests.rs::ninth_pass_port_tests",
     "system_tests/src/user/ninth_pass_revocation_tests.rs::ninth_pass_revocation_tests",
     "system_tests/src/user/tenth_pass_map_gate_tests.rs::tenth_pass_map_gate_tests",
-    "tools/glyph_atlas_generator/src/lib.rs::src",
 })
 
 

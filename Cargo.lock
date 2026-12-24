@@ -631,6 +631,7 @@ dependencies = [
 [[package]]
 name = "glyph_atlas"
 version = "0.1.0"
+source = "git+https://github.com/partsfoundry/glyph_atlas?rev=a59b969faf8430c636b297f25400eca7f9af8836#a59b969faf8430c636b297f25400eca7f9af8836"
 
 [[package]]
 name = "grant_plan"

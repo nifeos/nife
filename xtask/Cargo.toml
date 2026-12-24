@@ -95,7 +95,7 @@ compositor = { version = "0.1.0", path = "../crates/compositor" }
 video_terminal = { version = "0.1.0", path = "../crates/video_terminal" }
 # The font the display terminal draws with, so the graphical swish-check leg reads the screen back
 # by the guest's own pixels (`swish_check::launch::screen_rows`).
-glyph_atlas = { version = "0.1.0", path = "../crates/glyph_atlas" }
+glyph_atlas = { version = "0.1.0", git = "https://github.com/partsfoundry/glyph_atlas", rev = "a59b969faf8430c636b297f25400eca7f9af8836" }
 # The firmware screen's scale rule, so the OVMF gate reads the shell's terminal at the scale
 # `display_service::start_screen_terminal` drew it at, from the same function.
 screen_console = { version = "0.1.0", path = "../crates/screen_console" }

@@ -94,9 +94,6 @@ CONFIGURATIONS = {
     'redoxfs_server/clippy': ('--manifest-path', 'redoxfs_server/Cargo.toml', '--all-targets'),
     'tools/redoxfs_host/clippy': ('--manifest-path', 'tools/redoxfs_host/Cargo.toml',
                                   '--all-targets'),
-    'tools/glyph_atlas_generator/clippy': ('--manifest-path',
-                                           'tools/glyph_atlas_generator/Cargo.toml',
-                                           '--all-targets'),
     'fuzz/clippy': ('--manifest-path', 'fuzz/Cargo.toml', '--all-targets'),
 }
 # Files whose change cannot alter what clippy reports (the freshness rule's exception): prose,
