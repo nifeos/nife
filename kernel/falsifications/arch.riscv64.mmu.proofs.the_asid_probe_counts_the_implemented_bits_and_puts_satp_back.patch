@@ -14,7 +14,7 @@ Architecture: riscv64
 diff --git a/src/arch/riscv64/mmu.rs b/src/arch/riscv64/mmu.rs
 --- a/src/arch/riscv64/mmu.rs
 +++ b/src/arch/riscv64/mmu.rs
-@@ -370,7 +370,7 @@ fn probe_asid_bits() -> usize {
+@@ -371,7 +371,7 @@ fn probe_asid_bits() -> usize {
      // SAFETY: `original` is the value the hardware was walking a moment ago.
      unsafe { instructions::write_satp(original) };
      instructions::sfence_vma_all();

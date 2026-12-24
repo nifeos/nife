@@ -13,7 +13,7 @@ Architecture: riscv64
 diff --git a/src/arch/riscv64/mmu.rs b/src/arch/riscv64/mmu.rs
 --- a/src/arch/riscv64/mmu.rs
 +++ b/src/arch/riscv64/mmu.rs
-@@ -59,7 +59,7 @@ unsafe fn write_satp(satp: u64) {
+@@ -60,7 +60,7 @@ unsafe fn write_satp(satp: u64) {
      // forwards, it does not weaken.
      unsafe { instructions::write_satp(satp) };
  

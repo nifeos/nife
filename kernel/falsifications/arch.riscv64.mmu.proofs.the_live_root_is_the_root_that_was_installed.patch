@@ -14,7 +14,7 @@ Architecture: riscv64
 diff --git a/src/arch/riscv64/mmu.rs b/src/arch/riscv64/mmu.rs
 --- a/src/arch/riscv64/mmu.rs
 +++ b/src/arch/riscv64/mmu.rs
-@@ -67,7 +67,7 @@ unsafe fn write_satp(satp: u64) {
+@@ -68,7 +68,7 @@ unsafe fn write_satp(satp: u64) {
  
  /// The physical address of the currently-installed root page table (`satp.PPN << 12`).
  fn current_root_pa() -> u64 {
