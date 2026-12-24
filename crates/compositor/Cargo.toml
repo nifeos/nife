@@ -10,16 +10,10 @@ license.workspace = true
 # turns several client surfaces into one screen honouring a damage rectangle, and the protocol the
 # compositor's clients speak. Pure logic, host-tested, no_std, so the compositor, its clients, the
 # kernel-side test, and the host-side scanout check share ONE definition and cannot drift. The same
-# split `graphics_contract` makes for the framebuffer and `moho_abi::terminal` for the terminal.
+# split `moho_abi::terminal` makes for the terminal.
 #
 # Clipping and damage-rectangle intersection are where compositors have their bugs, and they are
 # arithmetic, so they belong in a crate whose tests run in milliseconds rather than in an emulator.
 
 [lints]
 workspace = true
-
-[dependencies]
-# The screen IS the framebuffer contract's surface: rung two composites into the same shared frames
-# rung one painted, and flushes through the same display IPC. Depending on graphics_contract rather than
-# redeclaring the geometry is what keeps "the screen" one definition (and one pixel format).
-graphics_contract = { version = "0.1.0", path = "../graphics_contract" }
