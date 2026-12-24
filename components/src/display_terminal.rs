@@ -495,9 +495,10 @@ fn negotiate_geometry(mode: u64) -> (u32, u32, u32) {
     match mode {
         MODE_DISPLAY => {
             // The scanout and the application's output page are `PageFrame`s this process holds, and it
-            // maps them itself out of its own budget (milestone 108). Before the `DIMENSIONS` call,
-            // because a terminal with nowhere to paint has no use for the geometry. One `MAP` call
-            // for the whole scanout run (DECISIONS §102), not one per page.
+            // maps them itself out of its own budget (milestone 108 (the drivers move onto frame
+            // capabilities)). Before the `DIMENSIONS` call, because a terminal with nowhere to paint
+            // has no use for the geometry. One `MAP` call for the whole scanout run (DECISIONS §102),
+            // not one per page.
             if !user_mode_runtime::map_page_frame(SURFACE_FRAME, SURFACE_VA, true, BUDGET) {
                 die(E_SURFACE);
             }
