@@ -18,6 +18,7 @@ use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Mutex, Once};
 
+use memory_address_kinds::VirtualCpuAddress;
 use memory_region_heap::{MemoryRegionHeap, PageSource, Refusal};
 use redoxfs::{FileSystem, Node, TreePtr};
 use redoxfs_server::{BLOCK, BlockDisk, BlockIo, Server};
@@ -49,7 +50,7 @@ static HIT_CAP: AtomicBool = AtomicBool::new(false);
 struct PoolPages;
 
 impl PageSource for PoolPages {
-    fn map_page(&mut self, _virtual_address: u64) -> Result<(), Refusal> {
+    fn map_page(&mut self, _virtual_address: VirtualCpuAddress) -> Result<(), Refusal> {
         Ok(())
     }
 }
@@ -86,7 +87,9 @@ impl CappedHeap {
             }
             let base = raw.expose_provenance();
             self.pool.store(base, Ordering::Relaxed);
-            let _ = self.heap.initialize_source(base as u64, cap as u64);
+            let _ = self
+                .heap
+                .initialize_source(VirtualCpuAddress::new(base as u64), cap as u64);
         });
     }
 

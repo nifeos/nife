@@ -209,7 +209,7 @@ impl Service<'_> {
         }
         if let (true, Some(page)) = (wants.machine, req.delegated.machine_page) {
             map_buf[map_n] = (
-                moho_abi::machine_statistics::PAGE_VIRTUAL_ADDRESS,
+                moho_abi::machine_statistics::PAGE_VIRTUAL_ADDRESS.get(),
                 page,
                 moho_abi::address_space::MAP_READ_ONLY,
             );
