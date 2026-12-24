@@ -803,15 +803,7 @@ impl Drop for UserMapBatch {
         if self.lo >= self.hi {
             return;
         }
-        // The page-table writes must be visible to the table walker before the process touches
-        // any page of the run.
-        // No `nomem`. The Rust reference (Inline assembly, Options) defines it as a block that "does not
-        // read or write to any memory accessible outside of the `asm!` block", which lets the compiler
-        // cache values in registers and move loads and stores across it, and it adds that the compiler
-        // "also assumes that this `asm!` block does not perform any kind of synchronization with other
-        // threads, e.g. via fences". A barrier exists to order memory, so it must not claim either.
-        // SAFETY: a barrier is always sound.
-        unsafe { core::arch::asm!("dsb ishst", "isb", options(nostack, preserves_flags)) };
+        synchronize_new_leaf();
     }
 }
 
@@ -834,11 +826,7 @@ pub(crate) fn map_current_user_page_frame(
     let mut mapper = unsafe { Mapper::<_, _, Aarch64>::new(root, Half::Low, alloc, phys_to_ptr) };
     mapper.map(va, phys, flags)?;
 
-    // The page-table writes must be visible to the table walker before the process touches `va`.
-    // No `nomem`, for the reason at [`UserMapBatch`]'s `drop`: the compiler would otherwise be free
-    // to sink the page-table stores past the `dsb`.
-    // SAFETY: a barrier is always sound.
-    unsafe { core::arch::asm!("dsb ishst", "isb", options(nostack, preserves_flags)) };
+    synchronize_new_leaf();
     Ok(())
 }
 
@@ -852,6 +840,10 @@ pub(crate) fn reserved_root() -> u64 {
 ///
 /// Called on every switch. The register carries the ASID, so "same process" is one comparison
 /// and skips two barriers; a switch that happens flushes nothing.
+///
+/// Nothing here is needed for newly valid entries. The writer's `dsb ishst` has already made them
+/// visible to every walker, [`set_ttbr0`] has its own `dsb sy` and `isb`, and when the register
+/// already holds the value the return to EL0 synchronizes the context.
 ///
 /// # Safety
 /// `ttbr` must be a value [`ttbr0_value`] composed over a **live** `AddressSpace`'s L0 root and the
@@ -897,13 +889,30 @@ fn kernel_mapper() -> Mapper<impl FnMut() -> Option<u64>, fn(u64) -> *mut PageTa
     }
 }
 
-/// Map one page into the kernel's address space.
+/// What follows making an entry valid. An entry that faults is never held in a TLB, but the table
+/// write must reach the walkers, and later instructions must see it (Arm DDI 0487, "Ordering and
+/// completion of TLB maintenance instructions").
+///
+/// No `nomem`. The Rust reference (Inline assembly, Options) defines it as a block that "does not
+/// read or write to any memory accessible outside of the `asm!` block", which lets the compiler
+/// cache values in registers and move loads and stores across it, and it adds that the compiler
+/// "also assumes that this `asm!` block does not perform any kind of synchronization with other
+/// threads, e.g. via fences". A barrier exists to order memory, so it must not claim either.
+#[inline(always)]
+fn synchronize_new_leaf() {
+    // SAFETY: a barrier is always sound.
+    unsafe { core::arch::asm!("dsb ishst", "isb", options(nostack, preserves_flags)) };
+}
+
+/// Map one page into the kernel's address space, then run [`synchronize_new_leaf`].
 ///
 /// Refuses to overwrite an existing mapping (`MapError::AlreadyMapped`), which is what forces
 /// break-before-make: to *change* a mapping you must [`unmap_page`] first.
 pub(crate) fn map_page(va: u64, pa: u64, flags: Flags) -> Result<(), MapError> {
     let _guard = KERNEL_MMU.lock(); // exclusive: two cores must not mutate the tables at once
-    kernel_mapper().map(va, pa, flags)
+    kernel_mapper().map(va, pa, flags)?;
+    synchronize_new_leaf();
+    Ok(())
 }
 
 /// Remove one page from the kernel's address space, and **invalidate the TLB**.

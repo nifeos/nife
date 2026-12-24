@@ -194,6 +194,9 @@ fn kernel_mapper() -> Mapper<impl FnMut() -> Option<u64>, fn(u64) -> *mut PageTa
 }
 
 /// Map one page in the kernel's address space.
+///
+/// Nothing follows the map: a not-present entry is never cached at any level, and stores are
+/// ordered (Intel SDM volume 3, "Optional Invalidation"), so the next walk reads the new entry.
 pub(crate) fn map_page(va: u64, pa: u64, flags: Flags) -> Result<(), MapError> {
     let _guard = KERNEL_MMU.lock(); // exclusive: two CPUs must not mutate the tables at once
     kernel_mapper().map(va, pa, flags)
@@ -218,6 +221,8 @@ pub(crate) fn unmap_page(va: u64) -> Result<u64, MapError> {
 /// frame away.
 ///
 /// Local first, so this core's own page-table write is retired before anyone is told to look.
+///
+/// No fence here: `invlpg` is serializing, so the table write precedes the mask load.
 pub(crate) fn flush_tlb(va: u64) {
     // Getting TLB maintenance wrong means a stale translation, which is the memory-unsafety that
     // matters here rather than Rust's.

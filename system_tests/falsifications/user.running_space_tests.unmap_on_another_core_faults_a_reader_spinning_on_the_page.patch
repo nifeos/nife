@@ -10,9 +10,10 @@ Expected to fail: the assertion that the reader is gone within two seconds of th
 reports how far it kept counting.
 
 diff --git a/kernel/src/arch/aarch64/mmu.rs b/kernel/src/arch/aarch64/mmu.rs
+index 43164ca3a5..f4fe34e97f 100644
 --- a/kernel/src/arch/aarch64/mmu.rs
 +++ b/kernel/src/arch/aarch64/mmu.rs
-@@ -1018,7 +1018,7 @@
+@@ -939,7 +939,7 @@ pub(crate) fn flush_tlb(va: u64) {
      unsafe {
          core::arch::asm!(
              "dsb ishst",             // our page table write must land first
