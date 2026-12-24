@@ -685,7 +685,7 @@ timetable = { version = "0.1.0", path = "../crates/timetable" }
 compositor = { version = "0.1.0", path = "../crates/compositor" }
 coremark = { version = "0.1.0", path = "../crates/coremark" }
 nifefs = { version = "0.1.0", git = "https://github.com/nifeos/nifefs", rev = "01062b2a6a2a61a6c51d5c776370327ee22267c4" }
-static_elf = { version = "0.1.0-pre.3", git = "https://github.com/partsfoundry/static_elf", rev = "69dbcc69cf8e5e465adc2a325d807cc97f431dd9" }
+static_elf = "0.1.0"
 file_system_fixture = { version = "0.1.0", git = "https://github.com/nifeos/file_system_fixture", rev = "1d2a1b93a6a7866ba240b12e6cd0525e1019c42a" }
 graphics_contract = { version = "0.1.0", path = "../crates/graphics_contract" }
 painter_fixture = { version = "0.1.0", path = "../crates/painter_fixture" }

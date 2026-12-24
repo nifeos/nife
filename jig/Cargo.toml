@@ -36,7 +36,7 @@ program_table = { path = "../crates/program_table" }
 http_response = { path = "../crates/http_response" }
 # Finding each program's manifest note in a package, to list what it asks the owner for at install
 # (milestone 892 (a std program at the prompt holds the network and a resolver)).
-static_elf = { version = "0.1.0-pre.3", git = "https://github.com/partsfoundry/static_elf", rev = "69dbcc69cf8e5e465adc2a325d807cc97f431dd9" }
+static_elf = "0.1.0"
 package_archive = { path = "../crates/package_archive" }
 # What is installed, for `list -u`: the installed-programs table's reader and where it lives.
 installed_programs = { path = "../crates/installed_programs" }
@@ -46,7 +46,7 @@ installed_programs = { path = "../crates/installed_programs" }
 approval_file = { path = "../crates/approval_file" }
 # The digest's text form, for the `approved` line's `sha256:` (milestone 911): the same spelling
 # every record and the answered lines use.
-measured_boot = { version = "0.1.0", git = "https://github.com/nifeos/measured_boot", rev = "3301c9bf5f3effdb43ef4995ad8f5b97880819aa" }
+measured_boot = { version = "0.1.0", git = "https://github.com/nifeos/measured_boot", rev = "45553ad063d7c570f4128d49653346953c4bcacb" }
 socket_fixture = { path = "../crates/socket_fixture" }
 std_runtime_contract = { path = "../crates/std_runtime_contract" }
 user_mode_runtime = { version = "0.1.0", git = "https://github.com/nifeos/user_mode_runtime", rev = "320b51ef48315adacb82cfd2443e8229566aaaf1" }
