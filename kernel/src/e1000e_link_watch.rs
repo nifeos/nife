@@ -12,12 +12,10 @@
 //! Name: provisional.
 //!
 //! # BUGS
-//! - The PHY registers and bits below are IEEE 802.3 clause 22's, which
-//!   `partsfoundry/ethernet_physical_layer_device` names. They are spelled here so that the kernel takes no
-//!   direct dependency on that crate for a bench build.
-//! - The MAC bits below are FreeBSD's, spelled here because `partsfoundry/e1000e_ethernet` keeps them
-//!   private or unnamed; they belong in the crate. This module is the exception to
-//!   [`crate::e1000e`]'s "every offset is the crate's".
+//! - The IEEE 802.3 clause 22 PHY registers and bits are spelled here, so that the kernel takes no
+//!   direct dependency on `partsfoundry/ethernet_physical_layer_device` for a bench build.
+//! - The MAC bits are FreeBSD's, private or unnamed in `partsfoundry/e1000e_ethernet`; they belong
+//!   there. This module is the exception to [`crate::e1000e`]'s "every offset is the crate's".
 //! - The PHY-specific status register (FreeBSD's `HV_M_STATUS`, page 0 register 26) is not read:
 //!   the crate does not name it, and a register above 15 takes a page-select write.
 
