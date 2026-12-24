@@ -183,6 +183,8 @@ static KERNEL_ROOT: AtomicU64 = AtomicU64::new(0);
 /// empty TTBR0 so a stray low address faults. The boot core must have run [`initialize`] first.
 ///
 /// A secondary starts on the coarse boot map, which does not reach the thread-stack area.
+///
+/// `secondary_main` calls it twice, the second time after the join.
 pub(crate) fn initialize_secondary() {
     let root = KERNEL_ROOT.load(Ordering::Relaxed);
     debug_assert!(root != 0, "initialize_secondary before initialize");

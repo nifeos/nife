@@ -167,6 +167,8 @@ pub(super) unsafe fn install(root: u64) {
 /// trampoline (`boot.s`'s `secondary_boot`) already installed `boot_pml4`, and this just switches
 /// to the same fine root the boot core is already running on. Called from `secondary_main`'s step
 /// 3, same as the other two architectures.
+///
+/// `secondary_main` calls it twice, the second time to flush after the join.
 pub(crate) fn initialize_secondary() {
     let root = KERNEL_ROOT.load(Ordering::Relaxed);
     assert_ne!(

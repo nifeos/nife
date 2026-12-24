@@ -50,10 +50,10 @@ riscv64's evidence for row 21 is the software walk in
 notes/confinement-claims.md row 21.
 
 diff --git a/kernel/src/arch/aarch64/mmu.rs b/kernel/src/arch/aarch64/mmu.rs
-index 0404ae554..e7be12197 100644
+index 9569d04334..9c4ee1eecd 100644
 --- a/kernel/src/arch/aarch64/mmu.rs
 +++ b/kernel/src/arch/aarch64/mmu.rs
-@@ -232,7 +232,7 @@ where
+@@ -235,7 +235,7 @@ where
          m,
          rodata_start(),
          rodata_end(),
@@ -63,10 +63,10 @@ index 0404ae554..e7be12197 100644
      map_range(m, data_start(), bss_end(), Flags::kernel_data())?;
  
 diff --git a/kernel/src/arch/x86_64/mmu/fine_map.rs b/kernel/src/arch/x86_64/mmu/fine_map.rs
-index 64f885895..455828fd6 100644
+index af8d073657..8d2b1d686e 100644
 --- a/kernel/src/arch/x86_64/mmu/fine_map.rs
 +++ b/kernel/src/arch/x86_64/mmu/fine_map.rs
-@@ -136,7 +136,7 @@ where
+@@ -148,7 +148,7 @@ where
          ".rodata",
          rodata_start(),
          rodata_end(),
