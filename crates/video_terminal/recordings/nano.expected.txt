@@ -1,6 +1,6 @@
 @ checkpoint 0
 ...lders/k8/vfxgc_cs5l52g36064xt6n8r0000gn/T/vt-replay-record-56536/vt_sample.rs
-你 好  e 😀  (the census's wide, combining and emoji line)
+你 好  é 😀  (the census's wide, combining and emoji line)
 //! The engine: the parser's state and `Vt`, the grid it maintains.
 //!
 //! Name: provisional (the lane of milestone 874 (the terminal engine moves its>
