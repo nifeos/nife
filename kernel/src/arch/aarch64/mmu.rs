@@ -581,8 +581,12 @@ unsafe fn set_ttbr0(ttbr: u64) {
 ///
 /// The leading `dsb ishst` makes earlier table stores visible to every walker before the
 /// invalidate is broadcast; the trailing pair completes it before return.
+///
+/// Interrupts are masked across it, because a `dsb` completes the maintenance that its own core
+/// issued.
 pub fn flush_asid(asid: u16) {
     let arg = (asid as u64) << 48; // tlbi aside1is takes the ASID in bits 63:48
+    let interrupts_were_enabled = crate::arch::interrupts::disable();
     // SAFETY: TLB maintenance is always sound.
     unsafe {
         core::arch::asm!(
@@ -594,6 +598,7 @@ pub fn flush_asid(asid: u16) {
             options(nostack),
         );
     }
+    crate::arch::interrupts::restore(interrupts_were_enabled);
 }
 
 /// Install a user address space. The low half of memory now means *that process*.
@@ -941,6 +946,8 @@ pub(crate) fn unmap_page(va: u64) -> Result<u64, MapError> {
 ///
 /// Discharges a `page_tables::TranslationLookasideBufferFlush`: `tlbi vaae1is` (by VA, all ASIDs, EL1, inner shareable) on
 /// the page number. TLB maintenance is not synchronous, hence the `dsb ish` and `isb` after.
+///
+/// Its callers hold a lock that masks interrupts, so the `tlbi` and the `dsb ish` run on one core.
 pub(crate) fn flush_tlb(va: u64) {
     // SAFETY: TLB maintenance is always sound. Getting it wrong means a stale translation, not
     // memory unsafety in the Rust sense; but a stale translation IS memory unsafety in the

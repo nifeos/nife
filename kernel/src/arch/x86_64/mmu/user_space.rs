@@ -187,14 +187,24 @@ pub fn deactivate_user() {
 /// someone else) takes a `CR3` reload. The remote half is [`shoot_down_others`]'s NMI, because
 /// `invlpg` and a `CR3` reload are both local. Under-flushing would let one process read another's
 /// memory with no fault to announce it.
+///
+/// Both halves of the round run on one core, because the reload covers the core that runs it and
+/// the mask leaves out the core that reads it. So interrupts are masked from before the reload until
+/// the remote half returns, whatever the caller held, and then restored.
 #[allow(dead_code)]
 pub fn flush_asid(asid: u16) {
     let _ = asid; // nothing to select on; see this function's doc comment
+    let interrupts_were_enabled = crate::arch::interrupts::disable();
+    #[cfg(test)]
+    if crate::arch::interrupts::is_enabled() {
+        super::shootdown::ROUND_RAN_UNMASKED.store(true, Ordering::Relaxed);
+    }
     // SAFETY: rewriting CR3 with the value it already holds changes no mapping and invalidates
     // every non-global entry, which is exactly the discharge this owes. TLB maintenance is always
     // sound; getting it wrong means a stale translation, which is the unsafety that matters here.
     unsafe { install(read_cr3()) };
     shoot_down_others(SHOOTDOWN_ALL);
+    crate::arch::interrupts::restore(interrupts_were_enabled);
 }
 
 /// **Map a run of user pages into the current space and invalidate once, when the batch drops**,
