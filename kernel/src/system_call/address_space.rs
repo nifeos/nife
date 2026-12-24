@@ -233,8 +233,9 @@ pub(super) fn run_end_virtual_address(
     va.checked_add(count.checked_sub(1)?.checked_mul(page_tables::PAGE_SIZE)?)
 }
 
-/// The address of page `page`, counted from 0, of a run that starts at `start`. The caller has checked the run's end with
-/// [`run_end_virtual_address`], so the sum does not overflow for a page of the run.
+/// The address of page `page`, counted from 0, of a run that starts at `start`. The caller has
+/// checked the run's end with [`run_end_virtual_address`], so the sum does not overflow for a page
+/// of the run.
 ///
 /// Name: provisional, minted 2026-12-24 (UTC) by lane/map-call-address-kinds.
 pub(super) fn run_page_virtual_address(start: VirtualCpuAddress, page: u64) -> VirtualCpuAddress {

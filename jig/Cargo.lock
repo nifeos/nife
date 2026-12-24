@@ -543,7 +543,7 @@ checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
 [[package]]
 name = "measured_boot"
 version = "0.1.0"
-source = "git+https://github.com/nifeos/measured_boot?rev=3301c9bf5f3effdb43ef4995ad8f5b97880819aa#3301c9bf5f3effdb43ef4995ad8f5b97880819aa"
+source = "git+https://github.com/nifeos/measured_boot?rev=45553ad063d7c570f4128d49653346953c4bcacb#45553ad063d7c570f4128d49653346953c4bcacb"
 dependencies = [
  "sha256_digest",
  "static_elf",
@@ -996,8 +996,9 @@ checksum = "3a0219bd7d979d58245a4f41f695e1ac9f8befdffadd7f61f1bae9e39abc6620"
 
 [[package]]
 name = "static_elf"
-version = "0.1.0-pre.3"
-source = "git+https://github.com/partsfoundry/static_elf?rev=69dbcc69cf8e5e465adc2a325d807cc97f431dd9#69dbcc69cf8e5e465adc2a325d807cc97f431dd9"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "825ddef50111887aa74af3ab83b4a524ae2266fd4de426e6c1742a1a19b98ed9"
 
 [[package]]
 name = "std_runtime_contract"

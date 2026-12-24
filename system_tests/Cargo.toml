@@ -76,7 +76,7 @@ compositor = { version = "0.1.0", path = "../crates/compositor" }
 startup_page_contract = { version = "0.1.0", path = "../crates/startup_page_contract" }
 credential_contract = { version = "0.1.0", path = "../crates/credential_contract" }
 confined_system_call_fuzzer_contract = { version = "0.1.0", path = "../crates/confined_system_call_fuzzer_contract" }
-static_elf = { version = "0.1.0-pre.3", git = "https://github.com/partsfoundry/static_elf", rev = "69dbcc69cf8e5e465adc2a325d807cc97f431dd9" }
+static_elf = "0.1.0"
 # The C programs' directory in the test image and their command lines (milestone 835 (a C library,
 # stage 1: files, clock and memory)).
 c_program_fixture = { path = "../crates/c_program_fixture" }
@@ -101,7 +101,7 @@ jiff = { version = "1.0.0", default-features = false }
 line_editor_component = { version = "0.1.0", path = "../crates/line_editor_component" }
 login_contract = { version = "0.1.0", path = "../crates/login_contract" }
 machine_discovery = { version = "0.1.0", path = "../crates/machine_discovery" }
-measured_boot = { version = "0.1.0", git = "https://github.com/nifeos/measured_boot", rev = "3301c9bf5f3effdb43ef4995ad8f5b97880819aa" }
+measured_boot = { version = "0.1.0", git = "https://github.com/nifeos/measured_boot", rev = "45553ad063d7c570f4128d49653346953c4bcacb" }
 nifefs = { version = "0.1.0", git = "https://github.com/nifeos/nifefs", rev = "01062b2a6a2a61a6c51d5c776370327ee22267c4" }
 page_frames = { version = "0.1.0", git = "https://github.com/partsfoundry/page_frames", rev = "1554790c81baffbe94d0bb292bbf494729d944b9" }
 page_tables = { version = "0.1.0", git = "https://github.com/partsfoundry/page_tables", rev = "0c0c7e0e975e0afba1c1b4ba3146e594b2f4bce7" }
