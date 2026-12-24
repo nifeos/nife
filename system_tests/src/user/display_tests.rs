@@ -15,6 +15,8 @@ use crate::sched;
 /// This proves the framebuffer, not the scanout (`-display none`); `cargo xtask`'s scanout check
 /// proves that from the host (nifeos/record:notes/framebuffer-contract.md, "What the test proves, and the one
 /// thing it does not" and "Proving the scanout, from the host").
+///
+/// Falsification: replayable `system_tests/falsifications/user.display_tests.a_confined_userspace_driver_puts_a_known_pattern_in_a_framebuffer.patch`
 #[test_case]
 fn a_confined_userspace_driver_puts_a_known_pattern_in_a_framebuffer() {
     let gpu_driver = program("gpu_driver").expect("no gpu_driver program in the initial ramdisk");

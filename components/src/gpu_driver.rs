@@ -1,7 +1,7 @@
 //! The GPU driver: virtio-gpu, at EL0, confined (milestone 29 (a display terminal: framebuffer,
 //! virtio-gpu, and a foreign component), the display ladder's rung one).
 //!
-//! It owns the device and the transport and serves [`graphics_contract`] to a client that owns the
+//! It owns the device and the transport and serves [`moho_abi::graphics`] to a client that owns the
 //! pixels and no device, so a hostile client can draw nonsense and nothing more. Its DMA region is
 //! one `PageFrame` capability for one contiguous run (DECISIONS §102): page 0 holds the rings and
 //! the control buffers, pages 1.. the surface the client also maps. The kernel registers the whole
@@ -32,9 +32,12 @@
 #![allow(missing_docs)]
 #![no_main]
 
+use components::graphics_answer::answer;
 use components::virtual_io_direct_transport::{self as direct, EitherGrant};
 use driver_process_contract::device_hand_off::DisplayRole;
 use graphics_contract as gfx;
+use moho_abi::graphics::{Dimensions, Rectangle};
+use moho_abi::service_error::Code;
 use user_mode_runtime::mapped_window::{MappedWindow, WindowInteger};
 use user_mode_runtime::virtual_io::virtual_io_ring_barrier;
 use user_mode_runtime::{
@@ -65,6 +68,14 @@ const BUDGET: u64 = 4;
 /// frame capabilities)). One capability per page would be 684 at the 1120x624 scanout, which no
 /// sixteen-slot capability table holds.
 const DMA_FRAME: u64 = 5;
+
+/// The size of the surface this driver serves.
+///
+/// Name: provisional.
+const SURFACE: Dimensions = match Dimensions::new(gfx::WIDTH, gfx::HEIGHT) {
+    Ok(surface) => surface,
+    Err(_) => panic!("the scanout's sides fit the graphics interface"),
+};
 
 /// The DMA region, in frames: one for the rings and control buffers, then the surface. Must match
 /// `display_service::DMA_PAGE_FRAMES`.
@@ -415,16 +426,16 @@ fn bring_up_surface(direct_memory_access_phys: u64) {
 }
 
 /// Serve one flush: copy the damaged rectangle from the surface into the host resource, then put
-/// that resource on the screen. Returns 0, or the contract's `EINVAL` for a rectangle that is not
-/// wholly inside the surface.
+/// that resource on the screen. A device command that fails is [`Code::InputOutputError`]. The
+/// rectangle lies inside the surface: `components::graphics_answer::answer` checks it before it
+/// calls this.
 ///
 /// Two device commands, in this order and for this reason: `TRANSFER_TO_HOST_2D` is what actually
 /// reads our pixels (the device DMAs them out of the backing), and `RESOURCE_FLUSH` is what makes
 /// the host show the result. A driver that only flushed would put stale pixels on the screen.
-fn flush(direct_memory_access_phys: u64, x: u32, y: u32, w: u32, h: u32) -> i64 {
-    if !gfx::rect_in_surface(x, y, w, h) {
-        return gfx::EINVAL;
-    }
+fn flush(direct_memory_access_phys: u64, rectangle: Rectangle) -> Result<(), Code> {
+    let (x, y) = (rectangle.x(), rectangle.y());
+    let (w, h) = (rectangle.width(), rectangle.height());
 
     write_hdr(CMD_TRANSFER_TO_HOST_2D);
     write_rect(HDR_LEN, x, y, w, h);
@@ -437,7 +448,7 @@ fn flush(direct_memory_access_phys: u64, x: u32, y: u32, w: u32, h: u32) -> i64 
     direct_memory_access_write::<u32>(REQUEST_OFFSET_BYTES + HDR_LEN + 24, RESOURCE_ID);
     direct_memory_access_write::<u32>(REQUEST_OFFSET_BYTES + HDR_LEN + 28, 0); // padding
     if submit(direct_memory_access_phys, (HDR_LEN + 32) as u32) != RESP_OK_NODATA {
-        return gfx::EINVAL;
+        return Err(Code::InputOutputError);
     }
 
     write_hdr(CMD_RESOURCE_FLUSH);
@@ -445,9 +456,9 @@ fn flush(direct_memory_access_phys: u64, x: u32, y: u32, w: u32, h: u32) -> i64 
     direct_memory_access_write::<u32>(REQUEST_OFFSET_BYTES + HDR_LEN + 16, RESOURCE_ID);
     direct_memory_access_write::<u32>(REQUEST_OFFSET_BYTES + HDR_LEN + 20, 0); // padding
     if submit(direct_memory_access_phys, (HDR_LEN + 24) as u32) != RESP_OK_NODATA {
-        return gfx::EINVAL;
+        return Err(Code::InputOutputError);
     }
-    0
+    Ok(())
 }
 
 /// Read pixel `i` of the surface, through our own mapping of the shared frames.
@@ -563,38 +574,25 @@ fn start(arg0: u64, _arg1: u64, arg2: u64) -> ! {
     // display endpoint, through the kernel-minted one-shot Reply, so it never names its caller.
     let mut reported_flush = false;
     loop {
-        // The opcode and the damage rectangle both ride in `w0` (`gfx::req` packs the rectangle
-        // into its low 56 bits); this contract does not use `w1`. A client's SEND_CAPABILITY is deleted
-        // rather than answered into (milestone 706 (a CALL server can tell a Reply from a
-        // delegation)).
+        // A client's SEND_CAPABILITY is deleted rather than answered into (milestone 706 (a CALL
+        // server can tell a Reply from a delegation)).
         let req = receive_request(DISPLAY);
-        let w0 = req.w0;
         let reply_slot = req.delivered.into_reply();
-        let r0: i64 = match gfx::operation(w0) {
-            gfx::display::INFO => {
-                // The runtime half of the geometry contract. The reply's second word carries it, so
-                // a client need not have been compiled against our constants.
-                0
-            }
-            gfx::display::FLUSH => {
-                let (x, y, w, h) = gfx::unrect(gfx::operand(w0));
-                flush(direct_memory_access_phys, x, y, w, h)
-            }
-            _ => gfx::EINVAL,
-        };
-        let r1 = match gfx::operation(w0) {
-            gfx::display::INFO => gfx::WIDTH as u64 | ((gfx::HEIGHT as u64) << 32),
-            _ => 0,
-        };
+        let mut shown = false;
+        let (r0, r1) = answer(req.w0, req.w1, SURFACE, |rectangle| {
+            let result = flush(direct_memory_access_phys, rectangle);
+            shown = result.is_ok();
+            result
+        });
         if let Some(to) = reply_slot {
-            reply(to, r0 as u64, r1);
+            reply(to, r0, r1);
         }
 
         // The driver-side witness, once, after the first successful flush; see
         // nifeos/record:notes/framebuffer-contract.md. This `send` blocks until received and nothing receives on
         // `DISPLAY` meanwhile, so a spawner that never takes it stops every flush after the first
         // (milestone 177 (wire the graphical terminal stack into the real interactive boot)'s hang).
-        if !reported_flush && gfx::operation(w0) == gfx::display::FLUSH && r0 == 0 {
+        if !reported_flush && shown {
             reported_flush = true;
             let digest = gfx::checksum(surface_pixel);
             send(REPORT, gfx::status::FLUSHED, digest, gfx::PIXELS as u64);
