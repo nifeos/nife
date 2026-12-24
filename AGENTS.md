@@ -101,14 +101,13 @@ buys.
 2. A driver never reaches into a kernel global. It gets what it needs passed in.
 3. The system call surface stays narrow and explicit.
 4. Assume weak memory ordering.
-5. Architectural parity is a gate
-   ([§19](https://github.com/nifeos/record/blob/main/design/decisions/0019-architectural-parity.md)). A
-   kernel capability ships on aarch64, riscv64 and x86_64, proven by the same suite, or a scope note
+5. [Architectural parity](https://github.com/nifeos/record/blob/main/design/decisions/0019-architectural-parity.md)
+   is a gate. A kernel capability ships on aarch64, riscv64 and x86_64, proven by the same suite, or a scope note
    records the gap and the plan. aarch64 has run only under HVF until krypton boots it.
-6. Taking a dependency is a decision
-   ([§46](https://github.com/nifeos/record/blob/main/design/decisions/0046-dependency-rule.md)). Every
-   crate meets its bar, in every layer, the kernel included. An architect rules on each third-party
-   one, and §46 says when one of our own needs no ruling.
+6. Taking a dependency is a decision. Every crate meets the bar of
+   [the dependency rule](https://github.com/nifeos/record/blob/main/design/decisions/0046-dependency-rule.md),
+   in every layer, the kernel included. An architect rules on each third-party one, and that rule says
+   when one of our own needs no ruling.
 7. Anything two binaries must agree on is a crate in `crates/`, never a `#[path]` module.
 
 ## The system call surface is a boundary, not a habit
@@ -130,7 +129,7 @@ later.
 
 ## Comments
 
-[§267](https://github.com/nifeos/record/blob/main/design/decisions/0267-a-comment-states-the-constraint-as-it-is-now.md)
+[The comment decision](https://github.com/nifeos/record/blob/main/design/decisions/0267-a-comment-states-the-constraint-as-it-is-now.md)
 holds the rule for first-party Rust. A comment in a function body states a constraint the code cannot
 show: a `// SAFETY:` argument, or a memory ordering and what it pairs with. A doc comment names any
 lock the function takes or needs held, and says whether it runs in interrupt context.
@@ -143,13 +142,12 @@ These rules bind every note.
 - No "delve", "comprehensive", "landscape", "moreover", "furthermore", "notably", "it's worth
   noting", "straightforward".
 - No sycophantic openers, and no filler conclusions that restate what was just said.
-- State what is in force now. History goes in the commit message and the pull request body
-  ([§298](https://github.com/nifeos/record/blob/main/design/decisions/0298-a-document-states-what-is-in-force-now.md)).
+- State [what is in force now](https://github.com/nifeos/record/blob/main/design/decisions/0298-a-document-states-what-is-in-force-now.md).
+  History goes in the commit message and the pull request body.
 - A ruling in force goes on the main page, never only in an appendix. Name an appendix for its topic,
   not by a date, "part N" or an alphabet range, and a split by size alone states its reason. When a
-  page reaches its cap
-  ([§212](https://github.com/nifeos/record/blob/main/design/decisions/0212-a-prose-budget-for-every-document.md)),
+  page reaches [its cap](https://github.com/nifeos/record/blob/main/design/decisions/0212-a-prose-budget-for-every-document.md),
   cut or move background out instead of adding a file for the new ruling.
 - Write in the active voice, in plain, direct language. Vary sentence length. Write like a person.
-  [§213](https://github.com/nifeos/record/blob/main/design/decisions/0213-writing-standards.md) has the
-  numbers. Spelling is American and measurements metric.
+  [The writing standards](https://github.com/nifeos/record/blob/main/design/decisions/0213-writing-standards.md)
+  have the numbers. Spelling is American and measurements metric.
