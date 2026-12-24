@@ -14,6 +14,7 @@
 //!   proved below, by a caller refused at each; the end-to-end proof is the milestone's exit test,
 //!   four threads contending a `std::sync::Mutex`.
 
+use memory_address_kinds::VirtualCpuAddress;
 use moho_abi::Error;
 use moho_abi::address_wait::{PRIVATE, WIDTH_32_BITS, WIDTH_64_BITS};
 
@@ -31,6 +32,13 @@ const VA: u64 = moho_abi::layout::PAIR_PAGES
     .page(memory_address_kinds::VirtualCpuAddress::new(0x0060_0000))
     .start()
     .get();
+
+/// Wakes at most one thread parked on the word at `va` in `space`, and returns how many it woke.
+///
+/// Name: provisional, minted 2026-12-24 (UTC) by lane/address-wait-address-kinds.
+pub(super) fn wake_one(space: u64, va: u64) -> u64 {
+    sched::address_wake(space, memory_address_kinds::VirtualCpuAddress::new(va), 1)
+}
 
 /// **The waiter.** Entry registers: its own space's capability slot, `VA`, the flags. Forever:
 /// `WAIT(slot, VA, flags, expected 0)`, OR the result plus one into `+16`, count the return in
@@ -143,11 +151,19 @@ fn start_waiter(region: u64) -> (u64, u64, u64) {
         Some(0),
     )
     .expect("give the waiter its own space");
-    sched::configure_thread_control_block(tid, CODE_VA, STACK_VA + page_frames::FRAME_BYTES, name)
-        .expect("configure");
+    sched::configure_thread_control_block(
+        tid,
+        VirtualCpuAddress::new(CODE_VA),
+        VirtualCpuAddress::new(STACK_VA + page_frames::FRAME_BYTES),
+        name,
+    )
+    .expect("configure");
     sched::start_thread_control_block(tid, [0, VA, PRIVATE | WIDTH_32_BITS, 0]).expect("start");
     assert!(
-        wait_for(5, || sched::address_wait_waiters(name, VA) == 1),
+        wait_for(5, || sched::address_wait_waiters(
+            name,
+            VirtualCpuAddress::new(VA)
+        ) == 1),
         "the waiter never parked on its word (it returned {} times, results {:#x})",
         word(page, 8),
         word(page, 16),
@@ -184,12 +200,12 @@ fn a_waiter_sleeps_until_its_word_is_woken() {
     }
     assert_eq!(word(page, 8), 0, "a parked waiter returned without a wake");
     assert_eq!(
-        sched::address_wake(name, VA + 4, u64::MAX),
+        sched::address_wake(name, VirtualCpuAddress::new(VA + 4), u64::MAX),
         0,
         "a wake of the neighboring word woke somebody",
     );
     assert_eq!(
-        sched::address_wait_waiters(name, VA),
+        sched::address_wait_waiters(name, VirtualCpuAddress::new(VA)),
         1,
         "the waiter left its word"
     );
@@ -201,7 +217,7 @@ fn a_waiter_sleeps_until_its_word_is_woken() {
             .store(1, core::sync::atomic::Ordering::Release);
     }
     assert_eq!(
-        sched::address_wake(name, VA, 1),
+        sched::address_wake(name, VirtualCpuAddress::new(VA), 1),
         1,
         "the wake found nobody on the word"
     );
@@ -236,7 +252,7 @@ fn a_waiter_whose_region_is_destroyed_leaves_the_address_wait_table() {
         "the parked waiter outlived its region"
     );
     assert_eq!(
-        sched::address_wait_waiters(name, VA),
+        sched::address_wait_waiters(name, VirtualCpuAddress::new(VA)),
         0,
         "a destroyed waiter is still parked on its word",
     );
@@ -248,7 +264,7 @@ fn a_waiter_whose_region_is_destroyed_leaves_the_address_wait_table() {
         "a destroyed waiter's TCB is still linked on the address wait table",
     );
     assert_eq!(
-        sched::address_wake(name, VA, u64::MAX),
+        sched::address_wake(name, VirtualCpuAddress::new(VA), u64::MAX),
         0,
         "a wake found a waiter that no longer exists",
     );
@@ -385,12 +401,12 @@ fn a_word_in_device_memory_is_refused_and_left_alone() {
     let (device_wait, device_cleared, window_wait, window_cleared, data_wait, data_cleared) = space
         .while_installed(|| {
             (
-                sched::address_wait(0, DEVICE_VA, 0),
-                sched::clear_word(DEVICE_VA),
-                (window != 0).then(|| sched::address_wait(0, WINDOW_VA, 0)),
-                window != 0 && sched::clear_word(WINDOW_VA),
-                sched::address_wait(0, DATA_VA, 0),
-                sched::clear_word(DATA_VA),
+                sched::address_wait(0, VirtualCpuAddress::new(DEVICE_VA), 0),
+                sched::clear_word(VirtualCpuAddress::new(DEVICE_VA)),
+                (window != 0).then(|| sched::address_wait(0, VirtualCpuAddress::new(WINDOW_VA), 0)),
+                window != 0 && sched::clear_word(VirtualCpuAddress::new(WINDOW_VA)),
+                sched::address_wait(0, VirtualCpuAddress::new(DATA_VA), 0),
+                sched::clear_word(VirtualCpuAddress::new(DATA_VA)),
             )
         });
     let read = |frame: u64| {

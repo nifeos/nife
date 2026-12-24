@@ -4,6 +4,7 @@
 
 use core::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 
+use memory_address_kinds::VirtualCpuAddress;
 use page_frames::FRAME_BYTES;
 use page_tables::Flags;
 
@@ -482,7 +483,7 @@ pub struct Thread {
     /// **Where this thread's EL0 execution begins** (milestone 19c.3), set by `ThreadControlBlock::CONFIGURE`
     /// on an embryo, consumed by `START` to build the entry context. `(0, 0)` for a kernel
     /// thread, which never drops to EL0 and runs its closure instead.
-    pub(crate) entry: (u64, u64), // [T] (entry_va, user_sp)
+    pub(crate) entry: (VirtualCpuAddress, VirtualCpuAddress), // [T] (entry_va, user_sp)
 
     /// May this thread read the CPU's cycle counter from user mode. Set once, on an embryo, by
     /// `sched::grant_cycle_counter`, so a program cannot acquire a timing instrument it was not
@@ -825,7 +826,7 @@ impl Thread {
             link: intrusive_queue::Link::new(),
             arrival: 0,
             own_token: None,
-            entry: (0, 0), // a kernel thread; never enters EL0 by this path
+            entry: (VirtualCpuAddress::new(0), VirtualCpuAddress::new(0)), // a kernel thread; never enters EL0 by this path
             start_args: [0; 4],
             thread_pointer: 0,
             process: None,
@@ -883,7 +884,7 @@ impl Thread {
                 link: intrusive_queue::Link::new(),
                 arrival: 0,
                 own_token: None,
-                entry: (0, 0), // a kernel thread; never enters EL0 by this path
+                entry: (VirtualCpuAddress::new(0), VirtualCpuAddress::new(0)), // a kernel thread; never enters EL0 by this path
                 start_args: [0; 4],
                 thread_pointer: 0,
                 process: None,
@@ -1010,7 +1011,7 @@ impl Thread {
                 link: intrusive_queue::Link::new(),
                 arrival: 0,
                 own_token: None,
-                entry: (0, 0), // a kernel thread; becomes a user process via exec, not this path
+                entry: (VirtualCpuAddress::new(0), VirtualCpuAddress::new(0)), // a kernel thread; becomes a user process via exec, not this path
                 start_args: [0; 4],
                 thread_pointer: 0,
                 process: None,
@@ -1060,7 +1061,7 @@ impl Thread {
             link: intrusive_queue::Link::new(),
             arrival: 0,
             own_token: None,
-            entry: (0, 0),
+            entry: (VirtualCpuAddress::new(0), VirtualCpuAddress::new(0)),
             start_args: [0; 4],
             thread_pointer: 0,
             process: None,
@@ -1094,7 +1095,11 @@ impl Thread {
         // SAFETY: the stack was just mapped read/write, and this is inside it. `arch` owns the
         // mapping from (entry, user sp, args) onto registers and the EL0 first-run trampoline.
         unsafe {
-            context.write(Context::for_user_thread(entry, user_sp, self.start_args));
+            context.write(Context::for_user_thread(
+                entry.get(),
+                user_sp.get(),
+                self.start_args,
+            ));
         }
         self.stack = Some(stack);
         self.context = context;

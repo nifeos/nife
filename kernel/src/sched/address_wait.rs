@@ -9,6 +9,8 @@
 
 use core::sync::atomic::Ordering;
 
+use memory_address_kinds::VirtualCpuAddress;
+
 use super::{
     IPC_TABLES, Thread, Wait, current_thread_id, hold_token, schedule, take_token, trace, wake,
 };
@@ -57,11 +59,11 @@ enum WordAccess {
 /// Name: provisional, minted 2026-12-09 (UTC) by lane/address-wait-locked-access.
 fn user_word(
     _hold: &crate::revoke::MappingHold,
-    va: u64,
+    va: VirtualCpuAddress,
     access: WordAccess,
 ) -> Option<&core::sync::atomic::AtomicU32> {
     debug_assert!(va.is_multiple_of(4), "a user word at a misaligned address");
-    let (phys, flags) = crate::arch::mmu::translate_user(va)?;
+    let (phys, flags) = crate::arch::mmu::translate_user(va.get())?;
     if !flags.is_user_accessible()
         || flags.is_device()
         || (access == WordAccess::Write && !flags.is_writable())
@@ -99,10 +101,14 @@ fn user_word(
 ///
 /// Name: provisional, minted 2026-11-21 (UTC) by lane futex-spelled-out. Spelled out from the Linux word.
 #[doc(alias = "futex")]
-pub fn address_wait(space: u64, va: u64, expected: u32) -> Result<u64, moho_abi::Error> {
+pub fn address_wait(
+    space: u64,
+    va: VirtualCpuAddress,
+    expected: u32,
+) -> Result<u64, moho_abi::Error> {
     let key = inter_process_communication::address_wait::Key {
         address_space: space,
-        virtual_address: va,
+        virtual_address: va.get(),
     };
     {
         let mut guard = IPC_TABLES.lock();
@@ -147,10 +153,10 @@ pub fn address_wait(space: u64, va: u64, expected: u32) -> Result<u64, moho_abi:
 ///
 /// Name: provisional, minted 2026-11-21 (UTC) by lane futex-spelled-out. Spelled out from the Linux word.
 #[doc(alias = "futex")]
-pub fn address_wake(space: u64, va: u64, count: u64) -> u64 {
+pub fn address_wake(space: u64, va: VirtualCpuAddress, count: u64) -> u64 {
     let key = inter_process_communication::address_wait::Key {
         address_space: space,
-        virtual_address: va,
+        virtual_address: va.get(),
     };
     let mut guard = IPC_TABLES.lock();
     let sched = guard.as_mut().expect("no scheduler");
@@ -185,7 +191,7 @@ pub fn address_wake(space: u64, va: u64, count: u64) -> u64 {
 /// this thread made before it.
 ///
 /// Name: provisional, minted 2026-12-09 (UTC) by lane/address-wait-locked-access.
-pub fn clear_word(va: u64) -> bool {
+pub fn clear_word(va: VirtualCpuAddress) -> bool {
     let hold = crate::revoke::hold();
     user_word(&hold, va, WordAccess::Write)
         .map(|w| w.store(0, Ordering::Release))
@@ -197,12 +203,12 @@ pub fn clear_word(va: u64) -> bool {
 /// which runs on the kernel stack, so the user stack is not touched again. A word that is zero,
 /// misaligned, outside the user half, not mapped writable or not RAM ([`clear_word`]) is skipped:
 /// nothing stops an exit.
-pub(super) fn clear_and_wake(va: u64) {
-    if va == 0
+pub(super) fn clear_and_wake(va: VirtualCpuAddress) {
+    if va.get() == 0
         || !va.is_multiple_of(4)
         || !<crate::arch::mmu::Format as page_tables::PageFormat>::is_in_half(
             page_tables::Half::Low,
-            va,
+            va.get(),
         )
     {
         return;
@@ -238,10 +244,10 @@ pub fn address_wait_queued() -> usize {
 ///
 /// Name: provisional, minted 2026-11-21 (UTC) by lane futex-spelled-out. Spelled out from the Linux word.
 #[doc(alias = "futex")]
-pub fn address_wait_waiters(space: u64, va: u64) -> usize {
+pub fn address_wait_waiters(space: u64, va: VirtualCpuAddress) -> usize {
     let key = inter_process_communication::address_wait::Key {
         address_space: space,
-        virtual_address: va,
+        virtual_address: va.get(),
     };
     let mut guard = IPC_TABLES.lock();
     let sched = guard.as_mut().expect("no scheduler");

@@ -11,6 +11,8 @@
 //! Name: provisional, minted 2026-10-12 (UTC) by the lane for milestone 873 (the catch-all
 //! userspace test file is split by topic).
 
+use memory_address_kinds::VirtualCpuAddress;
+
 use super::*;
 use crate::capability_object::{Capability, Rights};
 use crate::sched;
@@ -218,8 +220,13 @@ pub(super) fn spawn_progenitor_shaped(
             i + 2
         );
     }
-    sched::configure_thread_control_block(tid, elf.entry(), USER_STACK_TOP, aspace)
-        .unwrap_or_else(|e| panic!("could not configure {name}: {e:?}"));
+    sched::configure_thread_control_block(
+        tid,
+        VirtualCpuAddress::new(elf.entry()),
+        VirtualCpuAddress::new(USER_STACK_TOP),
+        aspace,
+    )
+    .unwrap_or_else(|e| panic!("could not configure {name}: {e:?}"));
     if let Some(notification) = bound_notification {
         sched::notification_bind(notification, tid)
             .unwrap_or_else(|e| panic!("{name}'s notification would not bind: {e:?}"));

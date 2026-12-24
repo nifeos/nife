@@ -18,6 +18,7 @@
 //! 4. A holder that takes the range back from everyone else keeps its own bitmap:
 //!    [`a_take_back_leaves_the_invokers_own_bitmap_installed`].
 
+use memory_address_kinds::VirtualCpuAddress;
 use moho_abi::fault::{EVENT_EXIT, EVENT_FAULT, FAULT_RENDEZVOUS_SLOT};
 
 use super::*;
@@ -147,8 +148,8 @@ fn build_child(
 
     sched::configure_thread_control_block(
         tid,
-        CODE_VA,
-        STACK_VA + page_frames::FRAME_BYTES,
+        VirtualCpuAddress::new(CODE_VA),
+        VirtualCpuAddress::new(STACK_VA + page_frames::FRAME_BYTES),
         aspace,
     )
     .expect("configure");

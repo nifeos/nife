@@ -5,6 +5,8 @@
 //!
 //! Name: provisional (milestone 812's lane, 2026-10-10 UTC).
 
+use memory_address_kinds::VirtualCpuAddress;
+
 use super::{IPC_TABLES, State, ThreadId, current_thread_id};
 
 /// Configure the embryo `tid` (§249 (a running address space stays nameable)): bind the address
@@ -17,8 +19,8 @@ use super::{IPC_TABLES, State, ThreadId, current_thread_id};
 /// space name answers `NoSuchSlot`, and again under both locks.
 pub fn configure_thread_control_block(
     tid: ThreadId,
-    entry: u64,
-    user_sp: u64,
+    entry: VirtualCpuAddress,
+    user_sp: VirtualCpuAddress,
     aspace_name: u64,
 ) -> Result<(), moho_abi::Error> {
     configure_thread_control_block_with_thread_pointer(tid, entry, user_sp, aspace_name, 0)
@@ -89,8 +91,8 @@ pub fn grant_cycle_counter_to_current() {
 /// lane, 2026-10-10 UTC).
 pub fn configure_thread_control_block_with_thread_pointer(
     tid: ThreadId,
-    entry: u64,
-    user_sp: u64,
+    entry: VirtualCpuAddress,
+    user_sp: VirtualCpuAddress,
     aspace_name: u64,
     thread_pointer: u64,
 ) -> Result<u64, moho_abi::Error> {
@@ -144,8 +146,8 @@ pub fn configure_thread_control_block_with_thread_pointer(
 /// Name: provisional (milestone 812's lane, 2026-10-10 UTC).
 pub fn configure_thread_control_block_joining(
     tid: ThreadId,
-    entry: u64,
-    user_sp: u64,
+    entry: VirtualCpuAddress,
+    user_sp: VirtualCpuAddress,
     pid: super::ProcessId,
     thread_pointer: u64,
 ) -> Result<u64, moho_abi::Error> {
@@ -207,8 +209,8 @@ fn is_thread_pointer(value: u64) -> bool {
 /// fault the program.
 ///
 /// Name: provisional (lane/x86-noncanonical-user-rip, 2026-12-08 UTC).
-fn is_user_entry(entry: u64, user_sp: u64) -> bool {
-    is_user_address(entry) && is_user_address(user_sp)
+fn is_user_entry(entry: VirtualCpuAddress, user_sp: VirtualCpuAddress) -> bool {
+    is_user_address(entry.get()) && is_user_address(user_sp.get())
 }
 
 /// Whether `value` lies in the low (user) half of this architecture's address space.
