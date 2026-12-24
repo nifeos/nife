@@ -8,8 +8,15 @@
 //! kernel-private shadow copy, so a driver mutating a descriptor after validation changes only a
 //! copy nothing reads. See `nifeos/record:notes/dma.md`.
 
+//! # Two address spaces
+//! The device's addresses are [`VirtualDeviceAddress`]: `direct_memory_access_base` and each
+//! descriptor's buffer address ([`Desc::device_address`]), which an IOMMU translates when there is
+//! one. The kernel's are [`PhysicalMemoryAddress`]: `driver_desc`, `driver_avail`, `shadow_desc`,
+//! `shadow_avail`, and what the four read and write closures take. The crate never turns one into
+//! the other. A descriptor's first word is a device address by definition.
+//!
 //! # BUGS
-//! - The shadow descriptor is published in two stores; a device can see the new `guest_physical_address` with the
+//! - The shadow descriptor is published in two stores; a device can see the new `device_address` with the
 //!   old `len` (`nifeos/record:notes/confinement-claims.md` row 17;
 //!   `nifeos/record:design/roadmap/0799-the-shadow-descriptor-is-published-in-two-stores.md`).
 //!
@@ -20,6 +27,8 @@
 
 #![no_std]
 
+use memory_address_kinds::{PhysicalMemoryAddress, VirtualDeviceAddress};
+
 /// Bit 0: this descriptor chains to another (`next` names it). The validator follows the chain,
 /// bounded by the queue size, so a `next` cycle cannot spin forever.
 pub const F_NEXT: u16 = 1;
@@ -29,21 +38,40 @@ pub const F_NEXT: u16 = 1;
 /// feature that enables it is negotiated off in the kernel), so the confinement fails closed.
 pub const F_INDIRECT: u16 = 4;
 
-/// Is `[physical_address, physical_address + len)` wholly inside `[base, base + size)`? The whole confinement, as one
+/// Is `[device_address, device_address + len)` wholly inside `[base, base + size)`? The whole confinement, as one
 /// predicate, and direction-agnostic on purpose: whether the device reads the buffer (transmit) or
 /// writes it (receive), the address must be in-region, so one check closes both hazards. Total: a
-/// length that overflows `physical_address`, or a region whose own `base + size` wraps `u64`, returns `false`
+/// length that overflows `device_address`, or a region whose own `base + size` wraps `u64`, returns `false`
 /// (refuse) rather than panicking, and a wrapping region can only over-reject, the safe direction.
 /// See the `in_region_is_sound` proof and nifeos/record:notes/dma/validator.md.
-pub fn is_in_region(base: u64, size: u64, physical_address: u64, len: u64) -> bool {
-    match (physical_address.checked_add(len), base.checked_add(size)) {
-        (Some(end), Some(limit)) => physical_address >= base && end <= limit,
+///
+/// # Examples
+///
+/// A physical address is not a device's address, and the compiler says so:
+///
+/// ```compile_fail,E0308
+/// use direct_memory_access_validator::is_in_region;
+/// use memory_address_kinds::{PhysicalMemoryAddress, VirtualDeviceAddress};
+///
+/// let address = VirtualDeviceAddress::new(0x4000_0000);
+/// assert!(is_in_region(VirtualDeviceAddress::new(0x4000_0000), 0x1000, address, 16));
+/// is_in_region(PhysicalMemoryAddress::new(0x4000_0000), 0x1000, address, 16);
+/// ```
+pub fn is_in_region(
+    base: VirtualDeviceAddress,
+    size: u64,
+    device_address: VirtualDeviceAddress,
+    len: u64,
+) -> bool {
+    let (base, device_address) = (base.get(), device_address.get());
+    match (device_address.checked_add(len), base.checked_add(size)) {
+        (Some(end), Some(limit)) => device_address >= base && end <= limit,
         _ => false,
     }
 }
 
 /// One virtqueue split-ring descriptor as it sits in memory: `{ u64 addr @0; u32 len @8; u16 flags
-/// @12; u16 next @14 }`. The kernel reads the low 8 bytes as `guest_physical_address` and the high 8 as one `word`
+/// @12; u16 next @14 }`. The kernel reads the low 8 bytes as `device_address` and the high 8 as one `word`
 /// carrying len/flags/next, and copies both verbatim into the shadow, so this models the same two
 /// 64-bit words and decodes the fields the same way.
 ///
@@ -54,32 +82,37 @@ pub fn is_in_region(base: u64, size: u64, physical_address: u64, len: u64) -> bo
 ///
 /// ```
 /// use direct_memory_access_validator::{Desc, F_INDIRECT, F_NEXT, is_descriptor_allowed, is_in_region};
+/// use memory_address_kinds::VirtualDeviceAddress;
 ///
-/// let (base, size, qsize) = (0x4000_0000u64, 0x1_0000u64, 8u16);
+/// let (base, size, qsize) = (VirtualDeviceAddress::new(0x4000_0000), 0x1_0000u64, 8u16);
 ///
 /// // An **indirect** descriptor names a table of further descriptors. The table is never copied
 /// // into the shadow, so the device would follow the driver's own memory unchecked. Refused
 /// // outright rather than validated, whatever it points at.
-/// let indirect = Desc { guest_physical_address: base, word: 16 | ((F_INDIRECT as u64) << 32) };
+/// let indirect = Desc { device_address: base, word: 16 | ((F_INDIRECT as u64) << 32) };
 /// assert!(indirect.is_indirect());
 /// assert!(!is_descriptor_allowed(base, size, qsize, indirect));
 ///
 /// // A `next` link outside the ring would walk the chain off the end of the queue.
-/// let bad_link = Desc { guest_physical_address: base, word: 16 | ((F_NEXT as u64) << 32) | ((qsize as u64) << 48) };
+/// let bad_link = Desc { device_address: base, word: 16 | ((F_NEXT as u64) << 32) | ((qsize as u64) << 48) };
 /// assert!(bad_link.has_next() && bad_link.next() == qsize);
 /// assert!(!is_descriptor_allowed(base, size, qsize, bad_link));
 ///
 /// // And arithmetic that would overflow answers "refuse" rather than panicking. A wrapping region
 /// // can only ever over-reject, which is the safe direction.
-/// assert!(!is_in_region(base, size, u64::MAX - 4, 1500));
-/// assert!(!is_in_region(u64::MAX - 4, 1500, base, 16));
+/// assert!(!is_in_region(base, size, VirtualDeviceAddress::new(u64::MAX - 4), 1500));
+/// assert!(!is_in_region(VirtualDeviceAddress::new(u64::MAX - 4), 1500, base, 16));
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Desc {
-    /// The buffer's guest-physical address, the first 64-bit word. The virtio specification
-    /// names the field `addr`.
+    /// The buffer's address as the device uses it, the first 64-bit word. The virtio
+    /// specification names the field `addr`.
+    ///
+    /// Name: provisional. Refused `guest_physical_address` (names the physical space) and `addr`
+    /// (the virtio specification's abbreviation, kept as the alias). The drivers call the same
+    /// kind of address `bus_address`.
     #[doc(alias = "addr")]
-    pub guest_physical_address: u64,
+    pub device_address: VirtualDeviceAddress,
     /// Length, flags and next-index packed into the second 64-bit word; decode with
     /// [`buf_len`](Self::buf_len), [`flags`](Self::flags) and [`next`](Self::next).
     pub word: u64,
@@ -125,33 +158,37 @@ impl Desc {
 ///
 /// ```
 /// use direct_memory_access_validator::{Desc, is_descriptor_allowed, is_in_region};
+/// use memory_address_kinds::VirtualDeviceAddress;
 ///
 /// // One 64 KiB region, granted to a userspace virtio driver.
 /// let (base, size) = (0x4000_0000u64, 0x1_0000u64);
+/// let region = VirtualDeviceAddress::new(base);
 /// let qsize = 8u16;
 ///
 /// // A descriptor pointing at a 1500-byte frame inside the region. Fine in either direction: the
 /// // device may read it (transmit) or write it (receive).
-/// let ok = Desc { guest_physical_address: base + 0x1000, word: 1500 };
-/// assert!(is_descriptor_allowed(base, size, qsize, ok));
+/// let ok = Desc { device_address: VirtualDeviceAddress::new(base + 0x1000), word: 1500 };
+/// assert!(is_descriptor_allowed(region, size, qsize, ok));
 ///
 /// // The same length, aimed at the kernel. Refused, and this is the whole point of the crate: a
 /// // receive buffer here would let the device overwrite the kernel, and a transmit buffer would
 /// // let it put the kernel on the wire.
-/// let escape = Desc { guest_physical_address: 0xffff_0000_0000_0000, word: 1500 };
-/// assert!(!is_descriptor_allowed(base, size, qsize, escape));
+/// let kernel = VirtualDeviceAddress::new(0xffff_0000_0000_0000);
+/// let escape = Desc { device_address: kernel, word: 1500 };
+/// assert!(!is_descriptor_allowed(region, size, qsize, escape));
 ///
 /// // A buffer that starts inside and runs off the end is refused too. One predicate closes both,
 /// // which is why there is only one.
-/// let overrun = Desc { guest_physical_address: base + size - 8, word: 1500 };
-/// assert!(!is_descriptor_allowed(base, size, qsize, overrun));
-/// assert!(!is_in_region(base, size, base + size - 8, 1500));
+/// let tail = VirtualDeviceAddress::new(base + size - 8);
+/// let overrun = Desc { device_address: tail, word: 1500 };
+/// assert!(!is_descriptor_allowed(region, size, qsize, overrun));
+/// assert!(!is_in_region(region, size, tail, 1500));
 /// ```
-pub fn is_descriptor_allowed(base: u64, size: u64, qsize: u16, d: Desc) -> bool {
+pub fn is_descriptor_allowed(base: VirtualDeviceAddress, size: u64, qsize: u16, d: Desc) -> bool {
     if d.is_indirect() {
         return false; // an indirect table is never copied, so the device would follow it unchecked
     }
-    if !is_in_region(base, size, d.guest_physical_address, d.buf_len()) {
+    if !is_in_region(base, size, d.device_address, d.buf_len()) {
         return false; // the buffer escapes the driver's region
     }
     if d.has_next() && d.next() >= qsize {
@@ -172,19 +209,19 @@ pub fn is_descriptor_allowed(base: u64, size: u64, qsize: u16, d: Desc) -> bool 
 /// or Kani's symbolic memory), and the walks are bounded by `qsize`, the negotiated queue size.
 #[allow(clippy::too_many_arguments)]
 pub fn validate_and_shadow(
-    direct_memory_access_base: u64,
+    direct_memory_access_base: VirtualDeviceAddress,
     direct_memory_access_size: u64,
-    driver_desc: u64,
-    driver_avail: u64,
-    shadow_desc: u64,
-    shadow_avail: u64,
+    driver_desc: PhysicalMemoryAddress,
+    driver_avail: PhysicalMemoryAddress,
+    shadow_desc: PhysicalMemoryAddress,
+    shadow_avail: PhysicalMemoryAddress,
     from_idx: u16,
     to_idx: u16,
     qsize: u16,
-    read16: &dyn Fn(u64) -> u16,
-    read64: &dyn Fn(u64) -> u64,
-    write16: &dyn Fn(u64, u16),
-    write64: &dyn Fn(u64, u64),
+    read16: &dyn Fn(PhysicalMemoryAddress) -> u16,
+    read64: &dyn Fn(PhysicalMemoryAddress) -> u64,
+    write16: &dyn Fn(PhysicalMemoryAddress, u16),
+    write64: &dyn Fn(PhysicalMemoryAddress, u64),
 ) -> bool {
     // At most `qsize` descriptors can be newly available since the last validation: the available
     // ring has only `qsize` slots, so a driver cannot have published more than that without the
@@ -199,7 +236,7 @@ pub fn validate_and_shadow(
     let mut idx = from_idx;
     while idx != to_idx {
         let slot = (idx % qsize) as u64;
-        let head = read16(driver_avail + 4 + slot * 2);
+        let head = read16(ring_address(driver_avail, 4 + slot * 2));
         if head >= qsize {
             return false; // head index out of the descriptor table
         }
@@ -221,14 +258,19 @@ pub fn validate_and_shadow(
         }
 
         // Mirror the head into the shadow available ring.
-        write16(shadow_avail + 4 + slot * 2, head);
+        write16(ring_address(shadow_avail, 4 + slot * 2), head);
         idx = idx.wrapping_add(1);
     }
 
     // Publish LAST: the device reads the shadow's avail.idx to learn what is ready, so it must not
     // advance until every descriptor it points at is already in the shadow.
-    write16(shadow_avail + 2, to_idx);
+    write16(ring_address(shadow_avail, 2), to_idx);
     true
+}
+
+/// The address `bytes` past `base`, inside a ring whose end the caller has bounded.
+const fn ring_address(base: PhysicalMemoryAddress, bytes: u64) -> PhysicalMemoryAddress {
+    PhysicalMemoryAddress::new(base.get() + bytes)
 }
 
 /// Validate and shadow one head's descriptor chain: the core of the confinement. Every descriptor
@@ -243,21 +285,21 @@ pub fn validate_and_shadow(
 /// a slot the device may still own, because nothing here knows which shadow slots are idle.
 #[allow(clippy::too_many_arguments)]
 fn shadow_one_head(
-    direct_memory_access_base: u64,
+    direct_memory_access_base: VirtualDeviceAddress,
     direct_memory_access_size: u64,
-    driver_desc: u64,
-    shadow_desc: u64,
+    driver_desc: PhysicalMemoryAddress,
+    shadow_desc: PhysicalMemoryAddress,
     head: u16,
     qsize: u16,
-    read64: &dyn Fn(u64) -> u64,
-    write64: &dyn Fn(u64, u64),
+    read64: &dyn Fn(PhysicalMemoryAddress) -> u64,
+    write64: &dyn Fn(PhysicalMemoryAddress, u64),
 ) -> bool {
     let mut d = head;
     for _ in 0..qsize {
-        let src = driver_desc + d as u64 * 16;
+        let src = ring_address(driver_desc, d as u64 * 16);
         let desc = Desc {
-            guest_physical_address: read64(src),
-            word: read64(src + 8),
+            device_address: VirtualDeviceAddress::new(read64(src)),
+            word: read64(ring_address(src, 8)),
         };
 
         if !is_descriptor_allowed(
@@ -271,9 +313,9 @@ fn shadow_one_head(
 
         // Copy the validated descriptor into the shadow, byte-for-byte. From here the device reads
         // this, not the driver's copy.
-        let dst = shadow_desc + d as u64 * 16;
-        write64(dst, desc.guest_physical_address);
-        write64(dst + 8, desc.word);
+        let dst = ring_address(shadow_desc, d as u64 * 16);
+        write64(dst, desc.device_address.get());
+        write64(ring_address(dst, 8), desc.word);
 
         if !desc.has_next() {
             break;
@@ -345,14 +387,14 @@ mod tests {
         fn new() -> Self {
             Rings {
                 driver_desc: [Desc {
-                    guest_physical_address: 0,
+                    device_address: VirtualDeviceAddress::new(0),
                     word: 0,
                 }; 8],
                 driver_ring: [0; 8],
                 driver_idx: 0,
                 shadow_desc: core::cell::RefCell::new(
                     [Desc {
-                        guest_physical_address: 0,
+                        device_address: VirtualDeviceAddress::new(0),
                         word: 0,
                     }; 8],
                 ),
@@ -360,16 +402,9 @@ mod tests {
                 shadow_idx: core::cell::RefCell::new(0),
             }
         }
-        fn set_desc(
-            &mut self,
-            i: usize,
-            guest_physical_address: u64,
-            len: u32,
-            flags: u16,
-            next: u16,
-        ) {
+        fn set_desc(&mut self, i: usize, device_address: u64, len: u32, flags: u16, next: u16) {
             self.driver_desc[i] = Desc {
-                guest_physical_address,
+                device_address: VirtualDeviceAddress::new(device_address),
                 word: (len as u64) | ((flags as u64) << 32) | ((next as u64) << 48),
             };
         }
@@ -381,16 +416,17 @@ mod tests {
         /// the slot arithmetic (`idx % qsize`, `4 + slot * 2`) only shows its shape there.
         fn run_range(&self, from: u16, to: u16) -> bool {
             validate_and_shadow(
-                0x1_0000_0000, // direct_memory_access_base: an arbitrary in-test region
-                0x1000,        // direct_memory_access_size
-                DD,
-                DA,
-                SD,
-                SA,
+                VirtualDeviceAddress::new(0x1_0000_0000), // an arbitrary in-test region
+                0x1000,                                   // direct_memory_access_size
+                PhysicalMemoryAddress::new(DD),
+                PhysicalMemoryAddress::new(DA),
+                PhysicalMemoryAddress::new(SD),
+                PhysicalMemoryAddress::new(SA),
                 from,
                 to,
                 QSIZE,
                 &|p| {
+                    let p = p.get();
                     if p == DA + 2 {
                         self.driver_idx
                     } else {
@@ -398,16 +434,16 @@ mod tests {
                     }
                 },
                 &|p| {
-                    let off = p - DD;
+                    let off = p.get() - DD;
                     let d = self.driver_desc[(off / 16) as usize];
                     if off.is_multiple_of(16) {
-                        d.guest_physical_address
+                        d.device_address.get()
                     } else {
                         d.word
                     }
                 },
                 &|p, v| {
-                    let off = p - SA;
+                    let off = p.get() - SA;
                     if off == 2 {
                         *self.shadow_idx.borrow_mut() = v;
                     } else {
@@ -415,10 +451,11 @@ mod tests {
                     }
                 },
                 &|p, v| {
-                    let off = p - SD;
+                    let off = p.get() - SD;
                     let d = (off / 16) as usize;
                     if off.is_multiple_of(16) {
-                        self.shadow_desc.borrow_mut()[d].guest_physical_address = v;
+                        self.shadow_desc.borrow_mut()[d].device_address =
+                            VirtualDeviceAddress::new(v);
                     } else {
                         self.shadow_desc.borrow_mut()[d].word = v;
                     }
@@ -438,10 +475,7 @@ mod tests {
         r.driver_ring[0] = 0;
         r.driver_idx = 1;
         assert!(r.run(), "an in-region chain was refused");
-        assert_eq!(
-            r.shadow_desc.borrow()[0].guest_physical_address,
-            BASE + 0x200
-        );
+        assert_eq!(r.shadow_desc.borrow()[0].device_address.get(), BASE + 0x200);
         assert_eq!(
             *r.shadow_idx.borrow(),
             1,
@@ -540,7 +574,7 @@ mod tests {
         r.driver_idx = 1;
         assert!(r.run(), "a 0 -> 2 chain was refused");
         assert_eq!(
-            r.shadow_desc.borrow()[2].guest_physical_address,
+            r.shadow_desc.borrow()[2].device_address.get(),
             BASE + 0x400,
             "the chain did not shadow the slot its next field names"
         );
@@ -597,9 +631,10 @@ mod tests {
 
     #[test]
     fn in_region_rejects_overflow() {
-        assert!(!is_in_region(0, 0x1000, u64::MAX, 1)); // physical_address + len wraps
-        assert!(is_in_region(0x1000, 0x1000, 0x1000, 0x1000)); // exact fit
-        assert!(!is_in_region(0x1000, 0x1000, 0x1000, 0x1001)); // one past
+        let at = VirtualDeviceAddress::new;
+        assert!(!is_in_region(at(0), 0x1000, at(u64::MAX), 1)); // device_address + len wraps
+        assert!(is_in_region(at(0x1000), 0x1000, at(0x1000), 0x1000)); // exact fit
+        assert!(!is_in_region(at(0x1000), 0x1000, at(0x1000), 0x1001)); // one past
     }
 
     #[test]
@@ -618,11 +653,21 @@ mod tests {
     #[test]
     fn a_length_that_wraps_or_straddles_the_end_is_refused() {
         assert!(
-            !is_in_region(BASE, 0x1000, u64::MAX - 8, 16),
+            !is_in_region(
+                VirtualDeviceAddress::new(BASE),
+                0x1000,
+                VirtualDeviceAddress::new(u64::MAX - 8),
+                16
+            ),
             "a length whose sum wraps the u64 was treated as inside",
         );
         assert!(
-            !is_in_region(0, u64::MAX, 1, u64::MAX),
+            !is_in_region(
+                VirtualDeviceAddress::new(0),
+                u64::MAX,
+                VirtualDeviceAddress::new(1),
+                u64::MAX
+            ),
             "a buffer starting one page into the widest region wrapped and claimed to fit",
         );
         let mut r = Rings::new();
@@ -710,15 +755,15 @@ mod tests {
     #[test]
     fn a_validate_on_queue_one_touches_nothing_in_queue_zero_block() {
         let mut other_desc = [Desc {
-            guest_physical_address: 0,
+            device_address: VirtualDeviceAddress::new(0),
             word: 0,
         }; 8];
         other_desc[0] = Desc {
-            guest_physical_address: BASE + 0x200,
+            device_address: VirtualDeviceAddress::new(BASE + 0x200),
             word: (16u64) | ((F_NEXT as u64) << 32) | (1 << 48),
         };
         other_desc[1] = Desc {
-            guest_physical_address: BASE + 0x400,
+            device_address: VirtualDeviceAddress::new(BASE + 0x400),
             word: 16,
         };
         let driver_ring = [0u16; 8];
@@ -733,16 +778,17 @@ mod tests {
         let sa = SA + queue_block(1);
 
         let ok = validate_and_shadow(
-            BASE,
+            VirtualDeviceAddress::new(BASE),
             0x1000,
-            dd,
-            da,
-            sd,
-            sa,
+            PhysicalMemoryAddress::new(dd),
+            PhysicalMemoryAddress::new(da),
+            PhysicalMemoryAddress::new(sd),
+            PhysicalMemoryAddress::new(sa),
             0,
             1,
             QSIZE,
             &|p| {
+                let p = p.get();
                 if p == da + 2 {
                     1
                 } else {
@@ -750,14 +796,16 @@ mod tests {
                 }
             },
             &|p| {
+                let p = p.get();
                 let off = (p - dd) / 16;
                 if (p - dd).is_multiple_of(16) {
-                    other_desc[off as usize].guest_physical_address
+                    other_desc[off as usize].device_address.get()
                 } else {
                     other_desc[off as usize].word
                 }
             },
             &|p, _v| {
+                let p = p.get();
                 if !(sa..sa + RINGS_END_OFFSET_BYTES).contains(&p) {
                     let mut e = escaped.borrow_mut();
                     let n = escapes.get();
@@ -770,6 +818,7 @@ mod tests {
                 }
             },
             &|p, _v| {
+                let p = p.get();
                 if !(sd..sd + RINGS_END_OFFSET_BYTES).contains(&p) {
                     let mut e = escaped.borrow_mut();
                     let n = escapes.get();
@@ -802,10 +851,10 @@ mod tests {
         r.driver_idx = 1;
         assert!(r.run(), "the honest descriptor was refused");
 
-        r.driver_desc[0].guest_physical_address = u64::MAX - 0x1000;
+        r.driver_desc[0].device_address = VirtualDeviceAddress::new(u64::MAX - 0x1000);
         r.driver_desc[0].word = 0xffff_ffff;
 
-        let shadow_addr = r.shadow_desc.borrow()[0].guest_physical_address;
+        let shadow_addr = r.shadow_desc.borrow()[0].device_address.get();
         let shadow_word = r.shadow_desc.borrow()[0].word;
         assert_eq!(
             shadow_addr,

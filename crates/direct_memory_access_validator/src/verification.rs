@@ -13,8 +13,8 @@ const QS: u16 = QUEUE_ENTRIES;
 const Q: usize = QUEUE_ENTRIES as usize;
 
 /// **The confinement predicate is sound: an accepted range is genuinely inside the region.**
-/// For every base, size, `physical_address`, and len, if [`is_in_region`] says yes then the addition did not
-/// overflow and `base <= physical_address` and `physical_address + len <= base + size`. This is the arithmetic the
+/// For every base, size, `device_address`, and len, if [`is_in_region`] says yes then the addition did not
+/// overflow and `base <= device_address` and `device_address + len <= base + size`. This is the arithmetic the
 /// whole boundary rests on, quantified over all 2^256 input combinations at once, and it also
 /// proves totality (the hardened checked adds never panic on any input).
 /// Falsification: replayable `falsifications/verification.in_region_is_sound.patch`
@@ -22,26 +22,31 @@ const Q: usize = QUEUE_ENTRIES as usize;
 fn in_region_is_sound() {
     let base: u64 = kani::any();
     let size: u64 = kani::any();
-    let physical_address: u64 = kani::any();
+    let device_address: u64 = kani::any();
     let len: u64 = kani::any();
 
-    if is_in_region(base, size, physical_address, len) {
-        let end = physical_address
+    if is_in_region(
+        VirtualDeviceAddress::new(base),
+        size,
+        VirtualDeviceAddress::new(device_address),
+        len,
+    ) {
+        let end = device_address
             .checked_add(len)
-            .expect("acceptance implies no physical_address+len overflow");
+            .expect("acceptance implies no device_address+len overflow");
         let limit = base
             .checked_add(size)
             .expect("acceptance implies no base+size overflow");
         // **The containment sentence is on the two assertions rather than below them**
         // (milestone 307 (which assertion actually fires when a confinement claim is broken)). There
-        // used to be a third line here, `assert!(physical_address >= base && end <= limit)`, carrying the readable comment "no byte the device would touch lies outside
+        // used to be a third line here, `assert!(device_address >= base && end <= limit)`, carrying the readable comment "no byte the device would touch lies outside
         // the granted region". It was the conjunction of the two above it, so it could not fail
         // under any defect: the readable statement of the claim was the unreachable one, which
         // is the shape milestone 305 found in DECISIONS §31 and in row 24 of
         // `nifeos/record:notes/confinement-claims.md`. Deleting it loses nothing and moving its sentence up
         // means a reader who quotes this harness quotes something that fires.
         assert!(
-            physical_address >= base,
+            device_address >= base,
             "an accepted range starts below the granted region",
         );
         assert!(
@@ -63,10 +68,10 @@ fn an_accepted_descriptor_is_confined() {
     let base: u64 = kani::any();
     let size: u64 = kani::any();
     let d = Desc {
-        guest_physical_address: kani::any(),
+        device_address: VirtualDeviceAddress::new(kani::any()),
         word: kani::any(),
     };
-    if is_descriptor_allowed(base, size, QS, d) {
+    if is_descriptor_allowed(VirtualDeviceAddress::new(base), size, QS, d) {
         // **The indirect bit and the containment stated over the word** (milestone 211).
         // `is_descriptor_allowed` refuses on `d.is_indirect()` and on `!is_in_region(..)`, so a
         // harness phrased only through those two calls proves that the guard and the
@@ -79,18 +84,19 @@ fn an_accepted_descriptor_is_confined() {
             "an indirect descriptor was accepted",
         );
         let end = d
-            .guest_physical_address
+            .device_address
+            .get()
             .checked_add(d.word & 0xffff_ffff)
             .expect("an accepted descriptor's buffer cannot overflow");
         let limit = base
             .checked_add(size)
             .expect("acceptance implies the region has an end");
         assert!(
-            d.guest_physical_address >= base && end <= limit,
+            d.device_address.get() >= base && end <= limit,
             "an accepted descriptor escapes the region"
         );
         // **The two assertions that used to sit here are gone** (milestone 307).
-        // `assert!(!d.is_indirect())` and `assert!(is_in_region(base, size, d.guest_physical_address,
+        // `assert!(!d.is_indirect())` and `assert!(is_in_region(base, size, d.device_address,
         // d.buf_len()))` were the same two calls, with the same arguments, that
         // `is_descriptor_allowed` returns false on: pure restatements of the `if` guard just
         // passed, so neither could fail under any defect in this crate. They carried the two
@@ -102,7 +108,7 @@ fn an_accepted_descriptor_is_confined() {
 }
 
 // Concrete, widely-separated descriptor-table bases so that decoding an address the walk
-// generates is concrete arithmetic over symbolic *contents*. A descriptor's own `guest_physical_address` field is
+// generates is concrete arithmetic over symbolic *contents*. A descriptor's own `device_address` field is
 // symbolic and checked against the region; it is never decoded as a table address, so the
 // separation is clean.
 const DRIVER_DESC: u64 = 0x1_0000;
@@ -132,13 +138,13 @@ struct ChainMem {
 impl ChainMem {
     fn symbolic() -> ChainMem {
         let mut d_desc = [Desc {
-            guest_physical_address: 0,
+            device_address: VirtualDeviceAddress::new(0),
             word: 0,
         }; Q];
         let mut i = 0;
         while i < Q {
             d_desc[i] = Desc {
-                guest_physical_address: kani::any(),
+                device_address: VirtualDeviceAddress::new(kani::any()),
                 word: kani::any(),
             };
             i += 1;
@@ -149,7 +155,7 @@ impl ChainMem {
             d_desc: RefCell::new(d_desc),
             s_desc: RefCell::new(
                 [Desc {
-                    guest_physical_address: 0,
+                    device_address: VirtualDeviceAddress::new(0),
                     word: 0,
                 }; Q],
             ),
@@ -163,25 +169,25 @@ impl ChainMem {
             ..ChainMem::symbolic()
         }
     }
-    fn read64(&self, p: u64) -> u64 {
+    fn read64(&self, p: PhysicalMemoryAddress) -> u64 {
         if self.racing {
             return kani::any();
         }
         // The two words of driver descriptor `d`: desc + d*16 (+8 for the word half).
-        let off = p - DRIVER_DESC;
+        let off = p.get() - DRIVER_DESC;
         let d = (off / 16) as usize;
         let entry = self.d_desc.borrow()[d];
         if off.is_multiple_of(16) {
-            entry.guest_physical_address
+            entry.device_address.get()
         } else {
             entry.word
         }
     }
-    fn write64(&self, p: u64, v: u64) {
+    fn write64(&self, p: PhysicalMemoryAddress, v: u64) {
         // A write to any address the subtraction cannot resolve (below the shadow table) would
         // trip Kani's overflow check here, which itself proves the walk only ever writes the
         // shadow, never back into the driver's region.
-        let off = p - SHADOW_DESC;
+        let off = p.get() - SHADOW_DESC;
         // And it never writes *past* its own queue's descriptor table. Stated as an assertion
         // rather than left implicit in the array bound below, because this is the multi-queue
         // half of the confinement: a write bounded by `16 * qsize` stays inside
@@ -194,7 +200,7 @@ impl ChainMem {
         );
         let d = (off / 16) as usize;
         if off.is_multiple_of(16) {
-            self.s_desc.borrow_mut()[d].guest_physical_address = v; // address half, written first
+            self.s_desc.borrow_mut()[d].device_address = VirtualDeviceAddress::new(v); // address half, written first
         } else {
             self.s_desc.borrow_mut()[d].word = v; // word half: the pair is now complete
             self.s_written.borrow_mut()[d] = true;
@@ -207,9 +213,9 @@ impl ChainMem {
             );
             assert!(
                 is_in_region(
-                    self.base,
+                    VirtualDeviceAddress::new(self.base),
                     self.size,
-                    landed.guest_physical_address,
+                    landed.device_address,
                     landed.buf_len()
                 ),
                 "a descriptor that escapes the DMA region reached the shadow the device reads",
@@ -220,10 +226,10 @@ impl ChainMem {
 
 fn walk(mem: &ChainMem, head: u16) -> bool {
     shadow_one_head(
-        mem.base,
+        VirtualDeviceAddress::new(mem.base),
         mem.size,
-        DRIVER_DESC,
-        SHADOW_DESC,
+        PhysicalMemoryAddress::new(DRIVER_DESC),
+        PhysicalMemoryAddress::new(SHADOW_DESC),
         head,
         QS,
         &|p| mem.read64(p),
@@ -265,12 +271,12 @@ fn an_oversized_batch_is_refused() {
     let to: u16 = kani::any();
     kani::assume(to.wrapping_sub(from) > QS);
     let ok = validate_and_shadow(
+        VirtualDeviceAddress::new(kani::any()),
         kani::any(),
-        kani::any(),
-        DRIVER_DESC,
-        DRIVER_AVAIL,
-        SHADOW_DESC,
-        SHADOW_AVAIL,
+        PhysicalMemoryAddress::new(DRIVER_DESC),
+        PhysicalMemoryAddress::new(DRIVER_AVAIL),
+        PhysicalMemoryAddress::new(SHADOW_DESC),
+        PhysicalMemoryAddress::new(SHADOW_AVAIL),
         from,
         to,
         QS,
@@ -308,9 +314,9 @@ fn a_descriptor_mutated_after_validation_cannot_reach_the_device() {
         let device_sees = mem.s_desc.borrow()[slot];
         assert!(
             is_in_region(
-                mem.base,
+                VirtualDeviceAddress::new(mem.base),
                 mem.size,
-                device_sees.guest_physical_address,
+                device_sees.device_address,
                 device_sees.buf_len()
             ),
             "the device would read an out-of-region descriptor from the shadow",
@@ -319,7 +325,7 @@ fn a_descriptor_mutated_after_validation_cannot_reach_the_device() {
         // The driver now aims its OWN copy of that descriptor at an arbitrary address, after the
         // check. On async-DMA hardware this is the time-of-check/time-of-use race.
         mem.d_desc.borrow_mut()[slot] = Desc {
-            guest_physical_address: kani::any(),
+            device_address: VirtualDeviceAddress::new(kani::any()),
             word: kani::any(),
         };
 
@@ -364,8 +370,8 @@ fn the_outer_walk_stays_inside_the_rings_and_terminates() {
         i += 1;
     }
 
-    let read16 = |p: u64| -> u16 {
-        let off = p - DRIVER_AVAIL; // underflow here = a read below the ring: Kani catches it
+    let read16 = |p: PhysicalMemoryAddress| -> u16 {
+        let off = p.get() - DRIVER_AVAIL; // underflow here = a read below the ring: Kani catches it
         assert!(
             off >= 4,
             "a 16-bit read below the available ring's ring[] array"
@@ -381,8 +387,8 @@ fn the_outer_walk_stays_inside_the_rings_and_terminates() {
         );
         ring[slot as usize]
     };
-    let read64 = |p: u64| -> u64 {
-        let off = p - DRIVER_DESC;
+    let read64 = |p: PhysicalMemoryAddress| -> u64 {
+        let off = p.get() - DRIVER_DESC;
         assert!(
             off < 16 * QS as u64,
             "a descriptor read past the end of the table"
@@ -394,8 +400,8 @@ fn the_outer_walk_stays_inside_the_rings_and_terminates() {
             8
         }
     };
-    let write16 = |p: u64, _v: u16| {
-        let off = p - SHADOW_AVAIL;
+    let write16 = |p: PhysicalMemoryAddress, _v: u16| {
+        let off = p.get() - SHADOW_AVAIL;
         if off == 2 {
             return; // publishing the shadow's avail.idx, the last write
         }
@@ -412,8 +418,8 @@ fn the_outer_walk_stays_inside_the_rings_and_terminates() {
             "a write past the end of the shadow available ring"
         );
     };
-    let write64 = |p: u64, _v: u64| {
-        let off = p - SHADOW_DESC;
+    let write64 = |p: PhysicalMemoryAddress, _v: u64| {
+        let off = p.get() - SHADOW_DESC;
         assert!(
             off < 16 * QS as u64,
             "a shadow descriptor write past the end of the table"
@@ -421,12 +427,12 @@ fn the_outer_walk_stays_inside_the_rings_and_terminates() {
     };
 
     let ok = validate_and_shadow(
-        OUTER_BASE,
+        VirtualDeviceAddress::new(OUTER_BASE),
         OUTER_SIZE,
-        DRIVER_DESC,
-        DRIVER_AVAIL,
-        SHADOW_DESC,
-        SHADOW_AVAIL,
+        PhysicalMemoryAddress::new(DRIVER_DESC),
+        PhysicalMemoryAddress::new(DRIVER_AVAIL),
+        PhysicalMemoryAddress::new(SHADOW_DESC),
+        PhysicalMemoryAddress::new(SHADOW_AVAIL),
         from,
         to,
         QS,
