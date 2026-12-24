@@ -2615,17 +2615,6 @@ crates/free/src/lib.rs::write_report
 
 
 
-crates/graphics_contract/src/lib.rs::EINVAL
-
-crates/graphics_contract/src/lib.rs::FLUSH
-
-
-
-
-crates/graphics_contract/src/lib.rs::INFO
-
-
-crates/graphics_contract/src/lib.rs::OPERATION_SHIFT
 
 
 
@@ -2639,19 +2628,20 @@ crates/graphics_contract/src/lib.rs::OPERATION_SHIFT
 
 
 
-crates/graphics_contract/src/lib.rs::operand
-
-crates/graphics_contract/src/lib.rs::operation
 
 
 
-crates/graphics_contract/src/lib.rs::rect
 
-crates/graphics_contract/src/lib.rs::rect_in_surface
 
-crates/graphics_contract/src/lib.rs::req
 
-crates/graphics_contract/src/lib.rs::unrect
+
+
+
+
+
+
+
+
 
 crates/hot_swap_contract/src/lib.rs::ACCEPTED
 

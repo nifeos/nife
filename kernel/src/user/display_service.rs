@@ -694,7 +694,7 @@ pub fn start_screen_terminal(
     let offset = screen.base % FRAME_BYTES;
 
     // RAM at four bytes a pixel and no padding: the terminal paints it at a stride of four times
-    // the width `INFO` answers. No ring page, because the driver copies it with the CPU.
+    // the width `DIMENSIONS` answers. No ring page, because the driver copies it with the CPU.
     let (sw, sh) = aperture.size();
     let surface_frames = (sw as u64 * sh as u64 * 4).div_ceil(FRAME_BYTES);
     let surface_run = NonZeroU64::new(surface_frames)?;

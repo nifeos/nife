@@ -20,12 +20,14 @@
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use line_editor_component::supervisor as s;
+use moho_abi::graphics::{self, Request};
 use moho_abi::service_error::Code;
 use moho_abi::terminal as proto;
 use video_terminal::component as display;
 use video_terminal::handoff::HANDOFF_BYTES;
 use video_terminal::script::{COLS, ROWS};
 
+use super::compositor_tests::display_dimensions;
 use super::*;
 use crate::capability_object::{
     Rights, memory_region_root_capability, page_frame_capability, page_frame_run_capability,
@@ -94,7 +96,7 @@ impl Reserve {
     }
 }
 
-/// **A display stand-in the test holds at two points.** It answers `INFO` and `FLUSH` as
+/// **A display stand-in the test holds at two points.** It answers `DIMENSIONS` and `FLUSH` as
 /// `compositor_tests::kernel_display`'s does, with two holds the test drives:
 ///
 /// 1. The first `FLUSH` after `SWAP_STARTED` is the reserve instance's first paint. It is held
@@ -122,20 +124,19 @@ fn controlled_display() -> (sched::RendezvousId, u64, u64) {
             if sched::take_ipc_aborted() {
                 return;
             }
-            let (w0, slot) = (m[0], m[1]);
+            let slot = m[1];
             let crate::capability_object::Object::Reply(..) = *sched::current_capability(slot)
                 .expect("the display stand-in got no reply capability")
                 .object()
             else {
                 panic!("the display stand-in was sent something that was not a CALL");
             };
-            match graphics_contract::operation(w0) {
-                graphics_contract::display::INFO => {
-                    let geometry = graphics_contract::WIDTH as u64
-                        | ((graphics_contract::HEIGHT as u64) << 32);
-                    let _ = sched::ipc_reply(slot, [0, geometry]);
+            match Request::decode(m[0], m[2]) {
+                Ok(Request::Dimensions) => {
+                    let (r0, r1) = display_dimensions().words();
+                    let _ = sched::ipc_reply(slot, [r0, r1]);
                 }
-                graphics_contract::display::FLUSH => {
+                Ok(Request::Flush { .. }) => {
                     if SWAP_STARTED.load(Ordering::Acquire) && !startup_done {
                         startup_done = true;
                         STARTUP_FLUSH_HELD.store(true, Ordering::Release);
@@ -154,8 +155,13 @@ fn controlled_display() -> (sched::RendezvousId, u64, u64) {
                         }
                     }
                 }
-                _ => {
-                    let _ = sched::ipc_reply(slot, [graphics_contract::EINVAL as u64, 0]);
+                Ok(_) => {
+                    let (r0, r1) = graphics::refusal(Code::UnknownOperation);
+                    let _ = sched::ipc_reply(slot, [r0, r1]);
+                }
+                Err(error) => {
+                    let (r0, r1) = graphics::refusal(error.code());
+                    let _ = sched::ipc_reply(slot, [r0, r1]);
                 }
             }
         }

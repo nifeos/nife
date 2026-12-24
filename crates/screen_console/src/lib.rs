@@ -132,7 +132,7 @@ impl Aperture {
     }
 
     /// The covered part, in **surface** pixels: `(width, height)`. This is what the driver answers
-    /// a client's `INFO` with, so the client lays its grid out over what can actually be seen, and
+    /// a client's `DIMENSIONS` with, so the client lays its grid out over what can actually be seen, and
     /// it is the surface's size too: the screen terminal's surface is allocated at exactly this.
     #[must_use]
     pub const fn size(&self) -> (u32, u32) {

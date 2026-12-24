@@ -39,8 +39,8 @@ use core::sync::atomic::{Ordering, fence};
 
 use compositor::proto::ctl;
 use driver_process_contract::compositor_input::TERMINAL_RING_KIND;
-use graphics_contract as gfx;
 use moho_abi::compositor::input_ring;
+use moho_abi::graphics::{self, Dimensions, Operation, Rectangle};
 use moho_abi::service_error::Code;
 use moho_abi::terminal as proto;
 use startup_page_contract::StartupWindow;
@@ -62,7 +62,7 @@ const TERM: u64 = component::TERM;
 /// note on [`SURFACE_FRAME`].
 const BUDGET: u64 = component::BUDGET;
 /// The whole scanout, one `PageFrame` capability naming the run the surface lives in (on
-/// virtio-gpu the `gfx::SURFACE_PAGE_FRAMES`-page run; on a firmware screen whatever covers it)
+/// virtio-gpu the `SURFACE_PAGE_FRAMES`-page run; on a firmware screen whatever covers it)
 /// (DECISIONS §102), then one more slot for [`OUT_VA`]'s page. **[`MODE_DISPLAY`] only**
 /// (milestone 108).
 ///
@@ -108,7 +108,8 @@ const CTL_VA: u64 = moho_abi::layout::PAIR_PAGES
 static INPUT_RING: StartupWindow = unsafe { StartupWindow::new(TERMINAL_RING_KIND, PAGE_BYTES) };
 
 /// Failure codes, in a `0xDEAD_...` word so a failure names its step rather than hanging.
-const E_INFO: u64 = 0x01;
+// Provisional name: E_DIMENSIONS.
+const E_DIMENSIONS: u64 = 0x01;
 const E_GEOMETRY: u64 = 0x02;
 const E_PRESENT: u64 = 0x03;
 const E_HELLO: u64 = 0x04;
@@ -314,12 +315,11 @@ impl Wiring {
         core::sync::atomic::fence(core::sync::atomic::Ordering::SeqCst);
 
         if self.mode == MODE_DISPLAY {
-            let (r0, _) = call(
-                PRESENT,
-                gfx::req(gfx::display::FLUSH, gfx::rect(x, y, w, h)),
-                0,
-            );
-            if r0 as i64 != 0 {
+            let Ok(rectangle) = Rectangle::new(x, y, w, h) else {
+                die(E_PRESENT)
+            };
+            let (r0, r1) = call(PRESENT, graphics::flush(rectangle), 0);
+            if graphics::acknowledged(r0, r1).is_err() {
                 // The driver refuses a rectangle outside the surface rather than clamping it, so
                 // this is our arithmetic being wrong. Fail loudly.
                 die(E_PRESENT);
@@ -488,14 +488,14 @@ impl HandoffRun {
 /// Map the surface (in [`MODE_DISPLAY`]) and learn its size from whoever owns the screen:
 /// `(width, height, stride)` in pixels and bytes.
 fn negotiate_geometry(mode: u64) -> (u32, u32, u32) {
-    // **The geometry is asked for, never assumed**, in both wirings. Rung one added `INFO` for this
+    // **The geometry is asked for, never assumed**, in both wirings. Rung one added `DIMENSIONS` for this
     // and rung two publishes a control page for it, and the reason is the same in both: the process
     // that owns the screen decides how big a surface is, and a client that guessed would paint the
     // wrong shape the first time anything changed.
     match mode {
         MODE_DISPLAY => {
             // The scanout and the application's output page are `PageFrame`s this process holds, and it
-            // maps them itself out of its own budget (milestone 108). Before the `INFO` call,
+            // maps them itself out of its own budget (milestone 108). Before the `DIMENSIONS` call,
             // because a terminal with nowhere to paint has no use for the geometry. One `MAP` call
             // for the whole scanout run (DECISIONS §102), not one per page.
             if !user_mode_runtime::map_page_frame(SURFACE_FRAME, SURFACE_VA, true, BUDGET) {
@@ -504,15 +504,22 @@ fn negotiate_geometry(mode: u64) -> (u32, u32, u32) {
             if !user_mode_runtime::map_page_frame(OUT_PAGE_FRAME, OUT_VA, true, BUDGET) {
                 die(E_SURFACE);
             }
-            let (r0, geometry) = call(PRESENT, gfx::req(gfx::display::INFO, 0), 0);
-            if r0 as i64 != 0 {
-                die(E_INFO);
-            }
-            let (w, h) = ((geometry & 0xffff_ffff) as u32, (geometry >> 32) as u32);
-            // Four bytes a pixel and no padding, at the width `INFO` answered: on virtio-gpu that
-            // is `gfx::STRIDE` exactly, and on a firmware screen the driver's surface was
+            let Ok(size_query) = graphics::bare(Operation::DIMENSIONS) else {
+                die(E_DIMENSIONS)
+            };
+            let (r0, r1) = call(PRESENT, size_query, 0);
+            let Ok(dimensions) = Dimensions::decode(r0, r1) else {
+                die(E_DIMENSIONS)
+            };
+            // Four bytes a pixel and no padding, at the width `DIMENSIONS` answered: on virtio-gpu
+            // that is `STRIDE` exactly, and on a firmware screen the driver's surface was
             // allocated at this width (2026-10-04, when it started filling the screen).
-            (w, h, w * gfx::BYTES_PER_PIXEL)
+            // A side is at most 16,383 pixels, so the cast loses nothing.
+            (
+                dimensions.width(),
+                dimensions.height(),
+                dimensions.row_size_bytes() as u32,
+            )
         }
         MODE_WINDOW => {
             // `HELLO` first: its reply cannot arrive until the compositor is serving the doorbell,
@@ -570,7 +577,7 @@ fn start(mode: u64, control: u64, start: u64) -> ! {
     // width, and the compositor publishes `Window::stride`, which is the same product. A control
     // page that says otherwise is refused, because the stride sizes the mapping below and every
     // offset `paint` writes at; the grid check bounds it only through this equality.
-    if stride != w * gfx::BYTES_PER_PIXEL {
+    if stride != w * graphics::BYTES_PER_PIXEL as u32 {
         die(E_GEOMETRY);
     }
     // `reset_to`, not `*term() = Vt::new(cols, rows)` (milestone 142): `cols`/`rows` are runtime
@@ -589,8 +596,8 @@ fn start(mode: u64, control: u64, start: u64) -> ! {
 
     // SAFETY: in MODE_DISPLAY this process mapped the whole surface run it was granted at
     // SURFACE_VA itself, above, and the kernel sized that run from the same geometry the driver
-    // answers `INFO` with: `gfx::SURFACE_PAGE_FRAMES` on virtio-gpu (where `stride * h` is
-    // `gfx::SURFACE_BYTES`), `width * height * 4` rounded up on a firmware screen
+    // answers `DIMENSIONS` with: `SURFACE_PAGE_FRAMES` on virtio-gpu (where `stride * h` is
+    // `SURFACE_BYTES`), `width * height * 4` rounded up on a firmware screen
     // (`display_service::start_screen_terminal`). The grid check above, with the stride check
     // that ties `stride` to `w`, bounds `stride * h` under 28 MB, far short of `OUT_VA`, in both
     // wirings, so even a driver or a control page that lied could only fault this process, never

@@ -1,7 +1,7 @@
 //! The compositor: one screen, several mutually distrusting clients (milestone 33 (a compositor)).
 //!
 //! It is `gpu_driver`'s client exactly as `painter` was, and holds only: slot 0, a report
-//! endpoint; slot 1, the display endpoint (WRITE, `gfx FLUSH(damage)`); slot 2, the doorbell
+//! endpoint; slot 1, the display endpoint (WRITE, `FLUSH(damage)`); slot 2, the doorbell
 //! (READ) every client rings; slot 3, the screen; slot 4, its map budget; slots 5.., one
 //! notification per focusable client (WRITE). Focus is which client's input ring it writes and
 //! which notification it signals, so a client with neither cannot be sent input. Its mappings are
@@ -28,8 +28,8 @@ use core::sync::atomic::{Ordering, fence};
 use compositor::proto::{ctl, wlist};
 use compositor::{Rect, SCENE};
 use driver_process_contract::compositor_input::COMPOSITOR_RINGS_KIND;
-use graphics_contract as gfx;
 use moho_abi::compositor::input_ring;
+use moho_abi::graphics::{self, Rectangle};
 use startup_page_contract::StartupWindow;
 use user_mode_runtime::mapped_window::PAGE_BYTES;
 use user_mode_runtime::{call, map_page_frame, notification_signal, receive_request, reply, send};
@@ -175,7 +175,7 @@ fn publish(n: usize, focus: u32) {
     }
 }
 
-/// Put `damage` on the screen: `gfx FLUSH`, the same request `painter` made, through the same
+/// Put `damage` on the screen: `FLUSH`, the same request `painter` made, through the same
 /// endpoint. The driver copies those pixels into the device's resource and shows them.
 fn flush(damage: Rect) {
     let Some((x, y, w, h)) = damage.as_flush_rect() else {
@@ -191,12 +191,11 @@ fn flush(damage: Rect) {
     // is what orders these pixels against the driver *reading* them (the driver is blocked in
     // `receive_capability`); this fence is what covers the driver-to-device leg not being ours to see.
     core::sync::atomic::fence(core::sync::atomic::Ordering::SeqCst);
-    let (r0, _) = call(
-        DISPLAY,
-        gfx::req(gfx::display::FLUSH, gfx::rect(x, y, w, h)),
-        0,
-    );
-    if r0 as i64 != 0 {
+    let Ok(rectangle) = Rectangle::new(x, y, w, h) else {
+        die(E_FLUSH)
+    };
+    let (r0, r1) = call(DISPLAY, graphics::flush(rectangle), 0);
+    if graphics::acknowledged(r0, r1).is_err() {
         // The driver refuses a rectangle outside the surface rather than clamping it, so this is our
         // arithmetic being wrong, not the driver being difficult. Fail loudly.
         die(E_FLUSH);

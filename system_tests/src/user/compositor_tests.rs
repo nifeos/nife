@@ -7,6 +7,8 @@ use compositor_service::{
     ROLE_PROBE_NEIGHBOR, ROLE_PROBE_READ, ROLE_PROBE_SCREEN, ROLE_SMALL_DAMAGE, ROLE_VICTIM,
     Wiring,
 };
+use moho_abi::graphics::{self, Dimensions, Rectangle, Request};
+use moho_abi::service_error::Code;
 
 use super::*;
 use crate::arch::exceptions::USER_FAULTS;
@@ -18,8 +20,10 @@ use crate::sched;
 static LAST_FLUSH: AtomicU64 = AtomicU64::new(u64::MAX);
 static FLUSH_COUNT: AtomicUsize = AtomicUsize::new(0);
 
-/// **A display the kernel serves itself**: the rung-one contract (`INFO`, `FLUSH`) over frames the
-/// kernel allocated, with no device behind it. Returns `(display endpoint, screen frames, region)`.
+/// **A display the kernel serves itself**: the rung-one contract (`DIMENSIONS`, `FLUSH`) over frames
+/// the kernel allocated, with no device behind it. Returns `(display endpoint, screen frames,
+/// region)`. The version query and an undefined operation are refused as an unknown operation, and a
+/// malformed request is refused with the code `Request::decode` gives.
 ///
 /// Here the flush *is* the observation, so a compositor that repainted the screen every frame
 /// fails a test rather than merely being slow. The screen and the endpoint both come out of
@@ -42,30 +46,36 @@ pub(super) fn kernel_display() -> (sched::RendezvousId, u64, u64) {
             if sched::take_ipc_aborted() {
                 return; // `retire_kernel_display` reclaimed the endpoint: this display is gone
             }
-            let (w0, slot) = (m[0], m[1]);
+            let slot = m[1];
             let crate::capability_object::Object::Reply(..) = *sched::current_capability(slot)
                 .expect("the display stand-in got no reply capability")
                 .object()
             else {
                 panic!("the display stand-in was sent something that was not a CALL");
             };
-            let (r0, r1) = match graphics_contract::operation(w0) {
-                graphics_contract::display::FLUSH => {
-                    LAST_FLUSH.store(graphics_contract::operand(w0), Ordering::SeqCst);
+            let reply: (u64, u64) = match Request::decode(m[0], m[2]) {
+                Ok(Request::Flush { rectangle, .. }) => {
+                    LAST_FLUSH.store(rectangle.bits(), Ordering::SeqCst);
                     FLUSH_COUNT.fetch_add(1, Ordering::SeqCst);
                     (0, 0)
                 }
-                graphics_contract::display::INFO => (
-                    0,
-                    graphics_contract::WIDTH as u64 | ((graphics_contract::HEIGHT as u64) << 32),
-                ),
-                _ => (graphics_contract::EINVAL as u64, 0),
+                Ok(Request::Dimensions) => display_dimensions().words(),
+                Ok(_) => graphics::refusal(Code::UnknownOperation),
+                Err(error) => graphics::refusal(error.code()),
             };
-            sched::ipc_reply(slot, [r0, r1]).expect("consume the one-shot reply");
+            sched::ipc_reply(slot, [reply.0, reply.1]).expect("consume the one-shot reply");
         }
     })
     .expect("could not spawn the display stand-in");
     (ep, screen, region)
+}
+
+/// The size both display stand-ins answer the size query with: the framebuffer contract's.
+///
+/// Name: provisional.
+pub(super) fn display_dimensions() -> Dimensions {
+    Dimensions::new(graphics_contract::WIDTH, graphics_contract::HEIGHT)
+        .expect("the framebuffer's size is one the interface carries")
 }
 
 /// Give back what [`kernel_display`] took: the screen, unmapped from everyone first, and the
@@ -571,7 +581,9 @@ fn a_one_window_redraw_costs_one_rectangle_and_not_the_screen() {
     );
     assert_eq!(
         LAST_FLUSH.load(Ordering::SeqCst),
-        graphics_contract::rect(0, 0, compositor::SCREEN_W, compositor::SCREEN_H),
+        Rectangle::new(0, 0, compositor::SCREEN_W, compositor::SCREEN_H)
+            .expect("the screen is a rectangle the interface carries")
+            .bits(),
         "the startup flush should be the whole screen",
     );
     assert_screen_is(&w, 0);
@@ -614,9 +626,10 @@ fn a_one_window_redraw_costs_one_rectangle_and_not_the_screen() {
         flushes + 1,
         "one commit must be one flush",
     );
-    let flushed = graphics_contract::unrect(LAST_FLUSH.load(Ordering::SeqCst));
+    let flushed = Rectangle::from_bits(LAST_FLUSH.load(Ordering::SeqCst))
+        .expect("the last flush was not a rectangle");
     assert_eq!(
-        flushed,
+        (flushed.x(), flushed.y(), flushed.width(), flushed.height()),
         (want.x as u32, want.y as u32, want.w, want.h),
         "the flush was not the client's damage placed on the screen",
     );
