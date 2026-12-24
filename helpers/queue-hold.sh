@@ -108,7 +108,7 @@ cd "$(dirname "$0")/.."
 REPO="${QUEUE_HOLD_REPO:-nifeos/nife}"
 HELD_LABEL="held-for-red-trunk"
 ARCHITECT_LABEL="needs-architect"
-LABEL_COLOR="b60205"
+LABEL_COLOR="44aa66"
 # GitHub caps a label description at 100 characters and answers a longer one with an HTTP 422. The
 # first rehearsal of this script sent 110, the create failed, and because the failure was swallowed
 # every `--add-label` after it failed too and the hold recorded nothing while reporting success.
