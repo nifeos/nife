@@ -1,4 +1,5 @@
 use driver_process_contract::device_hand_off::EntropyRole;
+use memory_address_kinds::PhysicalMemoryAddress;
 
 use super::*;
 use crate::capability_object::{
@@ -292,7 +293,12 @@ fn spawn_mediated(
     let dma = crate::memory::alloc_contiguous_zeroed(DMA_PAGE_FRAMES as usize)
         .expect("no DMA region for the entropy service")
         .physical_address();
-    let vid = crate::virtual_io::register(transport, dma, DMA_PAGE_FRAMES * FRAME_BYTES, rid)?;
+    let vid = crate::virtual_io::register(
+        transport,
+        PhysicalMemoryAddress::new(dma),
+        DMA_PAGE_FRAMES * FRAME_BYTES,
+        rid,
+    )?;
     let slot_1 = interrupt_or_stand_in(routed, intid, ready);
     crate::sched::spawn(move || {
         run(

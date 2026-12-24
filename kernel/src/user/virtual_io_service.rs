@@ -1,6 +1,7 @@
 use driver_process_contract::device_hand_off::{
     BlockDriverRole, DirectRole, NetworkServerBlock, NetworkServerRole, PortGrant,
 };
+use memory_address_kinds::PhysicalMemoryAddress;
 
 use super::*;
 use crate::capability_object::{
@@ -48,7 +49,9 @@ fn wire(
         .expect("no DMA frame for the virtio driver")
         .physical_address();
     // First, so a refused device leaves nothing else behind.
-    let Some(vid) = crate::virtual_io::register(transport, dma, FRAME_BYTES, rid) else {
+    let Some(vid) =
+        crate::virtual_io::register(transport, PhysicalMemoryAddress::new(dma), FRAME_BYTES, rid)
+    else {
         crate::memory::free(page_frames::PageFrame::from_physical_address(dma));
         return None;
     };
@@ -492,9 +495,12 @@ impl NetworkGrant {
         let dma = crate::memory::alloc_zeroed()
             .expect("no DMA frame for the net server")
             .physical_address();
-        let Some(vid) =
-            crate::virtual_io::register(transport, dma, FRAME_BYTES, pci.map(|d| d.rid))
-        else {
+        let Some(vid) = crate::virtual_io::register(
+            transport,
+            PhysicalMemoryAddress::new(dma),
+            FRAME_BYTES,
+            pci.map(|d| d.rid),
+        ) else {
             crate::memory::free(page_frames::PageFrame::from_physical_address(dma));
             return None;
         };
@@ -988,7 +994,7 @@ pub fn start_attacker(image: &'static [u8]) -> Option<RendezvousId> {
             crate::virtual_io::Transport::Mmio {
                 mmio_phys: dev.mmio_phys,
             },
-            dma,
+            PhysicalMemoryAddress::new(dma),
             FRAME_BYTES,
             None,
         )?;
@@ -1136,7 +1142,7 @@ pub fn start_attacker_indirect(image: &'static [u8]) -> Option<RendezvousId> {
             crate::virtual_io::Transport::Mmio {
                 mmio_phys: dev.mmio_phys,
             },
-            dma,
+            PhysicalMemoryAddress::new(dma),
             FRAME_BYTES,
             None,
         )?;
@@ -1186,7 +1192,9 @@ fn spawn_attacker_on(
     let dma = crate::memory::alloc_zeroed()
         .expect("no DMA frame")
         .physical_address();
-    let Some(vid) = crate::virtual_io::register(transport, dma, FRAME_BYTES, rid) else {
+    let Some(vid) =
+        crate::virtual_io::register(transport, PhysicalMemoryAddress::new(dma), FRAME_BYTES, rid)
+    else {
         crate::memory::free(page_frames::PageFrame::from_physical_address(dma));
         return None;
     };

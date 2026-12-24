@@ -7,6 +7,7 @@
 //! the file.
 
 use driver_process_contract::device_hand_off::BlockDriverRole;
+use memory_address_kinds::PhysicalMemoryAddress;
 
 use super::*;
 use crate::user::virtual_io_grant;
@@ -255,7 +256,7 @@ fn spawn_block_server_mediated(
     // First, so a refused device leaves nothing else behind.
     let Some(vid) = crate::virtual_io::register(
         dev.transport,
-        dma,
+        PhysicalMemoryAddress::new(dma),
         (1 + BLK_PAGES) as u64 * FRAME_BYTES, // every page: the device may touch the rings AND the data buffer
         dev.rid, // `Some` behind an IOMMU (every PCI function), `None` on virtio-mmio
     ) else {
