@@ -3,7 +3,9 @@
 //! that maps the surface, the driver that owns the device, and the tests that check the picture
 //! link this module, so each number is written once.
 //!
-//! None of it is part of the interface a client speaks: a client asks the driver for the size.
+//! The size, the digest and the status words are not part of the interface a client speaks: a client
+//! asks the driver for the size. The bytes per pixel and the pixel's layout are, in
+//! [`moho_abi::graphics`], and this module takes the bytes per pixel from there.
 //!
 //! Name: provisional, minted 2026-12-24 (UTC) by lane/5220-display-surface.
 
@@ -23,7 +25,7 @@ pub const HEIGHT: u32 = 624;
 /// Bytes per pixel. One 32-bit word, in the format [`FORMAT`] names.
 ///
 /// Name: provisional, moved unchanged from `graphics_contract`.
-pub const BYTES_PER_PIXEL: u32 = 4;
+pub const BYTES_PER_PIXEL: u32 = moho_abi::graphics::BYTES_PER_PIXEL as u32;
 
 /// Bytes per row. No padding: a virtio-gpu 2D resource is tightly packed, so the stride is exactly
 /// the row's pixels. Named anyway, because every framebuffer bug in history has been a stride bug
