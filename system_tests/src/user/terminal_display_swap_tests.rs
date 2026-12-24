@@ -23,6 +23,9 @@ use video_terminal::component as display;
 use video_terminal::handoff::HANDOFF_BYTES;
 use video_terminal::script::{COLS, ROWS};
 
+use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use moho_abi::terminal as proto;
+
 use super::*;
 use crate::capability_object::{
     Rights, memory_region_root_capability, page_frame_capability, page_frame_run_capability,
@@ -56,6 +59,30 @@ static mut EXPECT: video_terminal::Vt = video_terminal::Vt::new(COLS, ROWS);
 /// The blob [`EXPECT`] writes, compared with the one in the reserve.
 static mut EXPECT_BLOB: [u8; HANDOFF_BYTES] = [0; HANDOFF_BYTES];
 
+/// The test has begun its swap. The display stand-in holds the first `FLUSH` after this is set,
+/// which is the reserve instance's first paint.
+static SWAP_STARTED: AtomicBool = AtomicBool::new(false);
+/// The display stand-in is holding the reserve instance's first paint.
+static STARTUP_FLUSH_HELD: AtomicBool = AtomicBool::new(false);
+/// The test has queued its write ahead of the quiesce and lets the first paint through.
+static RELEASE_STARTUP_FLUSH: AtomicBool = AtomicBool::new(false);
+/// The test arms the stand-in to hold the next `FLUSH` instead of answering it.
+static WEDGE_NEXT_FLUSH: AtomicBool = AtomicBool::new(false);
+/// The display stand-in is holding a `FLUSH`, so the instance that made it is blocked.
+static WRITE_FLUSH_HELD: AtomicBool = AtomicBool::new(false);
+/// The writer entered its call.
+static WRITER_CALLED: AtomicBool = AtomicBool::new(false);
+/// The writer's call returned.
+static WRITER_DONE: AtomicBool = AtomicBool::new(false);
+/// The writer's call was aborted `Gone`.
+static WRITER_ABORTED: AtomicBool = AtomicBool::new(false);
+/// The swap answered.
+static SWAP_DONE: AtomicBool = AtomicBool::new(false);
+/// The swap's first reply word.
+static SWAP_REPLY_0: AtomicU64 = AtomicU64::new(0);
+/// The swap's second reply word.
+static SWAP_REPLY_1: AtomicU64 = AtomicU64::new(0);
+
 /// **The machine's one swap reserve**, as its holder sees it (ruled D, 2026-10-19 UTC). A lend
 /// splits the whole of it, so a second lend while one is out finds nothing to split: that refusal
 /// is what serializes swaps, and it lasts exactly until the lent region is destroyed.
@@ -65,6 +92,76 @@ impl Reserve {
     fn lend(&self) -> Option<u64> {
         crate::memory_region::split(self.0, s::SWAP_RESERVE_PAGES).ok()
     }
+}
+
+/// **A display stand-in the test holds at two points.** It answers `INFO` and `FLUSH` as
+/// `compositor_tests::kernel_display`'s does, with two holds the test drives:
+///
+/// 1. The first `FLUSH` after `SWAP_STARTED` is the reserve instance's first paint. It is held
+///    until `RELEASE_STARTUP_FLUSH`, so the test can queue its `WRITE` on the terminal ahead of the
+///    supervisor's quiesce on the way home.
+/// 2. With `WEDGE_NEXT_FLUSH` set, the next `FLUSH` is a write the reserve instance is serving. Its
+///    reply is never sent: the reserve instance stays blocked in its own call, so the supervisor's
+///    quiesce on the way home goes unanswered. The supervisor destroys the hung instance, which
+///    answers the writer `Gone`. The stand-in answers later `FLUSH`es so the home instance can
+///    start and paint.
+///
+/// The held reply slot stays in the stand-in's capability table until the test retires it.
+fn controlled_display() -> (sched::RendezvousId, u64, u64) {
+    let frames = graphics_contract::SURFACE_PAGE_FRAMES as u64;
+    let region = crate::memory_region::create(frames + 1)
+        .expect("no contiguous screen frames for the test's display");
+    let (screen, _) =
+        crate::memory_region::retype_run(region, frames).expect("no screen run in its region");
+    let ep = sched::create_rendezvous_from(region).expect("no display rendezvous");
+    sched::spawn(move || {
+        let mut startup_done = false;
+        let mut held = false;
+        loop {
+            let m = sched::inter_process_communication_receive_capability(ep);
+            if sched::take_ipc_aborted() {
+                return;
+            }
+            let (w0, slot) = (m[0], m[1]);
+            let crate::capability_object::Object::Reply(..) = *sched::current_capability(slot)
+                .expect("the display stand-in got no reply capability")
+                .object()
+            else {
+                panic!("the display stand-in was sent something that was not a CALL");
+            };
+            match graphics_contract::operation(w0) {
+                graphics_contract::display::INFO => {
+                    let geometry = graphics_contract::WIDTH as u64
+                        | ((graphics_contract::HEIGHT as u64) << 32);
+                    let _ = sched::ipc_reply(slot, [0, geometry]);
+                }
+                graphics_contract::display::FLUSH => {
+                    if SWAP_STARTED.load(Ordering::Acquire) && !startup_done {
+                        startup_done = true;
+                        STARTUP_FLUSH_HELD.store(true, Ordering::Release);
+                        while !RELEASE_STARTUP_FLUSH.load(Ordering::Acquire) {
+                            sched::yield_now();
+                        }
+                        let _ = sched::ipc_reply(slot, [0, 0]);
+                    } else if WEDGE_NEXT_FLUSH.load(Ordering::Acquire) && !held {
+                        held = true;
+                        WRITE_FLUSH_HELD.store(true, Ordering::Release);
+                    } else {
+                        let _ = sched::ipc_reply(slot, [0, 0]);
+                        if held {
+                            held = false;
+                            WEDGE_NEXT_FLUSH.store(false, Ordering::Release);
+                        }
+                    }
+                }
+                _ => {
+                    let _ = sched::ipc_reply(slot, [graphics_contract::EINVAL as u64, 0]);
+                }
+            }
+        }
+    })
+    .expect("could not spawn the test's display stand-in");
+    (ep, screen, region)
 }
 
 /// The scanout's witness, the screen half of `display_service::TerminalWiring` with the terminal's
@@ -431,6 +528,126 @@ fn a_supervised_display_terminal_refuses_a_quiesce_from_anyone_but_its_superviso
 
     rig.stop();
     super::compositor_tests::retire_kernel_display(display_region);
+}
+
+/// **A hang on the way home from the reserve is reported as `REPLACED_HUNG`.** The reserve
+/// instance's quiesce on the second hop goes unanswered because the display driver refuses the
+/// acknowledgement of a flush the instance is serving. The reply must carry the milliseconds
+/// waited, not `SWAPPED`; the replacement serves empty, since the hung instance's state is lost;
+/// the writer that instance held is answered `Gone`; and the reserve comes back whole.
+///
+/// A kernel test because it withholds one `FLUSH` acknowledgement from the display stand-in and
+/// reads the swap reply and the scanout through the kernel's direct map; no system call can make a
+/// driver stop answering or observe the screen a process painted.
+///
+/// Falsification: replayable `system_tests/falsifications/user.terminal_display_swap_tests.a_hang_on_the_way_home_from_the_reserve_is_reported_as_replaced_hung.patch`
+#[test_case]
+fn a_hang_on_the_way_home_from_the_reserve_is_reported_as_replaced_hung() {
+    SWAP_STARTED.store(false, Ordering::Release);
+    STARTUP_FLUSH_HELD.store(false, Ordering::Release);
+    RELEASE_STARTUP_FLUSH.store(false, Ordering::Release);
+    WEDGE_NEXT_FLUSH.store(false, Ordering::Release);
+    WRITE_FLUSH_HELD.store(false, Ordering::Release);
+    WRITER_CALLED.store(false, Ordering::Release);
+    WRITER_DONE.store(false, Ordering::Release);
+    WRITER_ABORTED.store(false, Ordering::Release);
+    SWAP_DONE.store(false, Ordering::Release);
+    SWAP_REPLY_0.store(0, Ordering::Release);
+    SWAP_REPLY_1.store(0, Ordering::Release);
+
+    let (display_ep, surface, display_region) = controlled_display();
+    let rig = Rig::start(display_ep, surface);
+    let (swap, sink, sink_page) = (rig.swap, rig.sink, rig.sink_page);
+    let w = wiring(sink, sink_page, surface);
+
+    let expect_p = &raw mut EXPECT;
+    // SAFETY: this test is the only user of `EXPECT` while it runs, and the suite runs one test
+    // at a time.
+    let expect: &mut video_terminal::Vt = unsafe { &mut *expect_p };
+    expect.reset_to(COLS, ROWS);
+    both(&w, expect, b"before the swap\r\n");
+    w.assert_screen_is(expect, "before the swap");
+
+    let reserve =
+        Reserve(crate::memory_region::create(s::SWAP_RESERVE_PAGES).expect("no swap reserve"));
+    let lent = reserve.lend().expect("the swap reserve could not be lent");
+    send_capability(swap, s::LEND, memory_region_root_capability(lent), 0);
+    SWAP_STARTED.store(true, Ordering::Release);
+    sched::spawn(move || {
+        let r = sched::ipc_call(swap, [s::SWAP, s::CHILD_DISPLAY_TERMINAL]);
+        SWAP_REPLY_0.store(r[0], Ordering::Release);
+        SWAP_REPLY_1.store(r[1], Ordering::Release);
+        SWAP_DONE.store(true, Ordering::Release);
+    })
+    .expect("could not spawn the swap requester");
+    assert!(
+        wait_for(|| STARTUP_FLUSH_HELD.load(Ordering::Acquire)),
+        "the reserve instance's first paint never reached the display stand-in"
+    );
+
+    WEDGE_NEXT_FLUSH.store(true, Ordering::Release);
+    sched::spawn(move || {
+        let at = mmu::phys_to_virt(sink_page);
+        // SAFETY: inside the output page this test allocated and shares with the terminal.
+        unsafe { core::ptr::write_volatile(at as *mut u8, b'X') };
+        core::sync::atomic::fence(Ordering::SeqCst);
+        WRITER_CALLED.store(true, Ordering::Release);
+        let w0 = proto::request(proto::Operation::WRITE, 1).expect("a count the operation takes");
+        let _ = sched::ipc_call(sink, [w0, 0]);
+        WRITER_ABORTED.store(sched::take_ipc_aborted(), Ordering::Release);
+        WRITER_DONE.store(true, Ordering::Release);
+    })
+    .expect("could not spawn the writer");
+    assert!(
+        wait_for(|| WRITER_CALLED.load(Ordering::Acquire)),
+        "the writer never reached its call"
+    );
+    assert!(
+        wait_for(|| sched::rendezvous_waiting_senders(sink) == 1),
+        "the writer's write never queued on the terminal ahead of the quiesce"
+    );
+    RELEASE_STARTUP_FLUSH.store(true, Ordering::Release);
+
+    assert!(
+        wait_for(|| SWAP_DONE.load(Ordering::Acquire)),
+        "the swap did not answer"
+    );
+    let reply0 = SWAP_REPLY_0.load(Ordering::Acquire);
+    let reply1 = SWAP_REPLY_1.load(Ordering::Acquire);
+    assert_eq!(
+        reply0,
+        s::REPLACED_HUNG,
+        "the hang on the way home was not reported as REPLACED_HUNG (reply {reply0:#x}, detail {reply1})",
+    );
+    assert!(
+        (s::QUIESCE_BOUND_MILLISECONDS..4 * s::QUIESCE_BOUND_MILLISECONDS).contains(&reply1),
+        "the supervisor waited {reply1} ms, against a bound of {} ms",
+        s::QUIESCE_BOUND_MILLISECONDS,
+    );
+    assert!(
+        WRITE_FLUSH_HELD.load(Ordering::Acquire),
+        "the reserve instance never served the writer's write into a held flush"
+    );
+    assert!(
+        wait_for(|| WRITER_DONE.load(Ordering::Acquire)),
+        "the writer was not answered"
+    );
+    assert!(
+        WRITER_ABORTED.load(Ordering::Acquire),
+        "the writer held by the hung reserve instance was not answered Gone"
+    );
+
+    expect.reset_to(COLS, ROWS);
+    w.assert_screen_is(expect, "after the hang on the way home");
+    both(&w, expect, b"after\r\n");
+    w.assert_screen_is(expect, "after the replacement served a write");
+
+    sched::reclaim_region(lent).unwrap_or_else(|()| {
+        panic!("the lent reserve would not reclaim: the supervisor kept part of it")
+    });
+    rig.stop();
+    sched::reclaim_region(reserve.0).expect("the swap reserve would not reclaim");
+    sched::reclaim_region(display_region).expect("the test's display region would not reclaim");
 }
 
 /// Copy each image into fresh frames from `alloc` at its address in the supervisor, and add the

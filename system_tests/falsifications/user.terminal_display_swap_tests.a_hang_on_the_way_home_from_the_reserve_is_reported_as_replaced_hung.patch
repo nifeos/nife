@@ -1,0 +1,32 @@
+Falsifies `system_tests::user::terminal_display_swap_tests::a_hang_on_the_way_home_from_the_reserve_is_reported_as_replaced_hung`.
+
+Architecture: aarch64
+
+The patch drops the second hop's hang again (`Some(Hop::Swapped | Hop::Hung(_)) => {}` and `let
+out`), so the supervisor answers the first hop's `SWAPPED`. Every other assertion would pass and the
+reply check catches it.
+
+Expected to fail: "assertion `left == right` failed: the hang on the way home was not reported as REPLACED_HUNG (reply 0x53574150, detail 3)" in the reply check. Replayed red at exactly that assertion on aarch64 on 2026-12-24 (UTC).
+
+diff --git a/components/src/terminal_supervisor.rs b/components/src/terminal_supervisor.rs
+--- a/components/src/terminal_supervisor.rs
++++ b/components/src/terminal_supervisor.rs
+@@ -571,7 +571,7 @@
+             self.places[1] = reserve;
+             self.run = run as u64;
+         }
+-        let mut out = if self.current == 0 {
++        let out = if self.current == 0 {
+             match self.hop(sup) {
+                 None => (s::NEEDS_RESERVE, 2),
+                 Some(Hop::RolledBack(why)) => (s::ROLLED_BACK, why),
+@@ -584,8 +584,7 @@
+         if self.current == 1 {
+             // Home, with the image now running, which reads its own blob.
+             match self.hop(sup) {
+-                Some(Hop::Swapped) => {}
+-                Some(Hop::Hung(waited)) => out = (s::REPLACED_HUNG, waited),
++                Some(Hop::Swapped | Hop::Hung(_)) => {}
+                 Some(Hop::RolledBack(why)) => return (s::IN_RESERVE, why),
+                 None => fail(),
+             }
