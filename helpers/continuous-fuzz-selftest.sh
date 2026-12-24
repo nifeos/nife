@@ -14,7 +14,8 @@
 # quiet replay of a held budget expiry, through `--quiet-replay` against a stub cargo and a load
 # average from a file, and the supervisor's own drains: the drain for a window that waits (a
 # running window finishes first, replay, and the supervisor starts again), a stop during a replay,
-# and the replay in the drain a move to main already makes.
+# the order a stop signals a replay's processes, and the replay in the drain a move to main
+# already makes.
 
 set -eu
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -641,7 +642,21 @@ disk_env NIFE_FUZZ_TARGET_CAP_GIGABYTES=11 "$sup" --bound-target 0 >/dev/null 2>
 # windows in a row, and records five rows.
 stop="$work/stop"
 mkdir -p "$stop/repo/helpers" "$stop/home/.cargo/bin"
-cp "$here/continuous-fuzz.sh" "$here/qemu-path.sh" "$here/fuzz_windows.py" "$stop/repo/helpers/"
+# The scratch copy wraps kill to record the pids a stop signals when $KILL_LOG names a file, so
+# the order can be read without depending on when the signals are delivered; it forwards every call
+# to the shell's own kill. Cases that do not set $KILL_LOG are unaffected.
+{
+    head -n 1 "$here/continuous-fuzz.sh"
+    cat <<'WRAP'
+kill() {
+    { [ -z "${KILL_LOG:-}" ] || printf '%s\n' "$*" >> "$KILL_LOG"; } 2>/dev/null || true
+    command kill "$@"
+}
+WRAP
+    tail -n +2 "$here/continuous-fuzz.sh"
+} > "$stop/repo/helpers/continuous-fuzz.sh"
+chmod +x "$stop/repo/helpers/continuous-fuzz.sh"
+cp "$here/qemu-path.sh" "$here/fuzz_windows.py" "$stop/repo/helpers/"
 # The scratch tree runs the vendored process bound, which is what helpers/qemu-bounded.sh wraps.
 cp "$here/../vendor/crate-workflows/helpers/qemu-bounded.sh" "$stop/repo/helpers/qemu-bounded.sh"
 # The supervisor runs the vendored retry engine, which is what helpers/rustup-retry.sh wraps.
@@ -675,6 +690,15 @@ case "$STUB_CARGO_MODE" in
     fail-slot-sleep-replay)
         case "$PWD" in
             */work/quiet-replay)
+                if [ -n "${STUB_CARGO_ANCESTORS:-}" ]; then
+                    p=$$
+                    : > "$STUB_CARGO_ANCESTORS"
+                    while :; do
+                        p=$(ps -o ppid= -p "$p" 2>/dev/null | tr -d ' ') || break
+                        [ -n "$p" ] && [ "$p" -gt 1 ] || break
+                        echo "$p" >> "$STUB_CARGO_ANCESTORS"
+                    done
+                fi
                 echo $$ > "$STUB_CARGO_PID"
                 exec sleep 600
                 ;;
@@ -705,7 +729,7 @@ STUB
 chmod +x "$stop/home/.cargo/bin/python3"
 # Start the supervisor, as `exec` in a subshell so that $! is its own pid.
 stop_start() { # MODE
-    rm -rf "$stop/fuzz" "$stop/cargo-pid" "$stop/follow"
+    rm -rf "$stop/fuzz" "$stop/cargo-pid" "$stop/follow" "$stop/kill-log" "$stop/ancestors"
     git -C "$stop/repo" worktree prune
     [ -z "${stop_prepare:-}" ] || "$stop_prepare"
     (exec env HOME="$stop/home" NIFE_FUZZ_HOME="$stop/fuzz" NIFE_FUZZ_KVM_DEVICE=/dev/null STUB_CALLS=/dev/null \
@@ -714,7 +738,8 @@ stop_start() { # MODE
         NIFE_FUZZ_GUESTS=1 NIFE_FUZZ_FOLLOW_EVERY="${stop_follow:-0}" NIFE_FUZZ_TICK=1 \
         NIFE_FUZZ_FAILURE_BACKOFF="${stop_backoff:-0}" NIFE_FUZZ_LOADAVG="$stop/loadavg" \
         NIFE_FUZZ_QUIET_WAIT_SECONDS=0 STUB_CARGO_EXIT_DELAY="${stop_exit_delay:-}" \
-        STUB_CARGO_SLEEP="${stop_sleep:-}" "$stop/repo/helpers/continuous-fuzz.sh" > "$stop/journal" 2>&1) &
+        STUB_CARGO_SLEEP="${stop_sleep:-}" KILL_LOG="${stop_kill_log:-}" \
+        STUB_CARGO_ANCESTORS="${stop_ancestors:-}" "$stop/repo/helpers/continuous-fuzz.sh" > "$stop/journal" 2>&1) &
     stop_sup=$!
 }
 stop_wait_for_stub() {
@@ -811,12 +836,24 @@ stop_wait_for_stub
 # the supervisor's tick `sleep` and its command substitutions come and go, so a process listed
 # here may exit before the signal reaches it. kill then answers "No such process" and status 1
 # after signaling the rest, as systemd's stop of a control group skips a process already gone.
-# That answer alone is not a failure; any other is.
+# That answer alone is not a failure; any other is. The supervisor is signaled first and the rest
+# from the top down, as its own stop does, so a shell that waits on a child notes the stop before
+# the child's end can carry it on to a verdict (nifeos/nife#5261).
 # shellcheck disable=SC2046  # a list of pids
-if ! stop_kill=$(kill -TERM $(ps -A -o pid= -o ppid= | awk -v root="$stop_sup" '
+if ! stop_kill=$(kill -TERM "$stop_sup" $(ps -A -o pid= -o ppid= | awk -v root="$stop_sup" '
     { parent[$1] = $2 }
-    END { mark[root] = 1; grow = 1
-          while (grow) { grow = 0; for (p in parent) if (!(p in mark) && (parent[p] in mark)) { mark[p] = 1; grow = 1; print p } } }') "$stop_sup" 2>&1); then
+    END {
+        depth[root] = 0
+        grow = 1
+        while (grow) {
+            grow = 0
+            for (p in parent) if (!(p in depth) && (parent[p] in depth)) {
+                depth[p] = depth[parent[p]] + 1
+                grow = 1
+            }
+        }
+        for (p in depth) if (p != root) print depth[p], p
+    }' | sort -n -k1,1 -k2,2 | awk '{ print $2 }') 2>&1); then
     if printf '%s\n' "$stop_kill" | grep -v 'No such process' | grep -q .; then
         fail "stop of the whole tree: kill: $stop_kill"
     fi
@@ -908,6 +945,52 @@ want "a stop during a replay: no verdict" \
 [ ! -e "$stop/fuzz/state/quiet-replay-tries" ] || fail "a stop during a replay: a try was counted"
 want "a stop during a replay: no log" "$(ls "$stop/fuzz/logs/quiet-replay" 2>/dev/null | wc -l | tr -d ' ')" 0
 [ ! -e "$stop/fuzz/state/quiet-replay-pending" ] || fail "a stop during a replay: the pending list was left behind"
+
+# A stop signals the shell that notes it before the process that shell waits for, and its
+# descendants from the top down (nifeos/nife#5261). The scratch copy's kill wrapper records the
+# order the stop signals pids without depending on when signals are delivered, and the replay's
+# stub cargo records its ancestor chain. The replay shell is the top ancestor below the supervisor,
+# and the stop must signal it first and then each process down the chain before the one below it.
+stop_prepare=stop_seed_held
+stop_backoff=3
+stop_ancestors="$stop/ancestors"
+stop_kill_log="$stop/kill-log"
+stop_start fail-slot-sleep-replay
+stop_wait_for_stub
+kill -TERM "$stop_sup"
+stop_wait_for_exit "a stop's order"
+stop_prepare=
+stop_backoff=
+stop_ancestors=
+stop_kill_log=
+[ "$stop_rc" -eq 0 ] || fail "a stop's order: exit $stop_rc, wanted 0 ($(cat "$stop/journal"))"
+[ -f "$stop/kill-log" ] && grep -q -- '^-TERM ' "$stop/kill-log" \
+    || fail "a stop's order: no stop signal was recorded ($(cat "$stop/journal"))"
+[ -s "$stop/ancestors" ] || fail "a stop's order: the replay's cargo recorded no ancestor chain"
+stop_terms="$work/stop-terms"
+awk '$1 == "-TERM" { for (i = 2; i <= NF; i++) print $i }' "$stop/kill-log" > "$stop_terms"
+stop_order_bad="$(
+    awk -v sup="$stop_sup" -v cargo="$(cat "$stop/cargo-pid")" '
+        NR == FNR { if (!($0 in pos)) pos[$0] = ++n; next }
+        $0 == sup { seen = 1; next }
+        seen { next }
+        { chain[++len] = $0 }
+        END {
+            if (!seen) { print "the supervisor is not in the cargo ancestor chain"; exit }
+            if (len == 0) { print "no ancestor between the cargo and the supervisor"; exit }
+            want = 0
+            for (i = len; i >= 1; i--) {
+                p = chain[i]
+                if (!(p in pos)) { print "the stop never signaled ancestor " p; exit }
+                if (pos[p] <= want) { print "the stop signaled " p " before its parent"; exit }
+                want = pos[p]
+            }
+            if (!(cargo in pos)) { print "the stop never signaled the cargo"; exit }
+            if (pos[cargo] <= want) { print "the stop signaled the cargo before its parent"; exit }
+            if (pos[chain[len]] != 1) { print "the first stop signal was " pos[chain[len]] " in the list, not the replay shell"; exit }
+            print ""
+        }' "$stop_terms" "$stop/ancestors")"
+[ -z "$stop_order_bad" ] || fail "a stop's order: $stop_order_bad"
 
 # The drain a move to main already makes runs the replays too. The first look at main fails; then
 # a held budget expiry appears and the stub's next look succeeds, so the move's drain finds the

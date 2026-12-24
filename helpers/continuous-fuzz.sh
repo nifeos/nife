@@ -76,6 +76,9 @@
 # **A stop is not a failure.** TERM (or INT) to the supervisor, which is what `systemctl stop` sends,
 # ends it with status 0 once every worker and the bounded runs under it have ended. The supervisor
 # sends TERM down the tree itself, so a stop by hand reaches the guest as a stop by systemd does.
+# It signals a shell before the foreground child it waits for and the descendants below it from the
+# top down: a shell that waits on a child keeps TERM pending and runs its trap when the child ends,
+# so it notes the stop before the child's end can carry it on to a verdict row (nifeos/nife#5261).
 # A window cut short by the stop writes no row to windows.tsv and its log is removed: it is neither
 # a finding nor infrastructure. Exiting 143 from a trap, as this script once did, is a failed unit;
 # so is the supervisor's loop seeing its workers gone, which is why a worker that ends for a stop
@@ -704,19 +707,26 @@ run_replays() {
     wait "$pids" || true
 }
 
-# Print the pids of every process below $1.
+# Print the pids of every process below $1, parents before children and in a fixed order (by depth,
+# then pid), so a caller that signals them does so from the top down.
 # shellcheck disable=SC2329  # called from the stop trap
 list_descendants() {
     ps -A -o pid= -o ppid= | awk -v root="$1" '
         { parent[$1] = $2 }
         END {
-            mark[root] = 1
+            depth[root] = 0
             grow = 1
             while (grow) {
                 grow = 0
-                for (p in parent) if (!(p in mark) && (parent[p] in mark)) { mark[p] = 1; grow = 1; print p }
+                for (p in parent) {
+                    if (!(p in depth) && (parent[p] in depth)) {
+                        depth[p] = depth[parent[p]] + 1
+                        grow = 1
+                    }
+                }
             }
-        }'
+            for (p in depth) if (p != root) print depth[p], p
+        }' | sort -n -k1,1 -k2,2 | awk '{ print $2 }'
 }
 
 worker() {
@@ -861,8 +871,14 @@ stop_supervisor() {
         for p in $pids; do
             kill -0 "$p" 2>/dev/null || continue
             left=1
+            # The shell before the child it waits for, then the descendants from the top down: a
+            # shell that waits on a foreground child keeps TERM pending and runs its trap when the
+            # child ends, so the shell notes the stop before it can go on past the child to a
+            # verdict (nifeos/nife#5261).
             # shellcheck disable=SC2046  # a list of pids, split on purpose
-            kill -TERM $(list_descendants "$p") "$p" 2>/dev/null || true
+            for pid in "$p" $(list_descendants "$p"); do
+                kill -TERM "$pid" 2>/dev/null || true
+            done
         done
         [ "$left" -eq 0 ] || sleep 1
     done
