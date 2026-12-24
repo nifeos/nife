@@ -9,7 +9,6 @@
 //! `SQID`, phase tag and status. The EL0 server checks some of these itself; this audit does not
 //! lean on that. Before each read it overwrites dwords 0 to 2 of every completion entry with all
 //! ones (the phase tag stays), so a field the controller did not write this lap shows.
-//!
 //! Read-only on the disk: the audit requires the `READ` opcode in every submission slot.
 //!
 //! # BUGS
