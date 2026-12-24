@@ -302,6 +302,50 @@ fn the_kernel_mapper_refuses_to_overwrite() {
     crate::memory::free(f);
 }
 
+/// A kernel map flushes the page it made valid, and a map that created a table sweeps.
+///
+/// Falsification: replayable `kernel/falsifications/arch.riscv64.mmu.tests.a_kernel_map_flushes_the_page_it_made_valid.patch`
+#[test_case]
+fn a_kernel_map_flushes_the_page_it_made_valid() {
+    use core::sync::atomic::Ordering;
+
+    use page_tables::{Flags, MapError};
+
+    use crate::arch::mmu;
+
+    let va = mmu::phys_to_virt(a_physical_address_outside_every_ram_region());
+    let f = crate::memory::alloc().unwrap();
+    let zero = || {
+        super::WATCHED_PAGE_FLUSHES.store(0, Ordering::Relaxed);
+        super::WATCHED_PAGE_SWEEPS.store(0, Ordering::Relaxed);
+    };
+    let flushes = || super::WATCHED_PAGE_FLUSHES.load(Ordering::Relaxed);
+    let sweeps = || super::WATCHED_PAGE_SWEEPS.load(Ordering::Relaxed);
+    let map = || mmu::map_page(va, f.physical_address(), Flags::kernel_data());
+
+    super::WATCHED_PAGE.store(va, Ordering::Relaxed);
+    zero();
+    map().unwrap();
+    assert_eq!(flushes() + sweeps(), 1, "the map did not flush its page");
+
+    mmu::unmap_page(va).unwrap();
+    zero();
+    map().unwrap();
+    assert_eq!((flushes(), sweeps()), (1, 0), "the tables already exist");
+
+    assert_eq!(map(), Err(MapError::AlreadyMapped));
+    assert_eq!((flushes(), sweeps()), (1, 0), "a refused map flushed");
+
+    mmu::unmap_page(va).unwrap();
+    assert_eq!(flushes(), 2, "the unmap did not flush");
+
+    super::flush_new_leaf(va, true);
+    assert_eq!(sweeps(), 1, "a new table did not sweep");
+
+    super::WATCHED_PAGE.store(0, Ordering::Relaxed);
+    crate::memory::free(f);
+}
+
 /// `ttbr0_value` puts two live spaces' distinct, nonzero ASIDs at bits 59:44 and leaves MODE
 /// and PPN intact.
 ///

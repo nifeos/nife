@@ -8,7 +8,7 @@
 //! See nifeos/record:notes/riscv-port/memory.md.
 
 use core::ffi::c_void;
-use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicU64, Ordering, fence};
 
 use page_tables::{Flags, Half, MapError, Mapper, PAGE_SIZE, PageSize, PageTable};
 
@@ -83,6 +83,10 @@ pub const KERNEL_VA_BASE: u64 = 0xffff_ffc0_0000_0000;
 /// set, so the OR yielded the kernel image's own base and every kernel thread stack would have been
 /// mapped over `.text`. Rule 1 says an architecture's addresses live under `arch/`; this is that.
 pub const THREAD_STACK_AREA: u64 = KERNEL_VA_BASE | 0x0000_0010_0000_0000;
+
+// Thread stacks fit in one top-level entry, which every process root copies (`share_kernel_half`).
+const _: () =
+    assert!(crate::sched::MAXIMUM_THREADS as u64 * crate::thread::STACK_SLOT_SPAN <= 1 << 30);
 
 /// The device window's physical base: the top gigabyte of a 40-bit physical space, named at the
 /// top gigabyte of the Sv39 high half ([`DEVICE_WINDOW_VA`], root index 511).
@@ -1006,11 +1010,13 @@ pub(crate) fn next_mapped_at(
 /// A run of user pages mapped into the current space, invalidated once when it drops, for
 /// `PageFrame::MAP`. Name provisional (lane 2451, 2026-10-20 UTC).
 ///
-/// Holds the span mapped so far. The drop fences each page locally and every other hart once. See
+/// Holds the span mapped so far. The drop fences each page locally and every other hart once, or
+/// sweeps every translation if the run created a table ([`flush_new_leaf`] has the rule). See
 /// nifeos/record:notes/riscv-port/memory.md.
 pub(crate) struct UserMapBatch {
     lo: u64,
     hi: u64,
+    table_created: bool,
 }
 
 impl UserMapBatch {
@@ -1018,6 +1024,7 @@ impl UserMapBatch {
         Self {
             lo: u64::MAX,
             hi: 0,
+            table_created: false,
         }
     }
 
@@ -1027,9 +1034,15 @@ impl UserMapBatch {
         va: u64,
         phys: u64,
         flags: Flags,
-        alloc: impl FnMut() -> Option<u64>,
+        mut alloc: impl FnMut() -> Option<u64>,
     ) -> Result<(), MapError> {
         let root = current_root_pa();
+        let table_created = &mut self.table_created;
+        let alloc = || {
+            let frame = alloc();
+            *table_created |= frame.is_some();
+            frame
+        };
         // SAFETY: as `map_current_user_page_frame`.
         let mut mapper =
             unsafe { Mapper::<_, _, Format>::new(root, Half::Low, alloc, phys_to_ptr) };
@@ -1042,6 +1055,10 @@ impl UserMapBatch {
 
 impl Drop for UserMapBatch {
     fn drop(&mut self) {
+        if self.table_created {
+            flush_every_translation();
+            return;
+        }
         if self.lo >= self.hi {
             return;
         }
@@ -1056,19 +1073,30 @@ impl Drop for UserMapBatch {
 }
 
 /// Map one user page at `va` onto the owned frame `phys` in the current space, drawing tables from
-/// `alloc`, then flush `va`: RISC-V may need an `sfence.vma` to see a freshly valid leaf.
+/// `alloc`, then take the step [`flush_new_leaf`] describes. A failed map that created a table
+/// sweeps too.
 pub(crate) fn map_current_user_page_frame(
     va: u64,
     phys: u64,
     flags: Flags,
-    alloc: impl FnMut() -> Option<u64>,
+    mut alloc: impl FnMut() -> Option<u64>,
 ) -> Result<(), MapError> {
     let root = current_root_pa();
+    let mut table_created = false;
+    let alloc = || {
+        let frame = alloc();
+        table_created |= frame.is_some();
+        frame
+    };
     // SAFETY: `root` is the live installed root; the direct map makes `phys_to_ptr` valid.
     let mut mapper = unsafe { Mapper::<_, _, Format>::new(root, Half::Low, alloc, phys_to_ptr) };
-    mapper.map(va, phys, flags)?;
-    flush_tlb(va);
-    Ok(())
+    let result = mapper.map(va, phys, flags);
+    if result.is_ok() {
+        flush_new_leaf(va, table_created);
+    } else if table_created {
+        flush_every_translation();
+    }
+    result
 }
 
 /// The `satp` a thread with no user space runs on: the kernel root, whose empty low half faults
@@ -1101,31 +1129,81 @@ pub(crate) unsafe fn switch_user_root(satp: u64) {
 static KERNEL_MMU: crate::sync::InterruptSafeMutualExclusionLock<()> =
     crate::sync::InterruptSafeMutualExclusionLock::new(crate::sync::rank::KERNEL_MMU, ());
 
-/// The kernel's live page tables, as a `Mapper` rooted at `KERNEL_ROOT`, which every hart shares.
+/// The kernel's live page tables, as a `Mapper` rooted at `KERNEL_ROOT`, which every hart shares,
+/// drawing new tables from `alloc`.
 ///
 /// Call only while holding [`KERNEL_MMU`].
 #[allow(clippy::type_complexity)]
-fn kernel_mapper() -> Mapper<impl FnMut() -> Option<u64>, fn(u64) -> *mut PageTable, Format> {
+fn kernel_mapper<A: FnMut() -> Option<u64>>(
+    alloc: A,
+) -> Mapper<A, fn(u64) -> *mut PageTable, Format> {
     let root = KERNEL_ROOT.load(Ordering::Relaxed);
     // SAFETY: `root` is the fine kernel table built by `initialize`; the direct map makes
     // `phys_to_ptr` valid for every table frame.
-    unsafe {
-        Mapper::new(
-            root,
-            Half::High,
-            || memory::alloc().map(|f| f.physical_address()),
-            phys_to_ptr,
-        )
-    }
+    unsafe { Mapper::new(root, Half::High, alloc, phys_to_ptr) }
 }
 
-/// Map one page into the kernel's own (high-half) address space.
+/// Map one page into the kernel's own (high-half) address space, then take the step
+/// [`flush_new_leaf`] describes. A failed map that created a table sweeps too.
 ///
 /// Takes [`KERNEL_MMU`].
 pub(crate) fn map_page(va: u64, pa: u64, flags: Flags) -> Result<(), MapError> {
     let _guard = KERNEL_MMU.lock(); // exclusive: two harts must not mutate the tables at once
-    kernel_mapper().map(va, pa, flags)
+    let mut table_created = false;
+    let result = kernel_mapper(|| {
+        let frame = memory::alloc().map(|f| f.physical_address());
+        table_created |= frame.is_some();
+        frame
+    })
+    .map(va, pa, flags);
+    if result.is_ok() {
+        flush_new_leaf(va, table_created);
+    } else if table_created {
+        flush_every_translation();
+    }
+    result
 }
+
+/// Sweep every translation, on this hart and on every other online hart.
+fn flush_every_translation() {
+    instructions::sfence_vma_all();
+    fence(Ordering::SeqCst);
+    let others = crate::smp::online_harts_mask() & !(1usize << crate::cpu::id());
+    if others != 0 {
+        super::sbi_remote_sfence_vma(others, 0, super::remote_fence::SBI_RFENCE_ALL);
+    }
+}
+
+/// What follows making the leaf for `va` valid.
+///
+/// A hart may keep using the invalid entry until `sfence.vma` (privileged specification,
+/// "Supervisor Memory-Management Fence Instruction"), so the page is flushed here and on every
+/// other online hart. `sfence.vma` with an address orders leaf entries only. So when the map
+/// created a table, a non-leaf entry changed and every translation is swept, with rs1 as x0 (same
+/// section).
+fn flush_new_leaf(va: u64, table_created: bool) {
+    if table_created {
+        #[cfg(test)]
+        if va == WATCHED_PAGE.load(Ordering::Relaxed) {
+            WATCHED_PAGE_SWEEPS.fetch_add(1, Ordering::Relaxed);
+        }
+        flush_every_translation();
+    } else {
+        flush_tlb(va);
+    }
+}
+
+/// The page the tests watch; 0 is none.
+#[cfg(test)]
+static WATCHED_PAGE: AtomicU64 = AtomicU64::new(0);
+/// How often [`flush_tlb`] was asked for the watched page.
+#[cfg(test)]
+static WATCHED_PAGE_FLUSHES: core::sync::atomic::AtomicUsize =
+    core::sync::atomic::AtomicUsize::new(0);
+/// How often [`flush_new_leaf`] swept for the watched page.
+#[cfg(test)]
+static WATCHED_PAGE_SWEEPS: core::sync::atomic::AtomicUsize =
+    core::sync::atomic::AtomicUsize::new(0);
 
 /// Remove one page at `va` from the kernel's space, invalidate it on every hart, and return the
 /// frame, which the caller frees.
@@ -1133,7 +1211,7 @@ pub(crate) fn map_page(va: u64, pa: u64, flags: Flags) -> Result<(), MapError> {
 /// Takes [`KERNEL_MMU`].
 pub(crate) fn unmap_page(va: u64) -> Result<u64, MapError> {
     let _guard = KERNEL_MMU.lock(); // exclusive: see map_page
-    let (pa, flush) = kernel_mapper().unmap(va)?;
+    let (pa, flush) = kernel_mapper(|| memory::alloc().map(|f| f.physical_address())).unmap(va)?;
     flush.flush(flush_tlb);
     Ok(pa)
 }
@@ -1144,6 +1222,10 @@ pub(crate) fn unmap_page(va: u64) -> Result<u64, MapError> {
 /// `sfence.vma` orders the preceding page-table write and completes locally, so no barrier is
 /// needed. Other harts get an SBI RFENCE once they are online.
 pub(crate) fn flush_tlb(va: u64) {
+    #[cfg(test)]
+    if va == WATCHED_PAGE.load(Ordering::Relaxed) {
+        WATCHED_PAGE_FLUSHES.fetch_add(1, Ordering::Relaxed);
+    }
     instructions::sfence_vma_page(va);
 
     // No hardware broadcast: every other online hart may cache it, so shoot down through SBI.
@@ -1163,7 +1245,7 @@ pub(crate) fn is_enabled() -> bool {
 /// Takes [`KERNEL_MMU`].
 pub fn translate(va: u64) -> Option<(u64, Flags)> {
     let _guard = KERNEL_MMU.lock();
-    kernel_mapper().translate(va)
+    kernel_mapper(|| memory::alloc().map(|f| f.physical_address())).translate(va)
 }
 
 /// Translate a user virtual address through the currently installed address space.
@@ -1212,6 +1294,10 @@ pub fn is_mapped(va: u64) -> bool {
 /// `satp` sees the user low half and the whole shared kernel high half.
 ///
 /// Called by `user::AddressSpace` right after it allocates a root. See nifeos/record:notes/riscv-port/memory.md.
+///
+/// A kernel map made after the first process root must not need a new top-level entry, since
+/// existing roots hold copies. Thread stacks fit in one: [`crate::sched::MAXIMUM_THREADS`] slots of
+/// `STACK_SLOT_SPAN` are under 1 GiB.
 pub(crate) fn share_kernel_half(root: u64) {
     let kernel_root = KERNEL_ROOT.load(Ordering::Relaxed);
     // SAFETY: both are page-aligned root tables reachable through the direct map. We copy only the
@@ -1219,6 +1305,10 @@ pub(crate) fn share_kernel_half(root: u64) {
     unsafe {
         let dst = &mut (*phys_to_ptr(root)).entries;
         let src = &(*phys_to_ptr(kernel_root)).entries;
+        debug_assert!(
+            src[(THREAD_STACK_AREA >> 30) as usize % page_tables::ENTRIES] & 1 != 0,
+            "a process root copied the kernel half before the thread stack entry was valid"
+        );
         dst[256..page_tables::ENTRIES].copy_from_slice(&src[256..page_tables::ENTRIES]);
     }
 }
