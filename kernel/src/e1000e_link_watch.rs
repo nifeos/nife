@@ -12,9 +12,12 @@
 //! Name: provisional.
 //!
 //! # BUGS
-//! - The PHY and MAC bits below are IEEE 802.3 clause 22's and FreeBSD's, spelled here because
-//!   `partsfoundry/e1000e_ethernet` keeps them private or unnamed; they belong in the crate. This module is
-//!   the exception to [`crate::e1000e`]'s "every offset is the crate's".
+//! - The PHY registers and bits below are IEEE 802.3 clause 22's, which
+//!   `partsfoundry/ethernet_physical_layer_device` names. They are spelled here so that the kernel takes no
+//!   direct dependency on that crate for a bench build.
+//! - The MAC bits below are FreeBSD's, spelled here because `partsfoundry/e1000e_ethernet` keeps them
+//!   private or unnamed; they belong in the crate. This module is the exception to
+//!   [`crate::e1000e`]'s "every offset is the crate's".
 //! - The PHY-specific status register (FreeBSD's `HV_M_STATUS`, page 0 register 26) is not read:
 //!   the crate does not name it, and a register above 15 takes a page-select write.
 
@@ -31,6 +34,10 @@ pub(crate) const WATCH_MILLISECONDS: u64 = 30_000;
 /// The gap between two polls.
 const POLL_MILLISECONDS: u64 = 100;
 
+/// MII register 0, the basic mode control register (OpenBSD's `PHY_CTRL`, `if_em_hw.h`).
+#[doc(alias = "PHY_CTRL")]
+#[doc(alias = "BMCR")]
+const CONTROL_REGISTER: u32 = 0;
 /// MII register 1, the basic mode status register (OpenBSD's `PHY_STATUS`, `if_em_hw.h`).
 #[doc(alias = "PHY_STATUS")]
 #[doc(alias = "BMSR")]
@@ -80,11 +87,7 @@ pub(crate) fn watch(hw: &mut impl Hardware, since: u64) -> bool {
          initialize_hardware"
     );
     let control = hw.read(registers::DEVICE_CONTROL_REGISTER);
-    let phy_control = read_phy(
-        hw,
-        [physical_layer_device::registers::PHYSICAL_LAYER_DEVICE_CONTROL_REGISTER],
-    )
-    .map(|[v]| v);
+    let phy_control = read_phy(hw, [CONTROL_REGISTER]).map(|[v]| v);
     crate::println!(
         "{}",
         Start {
