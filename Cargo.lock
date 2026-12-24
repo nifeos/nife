@@ -652,6 +652,9 @@ dependencies = [
 [[package]]
 name = "graphics_contract"
 version = "0.1.0"
+dependencies = [
+ "driver_process_contract",
+]
 
 [[package]]
 name = "hash32"
