@@ -33,7 +33,7 @@ body:
     id: dependencies
     attributes:
       label: Dependencies
-      description: "none, or one `Blocked-by: <owner>/<repo>#<N>` line for each issue or pull request it waits on."
+      description: "none, or the issue or pull request it waits on. For an issue, add a native dependency with `gh issue edit <N> --add-blocked-by https://github.com/<owner>/<repo>/issues/<M>` (or `<M>` alone for an issue in the same repository); for an issue that waits on a pull request that closes no other issue, write a `Blocked-by: <owner>/<repo>#<N>` line."
     validations:
       required: true
   - type: dropdown

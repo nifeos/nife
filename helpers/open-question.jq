@@ -1,5 +1,5 @@
-# helpers/open-question.jq: does a pull request or issue hold a question for calef that no ruling
-# has answered yet?
+# helpers/open-question.jq: does a pull request or issue hold a question for an architect that no
+# ruling has answered yet?
 #
 # lane/architect-queue, 2026-10-06 (UTC). Ruled: the architect needs a reliable work queue, as the
 # agents have. The queue is the `needs-architect` label, and that day it failed both ways: #1783 kept the
