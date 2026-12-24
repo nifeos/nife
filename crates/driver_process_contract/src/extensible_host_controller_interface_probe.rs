@@ -266,6 +266,7 @@ impl ProtocolSpeed {
 #[cfg(test)]
 mod tests {
     use ::extensible_host_controller_interface::{EventRing, ProducerRing, TransferRequestBlock};
+    use memory_address_kinds::VirtualDeviceAddress;
 
     use super::*;
     use crate::extensible_host_controller_interface::direct_memory_access::RING_ENTRIES;
@@ -310,7 +311,7 @@ mod tests {
     /// off-by-one in either the count or the ring's link slot fails here.
     #[test]
     fn the_storm_laps_the_command_ring_twice() {
-        let mut ring = ProducerRing::new(0x1000, RING_ENTRIES);
+        let mut ring = ProducerRing::new(VirtualDeviceAddress::new(0x1000), RING_ENTRIES);
         let mut links = 0;
         let mut at_entry_zero_after_a_lap = 0;
         for _ in 0..no_operation_storm_commands(RING_ENTRIES) {
@@ -336,7 +337,7 @@ mod tests {
     /// `RING_ENTRIES` events, the figure the operator's keystroke count is sized from.
     #[test]
     fn the_event_ring_laps_once_every_ring_entries_events() {
-        let mut ring = EventRing::new(0x1000, RING_ENTRIES);
+        let mut ring = EventRing::new(VirtualDeviceAddress::new(0x1000), RING_ENTRIES);
         let mut laps = 0;
         for _ in 0..3 * u32::from(RING_ENTRIES) {
             ring.advance();

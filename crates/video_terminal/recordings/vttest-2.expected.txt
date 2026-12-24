@@ -99,7 +99,6 @@ should look the same. Push <RETURN>
 
 
 @ checkpoint 4
-Push <RETURN>own region [12..13] size 2 Line 29
 
 
 
@@ -110,8 +109,9 @@ Push <RETURN>own region [12..13] size 2 Line 29
 
 
 
-Soft scroll up region [12..13] size 2 Line 29
 
+Push <RETURN>
+Soft scroll down region [12..13] size 2 Line 29
 
 
 
@@ -149,7 +149,6 @@ Soft scroll down region [1..24] size 24 Line 9
 Soft scroll down region [1..24] size 24 Line 8
 Soft scroll down region [1..24] size 24 Line 7
 @ checkpoint 6
-Push <RETURN>own region [12..13] size 2 Line 29
 
 
 
@@ -160,8 +159,9 @@ Push <RETURN>own region [12..13] size 2 Line 29
 
 
 
-Jump scroll up region [12..13] size 2 Line 29
 
+Push <RETURN>
+Jump scroll down region [12..13] size 2 Line 29
 
 
 

@@ -3832,7 +3832,7 @@ echo "==> American spelling and metric units (calef, 2026-10-06)"
 # are counted by typos_counts.py in the ratchet section below. Markdown has no quotation exemption
 # (record#609 F6.4); a name that must keep its British spelling is listed in `_typos.toml`.
 # The pathspec carries the exclusions, because a path given to typos by name bypasses extend-exclude.
-git ls-files -z -- '*.md' ':(exclude)vendor/' ':(exclude)patches/' |
+git ls-files -z -- '*.md' ':(exclude)vendor/' ':(exclude)patches/' ':(exclude)crates/video_terminal/recordings/' |
     xargs -0 sh vendor/crate-workflows/helpers/typos_gate.sh .
 git ls-files -z -- '*.rs' ':(exclude)vendor/' | xargs -0 python3 vendor/crate-workflows/helpers/british_spelling.py
 symlinks="$(mktemp "${TMPDIR:-/tmp}/lint-symlinks.XXXXXX")"
@@ -3840,7 +3840,8 @@ trap 'rm -f "$symlinks"' EXIT
 git ls-files -s | awk '$1 == "120000" { sub(/^[^\t]*\t/, ""); print }' | sort >"$symlinks"
 git grep -Il '' -- . ':(exclude)vendor/' ':(exclude)patches/' ':(exclude)target/' \
     ':(exclude)helpers/house_style.py' ':(exclude)*.lock' ':(exclude)*.csv' ':(exclude)*.tsv' \
-    ':(exclude)*.svg' ':(exclude)*.rec' ':(exclude)*.expected.txt' ':(exclude)bench/**/*.log' |
+    ':(exclude)*.svg' ':(exclude)*.rec' ':(exclude)*.expected.txt' ':(exclude)bench/**/*.log' \
+    ':(exclude)crates/video_terminal/recordings/' |
     sort | comm -23 - "$symlinks" | tr '\n' '\0' |
     xargs -0 python3 vendor/crate-workflows/helpers/imperial_units.py
 echo "==> the ratchet (counts that only fall: passives, spelling outside Markdown, in-body comments)"

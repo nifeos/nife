@@ -17,6 +17,7 @@ use extensible_host_controller_interface::{
     ProducerRing, SlotId, TransferByteCount, TransferRequestBlock, TransferRequestBlockPlacement,
     context, port, registers,
 };
+use memory_address_kinds::VirtualDeviceAddress;
 use moho_abi::layout::PAGE_BYTES;
 use startup_page_contract::StartupWindow;
 use user_mode_runtime::mapped_window::MappedWindow;
@@ -316,7 +317,7 @@ impl Host {
         self.set_reg64(
             self.capabilities
                 .interrupter(registers::EVENT_RING_DEQUEUE_POINTER_REGISTER),
-            self.events.dequeue_pointer() | registers::EVENT_RING_DEQUEUE_POINTER_BUSY,
+            self.events.dequeue_pointer().get() | registers::EVENT_RING_DEQUEUE_POINTER_BUSY,
         );
         let e = Event::decode(t);
         // Every command completion frees its entry and those before it, a late one included, so
@@ -427,7 +428,7 @@ impl Host {
         let control = context::endpoint_index(0);
         loop {
             let (trb, residual, code) = self.completion(slot, control, end).ok_or(Fail::Timeout)?;
-            let _ = ring.complete(trb);
+            let _ = ring.complete(VirtualDeviceAddress::new(trb));
             match code {
                 CompletionCode::SUCCESS | CompletionCode::SHORT_PACKET => {
                     if trb == status_at {
@@ -467,7 +468,7 @@ impl Host {
                 residual_bytes,
                 code,
                 ..
-            }) => Some((transfer_request_block, residual_bytes, code)),
+            }) => Some((transfer_request_block.get(), residual_bytes, code)),
             _ => None,
         }
     }
@@ -487,7 +488,11 @@ impl Host {
         self.devices[d] = Some(Device {
             slot,
             control: ProducerRing::new(
-                self.dma_phys + device_base(d) + direct_memory_access::CONTROL_RING_OFFSET_BYTES,
+                VirtualDeviceAddress::new(
+                    self.dma_phys
+                        + device_base(d)
+                        + direct_memory_access::CONTROL_RING_OFFSET_BYTES,
+                ),
                 direct_memory_access::CONTROL_RING_ENTRIES,
             ),
             context: at,
@@ -519,7 +524,7 @@ impl Host {
             context::control_endpoint(packet, device.control.dequeue_pointer()),
         );
         let mut words = TransferRequestBlock::address_device(
-            self.phys(direct_memory_access::INPUT_CONTEXT),
+            VirtualDeviceAddress::new(self.phys(direct_memory_access::INPUT_CONTEXT)),
             device.slot,
         )
         .double_words();
@@ -537,7 +542,7 @@ impl Host {
         // The slot context counts up to the last endpoint configured (xHCI 1.2 section 6.2.2), and
         // an exchange before this may have opened some.
         if let Some(last) = DeviceContextIndex::new((device.running | 0b10).ilog2() as u8) {
-            at.entries = last;
+            at.context_entries = last;
         }
         zero_page(direct_memory_access::INPUT_CONTEXT);
         self.input_context(0, context::input_control(1, 0));
@@ -547,7 +552,7 @@ impl Host {
 
     fn configure(&mut self, slot: SlotId) -> Result<(), Fail> {
         self.command(TransferRequestBlock::configure_endpoint(
-            self.phys(direct_memory_access::INPUT_CONTEXT),
+            VirtualDeviceAddress::new(self.phys(direct_memory_access::INPUT_CONTEXT)),
             slot,
         ))?;
         Ok(())
@@ -601,14 +606,16 @@ impl Host {
             let pipe = Pipe {
                 dci: context::endpoint_index(e.address),
                 ring: ProducerRing::new(
-                    self.phys(direct_memory_access::INTERRUPT_RING) + offset,
+                    VirtualDeviceAddress::new(
+                        self.phys(direct_memory_access::INTERRUPT_RING) + offset,
+                    ),
                     PIPE_RING_ENTRIES,
                 ),
                 base: direct_memory_access::INTERRUPT_RING * PAGE_BYTES + offset,
             };
             add |= 1 << pipe.dci.get();
-            if pipe.dci.get() > slot_context.entries.get() {
-                slot_context.entries = pipe.dci;
+            if pipe.dci.get() > slot_context.context_entries.get() {
+                slot_context.context_entries = pipe.dci;
             }
             let interval = if matches!(e.kind, context::EndpointType::InterruptIn) {
                 extensible_host_controller_interface::interrupt_interval(
@@ -667,13 +674,14 @@ impl Host {
     ) -> Result<usize, Fail> {
         let device = self.devices[d].ok_or(Fail::Gone)?;
         let count = TransferByteCount::new(length as u32).ok_or(Fail::NoRoom)?;
-        let trb = TransferRequestBlock::normal(self.dma_phys + offset, count);
+        let trb =
+            TransferRequestBlock::normal(VirtualDeviceAddress::new(self.dma_phys + offset), count);
         let _ = Host::place(&mut pipe.ring, pipe.base, trb).ok_or(Fail::NoRoom)?;
         self.ring_doorbell(device.slot.get(), u32::from(pipe.dci.get()));
         let (trb, residual, code) = self
             .completion(device.slot, pipe.dci, deadline(milliseconds))
             .ok_or(Fail::Timeout)?;
-        let _ = pipe.ring.complete(trb);
+        let _ = pipe.ring.complete(VirtualDeviceAddress::new(trb));
         barrier();
         match code {
             CompletionCode::SUCCESS | CompletionCode::SHORT_PACKET => {
@@ -739,11 +747,11 @@ impl Host {
             capabilities,
             dma_phys: h.data_plane_physical_address,
             commands: ProducerRing::new(
-                phys(direct_memory_access::COMMAND_RING),
+                VirtualDeviceAddress::new(phys(direct_memory_access::COMMAND_RING)),
                 direct_memory_access::RING_ENTRIES,
             ),
             events: EventRing::new(
-                phys(direct_memory_access::EVENT_RING),
+                VirtualDeviceAddress::new(phys(direct_memory_access::EVENT_RING)),
                 direct_memory_access::RING_ENTRIES,
             ),
 
@@ -848,7 +856,7 @@ impl Host {
         self.set_reg64(
             self.capabilities
                 .interrupter(registers::EVENT_RING_DEQUEUE_POINTER_REGISTER),
-            self.events.dequeue_pointer(),
+            self.events.dequeue_pointer().get(),
         );
         self.set_reg64(
             self.capabilities
