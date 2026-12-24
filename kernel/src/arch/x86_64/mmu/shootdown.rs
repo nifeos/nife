@@ -198,8 +198,8 @@ mod tests {
     /// round could preempt the holder of [`SHOOTDOWN_LOCK`] and deadlock the machine;
     /// [`broadcast`]'s comment has the hang. Both halves of a round also run on one core, because
     /// the local half covers the core that runs it and the mask leaves out the core that reads it.
-    /// This calls `shoot_down_others` and then `flush_asid` with interrupts on, on the two-core
-    /// machine the x86_64 leg boots, and a round that ran unmasked records it.
+    /// This calls `shoot_down_others`, then `flush_asid`, then `flush_tlb` with interrupts on, on
+    /// the two-core machine the x86_64 leg boots, and a round that ran unmasked records it.
     ///
     /// Falsification: replayable `kernel/falsifications/arch.x86_64.mmu.shootdown.tests.a_shootdown_round_masks_interrupts_whatever_its_caller_held.patch`
     ///
@@ -215,6 +215,7 @@ mod tests {
         ROUND_RAN_UNMASKED.store(false, Ordering::Relaxed);
         shoot_down_others(SHOOTDOWN_ALL);
         super::super::flush_asid(0);
+        super::super::flush_tlb(0);
         let unmasked = ROUND_RAN_UNMASKED.load(Ordering::Relaxed);
         crate::arch::interrupts::restore(was);
         assert!(

@@ -947,8 +947,10 @@ pub(crate) fn unmap_page(va: u64) -> Result<u64, MapError> {
 /// Discharges a `page_tables::TranslationLookasideBufferFlush`: `tlbi vaae1is` (by VA, all ASIDs, EL1, inner shareable) on
 /// the page number. TLB maintenance is not synchronous, hence the `dsb ish` and `isb` after.
 ///
-/// Its callers hold a lock that masks interrupts, so the `tlbi` and the `dsb ish` run on one core.
+/// Interrupts are masked across it, because a `dsb` completes the maintenance that its own core
+/// issued.
 pub(crate) fn flush_tlb(va: u64) {
+    let interrupts_were_enabled = crate::arch::interrupts::disable();
     // SAFETY: TLB maintenance is always sound. Getting it wrong means a stale translation, not
     // memory unsafety in the Rust sense; but a stale translation IS memory unsafety in the
     // sense that matters here.
@@ -962,6 +964,7 @@ pub(crate) fn flush_tlb(va: u64) {
             options(nostack),
         );
     }
+    crate::arch::interrupts::restore(interrupts_were_enabled);
 }
 
 pub(crate) fn is_enabled() -> bool {
