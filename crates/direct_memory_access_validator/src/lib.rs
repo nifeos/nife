@@ -161,28 +161,25 @@ impl Desc {
 /// use memory_address_kinds::VirtualDeviceAddress;
 ///
 /// // One 64 KiB region, granted to a userspace virtio driver.
-/// let (base, size) = (0x4000_0000u64, 0x1_0000u64);
-/// let region = VirtualDeviceAddress::new(base);
-/// let qsize = 8u16;
+/// let (base, size, qsize) = (0x4000_0000u64, 0x1_0000u64, 8u16);
+/// let at = VirtualDeviceAddress::new;
 ///
 /// // A descriptor pointing at a 1500-byte frame inside the region. Fine in either direction: the
 /// // device may read it (transmit) or write it (receive).
-/// let ok = Desc { device_address: VirtualDeviceAddress::new(base + 0x1000), word: 1500 };
-/// assert!(is_descriptor_allowed(region, size, qsize, ok));
+/// let ok = Desc { device_address: at(base + 0x1000), word: 1500 };
+/// assert!(is_descriptor_allowed(at(base), size, qsize, ok));
 ///
 /// // The same length, aimed at the kernel. Refused, and this is the whole point of the crate: a
 /// // receive buffer here would let the device overwrite the kernel, and a transmit buffer would
 /// // let it put the kernel on the wire.
-/// let kernel = VirtualDeviceAddress::new(0xffff_0000_0000_0000);
-/// let escape = Desc { device_address: kernel, word: 1500 };
-/// assert!(!is_descriptor_allowed(region, size, qsize, escape));
+/// let escape = Desc { device_address: at(0xffff_0000_0000_0000), word: 1500 };
+/// assert!(!is_descriptor_allowed(at(base), size, qsize, escape));
 ///
 /// // A buffer that starts inside and runs off the end is refused too. One predicate closes both,
 /// // which is why there is only one.
-/// let tail = VirtualDeviceAddress::new(base + size - 8);
-/// let overrun = Desc { device_address: tail, word: 1500 };
-/// assert!(!is_descriptor_allowed(region, size, qsize, overrun));
-/// assert!(!is_in_region(region, size, tail, 1500));
+/// let overrun = Desc { device_address: at(base + size - 8), word: 1500 };
+/// assert!(!is_descriptor_allowed(at(base), size, qsize, overrun));
+/// assert!(!is_in_region(at(base), size, at(base + size - 8), 1500));
 /// ```
 pub fn is_descriptor_allowed(base: VirtualDeviceAddress, size: u64, qsize: u16, d: Desc) -> bool {
     if d.is_indirect() {
