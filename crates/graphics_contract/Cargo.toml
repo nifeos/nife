@@ -15,3 +15,5 @@ license.workspace = true
 workspace = true
 
 [dependencies]
+# The surface's size, which `rect_in_surface` checks a rectangle against.
+driver_process_contract = { version = "0.1.0", path = "../driver_process_contract" }
