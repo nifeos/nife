@@ -394,8 +394,11 @@ version = "0.1.0"
 
 [[package]]
 name = "designware_mobile_storage"
-version = "0.1.0-pre.9"
-source = "git+https://github.com/partsfoundry/designware_mobile_storage?rev=6302d2416734dd42f3e4d9c2651e1d1f20c3d45e#6302d2416734dd42f3e4d9c2651e1d1f20c3d45e"
+version = "0.1.0-pre.10"
+source = "git+https://github.com/partsfoundry/designware_mobile_storage?rev=fb81539ebd38075dab1312fb2a654082d26ffa2f#fb81539ebd38075dab1312fb2a654082d26ffa2f"
+dependencies = [
+ "memory_address_kinds",
+]
 
 [[package]]
 name = "device_tree_blob"
@@ -1103,8 +1106,11 @@ source = "git+https://github.com/nifeos/nifefs?rev=01062b2a6a2a61a6c51d5c7763703
 
 [[package]]
 name = "non_volatile_memory_express"
-version = "0.1.0-pre.8"
-source = "git+https://github.com/partsfoundry/non_volatile_memory_express?rev=680f433d8c6216fb44cb932f7e31355d6a2e1927#680f433d8c6216fb44cb932f7e31355d6a2e1927"
+version = "0.1.0-pre.9"
+source = "git+https://github.com/partsfoundry/non_volatile_memory_express?rev=c54b130746f08b19fac460f7e9aff1b5af37b548#c54b130746f08b19fac460f7e9aff1b5af37b548"
+dependencies = [
+ "memory_address_kinds",
+]
 
 [[package]]
 name = "nu-ansi-term"

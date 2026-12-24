@@ -159,7 +159,7 @@ designware_inter_integrated_circuit = { version = "0.1.0", path = "../crates/des
 # The JH7110's SD/MMC controller (milestone 53 (the board's own peripherals: network and storage on
 # real silicon)): the whole driver as pure logic behind one `Registers` trait, which
 # `kernel/src/designware_mobile_storage.rs` implements over a mapped device window.
-designware_mobile_storage = { version = "0.1.0-pre.9", git = "https://github.com/partsfoundry/designware_mobile_storage", rev = "6302d2416734dd42f3e4d9c2651e1d1f20c3d45e" }
+designware_mobile_storage = { version = "0.1.0-pre.10", git = "https://github.com/partsfoundry/designware_mobile_storage", rev = "fb81539ebd38075dab1312fb2a654082d26ffa2f" }
 # Sector 0 of a card: the MBR's partition entries and the scratch range before the first partition
 # (`kernel/src/storage_bench_steps.rs`). It left `designware_mobile_storage` for a crate of its own.
 master_boot_record = { version = "0.1.0", git = "https://github.com/partsfoundry/master_boot_record", rev = "5b870d8834351e89cf96aea7ea02fc37e3b05634" }
@@ -172,7 +172,7 @@ e1000e_ethernet = { version = "0.1.0-pre.8", git = "https://github.com/partsfoun
 # The link every Ethernet driver reports (`Link`, `Up`): the kernel reads the e1000e's and the designware port's in it.
 ethernet_link_state = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/ethernet_link_state", rev = "d608c86cd4e83bc9c24069e0b15bbb4b4295e133" }
 # The processor-address type `moho_abi::layout` takes and returns, and the bus address the device crates
-# (`e1000e`, `designware_ethernet_quality_of_service`) ask a DMA region for.
+# (`e1000e`, `designware_ethernet_quality_of_service`, `designware_mobile_storage`) ask a DMA region for.
 memory_address_kinds = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/memory_address_kinds", rev = "708ac40ed8bbff77d27d8727938f4d90e5e0404d" }
 # The xHCI half of the USB keyboard (milestone 242 (USB host and HID)): the register window the
 # driver is mapped and the handoff it is spawned with. The kernel's extensible_host_controller_interface
