@@ -26,7 +26,6 @@ typos	bench/font-options/hand-drawn-8x8.art	1
 typos	bench/transfer-size-sweep.sh	1
 typos	clippy.toml	2
 typos	components/src/clock.rs	1
-typos	components/src/compositor.rs	1
 typos	components/src/console.rs	1
 typos	components/src/date.rs	1
 typos	components/src/display_terminal.rs	1

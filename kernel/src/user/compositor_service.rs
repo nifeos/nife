@@ -2,9 +2,10 @@ use compositor::SCENE;
 
 use super::*;
 use crate::capability_object::{
-    Rights, memory_region_capability, page_frame_run_capability, rendezvous_capability,
+    Rights, memory_region_capability, notification_capability, page_frame_run_capability,
+    rendezvous_capability,
 };
-use crate::sched::RendezvousId;
+use crate::sched::{NotificationId, RendezvousId};
 
 /// The budget the compositor and a capture client draw their screen mapping's page tables from,
 /// sized as `display_service::MAP_BUDGET_PAGES` is: the 683-page screen spans two 2 MiB windows.
@@ -24,6 +25,19 @@ const RING_VA: u64 = moho_abi::layout::PAIR_PAGES
     ))
     .start()
     .get();
+const CLIENT_RING_BASE: u64 = moho_abi::layout::PAIR_PAGES
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_0c02_0000,
+    ))
+    .start()
+    .get();
+/// What the compositor's startup page lists when a client can have focus. The window may be sparse,
+/// as `window_is_mapped` allows: only the focusable clients' pages are mapped.
+const COMPOSITOR_WINDOWS: [startup_page_contract::Window; 1] = [startup_page_contract::Window {
+    kind: ::driver_process_contract::compositor_input::COMPOSITOR_RINGS_KIND,
+    virtual_address: CLIENT_RING_BASE,
+    pages: compositor::MAXIMUM_WINDOWS as u32,
+}];
 const CLIENT_BASE: u64 = moho_abi::layout::PAIR_PAGES
     .page(memory_address_kinds::VirtualCpuAddress::new(
         0x0000_0000_0e00_0000,
@@ -37,6 +51,12 @@ const CLIENT_STRIDE: u64 = 0x0000_0000_0010_0000;
 const CTL_VA: u64 = moho_abi::layout::PAIR_PAGES
     .page(memory_address_kinds::VirtualCpuAddress::new(
         0x0000_0000_0060_0000,
+    ))
+    .start()
+    .get();
+const INPUT_RING_VIRTUAL_ADDRESS: u64 = moho_abi::layout::PAIR_PAGES
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_0062_0000,
     ))
     .start()
     .get();
@@ -94,8 +114,12 @@ pub struct Wiring {
     /// kernel is the spawner and may hold per-client channels, which is exactly the identity the
     /// compositor deliberately does not have.
     pub client_report: [RendezvousId; compositor::MAXIMUM_WINDOWS],
-    /// Each focusable client's input endpoint (the compositor holds WRITE, the client READ).
-    pub input: [RendezvousId; compositor::MAXIMUM_WINDOWS],
+    /// Each focusable client's input ring page, shared with the compositor and that client alone.
+    /// A frame of its own, so the run of control pages and surfaces keeps its layout.
+    pub input_ring: [u64; compositor::MAXIMUM_WINDOWS],
+    /// Each focusable client's input notification (the compositor holds WRITE, a window client
+    /// READ, and a terminal's is bound to its thread).
+    pub input_wake: [NotificationId; compositor::MAXIMUM_WINDOWS],
     pub n: usize,
     pub focusable: usize,
     image: &'static [u8],
@@ -138,18 +162,30 @@ pub fn start(n: usize, focusable: usize, display: RendezvousId, screen: u64) -> 
 
     let mut client = [0u64; compositor::MAXIMUM_WINDOWS];
     let mut client_report = [0; compositor::MAXIMUM_WINDOWS];
-    let mut input = [0; compositor::MAXIMUM_WINDOWS];
+    let mut input_ring = [0u64; compositor::MAXIMUM_WINDOWS];
+    let mut input_wake = [0; compositor::MAXIMUM_WINDOWS];
     let mut at = run_base;
     for i in 0..n {
         client[i] = at;
         at += per_client[i] * FRAME_BYTES;
         client_report[i] = crate::sched::create_rendezvous();
     }
-    for ep in input.iter_mut().take(focusable) {
-        *ep = crate::sched::create_rendezvous();
+    let wake_region = crate::memory_region::create(compositor::MAXIMUM_WINDOWS as u64)
+        .expect("no notification region for the compositor");
+    for i in 0..focusable {
+        input_ring[i] = zeroed_page_frame();
+        input_wake[i] = crate::sched::create_notification_from(wake_region)
+            .expect("no input notification for a focusable client");
     }
 
-    let (maps, m) = compositor_maps(wlist, ring, n, &per_client, &client);
+    let (maps, m) = compositor_maps(
+        wlist,
+        ring,
+        &input_ring[..focusable],
+        n,
+        &per_client,
+        &client,
+    );
 
     let budget =
         crate::memory_region::create(MAP_BUDGET_PAGES).expect("no map budget for the compositor");
@@ -164,7 +200,8 @@ pub fn start(n: usize, focusable: usize, display: RendezvousId, screen: u64) -> 
     );
     grants[4] = memory_region_capability(budget);
     for i in 0..focusable {
-        grants[COMP_INPUT_BASE as usize + i] = rendezvous_capability(input[i], Rights::WRITE);
+        grants[COMP_INPUT_BASE as usize + i] =
+            notification_capability(input_wake[i], Rights::WRITE);
     }
     let ngrants = COMP_INPUT_BASE as usize + focusable;
 
@@ -177,7 +214,11 @@ pub fn start(n: usize, focusable: usize, display: RendezvousId, screen: u64) -> 
                 arg2: 0,
                 grants: &grants[..ngrants],
                 maps: &maps[..m],
-                windows: &[],
+                windows: if focusable == 0 {
+                    &[]
+                } else {
+                    &COMPOSITOR_WINDOWS
+                },
             },
         )
     })
@@ -191,7 +232,8 @@ pub fn start(n: usize, focusable: usize, display: RendezvousId, screen: u64) -> 
         ring,
         client,
         client_report,
-        input,
+        input_ring,
+        input_wake,
         n,
         focusable,
         image: client_image,
@@ -200,14 +242,16 @@ pub fn start(n: usize, focusable: usize, display: RendezvousId, screen: u64) -> 
     }
 }
 
-/// The compositor's `Spawn::maps`: the window list, the input ring, and each client's control page
-/// and surface. Returns the table and how many entries are used.
+/// The compositor's `Spawn::maps`: the window list, the source's input ring, each focusable
+/// client's input ring, and each client's control page and surface. Returns the table and how many
+/// entries are used.
 ///
 /// The screen is not here: as one-page mappings it would overflow the 1 KiB a spawn closure may
 /// capture (`kernel/src/thread.rs`), so it is one `PageFrame` grant the compositor maps itself.
 fn compositor_maps(
     wlist: u64,
     ring: u64,
+    input_rings: &[u64],
     n: usize,
     per_client: &[u64; compositor::MAXIMUM_WINDOWS],
     client: &[u64; compositor::MAXIMUM_WINDOWS],
@@ -230,6 +274,14 @@ fn compositor_maps(
         flags: Flags::user_data(),
     };
     m += 1;
+    for (i, &phys) in input_rings.iter().enumerate() {
+        maps[m] = Mapping {
+            va: CLIENT_RING_BASE + i as u64 * FRAME_BYTES,
+            phys,
+            flags: Flags::user_data(),
+        };
+        m += 1;
+    }
     for i in 0..n {
         for k in 0..per_client[i] {
             maps[m] = Mapping {
@@ -245,8 +297,8 @@ fn compositor_maps(
 
 impl Wiring {
     /// Spawn window client `i` in `role`. Its whole authority: a report endpoint, the doorbell, its
-    /// own control page and surface, an input endpoint if it is focusable, and (only for
-    /// [`ROLE_CAPTURE`]) a read-only grant of the screen and a mapping of the window list.
+    /// own control page and surface, an input notification and ring if it is focusable, and (only
+    /// for [`ROLE_CAPTURE`]) a read-only grant of the screen and a mapping of the window list.
     ///
     /// BUGS: the slot's frames are mapped as they are, not scrubbed, so a client spawned into a
     /// slot an earlier client used would see that client's last pixels until it painted. Nothing
@@ -289,13 +341,22 @@ impl Wiring {
             m += 1;
         }
 
+        if i < self.focusable {
+            maps[m] = Mapping {
+                va: INPUT_RING_VIRTUAL_ADDRESS,
+                phys: self.input_ring[i],
+                flags: Flags::user_data(),
+            };
+            m += 1;
+        }
+
         let mut grants = [rendezvous_capability(self.client_report[i], Rights::WRITE); 3];
         grants[1] = rendezvous_capability(self.doorbell, Rights::WRITE);
         let ngrants = if i < self.focusable {
-            grants[2] = rendezvous_capability(self.input[i], Rights::READ);
+            grants[2] = notification_capability(self.input_wake[i], Rights::READ);
             3
         } else {
-            // Slot 2 must stay empty: this client's attempt to receive input is `NoSuchSlot`, not
+            // Slot 2 must stay empty: this client's attempt to wait for input is `NoSuchSlot`, not
             // anyone's refusal. See ROLE_PROBE_INPUT.
             2
         };
@@ -404,11 +465,22 @@ impl Wiring {
         unsafe { core::ptr::read_volatile(at as *const u32) }
     }
 
-    /// Play the input driver: put `bytes` in the ring and ring the doorbell.
+    /// Play the input driver: [`put_typed`](Self::put_typed) `bytes`, then ring the doorbell.
     ///
     /// The authority exercised is the ring mapping, not the doorbell, which any client can ring.
-    /// The CALL returns once the compositor has processed the frame, so a test needs no polling.
+    /// The `CALL` returns once the compositor has processed the frame: each byte is then in the
+    /// focused client's input ring, not yet on the screen.
     pub fn type_bytes(&mut self, bytes: &[u8]) {
+        self.put_typed(bytes);
+        let w0 = compositor::proto::req(compositor::proto::COMMIT, 0);
+        crate::sched::ipc_call(self.doorbell, [w0, 0]);
+    }
+
+    /// Put `bytes` in the source ring and its count, and ring nothing. The compositor takes them
+    /// at its next frame, whoever rings for it.
+    ///
+    /// Name: provisional, minted 2026-12-24 (UTC) by lane/5233-compositor-input-ring.
+    pub fn put_typed(&mut self, bytes: &[u8]) {
         let base = mmu::phys_to_virt(self.ring);
         for &b in bytes {
             let at = base
@@ -421,9 +493,9 @@ impl Wiring {
         // The bytes must be visible before the tail that advertises them.
         //
         // PAIR: `drain_input` in components/src/compositor.rs, which reads `TAIL` and then the
-        // bytes, the single reader of every writer of the ring. The `ipc_call` below also orders
-        // this producer on its own (the compositor is blocked in `receive_capability` on the doorbell);
-        // see nifeos/record:notes/memory-ordering.md.
+        // bytes, the single reader of every writer of the ring. The `ipc_call` in `type_bytes`
+        // also orders that producer (the compositor is blocked in `receive_capability` on the
+        // doorbell); see nifeos/record:notes/memory-ordering.md.
         core::sync::atomic::fence(core::sync::atomic::Ordering::SeqCst);
         // SAFETY: inside the ring frame.
         unsafe {
@@ -432,8 +504,23 @@ impl Wiring {
                 self.ring_tail,
             );
         };
-        let w0 = compositor::proto::req(compositor::proto::COMMIT, 0);
-        crate::sched::ipc_call(self.doorbell, [w0, 0]);
+    }
+
+    /// Client `i`'s input ring counts, `(consumed, produced)`, read by the kernel through the
+    /// direct map.
+    ///
+    /// Name: provisional, minted 2026-12-24 (UTC) by lane/5233-compositor-input-ring.
+    pub fn input_counts(&self, i: usize) -> (u32, u32) {
+        use moho_abi::compositor::input_ring as layout;
+        let base = mmu::phys_to_virt(self.input_ring[i]);
+        let count = |offset: usize| {
+            // SAFETY: inside the ring frame this kernel allocated for client `i`.
+            unsafe { core::ptr::read_volatile((base + offset as u64) as *const u32) }
+        };
+        (
+            count(layout::CONSUMED_OFFSET_BYTES),
+            count(layout::PRODUCED_OFFSET_BYTES),
+        )
     }
 
     /// Ring the doorbell without typing anything: "look at the surfaces". Returns the reply's `r0`.
@@ -448,14 +535,16 @@ impl Wiring {
     /// output page an application writes `OPERATION_WRITE` bytes into (§10 (process model:
     /// capability-based, microkernel)).
     ///
-    /// Its input endpoint is also the endpoint it serves, since it has one wait point (§33 (the
-    /// compositor's authority is memory, not messages)). Returns the output page and that endpoint.
-    /// Panics unless `i` is below `focusable`, since otherwise the terminal would hold no endpoint
-    /// to serve. See nifeos/record:notes/compositor/kernel-wiring.md.
+    /// It has one wait point (§33 (the compositor's authority is memory, not messages)), so its
+    /// input notification is bound to its thread and ends the receive on the endpoint it serves.
+    /// Returns the output page and that endpoint. Panics unless `i` is below `focusable`, since
+    /// otherwise the terminal would have no input notification or ring. The bind follows the spawn:
+    /// a signal that lands before it is kept in the word, and the bind or the next receive delivers
+    /// it. See nifeos/record:notes/compositor/kernel-wiring.md.
     pub fn spawn_terminal(&self, i: usize) -> TermClient {
         assert!(
             i < self.focusable,
-            "a display terminal must be focusable: its input endpoint is the endpoint it serves",
+            "a display terminal must be focusable: it takes an input notification and ring",
         );
         // At least one character cell, not a whole number of them: the terminal paints the strip
         // no cell covers as background on its first frame.
@@ -487,6 +576,12 @@ impl Wiring {
             flags: Flags::user_data(),
         };
         m += 1;
+        maps[m] = Mapping {
+            va: T_INPUT_RING_VIRTUAL_ADDRESS,
+            phys: self.input_ring[i],
+            flags: Flags::user_data(),
+        };
+        m += 1;
         for k in 0..frames {
             maps[m] = Mapping {
                 va: T_SURFACE_VA + k * FRAME_BYTES,
@@ -496,13 +591,14 @@ impl Wiring {
             m += 1;
         }
 
+        let ep = crate::sched::create_rendezvous();
         let grants = [
             rendezvous_capability(self.client_report[i], Rights::WRITE),
             rendezvous_capability(self.doorbell, Rights::WRITE),
-            rendezvous_capability(self.input[i], Rights::READ),
+            rendezvous_capability(ep, Rights::READ),
         ];
         let image = self.term_image;
-        crate::sched::spawn(move || {
+        let tid = crate::sched::spawn(move || {
             run(
                 image,
                 Spawn {
@@ -511,16 +607,15 @@ impl Wiring {
                     arg2: 0,
                     grants: &grants,
                     maps: &maps[..m],
-                    windows: &[],
+                    windows: &TERMINAL_WINDOWS,
                 },
             )
         })
         .expect("could not spawn a display terminal");
+        crate::sched::notification_bind(self.input_wake[i], tid)
+            .expect("bind a terminal's input notification");
 
-        TermClient {
-            out,
-            ep: self.input[i],
-        }
+        TermClient { out, ep }
     }
 }
 
@@ -545,6 +640,19 @@ const T_CTL_VA: u64 = moho_abi::layout::PAIR_PAGES
     .start()
     .get();
 
+const T_INPUT_RING_VIRTUAL_ADDRESS: u64 = moho_abi::layout::PAIR_PAGES
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_0a02_0000,
+    ))
+    .start()
+    .get();
+/// What a display terminal's startup page lists.
+const TERMINAL_WINDOWS: [startup_page_contract::Window; 1] = [startup_page_contract::Window {
+    kind: ::driver_process_contract::compositor_input::TERMINAL_RING_KIND,
+    virtual_address: T_INPUT_RING_VIRTUAL_ADDRESS,
+    pages: 1,
+}];
+
 /// A display terminal running as a compositor client, from the spawner's side: the page it reads
 /// an application's bytes out of, and the endpoint it serves.
 pub struct TermClient {
@@ -559,9 +667,9 @@ impl TermClient {
     }
 }
 
-/// The most mappings a compositor can need: the list, the ring, and every client's control page
-/// and surface. The screen is a `PageFrame` grant instead.
-const MAXIMUM_COMP_MAPS: usize = 2 + compositor::MAXIMUM_WINDOWS * (1 + MAXIMUM_SURFACE_PAGES);
+/// The most mappings a compositor can need: the list, the source's ring, and every client's input
+/// ring, control page and surface. The screen is a `PageFrame` grant instead.
+const MAXIMUM_COMP_MAPS: usize = 2 + compositor::MAXIMUM_WINDOWS * (2 + MAXIMUM_SURFACE_PAGES);
 /// The most page frames a client's surface may take: one `Mapping` each, beside its control page.
 /// The tables are sized from it, and they must fit the 1 KiB a spawn closure may capture
 /// (`kernel/src/thread.rs` asserts that), so a window too big for it is refused below, at build
@@ -577,13 +685,14 @@ const _: () = {
         i += 1;
     }
 };
-/// The most a client can need: its control page, its surface, and (capture only) the window list.
+/// The most a client can need: its control page, its surface, its input ring, and (capture only)
+/// the window list.
 /// A capture client maps the screen itself, out of its `SCREEN_FRAME` and `BUDGET` grants.
-const MAXIMUM_CLIENT_MAPS: usize = 1 + MAXIMUM_SURFACE_PAGES + 1;
-/// Report, display, doorbell, the screen `PageFrame`, its map budget, then one input endpoint per
-/// focusable client starting at [`COMP_INPUT_BASE`].
+const MAXIMUM_CLIENT_MAPS: usize = 1 + MAXIMUM_SURFACE_PAGES + 2;
+/// Report, display, doorbell, the screen `PageFrame`, its map budget, then one input notification
+/// per focusable client starting at [`COMP_INPUT_BASE`].
 const MAXIMUM_COMP_GRANTS: usize = COMP_INPUT_BASE as usize + compositor::MAXIMUM_WINDOWS;
-/// The first of the compositor's per-client input-endpoint grant slots. Must match
+/// The first of the compositor's per-client input-notification grant slots. Must match
 /// `components/src/compositor.rs`'s own `INPUT` constant.
 const COMP_INPUT_BASE: u64 = 5;
 

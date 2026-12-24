@@ -228,7 +228,7 @@ bench = false
 
 # The compositor (milestone 33, rung two): multiplexes one screen among mutually distrusting clients.
 # It is rung one's client at the display seam (display cannot tell it from `painter`), and it holds one
-# doorbell endpoint for all its clients plus one input endpoint per focusable client.
+# doorbell endpoint for all its clients plus one input notification per focusable client.
 # `has_initial_ramdisk_aarch64` packs it as "compositor" for both ISAs.
 [[bin]]
 name = "compositor"

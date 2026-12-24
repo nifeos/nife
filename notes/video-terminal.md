@@ -146,8 +146,8 @@ its ELF segments, `.bss` included.
 The scrollback is a ring of whole rows, oldest overwritten first, for the same no-allocator
 reason. 300 rows is a working depth, not a derived one. The ring is a cell budget at the grid's
 own width, 24,000 cells, so it is 300 rows deep up to 80 columns and shallower past that: 263 at
-OVMF's 91 and 175 at xenon's 137. The kernel's test image holds eight `Vt` statics as witnesses
-(`system_tests/src/user/display_tests.rs` and `compositor_tests.rs`), about 5.4 MB of `.bss`
+OVMF's 91 and 175 at xenon's 137. The kernel's test image holds nine `Vt` statics as witnesses
+(`system_tests/src/user/display_tests.rs` and `compositor_tests.rs`), about 6.1 MB of `.bss`
 against QEMU's 256 MiB.
 
 The two budgets hold two numbers still. A `Cell` is twenty bytes: a four-byte `char` beside a

@@ -628,9 +628,9 @@ pub mod proto {
     /// **The input ring**: one page the input source shares with the compositor, and nobody else.
     ///
     /// Keystrokes arrive here rather than in message words because the doorbell is shared, so a
-    /// keystroke in a message would be forgeable. The compositor forwards them to the focused
-    /// client as `moho_abi::terminal::Operation::BYTES`, the terminal contract's driver half
-    /// verbatim (`nifeos/record:notes/terminal-contract.md`), so a terminal needs no change to be a client.
+    /// keystroke in a message would be forgeable. The compositor puts them in the focused
+    /// client's own ring, `moho_abi::compositor::input_ring`, and signals that client's
+    /// notification.
     pub mod ring {
         /// u32, compositor: bytes consumed.
         pub const HEAD: u64 = 0x00;

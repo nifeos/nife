@@ -1,0 +1,25 @@
+Falsifies `system_tests::user::compositor_tests::a_key_waiting_while_a_terminal_prints_is_delivered_and_both_are_answered`.
+
+Architecture: aarch64
+
+The defect: the compositor puts the key in the focused client's input ring and never signals that
+client's notification. The terminal is not told that a byte waits, so it never takes it.
+
+Expected to fail: the bounded wait in `wait_until_input_is_taken`, "client 0 never took its input:
+the (consumed, produced) counts are (0, 1)". Measured 2026-12-24 (UTC): red at that assertion.
+
+diff --git a/components/src/compositor.rs b/components/src/compositor.rs
+index 6bf3b478ea..649d103ae6 100644
+--- a/components/src/compositor.rs
++++ b/components/src/compositor.rs
+@@ -283,10 +283,6 @@ fn drain_input(focusable: usize, input: &mut Input) {
+         // full. Neither is a queue that grows forever.
+     }
+     input.taken = first.wrapping_add(count);
+-    for (i, _) in got.iter().enumerate().filter(|(_, got)| **got) {
+-        // The answer is ignored: a client that is gone has nothing to hear.
+-        let _ = notification_signal(INPUT + i as u64, input_ring::BYTES_WAITING);
+-    }
+     // PAIR: the source's acquire fence after it loads the consumed count, which
+     // `moho_abi::compositor::input_ring` requires of a writer. Neither producer in this tree
+     // loads that count.
