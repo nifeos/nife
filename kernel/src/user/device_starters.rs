@@ -4,6 +4,8 @@
 //! Name: provisional (milestone 872's lane, 2026-10-11 UTC; §281 (the kernel's user-mode file
 //! splits into child modules of `user`)).
 
+use memory_address_kinds::PhysicalMemoryAddress;
+
 use super::*;
 
 /// **The USB keyboard, when this machine has an xHCI controller** (milestone 242 (USB host and
@@ -262,7 +264,7 @@ fn boot_virtual_io_mmio_device(
         crate::virtual_io::Transport::Mmio {
             mmio_phys: d.mmio_phys,
         },
-        dma,
+        PhysicalMemoryAddress::new(dma),
         FRAME_BYTES,
         None,
     ) else {

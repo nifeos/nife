@@ -19,6 +19,7 @@
 
 mod block_device_configuration;
 pub mod block_driver_roles;
+pub mod graphics_answer;
 pub mod jh7110_clock_and_reset_answer;
 
 // The virtio 1.2 tables and the recording device the handshake tests share.

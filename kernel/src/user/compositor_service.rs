@@ -93,6 +93,14 @@ pub const ROLE_FORGE_CTL: u64 = 1 << 9;
 const SCREEN_PAGE_FRAMES: core::num::NonZeroU64 =
     crate::capability_object::page_frame_run_len(graphics_contract::SURFACE_PAGE_FRAMES as u64);
 
+// The compositor states its own screen size and composites into the driver's surface, so the two
+// must be one size. Neither crate names the other; the kernel wires them, so it checks.
+const _: () = assert!(
+    compositor::SCREEN_W == graphics_contract::WIDTH
+        && compositor::SCREEN_H == graphics_contract::HEIGHT,
+    "the compositor's screen and the driver's surface are not the same size",
+);
+
 /// What the kernel keeps after wiring a scene: the endpoints it can ring or listen on, and the
 /// physical addresses of the frames it allocated, which it reads through the direct map as a
 /// witness no process controls.

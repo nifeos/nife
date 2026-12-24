@@ -19,6 +19,7 @@
 //!   verdict or was never built, leaves [`paint_the_verdict`]'s kernel thread parked on its
 //!   receive for the life of the boot.
 
+use memory_address_kinds::PhysicalMemoryAddress;
 use self_test_contract::kernel_half::{KernelHalf, flag, word};
 
 use super::boot_information::{FixedSlot, grant_fixed};
@@ -167,7 +168,9 @@ fn wire_disk_zero(
     };
     let dma = dma.physical_address();
     // Registered first, so a device the IOMMU refuses leaves nothing else behind.
-    let Some(vid) = crate::virtual_io::register(transport, dma, FRAME_BYTES, rid) else {
+    let Some(vid) =
+        crate::virtual_io::register(transport, PhysicalMemoryAddress::new(dma), FRAME_BYTES, rid)
+    else {
         crate::memory::free(page_frames::PageFrame::from_physical_address(dma));
         return None;
     };

@@ -2,6 +2,8 @@
 
 use core::sync::atomic::{AtomicBool, Ordering};
 
+use memory_address_kinds::PhysicalMemoryAddress;
+
 use crate::arch::interrupt_controller;
 
 /// Whether `interrupt` is this core's highest pending interrupt within a bounded wait: the message
@@ -66,7 +68,7 @@ impl Disk {
             .physical_address();
         let transport = crate::virtual_io::register(
             crate::virtual_io::Transport::pci(&found),
-            direct_memory_access,
+            PhysicalMemoryAddress::new(direct_memory_access),
             page_frames::FRAME_BYTES,
             Some(found.rid),
         )
