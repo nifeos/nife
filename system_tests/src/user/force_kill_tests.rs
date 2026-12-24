@@ -1,3 +1,5 @@
+use memory_address_kinds::VirtualCpuAddress;
+
 use super::*;
 use crate::sched;
 
@@ -55,8 +57,8 @@ fn destroy_force_kills_a_runaway_and_reclaims_its_region() {
     let tid = sched::create_thread_control_block(region).expect("no tcb");
     sched::configure_thread_control_block(
         tid,
-        CODE_VA,
-        STACK_VA + page_frames::FRAME_BYTES,
+        VirtualCpuAddress::new(CODE_VA),
+        VirtualCpuAddress::new(STACK_VA + page_frames::FRAME_BYTES),
         aspace,
     )
     .expect("configure");
@@ -194,8 +196,8 @@ fn child_blocked_on(
     );
     sched::configure_thread_control_block(
         tid,
-        CODE_VA,
-        STACK_VA + page_frames::FRAME_BYTES,
+        VirtualCpuAddress::new(CODE_VA),
+        VirtualCpuAddress::new(STACK_VA + page_frames::FRAME_BYTES),
         aspace,
     )
     .expect("configure");
@@ -262,8 +264,8 @@ fn destroy_reclaims_a_region_whose_resident_is_blocked_in_receive() {
     );
     sched::configure_thread_control_block(
         tid,
-        CODE_VA,
-        STACK_VA + page_frames::FRAME_BYTES,
+        VirtualCpuAddress::new(CODE_VA),
+        VirtualCpuAddress::new(STACK_VA + page_frames::FRAME_BYTES),
         aspace,
     )
     .expect("configure");

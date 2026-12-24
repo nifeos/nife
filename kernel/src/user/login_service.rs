@@ -1,3 +1,5 @@
+use memory_address_kinds::VirtualCpuAddress;
+
 use super::*;
 use crate::capability_object::{
     Rights, memory_region_root_capability, page_frame_capability, rendezvous_capability,
@@ -209,8 +211,13 @@ pub fn start(
     );
     let run_unvouched = grant_named_slots(tid);
 
-    sched::configure_thread_control_block(tid, elf.entry(), USER_STACK_TOP, aspace)
-        .expect("configure");
+    sched::configure_thread_control_block(
+        tid,
+        VirtualCpuAddress::new(elf.entry()),
+        VirtualCpuAddress::new(USER_STACK_TOP),
+        aspace,
+    )
+    .expect("configure");
     sched::start_thread_control_block(
         tid,
         [

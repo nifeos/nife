@@ -21,6 +21,7 @@
 
 use core::sync::atomic::{AtomicU64, Ordering};
 
+use memory_address_kinds::VirtualCpuAddress;
 use moho_abi::Error;
 use moho_abi::fault::{EVENT_FAULT, FAULT_RENDEZVOUS_SLOT};
 
@@ -456,8 +457,13 @@ fn a_corpse_does_not_keep_a_space_rooted_in_a_destroyed_region() {
         Some(FAULT_RENDEZVOUS_SLOT),
     )
     .expect("insert the supervision endpoint");
-    sched::configure_thread_control_block(tid, CODE_VA, STACK_VA + page_frames::FRAME_BYTES, name)
-        .expect("configure");
+    sched::configure_thread_control_block(
+        tid,
+        VirtualCpuAddress::new(CODE_VA),
+        VirtualCpuAddress::new(STACK_VA + page_frames::FRAME_BYTES),
+        name,
+    )
+    .expect("configure");
     sched::start_thread_control_block(tid, [0; 4]).expect("start");
 
     let msg = sched::ipc_receive(supervisor);
@@ -557,8 +563,13 @@ fn start_witness(own_space: bool) -> (u64, sched::RendezvousId, [u64; 4]) {
         )
         .expect("insert the witness's own space");
     }
-    sched::configure_thread_control_block(tid, elf.entry(), USER_STACK_TOP, name)
-        .expect("configure the witness");
+    sched::configure_thread_control_block(
+        tid,
+        VirtualCpuAddress::new(elf.entry()),
+        VirtualCpuAddress::new(USER_STACK_TOP),
+        name,
+    )
+    .expect("configure the witness");
     sched::start_thread_control_block(tid, [0; 4]).expect("start the witness");
     (tid, report, [budget, tables, tcb_region, ep_region])
 }

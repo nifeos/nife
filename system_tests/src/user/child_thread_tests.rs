@@ -5,6 +5,8 @@
 //! Name: provisional, minted 2026-10-12 (UTC) by the lane for milestone 873 (the catch-all
 //! userspace test file is split by topic).
 
+use memory_address_kinds::VirtualCpuAddress;
+
 use super::*;
 use crate::arch::timer;
 use crate::sched;
@@ -79,8 +81,8 @@ fn a_process_can_build_start_and_run_a_child_thread() {
 
     crate::sched::configure_thread_control_block(
         tid,
-        CODE_VA,
-        STACK_VA + page_frames::FRAME_BYTES,
+        VirtualCpuAddress::new(CODE_VA),
+        VirtualCpuAddress::new(STACK_VA + page_frames::FRAME_BYTES),
         aspace,
     )
     .expect("configure");
@@ -167,8 +169,8 @@ fn reclaim_frees_a_started_then_exited_childs_regions() {
         .expect("cap insert");
     crate::sched::configure_thread_control_block(
         tid,
-        CODE_VA,
-        STACK_VA + page_frames::FRAME_BYTES,
+        VirtualCpuAddress::new(CODE_VA),
+        VirtualCpuAddress::new(STACK_VA + page_frames::FRAME_BYTES),
         aspace,
     )
     .expect("configure");
@@ -256,8 +258,8 @@ fn spawn_to_reap_repeats_without_leaking() {
             .expect("cap insert");
         crate::sched::configure_thread_control_block(
             tid,
-            CODE_VA,
-            STACK_VA + page_frames::FRAME_BYTES,
+            VirtualCpuAddress::new(CODE_VA),
+            VirtualCpuAddress::new(STACK_VA + page_frames::FRAME_BYTES),
             aspace,
         )
         .expect("configure");

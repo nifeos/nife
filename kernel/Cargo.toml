@@ -168,7 +168,7 @@ pci_configuration_space = "0.1.0"
 # The `e1000e` NIC family's register map, descriptors and ring logic (milestone 494 (a driver for the
 # network card a PC actually has)): the kernel resets the device and programs the rings' bases from
 # it. The `Handoff` it gives `net_stack` is `driver_process_contract`'s. Same split as `pci` above.
-e1000e_ethernet = { version = "0.1.0-pre.8", git = "https://github.com/partsfoundry/e1000e_ethernet", rev = "85f22e1ed5e68c7cb30116b1ad85faafa97f470e" }
+e1000e_ethernet = { version = "0.1.0-pre.9", git = "https://github.com/partsfoundry/e1000e_ethernet", rev = "f33a364ab1fddef378fee1c1e2de66d60ce6c439" }
 # The link every Ethernet driver reports (`Link`, `Up`): the kernel reads the e1000e's and the designware port's in it.
 ethernet_link_state = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/ethernet_link_state", rev = "d608c86cd4e83bc9c24069e0b15bbb4b4295e133" }
 # The processor-address type `moho_abi::layout` takes and returns, and the bus address the device crates

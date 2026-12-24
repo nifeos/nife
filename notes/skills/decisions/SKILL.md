@@ -104,7 +104,11 @@ lands there when it is outside standing merge authority: the system call surface
 or a `nifeos/record:design/decisions/` section owed. The repository owner adds the label after
 reviewing the ask; two bots also add it when a diff touches an architect's surface, the labeler and
 the merge drain (`surface-no-hold`). When a label is already on, the author posts the `Ask:` comment
-and leaves the labels alone; the repository owner reviews the ask with the label on. An edit to a
+and leaves the labels alone; the repository owner reviews the ask with the label on. While a rule
+still fires, only the architect's ruling releases a hold that one of these bots added: the owner
+posts its reading as a recommendation, and does not rule it provisionally or remove the label (ruled
+2026-12-24 UTC, #5240). The labeler takes back a label a bot added when no rule fires any longer and
+the pull request holds no ask or ruling (`helpers/architect-label-unflag.sh`). An edit to a
 decision is the architect's to approve unless it is bookkeeping: a link retargeted, a backticked
 path moved, a paragraph rewrapped (calef, 2026-10-11 UTC; §88 (`needs-architect` as a required
 check)'s amendment). A changed word still asks, a renamed identifier included.

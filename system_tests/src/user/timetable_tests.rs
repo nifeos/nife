@@ -1,3 +1,5 @@
+use memory_address_kinds::VirtualCpuAddress;
+
 use super::test_programs::{lay_out_program, segment_pages};
 use super::*;
 use crate::capability_object::{
@@ -267,8 +269,13 @@ fn spawn_timetable_with(
         )
         .expect("insert the run-unvouched stand-in");
     }
-    crate::sched::configure_thread_control_block(tid, elf.entry(), USER_STACK_TOP, aspace)
-        .expect("configure");
+    crate::sched::configure_thread_control_block(
+        tid,
+        VirtualCpuAddress::new(elf.entry()),
+        VirtualCpuAddress::new(USER_STACK_TOP),
+        aspace,
+    )
+    .expect("configure");
     let page_va = if page.is_some() { REGISTRATION_VA } else { 0 };
     crate::sched::start_thread_control_block(tid, [fires, archive_len, page_va, 0]).expect("start");
     let exit_word = page.as_ref().map(|p| {

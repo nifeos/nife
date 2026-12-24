@@ -17,6 +17,8 @@
 //!
 //! Name: provisional, minted 2026-10-24 (UTC) by milestone/944-self-test-supervision-and-teardown.
 
+use memory_address_kinds::VirtualCpuAddress;
+
 use super::*;
 use crate::capability_object::Capability;
 use crate::sched::thread_control_block_insert_capability as insert_capability;
@@ -226,8 +228,8 @@ pub fn build(
     }
     crate::sched::configure_thread_control_block(
         tid,
-        CODE_ADDRESS,
-        STACK_ADDRESS + FRAME_BYTES,
+        VirtualCpuAddress::new(CODE_ADDRESS),
+        VirtualCpuAddress::new(STACK_ADDRESS + FRAME_BYTES),
         aspace,
     )
     .map_err(|_| "could not configure the child")?;

@@ -8,6 +8,7 @@
 //! See nifeos/record:notes/system-call-boundary.md, and DECISIONS §10 (process model: capability-based,
 //! microkernel) for the choice this surface carries out.
 
+use memory_address_kinds::VirtualCpuAddress;
 use moho_abi::Error;
 
 use crate::arch::exceptions::TrapFrame;
@@ -137,7 +138,7 @@ fn other_system_call(frame: &mut TrapFrame, nr: u64) -> Result<i64, Error> {
     match nr {
         // Neither comes back, so neither reaches the result-writing path in `dispatch`.
         moho_abi::SYSTEM_CALL_EXIT => sched::exit(),
-        moho_abi::SYSTEM_CALL_EXIT_THREAD => sched::exit_thread(words[0]),
+        moho_abi::SYSTEM_CALL_EXIT_THREAD => sched::exit_thread(VirtualCpuAddress::new(words[0])),
         moho_abi::SYSTEM_CALL_YIELD => {
             sched::yield_now();
             Ok(0)

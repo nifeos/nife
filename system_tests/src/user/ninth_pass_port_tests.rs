@@ -13,6 +13,7 @@
 //! architectures.
 #![cfg(target_arch = "x86_64")]
 
+use memory_address_kinds::VirtualCpuAddress;
 use moho_abi::fault::{EVENT_EXIT, EVENT_FAULT, FAULT_RENDEZVOUS_SLOT};
 
 use super::*;
@@ -125,8 +126,8 @@ fn build_port_holder(
 
     sched::configure_thread_control_block(
         tid,
-        CODE_VA,
-        STACK_VA + page_frames::FRAME_BYTES,
+        VirtualCpuAddress::new(CODE_VA),
+        VirtualCpuAddress::new(STACK_VA + page_frames::FRAME_BYTES),
         aspace,
     )
     .expect("configure");

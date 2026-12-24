@@ -9,6 +9,8 @@
 //! its own first thread, its own space); its transcript is the verdict. The block's second check,
 //! `rayon`'s parallel sum, is `std_rayon`, run the same way.
 
+use memory_address_kinds::VirtualCpuAddress;
+
 use super::*;
 use crate::capability_object::Rights;
 use crate::{capability_object as capabilities, sched};
@@ -84,8 +86,14 @@ pub(super) fn run_as_process_with(
     let process_region = crate::memory_region::create(4).expect("no process region");
     let pid = sched::create_process_from(process_region, name).expect("no process");
     let tid = sched::create_thread_control_block(process_region).expect("no tcb");
-    let page = sched::configure_thread_control_block_joining(tid, entry, USER_STACK_TOP, pid, 0)
-        .expect("the program's first thread could not join its process");
+    let page = sched::configure_thread_control_block_joining(
+        tid,
+        VirtualCpuAddress::new(entry),
+        VirtualCpuAddress::new(USER_STACK_TOP),
+        pid,
+        0,
+    )
+    .expect("the program's first thread could not join its process");
     assert_eq!(
         page,
         moho_abi::current_cpu::PAGE_VIRTUAL_ADDRESS.get(),

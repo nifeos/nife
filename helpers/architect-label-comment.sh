@@ -67,9 +67,9 @@ cat >"$body_file" <<BODY
 
 $questions
 
-An answer is the ruling, and "no, nothing like that moved" on a false positive is one too: the maintainer records it with \`script/record-ruling $pr_number --text '<his words>'\`, which swaps the label for \`architect-ruled\`. Removing \`needs-architect\` by hand does not stick, because the merge drain adds it back while a rule still fires. The rules and their known false positives are in that file's docstring.
+An answer is the ruling, and "no, nothing like that moved" on a false positive is one too: the maintainer records it with \`script/record-ruling $pr_number --text '<his words>'\`, which swaps the label for \`architect-ruled\`. While a rule still fires, only calef's ruling releases this hold. The repository owner leaves the label on and posts its reading of the diff as a recommendation; a provisional ruling releases nothing, and the merge drain adds back a label removed by hand. The rules and their known false positives are in that file's docstring.
 
-A lane that knows more than the rule does posts one \`Ask:\` comment in the fixed form (nifeos/agent_workflow \`skills/writing/SKILL.md\`, "Asking for a ruling") and leaves the labels alone; the repository owner reviews the ask with the label on. A hold with no ask is flagged \`hold-no-ask\` after 30 minutes.
+A lane that knows more than the rule does posts one \`Ask:\` comment in the fixed form (nifeos/agent_workflow \`skills/writing/SKILL.md\`, "Asking for a ruling") and leaves the labels alone; the repository owner reviews the ask with the label on and posts its reading as a recommendation. A hold with no ask is flagged \`hold-no-ask\` after 30 minutes.
 
 <!-- $marker -->
 BODY
