@@ -1,7 +1,7 @@
 //! **The framebuffer driver: a screen the firmware already set up, served behind the framebuffer
 //! contract** (the shell on the firmware screen; milestone 198's rung 1b).
 //!
-//! It serves [`graphics_contract`], as `gpu_driver` does over virtio-gpu, over the linear
+//! It serves [`moho_abi::graphics`], as `gpu_driver` does over virtio-gpu, over the linear
 //! framebuffer UEFI's `EFI_GRAPHICS_OUTPUT_PROTOCOL` leaves running past `ExitBootServices` (on the
 //! boards, U-Boot's `simple-framebuffer`), so `display_terminal` cannot tell the two apart. Its
 //! authority is the slot constants below and the covered aperture at [`APERTURE_VA`]; no
@@ -32,7 +32,10 @@
 #![allow(missing_docs)]
 #![no_main]
 
+use components::graphics_answer::answer;
 use graphics_contract as gfx;
+use moho_abi::graphics::Dimensions;
+use moho_abi::service_error::Code;
 use screen_console::Aperture;
 use user_mode_runtime::mapped_window::MappedWindow;
 use user_mode_runtime::{exit, receive_request, reply, send};
@@ -40,7 +43,7 @@ use user_mode_runtime::{exit, receive_request, reply, send};
 /// Capability slots, by convention with `kernel/src/user/display_service.rs`. Slot 0, a report
 /// endpoint (`WRITE`): one `UP` message once it is serving.
 const REPORT: u64 = 0;
-/// Slot 1, the display endpoint (`READ`): where its one client `CALL`s `INFO` and `FLUSH`.
+/// Slot 1, the display endpoint (`READ`): where its one client `CALL`s `DIMENSIONS` and `FLUSH`.
 const DISPLAY: u64 = 1;
 /// Slot 2, an untyped: the budget its surface mapping's page tables come out of.
 const BUDGET: u64 = 2;
@@ -90,6 +93,9 @@ fn start(size: u64, layout: u64, offset: u64) -> ! {
         die(E_GEOMETRY)
     };
     let (width, height) = aperture.size();
+    let Ok(dimensions) = Dimensions::new(width, height) else {
+        die(E_GEOMETRY)
+    };
     if offset >= 4096 {
         die(E_GEOMETRY);
     }
@@ -122,47 +128,43 @@ fn start(size: u64, layout: u64, offset: u64) -> ! {
         // A CALL's Reply, or nothing to answer (milestone 706 (a `CALL` server can tell a Reply
         // from a delegation)): a client's SEND_CAPABILITY is deleted rather than answered into.
         let req = receive_request(DISPLAY);
-        let w0 = req.w0;
         let reply_slot = req.delivered.into_reply();
-        let (r0, r1): (i64, u64) = match gfx::operation(w0) {
-            // The runtime half of the geometry contract: the surface's size in its own pixels,
-            // which is what a client lays its grid out over and paints at four bytes a pixel and
-            // no padding. On a scale-two screen it is half the screen in each direction; the
-            // scaling is this driver's, and the client never sees it.
-            gfx::display::INFO => (0, width as u64 | ((height as u64) << 32)),
-            gfx::display::FLUSH => {
-                let (x, y, w, h) = gfx::unrect(gfx::operand(w0));
-                // The wide copy: qword stores where the aperture's own alignment permits them,
-                // word stores at the edges. `offset` is the aperture's distance into its first
-                // page from an 8-aligned base, so it is exactly the misalignment `copy_wide`
-                // wants. This halves the store count into the uncacheable aperture (the module's
-                // BUGS, and `screen_console::Aperture::copy_wide`'s doc for the numbers).
-                let copied = aperture.copy_wide(
-                    x,
-                    y,
-                    w,
-                    h,
-                    (offset % 8) as u32,
-                    |px, py| {
-                        surface.read_volatile::<u32>((py as u64 * width as u64 + px as u64) * 4)
-                    },
-                    |at, pair| screen.write_volatile::<u64>(at as u64, pair),
-                    |at, word| screen.write_volatile::<u32>(at as u64, word),
-                );
-                // The aperture is write-combining on `x86_64`, so the last stores of this flush
-                // may sit in a combining buffer. A sequentially consistent fence is `mfence`
-                // there, which drains them before the reply tells the client its pixels are on
-                // the screen; on the other two it is the ordinary barrier.
-                // PAIR: none. Nothing acquires against it: the other party is the display engine
-                // scanning the aperture, and the ordering towards the client is the reply below,
-                // a blocking IPC rendezvous.
-                core::sync::atomic::fence(core::sync::atomic::Ordering::SeqCst);
-                (if copied { 0 } else { gfx::EINVAL }, 0)
+        // The size answered is the surface's in its own pixels, which is what a client lays its
+        // grid out over and paints at four bytes a pixel and no padding. On a scale-two screen it
+        // is half the screen in each direction; the scaling is this driver's, and the client never
+        // sees it.
+        let (r0, r1) = answer(req.w0, req.w1, dimensions, |rectangle| {
+            // The wide copy: qword stores where the aperture's own alignment permits them, word
+            // stores at the edges. `offset` is the aperture's distance into its first page from an
+            // 8-aligned base, so it is exactly the misalignment `copy_wide` wants. This halves the
+            // store count into the uncacheable aperture (the module's BUGS, and
+            // `screen_console::Aperture::copy_wide`'s doc for the numbers).
+            let copied = aperture.copy_wide(
+                rectangle.x(),
+                rectangle.y(),
+                rectangle.width(),
+                rectangle.height(),
+                (offset % 8) as u32,
+                |px, py| surface.read_volatile::<u32>((py as u64 * width as u64 + px as u64) * 4),
+                |at, pair| screen.write_volatile::<u64>(at as u64, pair),
+                |at, word| screen.write_volatile::<u32>(at as u64, word),
+            );
+            // The aperture is write-combining on `x86_64`, so the last stores of this flush may
+            // sit in a combining buffer. A sequentially consistent fence is `mfence` there, which
+            // drains them before the reply tells the client its pixels are on the screen; on the
+            // other two it is the ordinary barrier.
+            // PAIR: none. Nothing acquires against it: the other party is the display engine
+            // scanning the aperture, and the ordering towards the client is the reply below, a
+            // blocking IPC rendezvous.
+            core::sync::atomic::fence(core::sync::atomic::Ordering::SeqCst);
+            if copied {
+                Ok(())
+            } else {
+                Err(Code::InvalidInput)
             }
-            _ => (gfx::EINVAL, 0),
-        };
+        });
         if let Some(to) = reply_slot {
-            reply(to, r0 as u64, r1);
+            reply(to, r0, r1);
         }
     }
 }
