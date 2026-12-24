@@ -315,8 +315,8 @@ fn receive_within_bound(ep: sched::RendezvousId, what: &str) -> [u64; 5] {
 /// A non-focusable client holds two capabilities and slot 2 is empty because the spawner left it
 /// empty. Asking to wait there is `NoSuchSlot`, "there is nothing there", and not a refusal from a
 /// server that checked a list. The compositor holds a `WRITE` capability for every focusable
-/// client's input notification and signals exactly one at a time; this is what keeps a client that
-/// was never given one from being the receiving end of anything.
+/// client's input notification and signals only those it gave a byte; this is what keeps a client
+/// that was never given one from being the receiving end of anything.
 ///
 /// Falsification: replayable `system_tests/falsifications/user.compositor_tests.a_client_with_no_input_grant_finds_nothing_in_the_input_slot.patch`
 #[test_case]

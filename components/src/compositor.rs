@@ -109,7 +109,7 @@ fn surface_va(i: usize) -> u64 {
 }
 
 /// Client `i`'s input ring page. Call it only for a focusable client: the others have no page.
-fn client_ring_va(i: usize) -> u64 {
+fn client_ring_virtual_address(i: usize) -> u64 {
     CLIENT_RINGS.virtual_address() + i as u64 * PAGE_BYTES
 }
 
@@ -220,7 +220,7 @@ struct Input {
 /// The client's consumed count is untrusted. A false one costs that client its own keys and
 /// nothing else.
 fn deliver(client: usize, produced: &mut u32, byte: u8) -> bool {
-    let ring = client_ring_va(client);
+    let ring = client_ring_virtual_address(client);
     let consumed = rd32(ring + input_ring::CONSUMED_OFFSET_BYTES as u64);
     // PAIR: the reader's release fence before it writes its consumed count, in
     // fixtures/src/window.rs and components/src/display_terminal.rs.

@@ -74,7 +74,7 @@ const SURFACE_VA: u64 = moho_abi::layout::PAIR_PAGES
     .get();
 /// This client's input ring, mapped **only** for a focusable client. Above the largest surface,
 /// four pages from `SURFACE_VA`.
-const INPUT_RING_VA: u64 = moho_abi::layout::PAIR_PAGES
+const INPUT_RING_VIRTUAL_ADDRESS: u64 = moho_abi::layout::PAIR_PAGES
     .page(memory_address_kinds::VirtualCpuAddress::new(
         0x0000_0000_0062_0000,
     ))
@@ -453,12 +453,13 @@ fn report_every_keystroke() -> ! {
         if notification_wait(INPUT) < 0 {
             die(E_INPUT);
         }
-        let produced = rd32(INPUT_RING_VA + input_ring::PRODUCED_OFFSET_BYTES as u64);
+        let produced = rd32(INPUT_RING_VIRTUAL_ADDRESS + input_ring::PRODUCED_OFFSET_BYTES as u64);
         // PAIR: the release fence in `deliver` in components/src/compositor.rs.
         fence(Ordering::Acquire);
         let (first, waiting) = input_ring::unread(taken, produced);
         for k in 0..waiting {
-            let at = INPUT_RING_VA + input_ring::byte_offset_bytes(first.wrapping_add(k)) as u64;
+            let at = INPUT_RING_VIRTUAL_ADDRESS
+                + input_ring::byte_offset_bytes(first.wrapping_add(k)) as u64;
             // SAFETY: inside the ring page the spawner mapped for a focusable client.
             let byte = unsafe { core::ptr::read_volatile(at as *const u8) };
             count += 1;
@@ -468,7 +469,7 @@ fn report_every_keystroke() -> ! {
         // PAIR: the acquire fence in `deliver` in components/src/compositor.rs.
         fence(Ordering::Release);
         wr32(
-            INPUT_RING_VA + input_ring::CONSUMED_OFFSET_BYTES as u64,
+            INPUT_RING_VIRTUAL_ADDRESS + input_ring::CONSUMED_OFFSET_BYTES as u64,
             taken,
         );
     }

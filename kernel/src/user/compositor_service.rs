@@ -54,7 +54,7 @@ const CTL_VA: u64 = moho_abi::layout::PAIR_PAGES
     ))
     .start()
     .get();
-const INPUT_RING_VA: u64 = moho_abi::layout::PAIR_PAGES
+const INPUT_RING_VIRTUAL_ADDRESS: u64 = moho_abi::layout::PAIR_PAGES
     .page(memory_address_kinds::VirtualCpuAddress::new(
         0x0000_0000_0062_0000,
     ))
@@ -343,7 +343,7 @@ impl Wiring {
 
         if i < self.focusable {
             maps[m] = Mapping {
-                va: INPUT_RING_VA,
+                va: INPUT_RING_VIRTUAL_ADDRESS,
                 phys: self.input_ring[i],
                 flags: Flags::user_data(),
             };
@@ -577,7 +577,7 @@ impl Wiring {
         };
         m += 1;
         maps[m] = Mapping {
-            va: T_INPUT_RING_VA,
+            va: T_INPUT_RING_VIRTUAL_ADDRESS,
             phys: self.input_ring[i],
             flags: Flags::user_data(),
         };
@@ -640,7 +640,7 @@ const T_CTL_VA: u64 = moho_abi::layout::PAIR_PAGES
     .start()
     .get();
 
-const T_INPUT_RING_VA: u64 = moho_abi::layout::PAIR_PAGES
+const T_INPUT_RING_VIRTUAL_ADDRESS: u64 = moho_abi::layout::PAIR_PAGES
     .page(memory_address_kinds::VirtualCpuAddress::new(
         0x0000_0000_0a02_0000,
     ))
@@ -649,7 +649,7 @@ const T_INPUT_RING_VA: u64 = moho_abi::layout::PAIR_PAGES
 /// What a display terminal's startup page lists.
 const TERMINAL_WINDOWS: [startup_page_contract::Window; 1] = [startup_page_contract::Window {
     kind: ::driver_process_contract::compositor_input::TERMINAL_RING_KIND,
-    virtual_address: T_INPUT_RING_VA,
+    virtual_address: T_INPUT_RING_VIRTUAL_ADDRESS,
     pages: 1,
 }];
 
