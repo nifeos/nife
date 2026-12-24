@@ -41,7 +41,14 @@ pub(super) fn address_space_invoke(
         }
         // §269 (how threads share a process) fork 2.
         moho_abi::address_space::ADDRESS_WAIT | moho_abi::address_space::ADDRESS_WAKE => {
-            address_space_address_wait(capability.rights(), name, method, a0, a1, a2)
+            address_space_address_wait(
+                capability.rights(),
+                name,
+                method,
+                VirtualCpuAddress::new(a0),
+                a1,
+                a2,
+            )
         }
         _ => Err(Error::WrongObject),
     }
@@ -280,7 +287,7 @@ fn address_space_address_wait(
     rights: Rights,
     space: u64,
     method: u64,
-    va: u64,
+    va: VirtualCpuAddress,
     flags: u64,
     word: u64,
 ) -> Result<i64, Error> {
@@ -293,7 +300,7 @@ fn address_space_address_wait(
     if !va.is_multiple_of(4)
         || !<crate::arch::mmu::Format as page_tables::PageFormat>::is_in_half(
             page_tables::Half::Low,
-            va,
+            va.get(),
         )
     {
         return Err(Error::BadPointer);

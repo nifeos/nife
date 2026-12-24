@@ -94,7 +94,7 @@ generational_table	kernel	retired
 gfx_proto	shared	retired
 glob	shared	retired
 globally_unique_id_partition_table	shared	retired
-glyph_atlas	shared	components,fixtures,kernel
+glyph_atlas	shared	retired
 gpt	userspace	retired
 grant_contract	shared	retired
 grant_plan	shared	components,fixtures,jig,kernel,std_exerciser

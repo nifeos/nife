@@ -105,7 +105,7 @@ gh pr list --repo "$REPO" --state open --limit 200 --json number,isDraft,headRef
 		if [ "$n" -gt 0 ]; then
 			echo "$ME: FAILING #$num at $(printf '%s\n' "$sha" | cut -c1-9): $(printf '%s\n' "$bad" | jq -r 'map(.name) | join("; ")') ($title)"
 			if [ "$labelled" != "true" ]; then
-				w gh label create "$LABEL" --repo "$REPO" --color B60205 \
+				w gh label create "$LABEL" --repo "$REPO" --color AA11BB \
 					--description "a required check is failing on the head commit" --force
 				w gh pr edit "$num" --repo "$REPO" --add-label "$LABEL"
 			fi

@@ -422,15 +422,6 @@ echo "==> clippy: redoxfs_host (its own workspace)"
 python3 helpers/clippy_record.py tools/redoxfs_host/clippy cargo clippy \
     --manifest-path tools/redoxfs_host/Cargo.toml --all-targets -- -D warnings
 
-# The atlas generator is its own workspace so the font parser and the rasteriser stay out of the
-# graph any shipped program is built from (milestone 142 (a text display good enough that people use
-# it instead of a GUI)); lint it on its own for the same reason.
-echo "==> clippy: glyph_atlas_generator (its own workspace)"
-# lint-scope: code
-# lint-lane: glyph_atlas_generator
-python3 helpers/clippy_record.py tools/glyph_atlas_generator/clippy cargo clippy \
-    --manifest-path tools/glyph_atlas_generator/Cargo.toml --all-targets -- -D warnings
-
 # redoxfs_server is its own workspace too (it wraps the vendored RedoxFS engine, which we keep out of our
 # gates). Only the rustdoc pass reached it before milestone 41, so its own code was never clippy'd,
 # and there was a real `deref_addrof` sitting in `second_mount` when this line was added. `-D warnings`
@@ -3778,7 +3769,7 @@ echo "==> the lint ratchet (the clippy sections' saved diagnostics, judged; no c
 # skips this one, as it skipped the pass it replaces, and the marker below is what tells
 # helpers/lint-no-cargo.awk that: this section starts no cargo itself.
 # needs-cargo-output: judges target/lint-clippy, which the clippy sections above write
-# lint-waits-for: host,aarch64,x86_64,x86_64_user,riscv64,redoxfs_host,glyph_atlas_generator,redoxfs_server,fuzz
+# lint-waits-for: host,aarch64,x86_64,x86_64_user,riscv64,redoxfs_host,redoxfs_server,fuzz
 python3 helpers/lint_ratchet.py --check target/lint-clippy
 echo "==> function length (§283: 100 code lines, no function exempt)"
 # lint-scope: code
@@ -4755,8 +4746,7 @@ if ! command -v cargo-machete >/dev/null 2>&1; then
     echo "lint: cargo-machete not found; run script/bootstrap (it installs it)." >&2
     exit 1
 fi
-cargo machete crates kernel components fixtures xtask redoxfs_server tools/redoxfs_host \
-    tools/glyph_atlas_generator >/dev/null
+cargo machete crates kernel components fixtures xtask redoxfs_server tools/redoxfs_host >/dev/null
 echo "unused dependencies: none in our packages"
 
 # A `#[test]` inside a `#[cfg(kani)]` module never runs, and nothing says so. `cargo test` does not
