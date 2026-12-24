@@ -1,6 +1,6 @@
 # Working on nife
 
-The reason behind each rule here is in [design/tenets/](https://github.com/nifeos/record/tree/main/design/tenets).
+The reasons behind these rules are in [design/tenets/](https://github.com/nifeos/record/tree/main/design/tenets).
 [Project history](https://github.com/nifeos/record/blob/main/design/tenets/project-history.md) explains old names.
 
 ## What this project is
@@ -32,8 +32,8 @@ and push after green.
 
 ## Three principles, and what makes each one hold
 
-[The tenet](https://github.com/nifeos/record/blob/main/design/tenets/three-principles.md) says what
-each asks for.
+[The tenet](https://github.com/nifeos/record/blob/main/design/tenets/three-principles.md) explains
+each.
 
 1. The ranking function is the shortest path to a system a customer runs. While that path is
    vacant, the tie breaks toward
@@ -102,8 +102,8 @@ buys.
 3. The system call surface stays narrow and explicit.
 4. Assume weak memory ordering.
 5. [Architectural parity](https://github.com/nifeos/record/blob/main/design/decisions/0019-architectural-parity.md)
-   is a gate. A kernel capability ships on aarch64, riscv64 and x86_64, proven by the same suite, or a scope note
-   records the gap and the plan. aarch64 has run only under HVF until krypton boots it.
+   is a gate. A kernel capability ships on aarch64, riscv64 and x86_64, proven by the same suite, or
+   a scope note records the gap and the plan. aarch64 has run only under HVF until krypton boots it.
 6. Taking a dependency is a decision. Every crate meets the bar of
    [the dependency rule](https://github.com/nifeos/record/blob/main/design/decisions/0046-dependency-rule.md),
    in every layer, the kernel included. An architect rules on each third-party one, and that rule says
