@@ -85,18 +85,12 @@ Work waiting on a decision goes on its item in the one queue and one ask form th
 holds. No session brings a decision in chat or keeps a buffer of them. The decision-maker reads
 `label:needs-architect org:nifeos org:partsfoundry` and picks items in their own order.
 
-Only a decision that fails the two-way test goes to the architect: a one-way door, security and
-trust, money, an outward step, a public name, or a standing approval. Any other decision is a
-two-way door: it never carries `needs-architect`, and the repository owner rules it provisionally
-(`nifeos/agent_workflow` `agents/repo-owner.md`, "Asks"). The ask's author posts one `Ask:` comment
-on the item in the fixed form, adds `blocked` to keep it out of every lane, and makes a ready pull
-request a draft; the author never adds `needs-architect`. The repository owner reviews the ask at
-its next turn and checks the `Fails the two-way test:` line first. When the line is missing or its
-reason does not hold, the owner rules the ask. When the reason holds, the owner replaces `blocked`
-with `needs-architect`. The decision-maker replies on the item with a line that starts `Ruling:`.
-The repository owner's `ruling.py apply`, or `script/record-ruling` for a ruling given outside
-GitHub, swaps `needs-architect` for `architect-ruled`; without that label the drain adds the hold
-to a moved surface again.
+Only a decision that fails the two-way test goes to the architect, and the repository owner rules
+any other provisionally. The same section holds the test, its categories, the forms of an ask, and
+what the ask's author and the repository owner do with it. The decision-maker replies on the item
+with a line that starts `Ruling:`. The repository owner's `ruling.py apply`, or
+`script/record-ruling` for a ruling given outside GitHub, swaps `needs-architect` for
+`architect-ruled`; without that label the drain adds the hold to a moved surface again.
 
 The `needs-architect` label is the architect's queue, so `gh pr list --label needs-architect` and
 `script/architect-queue` show the items ready to rule. It names the role, not the person. A thing
@@ -156,17 +150,17 @@ Ruled 2026-10-24 (UTC), after three questions in a row came back unanswerable fo
 Each answer changed once the context came first: one moved off the recommended option, and one
 gained two hosts nobody had listed.
 
-Each `Ask:` comment follows the fixed form in
+Each `Ask:` comment follows one of the two fixed forms in
 [Asking for a ruling](https://github.com/nifeos/agent_workflow/blob/main/skills/writing/SKILL.md#asking-for-a-ruling).
-Two to four short `Background:` paragraphs come first. They say what the thing is, why it matters
-now, and what constrains it. Then the lettered `Options:`, each stating what reversing it costs,
-and the `Recommendation:` with its reason. No lane jargon appears in the question itself: no queue
-layouts, crate names or milestone shorthand that the background did not explain. Name the
-constraint and not only the shortlist, because an architect often brings an option nobody listed.
-Write one ask per item, with no separate section of questions in a pull request body; the ask
-comment is the one form for a decision, and a question asked only in chat is not in the queue. The
-`Ask:` comment opens with `Ask:`, not with the `**Lane:**` line; it is the one exception to that
-line rule in `AGENTS.md`. A task for a person that needs the merge first goes under
+In a full ask, two to four short `Background:` paragraphs come first. They say what the thing is,
+why it matters now, and what constrains it. Then the lettered `Options:`, each stating what
+reversing it costs, and the `Recommendation:` with its reason. No lane jargon appears in the
+question itself: no queue layouts, crate names or milestone shorthand that the background did not
+explain. Name the constraint and not only the shortlist, because an architect often brings an option
+nobody listed. Write one ask per item, with no separate section of questions in a pull request body;
+the ask comment is the one form for a decision, and a question asked only in chat is not in the
+queue. The `Ask:` comment opens with `Ask:`, not with the `**Lane:**` line; it is the one exception
+to that line rule in `AGENTS.md`. A task for a person that needs the merge first goes under
 `## After this merges`.
 
 ## A fork reaches an architect with its questions already answered
