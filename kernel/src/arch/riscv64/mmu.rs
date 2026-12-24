@@ -1167,6 +1167,7 @@ pub(crate) fn map_page(va: u64, pa: u64, flags: Flags) -> Result<(), MapError> {
 /// Sweep every translation, on this hart and on every other online hart.
 fn flush_every_translation() {
     instructions::sfence_vma_all();
+    // PAIR: `secondary_main`'s join of `ONLINE_MASK` (`smp.rs`).
     fence(Ordering::SeqCst);
     let others = crate::smp::online_harts_mask() & !(1usize << crate::cpu::id());
     if others != 0 {
@@ -1228,7 +1229,6 @@ pub(crate) fn flush_tlb(va: u64) {
     }
     instructions::sfence_vma_page(va);
 
-    // No hardware broadcast: every other online hart may cache it, so shoot down through SBI.
     let others = crate::smp::online_harts_mask() & !(1usize << crate::cpu::id());
     if others != 0 {
         super::sbi_remote_sfence_vma(others, va as usize, PAGE_SIZE as usize);

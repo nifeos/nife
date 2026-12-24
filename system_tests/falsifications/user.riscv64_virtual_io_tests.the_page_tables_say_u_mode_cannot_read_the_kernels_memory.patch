@@ -51,7 +51,7 @@ and the red would be about the checker rather than about the kernel.
 of row 21 on this ISA and not the write half.
 
 diff --git a/kernel/src/arch/riscv64/mmu.rs b/kernel/src/arch/riscv64/mmu.rs
-index 05a73b9545..aaf63f1df4 100644
+index 4f7bfea83d..7a15a14fc8 100644
 --- a/kernel/src/arch/riscv64/mmu.rs
 +++ b/kernel/src/arch/riscv64/mmu.rs
 @@ -925,7 +925,7 @@ fn translate_in_either_half(va: u64) -> Option<(u64, Flags)> {
