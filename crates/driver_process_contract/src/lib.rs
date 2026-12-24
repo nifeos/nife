@@ -1,6 +1,7 @@
 //! **What the kernel and a device-driver process agree on**: where the process finds each window
 //! the kernel maps for it, and the spawn words that say what it may touch. Most modules serve one
-//! driver; [`compositor_input`] names the windows over the compositor's input rings.
+//! driver; [`compositor_input`] names the windows over the compositor's input rings. [`display`]
+//! holds the size of the screen surface, its digest and the graphics drivers' status words.
 //!
 //! The device crates hold only device logic and ship on their own; the process layout around them
 //! is nife's, so it lives here, linked by the kernel that spawns each driver and by the component
@@ -17,6 +18,7 @@ pub mod compositor_input;
 pub mod designware_ethernet;
 pub mod designware_mobile_storage;
 pub mod device_hand_off;
+pub mod display;
 pub mod e1000e;
 pub mod entropy;
 pub mod extensible_host_controller_interface;

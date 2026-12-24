@@ -763,7 +763,7 @@ Any of these takes the label off."
 
 - if calef has ruled, record it: \`script/record-ruling $1 --text '<his words>'\` (add \`--held-by-lane\` if the lane owes a change); it swaps the labels
 - if there is a question, post one \`Ask:\` comment in the fixed form (nifeos/agent_workflow \`skills/writing/SKILL.md\`, \"Asking for a ruling\"); the label is already on, so leave it
-- if nothing was ever owed to an architect, remove \`needs-architect\`
+- if no rule in \`helpers/architect-label-rules.py\` fires on the diff and nothing was ever owed to an architect, remove \`needs-architect\`
 
 Any of these takes the label off."
 		;;
@@ -778,7 +778,7 @@ Any of these takes the label off."
 
 $rules
 
-So the drain added \`needs-architect\` (calef's ruling on #1792: the bot adds, and only flags removals). An answer is the ruling (\"nothing like that moved\" on a false positive included), and so is one calef already gave on this surface: record it with \`script/record-ruling $1\`. A lane that knows more than the rule does posts one \`Ask:\` comment in the fixed form (nifeos/agent_workflow \`skills/writing/SKILL.md\`, \"Asking for a ruling\") and leaves the labels alone; the repository owner reviews the ask with the label on. A hold with no ask is flagged \`hold-no-ask\` after $NM_MINUTES minutes."
+So the drain added \`needs-architect\` (calef's ruling on #1792: the bot adds, and only flags removals). An answer is the ruling (\"nothing like that moved\" on a false positive included), and so is one calef already gave on this surface: record it with \`script/record-ruling $1\`. While a rule still fires, only calef's ruling releases this hold. The repository owner leaves the label on and posts its reading of the diff as a recommendation; a provisional ruling releases nothing, and the merge drain adds back a label removed by hand. A lane that knows more than the rule does posts one \`Ask:\` comment in the fixed form (nifeos/agent_workflow \`skills/writing/SKILL.md\`, \"Asking for a ruling\") and leaves the labels alone; the repository owner reviews the ask with the label on and posts its reading as a recommendation. A hold with no ask is flagged \`hold-no-ask\` after $NM_MINUTES minutes."
 		;;
 	missing-check)
 		head=$(printf '%s' "$c" | jq -r '.head')
