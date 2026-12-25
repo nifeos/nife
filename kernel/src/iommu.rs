@@ -159,6 +159,7 @@ fn zeroed_page_frame() -> u64 {
     crate::memory::alloc_zeroed()
         .expect("no frame for an IOMMU DMA domain")
         .physical_address()
+        .get()
 }
 
 /// **Confine PCI device `rid` to exactly `regions`.** Builds a DMA domain in this architecture's

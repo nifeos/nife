@@ -898,6 +898,7 @@ pub fn revoke_region(base: u64, size: u64) {
 
 #[cfg(test)]
 mod tests {
+    use memory_address_kinds::PhysicalMemoryAddress;
     use page_tables::Flags;
 
     use super::*;
@@ -1151,7 +1152,10 @@ mod tests {
     fn revoke_unmaps_a_shared_page_from_every_address_space() {
         let mut a = AddressSpace::new(2).expect("no space A");
         let mut b = AddressSpace::new(2).expect("no space B");
-        let shared = crate::memory::alloc().expect("no frame").physical_address();
+        let shared = crate::memory::alloc()
+            .expect("no frame")
+            .physical_address()
+            .get();
         let (va_a, va_b) = (0x40_0000u64, 0x80_0000u64);
 
         a.map_physical(
@@ -1189,6 +1193,7 @@ mod tests {
             "B still maps the revoked page"
         );
 
+        let shared = PhysicalMemoryAddress::new(shared);
         crate::memory::free(page_frames::PageFrame::from_physical_address(shared));
     }
 
@@ -1236,7 +1241,10 @@ mod tests {
     #[test_case]
     fn forgetting_one_mapping_keeps_the_record_of_another() {
         let mut space = AddressSpace::new(2).expect("no space");
-        let page = crate::memory::alloc().expect("no frame").physical_address();
+        let page = crate::memory::alloc()
+            .expect("no frame")
+            .physical_address()
+            .get();
         let (kept, forgotten) = (0x40_0000u64, 0x80_0000u64);
         for va in [kept, forgotten] {
             space
@@ -1257,6 +1265,7 @@ mod tests {
         );
 
         mmu::unmap_user_at(space.root(), VirtualCpuAddress::new(forgotten));
+        let page = PhysicalMemoryAddress::new(page);
         crate::memory::free(page_frames::PageFrame::from_physical_address(page));
     }
 
@@ -1267,7 +1276,10 @@ mod tests {
     #[test_case]
     fn a_kernel_executable_alias_of_a_writable_page_is_refused() {
         let mut space = AddressSpace::new(2).expect("no space");
-        let page = crate::memory::alloc().expect("no frame").physical_address();
+        let page = crate::memory::alloc()
+            .expect("no frame")
+            .physical_address()
+            .get();
         let (writable, alias) = (0x40_0000u64, 0x80_0000u64);
         space
             .map_physical(
@@ -1293,6 +1305,7 @@ mod tests {
         );
 
         revoke_page_frame(page);
+        let page = PhysicalMemoryAddress::new(page);
         crate::memory::free(page_frames::PageFrame::from_physical_address(page));
     }
 
@@ -1333,7 +1346,10 @@ mod tests {
     #[test_case]
     fn an_exhausted_budget_refuses_the_record_not_the_safety() {
         let mut space = AddressSpace::new(0).expect("no space");
-        let shared = crate::memory::alloc().expect("no frame").physical_address();
+        let shared = crate::memory::alloc()
+            .expect("no frame")
+            .physical_address()
+            .get();
 
         // A 0-content space has about 15 spendable pages, and 4096 mappings need 25 log pages at
         // `LOG_ENTRIES` (170) a page, plus about 8 table pages, so the budget runs out mid-loop. An
@@ -1360,6 +1376,7 @@ mod tests {
             crate::memory_region::usage(0).map(|(_, p)| p).unwrap_or(0),
         );
 
+        let shared = PhysicalMemoryAddress::new(shared);
         crate::memory::free(page_frames::PageFrame::from_physical_address(shared));
     }
 
@@ -1433,7 +1450,10 @@ mod tests {
         };
         // A new space already maps its current-CPU page; the aliases are counted past it.
         let before = count(space.root());
-        let shared = crate::memory::alloc().expect("no frame").physical_address();
+        let shared = crate::memory::alloc()
+            .expect("no frame")
+            .physical_address()
+            .get();
         for i in 0..MAPPINGS {
             space
                 .map_physical(
@@ -1452,6 +1472,7 @@ mod tests {
         );
 
         revoke_page_frame(shared);
+        let shared = PhysicalMemoryAddress::new(shared);
         crate::memory::free(page_frames::PageFrame::from_physical_address(shared));
     }
 }

@@ -14,6 +14,7 @@
 use driver_process_contract::non_volatile_memory_express::{
     BringUpError, DIRECT_MEMORY_ACCESS_PAGES,
 };
+use memory_address_kinds::PhysicalMemoryAddress;
 
 /// One transfer unit: a filesystem block, the same unit the blk-IPC protocol moves, so the EL0
 /// block server serves the FS server without a translation layer.
@@ -108,7 +109,7 @@ pub fn find_and_confine() -> Result<Found, Absent> {
         // The device's own DMA run, and in a shipped boot nothing else: the controller faults on
         // any address outside it.
         let own = page_tables::domain::DirectMemoryAccessRegion {
-            base: memory_address_kinds::PhysicalMemoryAddress::new(dma),
+            base: dma,
             size: DIRECT_MEMORY_ACCESS_PAGES * page_frames::FRAME_BYTES,
             writable: true,
         };
@@ -117,7 +118,7 @@ pub fn find_and_confine() -> Result<Found, Absent> {
         let extra = {
             let escape = ESCAPE_TARGET.load(core::sync::atomic::Ordering::Relaxed);
             (escape != 0).then_some(page_tables::domain::DirectMemoryAccessRegion {
-                base: memory_address_kinds::PhysicalMemoryAddress::new(escape),
+                base: PhysicalMemoryAddress::new(escape),
                 size: page_frames::FRAME_BYTES,
                 writable: true,
             })
@@ -130,14 +131,14 @@ pub fn find_and_confine() -> Result<Found, Absent> {
         };
         if let Err(why) = confined {
             // The controller was never enabled and its DMA stays blocked, so nothing reads the run.
-            free_run(dma);
+            free_run(dma.get());
             return Err(Absent::Unconfined { rid: dev.rid, why });
         }
     }
     Ok(Found {
         bar0: dev.bar0,
         rid: dev.rid,
-        dma,
+        dma: dma.get(),
         admission,
     })
 }
@@ -178,9 +179,8 @@ pub fn free_retired_run(dma: u64) {
 /// Hand the [`DIRECT_MEMORY_ACCESS_PAGES`]-page run at `dma` back, page by page.
 fn free_run(dma: u64) {
     for page in 0..DIRECT_MEMORY_ACCESS_PAGES {
-        crate::memory::free(page_frames::PageFrame::from_physical_address(
-            dma + page * page_frames::FRAME_BYTES,
-        ));
+        let start = PhysicalMemoryAddress::new(dma + page * page_frames::FRAME_BYTES);
+        crate::memory::free(page_frames::PageFrame::from_physical_address(start));
     }
 }
 

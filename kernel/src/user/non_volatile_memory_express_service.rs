@@ -226,7 +226,8 @@ fn start_admin(image: &'static [u8], found: &Found) -> Result<Admin, Absent> {
     for frame in &mut stack {
         *frame = crate::memory::alloc_zeroed()
             .expect("no frame for the NVMe admin process's stack")
-            .physical_address();
+            .physical_address()
+            .get();
     }
     let thread = crate::sched::spawn(move || {
         let maps = admin_maps(bar0, dma, &stack);
@@ -603,9 +604,11 @@ impl DmaEscape {
         }
         crate::non_volatile_memory_express::free_retired_run(self.dma);
         for &frame in &self.admin.stack {
+            let frame = memory_address_kinds::PhysicalMemoryAddress::new(frame);
             crate::memory::free(page_frames::PageFrame::from_physical_address(frame));
         }
-        crate::memory::free(page_frames::PageFrame::from_physical_address(self.victim));
+        let page = memory_address_kinds::PhysicalMemoryAddress::new(self.victim);
+        crate::memory::free(page_frames::PageFrame::from_physical_address(page));
         crate::sched::reclaim_region(self.ep_region).is_ok()
     }
 }
@@ -624,7 +627,7 @@ pub fn start_dma_escape(image: &'static [u8]) -> Option<DmaEscape> {
     // The victim, outside any run find_and_confine will confine the controller to. Planted with
     // the canary before the controller is enabled, so a landed escape is the only thing that could
     // change it.
-    let victim = crate::memory::alloc()?.physical_address();
+    let victim = crate::memory::alloc()?.physical_address().get();
     // SAFETY: a freshly allocated frame, reached through the direct map; nothing else names it yet.
     unsafe {
         core::ptr::write_bytes(

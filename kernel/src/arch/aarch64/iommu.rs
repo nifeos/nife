@@ -196,12 +196,12 @@ fn zeroed_page_frame(what: &str) -> u64 {
     // SAFETY: a fresh frame, reachable through the direct map, owned by this module from here on.
     unsafe {
         core::ptr::write_bytes(
-            phys_to_virt(pa) as *mut u8,
+            phys_to_virt(pa.get()) as *mut u8,
             0,
             page_frames::FRAME_BYTES as usize,
         );
     }
-    pa
+    pa.get()
 }
 
 /// Set bits in CR0 and wait for CR0ACK to confirm. The ack register exists because CR0 changes
@@ -522,8 +522,10 @@ fn leaf_at(s: &mut Smmu, index: usize) -> Option<(Leaf, bool)> {
         };
         return Some((leaf, false));
     }
-    let stream_table_entries = crate::memory::alloc_zeroed()?.physical_address();
+    let stream_table_entries = crate::memory::alloc_zeroed()?.physical_address().get();
     let Some(context_descriptors) = crate::memory::alloc_zeroed() else {
+        let stream_table_entries =
+            memory_address_kinds::PhysicalMemoryAddress::new(stream_table_entries);
         crate::memory::free(page_frames::PageFrame::from_physical_address(
             stream_table_entries,
         ));
@@ -531,7 +533,7 @@ fn leaf_at(s: &mut Smmu, index: usize) -> Option<(Leaf, bool)> {
     };
     let leaf = Leaf {
         stream_table_entries,
-        context_descriptors: context_descriptors.physical_address(),
+        context_descriptors: context_descriptors.physical_address().get(),
     };
     // The leaf's 64 STEs are zero, so invalid: publish them before the descriptor that makes the
     // SMMU walk them.

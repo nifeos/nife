@@ -60,7 +60,8 @@ pub(super) fn boot_usb_keyboard() -> Option<usb_keyboard_service::Wiring> {
 pub(super) fn boot_clock_page() -> u64 {
     let page = crate::memory::alloc_zeroed()
         .expect("no frame for the clock page")
-        .physical_address();
+        .physical_address()
+        .get();
     BOOT_CLOCK_PAGE.store(page, core::sync::atomic::Ordering::Release);
     page
 }
@@ -254,7 +255,8 @@ fn boot_virtual_io_mmio_device(
     // driver's own first read.
     let dma = crate::memory::alloc_contiguous_zeroed(1)
         .expect("no DMA frame for a boot virtio device")
-        .physical_address();
+        .physical_address()
+        .get();
     // Its physical base goes in the page's tail
     // ([`DIRECT_MEMORY_ACCESS_REGION_BASE_PHYSICAL_ADDRESS_WORD_OFFSET`]).
     write_dma_phys(dma);
@@ -268,6 +270,7 @@ fn boot_virtual_io_mmio_device(
         FRAME_BYTES,
         None,
     ) else {
+        let dma = PhysicalMemoryAddress::new(dma);
         crate::memory::free(page_frames::PageFrame::from_physical_address(dma));
         return None;
     };
@@ -281,6 +284,7 @@ fn boot_virtual_io_mmio_device(
         None,
     ) {
         crate::virtual_io::unregister(vid);
+        let dma = PhysicalMemoryAddress::new(dma);
         crate::memory::free(page_frames::PageFrame::from_physical_address(dma));
         return None;
     }
@@ -313,7 +317,8 @@ pub(super) fn boot_config_page() -> u64 {
     // Zeroed, so a previous occupant's bytes are not visible through the tail past `PAGE_CONTENT_BYTES`.
     let phys = crate::memory::alloc_zeroed()
         .expect("no frame for the config page")
-        .physical_address();
+        .physical_address()
+        .get();
     // SAFETY: `phys` names that frame, direct-mapped and owned by nobody else yet, and `bytes` is
     // `PAGE_CONTENT_BYTES` long, far under `FRAME_BYTES`, so the copy does not run past the frame.
     unsafe {

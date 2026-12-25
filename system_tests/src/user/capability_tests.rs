@@ -50,7 +50,8 @@ fn a_user_client_moves_data_through_shared_memory() {
     // moment to reclaim it, and one page is a fine price for the test.
     let shared = crate::memory::alloc()
         .expect("no shared frame")
-        .physical_address();
+        .physical_address()
+        .get();
 
     // The server: a kernel thread that reads the shared page and records the first message.
     sched::spawn(move || {
@@ -149,7 +150,10 @@ fn map_physical_maps_a_shared_frame_and_a_device_page() {
     let device_phys = mmu::VIRTUAL_IO_MMIO_BASE;
 
     let mut space = AddressSpace::new(2).expect("no address space");
-    let frame = crate::memory::alloc().expect("no frame").physical_address();
+    let frame = crate::memory::alloc()
+        .expect("no frame")
+        .physical_address()
+        .get();
 
     space
         .map_physical(
@@ -181,6 +185,7 @@ fn map_physical_maps_a_shared_frame_and_a_device_page() {
         );
         assert!(dev_f.is_user_accessible() && dev_f.is_writable());
     });
+    let frame = memory_address_kinds::PhysicalMemoryAddress::new(frame);
     crate::memory::free(PageFrame::from_physical_address(frame));
     drop(space);
 }

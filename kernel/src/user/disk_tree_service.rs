@@ -48,7 +48,9 @@ pub(crate) fn start(fs_window_zero: u64) -> Option<DiskTree> {
     let window = ::driver_process_contract::non_volatile_memory_express::DISK_TREE_WINDOW;
     let blk = disk.client_capability(window);
     let staged = disk.window_phys(window);
-    let pool = crate::memory::alloc_contiguous_zeroed(POOL_PAGES)?.physical_address();
+    let pool = crate::memory::alloc_contiguous_zeroed(POOL_PAGES)?
+        .physical_address()
+        .get();
     let request = crate::sched::create_rendezvous();
     let report = crate::sched::create_rendezvous();
 

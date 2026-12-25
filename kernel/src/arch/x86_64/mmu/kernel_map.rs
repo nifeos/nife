@@ -9,6 +9,8 @@
 //! Name: provisional (lane `maintainer/last-three-over-2000`, 2026-10-12 UTC), for the module and
 //! the file.
 
+use memory_address_kinds::PhysicalMemoryAddress;
+
 use super::*;
 
 /// The physical address of the page-table root the CPU is currently walking (`CR3`, with the
@@ -114,7 +116,7 @@ pub fn initialize() {
     // SAFETY: a fresh frame from the allocator, reachable through the boot tables' direct map. Zero
     // it before the hardware could ever walk it.
     unsafe {
-        (*phys_to_ptr(PhysicalMemoryAddress::new(root))).entries = [0; page_tables::ENTRIES];
+        (*phys_to_ptr(root)).entries = [0; page_tables::ENTRIES];
     }
 
     // SAFETY: `root` is zeroed and page-aligned; `phys_to_ptr` is valid because `boot.s` installed
@@ -122,7 +124,7 @@ pub fn initialize() {
     // addressable through it (nifeos/record:notes/x86-port/kernel-page-tables.md's BUGS has the >4 GiB case).
     let mut mapper = unsafe {
         Mapper::<_, _, Ia32e>::new(
-            PhysicalMemoryAddress::new(root),
+            root,
             Half::High,
             table_frame as fn() -> _,
             phys_to_ptr as fn(_) -> _,
@@ -142,9 +144,9 @@ pub fn initialize() {
 
     // SAFETY: `verify` just walked these tables and asserted they cover this function's own code,
     // this CPU's stack, and the direct map every pointer already in flight was derived through.
-    unsafe { install(root) };
+    unsafe { install(root.get()) };
 
-    KERNEL_ROOT.store(root, Ordering::Relaxed);
+    KERNEL_ROOT.store(root.get(), Ordering::Relaxed);
 }
 
 /// Install the tables rooted at physical `root` by writing `CR3`.

@@ -97,7 +97,8 @@ pub fn start(image: &'static [u8], entropy: RendezvousId) -> Wiring {
         // Zeroed, so no one else's bytes sit where key material will go.
         let phys = crate::memory::alloc_zeroed()
             .expect("no frame for the credential service's stack")
-            .physical_address();
+            .physical_address()
+            .get();
         maps[k + 2] = Mapping {
             va: USER_STACK_VA - (k as u64 + 1) * FRAME_BYTES,
             phys,
@@ -199,6 +200,7 @@ fn page_frame() -> u64 {
     crate::memory::alloc_zeroed()
         .expect("no frame for a credential page")
         .physical_address()
+        .get()
 }
 
 /// Unpack the `k`th reply code from a `credentialer_test_client` report's second word. One byte per code; see
