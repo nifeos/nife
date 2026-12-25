@@ -178,7 +178,7 @@ memory_address_kinds = { version = "0.1.0-pre.1", git = "https://github.com/part
 # driver is mapped and the handoff it is spawned with. The kernel's extensible_host_controller_interface
 # module is its volatile half, the same split as `pci` above. The window, the
 # handoff and the driver's bring-up report are `driver_process_contract`'s.
-extensible_host_controller_interface = { version = "0.1.0-pre.9", git = "https://github.com/partsfoundry/extensible_host_controller_interface", rev = "a7f653496a2d9568b127530220b6ffb6380fc3ba" }
+extensible_host_controller_interface = { version = "0.1.0-pre.10", git = "https://github.com/partsfoundry/extensible_host_controller_interface", rev = "2ae91133576c43cb04a7e8564a0ebbcb1e2a36f8" }
 static_elf = "0.1.0"
 page_frames = { version = "0.1.0", git = "https://github.com/partsfoundry/page_frames", rev = "1554790c81baffbe94d0bb292bbf494729d944b9" }
 intrusive_queue = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/intrusive_queue", rev = "cee2b5935d74fafbf10c62e7b9e8adb2c89570bd" }

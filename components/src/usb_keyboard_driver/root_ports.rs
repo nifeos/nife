@@ -130,7 +130,7 @@ impl Host {
         }
         barrier();
         self.set_reg64(
-            self.op(registers::DEVICE_CONTEXT_BASE_PHYSICAL_ADDRESS_ARRAY_POINTER_REGISTER),
+            self.op(registers::DEVICE_CONTEXT_BASE_ADDRESS_ARRAY_POINTER_REGISTER),
             phys(direct_memory_access::DEVICE_CONTEXT_ARRAY),
         );
         self.set_reg64(
@@ -159,7 +159,7 @@ impl Host {
         );
         self.set_reg64(
             self.capabilities
-                .interrupter(registers::EVENT_RING_SEGMENT_TABLE_BASE_PHYSICAL_ADDRESS_REGISTER),
+                .interrupter(registers::EVENT_RING_SEGMENT_TABLE_BASE_ADDRESS_REGISTER),
             phys(direct_memory_access::EVENT_SEGMENT_TABLE),
         );
         self.set_reg(

@@ -320,7 +320,7 @@ mod tests {
                     no_operation_command(),
                 ))
                 .expect("every earlier command was reported complete");
-            ring.complete(ring.entry_physical_address(p.index))
+            ring.complete(ring.entry_direct_memory_access_bus_address(p.index))
                 .expect("the command just placed is outstanding");
             assert_eq!(p.transfer_request_block.kind(), NO_OPERATION_COMMAND);
             if links > 0 && p.index == 0 {
