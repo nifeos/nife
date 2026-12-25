@@ -20,10 +20,9 @@ cd "$(dirname "$0")/.."
 # the parent has changed directory by then (helpers/heavy-slot.sh says the same about "$0").
 self="$(pwd)/script/verify"
 
-# Help comes first: nothing below may run before it is answered, because script/kani-install
-# replaces the Kani every worktree shares.
-case "${1:-}" in
--h | --help)
+# Help comes first, wherever -h or --help stands among the arguments: nothing below may run before it
+# is answered, because script/kani-install replaces the Kani every worktree shares.
+usage() {
 	cat <<'USAGE'
 script/verify: run the machine-checked proofs (Kani) over the pure-logic crates.
 
@@ -36,9 +35,15 @@ usage: script/verify [cargo kani argument...]                 prove every crate 
 Every form that proves first installs the Kani that .kani-version pins, replacing the one in
 the home directory, unless VERIFY_CARGO_KANI names another cargo kani to run.
 USAGE
-	exit 0
-	;;
-esac
+}
+for arg in "$@"; do
+	case "$arg" in
+	-h | --help)
+		usage
+		exit 0
+		;;
+	esac
+done
 
 # A heavy job, and the one that also takes Kani units (helpers/heavy_slot.py, "The Kani pool"). It
 # takes its heavy-job slot after it has parsed its options, not first as helpers/heavy-slot.sh would:

@@ -20,8 +20,9 @@
 #      carry no flag; the listing, which does not read it, is given the manifest's `unstable` keys
 #      as `-Z` flags (boot_ladder's `-Z stubbing`), and a manifest with no such
 #      table gives it none.
-#   4. `--help` and `-h` print the usage, exit 0 and call no `cargo` at all: a run that got past the
-#      help would install the pinned Kani over the one every worktree shares.
+#   4. `--help` and `-h`, first or after other arguments, print the usage, exit 0 and call no `cargo`
+#      at all: a run that got past the help would install the pinned Kani over the one every worktree
+#      shares.
 #
 # Every stage uses the scratch slot directory, so none waits on, nor takes a unit of, a real job.
 # Run by script/lint.
@@ -203,14 +204,16 @@ exit 1
 STUB
 cp "$tmp/help-bin/cargo" "$tmp/help-bin/cargo-kani"
 chmod +x "$tmp/help-bin/cargo" "$tmp/help-bin/cargo-kani"
-for flag in --help -h; do
+for args in --help -h '--only queue_lock --help'; do
 	: >"$tmp/log"
 	rc=0
+	# Unquoted on purpose: each word of $args is one argument.
+	# shellcheck disable=SC2086
 	bounded 60 env PATH="$tmp/help-bin:$PATH" NIFE_KANI_POOL=off VERIFY_STUB_LOG="$tmp/log" \
-		sh -c 'exec script/verify "$1" >"$2" 2>&1' sh "$flag" "$tmp/help.out" || rc=$?
-	[ "$rc" -eq 0 ] || { sed 's/^/  /' "$tmp/help.out" >&2; fail "script/verify $flag exited $rc, not 0"; }
+		sh -c 'out=$1; shift; exec script/verify "$@" >"$out" 2>&1' sh "$tmp/help.out" $args || rc=$?
+	[ "$rc" -eq 0 ] || { sed 's/^/  /' "$tmp/help.out" >&2; fail "script/verify $args exited $rc, not 0"; }
 	grep -q 'usage: script/verify' "$tmp/help.out" ||
-		{ sed 's/^/  /' "$tmp/help.out" >&2; fail "script/verify $flag did not print its usage"; }
-	[ ! -s "$tmp/log" ] || { sed 's/^/  /' "$tmp/log" >&2; fail "script/verify $flag called cargo"; }
+		{ sed 's/^/  /' "$tmp/help.out" >&2; fail "script/verify $args did not print its usage"; }
+	[ ! -s "$tmp/log" ] || { sed 's/^/  /' "$tmp/log" >&2; fail "script/verify $args called cargo"; }
 done
-echo "script/verify: --help and -h print the usage and call no cargo"
+echo "script/verify: --help and -h, in any position, print the usage and call no cargo"
