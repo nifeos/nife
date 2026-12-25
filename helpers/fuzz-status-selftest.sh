@@ -140,6 +140,7 @@ healthy; checks red; run; expect "host commit" FAIL
 healthy; checks pending; run; expect "host commit" UNKNOWN; exit_is 0
 
 # ---- host mode
+# The fixture home is on the real temporary filesystem, so a case that expects exit 0 passes a zero disk floor.
 healthy; run --host --disk-floor-gib 0
 for c in "service active" "publish timer" "slot iteration" follow-main "output directory" "slot worktrees" "corpus growth" "disk free"; do
     expect "$c" PASS
