@@ -127,7 +127,7 @@ pub(crate) fn screen_boot(arch: &str) -> bool {
         .is_some_and(|text| serial_console::HEADS.self_test().is_in(text))
     {
         let started = std::time::Instant::now();
-        wait_for_the_serial_copy(
+        wait_until_serial_copy_has_arrived(
             read_so_far,
             || matches!(child.try_wait(), Ok(None)),
             || started.elapsed(),
@@ -282,7 +282,7 @@ fn screen_showed_the_tour(seen: Option<&str>, arch: &str, shot: &std::path::Path
 ///
 /// Name: provisional. Considered `wait_for_serial_marker`, since the wait also ends on silence or an
 /// exit.
-fn wait_for_the_serial_copy(
+fn wait_until_serial_copy_has_arrived(
     transcript: impl Fn() -> String,
     mut still_running: impl FnMut() -> bool,
     elapsed: impl Fn() -> std::time::Duration,
@@ -446,7 +446,7 @@ mod tests {
         let transcript = std::cell::RefCell::new(String::new());
         let quiet = std::time::Duration::from_secs(SERIAL_IDLE_SECONDS);
         let poll = std::time::Duration::from_secs(10);
-        let arrived = wait_for_the_serial_copy(
+        let arrived = wait_until_serial_copy_has_arrived(
             || transcript.borrow().clone(),
             || true,
             || clock.get(),
@@ -475,7 +475,7 @@ mod tests {
         let clock = std::cell::Cell::new(std::time::Duration::ZERO);
         let quiet = std::time::Duration::from_secs(SERIAL_IDLE_SECONDS);
         let poll = std::time::Duration::from_secs(10);
-        let arrived = wait_for_the_serial_copy(
+        let arrived = wait_until_serial_copy_has_arrived(
             String::new,
             || true,
             || clock.get(),
