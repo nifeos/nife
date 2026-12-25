@@ -560,7 +560,6 @@ fn only_an_on_screen_rectangle_becomes_a_flush() {
     );
 }
 
-/// The control page and the window list fit in one frame each, with no field overlapping another.
 /// The scene's coordinates assume this screen.
 #[test]
 fn the_screen_is_the_size_the_scene_was_laid_out_for() {
