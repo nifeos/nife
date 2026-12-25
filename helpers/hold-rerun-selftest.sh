@@ -143,6 +143,9 @@ check never-settles 3 "" "" "$(busy 14 '["never"]')" "" "PR #1," abc123 "run 14 
 check cancelled-every-time 3 "11 11 11" "" "$(gone 11 "$always")" "" "PR #1," abc123 "run 11 "
 check reads-fail-always 2 "" "" "$(ok 11)" '"fail": 99'
 check one-read-fails 0 "" "" "$(ok 11)" '"fail": 1'
+check last-pass-reruns-nothing 3 "11 11" "" "$(gone 11 "$always")" '"fail": 1' "run 11 is cancelled"
+check moved-head-has-no-run 3 "11" "" "$(gone 11)" '"heads": ["abc123", "def456"]' \
+	"head def456: no hold run is listed yet; run helpers"
 
 # The workflow's `run:` block, run as written against a helper that exits with a given code: 0 and
 # 1 leave the job green, anything else fails it.
