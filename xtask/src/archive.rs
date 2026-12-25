@@ -472,7 +472,9 @@ pub(crate) fn has_initial_ramdisk_x86() -> bool {
 /// `initial_ramdisk_aarch64`: the question shape asks a `bool` `is_`, `has_`, `can_` or a finite
 /// verb.
 pub(crate) fn has_initial_ramdisk_aarch64() -> bool {
-    let Some(mut blobs) = declared_program_blobs("initial-ramdisk-aarch64", bin_elf) else {
+    let Some(mut blobs) =
+        declared_program_blobs("initial-ramdisk-aarch64", |name| bin_elf(name, TARGET))
+    else {
         return false;
     };
     let Some(elsewhere) =
