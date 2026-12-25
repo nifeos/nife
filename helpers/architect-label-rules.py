@@ -6775,7 +6775,7 @@ USAGE = (
     "               base yields less what the ruled pull request N at REV already carries; a PR\n"
     "               whose --label is architect-ruled or held-by-lane yields nothing; exits 4 when\n"
     "               MAIN and HEAD share no merge base\n"
-    "  --ask        read this tool's own report on stdin, print each finding's question for calef\n"
+    "  --ask        read this tool's own report on stdin, print each finding's question for an architect\n"
     "  --diff-command   print the git diff command whose output the rules read (add BASE HEAD)\n"
     "  (no args)    read a unified diff on stdin, print each rule that fired, "
     "exit 0 if any did"
