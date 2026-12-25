@@ -469,9 +469,8 @@ fn the_iommu_faults_a_dma_that_escapes_the_domain() {
 
     provoke_iommu_escape(id, PhysicalMemoryAddress::new(victim));
 
-    // Poll the fault/event queue. QEMU may serve the kick after `notify_queue(0)` returns, so the
-    // bounded spin polls the IOMMU's fault queue and the loop bound turns "no fault ever" into a
-    // failure, not a hang.
+    // QEMU may serve the kick after `notify_queue(0)` returns, so the bounded spin polls the
+    // IOMMU's fault queue and the loop bound turns "no fault ever" into a failure, not a hang.
     let mut fault = None;
     for _ in 0..2_000_000 {
         if let Some(f) = crate::iommu::take_fault() {

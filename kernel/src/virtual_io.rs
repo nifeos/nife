@@ -1274,8 +1274,6 @@ pub(crate) fn provoke_write_to_shadow(id: u64) -> Option<u16> {
     let desc = at_offset(base, DESCRIPTOR_TABLE_OFFSET_BYTES);
     let avail = at_offset(base, AVAILABLE_RING_OFFSET_BYTES);
     let used = at_offset(dev.shadow_base, USED_RING_OFFSET_BYTES);
-    // One read request: header, data and status, past every queue's ring block and inside the one
-    // frame. used.flags is the canary.
     let header = at_offset(base, MAXIMUM_QUEUES as u64 * RING_BLOCK_BYTES);
     let (data, status) = (at_offset(header, 0x40), at_offset(header, 0x240));
     direct_memory_access_write64(header, u64::from(BLOCK_REQUEST_READ)); // type, then reserved
@@ -1299,8 +1297,7 @@ pub(crate) fn provoke_write_to_shadow(id: u64) -> Option<u16> {
             len | u64::from(flags) << 32 | u64::from(next) << 48,
         );
     }
-    // avail = { flags NO_INTERRUPT (so the completion raises no interrupt), idx = 1, ring[0] = head
-    // 0 }; used = { flags canary, idx = 0 }.
+    // avail = { flags NO_INTERRUPT, idx = 1, ring[0] = head 0 }; used.flags is the canary.
     direct_memory_access_write16(avail, AVAILABLE_FLAG_NO_INTERRUPT);
     direct_memory_access_write16(at_offset(avail, 2), 1);
     direct_memory_access_write16(at_offset(avail, 4), 0);
