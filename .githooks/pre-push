@@ -183,7 +183,44 @@ else
     if ! wait "$lint_pid"; then
         lint_pid=
         echo "pre-push: script/lint --no-cargo failed; CI runs these checks too and will fail the same way." >&2
-        tail -n 15 "$out" | sed 's/^/  | /' >&2
+        awk '
+            { line[NR] = $0 }
+            END {
+                for (i = 1; i <= NR; i++) {
+                    if (line[i] ~ /^lint: [0-9]+ of [0-9]+ sections failed/) {
+                        for (j = i + 1; j <= NR; j++) {
+                            if (line[j] ~ /^  .* \(exit [0-9]+\)$/) {
+                                name = line[j]
+                                sub(/^  /, "", name)
+                                sub(/ \(exit [0-9]+\)$/, "", name)
+                                failed[++n] = name
+                            } else {
+                                break
+                            }
+                        }
+                        break
+                    }
+                }
+                missing = (n == 0)
+                for (f = 1; f <= n; f++) {
+                    name = failed[f]
+                    start = 0
+                    for (j = 1; j <= NR; j++) {
+                        if (line[j] == "==> " name) { start = j; break }
+                    }
+                    if (start == 0) { missing = 1; continue }
+                    for (j = start; j <= NR; j++) {
+                        if (index(line[j], "lint-section-time: " name " ") == 1) break
+                        print line[j]
+                    }
+                }
+                if (missing) {
+                    first = NR - 14
+                    if (first < 1) first = 1
+                    for (j = first; j <= NR; j++) print line[j]
+                }
+            }
+        ' "$out" | sed 's/^/  | /' >&2
         echo "  Fix:    script/lint --no-cargo   (read its output, fix, commit, push again)" >&2
         echo "  Bypass: git push --no-verify" >&2
         exit 1

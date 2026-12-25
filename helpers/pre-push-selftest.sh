@@ -109,6 +109,28 @@ cat >"$repo/script/lint" <<'STUB'
 n=0
 while [ ! -f "$FLEET_DIR/started" ] && [ "$n" -lt 50 ]; do sleep 0.1; n=$((n + 1)); done
 [ -f "$FLEET_DIR/started" ] || { echo "lint stub: the fleet half had not started" >&2; exit 2; }
+if [ -e "$FLEET_DIR/lint-sections" ]; then
+	echo "==> the first section"
+	echo "the first section's detail"
+	echo "lint-section-time: the first section 0"
+	echo "==> the failing section"
+	i=0
+	while [ "$i" -lt 15 ]; do
+		if [ "$i" -eq 7 ]; then
+			echo "lint: detail from the failing section"
+		else
+			echo "the failing section's detail line $i"
+		fi
+		i=$((i + 1))
+	done
+	echo "lint-section-time: the failing section 0"
+	echo "==> the last section"
+	echo "the last section's detail"
+	echo "lint-section-time: the last section 0"
+	echo "lint: 1 of 3 sections failed. Each one's own output is above its name's ==> line:"
+	echo "  the failing section (exit 1)"
+	exit 1
+fi
 if [ "$(cat "$FLEET_DIR/lint" 2>/dev/null || echo 0)" != 0 ]; then
 	echo "lint stub: failed on purpose" >&2
 	exit 1
@@ -159,6 +181,20 @@ if [ $(($(date +%s) - t0)) -ge 10 ]; then
 	echo "$me: a failed text check waited for the fleet half" >&2
 	exit 1
 fi
+
+# A failed lint section's own output is shown, not only the run's last 15 lines: the failed
+# section's detail sits above a later passing section, and the old tail cut it off.
+reset_fleet
+: >"$FLEET_DIR/lint-sections"
+if push >"$tmp/out" 2>&1; then
+	echo "$me: a failing lint section did not fail the push" >&2
+	exit 1
+fi
+grep -q 'lint: detail from the failing section' "$tmp/out" || {
+	echo "$me: the failed section's own detail line was not shown" >&2
+	sed 's/^/  | /' "$tmp/out" >&2
+	exit 1
+}
 
 echo "pre-push selftest: the fleet half runs beside the text checks, is joined after them, and never outlasts a text failure"
 

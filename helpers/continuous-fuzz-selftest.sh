@@ -592,7 +592,13 @@ until grep -q 'back above the 20 GB floor' "$disk/journal" || [ "$waited" -ge 60
     sleep 1
     waited=$((waited + 1))
 done
-sleep 1  # let the look that follows the line run
+# Wait for the look that follows the line: a loaded host can be slower than a second between the
+# line and the look.
+waited=0
+until [ -s "$disk/looks" ] || [ "$waited" -ge 60 ]; do
+    sleep 1
+    waited=$((waited + 1))
+done
 kill "$supervisor" 2>/dev/null || true
 wait "$supervisor" 2>/dev/null || true
 want "floor: lines while low" "$(grep -c 'below the 20 GB floor' "$disk/journal")" 1
@@ -684,7 +690,12 @@ case "$STUB_CARGO_MODE" in
         exec sleep 600
         ;;
     sleep-fail)
-        sleep "$STUB_CARGO_SLEEP"
+        echo $$ > "$STUB_CARGO_PID"
+        if [ -n "${STUB_CARGO_HOLD:-}" ]; then
+            while [ ! -e "$STUB_CARGO_HOLD" ] && [ -d "${STUB_CARGO_HOLD%/*}" ]; do sleep 0.1; done
+            exit 1
+        fi
+        sleep "${STUB_CARGO_SLEEP:-0}"
         exit 1
         ;;
     fail-slot-sleep-replay)
@@ -716,6 +727,11 @@ realpython="$(command -v python3)"
 cat > "$stop/home/.cargo/bin/python3" <<STUB
 #!/bin/sh
 case "\$*" in
+    *fuzz_windows.py*awaiting-replay*)
+        if [ -n "\${STUB_CARGO_HOLD:-}" ]; then
+            while [ ! -s "$stop/cargo-pid" ] && [ -d "$stop" ]; do sleep 0.1; done
+        fi
+        ;;
     *fuzz-follow-main.py*look*)
         [ -e "$stop/follow" ] || { echo "stub look: main has not moved"; exit 1; }
         rm -f "$stop/follow"
@@ -738,7 +754,8 @@ stop_start() { # MODE
         NIFE_FUZZ_GUESTS=1 NIFE_FUZZ_FOLLOW_EVERY="${stop_follow:-0}" NIFE_FUZZ_TICK=1 \
         NIFE_FUZZ_FAILURE_BACKOFF="${stop_backoff:-0}" NIFE_FUZZ_LOADAVG="$stop/loadavg" \
         NIFE_FUZZ_QUIET_WAIT_SECONDS=0 STUB_CARGO_EXIT_DELAY="${stop_exit_delay:-}" \
-        STUB_CARGO_SLEEP="${stop_sleep:-}" KILL_LOG="${stop_kill_log:-}" \
+        STUB_CARGO_SLEEP="${stop_sleep:-}" STUB_CARGO_HOLD="${stop_hold_release:-}" \
+        KILL_LOG="${stop_kill_log:-}" \
         STUB_CARGO_ANCESTORS="${stop_ancestors:-}" "$stop/repo/helpers/continuous-fuzz.sh" > "$stop/journal" 2>&1) &
     stop_sup=$!
 }
@@ -871,33 +888,33 @@ want "five failures rows" "$(wc -l < "$stop/fuzz/state/windows.tsv" | tr -d ' ')
 # A held budget expiry waits for its replay; the cases below hook it into stop_start.
 stop_seed_held() { stop_hold 20000000000; }
 
-# A running window is not evicted by the drain. The held budget expiry waits while the slot is
-# five seconds into a build; the supervisor sets the drain, and the slot's window must run to its
-# own verdict and write its row before the slot stops, or the drain would have cut a window short
-# and lost the row and its seed. Then the replay runs and the supervisor starts again.
+# A running window is not evicted by the drain. The held budget expiry waits while the slot's
+# build is running (the stub cargo holds until released, and the supervisor's first replay look
+# waits for that build's pid), so the supervisor sets the drain with the window provably running.
+# The window's row must appear before any replay verdict, or the drain would have cut a window
+# short and lost the row and its seed. Then the replay runs and the supervisor starts again.
 stop_prepare=stop_seed_held
-stop_backoff=0
-stop_sleep=5
+stop_backoff=3
+stop_hold_release="$stop/window-hold"
 stop_start sleep-fail
 stop_wait_for_line "a drain, a running window" "$stop/journal" 'waits for its quiet replay'
-# The row for the window that was running must appear before any replay verdict: a drain that cut
-# the window short would write none, and the restarted slot would only write one later.
-waited=0
-while :; do
-    awk -F'\t' '$3 == 0 && $4 == 10000000000 && $7 == "infrastructure"' "$stop/fuzz/state/windows.tsv" 2>/dev/null | grep -q . && break
-    awk -F'\t' '$3 == "quiet-replay"' "$stop/fuzz/state/windows.tsv" 2>/dev/null | grep -q . \
-        && { kill "$stop_sup" 2>/dev/null || true; fail "a drain, a running window: the drain cut the window short"; }
-    [ "$waited" -lt 90 ] || { kill "$stop_sup" 2>/dev/null || true; fail "a drain, a running window: no row for the window that ran ($(cat "$stop/journal"))"; }
-    sleep 1
-    waited=$((waited + 1))
-done
+[ -s "$stop/cargo-pid" ] \
+    || { kill "$stop_sup" 2>/dev/null || true; fail "a drain, a running window: the build had not started when the drain was announced ($(cat "$stop/journal"))"; }
+grep -q 'quiet-replay' "$stop/fuzz/state/windows.tsv" 2>/dev/null \
+    && { kill "$stop_sup" 2>/dev/null || true; fail "a drain, a running window: a replay verdict was written while the window ran"; }
+sleep 3
+grep -q 'quiet-replay' "$stop/fuzz/state/windows.tsv" 2>/dev/null \
+    && { kill "$stop_sup" 2>/dev/null || true; fail "a drain, a running window: the drain did not wait for the running window"; }
+: > "$stop/window-hold"
+stop_wait_for_line "a drain, a running window: its row" "$stop/fuzz/state/windows.tsv" 'infrastructure'
 stop_wait_for_line "a drain, a running window: its replay" "$stop/fuzz/state/windows.tsv" 'quiet-replay'
 # The supervisor is restarting; wait for it to start a window before the stop reaches it.
 stop_wait_more_rows "a drain, a running window: restarted" 1
 kill -TERM "$stop_sup"
 stop_wait_for_exit "a drain, a running window"
 stop_prepare=
-stop_sleep=
+stop_backoff=
+stop_hold_release=
 [ "$stop_rc" -eq 0 ] || fail "a drain, a running window: exit $stop_rc, wanted 0 ($(cat "$stop/journal"))"
 want "a drain, a running window: its row" \
     "$(awk -F'	' '$3 == 0 && $4 == 10000000000 { print $4 "	" $7 }' "$stop/fuzz/state/windows.tsv")" \
@@ -908,6 +925,9 @@ want "a drain, a running window: the verdict" \
     "$(awk -F'\t' '$3 == "quiet-replay" { print $2, $4, $5, $7 }' "$stop/fuzz/state/windows.tsv")" \
     "kernel-thread 20000000000 0 replay-unconfirmed"
 want "a drain, a running window: one drain" "$(grep -c 'waits for its quiet replay' "$stop/journal")" 1
+want "a drain, a running window: the window row comes first" \
+    "$(awk -F'\t' '($3 == "quiet-replay" || ($3 == 0 && $4 == 10000000000)) { print $3 "	" $4 "	" $7; exit }' "$stop/fuzz/state/windows.tsv")" \
+    "0	10000000000	infrastructure"
 
 # A window waits: the supervisor drains its one slot, replays it (the stub build fails, so
 # replay-unconfirmed), and starts again from its commit, which installs the toolchain a second
