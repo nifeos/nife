@@ -1205,7 +1205,8 @@ fn first_generation(
 ///
 /// - **Every machine started from one image has the same filesystem UUID.** The identity is the
 ///   image's, not the machine's, so a host that mounts two such machines' disks by UUID confuses
-///   them. Two images that differ only in the kernel share it too ([`launch_volume_seed`]).
+///   them. Two images of one architecture that hold the same packages and approvals share it too,
+///   whatever their kernel or package index sources ([`launch_volume_seed`]).
 ///
 /// Name: provisional, minted 2026-11-01 (UTC) by lane
 /// milestone/990-the-base-images-first-installed-programs-table.
