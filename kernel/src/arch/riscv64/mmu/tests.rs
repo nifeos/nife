@@ -99,16 +99,16 @@ fn the_direct_map_reaches_physical_memory() {
     use crate::arch::mmu::{phys_to_virt, virt_to_phys};
 
     let frame = crate::memory::alloc().expect("out of memory");
-    let va = phys_to_virt(frame.physical_address());
+    let va = phys_to_virt(frame.physical_address().get());
 
     assert_eq!(
         virt_to_phys(va),
-        frame.physical_address(),
+        frame.physical_address().get(),
         "the transform is not reversible"
     );
 
     let (pa, flags) = crate::arch::mmu::translate(va).expect("frame is NOT in the direct map");
-    assert_eq!(pa, frame.physical_address());
+    assert_eq!(pa, frame.physical_address().get());
     assert!(flags.is_writable());
 
     // SAFETY: the allocator just gave us this frame exclusively.
@@ -211,10 +211,10 @@ fn an_allocated_frame_is_reachable_through_the_mmu() {
     use crate::arch::mmu;
 
     let frame = crate::memory::alloc().expect("out of memory");
-    let va = mmu::phys_to_virt(frame.physical_address());
+    let va = mmu::phys_to_virt(frame.physical_address().get());
     let (pa, flags) = mmu::translate(va).expect("allocated frame is NOT MAPPED");
 
-    assert_eq!(pa, frame.physical_address());
+    assert_eq!(pa, frame.physical_address().get());
     assert!(flags.is_writable());
     assert!(!flags.is_kernel_executable(), "RAM is executable");
 
@@ -246,11 +246,17 @@ fn unmap_invalidates_the_tlb() {
 
     // SAFETY: two frames the allocator just gave us exclusively, reached via the direct map.
     unsafe {
-        core::ptr::write_volatile(phys_to_virt(a.physical_address()) as *mut u64, PATTERN_A);
-        core::ptr::write_volatile(phys_to_virt(b.physical_address()) as *mut u64, PATTERN_B);
+        core::ptr::write_volatile(
+            phys_to_virt(a.physical_address().get()) as *mut u64,
+            PATTERN_A,
+        );
+        core::ptr::write_volatile(
+            phys_to_virt(b.physical_address().get()) as *mut u64,
+            PATTERN_B,
+        );
     }
 
-    mmu::map_page(test_va, a.physical_address(), Flags::kernel_data()).expect("map A");
+    mmu::map_page(test_va, a.physical_address().get(), Flags::kernel_data()).expect("map A");
 
     // SAFETY: just mapped, writable.
     let seen = unsafe { core::ptr::read_volatile(test_va as *const u64) };
@@ -260,11 +266,11 @@ fn unmap_invalidates_the_tlb() {
     let returned = mmu::unmap_page(test_va).expect("unmap");
     assert_eq!(
         returned,
-        a.physical_address(),
+        a.physical_address().get(),
         "unmap returned the wrong frame"
     );
 
-    mmu::map_page(test_va, b.physical_address(), Flags::kernel_data()).expect("map B");
+    mmu::map_page(test_va, b.physical_address().get(), Flags::kernel_data()).expect("map B");
 
     // SAFETY: mapped again, to a different frame.
     let seen = unsafe { core::ptr::read_volatile(test_va as *const u64) };
@@ -291,10 +297,10 @@ fn the_kernel_mapper_refuses_to_overwrite() {
     let va = mmu::phys_to_virt(a_physical_address_outside_every_ram_region());
     let f = crate::memory::alloc().unwrap();
 
-    mmu::map_page(va, f.physical_address(), Flags::kernel_data()).unwrap();
+    mmu::map_page(va, f.physical_address().get(), Flags::kernel_data()).unwrap();
 
     assert_eq!(
-        mmu::map_page(va, f.physical_address(), Flags::kernel_data()),
+        mmu::map_page(va, f.physical_address().get(), Flags::kernel_data()),
         Err(MapError::AlreadyMapped)
     );
 
@@ -321,7 +327,7 @@ fn a_kernel_map_flushes_the_page_it_made_valid() {
     };
     let flushes = || super::WATCHED_PAGE_FLUSHES.load(Ordering::Relaxed);
     let sweeps = || super::WATCHED_PAGE_SWEEPS.load(Ordering::Relaxed);
-    let map = || mmu::map_page(va, f.physical_address(), Flags::kernel_data());
+    let map = || mmu::map_page(va, f.physical_address().get(), Flags::kernel_data());
 
     super::WATCHED_PAGE.store(va, Ordering::Relaxed);
     zero();
@@ -339,7 +345,7 @@ fn a_kernel_map_flushes_the_page_it_made_valid() {
     mmu::unmap_page(va).unwrap();
     assert_eq!(flushes(), 2, "the unmap did not flush");
 
-    super::flush_new_leaf(va, true);
+    super::flush_new_leaf(memory_address_kinds::VirtualCpuAddress::new(va), true);
     assert_eq!(sweeps(), 1, "a new table did not sweep");
 
     super::WATCHED_PAGE.store(0, Ordering::Relaxed);

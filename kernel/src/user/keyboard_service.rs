@@ -1,5 +1,8 @@
+use core::sync::atomic::{Ordering, fence};
+
 use driver_process_contract::device_hand_off::KeyboardRole;
 use memory_address_kinds::PhysicalMemoryAddress;
+use moho_abi::compositor::{Request, input_ring};
 
 use super::*;
 use crate::capability_object::{
@@ -38,7 +41,7 @@ pub struct Wiring {
     pub intid: u32,
     /// The driver's thread, which owns the interrupt line until it is gone.
     driver: crate::thread::ThreadId,
-    head: u32,
+    taken: u32,
     /// True when the driver drives the function itself on a direct grant, behind the IOMMU,
     /// rather than through the kernel's `VirtualIo` mediation.
     ///
@@ -79,7 +82,7 @@ fn wire_found_device(d: crate::pci::PciVirtualIoDevice) -> Option<KeyboardDevice
         crate::println!("  keyboard: REFUSED, no contiguous DMA region is free");
         return None;
     };
-    let dma = dma.physical_address();
+    let dma = dma.physical_address().get();
     // Where the page is, in the page
     // (`moho_abi::virtual_io::DIRECT_MEMORY_ACCESS_REGION_BASE_PHYSICAL_ADDRESS_WORD_OFFSET`): the driver
     // reads it there rather than from `arg1`, so a supervisor that holds only the frame capability
@@ -137,7 +140,8 @@ pub fn start(image: &'static [u8]) -> Option<Wiring> {
     } = wire_found_device(d)?;
     let ring = crate::memory::alloc_zeroed()
         .expect("no frame for the input ring")
-        .physical_address();
+        .physical_address()
+        .get();
 
     let report = crate::sched::create_rendezvous();
     let doorbell = crate::sched::create_rendezvous();
@@ -184,7 +188,7 @@ pub fn start(image: &'static [u8]) -> Option<Wiring> {
         interrupt_ep,
         intid,
         driver,
-        head: 0,
+        taken: 0,
         granted_direct: false,
     })
 }
@@ -212,7 +216,8 @@ fn start_direct(
     let intid = d.intid;
     let ring = crate::memory::alloc_zeroed()
         .expect("no frame for the input ring")
-        .physical_address();
+        .physical_address()
+        .get();
     let report = crate::sched::create_rendezvous();
     let doorbell = crate::sched::create_rendezvous();
 
@@ -263,7 +268,7 @@ fn start_direct(
         interrupt_ep,
         intid,
         driver,
-        head: 0,
+        taken: 0,
         granted_direct: true,
     })
 }
@@ -271,9 +276,8 @@ fn start_direct(
 /// Give `dma`, a run of [`DMA_PAGE_FRAMES`] frames nobody else holds, back to the allocator.
 fn free_contiguous(dma: u64) {
     for k in 0..DMA_PAGE_FRAMES {
-        crate::memory::free(page_frames::PageFrame::from_physical_address(
-            dma + k * FRAME_BYTES,
-        ));
+        let page = PhysicalMemoryAddress::new(dma + k * FRAME_BYTES);
+        crate::memory::free(page_frames::PageFrame::from_physical_address(page));
     }
 }
 
@@ -298,28 +302,55 @@ impl Wiring {
         true
     }
 
-    /// Take what the driver has typed into the ring, advancing the head the way a compositor
-    /// does. Returns how many bytes landed in `out`.
+    /// Take what the driver has typed into the ring, by the reader's rule of
+    /// `moho_abi::compositor::input_ring`, advancing the consumed count the way a compositor does.
+    /// Returns how many bytes landed in `out`.
     pub fn take_typed(&mut self, out: &mut [u8]) -> usize {
-        use compositor::proto::ring;
         let base = mmu::phys_to_virt(self.ring);
-        // SAFETY: inside the ring frame this kernel allocated and shares with the driver.
-        let tail = unsafe { core::ptr::read_volatile((base + ring::TAIL) as *const u32) };
-        // The tail is published after the bytes it advertises; read it before them.
-        //
-        // PAIR: `ring_publish`'s `fence(SeqCst)` in components/src/keyboard_driver.rs.
-        core::sync::atomic::fence(core::sync::atomic::Ordering::SeqCst);
-        let mut n = 0;
-        while self.head != tail && n < out.len() {
-            let at = base + ring::BYTES + (self.head % ring::CAPACITY) as u64;
+        let produced = self.produced_count();
+        // PAIR: the release fence in `ring_publish` in components/src/keyboard_driver.rs.
+        fence(Ordering::Acquire);
+        let (first, waiting) = input_ring::unread(self.taken, produced);
+        let n = out.len().min(waiting as usize);
+        for (k, byte) in out[..n].iter_mut().enumerate() {
+            let at = base + input_ring::byte_offset_bytes(first.wrapping_add(k as u32)) as u64;
             // SAFETY: inside the ring frame.
-            out[n] = unsafe { core::ptr::read_volatile(at as *const u8) };
-            self.head = self.head.wrapping_add(1);
-            n += 1;
+            *byte = unsafe { core::ptr::read_volatile(at as *const u8) };
         }
-        // SAFETY: inside the ring frame; the head is ours to advance.
-        unsafe { core::ptr::write_volatile((base + ring::HEAD) as *mut u32, self.head) };
+        self.taken = first.wrapping_add(n as u32);
+        // PAIR: the acquire fence in `ring_push` in components/src/keyboard_driver.rs.
+        fence(Ordering::Release);
+        self.write_consumed_count();
         n
+    }
+
+    /// The ring's produced count, which the driver writes.
+    ///
+    /// Name: provisional, minted 2026-12-25 (UTC) by lane/5220-compositor-doorbell.
+    pub fn produced_count(&self) -> u32 {
+        let at = mmu::phys_to_virt(self.ring) + input_ring::PRODUCED_OFFSET_BYTES as u64;
+        // SAFETY: inside the ring frame this kernel allocated and shares with the driver.
+        unsafe { core::ptr::read_volatile(at as *const u32) }
+    }
+
+    /// Make the ring full to the driver: set the consumed count to the produced count less
+    /// [`input_ring::CAPACITY_BYTES`].
+    ///
+    /// Name: provisional, minted 2026-12-25 (UTC) by lane/5220-compositor-doorbell.
+    pub fn fill_ring(&mut self) {
+        self.taken = self
+            .produced_count()
+            .wrapping_sub(input_ring::CAPACITY_BYTES as u32);
+        // PAIR: the acquire fence in `ring_push` in components/src/keyboard_driver.rs.
+        fence(Ordering::Release);
+        self.write_consumed_count();
+    }
+
+    /// Store this side's consumed count in the ring. The caller has fenced.
+    fn write_consumed_count(&self) {
+        let at = mmu::phys_to_virt(self.ring) + input_ring::CONSUMED_OFFSET_BYTES as u64;
+        // SAFETY: inside the ring frame; the consumed count is ours to write.
+        unsafe { core::ptr::write_volatile(at as *mut u32, self.taken) };
     }
 
     /// Answer the driver's `COMMIT`, the way a compositor would after compositing. Returns the
@@ -334,8 +365,8 @@ impl Wiring {
             panic!("the keyboard driver rang without a reply capability");
         };
         assert_eq!(
-            compositor::proto::operation(m[0]),
-            compositor::proto::COMMIT,
+            Request::decode(m[0], m[2]),
+            Ok(Request::Commit),
             "the keyboard driver rang with something other than COMMIT",
         );
         crate::sched::ipc_reply(m[1], [0, 0]).expect("consume the one-shot reply");

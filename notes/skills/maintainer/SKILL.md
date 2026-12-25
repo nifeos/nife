@@ -175,8 +175,12 @@ maintainer's tooling supplies and never writes into a brief, a log or a pull req
 Decided 2026-10-25 (UTC); [notes/dependency-updates.md](https://github.com/nifeos/record/blob/main/notes/dependency-updates.md) has the whole
 practice.
 
-- A bump merges on green, except for a crate the kernel links: a minor or patch bump of one waits
-  for the kernel-class evidence in the pull request, and a major bump carries `needs-architect`.
+- [Who merges a bump](https://github.com/nifeos/record/blob/main/notes/dependency-updates.md#who-merges-a-bump)
+  is the rule. When it lets a bump merge, a maintainer session arms it in nife, since nothing there
+  disarms it when Dependabot pushes a newer version
+  ([Dependency reviews](https://github.com/nifeos/agent_workflow/blob/main/skills/queue/SKILL.md#dependency-reviews)).
+  Arm only on green, so it queues at once. Compare its head with the reviewed head before and after,
+  as "Census pull requests" does, and disarm on a mismatch.
 - Never close a Dependabot pull request to block a version: Dependabot then stops proposing it, out
   of sight of `.github/dependabot.yml`. A bump that cannot land stays open with the `bump-blocked`
   label beside a `BUGS` entry giving the reason and a re-argue date.

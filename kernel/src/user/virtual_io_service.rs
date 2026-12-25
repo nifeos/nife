@@ -47,11 +47,13 @@ fn wire(
     // Zeroed so stale RAM cannot look like a valid descriptor to the device.
     let dma = crate::memory::alloc_zeroed()
         .expect("no DMA frame for the virtio driver")
-        .physical_address();
+        .physical_address()
+        .get();
     // First, so a refused device leaves nothing else behind.
     let Some(vid) =
         crate::virtual_io::register(transport, PhysicalMemoryAddress::new(dma), FRAME_BYTES, rid)
     else {
+        let dma = PhysicalMemoryAddress::new(dma);
         crate::memory::free(page_frames::PageFrame::from_physical_address(dma));
         return None;
     };
@@ -62,6 +64,7 @@ fn wire(
     // interrupt that goes to the other one.
     if !super::route_interrupt_or_report(intid, interrupt_ep, "virtio driver", rid) {
         crate::virtual_io::unregister(vid);
+        let dma = PhysicalMemoryAddress::new(dma);
         crate::memory::free(page_frames::PageFrame::from_physical_address(dma));
         return None;
     }
@@ -494,13 +497,15 @@ impl NetworkGrant {
         // writes the real ones.
         let dma = crate::memory::alloc_zeroed()
             .expect("no DMA frame for the net server")
-            .physical_address();
+            .physical_address()
+            .get();
         let Some(vid) = crate::virtual_io::register(
             transport,
             PhysicalMemoryAddress::new(dma),
             FRAME_BYTES,
             pci.map(|d| d.rid),
         ) else {
+            let dma = PhysicalMemoryAddress::new(dma);
             crate::memory::free(page_frames::PageFrame::from_physical_address(dma));
             return None;
         };
@@ -522,7 +527,8 @@ impl NetworkGrant {
     fn give_back(&self) {
         if let NetworkGrant::Mediated { vid, dma, .. } = self {
             crate::virtual_io::unregister(*vid);
-            crate::memory::free(page_frames::PageFrame::from_physical_address(*dma));
+            let page = PhysicalMemoryAddress::new(*dma);
+            crate::memory::free(page_frames::PageFrame::from_physical_address(page));
         }
     }
 
@@ -989,7 +995,8 @@ pub fn start_attacker(image: &'static [u8]) -> Option<RendezvousId> {
         let dev = crate::virtual_io::find_block_device()?;
         let dma = crate::memory::alloc_zeroed()
             .expect("no DMA frame")
-            .physical_address();
+            .physical_address()
+            .get();
         let vid = crate::virtual_io::register(
             crate::virtual_io::Transport::Mmio {
                 mmio_phys: dev.mmio_phys,
@@ -1137,7 +1144,8 @@ pub fn start_attacker_indirect(image: &'static [u8]) -> Option<RendezvousId> {
         let dev = crate::virtual_io::find_block_device()?;
         let dma = crate::memory::alloc_zeroed()
             .expect("no DMA frame")
-            .physical_address();
+            .physical_address()
+            .get();
         let vid = crate::virtual_io::register(
             crate::virtual_io::Transport::Mmio {
                 mmio_phys: dev.mmio_phys,
@@ -1191,10 +1199,12 @@ fn spawn_attacker_on(
 ) -> Option<RendezvousId> {
     let dma = crate::memory::alloc_zeroed()
         .expect("no DMA frame")
-        .physical_address();
+        .physical_address()
+        .get();
     let Some(vid) =
         crate::virtual_io::register(transport, PhysicalMemoryAddress::new(dma), FRAME_BYTES, rid)
     else {
+        let dma = PhysicalMemoryAddress::new(dma);
         crate::memory::free(page_frames::PageFrame::from_physical_address(dma));
         return None;
     };

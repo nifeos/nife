@@ -52,15 +52,15 @@
 <path class="seg s0" d="M477.4,324.0 V278.1 Q477.4,274.1 481.4,274.1 H503.1 Q507.1,274.1 507.1,278.1 V324.0 Z"><title>2026W49, built that week: 15</title></path>
 <text class="mut" x="492.2" y="342" font-size="10" text-anchor="middle">2026W49</text>
 <text class="fg val" x="492.2" y="269.1" font-size="10" text-anchor="middle">15</text>
-<path class="seg s0" d="M522.4,324.0 V298.1 Q522.4,294.1 526.4,294.1 H548.2 Q552.2,294.1 552.2,298.1 V324.0 Z"><title>2026W50, built that week: 9</title></path>
+<path class="seg s0" d="M522.4,324.0 V294.8 Q522.4,290.8 526.4,290.8 H548.2 Q552.2,290.8 552.2,294.8 V324.0 Z"><title>2026W50, built that week: 10</title></path>
 <text class="mut" x="537.3" y="342" font-size="10" text-anchor="middle">2026W50</text>
-<text class="fg val" x="537.3" y="289.1" font-size="10" text-anchor="middle">9</text>
+<text class="fg val" x="537.3" y="285.8" font-size="10" text-anchor="middle">10</text>
 <path class="seg s0" d="M567.5,324.0 V301.4 Q567.5,297.4 571.5,297.4 H593.3 Q597.3,297.4 597.3,301.4 V324.0 Z"><title>2026W51, built that week: 8</title></path>
 <text class="mut" x="582.4" y="342" font-size="10" text-anchor="middle">2026W51</text>
 <text class="fg val" x="582.4" y="292.4" font-size="10" text-anchor="middle">8</text>
-<path class="seg s0" d="M612.6,324.0 V311.4 Q612.6,307.4 616.6,307.4 H638.3 Q642.3,307.4 642.3,311.4 V324.0 Z"><title>2026W52, built that week: 5</title></path>
+<path class="seg s0" d="M612.6,324.0 V308.1 Q612.6,304.1 616.6,304.1 H638.3 Q642.3,304.1 642.3,308.1 V324.0 Z"><title>2026W52, built that week: 6</title></path>
 <text class="mut" x="627.5" y="342" font-size="10" text-anchor="middle">2026W52</text>
-<text class="fg val" x="627.5" y="302.4" font-size="10" text-anchor="middle">5</text>
+<text class="fg val" x="627.5" y="299.1" font-size="10" text-anchor="middle">6</text>
 <line class="tr" x1="86.5" y1="227.3" x2="131.6" y2="224.5" stroke-width="2"/>
 <line class="tr" x1="131.6" y1="224.5" x2="176.7" y2="211.2" stroke-width="2"/>
 <line class="tr" x1="176.7" y1="211.2" x2="221.8" y2="205.6" stroke-width="2"/>
@@ -70,9 +70,9 @@
 <line class="tr" x1="357.0" y1="214.0" x2="402.1" y2="209.7" stroke-width="2"/>
 <line class="tr" x1="402.1" y1="209.7" x2="447.2" y2="208.6" stroke-width="2"/>
 <line class="tr" x1="447.2" y1="208.6" x2="492.2" y2="217.6" stroke-width="2"/>
-<line class="tr" x1="492.2" y1="217.6" x2="537.3" y2="218.6" stroke-width="2"/>
-<line class="tr" x1="537.3" y1="218.6" x2="582.4" y2="232.9" stroke-width="2"/>
-<line class="tr" x1="582.4" y1="232.9" x2="627.5" y2="245.0" stroke-width="2"/>
+<line class="tr" x1="492.2" y1="217.6" x2="537.3" y2="218.4" stroke-width="2"/>
+<line class="tr" x1="537.3" y1="218.4" x2="582.4" y2="232.7" stroke-width="2"/>
+<line class="tr" x1="582.4" y1="232.7" x2="627.5" y2="244.5" stroke-width="2"/>
 <circle class="trd" cx="86.5" cy="227.3" r="3"><title>2026W40, trailing mean, fewer than 13 weeks: 29.1</title></circle>
 <circle class="trd" cx="131.6" cy="224.5" r="3"><title>2026W41, trailing 13-week mean: 29.9</title></circle>
 <circle class="trd" cx="176.7" cy="211.2" r="3"><title>2026W42, trailing 13-week mean: 33.9</title></circle>
@@ -83,9 +83,9 @@
 <circle class="trd" cx="402.1" cy="209.7" r="3"><title>2026W47, trailing 13-week mean: 34.4</title></circle>
 <circle class="trd" cx="447.2" cy="208.6" r="3"><title>2026W48, trailing 13-week mean: 34.7</title></circle>
 <circle class="trd" cx="492.2" cy="217.6" r="3"><title>2026W49, trailing 13-week mean: 32.0</title></circle>
-<circle class="trd" cx="537.3" cy="218.6" r="3"><title>2026W50, trailing 13-week mean: 31.7</title></circle>
-<circle class="trd" cx="582.4" cy="232.9" r="3"><title>2026W51, trailing 13-week mean: 27.4</title></circle>
-<circle class="trd" cx="627.5" cy="245.0" r="3"><title>2026W52, trailing 13-week mean: 23.8</title></circle>
+<circle class="trd" cx="537.3" cy="218.4" r="3"><title>2026W50, trailing 13-week mean: 31.8</title></circle>
+<circle class="trd" cx="582.4" cy="232.7" r="3"><title>2026W51, trailing 13-week mean: 27.5</title></circle>
+<circle class="trd" cx="627.5" cy="244.5" r="3"><title>2026W52, trailing 13-week mean: 23.9</title></circle>
 <line class="tr" x1="672" y1="69" x2="683" y2="69" stroke-width="2"/>
 <text class="fg" y="74" font-size="11"><tspan x="689" dy="0">trailing 13-week mean</tspan></text>
 <line class="tr" x1="672" y1="88" x2="683" y2="88" stroke-width="2" stroke-dasharray="4 3"/>

@@ -366,7 +366,7 @@ pub(crate) fn doorbell_page() -> Option<u64> {
 /// Allocate `count` contiguous zeroed frames on `align` frames, or say why not.
 fn frames(count: usize, align: usize, what: &'static str) -> Result<u64, &'static str> {
     crate::memory::alloc_contiguous_aligned_zeroed(count, align)
-        .map(|f| f.physical_address())
+        .map(|f| f.physical_address().get())
         .ok_or(what)
 }
 
@@ -523,7 +523,7 @@ pub(crate) fn allocate(device: u32) -> Option<(u32, crate::pci::MsiTarget)> {
             let mapped = ITS
                 .lock()
                 .as_mut()
-                .and_then(|its| its.map(device, table.physical_address()));
+                .and_then(|its| its.map(device, table.physical_address().get()));
             let Some((slot, used_table)) = mapped else {
                 crate::memory::free(table);
                 return None;

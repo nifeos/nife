@@ -20,6 +20,7 @@ use driver_process_contract::extensible_host_controller_interface::{
     Handoff, WindowRefusal, direct_memory_access,
 };
 use extensible_host_controller_interface::{Capabilities, extended_capabilities, registers};
+use memory_address_kinds::PhysicalMemoryAddress;
 
 use crate::arch::mmu;
 
@@ -124,7 +125,7 @@ pub fn bring_up() -> Result<Found, Absent> {
     // The VL805 addresses 36 bits (`pci::direct_memory_access_address_bits`), so a region past its
     // reach is refused whether or not an IOMMU confines it.
     let reach_bits = crate::pci::direct_memory_access_address_bits(dev.vendor_and_device);
-    let region_end = dma + pages * page_frames::FRAME_BYTES;
+    let region_end = dma.get() + pages * page_frames::FRAME_BYTES;
     let out_of_reach = reach_bits < 64 && region_end > 1u64 << reach_bits;
     // An admission the IOMMU does not confine is the owner's opt-in on a proven board, and there
     // is no unit to attach to.
@@ -141,16 +142,15 @@ pub fn bring_up() -> Result<Found, Absent> {
             .is_err())
     {
         for page in 0..pages {
-            crate::memory::free(page_frames::PageFrame::from_physical_address(
-                dma + page * page_frames::FRAME_BYTES,
-            ));
+            let start = PhysicalMemoryAddress::new(dma.get() + page * page_frames::FRAME_BYTES);
+            crate::memory::free(page_frames::PageFrame::from_physical_address(start));
         }
         return Err(Absent::Unconfined);
     }
     Ok(Found {
         bar0: dev.bar0,
         handoff: Handoff {
-            data_plane_physical_address: dma,
+            data_plane_physical_address: dma.get(),
             direct_memory_access_pages: pages as u32,
             // `register_window` never sets a bit at or above `MAXIMUM_REGISTER_PAGES` (16).
             registers: registers as u16,

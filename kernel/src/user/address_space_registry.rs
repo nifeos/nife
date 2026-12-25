@@ -3,6 +3,8 @@
 //!
 //! Name: provisional (milestone 812's lane, 2026-10-10 UTC).
 
+use memory_address_kinds::PhysicalMemoryAddress;
+
 use super::*;
 
 /// **How many address spaces the registry can name at once: every one the machine can hold.**
@@ -48,7 +50,7 @@ pub enum Holder {
 #[derive(Clone, Copy)]
 pub struct BoundSpace {
     name: u64,
-    root: u64,
+    root: PhysicalMemoryAddress,
     ttbr0: u64,
     current_cpu_page: Option<u64>,
 }
@@ -83,7 +85,7 @@ impl BoundSpace {
     }
 
     /// The physical address of the space's root table.
-    pub fn root(&self) -> u64 {
+    pub fn root(&self) -> PhysicalMemoryAddress {
         self.root
     }
 
@@ -147,6 +149,7 @@ pub fn user_address_space_create(region: u64) -> Result<u64, moho_abi::Error> {
         region,
         crate::memory_region::ObjectKind::AddressSpace,
     )
+    .map(PhysicalMemoryAddress::new)
     .ok_or(moho_abi::Error::OutOfMemory)?;
     mmu::share_kernel_half(root); // RISC-V single-satp: the process root carries the kernel high half
 
@@ -240,7 +243,7 @@ pub fn user_address_space_map(
 /// root resolves it under [`with_user_address_space`] instead, as `moho_abi::address_space::LIST`
 /// does.
 #[cfg(any(test, feature = "system_tests"))]
-pub fn user_address_space_root(name: u64) -> Option<u64> {
+pub fn user_address_space_root(name: u64) -> Option<PhysicalMemoryAddress> {
     USER_SPACES
         .lock()
         .get(space_entry(name))
@@ -315,11 +318,11 @@ pub(crate) fn take_thread_page(name: u64) -> Option<(u8, u64, u64)> {
         mmu::phys_to_virt(space.thread_pages[k])
     } else {
         let frame = crate::memory::alloc_zeroed()?;
-        let kernel_va = mmu::phys_to_virt(frame.physical_address());
+        let kernel_va = mmu::phys_to_virt(frame.physical_address().get());
         if space
             .map_physical(
                 va.get(),
-                frame.physical_address(),
+                frame.physical_address().get(),
                 Flags::user_read_only_data(),
                 crate::revoke::PageMapSource::NoCapability,
             )
@@ -328,7 +331,7 @@ pub(crate) fn take_thread_page(name: u64) -> Option<(u8, u64, u64)> {
             crate::memory::free(frame);
             return None;
         }
-        space.thread_pages[k] = frame.physical_address();
+        space.thread_pages[k] = frame.physical_address().get();
         space.thread_pages_made |= 1 << k;
         kernel_va
     };
@@ -426,7 +429,10 @@ pub(crate) fn reap_address_spaces_in_region(base: u64, end: u64) {
                             crate::sched::Binder::CanRun => Holding::CanRun,
                         },
                     };
-                    address_space_sweep::sweep_takes(holding, base <= root && root < end)
+                    address_space_sweep::sweep_takes(
+                        holding,
+                        base <= root.get() && root.get() < end,
+                    )
                 })
             })
         };
@@ -463,7 +469,7 @@ mod tests {
     fn placeholder() -> Registered {
         Registered {
             space: AddressSpace {
-                root: PageFrame::from_physical_address(0),
+                root: PageFrame::from_physical_address(PhysicalMemoryAddress::new(0)),
                 asid: 0,
                 backing: Backing::Lent(PLACEHOLDER_REGION),
                 current_cpu_page: None,

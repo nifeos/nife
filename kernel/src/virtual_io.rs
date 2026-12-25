@@ -722,7 +722,7 @@ pub(crate) fn register(
         .ok()?;
     }
     // Zeroed so a stale word can never look like a valid descriptor before the first copy.
-    let shadow_base = PhysicalMemoryAddress::new(crate::memory::alloc_zeroed()?.physical_address());
+    let shadow_base = crate::memory::alloc_zeroed()?.physical_address();
 
     // Confine the device in hardware before it is entered in the table. Done outside the DEVICES
     // lock: building the domain allocates page-table frames, and the IOMMU attach takes its own
@@ -736,9 +736,7 @@ pub(crate) fn register(
             shadow_base,
         );
         if crate::iommu::confine(rid, &regions).is_err() {
-            crate::memory::free(page_frames::PageFrame::from_physical_address(
-                shadow_base.get(),
-            ));
+            crate::memory::free(page_frames::PageFrame::from_physical_address(shadow_base));
             return None;
         }
         crate::user::virtual_io_grant::domain_replaced(rid);
@@ -836,7 +834,7 @@ pub(crate) fn unregister(id: u64) -> bool {
         OWNED.fetch_sub(1, core::sync::atomic::Ordering::Release);
     }
     crate::memory::free(page_frames::PageFrame::from_physical_address(
-        removed.shadow_base.get(),
+        removed.shadow_base,
     ));
     true
 }
@@ -882,7 +880,7 @@ pub(crate) fn take_for_direct_grant(d: &crate::pci::PciVirtualIoDevice) {
         transport.reset_has_landed();
     }
     for shadow in shadows.into_iter().flatten() {
-        crate::memory::free(page_frames::PageFrame::from_physical_address(shadow.get()));
+        crate::memory::free(page_frames::PageFrame::from_physical_address(shadow));
     }
 }
 
@@ -1239,27 +1237,68 @@ fn reset_to_features_ok(dev: &mut Device) {
 const TEST_HOOK_DRIVER_OK: u32 = 1 | 2 | 8 | 4;
 
 /// Test hook: make device `id` write into its shadow page, which its domain maps read-only, and
-/// return the used ring's `flags` word afterwards: `0xffff` if the write was refused, `0xfffe` if
-/// it landed.
+/// return the used ring's `flags` word afterwards: `Some(0xffff)` if the write was refused,
+/// `Some(0xfffe)` if it landed, or `None` if the device did not serve the request within the
+/// bound.
 ///
-/// Points queue 0's used ring into the shadow page, fills `flags` with `0xffff`, and kicks with
-/// nothing available, so the device's one write is clearing `VRING_USED_F_NO_NOTIFY`. No fault
-/// record is promised. See nifeos/record:notes/virtual-io.md, "The kernel's half".
+/// Points queue 0's used ring into the shadow page, fills `flags` with `0xffff`, and posts one
+/// `VIRTIO_BLK_T_IN` read request. The device writes the request's status byte outside the shadow
+/// page when it completes the read; once the hook sees status `VIRTIO_BLK_S_OK` it resets the device,
+/// waits for the reset to land, and then reads the flags canary, so a device that has not run yet is
+/// not mistaken for one whose write was refused and a live device cannot change the word while it is
+/// read. No fault record is promised. See nifeos/record:notes/virtual-io.md, "The kernel's half".
 #[cfg(test)]
-pub(crate) fn provoke_write_to_shadow(id: u64) -> u16 {
+pub(crate) fn provoke_write_to_shadow(id: u64) -> Option<u16> {
+    /// (`VIRTIO_BLK_T_IN`) A read (virtio 1.2 section 5.2.6): the device writes the data buffer.
+    #[doc(alias = "VIRTIO_BLK_T_IN")]
+    const BLOCK_REQUEST_READ: u32 = 0;
+    /// (`VIRTQ_DESC_F_WRITE`) The device writes the buffer (virtio 1.2 section 2.7.5): a read's
+    /// data, a status byte.
+    #[doc(alias = "VIRTQ_DESC_F_WRITE")]
+    const DESCRIPTOR_FLAG_DEVICE_WRITES: u16 = 2;
+    /// (`VIRTQ_AVAIL_F_NO_INTERRUPT`) The driver asks the device not to interrupt it when a request
+    /// completes (virtio 1.2 section 2.7.7).
+    #[doc(alias = "VIRTQ_AVAIL_F_NO_INTERRUPT")]
+    const AVAILABLE_FLAG_NO_INTERRUPT: u16 = 1;
+
     let mut devs = DEVICES.lock();
     let dev = devs
         .get_mut(id)
         .expect("provoke_write_to_shadow: no such device");
     reset_to_features_ok(dev);
 
+    let base = dev.direct_memory_access_base;
     let num = dev.transport.queue_num_max(0).min(QUEUE_ENTRIES);
-    let desc = at_offset(dev.direct_memory_access_base, DESCRIPTOR_TABLE_OFFSET_BYTES);
-    let avail = at_offset(dev.direct_memory_access_base, AVAILABLE_RING_OFFSET_BYTES);
+    let desc = at_offset(base, DESCRIPTOR_TABLE_OFFSET_BYTES);
+    let avail = at_offset(base, AVAILABLE_RING_OFFSET_BYTES);
     let used = at_offset(dev.shadow_base, USED_RING_OFFSET_BYTES);
-    // avail = { flags, idx = 0 }: nothing to process. used.flags = the canary.
-    direct_memory_access_write16(avail, 0);
-    direct_memory_access_write16(at_offset(avail, 2), 0);
+    let header = at_offset(base, MAXIMUM_QUEUES as u64 * RING_BLOCK_BYTES);
+    let (data, status) = (at_offset(header, 0x40), at_offset(header, 0x240));
+    direct_memory_access_write64(header, u64::from(BLOCK_REQUEST_READ)); // type, then reserved
+    direct_memory_access_write64(at_offset(header, 8), 0); // sector
+    direct_memory_access_write16(status, 0xffff);
+    let chain: [(PhysicalMemoryAddress, u64, u16, u16); 3] = [
+        (header, 16, VIRTQ_DESC_F_NEXT, 1),
+        (
+            data,
+            512,
+            VIRTQ_DESC_F_NEXT | DESCRIPTOR_FLAG_DEVICE_WRITES,
+            2,
+        ),
+        (status, 1, DESCRIPTOR_FLAG_DEVICE_WRITES, 0),
+    ];
+    for (i, (addr, len, flags, next)) in chain.into_iter().enumerate() {
+        let d = at_offset(desc, i as u64 * 16);
+        direct_memory_access_write64(d, identity_device_address(addr).get());
+        direct_memory_access_write64(
+            at_offset(d, 8),
+            len | u64::from(flags) << 32 | u64::from(next) << 48,
+        );
+    }
+    // avail = { flags NO_INTERRUPT, idx = 1, ring[0] = head 0 }; used.flags is the canary.
+    direct_memory_access_write16(avail, AVAILABLE_FLAG_NO_INTERRUPT);
+    direct_memory_access_write16(at_offset(avail, 2), 1);
+    direct_memory_access_write16(at_offset(avail, 4), 0);
     direct_memory_access_write16(used, 0xffff);
     direct_memory_access_write16(at_offset(used, 2), 0);
     crate::arch::direct_memory_access_write_barrier();
@@ -1271,13 +1310,17 @@ pub(crate) fn provoke_write_to_shadow(id: u64) -> u16 {
         identity_device_address(used),
     );
     dev.transport.write_reg(REG_STATUS, TEST_HOOK_DRIVER_OK);
-    // Under TCG QEMU handles the kick synchronously in this vCPU thread, so the device's writes
-    // (or its refused attempts) are done when this returns.
+    // QEMU may serve the kick in the main loop after `notify_queue` returns, so wait for the
+    // status byte outside the shadow page; a request no device serves returns `None`.
     dev.transport.notify_queue(0);
-    let flags = direct_memory_access_read16(used);
-    // Reset, as `provoke_iommu_escape` does, so a later test does not inherit this queue.
+    let served = (0..2_000_000).any(|_| {
+        core::hint::spin_loop();
+        direct_memory_access_read16(status) & 0xff == 0
+    });
+    // Reset before the read: a live device can still set and clear the word for the kick itself.
     dev.transport.write_reg(REG_STATUS, 0);
-    flags
+    dev.transport.reset_has_landed();
+    served.then(|| direct_memory_access_read16(used))
 }
 
 /// Test hook: make device `id` emit an address its IOMMU domain does not map, so the IOMMU must
@@ -1315,8 +1358,8 @@ pub(crate) fn provoke_iommu_escape(id: u64, avail_out_of_domain: PhysicalMemoryA
     direct_memory_access_write16(at_offset(avail_out_of_domain, 4), 0); // ring[0] = head 0
     crate::arch::direct_memory_access_write_barrier();
 
-    // Under TCG QEMU processes the kick synchronously in this vCPU thread, so the fault is
-    // already in the IOMMU's queue when this returns.
+    // QEMU may serve the kick after `notify_queue(0)` returns; the caller polls the IOMMU's fault
+    // queue for the event with a bound.
     dev.transport.notify_queue(0);
 
     // Reset so a later test does not inherit this queue. The fault event is in the IOMMU's own

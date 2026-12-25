@@ -100,8 +100,8 @@ allow = [
     # attribution, no copyleft, and strictly easier than a license this list already holds. It
     # joined for UFS2's FreeBSD half; UFS2 is not built (DECISIONS §34 (RedoxFS is the primary
     # filesystem, on three conditions)), and the entry stays because a license this easy needs no
-    # second reading. No crate in the tree needs it today: `zerocopy` offers it beside MIT and
-    # Apache-2.0.
+    # second reading. `e1000e_ethernet` and `ethernet_physical_layer_device` both carry it in their
+    # license expression, so removing the entry would fail the license check.
     #
     # **Ruled 2026-10-31 (UTC)**, on #2899.
     "BSD-2-Clause",

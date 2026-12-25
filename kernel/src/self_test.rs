@@ -211,7 +211,7 @@ fn mapping(tally: &mut Checks) {
         );
         return;
     };
-    let pa = frame.physical_address();
+    let pa = frame.physical_address().get();
 
     if let Err(e) = arch::mmu::map_page(va, pa, Flags::kernel_data()) {
         tally.record(
@@ -331,7 +331,7 @@ fn frames(tally: &mut Checks) {
         );
         return;
     };
-    let addr = frame.physical_address();
+    let addr = frame.physical_address().get();
     let held = memory::stats().map(|s| s.used_frames);
     memory::free(frame);
     let after = memory::stats().map(|s| s.used_frames);

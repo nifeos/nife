@@ -23,6 +23,7 @@ use driver_process_contract::device_hand_off::{self, DirectRole};
 use driver_process_contract::virtual_io::{
     self as contract, HandOff, RegisterWindow, WindowRefusal,
 };
+use memory_address_kinds::PhysicalMemoryAddress;
 
 use super::*;
 use crate::pci::PciVirtualIoDevice;
@@ -423,15 +424,15 @@ fn region(d: &PciVirtualIoDevice, pages: usize) -> Option<Carved> {
         }
         return Some(c);
     }
-    let record = crate::memory::alloc_zeroed()?.physical_address();
+    let record = crate::memory::alloc_zeroed()?.physical_address().get();
     let free = |base: u64, n: usize| {
         for k in 0..n as u64 {
-            crate::memory::free(page_frames::PageFrame::from_physical_address(
-                base + k * FRAME_BYTES,
-            ));
+            let page = PhysicalMemoryAddress::new(base + k * FRAME_BYTES);
+            crate::memory::free(page_frames::PageFrame::from_physical_address(page));
         }
     };
-    let Some(dma) = crate::memory::alloc_contiguous_zeroed(pages).map(|f| f.physical_address())
+    let Some(dma) =
+        crate::memory::alloc_contiguous_zeroed(pages).map(|f| f.physical_address().get())
     else {
         free(record, 1);
         return None;
@@ -459,7 +460,7 @@ fn confine_to(rid: u32, dma: u64, pages: usize) -> Result<(), crate::iommu::Atta
     crate::iommu::confine(
         rid,
         &[page_tables::domain::DirectMemoryAccessRegion {
-            base: dma,
+            base: PhysicalMemoryAddress::new(dma),
             size: pages as u64 * FRAME_BYTES,
             writable: true,
         }],

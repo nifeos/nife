@@ -374,8 +374,14 @@ fn a_word_in_device_memory_is_refused_and_left_alone() {
     let none = crate::revoke::PageMapSource::NoCapability;
 
     let mut space = AddressSpace::new(4).expect("no address space");
-    let data = crate::memory::alloc().expect("no frame").physical_address();
-    let device = crate::memory::alloc().expect("no frame").physical_address();
+    let data = crate::memory::alloc()
+        .expect("no frame")
+        .physical_address()
+        .get();
+    let device = crate::memory::alloc()
+        .expect("no frame")
+        .physical_address()
+        .get();
     for frame in [data, device] {
         // SAFETY: a frame allocated for this test alone, through the direct map.
         unsafe {
@@ -419,6 +425,7 @@ fn a_word_in_device_memory_is_refused_and_left_alone() {
     let (device_word, data_word) = (read(device), read(data));
     drop(space);
     for frame in [data, device] {
+        let frame = memory_address_kinds::PhysicalMemoryAddress::new(frame);
         crate::memory::free(PageFrame::from_physical_address(frame));
     }
 

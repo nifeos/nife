@@ -12,15 +12,15 @@ Expected to fail: `assert_eq!(after, before, "the refused straddling run spent p
 space's region")`.
 
 diff --git a/kernel/src/system_call/address_space.rs b/kernel/src/system_call/address_space.rs
-index 5006d51..8c3025e 100644
+index 339118231d..4c77d50d3d 100644
 --- a/kernel/src/system_call/address_space.rs
 +++ b/kernel/src/system_call/address_space.rs
-@@ -118,7 +118,7 @@ fn address_space_layout_into(
+@@ -125,7 +125,7 @@ fn address_space_layout_into(
              return Err(Error::BadPointer);
          };
-         if !page_tables::is_user_page_virtual_address::<crate::arch::mmu::Format>(va.get())
--            || !page_tables::is_user_page_virtual_address::<crate::arch::mmu::Format>(last_va.get())
-+            && !page_tables::is_user_page_virtual_address::<crate::arch::mmu::Format>(last_va.get())
+         if !page_tables::is_user_page_virtual_address::<crate::arch::mmu::Format>(va)
+-            || !page_tables::is_user_page_virtual_address::<crate::arch::mmu::Format>(last_va)
++            && !page_tables::is_user_page_virtual_address::<crate::arch::mmu::Format>(last_va)
          {
              return Err(Error::BadPointer);
          }

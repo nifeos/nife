@@ -15,6 +15,9 @@
 #                                          `base-image` row run it
 #                                          (milestone 909 (basalt composes the bootable image
 #                                          from its packages)). Name: provisional.
+#                                          The leg ends with a boot on a copy of the
+#                                          image's own launch volume that installs one
+#                                          package, and Linux's tools read the result.
 #
 # **`--input-race` is the input driver's proof.** Enter lands while the driver holds, the window
 # in which a driver that cleared the PL011's interrupt after draining would strand a byte in the

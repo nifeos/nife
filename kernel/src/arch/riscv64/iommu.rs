@@ -270,12 +270,12 @@ fn zeroed_page_frame(what: &str) -> u64 {
     // SAFETY: a fresh frame, reachable through the direct map, owned by this module from here on.
     unsafe {
         core::ptr::write_bytes(
-            phys_to_virt(pa) as *mut u8,
+            phys_to_virt(pa.get()) as *mut u8,
             0,
             page_frames::FRAME_BYTES as usize,
         );
     }
-    pa
+    pa.get()
 }
 
 /// A queue base register value: PPN in `[53:10]`, log2(entries)-1 in `[4:0]`.
@@ -614,14 +614,14 @@ pub(crate) fn for_each_reserved_region(
 ) {
     if remaps_messages() {
         each(page_tables::domain::DirectMemoryAccessRegion {
-            base: MSI_WINDOW_BASE,
+            base: memory_address_kinds::PhysicalMemoryAddress::new(MSI_WINDOW_BASE),
             size: MSI_WINDOW_IDENTITIES << 12,
             writable: true,
         });
     } else if let Some(aia) = crate::memory::advanced_interrupt_architecture() {
         let files = aia.interrupt_files.region;
         each(page_tables::domain::DirectMemoryAccessRegion {
-            base: files.start(),
+            base: memory_address_kinds::PhysicalMemoryAddress::new(files.start()),
             size: files.size_bytes(),
             writable: true,
         });
@@ -669,7 +669,7 @@ fn leaf_at(s: &mut Iommu, index: usize) -> Option<u64> {
     if existing & NON_LEAF_ENTRY_VALID != 0 {
         return Some(non_leaf_entry_leaf(existing));
     }
-    let leaf = crate::memory::alloc_zeroed()?.physical_address();
+    let leaf = crate::memory::alloc_zeroed()?.physical_address().get();
     // The leaf's contexts are zero, so invalid: publish them before the entry that makes the IOMMU
     // walk them.
     crate::arch::direct_memory_access_write_barrier();
@@ -778,7 +778,8 @@ fn msi_table_of(s: &mut Iommu, rid: u32) -> Result<u64, AttachError> {
     }
     let table = crate::memory::alloc_zeroed()
         .ok_or(AttachError::NoFrameForTable)?
-        .physical_address();
+        .physical_address()
+        .get();
     // Every entry is invalid: publish them before the pointer. The context is not yet valid, or is
     // rewritten whole by `attach` before the IOMMU reads it again.
     crate::arch::direct_memory_access_write_barrier();
@@ -923,7 +924,8 @@ fn build_second_stage() -> u64 {
         SECOND_STAGE_ROOT_FRAMES,
     )
     .expect("no 16 KiB-aligned frames for the IOMMU's second stage")
-    .physical_address();
+    .physical_address()
+    .get();
     let table = phys_to_virt(root) as *mut u64;
     for index in 0..SECOND_STAGE_LEAVES {
         // SAFETY: four fresh contiguous frames owned by this module, 2048 eight-byte entries.

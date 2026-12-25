@@ -11,6 +11,7 @@
 use device_tree_blob::Region;
 #[cfg(not(target_arch = "x86_64"))] // the device-tree front end
 use machine_discovery::root_register_regions;
+use memory_address_kinds::PhysicalMemoryAddress;
 use page_frames::{FRAME_BYTES, PageFrame, PageFrameAllocator, Stats};
 
 use crate::arch::mmu::{phys_to_virt, virt_to_phys};
@@ -560,19 +561,21 @@ pub(crate) fn bring_up_page_frames(ram: &[Region], forbidden: &[Region]) {
     // Everything starts USED. Memory is guilty until proven innocent: a frame is only
     // handed out once someone has said "this is real RAM." Default-free would cheerfully
     // allocate the MMIO hole and hand out the UART's registers as scratch space.
-    let mut allocator = PageFrameAllocator::new(base, total_frames, bitmap);
+    let mut allocator =
+        PageFrameAllocator::new(PhysicalMemoryAddress::new(base), total_frames, bitmap);
 
     // Now prove innocence, region by region.
     for r in ram {
-        allocator.mark_free(r.start(), r.size_bytes());
+        allocator.mark_free(PhysicalMemoryAddress::new(r.start()), r.size_bytes());
     }
 
     // And immediately take back everything that is already spoken for. Order matters:
     // free first, then reserve, because reserving is what has to win.
     for r in forbidden {
-        allocator.mark_used(r.start(), r.size_bytes());
+        allocator.mark_used(PhysicalMemoryAddress::new(r.start()), r.size_bytes());
     }
-    allocator.mark_used(bitmap_start, bitmap_size_bytes as u64);
+    let bitmap_address = PhysicalMemoryAddress::new(bitmap_start);
+    allocator.mark_used(bitmap_address, bitmap_size_bytes as u64);
 
     *ALLOCATOR.lock() = Some(allocator);
 }
@@ -717,7 +720,7 @@ fn zero_frames(frame: PageFrame, count: usize) {
     // map, which covers all of RAM, so the destination is writable for the whole run.
     unsafe {
         core::ptr::write_bytes(
-            phys_to_virt(frame.physical_address()) as *mut u8,
+            phys_to_virt(frame.physical_address().get()) as *mut u8,
             0,
             count * FRAME_BYTES as usize,
         );
@@ -778,10 +781,11 @@ pub fn free_page_frames() -> usize {
 /// Name: provisional (lane `maintainer/pipeline-fetch-fault`, 2026-10-14 UTC).
 #[cfg_attr(not(target_arch = "x86_64"), allow(dead_code))] // the x86_64 kill report is the caller
 pub fn frame_is_allocated(pa: u64) -> Option<bool> {
+    let address = PhysicalMemoryAddress::new(pa & !(FRAME_BYTES - 1));
     ALLOCATOR
         .lock()
         .as_ref()?
-        .is_used(PageFrame::from_physical_address(pa & !(FRAME_BYTES - 1)))
+        .is_used(PageFrame::from_physical_address(address))
 }
 
 /// **The longest run of free frames**, in frames: what `alloc_contiguous` could still satisfy.
@@ -1643,8 +1647,9 @@ mod tests {
         let mut addr = start - start % FRAME_BYTES; // round DOWN to the containing frame
 
         while addr < end {
+            let address = memory_address_kinds::PhysicalMemoryAddress::new(addr);
             assert_eq!(
-                crate::memory::is_page_frame_used(PageFrame::from_physical_address(addr)),
+                crate::memory::is_page_frame_used(PageFrame::from_physical_address(address)),
                 Some(true),
                 "frame {addr:#x} overlaps the kernel image but is marked FREE"
             );
@@ -1667,9 +1672,9 @@ mod tests {
                 break;
             };
             assert!(
-                !crate::memory::is_in_kernel_image(frame.physical_address()),
+                !crate::memory::is_in_kernel_image(frame.physical_address().get()),
                 "allocator handed out {:#x}, which is inside the kernel image",
-                frame.physical_address()
+                frame.physical_address().get()
             );
             *slot = Some(frame);
         }
@@ -1694,7 +1699,7 @@ mod tests {
 
         let frame = crate::memory::alloc().expect("out of memory");
         // The allocator speaks physical; we must name it virtually to touch it.
-        let ptr = crate::arch::mmu::phys_to_virt(frame.physical_address()) as *mut u64;
+        let ptr = crate::arch::mmu::phys_to_virt(frame.physical_address().get()) as *mut u64;
         let words = (FRAME_BYTES / 8) as usize;
 
         // SAFETY: the allocator just gave us this frame, so we own it exclusively. The
@@ -1708,7 +1713,7 @@ mod tests {
                     core::ptr::read_volatile(ptr.add(i)),
                     0xcafe_f00d_0000_0000 | i as u64,
                     "frame {:#x} word {i} did not hold what we wrote",
-                    frame.physical_address()
+                    frame.physical_address().get()
                 );
             }
         }
@@ -1757,8 +1762,9 @@ mod tests {
 
         let mut addr = start - start % FRAME_BYTES;
         while addr < start + size {
+            let address = memory_address_kinds::PhysicalMemoryAddress::new(addr);
             assert_eq!(
-                crate::memory::is_page_frame_used(PageFrame::from_physical_address(addr)),
+                crate::memory::is_page_frame_used(PageFrame::from_physical_address(address)),
                 Some(true),
                 "frame {addr:#x} is part of the initial ramdisk but is marked FREE"
             );

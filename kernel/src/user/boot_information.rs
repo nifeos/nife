@@ -209,7 +209,8 @@ impl BootInformation {
     pub(super) fn grant(self, tid: crate::thread::ThreadId) {
         let phys = crate::memory::alloc_zeroed()
             .expect("no frame for the boot information page")
-            .physical_address();
+            .physical_address()
+            .get();
         // SAFETY: `phys` names that frame, direct-mapped, zeroed and owned by nobody else yet, and
         // the slice is exactly one frame long.
         let page = unsafe {

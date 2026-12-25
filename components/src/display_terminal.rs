@@ -39,7 +39,7 @@ use core::sync::atomic::{Ordering, fence};
 
 use compositor::proto::ctl;
 use driver_process_contract::compositor_input::TERMINAL_RING_KIND;
-use moho_abi::compositor::input_ring;
+use moho_abi::compositor::{acknowledged, bare, input_ring};
 use moho_abi::graphics::{self, Dimensions, Operation, Rectangle};
 use moho_abi::service_error::Code;
 use moho_abi::terminal as proto;
@@ -359,15 +359,20 @@ impl Wiring {
         // nifeos/record:notes/memory-ordering.md.
         core::sync::atomic::fence(core::sync::atomic::Ordering::SeqCst);
         wr32(CTL_VA + ctl::SEQ, self.seq);
-        let (r0, _) = call(
-            PRESENT,
-            compositor::proto::req(compositor::proto::COMMIT, 0),
-            0,
-        );
-        if r0 as i64 != 0 {
+        if !ring_doorbell(moho_abi::compositor::Operation::COMMIT) {
             die(E_PRESENT);
         }
     }
+}
+
+/// Ring the compositor's doorbell with `operation`, and say whether it was acknowledged.
+/// [`MODE_WINDOW`] only.
+fn ring_doorbell(operation: moho_abi::compositor::Operation) -> bool {
+    let Ok(word_0) = bare(operation) else {
+        return false;
+    };
+    let (r0, r1) = call(PRESENT, word_0, 0);
+    acknowledged(r0, r1).is_ok()
 }
 
 /// **The handoff run, as this instance holds it** (milestone 23's `display_terminal` swap). It
@@ -526,12 +531,7 @@ fn negotiate_geometry(mode: u64) -> (u32, u32, u32) {
             // `HELLO` first: its reply cannot arrive until the compositor is serving the doorbell,
             // and the compositor publishes every control page before it starts serving. The
             // rendezvous is the synchronization, so nothing polls for a valid page.
-            let (r0, _) = call(
-                PRESENT,
-                compositor::proto::req(compositor::proto::HELLO, 0),
-                0,
-            );
-            if r0 as i64 != 0 {
+            if !ring_doorbell(moho_abi::compositor::Operation::HELLO) {
                 die(E_HELLO);
             }
             if rd32(CTL_VA + ctl::MAGIC) != ctl::MAGIC_VALUE {

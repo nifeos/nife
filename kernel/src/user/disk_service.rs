@@ -149,7 +149,8 @@ fn roster_page() -> Result<(u64, usize), RosterOverflow> {
     let n = devices(&mut devs)?;
     let phys = crate::memory::alloc()
         .expect("no frame for the block-device roster")
-        .physical_address();
+        .physical_address()
+        .get();
     // SAFETY: a freshly allocated frame, reachable through the direct map, owned by nobody yet.
     let page = unsafe {
         core::slice::from_raw_parts_mut(mmu::phys_to_virt(phys) as *mut u8, FRAME_BYTES as usize)
@@ -193,7 +194,8 @@ pub fn start(blk_image: &'static [u8], surveyor_image: &'static [u8]) -> Option<
             m.va = USER_STACK_VA - (k as u64 + 1) * FRAME_BYTES;
             m.phys = crate::memory::alloc()
                 .expect("no frame for the surveyor's stack")
-                .physical_address();
+                .physical_address()
+                .get();
         }
         crate::sched::grant_at(
             SURVEY_SLOT_REPORT,
@@ -462,7 +464,8 @@ pub fn start_partitioner(
             m.va = USER_STACK_VA - (k as u64 + 1) * FRAME_BYTES;
             m.phys = crate::memory::alloc()
                 .expect("no frame for the partitioner's stack")
-                .physical_address();
+                .physical_address()
+                .get();
         }
         crate::sched::grant_at(
             PARTITION_SLOT_REPORT,
@@ -534,7 +537,8 @@ pub fn start_maker(
     for f in stack.iter_mut() {
         *f = crate::memory::alloc()
             .expect("no frame for the mkfs stack")
-            .physical_address();
+            .physical_address()
+            .get();
     }
 
     crate::sched::spawn(move || {

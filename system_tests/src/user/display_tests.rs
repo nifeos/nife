@@ -1,4 +1,5 @@
 use driver_process_contract::display;
+use memory_address_kinds::PhysicalMemoryAddress;
 use painter_fixture::{NO_MISMATCH, PAINTED, expected_checksum};
 
 use super::*;
@@ -354,6 +355,18 @@ fn a_bitmap_font_and_a_vt_engine_put_readable_text_on_the_scanout() {
     }
 }
 
+/// Wait until the keyboard driver is blocked in its `CALL` on the doorbell.
+fn wait_for_ring(w: &keyboard_service::Wiring) {
+    let deadline = crate::arch::timer::now() + 10 * crate::arch::timer::frequency();
+    while sched::rendezvous_waiting_senders(w.doorbell) == 0 {
+        assert!(
+            crate::arch::timer::now() < deadline,
+            "the keyboard driver did not ring again in ten seconds",
+        );
+        sched::yield_now();
+    }
+}
+
 /// **A key pressed on a real device becomes the byte a terminal receives** (milestone 29's input).
 ///
 /// A confined virtio-input driver, on a direct grant behind the IOMMU, posts device-writable event
@@ -365,8 +378,10 @@ fn a_bitmap_font_and_a_vt_engine_put_readable_text_on_the_scanout() {
 /// the seam of DECISIONS §33 (the compositor's authority is memory, not messages)
 /// (nifeos/record:notes/glyphs/terminal-and-proof.md).
 ///
-/// Falsification: unfalsified. Nobody has yet broken the code it guards to watch this test go
-/// red.
+/// The test ends on the writer's drop rule of `moho_abi::compositor::input_ring`: with the ring
+/// full, the driver rings and its produced count does not move.
+///
+/// Falsification: replayable `system_tests/falsifications/user.display_tests.a_keystroke_from_a_virtual_io_keyboard_becomes_a_terminal_byte.patch`
 #[test_case]
 fn a_keystroke_from_a_virtual_io_keyboard_becomes_a_terminal_byte() {
     let keyboard_driver =
@@ -436,6 +451,20 @@ fn a_keystroke_from_a_virtual_io_keyboard_becomes_a_terminal_byte() {
         "{n} bytes from a handful of key presses: releases or auto-repeats are being counted \
          more than once",
     );
+    // **A full ring drops the new byte.** The host keeps pressing. The driver is blocked in its
+    // `CALL` while the kernel reads and moves the counts, so neither changes under it.
+    wait_for_ring(&w);
+    let produced = w.produced_count();
+    w.fill_ring();
+    w.answer_doorbell();
+    wait_for_ring(&w);
+    assert_eq!(
+        w.produced_count(),
+        produced,
+        "the driver put a byte in a full ring",
+    );
+    // A driver in its `CALL` does not leave when it is killed.
+    w.answer_doorbell();
     // The keyboard may share its interrupt line with a later test's device, and a line with a
     // driver is refused to a second one (step 1 of milestone 1065 (MSI replaces the interrupt lines
     // on aarch64 and riscv64)), so the driver goes.
@@ -493,7 +522,8 @@ fn a_firmware_screen_shows_the_terminal_through_the_framebuffer_driver() {
     let frames = bytes.div_ceil(FRAME_BYTES as usize);
     let phys = crate::memory::alloc_contiguous_zeroed(frames)
         .expect("no frames for a pretend screen")
-        .physical_address();
+        .physical_address()
+        .get();
     let at = |offset: usize| (mmu::phys_to_virt(phys) + OFFSET) as usize + offset;
     for i in 0..bytes - OFFSET as usize {
         // SAFETY: inside the frames just allocated, which nothing else has a name for yet.
@@ -592,13 +622,10 @@ fn a_firmware_screen_shows_the_terminal_through_the_framebuffer_driver() {
     // screen are frames rather than regions, and are freed only after both are gone.
     w.held
         .release_or_fail("the framebuffer driver and its terminal");
-    for k in 0..w.surface_frames {
-        crate::memory::free(PageFrame::from_physical_address(
-            w.surface + k * FRAME_BYTES,
-        ));
-    }
-    crate::memory::free(PageFrame::from_physical_address(w.out));
-    for k in 0..frames as u64 {
-        crate::memory::free(PageFrame::from_physical_address(phys + k * FRAME_BYTES));
+    let surface = (0..w.surface_frames).map(|k| w.surface + k * FRAME_BYTES);
+    let pretend_screen = (0..frames as u64).map(|k| phys + k * FRAME_BYTES);
+    for address in surface.chain([w.out]).chain(pretend_screen) {
+        let page = PhysicalMemoryAddress::new(address);
+        crate::memory::free(PageFrame::from_physical_address(page));
     }
 }

@@ -4,6 +4,8 @@
 //! Name: provisional (lane `maintainer/last-three-over-2000`, 2026-10-12 UTC), for the module and
 //! the file.
 
+use memory_address_kinds::PhysicalMemoryAddress;
+
 use super::*;
 
 /// The `std::fs` client's heap budget and extra stack. Same magnitudes as the networked std
@@ -89,6 +91,7 @@ impl NarrowedStd {
         );
         let _ = crate::sched::reclaim_region(self.heap);
         for phys in self.stack.into_iter().chain(self.args) {
+            let phys = PhysicalMemoryAddress::new(phys);
             crate::memory::free(page_frames::PageFrame::from_physical_address(phys));
         }
         self.caretaker.release()
@@ -198,6 +201,7 @@ impl BoundStd {
         release_window(self.window);
         let _ = crate::sched::reclaim_region(self.heap);
         for phys in self.stack {
+            let phys = PhysicalMemoryAddress::new(phys);
             crate::memory::free(page_frames::PageFrame::from_physical_address(phys));
         }
         let _ = crate::sched::reclaim_region(self.ep_region);

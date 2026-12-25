@@ -367,8 +367,10 @@ by design: #2416's handoff crosses a live swap and #2512's page is read by publi
 - **One identifier renamed two ways is left out of the rename map.** #2809 renamed the module
   `cap` to `capability_object` and the variable `cap` to `capability`; with no scopes the map
   drops `cap`, so that sweep still fires (the restrictive direction).
-- **A ruled pull request covers a whole file only.** `drop_ruled` compares blobs, so a branch that
-  carries a ruled hunk and edits the same file elsewhere fires on that file again.
+- **A ruled pull request covers a whole file only, and it does not compare modes.** `drop_ruled`
+  compares blobs, so a branch that carries a ruled hunk and edits the same file elsewhere fires on
+  that file again, and a branch that carries another's ruled text and also changes the mode of the
+  file is covered by that ruling.
 - **format-crate's layout-comment test is a regex.** A layout described in a comment without a
   table row, offset, width, bit number or `N..M` range (say, a prose paragraph that moves a field)
   is missed unless a constant moves with it. A comment line with no digit and no table bar is
@@ -7211,7 +7213,7 @@ USAGE = (
     "               base yields less what the ruled pull request N at REV already carries; a PR\n"
     "               whose --label is architect-ruled or held-by-lane yields nothing; exits 4 when\n"
     "               MAIN and HEAD share no merge base\n"
-    "  --ask        read this tool's own report on stdin, print each finding's question for calef\n"
+    "  --ask        read this tool's own report on stdin, print each finding's question for an architect\n"
     "  --diff-command   print the git diff command whose output the rules read (add BASE HEAD)\n"
     "  (no args)    read a unified diff on stdin, print each rule that fired, "
     "exit 0 if any did"

@@ -4,7 +4,7 @@
 //! Name: provisional (milestone 872's lane, 2026-10-11 UTC; §281 (the kernel's user-mode file
 //! splits into child modules of `user`)).
 
-use memory_address_kinds::VirtualCpuAddress;
+use memory_address_kinds::{PhysicalMemoryAddress, VirtualCpuAddress};
 
 use super::*;
 
@@ -104,7 +104,7 @@ impl AddressSpace {
     /// own. The region's pages are retyped zeroed, so the root needs no separate scrub.
     pub fn new(content_pages: u64) -> Option<Self> {
         let region = crate::memory_region::create(content_pages + AS_OVERHEAD)?;
-        let root = crate::memory_region::retype_page(region)?;
+        let root = PhysicalMemoryAddress::new(crate::memory_region::retype_page(region)?);
 
         // Share the kernel into this root. On RISC-V a process runs on a single `satp` that must map
         // both the process (low half) and the kernel (high half), so the root gets copies of the
@@ -166,7 +166,7 @@ impl AddressSpace {
             core::num::NonZeroU64::new(u64::from(crate::smp::online_harts_mask().count_ones())),
             core::num::NonZeroU64::new(crate::arch::timer::TICK_HERTZ),
         );
-        let kernel_va = mmu::phys_to_virt(frame.physical_address());
+        let kernel_va = mmu::phys_to_virt(frame.physical_address().get());
         // SAFETY: `frame` is freshly allocated and owned by nobody else yet, the direct map is
         // valid for it, and `PAGE_CONTENT_BYTES` (32) is far under `FRAME_BYTES`, so the copy stays inside
         // the frame.
@@ -180,7 +180,7 @@ impl AddressSpace {
         if self
             .map_physical(
                 moho_abi::current_cpu::PAGE_VIRTUAL_ADDRESS.get(),
-                frame.physical_address(),
+                frame.physical_address().get(),
                 Flags::user_read_only_data(),
                 crate::revoke::PageMapSource::NoCapability,
             )
@@ -321,12 +321,16 @@ impl AddressSpace {
             Mapper::<_, _, crate::arch::mmu::Format>::new(
                 root,
                 Half::Low,
-                || crate::memory_region::retype_page(region),
+                || crate::memory_region::retype_page(region).map(PhysicalMemoryAddress::new),
                 phys_to_ptr,
             )
         };
 
-        let result = mapper.map(va, phys, flags);
+        let result = mapper.map(
+            VirtualCpuAddress::new(va),
+            PhysicalMemoryAddress::new(phys),
+            flags,
+        );
         if self.live {
             mmu::synchronize_user_tables();
             #[cfg(test)]
@@ -338,7 +342,7 @@ impl AddressSpace {
     /// The physical address of the L0 table: what page-table walks (translate, unmap,
     /// revocation) use. Not what goes in `TTBR0_EL1` any more; that is [`ttbr0`](Self::ttbr0),
     /// which carries the ASID too.
-    pub fn root(&self) -> u64 {
+    pub fn root(&self) -> PhysicalMemoryAddress {
         self.root.physical_address()
     }
 
@@ -416,6 +420,7 @@ impl Drop for AddressSpace {
         }
         for (k, &addr) in self.thread_pages.iter().enumerate() {
             if self.thread_pages_made & (1 << k) != 0 {
+                let addr = PhysicalMemoryAddress::new(addr);
                 crate::memory::free(PageFrame::from_physical_address(addr));
             }
         }

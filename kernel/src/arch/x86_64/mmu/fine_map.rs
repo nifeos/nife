@@ -9,6 +9,8 @@
 //! Name: provisional (lane `maintainer/last-three-over-2000`, 2026-10-12 UTC), for the module and
 //! the file.
 
+use memory_address_kinds::PhysicalMemoryAddress;
+
 use super::*;
 
 /// **Which mapping [`map_everything`] was making when the mapper refused, and what else claims the
@@ -77,10 +79,14 @@ fn first_conflict(what: &'static str, lo: u64, hi: u64) -> Option<(u64, &'static
 
 /// A mapper over the kernel's own half: [`table_frame`] allocates its tables, and [`phys_to_ptr`]
 /// reaches them.
-pub(super) type KernelMapper = Mapper<fn() -> Option<u64>, fn(u64) -> *mut PageTable, Ia32e>;
+pub(super) type KernelMapper = Mapper<
+    fn() -> Option<PhysicalMemoryAddress>,
+    fn(PhysicalMemoryAddress) -> *mut PageTable,
+    Ia32e,
+>;
 
 /// A frame for a new kernel page table, or `None` when no frame is free.
-pub(super) fn table_frame() -> Option<u64> {
+pub(super) fn table_frame() -> Option<PhysicalMemoryAddress> {
     memory::alloc().map(|f| f.physical_address())
 }
 
@@ -195,8 +201,9 @@ fn guarded_direct_map(
     flags: Flags,
 ) -> Result<(), MapError> {
     for pa in (pa_start..pa_end).step_by(PAGE_SIZE as usize) {
-        if m.translate(phys_to_virt(pa)).is_none() {
-            m.map(phys_to_virt(pa), pa, flags)?;
+        let va = VirtualCpuAddress::new(phys_to_virt(pa));
+        if m.translate(va).is_none() {
+            m.map(va, PhysicalMemoryAddress::new(pa), flags)?;
         }
     }
     Ok(())
@@ -213,7 +220,8 @@ fn map_range(
         return Ok(());
     }
     let pages = (va_end - va_start).div_ceil(PAGE_SIZE);
-    m.map_range(va_start, virt_to_phys(va_start), pages, flags)
+    let pa = PhysicalMemoryAddress::new(virt_to_phys(va_start));
+    m.map_range(VirtualCpuAddress::new(va_start), pa, pages, flags)
 }
 
 /// Map a range of *physical* addresses into the direct map at [`phys_to_virt`], in leaves no
@@ -230,7 +238,9 @@ fn direct_map(
         return Ok(());
     }
     let len = (pa_end - pa_start).next_multiple_of(PAGE_SIZE);
-    m.map_span(phys_to_virt(pa_start), pa_start, len, flags, largest)
+    let va = VirtualCpuAddress::new(phys_to_virt(pa_start));
+    let pa = PhysicalMemoryAddress::new(pa_start);
+    m.map_span(va, pa, len, flags, largest)
 }
 
 /// Walk the tables in software and check the things that would kill us, **before** the hardware bets
@@ -239,7 +249,10 @@ fn direct_map(
 /// fault taken with a page-table root that cannot describe the fault handler, which escalates to a
 /// double fault, then to a triple fault, which QEMU shows as a silent machine reset.
 pub(super) fn verify(m: &KernelMapper) {
-    let at = |va: u64| m.translate(va);
+    let at = |va: u64| {
+        m.translate(VirtualCpuAddress::new(va))
+            .map(|(pa, flags)| (pa.get(), flags))
+    };
     // The code we are executing right now. If this is wrong, the instruction after `mov cr3` never
     // gets fetched.
     let here = initialize as *const () as u64;

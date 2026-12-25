@@ -533,21 +533,28 @@ fn report_translation(stval: u64) {
     #[cfg(feature = "system_tests")]
     let own = crate::sched::thread_space_root(crate::sched::current());
     #[cfg(not(feature = "system_tests"))]
-    let own: Option<u64> = None;
+    let own: Option<memory_address_kinds::PhysicalMemoryAddress> = None;
     match own {
         Some(own) if own != live => crate::println!(
-            "    satp {satp:#018x} (root {live:#x}, NOT the thread's own root {own:#x}), leaf at \
-             stval {leaf:x?}"
+            "    satp {satp:#018x} (root {:#x}, NOT the thread's own root {:#x}), leaf at \
+             stval {leaf:x?}",
+            live.get(),
+            own.get(),
         ),
         Some(_) => crate::println!(
-            "    satp {satp:#018x} (root {live:#x}, the thread's own), leaf at stval {leaf:x?}"
+            "    satp {satp:#018x} (root {:#x}, the thread's own), leaf at stval {leaf:x?}",
+            live.get(),
         ),
         // `None` here is a thread with no space, run on the reserved root, not a shipping build.
         None if cfg!(feature = "system_tests") => crate::println!(
-            "    satp {satp:#018x} (root {live:#x}, and the thread's record holds no space), leaf \
-             at stval {leaf:x?}"
+            "    satp {satp:#018x} (root {:#x}, and the thread's record holds no space), leaf \
+             at stval {leaf:x?}",
+            live.get(),
         ),
-        None => crate::println!("    satp {satp:#018x} (root {live:#x}), leaf at stval {leaf:x?}"),
+        None => crate::println!(
+            "    satp {satp:#018x} (root {:#x}), leaf at stval {leaf:x?}",
+            live.get()
+        ),
     }
 }
 
