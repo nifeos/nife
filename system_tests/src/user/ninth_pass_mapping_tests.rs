@@ -12,6 +12,7 @@
 //! architecture's `Format`, so the body runs on each ISA (DECISIONS §19 (architectural parity is a
 //! tenet)).
 
+use memory_address_kinds::VirtualCpuAddress;
 use moho_abi::Error;
 
 use crate::arch::exceptions::TrapFrame;
@@ -50,15 +51,17 @@ fn a_confined_map_cannot_escape_the_aligned_low_half() {
     // demonstrably the gate and not some unrelated error, and so the test is not vacuous: the gate
     // admits the valid address.
     assert!(
-        !page_tables::is_user_page_virtual_address::<Format>(KERNEL_HALF_PAGE),
+        !page_tables::is_user_page_virtual_address::<Format>(VirtualCpuAddress::new(
+            KERNEL_HALF_PAGE
+        )),
         "the VA gate admitted a kernel-half address",
     );
     assert!(
-        !page_tables::is_user_page_virtual_address::<Format>(UNALIGNED_LOW),
+        !page_tables::is_user_page_virtual_address::<Format>(VirtualCpuAddress::new(UNALIGNED_LOW)),
         "the VA gate admitted an unaligned address",
     );
     assert!(
-        page_tables::is_user_page_virtual_address::<Format>(VALID_LOW_PAGE),
+        page_tables::is_user_page_virtual_address::<Format>(VirtualCpuAddress::new(VALID_LOW_PAGE)),
         "the VA gate rejected a valid low-half aligned address, so a refusal below proves nothing",
     );
 

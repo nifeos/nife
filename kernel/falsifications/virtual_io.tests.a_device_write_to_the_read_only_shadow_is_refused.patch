@@ -15,12 +15,12 @@ measured on patagonia 2026-10-05 (UTC), QEMU 11.1.1, it fails the same way with
 `NIFE_IOMMU=amd`, on the default VT-d machine and on aarch64's SMMUv3.
 
 diff --git a/kernel/src/iommu.rs b/kernel/src/iommu.rs
-index 5830c861d..d767beef7 100644
+index 4a0ea4d727..318bf72d4d 100644
 --- a/kernel/src/iommu.rs
 +++ b/kernel/src/iommu.rs
-@@ -281,7 +281,7 @@ pub fn virtual_io_regions(
+@@ -282,7 +282,7 @@ pub(crate) fn virtual_io_regions(
          DirectMemoryAccessRegion {
-             base: shadow_base.get(),
+             base: shadow_base,
              size: page_frames::FRAME_BYTES,
 -            writable: false,
 +            writable: true,

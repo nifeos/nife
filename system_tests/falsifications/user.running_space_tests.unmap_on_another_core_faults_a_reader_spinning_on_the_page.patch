@@ -10,10 +10,10 @@ Expected to fail: the assertion that the reader is gone within two seconds of th
 reports how far it kept counting.
 
 diff --git a/kernel/src/arch/aarch64/mmu.rs b/kernel/src/arch/aarch64/mmu.rs
-index 9569d04334..2606a75392 100644
+index 4d5b73d87e..995790d847 100644
 --- a/kernel/src/arch/aarch64/mmu.rs
 +++ b/kernel/src/arch/aarch64/mmu.rs
-@@ -948,7 +948,7 @@ pub(crate) fn flush_tlb(va: u64) {
+@@ -977,7 +977,7 @@ pub(crate) fn flush_tlb(va: VirtualCpuAddress) {
      unsafe {
          core::arch::asm!(
              "dsb ishst",             // our page table write must land first
@@ -21,4 +21,4 @@ index 9569d04334..2606a75392 100644
 +            "tlbi vaae1, {page}",    // then forget the translation
              "dsb ish",               // wait for every core to have done so
              "isb",                   // and discard anything fetched through the old mapping
-             page = in(reg) va >> 12,
+             page = in(reg) va.get() >> 12,

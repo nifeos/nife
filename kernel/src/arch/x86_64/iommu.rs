@@ -284,7 +284,7 @@ impl Unit {
             // SAFETY: `table` is a kernel-owned page-table frame of 512 entries; read only.
             let e = unsafe { core::ptr::read_volatile((phys_to_virt(table) as *const u64).add(i)) };
             if Vtd::is_present(e) && !Vtd::is_block(e) {
-                self.publish_domain(Vtd::entry_physical_address(e), level - 1);
+                self.publish_domain(Vtd::entry_physical_address(e).get(), level - 1);
             }
         }
     }
@@ -946,7 +946,7 @@ pub(crate) fn for_each_reserved_region(
         &mut crate::pci::bridge_bus_range,
         &mut |r| {
             each(page_tables::domain::DirectMemoryAccessRegion {
-                base: r.base,
+                base: memory_address_kinds::PhysicalMemoryAddress::new(r.base),
                 size: r.size(),
                 // An RMRR carries no permission bits: it is memory firmware both reads and writes
                 // through DMA, and VT-d 4.1 section 3.16 asks for it mapped as such.

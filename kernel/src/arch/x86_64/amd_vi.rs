@@ -38,6 +38,7 @@
 //! - The root is checked against the 52-bit field, not the unit's real address width.
 
 use machine_discovery::acpi::ivrs::{IvrsUnits, MAXIMUM_TRANSLATION_UNITS, SpecialDevice};
+use memory_address_kinds::PhysicalMemoryAddress;
 
 // Every message a remapping unit sees goes to the interrupt range's base with no destination,
 // because the interrupt table entry holds it.
@@ -159,7 +160,7 @@ const INVALIDATE_WHOLE_DOMAIN: u64 = 0x7fff_ffff_ffff_f000 | 0b011;
 /// table. Every root comes from the frame allocator, so the panic is unreachable on a machine whose
 /// memory ends below 2^52.
 fn translating_dte(root: u64, domain: u16) -> [u64; 4] {
-    page_tables::AmdVi::device_table_entry(root, domain)
+    page_tables::AmdVi::device_table_entry(PhysicalMemoryAddress::new(root), domain)
         .unwrap_or_else(|| panic!("AMD-Vi domain root {root:#x} does not fit a device table entry"))
 }
 
@@ -170,7 +171,7 @@ fn translating_dte(root: u64, domain: u16) -> [u64; 4] {
 /// because every blocked device shares the one root and the specification asks that devices
 /// sharing a domain id share their tables.
 fn blocked_dte(empty_root: u64) -> [u64; 4] {
-    page_tables::AmdVi::blocked_device_table_entry(empty_root)
+    page_tables::AmdVi::blocked_device_table_entry(PhysicalMemoryAddress::new(empty_root))
         .unwrap_or_else(|| panic!("AMD-Vi empty root {empty_root:#x} does not fit an entry"))
 }
 
@@ -1180,7 +1181,7 @@ pub(crate) fn for_each_reserved_region(
     };
     ivrs.unity_for(rid as u16, &mut |r| {
         each(page_tables::domain::DirectMemoryAccessRegion {
-            base: r.base,
+            base: PhysicalMemoryAddress::new(r.base),
             size: r.size,
             writable: r.device_may_write(),
         });
@@ -1326,8 +1327,6 @@ mod tests {
     //! What a boot on an AMD-Vi machine can say about the unit itself. The confinement claim (a
     //! device's DMA outside its grant is refused) is the escape tests', which run on the same
     //! machine: `virtual_io::tests` and `system_tests`' NVMe test.
-
-    use memory_address_kinds::PhysicalMemoryAddress;
 
     use super::*;
     use crate::arch::x86_64::iommu::tests::{

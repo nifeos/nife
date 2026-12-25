@@ -10,7 +10,7 @@
 use core::ffi::c_void;
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
-use memory_address_kinds::VirtualCpuAddress;
+use memory_address_kinds::{PhysicalMemoryAddress, VirtualCpuAddress};
 use page_tables::{Flags, Half, MapError, Mapper, PAGE_SIZE, PageSize, PageTable};
 
 use super::instructions;
@@ -277,8 +277,8 @@ pub const fn virt_to_phys(va: u64) -> u64 {
 }
 
 /// A physical page-table address as a kernel pointer through the direct map.
-pub fn phys_to_ptr(pa: u64) -> *mut PageTable {
-    phys_to_virt(pa) as *mut PageTable
+pub fn phys_to_ptr(pa: PhysicalMemoryAddress) -> *mut PageTable {
+    phys_to_virt(pa.get()) as *mut PageTable
 }
 
 /// Build the kernel's W^X Sv39 tables, switch `satp` to them, and probe the ASID width.
@@ -295,14 +295,14 @@ pub fn initialize() {
         .physical_address();
     // SAFETY: a fresh frame; zero it before the hardware can ever walk it.
     unsafe {
-        (*phys_to_ptr(root)).entries = [0; page_tables::ENTRIES];
+        (*phys_to_ptr(PhysicalMemoryAddress::new(root))).entries = [0; page_tables::ENTRIES];
     }
 
     // SAFETY: `root` is zeroed and page-aligned; `phys_to_ptr` is valid because the boot table's
     // direct-map gigapages cover all of RAM (so every frame the mapper allocates is addressable).
     let mut mapper = unsafe {
         Mapper::<_, _, Format>::new(
-            root,
+            PhysicalMemoryAddress::new(root),
             Half::High,
             table_frame as fn() -> _,
             phys_to_ptr as fn(_) -> _,
@@ -456,11 +456,15 @@ fn map_advanced_interrupt_architecture(m: &mut KernelMapper) -> Result<(), MapEr
 
 /// A mapper over the kernel's own half: [`table_frame`] allocates its tables, and [`phys_to_ptr`]
 /// reaches them.
-type KernelMapper = Mapper<fn() -> Option<u64>, fn(u64) -> *mut PageTable, Format>;
+type KernelMapper = Mapper<
+    fn() -> Option<PhysicalMemoryAddress>,
+    fn(PhysicalMemoryAddress) -> *mut PageTable,
+    Format,
+>;
 
 /// A frame for a new kernel page table, or `None` when no frame is free.
-fn table_frame() -> Option<u64> {
-    memory::alloc().map(|f| f.physical_address())
+fn table_frame() -> Option<PhysicalMemoryAddress> {
+    memory::alloc().map(|f| PhysicalMemoryAddress::new(f.physical_address()))
 }
 
 /// Build every mapping the kernel needs in `m`: the direct map of RAM, the W^X kernel sections, the
@@ -623,7 +627,8 @@ fn map_range(
         return Ok(());
     }
     let pages = (va_end - va_start).div_ceil(PAGE_SIZE);
-    m.map_range(va_start, virt_to_phys(va_start), pages, flags)
+    let pa = PhysicalMemoryAddress::new(virt_to_phys(va_start));
+    m.map_range(VirtualCpuAddress::new(va_start), pa, pages, flags)
 }
 
 /// `map_everything`'s step 6d: the JH7110 Ethernet ports' registers and the syscon pages their
@@ -740,13 +745,18 @@ fn direct_map(
     } else {
         PageSize::OneGibibyte
     };
-    m.map_span(phys_to_virt(pa_start), pa_start, len, flags, largest)
+    let va = VirtualCpuAddress::new(phys_to_virt(pa_start));
+    let pa = PhysicalMemoryAddress::new(pa_start);
+    m.map_span(va, pa, len, flags, largest)
 }
 
 /// Walk `m` in software and panic on anything that would kill the machine at the `satp` switch:
 /// this code not executable, the UART unmapped, or a guard page mapped.
 fn verify(m: &KernelMapper) {
-    let at = |va: u64| m.translate(va);
+    let at = |va: u64| {
+        m.translate(VirtualCpuAddress::new(va))
+            .map(|(pa, flags)| (pa.get(), flags))
+    };
     let here = initialize as *const () as u64;
     let (pa, flags) =
         at(here).expect("the code switching tables is not mapped: we would die on the next fetch");
@@ -877,13 +887,15 @@ pub fn deactivate_user() {
 ///
 /// [`translate_user`] walks only the low half, so it answers `None` for every kernel address.
 fn translate_in_either_half(va: u64) -> Option<(u64, Flags)> {
-    let root = current_root_pa();
+    let root = PhysicalMemoryAddress::new(current_root_pa());
     // SAFETY: `root` is the live installed root; the direct map makes `phys_to_ptr` valid; a
     // translate allocates nothing, so the `|| None` allocator is never called.
     let half = |h| unsafe { Mapper::<_, _, Format>::new(root, h, || None, phys_to_ptr) };
+    let va = VirtualCpuAddress::new(va);
     half(Half::Low)
         .translate(va)
         .or_else(|| half(Half::High).translate(va))
+        .map(|(pa, flags)| (pa.get(), flags))
 }
 
 /// Whether U-mode may read `va` in the installed space, by walking both halves and checking `U`.
@@ -909,12 +921,13 @@ pub fn current_user_root() -> u64 {
 /// Unmap one user page at `va` in the space rooted at `root`, invalidate the TLB, and return the
 /// frame it named.
 pub(crate) fn unmap_user_at(root: u64, va: VirtualCpuAddress) -> Option<u64> {
+    let root = PhysicalMemoryAddress::new(root);
     // SAFETY: `root` is a live low-half-owning root; `unmap` allocates nothing; the direct map makes
     // `phys_to_ptr` valid.
     let mut mapper = unsafe { Mapper::<_, _, Format>::new(root, Half::Low, || None, phys_to_ptr) };
-    let (pa, flush) = mapper.unmap(va.get()).ok()?;
+    let (pa, flush) = mapper.unmap(va).ok()?;
     flush.flush(flush_tlb);
-    Some(pa)
+    Some(pa.get())
 }
 
 /// Unmap many user pages of the space at `root` and invalidate once, by `asid`, for
@@ -927,11 +940,12 @@ pub(crate) fn unmap_user_pages(
     asid: u16,
     each: impl FnOnce(&mut dyn FnMut(VirtualCpuAddress)),
 ) {
+    let root = PhysicalMemoryAddress::new(root);
     // SAFETY: as `unmap_user_at`.
     let mut mapper = unsafe { Mapper::<_, _, Format>::new(root, Half::Low, || None, phys_to_ptr) };
     let mut unmapped = false;
     each(&mut |va| {
-        if let Ok((_, flush)) = mapper.unmap(va.get()) {
+        if let Ok((_, flush)) = mapper.unmap(va) {
             flush.flush(|_| {}); // owed to, and paid by, the one flush_asid below
             unmapped = true;
         }
@@ -952,19 +966,22 @@ pub(crate) fn cut_user_table(
     table: u64,
     asid: u16,
 ) -> Option<(VirtualCpuAddress, u64)> {
+    let root = PhysicalMemoryAddress::new(root);
     // SAFETY: `root` is a live low-half table (the registry forgets a root before its space frees
     // it); the direct map makes `phys_to_ptr` valid; a cut allocates nothing.
     let mut mapper = unsafe { Mapper::<_, _, Format>::new(root, Half::Low, || None, phys_to_ptr) };
-    let (base, span, flush) = mapper.unlink_table(va.get(), table)?;
+    let (base, span, flush) = mapper.unlink_table(va, PhysicalMemoryAddress::new(table))?;
     flush.flush(|_| flush_asid(asid));
-    Some((VirtualCpuAddress::new(base), span))
+    Some((base, span))
 }
 
 /// Translate `va` in the space rooted at physical `root`.
 pub fn translate_at(root: u64, va: u64) -> Option<(u64, Flags)> {
+    let root = PhysicalMemoryAddress::new(root);
     // SAFETY: `root` is a page table; the direct map makes `phys_to_ptr` valid; no allocation.
     let mapper = unsafe { Mapper::<_, _, Format>::new(root, Half::Low, || None, phys_to_ptr) };
-    mapper.translate(va)
+    let (pa, flags) = mapper.translate(VirtualCpuAddress::new(va))?;
+    Some((pa.get(), flags))
 }
 
 /// **The first page mapped at or above `cursor` in the user tables at `root`, reading at most
@@ -978,9 +995,10 @@ pub(crate) fn next_mapped_at(
     cursor: VirtualCpuAddress,
     budget: usize,
 ) -> Result<page_tables::NextMapped, page_tables::MapError> {
+    let root = PhysicalMemoryAddress::new(root);
     // SAFETY: `root` is a live user root; the direct map makes `phys_to_ptr` valid; no allocation.
     let mapper = unsafe { Mapper::<_, _, Format>::new(root, Half::Low, || None, phys_to_ptr) };
-    mapper.next_mapped(cursor.get(), budget)
+    mapper.next_mapped(cursor, budget)
 }
 
 /// A run of user pages mapped into the current space, invalidated once when it drops, for
@@ -1012,17 +1030,17 @@ impl UserMapBatch {
         flags: Flags,
         mut alloc: impl FnMut() -> Option<u64>,
     ) -> Result<(), MapError> {
-        let root = current_root_pa();
+        let root = PhysicalMemoryAddress::new(current_root_pa());
         let table_created = &mut self.table_created;
         let alloc = || {
             let frame = alloc();
             *table_created |= frame.is_some();
-            frame
+            frame.map(PhysicalMemoryAddress::new)
         };
         // SAFETY: as `map_current_user_page_frame`.
         let mut mapper =
             unsafe { Mapper::<_, _, Format>::new(root, Half::Low, alloc, phys_to_ptr) };
-        mapper.map(va.get(), phys, flags)?;
+        mapper.map(va, PhysicalMemoryAddress::new(phys), flags)?;
         self.lo = self.lo.min(va.get());
         self.hi = self.hi.max(va.get() + PAGE_SIZE);
         Ok(())
@@ -1061,18 +1079,18 @@ pub(crate) fn map_current_user_page_frame(
     flags: Flags,
     mut alloc: impl FnMut() -> Option<u64>,
 ) -> Result<(), MapError> {
-    let root = current_root_pa();
+    let root = PhysicalMemoryAddress::new(current_root_pa());
     let mut table_created = false;
     let alloc = || {
         let frame = alloc();
         table_created |= frame.is_some();
-        frame
+        frame.map(PhysicalMemoryAddress::new)
     };
     // SAFETY: `root` is the live installed root; the direct map makes `phys_to_ptr` valid.
     let mut mapper = unsafe { Mapper::<_, _, Format>::new(root, Half::Low, alloc, phys_to_ptr) };
-    let result = mapper.map(va.get(), phys, flags);
+    let result = mapper.map(va, PhysicalMemoryAddress::new(phys), flags);
     if result.is_ok() {
-        flush_new_leaf(va.get(), table_created);
+        flush_new_leaf(va, table_created);
     } else if table_created {
         flush_every_translation();
     }
@@ -1114,10 +1132,10 @@ static KERNEL_MMU: crate::sync::InterruptSafeMutualExclusionLock<()> =
 ///
 /// Call only while holding [`KERNEL_MMU`].
 #[allow(clippy::type_complexity)]
-fn kernel_mapper<A: FnMut() -> Option<u64>>(
+fn kernel_mapper<A: FnMut() -> Option<PhysicalMemoryAddress>>(
     alloc: A,
-) -> Mapper<A, fn(u64) -> *mut PageTable, Format> {
-    let root = KERNEL_ROOT.load(Ordering::Relaxed);
+) -> Mapper<A, fn(PhysicalMemoryAddress) -> *mut PageTable, Format> {
+    let root = PhysicalMemoryAddress::new(KERNEL_ROOT.load(Ordering::Relaxed));
     // SAFETY: `root` is the fine kernel table built by `initialize`; the direct map makes
     // `phys_to_ptr` valid for every table frame.
     unsafe { Mapper::new(root, Half::High, alloc, phys_to_ptr) }
@@ -1130,14 +1148,15 @@ fn kernel_mapper<A: FnMut() -> Option<u64>>(
 pub(crate) fn map_page(va: u64, pa: u64, flags: Flags) -> Result<(), MapError> {
     let _guard = KERNEL_MMU.lock(); // exclusive: two harts must not mutate the tables at once
     let mut table_created = false;
+    let (page, pa) = (VirtualCpuAddress::new(va), PhysicalMemoryAddress::new(pa));
     let result = kernel_mapper(|| {
-        let frame = memory::alloc().map(|f| f.physical_address());
+        let frame = memory::alloc().map(|f| PhysicalMemoryAddress::new(f.physical_address()));
         table_created |= frame.is_some();
         frame
     })
-    .map(va, pa, flags);
+    .map(page, pa, flags);
     if result.is_ok() {
-        flush_new_leaf(va, table_created);
+        flush_new_leaf(page, table_created);
     } else if table_created {
         flush_every_translation();
     }
@@ -1164,10 +1183,10 @@ pub(crate) fn synchronize_user_tables() {
 /// other online hart. `sfence.vma` with an address orders leaf entries only. So when the map
 /// created a table, a non-leaf entry changed and every translation is swept, with rs1 as x0 (same
 /// section).
-fn flush_new_leaf(va: u64, table_created: bool) {
+fn flush_new_leaf(va: VirtualCpuAddress, table_created: bool) {
     if table_created {
         #[cfg(test)]
-        if va == WATCHED_PAGE.load(Ordering::Relaxed) {
+        if va.get() == WATCHED_PAGE.load(Ordering::Relaxed) {
             WATCHED_PAGE_SWEEPS.fetch_add(1, Ordering::Relaxed);
         }
         flush_every_translation();
@@ -1194,9 +1213,9 @@ static WATCHED_PAGE_SWEEPS: core::sync::atomic::AtomicUsize =
 /// Takes [`KERNEL_MMU`].
 pub(crate) fn unmap_page(va: u64) -> Result<u64, MapError> {
     let _guard = KERNEL_MMU.lock(); // exclusive: see map_page
-    let (pa, flush) = kernel_mapper(|| memory::alloc().map(|f| f.physical_address())).unmap(va)?;
+    let (pa, flush) = kernel_mapper(table_frame).unmap(VirtualCpuAddress::new(va))?;
     flush.flush(flush_tlb);
-    Ok(pa)
+    Ok(pa.get())
 }
 
 /// Invalidate `va`'s translation, for every ASID, on every online hart. Discharges a
@@ -1204,14 +1223,14 @@ pub(crate) fn unmap_page(va: u64) -> Result<u64, MapError> {
 ///
 /// `sfence.vma` orders the preceding page-table write and completes locally, so the local fence
 /// needs no barrier. Other harts get an SBI RFENCE once they are online.
-pub(crate) fn flush_tlb(va: u64) {
+pub(crate) fn flush_tlb(va: VirtualCpuAddress) {
     #[cfg(test)]
-    if va == WATCHED_PAGE.load(Ordering::Relaxed) {
+    if va.get() == WATCHED_PAGE.load(Ordering::Relaxed) {
         WATCHED_PAGE_FLUSHES.fetch_add(1, Ordering::Relaxed);
     }
     super::fence_every_hart(
-        || instructions::sfence_vma_page(va),
-        |others| super::sbi_remote_sfence_vma(others, va as usize, PAGE_SIZE as usize),
+        || instructions::sfence_vma_page(va.get()),
+        |others| super::sbi_remote_sfence_vma(others, va.get() as usize, PAGE_SIZE as usize),
     );
 }
 
@@ -1225,7 +1244,9 @@ pub(crate) fn is_enabled() -> bool {
 /// Takes [`KERNEL_MMU`].
 pub fn translate(va: u64) -> Option<(u64, Flags)> {
     let _guard = KERNEL_MMU.lock();
-    kernel_mapper(|| memory::alloc().map(|f| f.physical_address())).translate(va)
+    kernel_mapper(table_frame)
+        .translate(VirtualCpuAddress::new(va))
+        .map(|(pa, flags)| (pa.get(), flags))
 }
 
 /// Translate a user virtual address through the currently installed address space.
@@ -1249,10 +1270,11 @@ pub fn installed_satp_and_leaf(va: u64) -> (u64, Option<Flags>) {
 /// Both halves, because a user thread reaching for kernel memory names a high-half address, which
 /// the process root carries ([`share_kernel_half`]).
 pub(crate) fn is_mapped_in_current_space(va: u64) -> bool {
-    let root = current_root_pa();
+    let root = PhysicalMemoryAddress::new(current_root_pa());
     // SAFETY: `root` is the live installed root; the direct map makes `phys_to_ptr` valid; a
     // translate allocates nothing, so the `|| None` allocator is never called.
     let half = |h| unsafe { Mapper::<_, _, Format>::new(root, h, || None, phys_to_ptr) };
+    let va = VirtualCpuAddress::new(va);
     half(Half::Low).translate(va).is_some() || half(Half::High).translate(va).is_some()
 }
 
@@ -1263,11 +1285,11 @@ pub(crate) fn is_mapped_in_current_space(va: u64) -> bool {
 ///
 /// Name: provisional (2026-08-17): calef has not ruled on it.
 pub fn is_mapped(va: u64) -> bool {
-    let root = current_root_pa();
+    let root = PhysicalMemoryAddress::new(current_root_pa());
     // SAFETY: `root` is the live installed root; the direct map makes `phys_to_ptr` valid; a
     // translate allocates nothing, so the `|| None` allocator is never called.
     let mapper = unsafe { Mapper::<_, _, Format>::new(root, Half::High, || None, phys_to_ptr) };
-    mapper.translate(va).is_some()
+    mapper.translate(VirtualCpuAddress::new(va)).is_some()
 }
 
 /// Copy the kernel root's top-level entries 256..512 into the fresh process root at `root`, so one
@@ -1283,8 +1305,8 @@ pub(crate) fn share_kernel_half(root: u64) {
     // SAFETY: both are page-aligned root tables reachable through the direct map. We copy only the
     // high-half entries; the low half stays zero for the process's own user mappings.
     unsafe {
-        let dst = &mut (*phys_to_ptr(root)).entries;
-        let src = &(*phys_to_ptr(kernel_root)).entries;
+        let dst = &mut (*phys_to_ptr(PhysicalMemoryAddress::new(root))).entries;
+        let src = &(*phys_to_ptr(PhysicalMemoryAddress::new(kernel_root))).entries;
         debug_assert!(
             src[(THREAD_STACK_AREA >> 30) as usize % page_tables::ENTRIES] & 1 != 0,
             "a process root copied the kernel half before the thread stack entry was valid"

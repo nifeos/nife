@@ -22,7 +22,7 @@
 use core::sync::atomic::{AtomicU64, Ordering};
 
 use e1000e_ethernet::{layout, registers};
-use memory_address_kinds::VirtualDeviceAddress;
+use memory_address_kinds::{PhysicalMemoryAddress, VirtualDeviceAddress};
 
 use crate::arch::mmu;
 
@@ -531,7 +531,7 @@ fn region_for(rid: u32) -> Result<u64, crate::iommu::AttachError> {
         let confined = crate::iommu::confine(
             rid,
             &[page_tables::domain::DirectMemoryAccessRegion {
-                base,
+                base: PhysicalMemoryAddress::new(base),
                 size: layout::DIRECT_MEMORY_ACCESS_REGION_PAGES * page_frames::FRAME_BYTES,
                 writable: true,
             }],
