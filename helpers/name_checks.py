@@ -165,10 +165,13 @@ _CLAUSE = re.compile(r"\b(Kept ([a-z-]+)|Ruled): (.*?)\.(?=\s|$)", re.S)
 
 
 def block_exemptions(records):
-    """`(kept, ruled)` read from the blocks of `records`, shaped like `KEPT` and `RULED`."""
+    """`(kept, ruled)` read from the blocks of `records`, shaped like `KEPT` and `RULED`. An item
+    record's `path` ends in `:doc-line`, and the key uses the file path, as `survey` and
+    `ratchet_problems` do. A clause therefore covers every item of that name in the file."""
     kept, ruled = {}, {}
     for r in records:
-        key = f"{r['path']}::{r['name']}"
+        path = r["path"].partition(":")[0] if r.get("kind") == "item" else r["path"]
+        key = f"{path}::{r['name']}"
         for m in _CLAUSE.finditer(r.get("text") or ""):
             reason = " ".join(m.group(3).split())
             if m.group(1) == "Ruled":
@@ -798,6 +801,32 @@ def _selftest():
         "a name a ruling excepts leaves the failing list with its ruling attached"
     rest, ruled = _split_ruled([dict(listed[0], path="notes/other.md", name="other")])
     assert rest and not ruled, "a name no ruling names stays listed"
+    RULED.clear()
+    RULED.update(saved_ruled)
+    saved_kept, saved_ruled = dict(KEPT), dict(RULED)
+    item_kept, item_ruled = block_exemptions([
+        # line-citation: exception. Reason: fixture records in the census's own path form
+        {"kind": "item", "name": "pending", "path": "lib_a/src/lib.rs:5",
+         "status": "provisional",
+         "text": "provisional. Kept question-shape: acts and reports whether it worked."},
+        # line-citation: exception. Reason: fixture records in the census's own path form
+        {"kind": "item", "name": "pending", "path": "lib_a/src/lib.rs:5",
+         "status": "provisional", "text": "provisional. Ruled: fixture ruling for pending."}])
+    assert list(item_kept) == ["lib_a/src/lib.rs::pending"], item_kept
+    assert list(item_ruled) == ["lib_a/src/lib.rs::pending"], item_ruled
+    KEPT.update(item_kept)
+    surveyed = survey(cands, sources, manifests, {"tint": "tint"})
+    assert "pending" not in {r["name"] for r in surveyed}, surveyed
+    assert ratchet_problems(judged, rows_of(surveyed), rows_of(surveyed), RULES,
+                            kept=item_kept) == [], \
+        "a block's kept clause is keyed by the file path the gate judges"
+    KEPT.clear()
+    KEPT.update(saved_kept)
+    RULED.update(item_ruled)
+    pending = [r for r in rows if r["name"] == "pending"]
+    rest, ruled_pending = _split_ruled(pending)
+    assert not rest and len(ruled_pending) == 1 and "fixture ruling" in ruled_pending[0]["ruled"], \
+        "a block's ruled clause attaches to the row the same way"
     RULED.clear()
     RULED.update(saved_ruled)
     _selftest_split()

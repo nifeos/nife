@@ -304,8 +304,8 @@ pub fn initialize() {
         Mapper::<_, _, Format>::new(
             root,
             Half::High,
-            || memory::alloc().map(|f| f.physical_address()),
-            phys_to_ptr,
+            table_frame as fn() -> _,
+            phys_to_ptr as fn(_) -> _,
         )
     };
 
@@ -423,11 +423,7 @@ pub(crate) fn initialize_secondary() {
 }
 
 /// Step 2 of [`map_everything`]: the kernel image, section by section, at its linked VAs. W^X.
-fn map_kernel_image<A, P>(m: &mut Mapper<A, P, Format>) -> Result<(), MapError>
-where
-    A: FnMut() -> Option<u64>,
-    P: Fn(u64) -> *mut PageTable,
-{
+fn map_kernel_image(m: &mut KernelMapper) -> Result<(), MapError> {
     map_range(m, text_start(), text_end(), Flags::kernel_code())?;
     map_range(
         m,
@@ -440,11 +436,7 @@ where
 
 /// Map every hart's supervisor interrupt file, device-typed though the kernel never writes there,
 /// and the APLIC domain it programs. Maps nothing without an AIA.
-fn map_advanced_interrupt_architecture<A, P>(m: &mut Mapper<A, P, Format>) -> Result<(), MapError>
-where
-    A: FnMut() -> Option<u64>,
-    P: Fn(u64) -> *mut PageTable,
-{
+fn map_advanced_interrupt_architecture(m: &mut KernelMapper) -> Result<(), MapError> {
     let Some(aia) = memory::advanced_interrupt_architecture() else {
         return Ok(());
     };
@@ -462,13 +454,18 @@ where
     Ok(())
 }
 
+/// A mapper over the kernel's own half: [`table_frame`] allocates its tables, and [`phys_to_ptr`]
+/// reaches them.
+type KernelMapper = Mapper<fn() -> Option<u64>, fn(u64) -> *mut PageTable, Format>;
+
+/// A frame for a new kernel page table, or `None` when no frame is free.
+fn table_frame() -> Option<u64> {
+    memory::alloc().map(|f| f.physical_address())
+}
+
 /// Build every mapping the kernel needs in `m`: the direct map of RAM, the W^X kernel sections, the
 /// stacks, and the devices the device tree names. See nifeos/record:notes/riscv-port/memory.md.
-fn map_everything<A, P>(m: &mut Mapper<A, P, Format>) -> Result<(), MapError>
-where
-    A: FnMut() -> Option<u64>,
-    P: Fn(u64) -> *mut PageTable,
-{
+fn map_everything(m: &mut KernelMapper) -> Result<(), MapError> {
     // 1. The direct map of RAM, less the kernel image: the mapper refuses to overwrite, and the
     //    image's sections get tighter permissions below.
     let image_lo = virt_to_phys(image_start());
@@ -616,16 +613,12 @@ where
 }
 
 /// Map a range of *virtual* addresses to the physical ones they were linked against.
-fn map_range<A, P>(
-    m: &mut Mapper<A, P, Format>,
+fn map_range(
+    m: &mut KernelMapper,
     va_start: u64,
     va_end: u64,
     flags: Flags,
-) -> Result<(), MapError>
-where
-    A: FnMut() -> Option<u64>,
-    P: Fn(u64) -> *mut PageTable,
-{
+) -> Result<(), MapError> {
     if va_end <= va_start {
         return Ok(());
     }
@@ -635,11 +628,7 @@ where
 
 /// `map_everything`'s step 6d: the JH7110 Ethernet ports' registers and the syscon pages their
 /// interface selects live in, when the tree names a port.
-fn map_jh7110_ethernet<A, P>(m: &mut Mapper<A, P, Format>) -> Result<(), MapError>
-where
-    A: FnMut() -> Option<u64>,
-    P: Fn(u64) -> *mut PageTable,
-{
+fn map_jh7110_ethernet(m: &mut KernelMapper) -> Result<(), MapError> {
     if let Some(e) = memory::jh7110_ethernet() {
         for port in e.ports.iter().flatten() {
             direct_map(
@@ -667,11 +656,7 @@ where
 /// `map_everything`'s step 6g: the JH7110 TRNG's first page, device-typed, when the tree names the
 /// TRNG. Only the `entropy_bring_up_bench` boot reads it from the kernel.
 #[cfg(feature = "entropy_bring_up_bench")]
-fn map_jh7110_trng<A, P>(m: &mut Mapper<A, P, Format>) -> Result<(), MapError>
-where
-    A: FnMut() -> Option<u64>,
-    P: Fn(u64) -> *mut PageTable,
-{
+fn map_jh7110_trng(m: &mut KernelMapper) -> Result<(), MapError> {
     let Some(trng) = crate::user::entropy_service::jh7110_trng_device() else {
         return Ok(());
     };
@@ -688,11 +673,7 @@ where
 /// device-typed, when the tree names the PWMDAC and its DMA engine. Only the `audio_bench` boot
 /// writes the pin mux, and it only reads the engine.
 #[cfg(feature = "audio_bench")]
-fn map_jh7110_pin_multiplexer<A, P>(m: &mut Mapper<A, P, Format>) -> Result<(), MapError>
-where
-    A: FnMut() -> Option<u64>,
-    P: Fn(u64) -> *mut PageTable,
-{
+fn map_jh7110_pin_multiplexer(m: &mut KernelMapper) -> Result<(), MapError> {
     if !crate::user::jh7110_audio_output_service::devices_named() {
         return Ok(());
     }
@@ -709,11 +690,7 @@ where
 
 /// `map_everything`'s step 6f: each JH7110 root port's windows (the M.2 slot's port 1 and the
 /// VL805's port 0), for every port the tree names.
-fn map_jh7110_pci_express<A, P>(m: &mut Mapper<A, P, Format>) -> Result<(), MapError>
-where
-    A: FnMut() -> Option<u64>,
-    P: Fn(u64) -> *mut PageTable,
-{
+fn map_jh7110_pci_express(m: &mut KernelMapper) -> Result<(), MapError> {
     for number in memory::JH7110_PORT_ORDER {
         let Some(p) = memory::jh7110_pci_express_port(number) else {
             continue;
@@ -731,15 +708,11 @@ where
 }
 
 /// A device window given as its physical base and size, mapped as [`direct_map`] maps a device.
-fn direct_map_device_window<A, P>(
-    m: &mut Mapper<A, P, Format>,
+fn direct_map_device_window(
+    m: &mut KernelMapper,
     physical_base: u64,
     size: u64,
-) -> Result<(), MapError>
-where
-    A: FnMut() -> Option<u64>,
-    P: Fn(u64) -> *mut PageTable,
-{
+) -> Result<(), MapError> {
     direct_map(m, physical_base, physical_base + size, Flags::device())
 }
 
@@ -747,16 +720,12 @@ where
 /// [`phys_to_virt`] cannot name.
 ///
 /// RAM goes in the largest leaf that fits; devices stay in 4 KiB pages.
-fn direct_map<A, P>(
-    m: &mut Mapper<A, P, Format>,
+fn direct_map(
+    m: &mut KernelMapper,
     pa_start: u64,
     pa_end: u64,
     flags: Flags,
-) -> Result<(), MapError>
-where
-    A: FnMut() -> Option<u64>,
-    P: Fn(u64) -> *mut PageTable,
-{
+) -> Result<(), MapError> {
     if pa_end <= pa_start {
         return Ok(());
     }
@@ -776,15 +745,11 @@ where
 
 /// Walk `m` in software and panic on anything that would kill the machine at the `satp` switch:
 /// this code not executable, the UART unmapped, or a guard page mapped.
-fn verify<A, P>(m: &Mapper<A, P, Format>)
-where
-    A: FnMut() -> Option<u64>,
-    P: Fn(u64) -> *mut PageTable,
-{
+fn verify(m: &KernelMapper) {
+    let at = |va: u64| m.translate(va);
     let here = initialize as *const () as u64;
-    let (pa, flags) = m
-        .translate(here)
-        .expect("the code switching tables is not mapped: we would die on the next fetch");
+    let (pa, flags) =
+        at(here).expect("the code switching tables is not mapped: we would die on the next fetch");
     assert_eq!(pa, virt_to_phys(here), "our .text maps to the wrong frame");
     assert!(
         flags.is_kernel_executable(),
@@ -796,25 +761,25 @@ where
     );
 
     assert!(
-        m.translate(phys_to_virt(UART_BASE)).is_some(),
+        at(phys_to_virt(UART_BASE)).is_some(),
         "the UART is not mapped: the machine would go silent"
     );
 
     assert!(
-        m.translate(stack_guard()).is_none(),
+        at(stack_guard()).is_none(),
         "the guard page IS mapped: stack overflow protection is off"
     );
 
     for id in 0..crate::cpu::MAXIMUM_CPUS {
         assert!(
-            m.translate(crate::smp::secondary_stack_guard(id)).is_none(),
+            at(crate::smp::secondary_stack_guard(id)).is_none(),
             "a secondary's guard page IS mapped: its stack overflow protection is off"
         );
     }
 
     for id in 0..crate::cpu::MAXIMUM_CPUS {
         assert!(
-            m.translate(crate::interrupt_stack::guard(id)).is_none(),
+            at(crate::interrupt_stack::guard(id)).is_none(),
             "an interrupt stack's guard page IS mapped: its overflow protection is off"
         );
     }
