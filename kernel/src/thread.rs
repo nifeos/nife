@@ -4,7 +4,7 @@
 
 use core::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 
-use memory_address_kinds::VirtualCpuAddress;
+use memory_address_kinds::{PhysicalMemoryAddress, VirtualCpuAddress};
 use page_frames::FRAME_BYTES;
 use page_tables::Flags;
 
@@ -150,7 +150,13 @@ impl KernelStack {
             };
             let va = bottom + i as u64 * FRAME_BYTES;
 
-            if mmu::map_page(va, phys, Flags::kernel_data()).is_err() {
+            if mmu::map_page(
+                VirtualCpuAddress::new(va),
+                PhysicalMemoryAddress::new(phys),
+                Flags::kernel_data(),
+            )
+            .is_err()
+            {
                 crate::kmem::recycle(phys); // never mapped: straight back to the budget
                 return None; // Drop handles the earlier, mapped pages
             }
@@ -208,7 +214,7 @@ impl Drop for KernelStack {
             // `unmap_page` must invalidate the translation: this address goes to a different
             // thread's stack next, and a stale entry would expose the dead thread's saved registers
             // (nifeos/record:notes/page-tables.md).
-            if mmu::unmap_page(va).is_ok() {
+            if mmu::unmap_page(VirtualCpuAddress::new(va)).is_ok() {
                 crate::kmem::recycle(phys); // home to the kernel budget, not the frame allocator
             }
         }

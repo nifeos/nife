@@ -8,14 +8,14 @@ takes no step after the leaf becomes valid.
 Expected to fail: "the map did not flush its page".
 
 diff --git a/kernel/src/arch/riscv64/mmu.rs b/kernel/src/arch/riscv64/mmu.rs
-index d21a7ba00a..a45c3e656f 100644
+index f5a8f6b3f6..15cdfd55c2 100644
 --- a/kernel/src/arch/riscv64/mmu.rs
 +++ b/kernel/src/arch/riscv64/mmu.rs
-@@ -1156,7 +1156,6 @@ pub(crate) fn map_page(va: u64, pa: u64, flags: Flags) -> Result<(), MapError> {
+@@ -1157,7 +1157,6 @@ pub(crate) fn map_page(
      })
-     .map(page, pa, flags);
+     .map(va, pa, flags);
      if result.is_ok() {
--        flush_new_leaf(page, table_created);
+-        flush_new_leaf(va, table_created);
      } else if table_created {
          flush_every_translation();
      }

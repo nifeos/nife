@@ -256,21 +256,32 @@ fn unmap_invalidates_the_tlb() {
         );
     }
 
-    mmu::map_page(test_va, a.physical_address().get(), Flags::kernel_data()).expect("map A");
+    mmu::map_page(
+        memory_address_kinds::VirtualCpuAddress::new(test_va),
+        a.physical_address(),
+        Flags::kernel_data(),
+    )
+    .expect("map A");
 
     // SAFETY: just mapped, writable.
     let seen = unsafe { core::ptr::read_volatile(test_va as *const u64) };
     assert_eq!(seen, PATTERN_A, "the mapping didn't take");
     // That read pulls the translation into the TLB.
 
-    let returned = mmu::unmap_page(test_va).expect("unmap");
+    let returned =
+        mmu::unmap_page(memory_address_kinds::VirtualCpuAddress::new(test_va)).expect("unmap");
     assert_eq!(
         returned,
-        a.physical_address().get(),
+        a.physical_address(),
         "unmap returned the wrong frame"
     );
 
-    mmu::map_page(test_va, b.physical_address().get(), Flags::kernel_data()).expect("map B");
+    mmu::map_page(
+        memory_address_kinds::VirtualCpuAddress::new(test_va),
+        b.physical_address(),
+        Flags::kernel_data(),
+    )
+    .expect("map B");
 
     // SAFETY: mapped again, to a different frame.
     let seen = unsafe { core::ptr::read_volatile(test_va as *const u64) };
@@ -281,7 +292,7 @@ fn unmap_invalidates_the_tlb() {
          This is the bug that reads back another process's memory."
     );
 
-    mmu::unmap_page(test_va).expect("cleanup");
+    mmu::unmap_page(memory_address_kinds::VirtualCpuAddress::new(test_va)).expect("cleanup");
     crate::memory::free(a);
     crate::memory::free(b);
 }
@@ -297,14 +308,23 @@ fn the_kernel_mapper_refuses_to_overwrite() {
     let va = mmu::phys_to_virt(a_physical_address_outside_every_ram_region());
     let f = crate::memory::alloc().unwrap();
 
-    mmu::map_page(va, f.physical_address().get(), Flags::kernel_data()).unwrap();
+    mmu::map_page(
+        memory_address_kinds::VirtualCpuAddress::new(va),
+        f.physical_address(),
+        Flags::kernel_data(),
+    )
+    .unwrap();
 
     assert_eq!(
-        mmu::map_page(va, f.physical_address().get(), Flags::kernel_data()),
+        mmu::map_page(
+            memory_address_kinds::VirtualCpuAddress::new(va),
+            f.physical_address(),
+            Flags::kernel_data()
+        ),
         Err(MapError::AlreadyMapped)
     );
 
-    mmu::unmap_page(va).unwrap();
+    mmu::unmap_page(memory_address_kinds::VirtualCpuAddress::new(va)).unwrap();
     crate::memory::free(f);
 }
 
@@ -327,14 +347,20 @@ fn a_kernel_map_flushes_the_page_it_made_valid() {
     };
     let flushes = || super::WATCHED_PAGE_FLUSHES.load(Ordering::Relaxed);
     let sweeps = || super::WATCHED_PAGE_SWEEPS.load(Ordering::Relaxed);
-    let map = || mmu::map_page(va, f.physical_address().get(), Flags::kernel_data());
+    let map = || {
+        mmu::map_page(
+            memory_address_kinds::VirtualCpuAddress::new(va),
+            f.physical_address(),
+            Flags::kernel_data(),
+        )
+    };
 
     super::WATCHED_PAGE.store(va, Ordering::Relaxed);
     zero();
     map().unwrap();
     assert_eq!(flushes() + sweeps(), 1, "the map did not flush its page");
 
-    mmu::unmap_page(va).unwrap();
+    mmu::unmap_page(memory_address_kinds::VirtualCpuAddress::new(va)).unwrap();
     zero();
     map().unwrap();
     assert_eq!((flushes(), sweeps()), (1, 0), "the tables already exist");
@@ -342,7 +368,7 @@ fn a_kernel_map_flushes_the_page_it_made_valid() {
     assert_eq!(map(), Err(MapError::AlreadyMapped));
     assert_eq!((flushes(), sweeps()), (1, 0), "a refused map flushed");
 
-    mmu::unmap_page(va).unwrap();
+    mmu::unmap_page(memory_address_kinds::VirtualCpuAddress::new(va)).unwrap();
     assert_eq!(flushes(), 2, "the unmap did not flush");
 
     super::flush_new_leaf(memory_address_kinds::VirtualCpuAddress::new(va), true);
