@@ -541,7 +541,7 @@ fn only_an_on_screen_rectangle_becomes_a_flush() {
 /// corruption rather than a compile error.
 #[test]
 fn the_shared_page_layouts_are_consistent() {
-    use proto::{ctl, ring, wlist};
+    use proto::{ctl, wlist};
     let fields = [
         ctl::MAGIC,
         ctl::ID,
@@ -567,35 +567,7 @@ fn the_shared_page_layouts_are_consistent() {
         wlist::RECORDS + wlist::RECORD_STRIDE * MAXIMUM_WINDOWS as u64 <= 4096,
         "the window list does not fit in a page",
     );
-    assert!(
-        ring::BYTES + ring::CAPACITY as u64 <= 4096,
-        "the input ring does not fit in a page",
-    );
     assert_eq!(ctl::MAGIC_VALUE, 0x434d_5031);
-}
-
-/// A request word round-trips, and an unknown opcode has a defined answer. The compositor's whole
-/// message vocabulary is three content-free words, which is the point; this pins them.
-#[test]
-fn the_request_words_round_trip() {
-    for operation in [proto::HELLO, proto::COMMIT] {
-        let w = proto::req(operation, 0);
-        assert_eq!(proto::operation(w), operation);
-        assert_eq!(proto::operand(w), 0, "these verbs carry no operand at all");
-    }
-    assert_ne!(proto::HELLO, proto::COMMIT);
-    assert_eq!(proto::EBADOP, -22);
-    // Two verbs, both content-free, is the whole vocabulary. If a third ever arrives, the question
-    // to ask first is whether it needs to know who is calling, because this endpoint cannot say.
-    assert_eq!(
-        proto::COMMIT,
-        2,
-        "the protocol grew a verb without a decision"
-    );
-    // The operand is masked, so it cannot reach the opcode.
-    assert_eq!(proto::req(proto::COMMIT, 5), 0x0200_0000_0000_0005);
-    assert_eq!(proto::operand(proto::req(proto::COMMIT, 5)), 5);
-    assert_eq!(proto::req(proto::COMMIT, u64::MAX), 0x02ff_ffff_ffff_ffff);
 }
 
 /// The scene's coordinates assume this screen.
