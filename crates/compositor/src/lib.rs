@@ -587,7 +587,7 @@ pub mod proto {
         /// about its id can only paint the wrong pattern into its own surface.
         pub const ID: u64 = 0x04;
         /// u32, compositor -> client: the surface's width in pixels. A client is *told* its geometry
-        /// rather than assuming it, which is the runtime half of the contract rung one added `INFO`
+        /// rather than assuming it, which is the runtime half of the contract rung one added `DIMENSIONS`
         /// for; at rung two the compositor really does choose it.
         pub const WIDTH: u64 = 0x08;
         /// u32, compositor -> client: the surface's height in pixels.
