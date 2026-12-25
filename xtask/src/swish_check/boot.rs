@@ -1797,7 +1797,8 @@ fn job_pool_failure(filtered: &str) -> Option<String> {
 }
 
 /// **Say what a passing boot proved**: the scriptless keyboard boot's launch, the second boot's
-/// packages, or the first boot's whole script.
+/// packages, another boot that rebuilt nothing by its count of lines, or the first boot's whole
+/// script.
 fn report_leg_passed(leg: &Leg) {
     let Leg {
         arch,
@@ -1812,6 +1813,14 @@ fn report_leg_passed(leg: &Leg) {
         eprintln!(
             "swish-check ({arch}): rebooted against the same disk with a gpu and a keyboard and \
              launched `graphical_terminal` from the prompt"
+        );
+        return;
+    }
+    // Only the after-reboot script removes a package, and the sentence below is its alone.
+    if !fresh && !script.iter().any(|l| l.typed.starts_with("jig remove ")) {
+        eprintln!(
+            "swish-check ({arch}): booted without a rebuild and every answer to {} typed lines held",
+            script.len()
         );
         return;
     }
