@@ -6,6 +6,7 @@
 
 mod background_speech;
 mod boot;
+mod composed_image;
 mod cycle_verdict;
 mod gauge;
 mod large_image;
@@ -23,6 +24,7 @@ use std::process::Command;
 
 use background_speech::*;
 use boot::*;
+use composed_image::*;
 use cycle_verdict::*;
 use gauge::*;
 use large_image::*;
