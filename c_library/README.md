@@ -28,8 +28,9 @@ relibc's code, in [`vendor/relibc/`](../vendor/relibc/). Its header modules (`st
 from relibc at a recorded commit. nife owns them from then on: no upstream tracking, fixes
 ported by hand. They reach the operating system only through relibc's `Pal` trait. Every edit nife
 made says `nife:` where it is. The C headers (`vendor/relibc/include/`) are generated from those
-modules by cbindgen, as relibc does, and committed. [`vendor/README.md`](../vendor/README.md) lists
-what was taken, what was left behind and why.
+modules by cbindgen, as relibc does, and committed. CI's `lint` job installs cbindgen 0.29.0, runs
+`helpers/c-library-headers.sh`, and fails on any difference under `vendor/relibc/include/`.
+[`vendor/README.md`](../vendor/README.md) lists what was taken, what was left behind and why.
 
 nife's code, here. Every gate the tree runs reads these files:
 
@@ -203,8 +204,9 @@ also reversible: `sys/resource.h` without its limits, `libgen.h`, `select` and `
 platform layer's `poll`. It added `O_SYNC` and `O_DSYNC` (a write is synced before it returns), and
 the honest refusals in `dlfcn.h`, `syslog.h`, `netdb.h` and `sys/shm.h`, so a program that only
 links them builds. `nifeos/record:notes/fio-on-nife.md` has what fio needed and why. `fixtures/c/c_library_contract.c`
-checks each; `cargo xtask test` builds it (`helpers/build-c-library-contract.sh`) and
-`c_thread_tests` runs it.
+checks each; it also checks seek and stat through a grant, the wall clock, `malloc`, a `double`
+through `printf`'s varargs, and `errno` on a refused grant. `cargo xtask test` builds it
+(`helpers/build-c-library-contract.sh`) and `c_thread_tests` runs it.
 
 ## BUGS
 
@@ -291,7 +293,5 @@ checks each; `cargo xtask test` builds it (`helpers/build-c-library-contract.sh`
 - `wcwidth` is 1 for every printable character, which is wrong for East Asian wide characters
   and combining marks; relibc's `unicode-width` was not taken.
 - The CPU-time clock is the monotonic one, because nife accounts no CPU time to a process.
-- No gate checks the generated headers. `cargo xtask test` runs the contract program, so the merge
-  queue does. A check that regenerates the headers and fails on a difference is the open half of
-  milestone 869 (the C library's headers cannot drift, and its contract is tested in nife). Foreign
-  programs run only as basalt's packages (`script/ci-build`'s `rg-threads` rows).
+- Foreign programs run only as basalt's packages (`script/ci-build`'s `rg-threads` rows).
+- The header check does not notice a generated header whose module or cbindgen.toml was removed.

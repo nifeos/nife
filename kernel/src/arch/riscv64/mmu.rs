@@ -1143,18 +1143,21 @@ fn kernel_mapper<A: FnMut() -> Option<PhysicalMemoryAddress>>(
 /// [`flush_new_leaf`] describes. A failed map that created a table sweeps too.
 ///
 /// Takes [`KERNEL_MMU`].
-pub(crate) fn map_page(va: u64, pa: u64, flags: Flags) -> Result<(), MapError> {
+pub(crate) fn map_page(
+    va: VirtualCpuAddress,
+    pa: PhysicalMemoryAddress,
+    flags: Flags,
+) -> Result<(), MapError> {
     let _guard = KERNEL_MMU.lock(); // exclusive: two harts must not mutate the tables at once
     let mut table_created = false;
-    let (page, pa) = (VirtualCpuAddress::new(va), PhysicalMemoryAddress::new(pa));
     let result = kernel_mapper(|| {
         let frame = memory::alloc().map(|f| f.physical_address());
         table_created |= frame.is_some();
         frame
     })
-    .map(page, pa, flags);
+    .map(va, pa, flags);
     if result.is_ok() {
-        flush_new_leaf(page, table_created);
+        flush_new_leaf(va, table_created);
     } else if table_created {
         flush_every_translation();
     }
@@ -1209,11 +1212,11 @@ static WATCHED_PAGE_SWEEPS: core::sync::atomic::AtomicUsize =
 /// frame, which the caller frees.
 ///
 /// Takes [`KERNEL_MMU`].
-pub(crate) fn unmap_page(va: u64) -> Result<u64, MapError> {
+pub(crate) fn unmap_page(va: VirtualCpuAddress) -> Result<PhysicalMemoryAddress, MapError> {
     let _guard = KERNEL_MMU.lock(); // exclusive: see map_page
-    let (pa, flush) = kernel_mapper(table_frame).unmap(VirtualCpuAddress::new(va))?;
+    let (pa, flush) = kernel_mapper(table_frame).unmap(va)?;
     flush.flush(flush_tlb);
-    Ok(pa.get())
+    Ok(pa)
 }
 
 /// Invalidate `va`'s translation, for every ASID, on every online hart. Discharges a
