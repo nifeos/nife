@@ -72,7 +72,7 @@
 #   script/ci-build <check>...      exactly those checks, in the order given
 #   script/ci-build --list          print the table
 #
-# This script never writes. `script/fmt` with no argument is the one that formats.
+# Only the c-library-headers row writes to tracked files: it regenerates vendor/relibc/include/ in place, and on drift leaves the new headers there. script/fmt with no argument is the one that formats.
 #
 # See notes/scripts.md, nifeos/record:notes/check-inventory.md and .github/workflows/ci.yml.
 #
@@ -153,6 +153,12 @@ image-permissions|local|script/image-permissions
 icount|local|script/icount
 build-is-reproducible|local|script/build-is-reproducible
 test|local|script/test
+# Needs cbindgen 0.29.0, which CI's lint job installs and a developer's machine may lack, so
+# it is a ci row. A developer who changes a seeded module runs helpers/c-library-headers.sh
+# by hand. It rides in the lint job as its own step, so it gates every ready pull request as
+# `lint`. Name: provisional, lane milestone/869-c-library-headers-and-contract, 2026-12-25
+# (UTC), for the row.
+c-library-headers|ci|helpers/c-library-headers.sh && git diff --exit-code -- vendor/relibc/include/ && test -z "$(git ls-files --others --exclude-standard -- vendor/relibc/include/)"
 test-aarch64|ci|script/test --arch aarch64
 test-riscv64|ci|script/test --arch riscv64 --no-host
 test-x86_64-pvh-tour|ci|script/test --arch x86_64 --no-host --x86-machines pvh,firmware-tour
@@ -202,6 +208,11 @@ TABLE
 # Why each `ci` row is not `local`. Kept beside the tier it explains, because the three comments
 # this milestone deleted from `ci.yml` were each correct when written and each drifted.
 #
+#   c-library-headers   needs cbindgen 0.29.0, the tool that made the committed headers: CI
+#                       installs that pinned version in its lint job, and a developer's machine
+#                       may not carry it. A developer runs helpers/c-library-headers.sh by hand
+#                       to regenerate the headers; the check takes about 6 s once cbindgen is
+#                       installed.
 #   test-aarch64, test-riscv64, test-x86_64-pvh-tour and test-x86_64-amd-vi-suite  the `test` row cut
 #                       in four for CI's 20-minute job budget; a developer runs the whole row.
 #   test-host           the host pass alone, which a pull request runs in place of the two rows
@@ -380,7 +391,7 @@ usage() {
     echo "    $(names_in_tier local | tr '\n' ' ')" >&2
     echo "  CI-only checks, runnable by name:" >&2
     echo "    $(names_in_tier ci | tr '\n' ' ')" >&2
-    echo "  To FORMAT rather than check, run script/fmt. This script never writes." >&2
+    echo "  To FORMAT rather than check, run script/fmt." >&2
 }
 
 run_one() {
