@@ -226,7 +226,6 @@ dependencies = [
  "free",
  "globally_unique_id_partition_table",
  "grant_plan",
- "graphics_contract",
  "hot_swap_contract",
  "http_response",
  "installed_programs",
@@ -565,7 +564,6 @@ dependencies = [
  "extensible_host_controller_interface",
  "file_system_fixture",
  "grant_plan",
- "graphics_contract",
  "hot_swap_contract",
  "hot_swap_server",
  "job_mix",
@@ -648,13 +646,6 @@ version = "0.1.0"
 dependencies = [
  "byte_glob",
  "moho_abi",
-]
-
-[[package]]
-name = "graphics_contract"
-version = "0.1.0"
-dependencies = [
- "driver_process_contract",
 ]
 
 [[package]]
@@ -874,7 +865,6 @@ dependencies = [
  "firmware_configuration",
  "generational_table",
  "grant_plan",
- "graphics_contract",
  "installed_programs",
  "inter_process_communication",
  "intrusive_queue",
@@ -1182,7 +1172,7 @@ source = "git+https://github.com/partsfoundry/page_tables?rev=0c0c7e0e975e0afba1
 name = "painter_fixture"
 version = "0.1.0"
 dependencies = [
- "graphics_contract",
+ "driver_process_contract",
 ]
 
 [[package]]
@@ -1606,7 +1596,6 @@ dependencies = [
  "caretaker_start_conventions",
  "credential_contract",
  "driver_process_contract",
- "graphics_contract",
  "installed_programs",
  "ledger_page_contract",
  "line_editor_component",
@@ -1668,7 +1657,6 @@ dependencies = [
  "e1000e_ethernet",
  "file_system_fixture",
  "grant_plan",
- "graphics_contract",
  "jiff",
  "kernel",
  "line_editor_component",
@@ -2070,12 +2058,12 @@ dependencies = [
  "c_program_fixture",
  "compositor",
  "documentation",
+ "driver_process_contract",
  "ext4_server",
  "file_allocation_table",
  "file_system_fixture",
  "globally_unique_id_partition_table",
  "glyph_atlas",
- "graphics_contract",
  "initial_ramdisk_writer",
  "installed_programs",
  "machine_discovery",

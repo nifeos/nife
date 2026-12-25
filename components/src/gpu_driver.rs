@@ -35,7 +35,7 @@
 use components::graphics_answer::answer;
 use components::virtual_io_direct_transport::{self as direct, EitherGrant};
 use driver_process_contract::device_hand_off::DisplayRole;
-use graphics_contract as gfx;
+use driver_process_contract::display;
 use moho_abi::graphics::{Dimensions, Rectangle};
 use moho_abi::service_error::Code;
 use user_mode_runtime::mapped_window::{MappedWindow, WindowInteger};
@@ -72,14 +72,14 @@ const DMA_FRAME: u64 = 5;
 /// The size of the surface this driver serves.
 ///
 /// Name: provisional.
-const SURFACE: Dimensions = match Dimensions::new(gfx::WIDTH, gfx::HEIGHT) {
+const SURFACE: Dimensions = match Dimensions::new(display::WIDTH, display::HEIGHT) {
     Ok(surface) => surface,
     Err(_) => panic!("the scanout's sides fit the graphics interface"),
 };
 
 /// The DMA region, in frames: one for the rings and control buffers, then the surface. Must match
 /// `display_service::DMA_PAGE_FRAMES`.
-const DMA_PAGE_FRAMES: u64 = 1 + gfx::SURFACE_PAGE_FRAMES as u64;
+const DMA_PAGE_FRAMES: u64 = 1 + display::SURFACE_PAGE_FRAMES as u64;
 
 /// Where this driver puts its DMA region. Its choice, not the kernel's: it holds the frames and maps
 /// them (milestone 108). The physical base, which descriptors need, is read out of the region
@@ -150,7 +150,7 @@ const REQUEST_OFFSET_BYTES: u64 = 0x400;
 /// The control response the device writes. `GET_DISPLAY_INFO`'s reply is 408 bytes (a header plus 16
 /// scanout descriptions), which is what sizes this and why it is the last thing in page 0.
 const RESPONSE_OFFSET_BYTES: u64 = 0x600;
-/// The surface: page 1 onward, `gfx::SURFACE_PAGE_FRAMES` frames of it, shared with the client.
+/// The surface: page 1 onward, `display::SURFACE_PAGE_FRAMES` frames of it, shared with the client.
 const SURFACE_OFFSET_BYTES: u64 = 0x1000;
 
 // --- virtio-gpu control commands and responses (virtio spec 5.7). ---
@@ -378,7 +378,7 @@ fn initialize(direct_memory_access_phys: u64) -> (u32, u32) {
     // Scanout 0's rect starts right after the header.
     let dw: u32 = direct_memory_access_read::<u32>(RESPONSE_OFFSET_BYTES + HDR_LEN + 8);
     let dh: u32 = direct_memory_access_read::<u32>(RESPONSE_OFFSET_BYTES + HDR_LEN + 12);
-    if dw < gfx::WIDTH || dh < gfx::HEIGHT {
+    if dw < display::WIDTH || dh < display::HEIGHT {
         die(E_DISPLAY_TOO_SMALL);
     }
     (dw, dh)
@@ -390,9 +390,9 @@ fn bring_up_surface(direct_memory_access_phys: u64) {
     // RESOURCE_CREATE_2D: a host-side image of our geometry and format.
     write_hdr(CMD_RESOURCE_CREATE_2D);
     direct_memory_access_write::<u32>(REQUEST_OFFSET_BYTES + HDR_LEN, RESOURCE_ID);
-    direct_memory_access_write::<u32>(REQUEST_OFFSET_BYTES + HDR_LEN + 4, gfx::FORMAT);
-    direct_memory_access_write::<u32>(REQUEST_OFFSET_BYTES + HDR_LEN + 8, gfx::WIDTH);
-    direct_memory_access_write::<u32>(REQUEST_OFFSET_BYTES + HDR_LEN + 12, gfx::HEIGHT);
+    direct_memory_access_write::<u32>(REQUEST_OFFSET_BYTES + HDR_LEN + 4, display::FORMAT);
+    direct_memory_access_write::<u32>(REQUEST_OFFSET_BYTES + HDR_LEN + 8, display::WIDTH);
+    direct_memory_access_write::<u32>(REQUEST_OFFSET_BYTES + HDR_LEN + 12, display::HEIGHT);
     if submit(direct_memory_access_phys, (HDR_LEN + 16) as u32) != RESP_OK_NODATA {
         die(E_CREATE_2D);
     }
@@ -409,7 +409,7 @@ fn bring_up_surface(direct_memory_access_phys: u64) {
         REQUEST_OFFSET_BYTES + HDR_LEN + 8,
         direct_memory_access_phys + SURFACE_OFFSET_BYTES,
     ); // entry addr
-    direct_memory_access_write::<u32>(REQUEST_OFFSET_BYTES + HDR_LEN + 16, gfx::SURFACE_BYTES); // entry length
+    direct_memory_access_write::<u32>(REQUEST_OFFSET_BYTES + HDR_LEN + 16, display::SURFACE_BYTES); // entry length
     direct_memory_access_write::<u32>(REQUEST_OFFSET_BYTES + HDR_LEN + 20, 0); // entry padding
     if submit(direct_memory_access_phys, (HDR_LEN + 24) as u32) != RESP_OK_NODATA {
         die(E_ATTACH_BACKING);
@@ -417,7 +417,7 @@ fn bring_up_surface(direct_memory_access_phys: u64) {
 
     // SET_SCANOUT: this resource, whole, is what the display shows.
     write_hdr(CMD_SET_SCANOUT);
-    write_rect(HDR_LEN, 0, 0, gfx::WIDTH, gfx::HEIGHT);
+    write_rect(HDR_LEN, 0, 0, display::WIDTH, display::HEIGHT);
     direct_memory_access_write::<u32>(REQUEST_OFFSET_BYTES + HDR_LEN + 16, SCANOUT_ID);
     direct_memory_access_write::<u32>(REQUEST_OFFSET_BYTES + HDR_LEN + 20, RESOURCE_ID);
     if submit(direct_memory_access_phys, (HDR_LEN + 24) as u32) != RESP_OK_NODATA {
@@ -443,7 +443,7 @@ fn flush(direct_memory_access_phys: u64, rectangle: Rectangle) -> Result<(), Cod
     // from here, so this is the one place the surface's stride reaches the device.
     direct_memory_access_write::<u64>(
         REQUEST_OFFSET_BYTES + HDR_LEN + 16,
-        gfx::offset_of(x, y) as u64,
+        display::offset_of(x, y) as u64,
     );
     direct_memory_access_write::<u32>(REQUEST_OFFSET_BYTES + HDR_LEN + 24, RESOURCE_ID);
     direct_memory_access_write::<u32>(REQUEST_OFFSET_BYTES + HDR_LEN + 28, 0); // padding
@@ -482,9 +482,9 @@ fn run_backing_escape(direct_memory_access_phys: u64, victim: u64) -> ! {
 
     write_hdr(CMD_RESOURCE_CREATE_2D);
     direct_memory_access_write::<u32>(REQUEST_OFFSET_BYTES + HDR_LEN, RESOURCE_ID);
-    direct_memory_access_write::<u32>(REQUEST_OFFSET_BYTES + HDR_LEN + 4, gfx::FORMAT);
-    direct_memory_access_write::<u32>(REQUEST_OFFSET_BYTES + HDR_LEN + 8, gfx::WIDTH);
-    direct_memory_access_write::<u32>(REQUEST_OFFSET_BYTES + HDR_LEN + 12, gfx::HEIGHT);
+    direct_memory_access_write::<u32>(REQUEST_OFFSET_BYTES + HDR_LEN + 4, display::FORMAT);
+    direct_memory_access_write::<u32>(REQUEST_OFFSET_BYTES + HDR_LEN + 8, display::WIDTH);
+    direct_memory_access_write::<u32>(REQUEST_OFFSET_BYTES + HDR_LEN + 12, display::HEIGHT);
     if submit(direct_memory_access_phys, (HDR_LEN + 16) as u32) != RESP_OK_NODATA {
         die(E_CREATE_2D);
     }
@@ -503,7 +503,7 @@ fn run_backing_escape(direct_memory_access_phys: u64, victim: u64) -> ! {
 
     // Report what the device said about the attach. The kernel test decides whether the barrier held,
     // from the IOMMU's fault queue; this role does not get to grade its own attack.
-    send(REPORT, gfx::status::BACKING, resp as u64, 0);
+    send(REPORT, display::status::BACKING, resp as u64, 0);
     exit();
 }
 
@@ -527,7 +527,7 @@ fn start(arg0: u64, _arg1: u64, arg2: u64) -> ! {
     // escape attempt writes a descriptor too.
     // A direct grant's spawner mapped the run already, where the startup page lists it.
     if !direct::is_direct() && !user_mode_runtime::map_page_frame(DMA_FRAME, DMA_VA, true, BUDGET) {
-        // Nothing to report: `gfx::status` has no code for "I never reached my own rings", and
+        // Nothing to report: `display::status` has no code for "I never reached my own rings", and
         // inventing one would be a protocol change to say what the missing `UP` already says. A
         // spawner that never sees `UP` knows bring-up failed.
         exit();
@@ -565,8 +565,8 @@ fn start(arg0: u64, _arg1: u64, arg2: u64) -> ! {
     // this knows bring-up failed rather than drawing.
     send(
         REPORT,
-        gfx::status::UP,
-        gfx::WIDTH as u64 | ((gfx::HEIGHT as u64) << 32),
+        display::status::UP,
+        display::WIDTH as u64 | ((display::HEIGHT as u64) << 32),
         dw as u64 | ((dh as u64) << 32),
     );
 
@@ -594,8 +594,13 @@ fn start(arg0: u64, _arg1: u64, arg2: u64) -> ! {
         // (milestone 177 (wire the graphical terminal stack into the real interactive boot)'s hang).
         if !reported_flush && shown {
             reported_flush = true;
-            let digest = gfx::checksum(surface_pixel);
-            send(REPORT, gfx::status::FLUSHED, digest, gfx::PIXELS as u64);
+            let digest = display::checksum(surface_pixel);
+            send(
+                REPORT,
+                display::status::FLUSHED,
+                digest,
+                display::PIXELS as u64,
+            );
         }
     }
 }

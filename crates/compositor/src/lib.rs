@@ -524,21 +524,21 @@ pub mod proto {
 
     /// Build a request's first word from an opcode and a 56-bit operand.
     ///
-    /// Name: provisional, as `graphics_contract` spelled it.
+    /// Name: provisional.
     pub const fn req(operation: u64, operand: u64) -> u64 {
         (operation << OPERATION_SHIFT) | (operand & ((1 << OPERATION_SHIFT) - 1))
     }
 
     /// The opcode of a request word.
     ///
-    /// Name: provisional, as `graphics_contract` spelled it.
+    /// Name: provisional.
     pub const fn operation(w0: u64) -> u64 {
         w0 >> OPERATION_SHIFT
     }
 
     /// The operand of a request word.
     ///
-    /// Name: provisional, as `graphics_contract` spelled it.
+    /// Name: provisional.
     pub const fn operand(w0: u64) -> u64 {
         w0 & ((1 << OPERATION_SHIFT) - 1)
     }

@@ -5,7 +5,8 @@
 //! host-side scanout check runs the same engine and grades what QEMU displays. Neither reads the
 //! other's answer. See notes/video-terminal/palette-keymap-and-script.md, "The test script".
 
-/// The columns of a terminal that owns the whole scanout: `graphics_contract::WIDTH / `[`CELL_W`].
+/// The columns of a terminal that owns the whole scanout:
+/// `driver_process_contract::display::WIDTH / `[`CELL_W`].
 ///
 /// A literal, because this crate does not depend on the framebuffer contract;
 /// `components/src/display_terminal.rs` and the kernel wiring assert the two agree at compile time.

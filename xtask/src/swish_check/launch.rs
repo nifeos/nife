@@ -8,6 +8,8 @@
 use std::io::Write;
 use std::time::{Duration, Instant};
 
+use driver_process_contract::display;
+
 use super::*;
 
 /// **How the graphical launch's one key press reaches the session** (milestone 632 (graphics on
@@ -254,13 +256,13 @@ fn screen_rows(
         |ch, x, y| glyph_atlas::REGULAR.cell_pixel(ch, x, y, fg, bg),
     )
     .map_err(|e| e.to_string())?;
-    if (screen.width, screen.height) != (graphics_contract::WIDTH, graphics_contract::HEIGHT) {
+    if (screen.width, screen.height) != (display::WIDTH, display::HEIGHT) {
         return Err(format!(
             "scanout is {}x{}, the surface is {}x{}",
             screen.width,
             screen.height,
-            graphics_contract::WIDTH,
-            graphics_contract::HEIGHT
+            display::WIDTH,
+            display::HEIGHT
         ));
     }
     Ok(screen)

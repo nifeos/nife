@@ -10,4 +10,4 @@ license.workspace = true
 workspace = true
 
 [dependencies]
-graphics_contract = { version = "0.1.0", path = "../graphics_contract" }
+driver_process_contract = { version = "0.1.0", path = "../driver_process_contract" }

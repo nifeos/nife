@@ -6,8 +6,8 @@
 //! - slot 1, a **display** endpoint (WRITE): it CALLs the driver here;
 //! - slot 2, an **untyped**: the budget the page tables for its own mappings come out of;
 //! - slot 3, the **surface**: one `PageFrame` capability naming the whole
-//!   `gfx::SURFACE_PAGE_FRAMES`-page run (DECISIONS §102 (a Frame names a run of pages)), which it
-//!   maps itself in one call (milestone 108 (the drivers move onto frame capabilities)).
+//!   `display::SURFACE_PAGE_FRAMES`-page run (DECISIONS §102 (a Frame names a run of pages)), which
+//!   it maps itself in one call (milestone 108 (the drivers move onto frame capabilities)).
 
 //! # What it does not hold
 //!
@@ -36,7 +36,7 @@
 #![allow(missing_docs)]
 #![no_main]
 
-use graphics_contract as gfx;
+use driver_process_contract::display;
 use moho_abi::graphics::{self, Dimensions, Operation, Rectangle};
 use moho_abi::served_versions::ServedVersions;
 use moho_abi::service_error::Code;
@@ -49,7 +49,7 @@ const REPORT: u64 = 0;
 const DISPLAY: u64 = 1;
 /// The untyped this program spends on the page tables the surface needs.
 const BUDGET: u64 = 2;
-/// The whole scanout, one `PageFrame` capability naming the `gfx::SURFACE_PAGE_FRAMES`-page run
+/// The whole scanout, one `PageFrame` capability naming the `display::SURFACE_PAGE_FRAMES`-page run
 /// (DECISIONS §102).
 const SURFACE_FRAME: u64 = 3;
 
@@ -74,13 +74,15 @@ const E_UNKNOWN_OPERATION: u64 = 0x06;
 const E_SECOND_WORD: u64 = 0x07;
 const E_VERSION: u64 = 0x08;
 
-// SAFETY: the `MAP` loop in `_start` maps `gfx::SURFACE_FRAMES` frames (`gfx::SURFACE_BYTES` bytes)
-// read/write at `SURFACE_VA` before any pixel is touched, shared only with the driver (milestone 139
-// round 4: this collapsed the two hand-rolled `read_volatile`/`write_volatile` functions below into
-// one window construction, the same shape round 1's `MappedWindow` cluster used). Constructing a
-// window touches no memory, so declaring it before the loop that maps the frames is fine; nothing
-// reads or writes through it until after that loop succeeds.
-const SURFACE: MappedWindow = unsafe { MappedWindow::new(SURFACE_VA, gfx::SURFACE_BYTES as u64) };
+// SAFETY: the `MAP` loop in `_start` maps `display::SURFACE_PAGE_FRAMES` frames
+// (`display::SURFACE_BYTES` bytes) read/write at `SURFACE_VA` before any pixel is touched, shared
+// only with the driver (milestone 139 round 4: this collapsed the two hand-rolled
+// `read_volatile`/`write_volatile` functions below into one window construction, the same shape
+// round 1's `MappedWindow` cluster used). Constructing a window touches no memory, so declaring it
+// before the loop that maps the frames is fine; nothing reads or writes through it until after that
+// loop succeeds.
+const SURFACE: MappedWindow =
+    unsafe { MappedWindow::new(SURFACE_VA, display::SURFACE_BYTES as u64) };
 
 fn px_write(i: usize, v: u32) {
     SURFACE.write_volatile::<u32>((i * 4) as u64, v);
@@ -101,8 +103,8 @@ user_mode_runtime::program_entry!(start);
 fn start(_arg0: u64, _arg1: u64, _arg2: u64) -> ! {
     // **Put the surface in our own address space** (milestone 108). One `MAP` call for the whole
     // run (DECISIONS §102): the `PageFrame` capability at `SURFACE_FRAME` names all
-    // `gfx::SURFACE_PAGE_FRAMES` pages, contiguous in physics and in virtual memory, so one `MAP`
-    // maps all of them starting at `SURFACE_VA`.
+    // `display::SURFACE_PAGE_FRAMES` pages, contiguous in physics and in virtual memory, so one
+    // `MAP` maps all of them starting at `SURFACE_VA`.
     if !user_mode_runtime::map_page_frame(SURFACE_FRAME, SURFACE_VA, true, BUDGET) {
         die(E_SURFACE);
     }
@@ -118,7 +120,7 @@ fn start(_arg0: u64, _arg1: u64, _arg2: u64) -> ! {
         die(E_DIMENSIONS)
     };
     let (w, h) = (dimensions.width(), dimensions.height());
-    if w != gfx::WIDTH || h != gfx::HEIGHT {
+    if w != display::WIDTH || h != display::HEIGHT {
         die(E_GEOMETRY);
     }
 
@@ -172,7 +174,7 @@ fn start(_arg0: u64, _arg1: u64, _arg2: u64) -> ! {
     // bytes are read after the device consumed them, through this process's own mapping, and the
     // digest is position sensitive, so a surface that came back shifted, mirrored, truncated, or
     // stale cannot match.
-    let digest = gfx::checksum(px_read);
+    let digest = display::checksum(px_read);
     let mismatch = first_mismatch(px_read).map_or(NO_MISMATCH, |i| i as u64);
     send(REPORT, PAINTED, digest, mismatch);
 

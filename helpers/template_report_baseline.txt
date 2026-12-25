@@ -66,9 +66,6 @@ firmware_configuration readme_acronyms 2
 firmware_configuration register_names 9
 free abbreviations 5
 grant_plan abbreviations 78
-graphics_contract abbreviations 6
-graphics_contract prose_acronyms 1
-graphics_contract readme_acronyms 1
 hot_swap_contract abbreviations 40
 hot_swap_contract prose_acronyms 7
 hot_swap_contract readme_acronyms 2

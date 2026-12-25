@@ -11,6 +11,8 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use driver_process_contract::display;
+
 use crate::host::workspace_root;
 use crate::inbound::InboundProber;
 
@@ -112,11 +114,11 @@ fn scanout_matches(ppm: &[u8], want_pixel: impl Fn(u32, u32) -> u32) -> Result<(
     if maxval != "255" {
         return Err(format!("maxval {maxval}, expected 255"));
     }
-    if (w, h) != (graphics_contract::WIDTH, graphics_contract::HEIGHT) {
+    if (w, h) != (display::WIDTH, display::HEIGHT) {
         return Err(format!(
             "scanout is {w}x{h}, the surface is {}x{}",
-            graphics_contract::WIDTH,
-            graphics_contract::HEIGHT
+            display::WIDTH,
+            display::HEIGHT
         ));
     }
     // The pixel data starts after the fourth whitespace-terminated field. Find it by walking the
@@ -743,8 +745,8 @@ impl ScanoutReferee {
             Some(path) => eprintln!(
                 "scanout check ({arch}): the {}x{} pattern reached the DEVICE's scanout, verified pixel \
              for pixel against painter_fixture::pixel ({path})",
-                graphics_contract::WIDTH,
-                graphics_contract::HEIGHT,
+                display::WIDTH,
+                display::HEIGHT,
             ),
             None => eprintln!(
                 "\n{}",
@@ -990,7 +992,7 @@ mod tests {
     /// Build a P6 PPM of the surface's geometry from a per-pixel function, the way QEMU's
     /// `screendump` writes one.
     fn ppm(pixel: impl Fn(u32, u32) -> (u8, u8, u8)) -> Vec<u8> {
-        let (w, h) = (graphics_contract::WIDTH, graphics_contract::HEIGHT);
+        let (w, h) = (display::WIDTH, display::HEIGHT);
         let mut v = format!("P6\n{w} {h}\n255\n").into_bytes();
         for y in 0..h {
             for x in 0..w {
@@ -1040,11 +1042,8 @@ mod tests {
 
         // Shifted one row: a stride bug.
         assert!(
-            scanout_holds_the_pattern(&ppm(|x, y| pattern_rgb(
-                x,
-                (y + 1) % graphics_contract::HEIGHT
-            )))
-            .is_err(),
+            scanout_holds_the_pattern(&ppm(|x, y| pattern_rgb(x, (y + 1) % display::HEIGHT)))
+                .is_err(),
             "a scanout shifted by one row was accepted",
         );
 

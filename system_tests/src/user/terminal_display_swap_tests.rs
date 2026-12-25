@@ -110,7 +110,7 @@ impl Reserve {
 ///
 /// The held reply slot stays in the stand-in's capability table until the test retires it.
 fn controlled_display() -> (sched::RendezvousId, u64, u64) {
-    let frames = graphics_contract::SURFACE_PAGE_FRAMES as u64;
+    let frames = driver_process_contract::display::SURFACE_PAGE_FRAMES as u64;
     let region = crate::memory_region::create(frames + 1)
         .expect("no contiguous screen frames for the test's display");
     let (screen, _) =
@@ -180,7 +180,7 @@ fn wiring(term: sched::RendezvousId, out: u64, surface: u64) -> display_service:
         term,
         out,
         surface,
-        surface_frames: graphics_contract::SURFACE_PAGE_FRAMES as u64,
+        surface_frames: driver_process_contract::display::SURFACE_PAGE_FRAMES as u64,
         held: Holding::new(),
     }
 }
@@ -345,7 +345,8 @@ impl Rig {
             display_image.len() as u64,
         )
         .expect("an image is too long for its start argument");
-        let surface_run = page_frame_run_len(graphics_contract::SURFACE_PAGE_FRAMES as u64);
+        let surface_run =
+            page_frame_run_len(driver_process_contract::display::SURFACE_PAGE_FRAMES as u64);
         let supervisor_tid = sched::spawn(move || {
             run(
                 supervisor_image,
