@@ -14,6 +14,7 @@
 
 use core::sync::atomic::Ordering;
 
+use memory_address_kinds::PhysicalMemoryAddress;
 use moho_abi::{Error, address_space};
 
 use super::running_space_tests::{CODE_VA, READER_STUB, STACK_VA, fault_since, lay_out, wait_for};
@@ -47,7 +48,7 @@ fn word(page: u64) -> u64 {
 }
 
 /// `mmu::translate_at`'s flags at [`VA`] in `root` are device-typed, read-only and name `page`.
-fn assert_read_only_device(root: u64, page: u64, after: &str) {
+fn assert_read_only_device(root: PhysicalMemoryAddress, page: u64, after: &str) {
     let mapped = mmu::translate_at(root, VA);
     assert!(
         matches!(mapped, Some((phys, flags))

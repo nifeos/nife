@@ -15,8 +15,8 @@ use super::*;
 
 /// The physical address of the page-table root the CPU is currently walking (`CR3`, with the
 /// PCID/flag bits masked off).
-pub(crate) fn current_root() -> u64 {
-    read_cr3() & 0x000f_ffff_ffff_f000
+pub(crate) fn current_root() -> PhysicalMemoryAddress {
+    PhysicalMemoryAddress::new(read_cr3() & 0x000f_ffff_ffff_f000)
 }
 
 /// Print what the MMU is doing, one line, on every boot. The x86 twin of the other two
@@ -26,12 +26,12 @@ pub(crate) fn print_summary() {
     if root == 0 {
         crate::println!(
             "  mmu              : 4-level paging on (cr3 {:#x}), boot map: 4 GiB identity + high alias",
-            current_root(),
+            current_root().get(),
         );
     } else {
         crate::println!(
             "  mmu              : fine W^X 4-level map installed (cr3 {:#x}), image {:#x}",
-            current_root(),
+            current_root().get(),
             KERNEL_VA_BASE,
         );
         // What drew the direct map's place, not the place: every line here reaches the kernel

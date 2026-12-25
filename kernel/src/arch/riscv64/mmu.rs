@@ -67,8 +67,8 @@ unsafe fn write_satp(satp: u64) {
 }
 
 /// The physical address of the currently-installed root page table (`satp.PPN << 12`).
-fn current_root_pa() -> u64 {
-    (read_satp() & SATP_PPN_MASK) << 12
+fn current_root_pa() -> PhysicalMemoryAddress {
+    PhysicalMemoryAddress::new((read_satp() & SATP_PPN_MASK) << 12)
 }
 
 /// The base of the kernel's virtual address space, the Sv39 high half (bits 63:38 all one). Must
@@ -313,7 +313,7 @@ pub fn initialize() {
     verify(&mapper);
 
     // SAFETY: the fine map covers this function's code, its stack, and the UART; we checked.
-    unsafe { install(root.get()) };
+    unsafe { install(root) };
 
     KERNEL_ROOT.store(root.get(), Ordering::Relaxed);
 
@@ -335,8 +335,8 @@ pub fn initialize() {
 /// # Safety
 /// `root` must be a complete Sv39 kernel map covering the currently-executing code, stack, and any
 /// memory touched before the next `sfence`; otherwise the instruction after the `csrw` faults.
-unsafe fn install(root: u64) {
-    let satp = SATP_MODE_SV39 | (root >> 12);
+unsafe fn install(root: PhysicalMemoryAddress) {
+    let satp = SATP_MODE_SV39 | (root.get() >> 12);
     // Bracketed by `sfence.vma` so no stale boot-table entry survives. None of the three is
     // `nomem`, so no memory access moves into the gaps.
     instructions::sfence_vma_all();
@@ -415,7 +415,7 @@ pub(crate) fn asid_tagging_is_trusted() -> bool {
 ///
 /// `secondary_main` calls it twice, the second time to sweep after the join.
 pub(crate) fn initialize_secondary() {
-    let root = KERNEL_ROOT.load(Ordering::Relaxed);
+    let root = PhysicalMemoryAddress::new(KERNEL_ROOT.load(Ordering::Relaxed));
     // SAFETY: the primary built this root and is running on it; it covers this code, this hart's
     // stack (mapped in the kernel image), and the UART, so the switch is seamless.
     unsafe { install(root) };
@@ -823,8 +823,8 @@ linker_symbol!(stack_top, __stack_top);
 ///
 /// Named like aarch64's so portable `user.rs` is shared. `root` must contain the kernel high half
 /// ([`share_kernel_half`]).
-pub(crate) fn ttbr0_value(root: u64, asid: u16) -> u64 {
-    SATP_MODE_SV39 | ((asid as u64) << SATP_ASID_SHIFT) | (root >> 12)
+pub(crate) fn ttbr0_value(root: PhysicalMemoryAddress, asid: u16) -> u64 {
+    SATP_MODE_SV39 | ((asid as u64) << SATP_ASID_SHIFT) | (root.get() >> 12)
 }
 
 /// Read the ASID back out of a composed [`ttbr0_value`], for portable tests.
@@ -887,7 +887,7 @@ pub fn deactivate_user() {
 ///
 /// [`translate_user`] walks only the low half, so it answers `None` for every kernel address.
 fn translate_in_either_half(va: u64) -> Option<(u64, Flags)> {
-    let root = PhysicalMemoryAddress::new(current_root_pa());
+    let root = current_root_pa();
     // SAFETY: `root` is the live installed root; the direct map makes `phys_to_ptr` valid; a
     // translate allocates nothing, so the `|| None` allocator is never called.
     let half = |h| unsafe { Mapper::<_, _, Format>::new(root, h, || None, phys_to_ptr) };
@@ -914,14 +914,13 @@ pub fn user_can_write(va: u64) -> bool {
 }
 
 /// The physical root of the currently installed address space (`satp.PPN << 12`).
-pub fn current_user_root() -> u64 {
+pub fn current_user_root() -> PhysicalMemoryAddress {
     current_root_pa()
 }
 
 /// Unmap one user page at `va` in the space rooted at `root`, invalidate the TLB, and return the
 /// frame it named.
-pub(crate) fn unmap_user_at(root: u64, va: VirtualCpuAddress) -> Option<u64> {
-    let root = PhysicalMemoryAddress::new(root);
+pub(crate) fn unmap_user_at(root: PhysicalMemoryAddress, va: VirtualCpuAddress) -> Option<u64> {
     // SAFETY: `root` is a live low-half-owning root; `unmap` allocates nothing; the direct map makes
     // `phys_to_ptr` valid.
     let mut mapper = unsafe { Mapper::<_, _, Format>::new(root, Half::Low, || None, phys_to_ptr) };
@@ -936,11 +935,10 @@ pub(crate) fn unmap_user_at(root: u64, va: VirtualCpuAddress) -> Option<u64> {
 /// `each` calls the unmap it is handed once per address; unmapped pages are skipped. The caller
 /// must not free any frame before this returns. See nifeos/record:notes/riscv-port/memory.md.
 pub(crate) fn unmap_user_pages(
-    root: u64,
+    root: PhysicalMemoryAddress,
     asid: u16,
     each: impl FnOnce(&mut dyn FnMut(VirtualCpuAddress)),
 ) {
-    let root = PhysicalMemoryAddress::new(root);
     // SAFETY: as `unmap_user_at`.
     let mut mapper = unsafe { Mapper::<_, _, Format>::new(root, Half::Low, || None, phys_to_ptr) };
     let mut unmapped = false;
@@ -961,12 +959,11 @@ pub(crate) fn unmap_user_pages(
 /// Returns the span that went with it as `(base, size)`, or `None` if the walk no longer passes
 /// through `table`. By tag, because the walk caches above the leaves must go too.
 pub(crate) fn cut_user_table(
-    root: u64,
+    root: PhysicalMemoryAddress,
     va: VirtualCpuAddress,
     table: u64,
     asid: u16,
 ) -> Option<(VirtualCpuAddress, u64)> {
-    let root = PhysicalMemoryAddress::new(root);
     // SAFETY: `root` is a live low-half table (the registry forgets a root before its space frees
     // it); the direct map makes `phys_to_ptr` valid; a cut allocates nothing.
     let mut mapper = unsafe { Mapper::<_, _, Format>::new(root, Half::Low, || None, phys_to_ptr) };
@@ -976,8 +973,7 @@ pub(crate) fn cut_user_table(
 }
 
 /// Translate `va` in the space rooted at physical `root`.
-pub fn translate_at(root: u64, va: u64) -> Option<(u64, Flags)> {
-    let root = PhysicalMemoryAddress::new(root);
+pub fn translate_at(root: PhysicalMemoryAddress, va: u64) -> Option<(u64, Flags)> {
     // SAFETY: `root` is a page table; the direct map makes `phys_to_ptr` valid; no allocation.
     let mapper = unsafe { Mapper::<_, _, Format>::new(root, Half::Low, || None, phys_to_ptr) };
     let (pa, flags) = mapper.translate(VirtualCpuAddress::new(va))?;
@@ -991,11 +987,10 @@ pub fn translate_at(root: u64, va: u64) -> Option<(u64, Flags)> {
 ///
 /// Name: provisional, minted 2026-12-10 (UTC) by milestone/1248-list-cursor-is-a-user-address.
 pub(crate) fn next_mapped_at(
-    root: u64,
+    root: PhysicalMemoryAddress,
     cursor: VirtualCpuAddress,
     budget: usize,
 ) -> Result<page_tables::NextMapped, page_tables::MapError> {
-    let root = PhysicalMemoryAddress::new(root);
     // SAFETY: `root` is a live user root; the direct map makes `phys_to_ptr` valid; no allocation.
     let mapper = unsafe { Mapper::<_, _, Format>::new(root, Half::Low, || None, phys_to_ptr) };
     mapper.next_mapped(cursor, budget)
@@ -1030,7 +1025,7 @@ impl UserMapBatch {
         flags: Flags,
         mut alloc: impl FnMut() -> Option<u64>,
     ) -> Result<(), MapError> {
-        let root = PhysicalMemoryAddress::new(current_root_pa());
+        let root = current_root_pa();
         let table_created = &mut self.table_created;
         let alloc = || {
             let frame = alloc();
@@ -1079,7 +1074,7 @@ pub(crate) fn map_current_user_page_frame(
     flags: Flags,
     mut alloc: impl FnMut() -> Option<u64>,
 ) -> Result<(), MapError> {
-    let root = PhysicalMemoryAddress::new(current_root_pa());
+    let root = current_root_pa();
     let mut table_created = false;
     let alloc = || {
         let frame = alloc();
@@ -1100,7 +1095,10 @@ pub(crate) fn map_current_user_page_frame(
 /// The `satp` a thread with no user space runs on: the kernel root, whose empty low half faults
 /// every user address.
 pub(crate) fn reserved_root() -> u64 {
-    ttbr0_value(KERNEL_ROOT.load(Ordering::Relaxed), 0)
+    ttbr0_value(
+        PhysicalMemoryAddress::new(KERNEL_ROOT.load(Ordering::Relaxed)),
+        0,
+    )
 }
 
 /// Install the address space named by the composed `satp`, unless the live `satp` already is it.
@@ -1270,7 +1268,7 @@ pub fn installed_satp_and_leaf(va: u64) -> (u64, Option<Flags>) {
 /// Both halves, because a user thread reaching for kernel memory names a high-half address, which
 /// the process root carries ([`share_kernel_half`]).
 pub(crate) fn is_mapped_in_current_space(va: u64) -> bool {
-    let root = PhysicalMemoryAddress::new(current_root_pa());
+    let root = current_root_pa();
     // SAFETY: `root` is the live installed root; the direct map makes `phys_to_ptr` valid; a
     // translate allocates nothing, so the `|| None` allocator is never called.
     let half = |h| unsafe { Mapper::<_, _, Format>::new(root, h, || None, phys_to_ptr) };
@@ -1285,7 +1283,7 @@ pub(crate) fn is_mapped_in_current_space(va: u64) -> bool {
 ///
 /// Name: provisional (2026-08-17): calef has not ruled on it.
 pub fn is_mapped(va: u64) -> bool {
-    let root = PhysicalMemoryAddress::new(current_root_pa());
+    let root = current_root_pa();
     // SAFETY: `root` is the live installed root; the direct map makes `phys_to_ptr` valid; a
     // translate allocates nothing, so the `|| None` allocator is never called.
     let mapper = unsafe { Mapper::<_, _, Format>::new(root, Half::High, || None, phys_to_ptr) };
@@ -1300,12 +1298,12 @@ pub fn is_mapped(va: u64) -> bool {
 /// A kernel map made after the first process root must not need a new top-level entry, since
 /// existing roots hold copies. Thread stacks fit in one: [`crate::sched::MAXIMUM_THREADS`] slots of
 /// `STACK_SLOT_SPAN` are under 1 GiB.
-pub(crate) fn share_kernel_half(root: u64) {
+pub(crate) fn share_kernel_half(root: PhysicalMemoryAddress) {
     let kernel_root = KERNEL_ROOT.load(Ordering::Relaxed);
     // SAFETY: both are page-aligned root tables reachable through the direct map. We copy only the
     // high-half entries; the low half stays zero for the process's own user mappings.
     unsafe {
-        let dst = &mut (*phys_to_ptr(PhysicalMemoryAddress::new(root))).entries;
+        let dst = &mut (*phys_to_ptr(root)).entries;
         let src = &(*phys_to_ptr(PhysicalMemoryAddress::new(kernel_root))).entries;
         debug_assert!(
             src[(THREAD_STACK_AREA >> 30) as usize % page_tables::ENTRIES] & 1 != 0,
@@ -1334,7 +1332,7 @@ pub(crate) fn print_summary() {
     crate::println!(
         "                  : kernel root {:#018x}, live satp root {:#018x}",
         KERNEL_ROOT.load(Ordering::Relaxed),
-        current_root_pa(),
+        current_root_pa().get(),
     );
 }
 

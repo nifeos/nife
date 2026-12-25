@@ -44,11 +44,11 @@ fn sfence_vma_all_model() {
 }
 
 /// A physical address Sv39 can name as a table root: a page frame below 2^56.
-fn any_root() -> u64 {
+fn any_root() -> PhysicalMemoryAddress {
     let root: u64 = kani::any();
     kani::assume(root % PAGE_SIZE == 0);
     kani::assume(root < 1 << 56);
-    root
+    PhysicalMemoryAddress::new(root)
 }
 
 /// The root and tag the MMU walks are the ones installed, as a round trip through
@@ -121,7 +121,7 @@ fn the_asid_probe_counts_the_implemented_bits_and_puts_satp_back() {
 #[kani::stub(super::super::instructions::write_satp, write_satp_model)]
 #[kani::stub(super::super::instructions::sfence_vma_all, sfence_vma_all_model)]
 fn a_switch_sweeps_the_tlb_exactly_when_the_asid_cannot_be_trusted() {
-    KERNEL_ROOT.store(any_root(), Relaxed);
+    KERNEL_ROOT.store(any_root().get(), Relaxed);
     let trusted: bool = kani::any();
     ASID_TAGGING_TRUSTED.store(trusted, Relaxed);
     IMPLEMENTED_ASID.store(0xffff, Relaxed);
