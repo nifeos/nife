@@ -6,13 +6,13 @@ The defect: the compositor puts the key in the focused client's input ring and n
 client's notification. The terminal is not told that a byte waits, so it never takes it.
 
 Expected to fail: the bounded wait in `wait_until_input_is_taken`, "client 0 never took its input:
-the (consumed, produced) counts are (0, 1)". Measured 2026-12-24 (UTC): red at that assertion.
+the (consumed, produced) counts are (0, 1)". Measured 2026-12-25 (UTC): red at that assertion.
 
 diff --git a/components/src/compositor.rs b/components/src/compositor.rs
-index 6bf3b478ea..649d103ae6 100644
+index 89873d624a..99c2b12e25 100644
 --- a/components/src/compositor.rs
 +++ b/components/src/compositor.rs
-@@ -283,10 +283,6 @@ fn drain_input(focusable: usize, input: &mut Input) {
+@@ -278,10 +278,6 @@ fn drain_input(focusable: usize, input: &mut Input) {
          // full. Neither is a queue that grows forever.
      }
      input.taken = first.wrapping_add(count);
@@ -20,6 +20,6 @@ index 6bf3b478ea..649d103ae6 100644
 -        // The answer is ignored: a client that is gone has nothing to hear.
 -        let _ = notification_signal(INPUT + i as u64, input_ring::BYTES_WAITING);
 -    }
-     // PAIR: the source's acquire fence after it loads the consumed count, which
-     // `moho_abi::compositor::input_ring` requires of a writer. Neither producer in this tree
-     // loads that count.
+     // PAIR: the acquire fences in `ring_push` (components/src/keyboard_driver.rs) and `put_typed`
+     // (kernel/src/user/compositor_service.rs), each after it loads the consumed count.
+     fence(Ordering::Release);

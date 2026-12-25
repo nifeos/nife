@@ -26,9 +26,8 @@
 //! - A device that moves the used index past what it completed makes the drain replay the event
 //!   buffers it names, up to 65,535 of them a wake-up. Every buffer below `EVENTS` is posted, so
 //!   the replay stays inside the page; it types old keys again, and only a device can cause it.
-//! - [`MODE_RING`] overwrites bytes the compositor has not read once more than the ring's capacity
-//!   is waiting, so a stalled compositor loses the oldest keys. The compositor drains the newest
-//!   capacity's worth, so the two ends agree on which bytes are lost.
+//! - [`MODE_RING`] drops a new byte while the compositor has a whole ring of bytes to take, so a
+//!   stalled compositor loses the newest keys, and nothing counts them.
 
 #![no_std]
 // Program entry points, not the crates/ library surface milestone 68's ratchet tracks
@@ -37,8 +36,11 @@
 #![allow(missing_docs)]
 #![no_main]
 
+use core::sync::atomic::{Ordering, fence};
+
 use components::virtual_io_direct_transport::{self as direct, EitherGrant};
 use driver_process_contract::device_hand_off::{DirectRole, KeyboardRole};
+use moho_abi::compositor::{Operation, bare, input_ring};
 use moho_abi::terminal as proto;
 use user_mode_runtime::mapped_window::{MappedWindow, PAGE_BYTES};
 use user_mode_runtime::virtual_io::virtual_io_ring_barrier;
@@ -189,27 +191,34 @@ fn die(code: u64) -> ! {
 
 /// **Put a byte in the compositor's input ring.**
 ///
-/// The ring is `compositor::proto::ring`: a byte buffer with a head the compositor advances and a tail
-/// this driver advances. Writing the bytes *before* the tail is the whole synchronization, and the
+/// The ring is `moho_abi::compositor::input_ring`: bytes, a consumed count the compositor writes and
+/// a produced count this driver writes. Writing the bytes *before* the produced count is the whole
+/// synchronization, and the
 /// fence between them is what makes it true on a weakly ordered machine (DECISIONS rule 4).
-fn ring_push(tail: &mut u32, byte: u8) {
-    use compositor::proto::ring;
-    let at = ring::BYTES + (*tail % ring::CAPACITY) as u64;
-    RING.write_volatile::<u8>(at, byte);
-    *tail = tail.wrapping_add(1);
+///
+/// `produced` is this driver's own count, never read back from the page. The byte is dropped when
+/// [`input_ring::CAPACITY_BYTES`] are unread.
+fn ring_push(produced: &mut u32, byte: u8) {
+    let consumed = RING.read_volatile::<u32>(input_ring::CONSUMED_OFFSET_BYTES as u64);
+    // PAIR: the release fence in `drain_input` in components/src/compositor.rs, before it writes
+    // its consumed count.
+    fence(Ordering::Acquire);
+    if produced.wrapping_sub(consumed) >= input_ring::CAPACITY_BYTES as u32 {
+        return;
+    }
+    RING.write_volatile::<u8>(input_ring::byte_offset_bytes(*produced) as u64, byte);
+    *produced = produced.wrapping_add(1);
 }
 
-fn ring_publish(tail: u32) {
-    use compositor::proto::ring;
-    // The bytes must be visible before the tail that advertises them.
+fn ring_publish(produced: u32) {
+    // The bytes must be visible before the produced count that advertises them.
     //
-    // PAIR: two readers of one contract. `take_typed` in kernel/src/user/keyboard_service.rs has the
-    // matching `fence(SeqCst)`; `drain_input` in components/src/compositor.rs is the half milestone 43's
-    // audit found missing (finding 7). The `call(OUT, ...)` this program makes immediately
-    // after `ring_publish` orders it against the compositor anyway, because the compositor is
-    // blocked in `receive_capability` on that doorbell. See nifeos/record:notes/memory-ordering.md.
-    core::sync::atomic::fence(core::sync::atomic::Ordering::SeqCst);
-    RING.write_volatile::<u32>(ring::TAIL, tail);
+    // PAIR: the acquire fences in `drain_input` (components/src/compositor.rs) and `take_typed`
+    // (kernel/src/user/keyboard_service.rs). The `call(OUT, ...)` this program makes after this
+    // orders the bytes only for the frame it asks for. Another client's commit drains this ring
+    // with no rendezvous, so the fence is needed. See nifeos/record:notes/memory-ordering.md.
+    fence(Ordering::Release);
+    RING.write_volatile::<u32>(input_ring::PRODUCED_OFFSET_BYTES as u64, produced);
 }
 
 /// **[`MODE_DIRECT`]: send whatever is buffered as one `Operation::BYTES` `CALL`.** Byte for byte the
@@ -275,7 +284,7 @@ fn start(arg0: u64, _arg1: u64, _arg2: u64) -> ! {
         keys: video_terminal::keymap::Keyboard::new(),
         seen: 0,
         avail,
-        tail: 0,
+        produced: 0,
         direct_buf: [0u8; 8],
         direct_n: 0,
     };
@@ -375,7 +384,7 @@ struct Events {
     keys: video_terminal::keymap::Keyboard,
     seen: u16,           // used-ring index already drained
     avail: u16,          // our avail-ring index
-    tail: u32,           // our end of the compositor's input ring (MODE_RING)
+    produced: u32,       // our produced count of the compositor's input ring (MODE_RING)
     direct_buf: [u8; 8], // buffered bytes awaiting one Operation::BYTES CALL (MODE_DIRECT)
     direct_n: usize,
 }
@@ -432,7 +441,7 @@ impl Events {
                     direct_send(&self.direct_buf, &mut self.direct_n);
                 }
             } else {
-                ring_push(&mut self.tail, b);
+                ring_push(&mut self.produced, b);
             }
         }
     }
@@ -460,12 +469,14 @@ impl Events {
             // rule `components/src/input.rs`'s own `drain` follows for the UART side.
             direct_send(&self.direct_buf, &mut self.direct_n);
         } else if typed {
-            // Publish the tail, then ring. **The doorbell carries nothing**, and that is the design:
-            // what was typed is in a page the compositor maps and no client does. This is also the
-            // frame that will show the keystroke, because the compositor drains the ring and then
-            // rescans every client's control page before it composites (see components/src/display_terminal.rs).
-            ring_publish(self.tail);
-            let _ = call(OUT, compositor::proto::req(compositor::proto::COMMIT, 0), 0);
+            // Publish the produced count, then ring. **The doorbell carries nothing**, and that is
+            // the design: what was typed is in a page the compositor maps and no client does. This
+            // is also the frame that will show the keystroke, because the compositor drains the
+            // ring and then rescans every client's control page before it composites (see
+            // components/src/display_terminal.rs).
+            ring_publish(self.produced);
+            let doorbell = bare(Operation::COMMIT).expect("an operation that takes no operand");
+            let _ = call(OUT, doorbell, 0);
         }
     }
 }
