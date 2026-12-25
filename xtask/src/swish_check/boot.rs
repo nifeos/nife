@@ -1796,7 +1796,7 @@ fn job_pool_failure(filtered: &str) -> Option<String> {
     })
 }
 
-/// **Say what a passing boot proved**: the scriptless keyboard boot's launch, the second boot's
+/// **Say what a passing boot proved**: the keyboard boot's launch, the second boot's
 /// packages, another boot that rebuilt nothing by its count of lines, or the first boot's whole
 /// script.
 fn report_leg_passed(leg: &Leg) {
@@ -1809,7 +1809,7 @@ fn report_leg_passed(leg: &Leg) {
         ref programs,
         ..
     } = *leg;
-    if !fresh && script.is_empty() {
+    if !fresh && graphics == Some(Keystrokes::Device) {
         eprintln!(
             "swish-check ({arch}): rebooted against the same disk with a gpu and a keyboard and \
              launched `graphical_terminal` from the prompt"
