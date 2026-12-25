@@ -30,14 +30,15 @@ use super::*;
 /// Falsification: replayable `xtask/falsifications/swish_check.boot.swish_check_leg.patch`
 pub(super) fn swish_check_leg(arch: &str) -> bool {
     // **Where the graphical launch rides** (2026-10-03 UTC, the ruling folding the
-    // `swish-check-graphical` job in; milestone 632 (graphics on demand)). `graphical_terminal` is a
-    // plain spawn the shell waits on, so the launches are the last lines a boot is typed. The first boot
-    // therefore stays GPU-less, which is what lets its `graphical_terminal` line require the
-    // refusal sentence on every ISA at no extra boot. The second boot (after the reboot) attaches a
-    // gpu and no keyboard and launches at the end of its short script: the keystrokes are the
-    // guest's UART, the configuration all three target boards have. A third, scriptless boot
-    // attaches a gpu and a keyboard for the other arm. aarch64 and riscv64 only: x86_64 has no
-    // virtio-gpu in its runner (`nifeos/record:design/roadmap/0632-*.md`'s BUGS has what it would take).
+    // `swish-check-graphical` job in; milestone 632 (graphics on demand)). `graphical_terminal` is
+    // a plain spawn the shell waits on, so the launches are the last lines a boot is typed. The
+    // first boot therefore stays GPU-less, which is what lets its `graphical_terminal` line require
+    // the refusal sentence on every ISA at no extra boot. The second boot (after the reboot)
+    // attaches a gpu and no keyboard and launches at the end of its short script: the keystrokes
+    // are the guest's UART, the configuration all three target boards have. A third boot, whose
+    // script is one line, attaches a gpu and a keyboard for the other arm. aarch64 and riscv64
+    // only: x86_64 has no virtio-gpu in its runner (`nifeos/record:design/roadmap/0632-*.md`'s BUGS
+    // has what it would take).
     let graphical = arch != "x86_64";
     // The panic probe halts the kernel, and the input-race and restart probes prove
     // themselves on the first boot, so none boots again.
