@@ -1226,7 +1226,7 @@ const LAUNCH_VOLUME_MEBIBYTES: &str = "32";
 /// (milestone 1193 (every shipped artifact builds the same bytes twice)). Under
 /// `SOURCE_DATE_EPOCH`, the caller's value or 0, `ext4_from_tree` dates the format by it and every
 /// node it writes by its own fixed clock, and the volume's identity comes from the seed
-/// ([`launch_volume_seed`]) and no longer from constants.
+/// ([`launch_volume_seed`]).
 fn write_launch_volume(arch: &str, out: &Path, composed: &Composed) -> Option<PathBuf> {
     let first_generation = &composed.first_generation;
     let tree = out.join("launch-tree");
