@@ -11,9 +11,10 @@ name: architect label
 # the label when the system call surface or the dependency graph moved... the second is the real
 # answer,"* then built one shape of it, a correction of error. This workflow is the rest of it: the
 # system call surface, the dependency graph, a format crate's wire layout, the spawn protocol, and
-# CLAUDE.md/`nifeos/record:design/decisions/`. A bookkeeping edit to a decision (a link retargeted, a backticked
-# path moved, a paragraph rewrapped) no longer fires: calef ruled on 2026-10-11 (UTC) that it does
-# not need him, and §88 (`needs-architect` as a required check)'s amendment records it.
+# AGENTS.md (and CLAUDE.md, its link)/`nifeos/record:design/decisions/`. A bookkeeping edit to a
+# decision (a link retargeted, a backticked path moved, a paragraph rewrapped) no longer fires:
+# calef ruled on 2026-10-11 (UTC) that it does not need him, and §88 (`needs-architect` as a
+# required check)'s amendment records it.
 #
 # **A separate workflow, not an extension of `coe-architect-label.yml`, and not a change to
 # `architect-hold.yml`.** `coe-architect-label.yml`'s own header already argues the second half of
@@ -32,9 +33,9 @@ name: architect label
 # `pull_request_target`, for the same fork-safety reason `coe-architect-label.yml`'s header gives:
 # the risk that trigger carries is base-repo token privilege against a fork-controlled event, which
 # nothing here is worth) and gives the actual predicate,
-# `helpers/architect-label-rules.py`, the base and the head (`--against`), from which it makes the
-# diffs itself. The script has its own `--selftest`, which `script/lint-fleet` runs and which needs
-# no network: its fetch cases use local repositories. Only rule 3 reaches the network: when a
+# `main`'s `helpers/architect-label-rules.py`, the base and the head (`--against`), from which it
+# makes the diffs itself. The script has its own `--selftest`, which `script/lint-fleet` runs and
+# which needs no network: its fetch cases use local repositories. Only rule 3 reaches the network: when a
 # format crate appears whole in the diff, the base pins it as a git dependency, and an added
 # constant or layout line has no removed partner, the rule compares it with the crate at the pinned
 # revision, fetched from the crate's repository (`git fetch --depth 1` into a scratch directory,
@@ -106,7 +107,7 @@ jobs:
   label:
     name: label the diff's system_call/dependency/format/decision surface
     runs-on: ubuntu-26.04-arm
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       # `fetch-depth: 0` + `filter: blob:none` is `merge-drain.yml`'s own pairing for the same
       # reason: this needs history to diff against the pull request's base, but not every blob in
@@ -126,6 +127,34 @@ jobs:
         with:
           fetch-depth: 0
           filter: blob:none
+
+      # **Every helper the steps below run comes from `main`, checked out at `.main`.** This job's
+      # token can write labels, so the pull request's tree, the working directory, is read as data.
+      # The cost: a pull request that changes a rule is judged by `main`'s rules, and its own rules
+      # are proved by their `--selftest` in `script/lint-fleet`. `main` is written out, not taken
+      # from the event, because a pull request names its own base. A new helper argument lands before
+      # the workflow that passes it.
+      - name: .main starts empty
+        run: rm -rf -- .main
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        id: checkout_first_2
+        timeout-minutes: 2
+        continue-on-error: true  # outcome: re-raised
+        with:
+          ref: main
+          path: .main
+          sparse-checkout: helpers
+          persist-credentials: false
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        timeout-minutes: 3
+        if: steps.checkout_first_2.outcome != 'success'
+        with:
+          ref: main
+          path: .main
+          sparse-checkout: helpers
+          persist-credentials: false
 
       # **The diff, at unlimited context, is the whole contract `helpers/architect-label-rules.py`
       # is written against**: its own docstring explains why `--unified=1000000` turns each changed
@@ -170,7 +199,7 @@ jobs:
           # pull request costs only the interpreter's start and a caller cannot forget it: a PR
           # that already carries either label is answered and yields nothing (nife#4947).
           on=""
-          if on="$(helpers/architect-ruled.sh "$PR_NUMBER" "$GITHUB_REPOSITORY")"; then
+          if on="$(.main/helpers/architect-ruled.sh "$PR_NUMBER" "$GITHUB_REPOSITORY")"; then
             echo "architect-label: $on is on this PR; an architect has already ruled" >&2
             echo "architect-label: on its surface, so this run is not re-adding needs-architect." >&2
           fi
@@ -187,7 +216,7 @@ jobs:
             main_ref="$BASE_SHA"
           fi
           set --
-          for pair in $(helpers/architect-ruled-heads.sh "$GITHUB_REPOSITORY" "$PR_NUMBER"); do
+          for pair in $(.main/helpers/architect-ruled-heads.sh "$GITHUB_REPOSITORY" "$PR_NUMBER"); do
             set -- "$@" --ruled "$pair"
           done
           # A label on this pull request itself comes last, after the ruled heads reset `$@`.
@@ -201,7 +230,7 @@ jobs:
           echo "architect-label: diffing HEAD against every merge base with $main_ref"
           rc=0
           err="$RUNNER_TEMP/architect-label-rules.err"
-          report="$(python3 helpers/architect-label-rules.py --against "$main_ref" HEAD "$@" 2>"$err")" || rc=$?
+          report="$(python3 .main/helpers/architect-label-rules.py --against "$main_ref" HEAD "$@" 2>"$err")" || rc=$?
           cat "$err" >&2
           if [ "$rc" -eq 4 ]; then
             report="unexamined: no base to diff against, so no rule read this pull request"
@@ -245,7 +274,7 @@ jobs:
           # Second live check, immediately before the write: a ruling that landed while the diff
           # was being read must still win. A failed read (exit 2) falls through and labels, which
           # is the safe side (a spurious hold is visible; a missed one is not).
-          if on="$(helpers/architect-ruled.sh "$PR_NUMBER" "$REPO")"; then
+          if on="$(.main/helpers/architect-ruled.sh "$PR_NUMBER" "$REPO")"; then
             echo "architect-label: $on appeared during this run; not adding needs-architect." >&2
             exit 0
           fi
@@ -272,7 +301,7 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           REPO: ${{ github.repository }}
         run: |
-          helpers/architect-label-unflag.sh "$PR_NUMBER" "$REPO" || true
+          .main/helpers/architect-label-unflag.sh "$PR_NUMBER" "$REPO" || true
 
       # **The one comment, marker-guarded so it posts once.** The composition and the marker-guard
       # both live in `helpers/architect-label-comment.sh` (its own header has the reasoning,
@@ -287,7 +316,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPORT: ${{ steps.rules.outputs.report }}
         run: |
-          helpers/architect-label-comment.sh \
+          .main/helpers/architect-label-comment.sh \
             "$PR_NUMBER" \
             "$GITHUB_REPOSITORY" \
             "$REPORT"

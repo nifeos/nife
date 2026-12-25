@@ -59,5 +59,16 @@ for want in "types: \[labeled, unlabeled\]" \
 		fail=1
 	fi
 done
+
+# The job's token can rerun checks, so every checkout in the workflow takes main's tree and keeps no
+# credential: one of each line per checkout.
+plain="$(grep -v '^[[:space:]]*#' "$wf")"
+uses="$(printf '%s\n' "$plain" | grep -c 'uses: actions/checkout@')"
+refs="$(printf '%s\n' "$plain" | grep -cE '^ +ref: main$')"
+quiet="$(printf '%s\n' "$plain" | grep -cE '^ +persist-credentials: false$')"
+if [ "$uses" = 0 ] || [ "$refs" != "$uses" ] || [ "$quiet" != "$uses" ]; then
+	echo "FAIL workflow: architect-ruled-clears-hold.yml has $uses checkouts, $refs 'ref: main' and $quiet 'persist-credentials: false'; want equal and not 0" >&2
+	fail=1
+fi
 [ "$fail" = 0 ] && echo "hold-rerun-selftest: ok"
 exit "$fail"
