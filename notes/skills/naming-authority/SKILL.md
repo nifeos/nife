@@ -8,8 +8,7 @@ description: >-
 
 # Naming authority
 
-Where this says "this file", it means `AGENTS.md`. Its name was ratified by calef on 2026-10-06
-(UTC); notes/skills/README.md records it.
+This skill's name was ratified by calef on 2026-10-06 (UTC); notes/skills/README.md records it.
 
 ## An architect names the crates, the programs, and the shared modules
 

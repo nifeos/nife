@@ -1,5 +1,4 @@
 # Prose findings the tree has not paid yet, one row per finding, read by the vendored
 # prose_caps.py: <path> <cap> <measured> <reason>. A row leaves when the finding does.
-AGENTS.md near-cap 2803 the split into docs/ is a change of its own, not this move's
 CODE_OF_CONDUCT.md longest 52 verbatim adopted Contributor Covenant 2.1 text is treated like vendor/** and left unmodified; ruled 2026-12-21 (UTC) on nifeos/nife#5135
 CODE_OF_CONDUCT.md bold 13.6 verbatim adopted Contributor Covenant 2.1 text is treated like vendor/** and left unmodified; ruled 2026-12-21 (UTC) on nifeos/nife#5135

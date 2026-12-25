@@ -10,13 +10,12 @@ description: >-
 
 # Deciding, and taking a decision to an architect
 
-Where this says "this file", it means `AGENTS.md`. Its name was ratified by calef on 2026-10-06
-(UTC); notes/skills/README.md records it.
+This skill's name was ratified by calef on 2026-10-06 (UTC); notes/skills/README.md records it.
 
 ## Move fast on what can be undone; be methodical on what cannot
 
-calef, 2026-08-05. The ladder above says how hard to make a thing hold. This says how much care to
-spend deciding it. The reasoning behind each category, and the two failures of record, are in
+calef, 2026-08-05. The ladder in `AGENTS.md` says how hard to make a thing hold. This says how much
+care to spend deciding it. The reasoning behind each category, and the two failures of record, are in
 [design/tenets/reversibility.md](https://github.com/nifeos/record/blob/main/design/tenets/reversibility.md).
 
 Most decisions here are reversible and should be made quickly, by whoever is holding the problem.

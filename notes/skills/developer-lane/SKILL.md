@@ -9,13 +9,12 @@ description: >-
 
 # The developer lane
 
-Where this says "this file", it means `AGENTS.md`. Its name was ratified by calef on 2026-10-06
-(UTC); notes/skills/README.md records it.
+This skill's name was ratified by calef on 2026-10-06 (UTC); notes/skills/README.md records it.
 
 The maintainer side of the same queue is in [the maintainer](../maintainer/SKILL.md).
 
 - Developer. A subagent executing exactly one milestone. Reports; never merges, never mints, never
-  edits `nifeos/record:design/decisions/`, `design/` or this file, with two exceptions. It edits its own
+  edits `nifeos/record:design/decisions/`, `design/` or `AGENTS.md`, with two exceptions. It edits its own
   milestone's roadmap block, which `script/lint-fleet` 4b requires. And it may edit
   `nifeos/record:design/decisions/` to record a ruling it was given, only once `script/record-ruling` has cleared
   `needs-architect` on its pull request (§88 (`needs-architect` as a required check); ruled
