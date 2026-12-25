@@ -36,9 +36,8 @@
 
 use core::sync::atomic::{Ordering, fence};
 
-use compositor::proto::{ctl, wlist};
 use compositor::status;
-use moho_abi::compositor::{Operation, acknowledged, bare, input_ring};
+use moho_abi::compositor::{Operation, acknowledged, bare, control_page, input_ring, window_list};
 use user_mode_runtime::mapped_window::MappedWindow;
 use user_mode_runtime::{call, exit, map_page_frame, notification_wait, send};
 
@@ -127,10 +126,11 @@ const ROLE_SMALL_DAMAGE: u64 = 1 << 6;
 const ROLE_PROBE_READ: u64 = 1 << 7;
 /// Commit every damage rectangle in [`LIES`] (milestone 719), the compositor's one untrusted input.
 const ROLE_LIE_DAMAGE: u64 = 1 << 8;
-/// Forge the control page's identity, geometry and bookkeeping after `HELLO`, then commit: the
+/// Forge the control page's magic, identity, geometry and bookkeeping after `HELLO`, then commit: the
 /// eighth outsider pass's addition. The page is the client's to write (it is mapped read/write
-/// here), and every field a confused deputy might re-trust is forged at once: `ID`, `WIDTH`,
-/// `HEIGHT`, `STRIDE`, `STATUS`, `ACKED` and a `SEQ` that jumps backwards and then to `u32::MAX`.
+/// here), and every field a confused deputy might re-trust is forged at once: the magic, the window,
+/// the width, the height, the outcome, the acknowledged word and a sequence that jumps backwards and
+/// then to `u32::MAX`.
 const ROLE_FORGE_CTL: u64 = 1 << 9;
 
 /// Damage rectangles no honest client sends: extreme origins and extents, including the pairs whose
@@ -173,6 +173,18 @@ fn wr32(va: u64, v: u32) {
     unsafe { core::ptr::write_volatile(va as *mut u32, v) }
 }
 
+/// A page's magic, in one 8-byte load.
+fn rd64(va: u64) -> u64 {
+    // SAFETY: inside a page the kernel mapped into this process at spawn; every caller passes an
+    // 8-byte aligned address.
+    unsafe { core::ptr::read_volatile(va as *const u64) }
+}
+
+fn wr64(va: u64, v: u64) {
+    // SAFETY: as above, and the control page is writable.
+    unsafe { core::ptr::write_volatile(va as *mut u64, v) }
+}
+
 /// **Not a `const`, unlike `painter.rs`'s twin**: the compositor maps this client's surface at
 /// `spawn_client` time to exactly `SCENE[i].frames()` pages (`kernel/src/user/compositor_service.rs`),
 /// which differs per client and is not knowable at this program's compile time. The bound this
@@ -205,35 +217,38 @@ fn ring(operation: Operation) -> bool {
     acknowledged(r0, r1).is_ok()
 }
 
-/// [`ROLE_FORGE_CTL`]: forge the control page's identity, geometry and bookkeeping and commit after
-/// each forge, then restore the honest values and commit once more, and report how many rings
+/// [`ROLE_FORGE_CTL`]: forge the control page's magic, identity, geometry and bookkeeping and commit
+/// after each forge, then restore the honest values and commit once more, and report how many rings
 /// were answered.
 fn forge_control_page(seq: &mut u32) {
-    let (id0, w0, h0, s0) = (
-        rd32(CTL_VA + ctl::ID),
-        rd32(CTL_VA + ctl::WIDTH),
-        rd32(CTL_VA + ctl::HEIGHT),
-        rd32(CTL_VA + ctl::STRIDE),
-    );
-    wr32(CTL_VA + ctl::ID, 0xDEAD_BEEF);
-    wr32(CTL_VA + ctl::WIDTH, u32::MAX);
-    wr32(CTL_VA + ctl::HEIGHT, u32::MAX);
-    wr32(CTL_VA + ctl::STRIDE, 0);
-    wr32(CTL_VA + ctl::STATUS, 0xFFFF_FFFF);
-    wr32(CTL_VA + ctl::ACKED, 0xFFFF_FFFF);
-    wr32(CTL_VA + ctl::SEQ, 0);
+    const MAGIC: u64 = CTL_VA + control_page::MAGIC_OFFSET_BYTES as u64;
+    const WINDOW: u64 = CTL_VA + control_page::WINDOW_OFFSET_BYTES as u64;
+    const WIDTH: u64 = CTL_VA + control_page::WIDTH_OFFSET_BYTES as u64;
+    const HEIGHT: u64 = CTL_VA + control_page::HEIGHT_OFFSET_BYTES as u64;
+    const OUTCOME: u64 = CTL_VA + control_page::OUTCOME_OFFSET_BYTES as u64;
+    const ACKNOWLEDGED: u64 = CTL_VA + control_page::ACKNOWLEDGED_OFFSET_BYTES as u64;
+    const SEQUENCE: u64 = CTL_VA + control_page::SEQUENCE_OFFSET_BYTES as u64;
+
+    let (magic0, window0, w0, h0) = (rd64(MAGIC), rd32(WINDOW), rd32(WIDTH), rd32(HEIGHT));
+    wr32(MAGIC, 0xDEAD_BEEF);
+    wr32(MAGIC + 4, 0xDEAD_BEEF);
+    wr32(WINDOW, 0xDEAD_BEEF);
+    wr32(WIDTH, u32::MAX);
+    wr32(HEIGHT, u32::MAX);
+    wr32(OUTCOME, 0xFFFF_FFFF);
+    wr32(ACKNOWLEDGED, 0xFFFF_FFFF);
+    wr32(SEQUENCE, 0);
     commit(seq, compositor::Rect::new(0, 0, 4, 4));
 
-    wr32(CTL_VA + ctl::STRIDE, 1);
-    wr32(CTL_VA + ctl::WIDTH, 0x7fff_ffff);
-    wr32(CTL_VA + ctl::SEQ, u32::MAX);
+    wr32(WIDTH, 0x7fff_ffff);
+    wr32(SEQUENCE, u32::MAX);
     commit(seq, compositor::Rect::new(0, 0, 4, 4));
 
-    wr32(CTL_VA + ctl::ID, id0);
-    wr32(CTL_VA + ctl::WIDTH, w0);
-    wr32(CTL_VA + ctl::HEIGHT, h0);
-    wr32(CTL_VA + ctl::STRIDE, s0);
-    wr32(CTL_VA + ctl::STATUS, ctl::STATUS_OK);
+    wr64(MAGIC, magic0);
+    wr32(WINDOW, window0);
+    wr32(WIDTH, w0);
+    wr32(HEIGHT, h0);
+    wr32(OUTCOME, control_page::DAMAGE_WHOLE);
     commit(seq, compositor::Rect::new(0, 0, 4, 4));
     send(REPORT, status::WIN_FORGED, 3, 0);
 }
@@ -241,23 +256,35 @@ fn forge_control_page(seq: &mut u32) {
 /// Set our damage rectangle and bump our sequence, then commit. The compositor reads the rectangle as
 /// untrusted input and clips it to our surface; the reply comes after the pixels are on the screen.
 fn commit(seq: &mut u32, damage: compositor::Rect) {
-    wr32(CTL_VA + ctl::DAMAGE_X, damage.x as u32);
-    wr32(CTL_VA + ctl::DAMAGE_Y, damage.y as u32);
-    wr32(CTL_VA + ctl::DAMAGE_W, damage.w);
-    wr32(CTL_VA + ctl::DAMAGE_H, damage.h);
+    wr32(
+        CTL_VA + control_page::DAMAGE_X_OFFSET_BYTES as u64,
+        damage.x as u32,
+    );
+    wr32(
+        CTL_VA + control_page::DAMAGE_Y_OFFSET_BYTES as u64,
+        damage.y as u32,
+    );
+    wr32(
+        CTL_VA + control_page::DAMAGE_WIDTH_OFFSET_BYTES as u64,
+        damage.w,
+    );
+    wr32(
+        CTL_VA + control_page::DAMAGE_HEIGHT_OFFSET_BYTES as u64,
+        damage.h,
+    );
     *seq += 1;
     // The sequence bump must be visible after the pixels and the rectangle it describes, or the
     // compositor could composite a frame we have not finished writing. A release fence, portable
     // across both ISAs, rather than arch-specific asm in a userspace program.
     //
-    // PAIR: `serve_frame` in components/src/compositor.rs, which reads `SEQ` and then the four damage
+    // PAIR: `serve_frame` in components/src/compositor.rs, which reads the sequence and then the four damage
     // fields. Milestone 43's audit found that reader had no fence at all (finding 7), and **this is
     // the one publish in the subsystem the IPC rendezvous does not cover**: the doorbell is shared,
     // so `serve_frame` rescans *every* client's control page on any client's `COMMIT`, and only the
     // caller is blocked. A second window mid-`commit` on another core is read with nothing ordering
     // the compositor's own loads. See nifeos/record:notes/memory-ordering.md.
     core::sync::atomic::fence(core::sync::atomic::Ordering::SeqCst);
-    wr32(CTL_VA + ctl::SEQ, *seq);
+    wr32(CTL_VA + control_page::SEQUENCE_OFFSET_BYTES as u64, *seq);
     if !ring(Operation::COMMIT) {
         die(E_COMMIT);
     }
@@ -340,8 +367,15 @@ fn start(role: u64, neighbor_va: u64, _arg2: u64) -> ! {
             // SAFETY: inside the read-only screen mapping the kernel gave this role.
             unsafe { core::ptr::read_volatile((SCREEN_VA + (i * 4) as u64) as *const u32) }
         });
-        let count = rd32(WLIST_VA + wlist::COUNT);
-        let focused = rd32(WLIST_VA + wlist::FOCUSED);
+        if rd64(WLIST_VA + window_list::MAGIC_OFFSET_BYTES as u64)
+            != u64::from_le_bytes(window_list::MAGIC)
+        {
+            die(E_MAGIC);
+        }
+        // PAIR: the release fence before the list's magic in `publish` (components/src/compositor.rs).
+        fence(Ordering::Acquire);
+        let count = rd32(WLIST_VA + window_list::COUNT_OFFSET_BYTES as u64);
+        let focused = rd32(WLIST_VA + window_list::FOCUSED_OFFSET_BYTES as u64);
         send(
             REPORT,
             status::WIN_CAPTURED,
@@ -422,12 +456,16 @@ fn start(role: u64, neighbor_va: u64, _arg2: u64) -> ! {
 /// Read this window's id and size off its control page, and refuse a size larger than the
 /// contract allows. Returns the id, the width and height, and the surface's size in bytes.
 fn read_validated_geometry() -> (u32, u32, u32, u32) {
-    if rd32(CTL_VA + ctl::MAGIC) != ctl::MAGIC_VALUE {
+    if rd64(CTL_VA + control_page::MAGIC_OFFSET_BYTES as u64)
+        != u64::from_le_bytes(control_page::MAGIC)
+    {
         die(E_MAGIC);
     }
-    let id = rd32(CTL_VA + ctl::ID);
-    let w = rd32(CTL_VA + ctl::WIDTH);
-    let h = rd32(CTL_VA + ctl::HEIGHT);
+    // PAIR: the release fence before the magic in `publish` (components/src/compositor.rs).
+    fence(Ordering::Acquire);
+    let id = rd32(CTL_VA + control_page::WINDOW_OFFSET_BYTES as u64);
+    let w = rd32(CTL_VA + control_page::WIDTH_OFFSET_BYTES as u64);
+    let h = rd32(CTL_VA + control_page::HEIGHT_OFFSET_BYTES as u64);
     // Told rather than assumed, because the compositor chooses the size; still bounded by the
     // largest surface the contract allows, since a larger claim describes memory we were not
     // granted. Checked arithmetic: `w * h * 4` in `u32` wraps, and `w = h = 0x10000` multiplies to

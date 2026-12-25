@@ -7,10 +7,11 @@ license.workspace = true
 
 # The compositor contract of milestone 33 (a compositor: one screen), `nifeos/record:notes/compositor.md`, rung two of the display ladder: the
 # scene (which windows exist, where, and in what stacking order), the pure pixel arithmetic that
-# turns several client surfaces into one screen honouring a damage rectangle, and the protocol the
-# compositor's clients speak. Pure logic, host-tested, no_std, so the compositor, its clients, the
-# kernel-side test, and the host-side scanout check share ONE definition and cannot drift. The same
-# split `moho_abi::terminal` makes for the terminal.
+# turns several client surfaces into one screen honouring a damage rectangle, and the byte that
+# moves focus. The requests and the shared pages are `moho_abi::compositor`'s. Pure logic,
+# host-tested, no_std, so the compositor, its clients, the kernel-side test, and the host-side
+# scanout check share ONE definition and cannot drift. The same split `moho_abi::terminal` makes for
+# the terminal.
 #
 # Clipping and damage-rectangle intersection are where compositors have their bugs, and they are
 # arithmetic, so they belong in a crate whose tests run in milliseconds rather than in an emulator.
