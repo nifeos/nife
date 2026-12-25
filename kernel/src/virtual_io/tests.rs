@@ -469,8 +469,9 @@ fn the_iommu_faults_a_dma_that_escapes_the_domain() {
 
     provoke_iommu_escape(id, PhysicalMemoryAddress::new(victim));
 
-    // Poll the fault/event queue. QEMU records the fault as it processes the kick under TCG, so a
-    // bounded spin is plenty; the loop bound turns "no fault ever" into a failure, not a hang.
+    // Poll the fault/event queue. QEMU may serve the kick after `notify_queue(0)` returns, so the
+    // bounded spin polls the IOMMU's fault queue and the loop bound turns "no fault ever" into a
+    // failure, not a hang.
     let mut fault = None;
     for _ in 0..2_000_000 {
         if let Some(f) = crate::iommu::take_fault() {
@@ -537,7 +538,10 @@ fn a_device_write_to_the_read_only_shadow_is_refused() {
         Some(d.rid),
     )
     .expect("the IOMMU refused to attach the PCIe disk");
-    let flags = provoke_write_to_shadow(id);
+    let flags = provoke_write_to_shadow(id).expect(
+        "the device did not serve the request within the bound: the test cannot tell whether its \
+         write landed",
+    );
     assert_eq!(
         flags, 0xffff,
         "the device rewrote its read-only shadow page (used.flags {flags:#06x}): the domain \
