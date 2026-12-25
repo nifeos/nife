@@ -79,13 +79,9 @@ pub(super) struct Channels {
     pub(super) table_generations: u64,
     /// **The remainder pool**: every page of the boot's root region that the shell's share and the
     /// budgets above did not take, held here so that none of the machine's memory is lost to user
-    /// space (ruled 2026-12-12 UTC). Nothing hands it out yet: the console's arena is the shell's
-    /// budget, and a graphical session is built from the job pool. `None` when the root had nothing
-    /// left.
-    #[expect(
-        dead_code,
-        reason = "nothing hands it out yet; the console's arena is the shell's budget"
-    )]
+    /// space (ruled 2026-12-12 UTC). A graphical terminal session's region is split from it and
+    /// admitted against its [`RootSession::GraphicalTerminal`] ceiling. `None` when the root had
+    /// nothing left.
     pub(super) remainder_pool: Option<u64>,
     /// **The boot shell's session ledger page** (nifeos/nife#4824, fork 9a): the frame the service
     /// writes and the console arena it reads the figures from, or `None` when the shell's budget
@@ -98,9 +94,10 @@ pub(super) struct Channels {
     /// The same capability as `shell_ledger`'s budget: the console's ledger page is read from it.
     pub(super) console_arena: u64,
     /// **The session ledger**: each root session's ceiling, resolved at boot from
-    /// [`ROOT_CEILINGS`] and checked against the pool. The console's region requests and a child's
-    /// process region are admitted against it ([`SessionLedger::admit`]); an isolated child's slice
-    /// is charged to the console's ceiling when the console asks for it.
+    /// [`ROOT_CEILINGS`] and checked against the pool. The console's region requests, a graphical
+    /// terminal session's region and a child's process region are admitted against it
+    /// ([`SessionLedger::admit`]); an isolated child's slice is charged to the console's ceiling
+    /// when the console asks for it.
     pub(super) session_ledger: SessionLedger,
     /// READ on the wall clock, endowed to a child whose manifest declares one (DECISIONS §43).
     pub(super) clock_page: u64,
@@ -429,8 +426,8 @@ impl Service<'_> {
         } = self.c;
         let (w0, w1, w2, badge) = self.spawn.request();
         // Whatever the request, an ended `graphical_terminal` session's region goes back first, so
-        // its pages are in the job pool before anything is split from it. Its answer is read
-        // again by a launch, which a session still held refuses.
+        // its pages are back in the remainder pool before anything is split from it. Its answer is
+        // read again by a launch, which a session still held refuses.
         self.c.screen.retire_ended_session();
         // **An isolated child's last word** (milestone 52): its status, which is its parent's
         // answer once the child is reaped (nifeos/nife#4785). Asked first, because it is a whole
@@ -719,9 +716,10 @@ impl Service<'_> {
     }
 
     /// Answer a `graphical_terminal` request: refuse a malformed one or a boot with no display, and
-    /// otherwise build the session from its own region of the job pool, with narrowed copies of the
-    /// devices this process holds. A session that does not come up is a refused spawn, and its
-    /// builder reclaims the region. See `nifeos/record:notes/system-initializer/the-spawn-service.md`.
+    /// otherwise build the session from its own region of the remainder pool, admitted against the
+    /// graphical session's ceiling, with narrowed copies of the devices this process holds. A
+    /// session that does not come up is a refused spawn, and its builder reclaims the region. See
+    /// `nifeos/record:notes/system-initializer/the-spawn-service.md`.
     ///
     /// A session is built from this process's own copies alone and takes no delegated capability,
     /// so a request that delegated one is malformed and refused. The honest shell sends none: the
@@ -730,7 +728,6 @@ impl Service<'_> {
     fn launch_graphical_terminal(&mut self, req: &Request) {
         let Channels {
             own_ut,
-            jobs_ut,
             boot_terminal,
             ..
         } = self.c;
@@ -756,11 +753,27 @@ impl Service<'_> {
             graphical_terminal_capabilities.gpu,
             graphical_terminal_capabilities.session_ends,
         ) {
-            let built = match (
-                self.progs[Program::GraphicalTerminal.id() as usize].as_ref(),
-                self.spawn.split(jobs_ut, GRAPHICAL_TERMINAL_SESSION_PAGES),
-            ) {
-                (Some(elf), Some(region)) => build_graphical_terminal_session(
+            let split = (|| {
+                let elf = self.progs[Program::GraphicalTerminal.id() as usize].as_ref()?;
+                let pool = self.c.remainder_pool?;
+                let committed =
+                    user_mode_runtime::memory_region_usage(pool, moho_abi::usage::COMMITTED);
+                if committed < 0 {
+                    return None;
+                }
+                self.c
+                    .session_ledger
+                    .admit(
+                        RootSession::GraphicalTerminal,
+                        committed as u64,
+                        GRAPHICAL_TERMINAL_SESSION_PAGES,
+                    )
+                    .ok()?;
+                let region = memory_region_split(pool, GRAPHICAL_TERMINAL_SESSION_PAGES).ok()?;
+                Some((elf, region))
+            })();
+            let built = match split {
+                Some((elf, region)) => build_graphical_terminal_session(
                     &GraphicalTerminalLaunch {
                         own_ut,
                         region,
@@ -774,7 +787,7 @@ impl Service<'_> {
                     graphical_terminal_capabilities,
                     &self.discipline,
                 ),
-                _ => Err(()),
+                None => Err(()),
             };
             // A session that came up answers for itself; only a failure is ours to say.
             match built {
