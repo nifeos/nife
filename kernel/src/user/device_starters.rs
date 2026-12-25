@@ -357,7 +357,7 @@ pub(super) fn boot_screen_terminal() -> Option<display_service::TerminalWiring> 
     let [tag, geometry, ..] = crate::sched::ipc_receive(w.driver_report);
     assert_eq!(
         tag,
-        graphics_contract::status::UP,
+        driver_process_contract::display::status::UP,
         "the framebuffer driver did not come up ({tag:#x})",
     );
     let [tag, cells, ..] = crate::sched::ipc_receive(w.term_report);

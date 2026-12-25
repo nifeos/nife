@@ -687,7 +687,6 @@ coremark = { version = "0.1.0", path = "../crates/coremark" }
 nifefs = { version = "0.1.0", git = "https://github.com/nifeos/nifefs", rev = "01062b2a6a2a61a6c51d5c776370327ee22267c4" }
 static_elf = "0.1.0"
 file_system_fixture = { version = "0.1.0", git = "https://github.com/nifeos/file_system_fixture", rev = "1d2a1b93a6a7866ba240b12e6cd0525e1019c42a" }
-graphics_contract = { version = "0.1.0", path = "../crates/graphics_contract" }
 painter_fixture = { version = "0.1.0", path = "../crates/painter_fixture" }
 byte_sink_fixture = { version = "0.1.0", path = "../crates/byte_sink_fixture" }
 primitive_benchmark_contract = { version = "0.1.0", path = "../crates/primitive_benchmark_contract" }

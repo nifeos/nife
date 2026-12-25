@@ -136,7 +136,6 @@ direct_memory_access_validator = { version = "0.1.0", path = "../crates/direct_m
 # the throughput and walk shapes are test data since milestone 886 (the filesystem test fixture
 # moves to its own crate), and nothing that boots links them.
 file_system_fixture = { version = "0.1.0", git = "https://github.com/nifeos/file_system_fixture", rev = "1d2a1b93a6a7866ba240b12e6cd0525e1019c42a", optional = true }
-graphics_contract = { version = "0.1.0", path = "../crates/graphics_contract" }
 # The JH7110 TRNG's register logic (milestone 159 (a real hardware entropy source: the JH7110's
 # TRNG)), the same pure-logic/volatile-shell split `pci` below already uses. The kernel takes it
 # for its register names only: the self-test hand-over reads the status bit that says a 256-bit

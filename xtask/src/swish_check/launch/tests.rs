@@ -60,7 +60,7 @@ fn the_screen_is_read_back_in_the_font_the_terminal_draws() {
     let mut vt =
         video_terminal::Vt::new(video_terminal::script::COLS, video_terminal::script::ROWS);
     vt.feed(b"nife\r\n$ ls 42");
-    let (w, h) = (graphics_contract::WIDTH, graphics_contract::HEIGHT);
+    let (w, h) = (super::display::WIDTH, super::display::HEIGHT);
     let mut ppm = format!("P6\n{w} {h}\n255\n").into_bytes();
     for y in 0..h {
         for x in 0..w {

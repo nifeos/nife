@@ -7,6 +7,7 @@ use compositor_service::{
     ROLE_PROBE_NEIGHBOR, ROLE_PROBE_READ, ROLE_PROBE_SCREEN, ROLE_SMALL_DAMAGE, ROLE_VICTIM,
     Wiring,
 };
+use driver_process_contract::display;
 use moho_abi::graphics::{self, Dimensions, Rectangle, Request};
 use moho_abi::service_error::Code;
 
@@ -31,7 +32,7 @@ static FLUSH_COUNT: AtomicUsize = AtomicUsize::new(0);
 /// capability and mapping of the screen (§13 (capability revocation and untyped reclamation)), so
 /// the compositor left parked loses it, and it ends the stand-in, whose receive comes back aborted.
 pub(super) fn kernel_display() -> (sched::RendezvousId, u64, u64) {
-    let frames = graphics_contract::SURFACE_PAGE_FRAMES as u64;
+    let frames = display::SURFACE_PAGE_FRAMES as u64;
     let region = crate::memory_region::create(frames + 1)
         .expect("no contiguous screen frames for the compositor");
     let (screen, _) =
@@ -74,7 +75,7 @@ pub(super) fn kernel_display() -> (sched::RendezvousId, u64, u64) {
 ///
 /// Name: provisional.
 pub(super) fn display_dimensions() -> Dimensions {
-    Dimensions::new(graphics_contract::WIDTH, graphics_contract::HEIGHT)
+    Dimensions::new(display::WIDTH, display::HEIGHT)
         .expect("the framebuffer's size is one the interface carries")
 }
 
@@ -973,12 +974,12 @@ fn three_clients_compose_into_one_scanout_and_the_host_sees_it() {
     let [tag, geometry, ..] = sched::ipc_receive(driver_report);
     assert_eq!(
         tag,
-        graphics_contract::status::UP,
+        display::status::UP,
         "the GPU driver did not come up (it reported {tag:#x})",
     );
     assert_eq!(
         geometry,
-        graphics_contract::WIDTH as u64 | ((graphics_contract::HEIGHT as u64) << 32),
+        display::WIDTH as u64 | ((display::HEIGHT as u64) << 32),
     );
 
     let w = compositor_service::start(3, 0, display, screen);
@@ -988,12 +989,8 @@ fn three_clients_compose_into_one_scanout_and_the_host_sees_it() {
     // this is a rendezvous SEND: the driver is parked in it, and a test that spawned clients first
     // would deadlock the driver against the compositor's next flush.
     let [tag, driver_digest, pixels, ..] = sched::ipc_receive(driver_report);
-    assert_eq!(
-        tag,
-        graphics_contract::status::FLUSHED,
-        "the driver served no flush"
-    );
-    assert_eq!(pixels, graphics_contract::PIXELS as u64);
+    assert_eq!(tag, display::status::FLUSHED, "the driver served no flush");
+    assert_eq!(pixels, display::PIXELS as u64);
     assert_eq!(
         driver_digest,
         compositor::expected_screen_checksum(0),
