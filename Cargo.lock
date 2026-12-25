@@ -513,8 +513,8 @@ dependencies = [
 
 [[package]]
 name = "extensible_host_controller_interface"
-version = "0.1.0-pre.9"
-source = "git+https://github.com/partsfoundry/extensible_host_controller_interface?rev=a7f653496a2d9568b127530220b6ffb6380fc3ba#a7f653496a2d9568b127530220b6ffb6380fc3ba"
+version = "0.1.0-pre.10"
+source = "git+https://github.com/partsfoundry/extensible_host_controller_interface?rev=2ae91133576c43cb04a7e8564a0ebbcb1e2a36f8#2ae91133576c43cb04a7e8564a0ebbcb1e2a36f8"
 dependencies = [
  "memory_address_kinds",
 ]

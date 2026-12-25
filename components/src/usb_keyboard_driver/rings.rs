@@ -194,7 +194,9 @@ impl Host {
         ) else {
             return Err((BringUpStep::CommandTimeout, trb.kind() as u32));
         };
-        let at = self.commands.entry_physical_address(p.index);
+        let at = self
+            .commands
+            .entry_direct_memory_access_bus_address(p.index);
         self.ring_doorbell(0, 0);
         match self.wait_for(
             deadline(COMMAND_COMPLETION_TIMEOUT_MILLISECONDS),
