@@ -292,6 +292,8 @@ helpers/verify-parallel-selftest.sh >/dev/null
 # The machine's Kani memory is one pool however many lanes prove at once (helpers/heavy_slot.py,
 # "The Kani pool"): the third run waits, a run weighs its harnesses, the width is clamped, CI is off.
 helpers/kani-pool-selftest.sh >/dev/null
+# `kani_peaks.py measure` records nothing for a run its memory cap cut off, even when the proof exits 0.
+helpers/kani-peaks-selftest.sh >/dev/null
 # script/kani-install repairs a dangling toolchain link and refuses a private RUSTUP_HOME, and the
 # toolchain prune keeps Kani's own, all in a temporary HOME (helpers/kani-install-selftest.sh).
 helpers/kani-install-selftest.sh >/dev/null
