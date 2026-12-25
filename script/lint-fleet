@@ -251,8 +251,8 @@ helpers/architect-label-unflag-selftest.sh >/dev/null
 echo "==> record-ruling posts the ruling and swaps the labels"
 helpers/record-ruling-selftest.sh >/dev/null
 
-# A released hold reruns the old red hold runs on the head (#1766, 2026-10-06); stub-gh fixtures plus
-# a structural check that architect-ruled-clears-hold.yml listens for the release events.
+# A released hold reruns the newest hold run on the head until it passes; stub-gh fixtures, plus the
+# workflow's triggers and its handling of each exit.
 echo "==> the hold-release rerun"
 helpers/hold-rerun-selftest.sh >/dev/null
 
