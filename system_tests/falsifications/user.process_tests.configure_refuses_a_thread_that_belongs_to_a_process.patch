@@ -1,0 +1,29 @@
+Falsifies `system_tests::user::process_tests::configure_refuses_a_thread_that_belongs_to_a_process`.
+
+Architecture: aarch64, riscv64, x86_64
+
+The defect: `CONFIGURE` through an address space stops asking whether the thread belongs to a process.
+
+Expected to fail: "CONFIGURE took a thread that belongs to a process", which gets `Ok`.
+
+diff --git a/kernel/src/sched/configure.rs b/kernel/src/sched/configure.rs
+--- a/kernel/src/sched/configure.rs
++++ b/kernel/src/sched/configure.rs
+@@ -102,7 +102,7 @@ pub fn configure_thread_control_block_with_thread_pointer(
+         let guard = IPC_TABLES.lock();
+         let sched = guard.as_ref().ok_or(moho_abi::Error::NoSuchSlot)?;
+         let t = sched.threads.get(tid).ok_or(moho_abi::Error::NoSuchSlot)?;
+-        if t.handshake.state != State::Embryo || t.process.is_some() {
++        if t.handshake.state != State::Embryo {
+             return Err(moho_abi::Error::WrongState); // only an unstarted TCB of no process may be configured
+         }
+     }
+@@ -121,7 +121,7 @@ pub fn configure_thread_control_block_with_thread_pointer(
+             .threads
+             .get_mut(tid)
+             .ok_or(moho_abi::Error::NoSuchSlot)?;
+-        if t.handshake.state != State::Embryo || t.process.is_some() {
++        if t.handshake.state != State::Embryo {
+             return Err(moho_abi::Error::WrongState);
+         }
+         t.space = Some(bound);

@@ -165,12 +165,12 @@ fn speed_ids(regs_va: u64, at: u64, bar_size_bytes: u64, p: &SupportedProtocol) 
         if off + 4 > bar_size_bytes {
             break;
         }
-        let dword = read(regs_va, off);
-        let s = ProtocolSpeed::decode(dword);
+        let double_word = read(regs_va, off);
+        let s = ProtocolSpeed::decode(double_word);
         let default = s.matches_default();
         non_default += u32::from(!default);
         crate::println!(
-            "xhci-probe: psi         USB {}.{:02x} PSI {i} = {dword:#010x}: PSIV={} PSIE={} PSIM={} ({} b/s) PLT={} PFD={} LP={}; {}",
+            "xhci-probe: psi         USB {}.{:02x} PSI {i} = {double_word:#010x}: PSIV={} PSIE={} PSIM={} ({} b/s) PLT={} PFD={} LP={}; {}",
             p.major_revision(),
             p.minor_revision(),
             s.value,
