@@ -35,8 +35,9 @@ name: architect label
 # nothing here is worth) and gives the actual predicate,
 # `main`'s `helpers/architect-label-rules.py`, the base and the head (`--against`), from which it
 # makes the diffs itself. The script has its own `--selftest`, which `script/lint-fleet` runs and
-# which needs no network: its fetch cases use local repositories. Only rule 3 reaches the network: when a
-# format crate appears whole in the diff, the base pins it as a git dependency, and an added
+# which needs no network: its fetch cases use local repositories. Rules 1 and 3 reach the network.
+# Rule 1 fetches the `main` branch of `nifeos/moho_abi` when a diff brings a new pin. Rule 3 does
+# when a format crate appears whole in the diff, the base pins it as a git dependency, and an added
 # constant or layout line has no removed partner, the rule compares it with the crate at the pinned
 # revision, fetched from the crate's repository (`git fetch --depth 1` into a scratch directory,
 # with `gh`'s credentials, so the step's GH_TOKEN). That token reads public repositories and this
