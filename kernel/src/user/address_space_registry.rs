@@ -50,7 +50,7 @@ pub enum Holder {
 #[derive(Clone, Copy)]
 pub struct BoundSpace {
     name: u64,
-    root: u64,
+    root: PhysicalMemoryAddress,
     ttbr0: u64,
     current_cpu_page: Option<u64>,
 }
@@ -85,7 +85,7 @@ impl BoundSpace {
     }
 
     /// The physical address of the space's root table.
-    pub fn root(&self) -> u64 {
+    pub fn root(&self) -> PhysicalMemoryAddress {
         self.root
     }
 
@@ -149,6 +149,7 @@ pub fn user_address_space_create(region: u64) -> Result<u64, moho_abi::Error> {
         region,
         crate::memory_region::ObjectKind::AddressSpace,
     )
+    .map(PhysicalMemoryAddress::new)
     .ok_or(moho_abi::Error::OutOfMemory)?;
     mmu::share_kernel_half(root); // RISC-V single-satp: the process root carries the kernel high half
 
@@ -173,7 +174,7 @@ pub fn user_address_space_create(region: u64) -> Result<u64, moho_abi::Error> {
     }
 
     let space = AddressSpace {
-        root: PageFrame::from_physical_address(PhysicalMemoryAddress::new(root)),
+        root: PageFrame::from_physical_address(root),
         asid,
         // Lent: the caller holds this region's `MemoryRegion` capability (`Backing`).
         backing: Backing::Lent(region),
@@ -242,7 +243,7 @@ pub fn user_address_space_map(
 /// root resolves it under [`with_user_address_space`] instead, as `moho_abi::address_space::LIST`
 /// does.
 #[cfg(any(test, feature = "system_tests"))]
-pub fn user_address_space_root(name: u64) -> Option<u64> {
+pub fn user_address_space_root(name: u64) -> Option<PhysicalMemoryAddress> {
     USER_SPACES
         .lock()
         .get(space_entry(name))
@@ -419,7 +420,7 @@ pub(crate) fn reap_address_spaces_in_region(base: u64, end: u64) {
             let mut spaces = USER_SPACES.lock();
             crate::sched::with_holders(|binder| {
                 address_space_sweep::take_next(&mut *spaces, cursor, |entry| {
-                    let root = entry.space.root.physical_address().get();
+                    let root = entry.space.root.physical_address();
                     let holding = match entry.bound {
                         None => Holding::Unbound,
                         Some(holder) => match binder(holder) {
@@ -428,7 +429,10 @@ pub(crate) fn reap_address_spaces_in_region(base: u64, end: u64) {
                             crate::sched::Binder::CanRun => Holding::CanRun,
                         },
                     };
-                    address_space_sweep::sweep_takes(holding, base <= root && root < end)
+                    address_space_sweep::sweep_takes(
+                        holding,
+                        base <= root.get() && root.get() < end,
+                    )
                 })
             })
         };

@@ -33,7 +33,7 @@ pub(super) fn read_cr3() -> u64 {
 /// On this architecture there is only one root, so this is the same register [`current_root`]
 /// reads. A thread with no user space of its own is running on [`reserved_root`], whose low half is
 /// empty, so "the user root" is always a real answer rather than a `None` in disguise.
-pub fn current_user_root() -> u64 {
+pub fn current_user_root() -> PhysicalMemoryAddress {
     current_root()
 }
 
@@ -43,8 +43,7 @@ pub fn current_user_root() -> u64 {
 /// over, and the direct map covers RAM and nothing else.
 ///
 /// Name: provisional (lane `maintainer/pipeline-fetch-fault`, 2026-10-14 UTC).
-pub fn walk_user(root: u64, va: u64) -> page_tables::Walk {
-    let root = PhysicalMemoryAddress::new(root);
+pub fn walk_user(root: PhysicalMemoryAddress, va: u64) -> page_tables::Walk {
     // SAFETY: a walk allocates nothing, so the `|| None` allocator is never called, and it reads
     // only tables `readable` admits: frames the allocator manages, which the direct map covers.
     let mapper = unsafe { Mapper::<_, _, Ia32e>::new(root, Half::Low, || None, phys_to_ptr) };
@@ -61,7 +60,10 @@ pub fn walk_user(root: u64, va: u64) -> page_tables::Walk {
 /// thread should get.
 #[allow(dead_code)]
 pub(crate) fn reserved_root() -> u64 {
-    ttbr0_value(KERNEL_ROOT.load(Ordering::Relaxed), 0)
+    ttbr0_value(
+        PhysicalMemoryAddress::new(KERNEL_ROOT.load(Ordering::Relaxed)),
+        0,
+    )
 }
 
 /// Compose the value `CR3` should hold for a root and an address-space id. Named for aarch64's
@@ -71,9 +73,9 @@ pub(crate) fn reserved_root() -> u64 {
 /// are reserved-zero, so `root | asid` would `#GP` on the first switch. [`flush_asid`] pays for
 /// that by flushing everything.
 #[allow(dead_code)]
-pub(crate) fn ttbr0_value(root: u64, asid: u16) -> u64 {
+pub(crate) fn ttbr0_value(root: PhysicalMemoryAddress, asid: u16) -> u64 {
     debug_assert_eq!(
-        root & 0xfff,
+        root.get() & 0xfff,
         0,
         "a page-table root is page-aligned; CR3's low twelve bits are not part of it"
     );
@@ -81,7 +83,7 @@ pub(crate) fn ttbr0_value(root: u64, asid: u16) -> u64 {
     // turned on, this becomes `root | (asid as u64 & 0xfff)` and `crates/address_space_id`'s reuse contract
     // acquires a meaning here that it does not have today.
     let _ = asid;
-    root
+    root.get()
 }
 
 /// Populate a fresh process root's **high half** with the kernel's, so one `CR3` sees both the
@@ -92,7 +94,7 @@ pub(crate) fn ttbr0_value(root: u64, asid: u16) -> u64 {
 /// kernel intermediate tables, so a page the kernel maps later is visible in every process. Called
 /// by `user::AddressSpace::new` right after it allocates a root.
 #[allow(dead_code)]
-pub(crate) fn share_kernel_half(root: u64) {
+pub(crate) fn share_kernel_half(root: PhysicalMemoryAddress) {
     let kernel_root = KERNEL_ROOT.load(Ordering::Relaxed);
     assert_ne!(
         kernel_root, 0,
@@ -102,7 +104,7 @@ pub(crate) fn share_kernel_half(root: u64) {
     // installed before any Rust ran. Only the high-half entries are written; the low half stays
     // zero for the process's own pages.
     unsafe {
-        let dst = &mut (*phys_to_ptr(PhysicalMemoryAddress::new(root))).entries;
+        let dst = &mut (*phys_to_ptr(root)).entries;
         let src = &(*phys_to_ptr(PhysicalMemoryAddress::new(kernel_root))).entries;
         dst[page_tables::ENTRIES / 2..].copy_from_slice(&src[page_tables::ENTRIES / 2..]);
     }
@@ -239,7 +241,7 @@ impl UserMapBatch {
         flags: Flags,
         mut alloc: impl FnMut() -> Option<u64>,
     ) -> Result<(), MapError> {
-        let root = PhysicalMemoryAddress::new(current_root());
+        let root = current_root();
 
         let alloc = || alloc().map(PhysicalMemoryAddress::new);
         // SAFETY: as `map_current_user_page_frame`.
@@ -274,7 +276,7 @@ pub(crate) fn map_current_user_page_frame(
     flags: page_tables::Flags,
     mut alloc: impl FnMut() -> Option<u64>,
 ) -> Result<(), page_tables::MapError> {
-    let root = PhysicalMemoryAddress::new(current_root());
+    let root = current_root();
 
     let alloc = || alloc().map(PhysicalMemoryAddress::new);
     // SAFETY: `root` is the live installed root; the direct map makes `phys_to_ptr` valid for every
@@ -288,8 +290,7 @@ pub(crate) fn map_current_user_page_frame(
 /// Unmap one user page at `va` in the space rooted at `root`, invalidate the TLB, and return the
 /// frame it named (the caller's to free; the mapper never owned it).
 #[allow(dead_code)]
-pub(crate) fn unmap_user_at(root: u64, va: VirtualCpuAddress) -> Option<u64> {
-    let root = PhysicalMemoryAddress::new(root);
+pub(crate) fn unmap_user_at(root: PhysicalMemoryAddress, va: VirtualCpuAddress) -> Option<u64> {
     // SAFETY: `root` is a low-half-owning root; `unmap` allocates nothing, so the `|| None`
     // allocator is never called; the direct map makes `phys_to_ptr` valid.
     let mut mapper = unsafe { Mapper::<_, _, Ia32e>::new(root, Half::Low, || None, phys_to_ptr) };
@@ -309,11 +310,10 @@ pub(crate) fn unmap_user_at(root: u64, va: VirtualCpuAddress) -> Option<u64> {
 /// a translation tagged `asid`. Until it runs another core may still hit a stale entry, so the
 /// caller must not hand any of these frames back before this returns.
 pub(crate) fn unmap_user_pages(
-    root: u64,
+    root: PhysicalMemoryAddress,
     asid: u16,
     each: impl FnOnce(&mut dyn FnMut(VirtualCpuAddress)),
 ) {
-    let root = PhysicalMemoryAddress::new(root);
     // SAFETY: as `unmap_user_at`.
     let mut mapper = unsafe { Mapper::<_, _, Ia32e>::new(root, Half::Low, || None, phys_to_ptr) };
     let mut unmapped = false;
@@ -338,12 +338,11 @@ pub(crate) fn unmap_user_pages(
 /// rather than by page because the span is up to a whole table's reach and the walk caches above
 /// the leaves have to go too, and a by-tag flush reaches both on every core.
 pub(crate) fn cut_user_table(
-    root: u64,
+    root: PhysicalMemoryAddress,
     va: VirtualCpuAddress,
     table: u64,
     asid: u16,
 ) -> Option<(VirtualCpuAddress, u64)> {
-    let root = PhysicalMemoryAddress::new(root);
     // SAFETY: `root` is a live low-half table (the registry forgets a root before its space frees
     // it); the direct map makes `phys_to_ptr` valid; a cut allocates nothing.
     let mut mapper = unsafe { Mapper::<_, _, Ia32e>::new(root, Half::Low, || None, phys_to_ptr) };
@@ -354,8 +353,7 @@ pub(crate) fn cut_user_table(
 
 /// Translate `va` in the space rooted at physical `root`.
 #[allow(dead_code)]
-pub fn translate_at(root: u64, va: u64) -> Option<(u64, page_tables::Flags)> {
-    let root = PhysicalMemoryAddress::new(root);
+pub fn translate_at(root: PhysicalMemoryAddress, va: u64) -> Option<(u64, page_tables::Flags)> {
     // SAFETY: `root` is a page table; the direct map makes `phys_to_ptr` valid; a translate
     // allocates nothing, so the `|| None` allocator is never called.
     let mapper = unsafe { Mapper::<_, _, Ia32e>::new(root, Half::Low, || None, phys_to_ptr) };
@@ -370,11 +368,10 @@ pub fn translate_at(root: u64, va: u64) -> Option<(u64, page_tables::Flags)> {
 ///
 /// Name: provisional, minted 2026-12-10 (UTC) by milestone/1248-list-cursor-is-a-user-address.
 pub(crate) fn next_mapped_at(
-    root: u64,
+    root: PhysicalMemoryAddress,
     cursor: VirtualCpuAddress,
     budget: usize,
 ) -> Result<page_tables::NextMapped, page_tables::MapError> {
-    let root = PhysicalMemoryAddress::new(root);
     // SAFETY: `root` is a live user root; the direct map makes `phys_to_ptr` valid; no allocation.
     let mapper = unsafe { Mapper::<_, _, Ia32e>::new(root, Half::Low, || None, phys_to_ptr) };
     mapper.next_mapped(cursor, budget)
