@@ -51,11 +51,14 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 fail() { echo "kani-pool-selftest: $*" >&2; exit 1; }
 
+# The stub answers with the pinned version, so a bump does not send script/kani-install installing.
+NIFE_SELFTEST_KANI_VERSION="$(tr -d '[:space:]' <"$root/.kani-version")"
+export NIFE_SELFTEST_KANI_VERSION
 mkdir -p "$tmp/bin"
 cat >"$tmp/bin/cargo" <<'STUB'
 #!/bin/sh
 case "$1 $2" in
-  "kani --version") echo "Kani Rust Verifier 0.68.0 (cargo plugin)"; exit 0 ;;
+  "kani --version") echo "Kani Rust Verifier ${NIFE_SELFTEST_KANI_VERSION:?} (cargo plugin)"; exit 0 ;;
 esac
 printf '%s\n' "$*" >>"${NIFE_SELFTEST_ARGS:?}"
 printf 'start %s\n' "$$" >>"${NIFE_SELFTEST_EVENTS:?}"

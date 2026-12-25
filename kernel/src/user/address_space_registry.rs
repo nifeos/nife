@@ -3,6 +3,8 @@
 //!
 //! Name: provisional (milestone 812's lane, 2026-10-10 UTC).
 
+use memory_address_kinds::PhysicalMemoryAddress;
+
 use super::*;
 
 /// **How many address spaces the registry can name at once: every one the machine can hold.**
@@ -171,7 +173,7 @@ pub fn user_address_space_create(region: u64) -> Result<u64, moho_abi::Error> {
     }
 
     let space = AddressSpace {
-        root: PageFrame::from_physical_address(root),
+        root: PageFrame::from_physical_address(PhysicalMemoryAddress::new(root)),
         asid,
         // Lent: the caller holds this region's `MemoryRegion` capability (`Backing`).
         backing: Backing::Lent(region),
@@ -315,11 +317,11 @@ pub(crate) fn take_thread_page(name: u64) -> Option<(u8, u64, u64)> {
         mmu::phys_to_virt(space.thread_pages[k])
     } else {
         let frame = crate::memory::alloc_zeroed()?;
-        let kernel_va = mmu::phys_to_virt(frame.physical_address());
+        let kernel_va = mmu::phys_to_virt(frame.physical_address().get());
         if space
             .map_physical(
                 va.get(),
-                frame.physical_address(),
+                frame.physical_address().get(),
                 Flags::user_read_only_data(),
                 crate::revoke::PageMapSource::NoCapability,
             )
@@ -328,7 +330,7 @@ pub(crate) fn take_thread_page(name: u64) -> Option<(u8, u64, u64)> {
             crate::memory::free(frame);
             return None;
         }
-        space.thread_pages[k] = frame.physical_address();
+        space.thread_pages[k] = frame.physical_address().get();
         space.thread_pages_made |= 1 << k;
         kernel_va
     };
@@ -417,7 +419,7 @@ pub(crate) fn reap_address_spaces_in_region(base: u64, end: u64) {
             let mut spaces = USER_SPACES.lock();
             crate::sched::with_holders(|binder| {
                 address_space_sweep::take_next(&mut *spaces, cursor, |entry| {
-                    let root = entry.space.root.physical_address();
+                    let root = entry.space.root.physical_address().get();
                     let holding = match entry.bound {
                         None => Holding::Unbound,
                         Some(holder) => match binder(holder) {
@@ -463,7 +465,7 @@ mod tests {
     fn placeholder() -> Registered {
         Registered {
             space: AddressSpace {
-                root: PageFrame::from_physical_address(0),
+                root: PageFrame::from_physical_address(PhysicalMemoryAddress::new(0)),
                 asid: 0,
                 backing: Backing::Lent(PLACEHOLDER_REGION),
                 current_cpu_page: None,

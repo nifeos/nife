@@ -151,7 +151,8 @@ pub fn start(
 pub fn start_backing_escape(driver_image: &'static [u8]) -> Option<(RendezvousId, u64)> {
     let victim = crate::memory::alloc()
         .expect("no victim frame for the backing-escape test")
-        .physical_address();
+        .physical_address()
+        .get();
     let (report, _, _) = wire_driver(
         driver_image,
         DisplayRole::BackingEscape(BackingEscapeBlock {
@@ -209,7 +210,7 @@ pub(crate) fn wire_device() -> Option<GpuDevice> {
         crate::println!("  display: REFUSED, no contiguous DMA region is free");
         return None;
     };
-    let dma = dma.physical_address();
+    let dma = dma.physical_address().get();
     // A progenitor-built driver has no other way to learn the region's physical base.
     super::write_dma_phys(dma);
     let surface = dma + FRAME_BYTES; // page 1 onward: the frames the client also maps
@@ -251,9 +252,8 @@ pub(crate) fn wire_device() -> Option<GpuDevice> {
 /// Give back [`wire_device`]'s DMA run, on a path that wires nothing.
 fn free_dma(dma: u64) {
     for k in 0..DMA_PAGE_FRAMES {
-        crate::memory::free(page_frames::PageFrame::from_physical_address(
-            dma + k * FRAME_BYTES,
-        ));
+        let page = PhysicalMemoryAddress::new(dma + k * FRAME_BYTES);
+        crate::memory::free(page_frames::PageFrame::from_physical_address(page));
     }
 }
 
@@ -537,7 +537,8 @@ fn spawn_terminal(
 ) -> SpawnedTerminal {
     let out = crate::memory::alloc_zeroed()
         .expect("no output-page frame for the display terminal")
-        .physical_address();
+        .physical_address()
+        .get();
 
     let term_report = endpoint();
     let term = endpoint();
@@ -700,7 +701,8 @@ pub fn start_screen_terminal(
     let surface_run = NonZeroU64::new(surface_frames)?;
     let surface = crate::memory::alloc_contiguous_zeroed(surface_frames as usize)
         .expect("no contiguous surface for the framebuffer driver")
-        .physical_address();
+        .physical_address()
+        .get();
 
     // The endpoints come out of a region of their own: both programs park in `RECEIVE` for good,
     // and reclaiming that region is the only thing that wakes them to die (`user::holding`). One

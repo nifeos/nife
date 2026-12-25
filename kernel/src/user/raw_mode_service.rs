@@ -73,13 +73,16 @@ fn start_with(replaceable: bool) -> (Wiring, Holding) {
 
     let console_phys = crate::memory::alloc_zeroed()
         .expect("no frame for the fake console's shared page")
-        .physical_address();
+        .physical_address()
+        .get();
     let app_out_phys = crate::memory::alloc_zeroed()
         .expect("no frame for line_editor's app-output page")
-        .physical_address();
+        .physical_address()
+        .get();
     let app_in_phys = crate::memory::alloc_zeroed()
         .expect("no frame for line_editor's app-input page")
-        .physical_address();
+        .physical_address()
+        .get();
 
     let console_tid = sched::spawn(move || {
         loop {

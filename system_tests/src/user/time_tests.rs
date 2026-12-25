@@ -146,7 +146,8 @@ fn a_shell_with_no_usable_clock_times_the_command_anyway() {
     // holds. Zeroed, which `moho_abi::clock`'s `a_zeroed_page_reads_as_unknown` pins as UNKNOWN.
     let blank = crate::memory::alloc_zeroed()
         .expect("no frame for a blank clock page")
-        .physical_address();
+        .physical_address()
+        .get();
 
     // Ten seconds, the sibling test's bound and for its reason: this proves a stopwatch exists,
     // it does not benchmark one.

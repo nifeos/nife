@@ -39,7 +39,8 @@ pub(super) const FS_SERVERS: usize = 6;
 pub(super) fn poisoned_stack_page_frame(server: usize, index: usize) -> u64 {
     let p = crate::memory::alloc()
         .expect("no frame for the fs server's stack")
-        .physical_address();
+        .physical_address()
+        .get();
     // SAFETY: fresh frame, reachable through the direct map, exactly FRAME_BYTES bytes.
     let words = unsafe {
         core::slice::from_raw_parts_mut(mmu::phys_to_virt(p) as *mut u64, FRAME_BYTES as usize / 8)

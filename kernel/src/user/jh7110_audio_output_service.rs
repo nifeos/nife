@@ -239,8 +239,8 @@ pub(crate) fn start(image: &'static [u8]) -> Result<Wiring, NotStarted> {
         crate::memory::free_contiguous(region, DIRECT_MEMORY_ACCESS_REGION_PAGES);
         why
     };
-    let region_phys = region.physical_address();
-    let transfer_phys = transfer.physical_address();
+    let region_phys = region.physical_address().get();
+    let transfer_phys = transfer.physical_address().get();
     let handoff = Handoff {
         region_physical_address: region_phys,
         core_clock_hertz,

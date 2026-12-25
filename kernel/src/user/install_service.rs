@@ -325,7 +325,8 @@ fn system_installer_maps(boot_file_len: u64) -> &'static [Mapping] {
     let bytes = total * core::mem::size_of::<Mapping>();
     let scratch = crate::memory::alloc_contiguous_zeroed(bytes.div_ceil(FRAME_BYTES as usize))
         .expect("no scratch for the installer's mappings")
-        .physical_address();
+        .physical_address()
+        .get();
     // SAFETY: `total` `Mapping`s fit in the run of frames just allocated, which nothing else holds;
     // the direct map reaches them, and `Mapping` is a plain `Copy` struct of integers, so the
     // zeroed frames are already a valid initialised slice of them.
@@ -337,7 +338,8 @@ fn system_installer_maps(boot_file_len: u64) -> &'static [Mapping] {
         m.va = USER_STACK_VA - (k as u64 + 1) * FRAME_BYTES;
         m.phys = crate::memory::alloc()
             .expect("no frame for the installer's stack")
-            .physical_address();
+            .physical_address()
+            .get();
         m.flags = Flags::user_data();
     }
     for (i, m) in maps[SYSTEM_INSTALLER_STACK_PAGES..].iter_mut().enumerate() {

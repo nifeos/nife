@@ -286,7 +286,8 @@ fn region() -> Result<u64, Error> {
     let base =
         crate::memory::alloc_contiguous_zeroed(layout::DIRECT_MEMORY_ACCESS_REGION_PAGES as usize)
             .ok_or(Error::NoRegion)?
-            .physical_address();
+            .physical_address()
+            .get();
     REGION.store(base, Ordering::Release);
     Ok(base)
 }
@@ -300,7 +301,8 @@ fn control_stack() -> Result<[u64; CONTROL_EXTRA_STACK_PAGES], Error> {
             0 => {
                 let fresh = crate::memory::alloc_zeroed()
                     .ok_or(Error::NoRegion)?
-                    .physical_address();
+                    .physical_address()
+                    .get();
                 kept.store(fresh, Ordering::Release);
                 fresh
             }

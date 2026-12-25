@@ -252,7 +252,8 @@ fn spawn_block_server_mediated(
     // or the FS server.
     let dma = crate::memory::alloc_contiguous_zeroed(1 + BLK_PAGES)
         .expect("no DMA region for the block server")
-        .physical_address();
+        .physical_address()
+        .get();
     // First, so a refused device leaves nothing else behind.
     let Some(vid) = crate::virtual_io::register(
         dev.transport,
@@ -261,9 +262,8 @@ fn spawn_block_server_mediated(
         dev.rid, // `Some` behind an IOMMU (every PCI function), `None` on virtio-mmio
     ) else {
         for page in 0..(1 + BLK_PAGES) as u64 {
-            crate::memory::free(page_frames::PageFrame::from_physical_address(
-                dma + page * FRAME_BYTES,
-            ));
+            let start = PhysicalMemoryAddress::new(dma + page * FRAME_BYTES);
+            crate::memory::free(page_frames::PageFrame::from_physical_address(start));
         }
         return None;
     };
@@ -280,9 +280,8 @@ fn spawn_block_server_mediated(
     if !super::super::route_interrupt_or_report(intid, interrupt_ep, "block server", dev.rid) {
         crate::virtual_io::unregister(vid);
         for page in 0..(1 + BLK_PAGES) as u64 {
-            crate::memory::free(page_frames::PageFrame::from_physical_address(
-                dma + page * FRAME_BYTES,
-            ));
+            let start = PhysicalMemoryAddress::new(dma + page * FRAME_BYTES);
+            crate::memory::free(page_frames::PageFrame::from_physical_address(start));
         }
         return None;
     }

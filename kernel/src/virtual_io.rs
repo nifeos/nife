@@ -722,7 +722,7 @@ pub(crate) fn register(
         .ok()?;
     }
     // Zeroed so a stale word can never look like a valid descriptor before the first copy.
-    let shadow_base = PhysicalMemoryAddress::new(crate::memory::alloc_zeroed()?.physical_address());
+    let shadow_base = crate::memory::alloc_zeroed()?.physical_address();
 
     // Confine the device in hardware before it is entered in the table. Done outside the DEVICES
     // lock: building the domain allocates page-table frames, and the IOMMU attach takes its own
@@ -736,9 +736,7 @@ pub(crate) fn register(
             shadow_base,
         );
         if crate::iommu::confine(rid, &regions).is_err() {
-            crate::memory::free(page_frames::PageFrame::from_physical_address(
-                shadow_base.get(),
-            ));
+            crate::memory::free(page_frames::PageFrame::from_physical_address(shadow_base));
             return None;
         }
         crate::user::virtual_io_grant::domain_replaced(rid);
@@ -836,7 +834,7 @@ pub(crate) fn unregister(id: u64) -> bool {
         OWNED.fetch_sub(1, core::sync::atomic::Ordering::Release);
     }
     crate::memory::free(page_frames::PageFrame::from_physical_address(
-        removed.shadow_base.get(),
+        removed.shadow_base,
     ));
     true
 }
@@ -882,7 +880,7 @@ pub(crate) fn take_for_direct_grant(d: &crate::pci::PciVirtualIoDevice) {
         transport.reset_has_landed();
     }
     for shadow in shadows.into_iter().flatten() {
-        crate::memory::free(page_frames::PageFrame::from_physical_address(shadow.get()));
+        crate::memory::free(page_frames::PageFrame::from_physical_address(shadow));
     }
 }
 

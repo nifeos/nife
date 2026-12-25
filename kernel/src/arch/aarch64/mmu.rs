@@ -145,7 +145,7 @@ pub fn initialize() {
     // SAFETY: a fresh frame. Zero it before the hardware can ever walk it: a page table
     // full of whatever was in RAM is a set of pointers to nowhere, followed at speed.
     unsafe {
-        (*phys_to_ptr(PhysicalMemoryAddress::new(root))).entries = [0; page_tables::ENTRIES];
+        (*phys_to_ptr(root)).entries = [0; page_tables::ENTRIES];
     }
 
     // SAFETY: `root` is zeroed and page-aligned. `phys_to_ptr` is the identity, which is
@@ -155,7 +155,7 @@ pub fn initialize() {
     // the check that would have caught a whole class of ghost bugs.
     let mut mapper = unsafe {
         Mapper::<_, _, Aarch64>::new(
-            PhysicalMemoryAddress::new(root),
+            root,
             Half::High,
             table_frame as fn() -> _,
             phys_to_ptr as fn(_) -> _,
@@ -168,10 +168,10 @@ pub fn initialize() {
     verify(&mapper);
 
     // SAFETY: the map covers this function's code, its stack, and the UART. We checked.
-    unsafe { install(root) };
+    unsafe { install(root.get()) };
 
     // For `initialize_secondary`: the coarse boot map does not reach the thread-stack area.
-    KERNEL_ROOT.store(root, Ordering::Relaxed);
+    KERNEL_ROOT.store(root.get(), Ordering::Relaxed);
 
     // And give TTBR0 an empty table to walk, so a stray low address faults.
     install_reserved_ttbr0();
@@ -222,7 +222,7 @@ type KernelMapper = Mapper<
 
 /// A frame for a new kernel page table, or `None` when no frame is free.
 fn table_frame() -> Option<PhysicalMemoryAddress> {
-    memory::alloc().map(|f| PhysicalMemoryAddress::new(f.physical_address()))
+    memory::alloc().map(|f| f.physical_address())
 }
 
 /// Identity-map everything the kernel needs, each region with the tightest permissions that
@@ -517,7 +517,8 @@ static RESERVED_TTBR0: AtomicU64 = AtomicU64::new(0);
 fn install_reserved_ttbr0() {
     let root = memory::alloc()
         .expect("no frame for the reserved TTBR0 root")
-        .physical_address();
+        .physical_address()
+        .get();
 
     // SAFETY: a fresh frame, and nothing walks it until the `msr` below.
     unsafe {
@@ -1141,16 +1142,16 @@ mod tests {
         use crate::arch::mmu::{phys_to_virt, virt_to_phys};
 
         let frame = crate::memory::alloc().expect("out of memory");
-        let va = phys_to_virt(frame.physical_address());
+        let va = phys_to_virt(frame.physical_address().get());
 
         assert_eq!(
             virt_to_phys(va),
-            frame.physical_address(),
+            frame.physical_address().get(),
             "the transform is not reversible"
         );
 
         let (pa, flags) = crate::arch::mmu::translate(va).expect("frame is NOT in the direct map");
-        assert_eq!(pa, frame.physical_address());
+        assert_eq!(pa, frame.physical_address().get());
         assert!(flags.is_writable());
 
         // And it is real memory: write through the virtual name, read it back.
@@ -1257,10 +1258,10 @@ mod tests {
         use crate::arch::mmu;
 
         let frame = crate::memory::alloc().expect("out of memory");
-        let va = mmu::phys_to_virt(frame.physical_address());
+        let va = mmu::phys_to_virt(frame.physical_address().get());
         let (pa, flags) = mmu::translate(va).expect("allocated frame is NOT MAPPED");
 
-        assert_eq!(pa, frame.physical_address());
+        assert_eq!(pa, frame.physical_address().get());
         assert!(flags.is_writable());
         assert!(!flags.is_kernel_executable(), "RAM is executable");
 
@@ -1295,11 +1296,17 @@ mod tests {
         // SAFETY: two frames the allocator just gave us exclusively, reached via the direct
         // map.
         unsafe {
-            core::ptr::write_volatile(phys_to_virt(a.physical_address()) as *mut u64, PATTERN_A);
-            core::ptr::write_volatile(phys_to_virt(b.physical_address()) as *mut u64, PATTERN_B);
+            core::ptr::write_volatile(
+                phys_to_virt(a.physical_address().get()) as *mut u64,
+                PATTERN_A,
+            );
+            core::ptr::write_volatile(
+                phys_to_virt(b.physical_address().get()) as *mut u64,
+                PATTERN_B,
+            );
         }
 
-        mmu::map_page(test_va, a.physical_address(), Flags::kernel_data()).expect("map A");
+        mmu::map_page(test_va, a.physical_address().get(), Flags::kernel_data()).expect("map A");
 
         // SAFETY: just mapped, writable.
         let seen = unsafe { core::ptr::read_volatile(test_va as *const u64) };
@@ -1309,11 +1316,11 @@ mod tests {
         let returned = mmu::unmap_page(test_va).expect("unmap");
         assert_eq!(
             returned,
-            a.physical_address(),
+            a.physical_address().get(),
             "unmap returned the wrong frame"
         );
 
-        mmu::map_page(test_va, b.physical_address(), Flags::kernel_data()).expect("map B");
+        mmu::map_page(test_va, b.physical_address().get(), Flags::kernel_data()).expect("map B");
 
         // SAFETY: mapped again, to a different frame.
         let seen = unsafe { core::ptr::read_volatile(test_va as *const u64) };
@@ -1339,12 +1346,12 @@ mod tests {
         let va = mmu::KERNEL_VA_BASE | 0xfe00_0000;
         let f = crate::memory::alloc().unwrap();
 
-        mmu::map_page(va, f.physical_address(), Flags::kernel_data()).unwrap();
+        mmu::map_page(va, f.physical_address().get(), Flags::kernel_data()).unwrap();
 
         // aarch64 does not permit valid -> valid directly: it can raise a TLB conflict abort.
         // The API makes it unrepresentable.
         assert_eq!(
-            mmu::map_page(va, f.physical_address(), Flags::kernel_data()),
+            mmu::map_page(va, f.physical_address().get(), Flags::kernel_data()),
             Err(MapError::AlreadyMapped)
         );
 
