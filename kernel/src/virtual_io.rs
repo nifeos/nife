@@ -1245,10 +1245,10 @@ const TEST_HOOK_DRIVER_OK: u32 = 1 | 2 | 8 | 4;
 ///
 /// Points queue 0's used ring into the shadow page, fills `flags` with `0xffff`, and posts one
 /// `VIRTIO_BLK_T_IN` read request. The device writes the request's status byte outside the shadow
-/// page when it completes the read; the hook polls that status byte until it is `VIRTIO_BLK_S_OK`
-/// before reading the flags canary, so a device that has not run yet is not mistaken for one whose
-/// write was refused. No fault record is promised. See nifeos/record:notes/virtual-io.md, "The
-/// kernel's half".
+/// page when it completes the read; once the hook sees status `VIRTIO_BLK_S_OK` it resets the
+/// device and then reads the flags canary, so a device that has not run yet is not mistaken for
+/// one whose write was refused and a live device cannot change the word while it is read. No fault
+/// record is promised. See nifeos/record:notes/virtual-io.md, "The kernel's half".
 #[cfg(test)]
 pub(crate) fn provoke_write_to_shadow(id: u64) -> Option<u16> {
     /// (`VIRTIO_BLK_T_IN`) A read (virtio 1.2 section 5.2.6): the device writes the data buffer.
@@ -1319,10 +1319,9 @@ pub(crate) fn provoke_write_to_shadow(id: u64) -> Option<u16> {
         core::hint::spin_loop();
         direct_memory_access_read16(status) & 0xff == 0
     });
-    let flags = served.then(|| direct_memory_access_read16(used));
-    // Reset, as `provoke_iommu_escape` does, so a later test does not inherit this queue.
+    // Reset before the read: a live device can still set and clear the word for the kick itself.
     dev.transport.write_reg(REG_STATUS, 0);
-    flags
+    served.then(|| direct_memory_access_read16(used))
 }
 
 /// Test hook: make device `id` emit an address its IOMMU domain does not map, so the IOMMU must
