@@ -350,7 +350,8 @@ fn serve_frame(
         // The acquire half of each client's release (nifeos/record:notes/shared-page-audit.md finding 7):
         // without it a fresh sequence can be read beside the previous frame's pixels.
         // PAIR: each client's release fence in fixtures/src/window.rs and components/src/display_terminal.rs
-        // (milestone 43), between the pixel/rectangle stores and the sequence store loaded above.
+        // (milestone 43 (a second security audit)), between the pixel/rectangle stores and the
+        // sequence store loaded above.
         fence(Ordering::Acquire);
 
         // The client's rectangle is **untrusted input**: `commit_damage` clips it to the surface the
