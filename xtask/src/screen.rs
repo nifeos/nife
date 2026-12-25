@@ -21,7 +21,7 @@ use crate::{RISCV64_TARGET, TARGET, profile_dir};
 
 /// How long the watcher polls before giving up. Generous, because this is a TCG boot of a debug
 /// kernel and the riscv64 leg is the slower of the two. The watch ends the moment the screen
-/// answers, so the bound is only ever paid by a failure.
+/// answers or the machine exits, so the bound is only ever paid by a failure.
 const WATCH_SECONDS: u64 = 300;
 
 /// How long the serial line may go without growing, once the screen has shown the marker, before
@@ -110,12 +110,7 @@ pub(crate) fn screen_boot(arch: &str) -> bool {
         format!("{}{}", text(&stdout), text(&stderr))
     };
 
-    let seen = {
-        let (sock, shot) = (sock.clone(), shot.clone());
-        std::thread::spawn(move || watch(&sock, &shot))
-    }
-    .join()
-    .unwrap_or_default();
+    let seen = watch(&sock, &shot, || matches!(child.try_wait(), Ok(None)));
 
     // The screen can answer before the serial line does: the kernel paints the self-test's verdict
     // as soon as the program is done, and the progenitor prints the program's transcript to the
@@ -137,10 +132,14 @@ pub(crate) fn screen_boot(arch: &str) -> bool {
         );
     }
 
-    // Stop the machine rather than waiting out its own bound: the kernel never exits.
-    let _ = Command::new("kill")
-        .args(["-TERM", &child.id().to_string()])
-        .status();
+    // Stop the machine rather than waiting out its own bound: the kernel never exits. Send the
+    // signal only to a child that has not exited; the watch reaped one that had, and its pid may
+    // since belong to another process.
+    if matches!(child.try_wait(), Ok(None)) {
+        let _ = Command::new("kill")
+            .args(["-TERM", &child.id().to_string()])
+            .status();
+    }
     let _ = child.wait();
     let _ = stdout_reader.join();
     let _ = stderr_reader.join();
@@ -400,30 +399,36 @@ fn aarch64_device_tree_was_split(transcript: &str) -> bool {
     }
 }
 
-/// Poll the monitor for a screendump until the tour's marker is on the screen.
-///
-/// Returns the decoded screen that carried the marker, or the last non-blank one seen, or `None` if
-/// nothing ever decoded. A dump that fails to decode is never fatal; the retry is the answer.
-/// `screendump` waits for QEMU's answer, so the file is whole when it returns.
-fn watch(sock: &str, shot: &std::path::Path) -> Option<String> {
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(WATCH_SECONDS);
+/// Name: provisional. Considered `watch_for_the_screen`, since the watch also ends when the machine
+/// exits and when an answered monitor stops.
+#[allow(clippy::too_many_arguments)] // the test passes the clock, the sleep and the machine's state
+fn watch_the_screen(
+    mut dump: impl FnMut() -> bool,
+    mut decode: impl FnMut() -> Option<String>,
+    mut still_running: impl FnMut() -> bool,
+    elapsed: impl Fn() -> std::time::Duration,
+    mut sleep: impl FnMut(std::time::Duration),
+    limit: std::time::Duration,
+    retry: std::time::Duration,
+    poll: std::time::Duration,
+) -> Option<String> {
     let mut answered = false;
     let mut last = String::new();
-    while std::time::Instant::now() < deadline {
-        if !screendump(sock, shot) {
+    while elapsed() < limit {
+        if !still_running() {
+            break;
+        }
+        if !dump() {
             // Once the monitor has answered and then stops, QEMU is gone and no later dump can be
             // better than the one already in hand.
             if answered {
                 break;
             }
-            std::thread::sleep(std::time::Duration::from_millis(500));
+            sleep(retry);
             continue;
         }
         answered = true;
-        if let Some(text) = std::fs::read(shot)
-            .ok()
-            .and_then(|bytes| serial_console::screen::read(&bytes).ok())
-        {
+        if let Some(text) = decode() {
             if serial_console::HEADS.self_test().is_in(&text) {
                 return Some(text);
             }
@@ -431,9 +436,36 @@ fn watch(sock: &str, shot: &std::path::Path) -> Option<String> {
                 last = text;
             }
         }
-        std::thread::sleep(std::time::Duration::from_millis(250));
+        sleep(poll);
     }
     if last.is_empty() { None } else { Some(last) }
+}
+
+/// Poll the monitor for a screendump until the tour's marker is on the screen.
+///
+/// Returns the decoded screen that carried the marker, or the last non-blank one seen, or `None` if
+/// nothing ever decoded. A dump that fails to decode is never fatal; the retry is the answer.
+/// `screendump` waits for QEMU's answer, so the file is whole when it returns.
+fn watch(
+    sock: &str,
+    shot: &std::path::Path,
+    still_running: impl FnMut() -> bool,
+) -> Option<String> {
+    let started = std::time::Instant::now();
+    watch_the_screen(
+        || screendump(sock, shot),
+        || {
+            std::fs::read(shot)
+                .ok()
+                .and_then(|bytes| serial_console::screen::read(&bytes).ok())
+        },
+        still_running,
+        || started.elapsed(),
+        std::thread::sleep,
+        std::time::Duration::from_secs(WATCH_SECONDS),
+        std::time::Duration::from_millis(500),
+        std::time::Duration::from_millis(250),
+    )
 }
 
 #[cfg(test)]
@@ -513,6 +545,23 @@ mod tests {
             poll,
         );
         assert!(!arrived);
+        assert_eq!(clock.get(), std::time::Duration::from_secs(20));
+    }
+
+    #[test]
+    fn a_watch_ends_when_the_machine_exits() {
+        let clock = std::cell::Cell::new(std::time::Duration::ZERO);
+        let seen = watch_the_screen(
+            || false,
+            || None,
+            || clock.get() < std::time::Duration::from_secs(20),
+            || clock.get(),
+            |step| clock.set(clock.get() + step),
+            std::time::Duration::from_secs(WATCH_SECONDS),
+            std::time::Duration::from_millis(500),
+            std::time::Duration::from_millis(250),
+        );
+        assert_eq!(seen, None);
         assert_eq!(clock.get(), std::time::Duration::from_secs(20));
     }
 }
