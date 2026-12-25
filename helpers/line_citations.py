@@ -64,6 +64,8 @@ BUGS:
   alike. A test fixture that holds `foo.rs:12` as data needs the marker or a fence.
 """
 
+import contextlib
+import io
 import os
 import re
 import subprocess
@@ -354,6 +356,16 @@ def selftest():
                           f'md {got_md}, yml {got_yml}', file=sys.stderr)
                 if stage == 'cold':
                     CITATIONS.commit()
+                else:
+                    out = io.StringIO()
+                    with contextlib.redirect_stdout(out):
+                        CITATIONS.report()
+                    reported = out.getvalue().strip()
+                    expected = 'lint-index: citations: 2 hit, 0 computed'
+                    if reported != expected:
+                        failed += 1
+                        print(f'line-citations selftest: warm report {reported!r}, wanted '
+                              f'{expected!r}', file=sys.stderr)
     finally:
         CITATIONS = saved_deriver
         if saved_env is None:

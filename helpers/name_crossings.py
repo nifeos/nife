@@ -22,7 +22,9 @@ beside `name_provenance.py` and `name_rules.py`; `boundaries` was considered and
 `packages.py`'s package boundaries, which are nife packages and not Cargo's. calef has not named it.
 """
 
+import contextlib
 import functools
+import io
 import os
 import re
 import sys
@@ -468,6 +470,12 @@ def _selftest():
                 assert got == want, (stage, got, want)
                 if stage == 'cold':
                     RUST_STRIP.commit()
+                else:
+                    out = io.StringIO()
+                    with contextlib.redirect_stdout(out):
+                        RUST_STRIP.report()
+                    reported = out.getvalue().strip()
+                    assert reported == 'lint-index: rust-strip: 1 hit, 0 computed', reported
     finally:
         RUST_STRIP = saved_deriver
         if saved_env is None:

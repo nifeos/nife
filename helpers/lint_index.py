@@ -25,7 +25,8 @@ computation. `commit` writes exactly the records this process looked up, pruning
 Storage is `${NIFE_LINT_INDEX:-<root>/target/lint-index}/<name>.json`, where `<root>` is the parent
 of the `helpers/` directory holding this file. A missing, unreadable, unparseable, wrongly shaped
 or other-deriver file is an empty store, and a write that fails prints one warning to stderr. Every
-failure to read or write is a miss or a warning, never a changed exit or verdict.
+failure to read, parse or write the file is a miss or a warning, never a changed exit or verdict;
+`BUGS` names the damage this does not cover.
 
 Name: provisional, minted 2026-12-25 (UTC) by milestone/980-lint-per-item-costs. The names are
 provisional from the design note.
@@ -36,7 +37,10 @@ BUGS:
 - `vendored_name_gates.py`'s `cap` and `unit` checks can both compute a cold store: when the two
   sections run side by side both see an empty store and write it, and the last `os.replace` wins.
 - A deriver file saved between Python loading it and the hash taken by `deriver()` stores the old
-  code's facts under the new `id`, because the hash is read at `deriver()` and not at import.
+  code's facts under the new `id`, because Python loads the file before `deriver()` reads it.
+- A record's own shape is not checked. A damaged or hand-edited store that carries the right `id`
+  can make a gate raise (`TypeError` on a wrong value, `RecursionError` on deeply nested JSON).
+  Deleting the index directory (`target/lint-index`, or `NIFE_LINT_INDEX`) clears it.
 """
 
 import hashlib
@@ -125,9 +129,7 @@ class Deriver:
     def commit(self):
         """Write exactly the records this process looked up, when that differs from what was loaded."""
         self._load()
-        new_dump = json.dumps(self._looked_up, sort_keys=True)
-        old_dump = json.dumps(self._records, sort_keys=True)
-        if new_dump == old_dump:
+        if self._looked_up.keys() == self._records.keys():
             return
         path = self._store_path()
         directory = os.path.dirname(path)
@@ -139,7 +141,7 @@ class Deriver:
                 json.dump({'deriver': self.id, 'records': self._looked_up}, f, sort_keys=True)
             os.replace(tmp_path, path)
             tmp_path = None
-            self._records = json.loads(new_dump)
+            self._records = dict(self._looked_up)
         except OSError as error:
             lines = ' '.join(str(error).splitlines())
             print('lint-index: %s: warning: %s' % (self.name, lines), file=sys.stderr)

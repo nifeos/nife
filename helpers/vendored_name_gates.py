@@ -89,7 +89,9 @@ BUGS:
   `PROSE_ONLY_WORDS`.
 """
 
+import contextlib
 import functools
+import io
 import os
 import re
 import subprocess
@@ -533,6 +535,16 @@ def cap_selftest():
                           file=sys.stderr)
                 if stage == 'cold':
                     RUST_IDENTIFIERS.commit()
+                else:
+                    out = io.StringIO()
+                    with contextlib.redirect_stdout(out):
+                        RUST_IDENTIFIERS.report()
+                    reported = out.getvalue().strip()
+                    expected = 'lint-index: rust-identifiers: 1 hit, 0 computed'
+                    if reported != expected:
+                        failed += 1
+                        print(f'cap selftest: warm report {reported!r}, wanted {expected!r}',
+                              file=sys.stderr)
     finally:
         RUST_IDENTIFIERS = saved_deriver
         if saved_env is None:
