@@ -107,35 +107,7 @@ pub(crate) fn coverage() -> bool {
         );
         let mut booted = false;
         if let Some(elf) = &elf {
-            let system_tests = image.package == "system_tests";
-            // The whole-system image's tests wait on the two host-side actors the unfiltered
-            // suite leg starts: the referee sets `NIFE_GPU_MON` and presses the key the keyboard
-            // test waits for, and the prober sets `NIFE_HOSTFWD_PORT`. Both are constructed before
-            // the child and before any thread, because the runner reads their environment.
-            let referee = system_tests.then(|| ScanoutReferee::new("aarch64"));
-            let mut prober = system_tests.then(|| InboundProber::new("aarch64"));
-            let (running, watcher) = watch_the_scanout(referee);
-            let child_ok = Command::new(root.join("helpers/qemu-bounded.sh"))
-                .args([image.bound_seconds, "helpers/qemu-runner-aarch64.sh", elf])
-                .current_dir(&root)
-                .status()
-                .map(|s| s.success())
-                .unwrap_or_else(|e| {
-                    eprintln!("coverage: cannot start the bounded runner: {e}");
-                    false
-                });
-            // Stopped and collected on every image: a green run prints the prober's trace too.
-            running.store(false, std::sync::atomic::Ordering::Relaxed);
-            let scanout_ok = match watcher.join() {
-                Ok(Some(referee)) => referee.report(false),
-                Ok(None) => true,
-                Err(_) => {
-                    eprintln!("coverage: the scanout referee panicked");
-                    false
-                }
-            };
-            let inbound_ok = prober.take().is_none_or(|prober| prober.report(false));
-            booted = child_ok && scanout_ok && inbound_ok;
+            booted = boot_image(&root, image, elf);
             if !booted {
                 eprintln!(
                     "coverage: the instrumented {} image did not pass; reporting what it covered",
@@ -183,6 +155,40 @@ pub(crate) fn coverage() -> bool {
         );
     }
     reported && boots_passed && missing.is_empty()
+}
+
+/// Boot one instrumented image under the bounded runner. The whole-system image starts the two
+/// host-side actors the unfiltered suite leg starts, because its tests wait on them: the referee
+/// sets `NIFE_GPU_MON` and presses the key the keyboard test waits for, and the prober sets
+/// `NIFE_HOSTFWD_PORT`. The kernel image starts neither and passes on the child's exit status.
+fn boot_image(root: &Path, image: &Image, elf: &str) -> bool {
+    let system_tests = image.package == "system_tests";
+    // Both are constructed before the child and before any thread, because the runner reads their
+    // environment.
+    let referee = system_tests.then(|| ScanoutReferee::new("aarch64"));
+    let mut prober = system_tests.then(|| InboundProber::new("aarch64"));
+    let (running, watcher) = watch_the_scanout(referee);
+    let child_ok = Command::new(root.join("helpers/qemu-bounded.sh"))
+        .args([image.bound_seconds, "helpers/qemu-runner-aarch64.sh", elf])
+        .current_dir(root)
+        .status()
+        .map(|s| s.success())
+        .unwrap_or_else(|e| {
+            eprintln!("coverage: cannot start the bounded runner: {e}");
+            false
+        });
+    // Stopped and collected on every image: a green run prints the prober's trace too.
+    running.store(false, std::sync::atomic::Ordering::Relaxed);
+    let scanout_ok = match watcher.join() {
+        Ok(Some(referee)) => referee.report(false),
+        Ok(None) => true,
+        Err(_) => {
+            eprintln!("coverage: the scanout referee panicked");
+            false
+        }
+    };
+    let inbound_ok = prober.take().is_none_or(|prober| prober.report(false));
+    child_ok && scanout_ok && inbound_ok
 }
 
 /// Merge the profiles, render the HTML and lcov reports, and run `helpers/error_paths.py` on the
