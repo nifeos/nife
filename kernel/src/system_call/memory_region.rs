@@ -81,7 +81,7 @@ pub(super) fn memory_region_invoke(
 pub(super) fn memory_region_map(region: u64, va: VirtualCpuAddress) -> Result<i64, Error> {
     // Before the retype, or each refused address spends a page of the caller's region. An
     // already-mapped `va` still costs one page.
-    if !page_tables::is_user_page_virtual_address::<crate::arch::mmu::Format>(va.get()) {
+    if !page_tables::is_user_page_virtual_address::<crate::arch::mmu::Format>(va) {
         return Err(Error::BadPointer);
     }
     #[cfg(feature = "system_tests")]

@@ -9,8 +9,6 @@
 //! Name: provisional (lane `maintainer/last-three-over-2000`, 2026-10-12 UTC), for the module and
 //! the file.
 
-use memory_address_kinds::VirtualCpuAddress;
-
 use super::*;
 
 // ---------------------------------------------------------------------------------------------
@@ -46,10 +44,13 @@ pub fn current_user_root() -> u64 {
 ///
 /// Name: provisional (lane `maintainer/pipeline-fetch-fault`, 2026-10-14 UTC).
 pub fn walk_user(root: u64, va: u64) -> page_tables::Walk {
+    let root = PhysicalMemoryAddress::new(root);
     // SAFETY: a walk allocates nothing, so the `|| None` allocator is never called, and it reads
     // only tables `readable` admits: frames the allocator manages, which the direct map covers.
     let mapper = unsafe { Mapper::<_, _, Ia32e>::new(root, Half::Low, || None, phys_to_ptr) };
-    mapper.walk(va, |table| memory::frame_is_allocated(table).is_some())
+    mapper.walk(VirtualCpuAddress::new(va), |table| {
+        memory::frame_is_allocated(table.get()).is_some()
+    })
 }
 
 /// The root a thread with no user address space runs on.
@@ -101,8 +102,8 @@ pub(crate) fn share_kernel_half(root: u64) {
     // installed before any Rust ran. Only the high-half entries are written; the low half stays
     // zero for the process's own pages.
     unsafe {
-        let dst = &mut (*phys_to_ptr(root)).entries;
-        let src = &(*phys_to_ptr(kernel_root)).entries;
+        let dst = &mut (*phys_to_ptr(PhysicalMemoryAddress::new(root))).entries;
+        let src = &(*phys_to_ptr(PhysicalMemoryAddress::new(kernel_root))).entries;
         dst[page_tables::ENTRIES / 2..].copy_from_slice(&src[page_tables::ENTRIES / 2..]);
     }
 }
@@ -236,12 +237,14 @@ impl UserMapBatch {
         va: VirtualCpuAddress,
         phys: u64,
         flags: Flags,
-        alloc: impl FnMut() -> Option<u64>,
+        mut alloc: impl FnMut() -> Option<u64>,
     ) -> Result<(), MapError> {
-        let root = current_root();
+        let root = PhysicalMemoryAddress::new(current_root());
+
+        let alloc = || alloc().map(PhysicalMemoryAddress::new);
         // SAFETY: as `map_current_user_page_frame`.
         let mut mapper = unsafe { Mapper::<_, _, Ia32e>::new(root, Half::Low, alloc, phys_to_ptr) };
-        mapper.map(va.get(), phys, flags)?;
+        mapper.map(va, PhysicalMemoryAddress::new(phys), flags)?;
         self.lo = self.lo.min(va.get());
         self.hi = self.hi.max(va.get() + PAGE_SIZE);
         Ok(())
@@ -269,14 +272,16 @@ pub(crate) fn map_current_user_page_frame(
     va: VirtualCpuAddress,
     phys: u64,
     flags: page_tables::Flags,
-    alloc: impl FnMut() -> Option<u64>,
+    mut alloc: impl FnMut() -> Option<u64>,
 ) -> Result<(), page_tables::MapError> {
-    let root = current_root();
+    let root = PhysicalMemoryAddress::new(current_root());
+
+    let alloc = || alloc().map(PhysicalMemoryAddress::new);
     // SAFETY: `root` is the live installed root; the direct map makes `phys_to_ptr` valid for every
     // table frame it reaches.
     let mut mapper = unsafe { Mapper::<_, _, Ia32e>::new(root, Half::Low, alloc, phys_to_ptr) };
-    mapper.map(va.get(), phys, flags)?;
-    flush_tlb(va.get());
+    mapper.map(va, PhysicalMemoryAddress::new(phys), flags)?;
+    flush_tlb(va);
     Ok(())
 }
 
@@ -284,12 +289,13 @@ pub(crate) fn map_current_user_page_frame(
 /// frame it named (the caller's to free; the mapper never owned it).
 #[allow(dead_code)]
 pub(crate) fn unmap_user_at(root: u64, va: VirtualCpuAddress) -> Option<u64> {
+    let root = PhysicalMemoryAddress::new(root);
     // SAFETY: `root` is a low-half-owning root; `unmap` allocates nothing, so the `|| None`
     // allocator is never called; the direct map makes `phys_to_ptr` valid.
     let mut mapper = unsafe { Mapper::<_, _, Ia32e>::new(root, Half::Low, || None, phys_to_ptr) };
-    let (pa, flush) = mapper.unmap(va.get()).ok()?;
+    let (pa, flush) = mapper.unmap(va).ok()?;
     flush.flush(flush_tlb);
-    Some(pa)
+    Some(pa.get())
 }
 
 /// **Unmap many user pages of one space and invalidate once, by its tag**, for a caller that takes
@@ -307,11 +313,12 @@ pub(crate) fn unmap_user_pages(
     asid: u16,
     each: impl FnOnce(&mut dyn FnMut(VirtualCpuAddress)),
 ) {
+    let root = PhysicalMemoryAddress::new(root);
     // SAFETY: as `unmap_user_at`.
     let mut mapper = unsafe { Mapper::<_, _, Ia32e>::new(root, Half::Low, || None, phys_to_ptr) };
     let mut unmapped = false;
     each(&mut |va| {
-        if let Ok((_, flush)) = mapper.unmap(va.get()) {
+        if let Ok((_, flush)) = mapper.unmap(va) {
             flush.flush(|_| {}); // owed to, and paid by, the one flush_asid below
             unmapped = true;
         }
@@ -336,21 +343,24 @@ pub(crate) fn cut_user_table(
     table: u64,
     asid: u16,
 ) -> Option<(VirtualCpuAddress, u64)> {
+    let root = PhysicalMemoryAddress::new(root);
     // SAFETY: `root` is a live low-half table (the registry forgets a root before its space frees
     // it); the direct map makes `phys_to_ptr` valid; a cut allocates nothing.
     let mut mapper = unsafe { Mapper::<_, _, Ia32e>::new(root, Half::Low, || None, phys_to_ptr) };
-    let (base, span, flush) = mapper.unlink_table(va.get(), table)?;
+    let (base, span, flush) = mapper.unlink_table(va, PhysicalMemoryAddress::new(table))?;
     flush.flush(|_| flush_asid(asid));
-    Some((VirtualCpuAddress::new(base), span))
+    Some((base, span))
 }
 
 /// Translate `va` in the space rooted at physical `root`.
 #[allow(dead_code)]
 pub fn translate_at(root: u64, va: u64) -> Option<(u64, page_tables::Flags)> {
+    let root = PhysicalMemoryAddress::new(root);
     // SAFETY: `root` is a page table; the direct map makes `phys_to_ptr` valid; a translate
     // allocates nothing, so the `|| None` allocator is never called.
     let mapper = unsafe { Mapper::<_, _, Ia32e>::new(root, Half::Low, || None, phys_to_ptr) };
-    mapper.translate(va)
+    let (pa, flags) = mapper.translate(VirtualCpuAddress::new(va))?;
+    Some((pa.get(), flags))
 }
 
 /// **The first page mapped at or above `cursor` in the user tables at `root`, reading at most
@@ -364,9 +374,10 @@ pub(crate) fn next_mapped_at(
     cursor: VirtualCpuAddress,
     budget: usize,
 ) -> Result<page_tables::NextMapped, page_tables::MapError> {
+    let root = PhysicalMemoryAddress::new(root);
     // SAFETY: `root` is a live user root; the direct map makes `phys_to_ptr` valid; no allocation.
     let mapper = unsafe { Mapper::<_, _, Ia32e>::new(root, Half::Low, || None, phys_to_ptr) };
-    mapper.next_mapped(cursor.get(), budget)
+    mapper.next_mapped(cursor, budget)
 }
 
 /// Translate `va` as a user address in the currently installed space.

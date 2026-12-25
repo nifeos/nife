@@ -4,7 +4,7 @@
 //! Name: provisional (milestone 872's lane, 2026-10-11 UTC; §281 (the kernel's user-mode file
 //! splits into child modules of `user`)).
 
-use memory_address_kinds::VirtualCpuAddress;
+use memory_address_kinds::{PhysicalMemoryAddress, VirtualCpuAddress};
 
 use super::*;
 
@@ -319,14 +319,18 @@ impl AddressSpace {
         // consults, and we would chase the ghost for hours.
         let mut mapper = unsafe {
             Mapper::<_, _, crate::arch::mmu::Format>::new(
-                root,
+                PhysicalMemoryAddress::new(root),
                 Half::Low,
-                || crate::memory_region::retype_page(region),
+                || crate::memory_region::retype_page(region).map(PhysicalMemoryAddress::new),
                 phys_to_ptr,
             )
         };
 
-        let result = mapper.map(va, phys, flags);
+        let result = mapper.map(
+            VirtualCpuAddress::new(va),
+            PhysicalMemoryAddress::new(phys),
+            flags,
+        );
         if self.live {
             mmu::synchronize_user_tables();
             #[cfg(test)]

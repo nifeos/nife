@@ -655,10 +655,10 @@ pub fn for_each_mapped_page(root: u64, mut each: impl FnMut(u64)) {
             Some(Ok(page_tables::NextMapped::Page {
                 virtual_address, ..
             })) => {
-                each(virtual_address);
-                cursor = virtual_address + page_tables::PAGE_SIZE;
+                each(virtual_address.get());
+                cursor = virtual_address.get() + page_tables::PAGE_SIZE;
             }
-            Some(Ok(page_tables::NextMapped::Gap { resume })) => cursor = resume,
+            Some(Ok(page_tables::NextMapped::Gap { resume })) => cursor = resume.get(),
             _ => return,
         }
     }
@@ -1421,11 +1421,11 @@ mod tests {
                     Ok(page_tables::NextMapped::Page {
                         virtual_address, ..
                     }) => {
-                        assert!(virtual_address >= cursor, "the listing went back");
+                        assert!(virtual_address.get() >= cursor, "the listing went back");
                         listed += 1;
-                        cursor = virtual_address + page_frames::FRAME_BYTES;
+                        cursor = virtual_address.get() + page_frames::FRAME_BYTES;
                     }
-                    Ok(page_tables::NextMapped::Gap { resume }) => cursor = resume,
+                    Ok(page_tables::NextMapped::Gap { resume }) => cursor = resume.get(),
                     Ok(page_tables::NextMapped::End) => return listed,
                     Err(e) => panic!("the listing refused its own cursor {cursor:#x}: {e}"),
                 }

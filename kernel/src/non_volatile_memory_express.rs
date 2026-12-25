@@ -108,7 +108,7 @@ pub fn find_and_confine() -> Result<Found, Absent> {
         // The device's own DMA run, and in a shipped boot nothing else: the controller faults on
         // any address outside it.
         let own = page_tables::domain::DirectMemoryAccessRegion {
-            base: dma,
+            base: memory_address_kinds::PhysicalMemoryAddress::new(dma),
             size: DIRECT_MEMORY_ACCESS_PAGES * page_frames::FRAME_BYTES,
             writable: true,
         };
@@ -117,7 +117,7 @@ pub fn find_and_confine() -> Result<Found, Absent> {
         let extra = {
             let escape = ESCAPE_TARGET.load(core::sync::atomic::Ordering::Relaxed);
             (escape != 0).then_some(page_tables::domain::DirectMemoryAccessRegion {
-                base: escape,
+                base: memory_address_kinds::PhysicalMemoryAddress::new(escape),
                 size: page_frames::FRAME_BYTES,
                 writable: true,
             })

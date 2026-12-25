@@ -20,6 +20,7 @@ use driver_process_contract::extensible_host_controller_interface::{
     Handoff, WindowRefusal, direct_memory_access,
 };
 use extensible_host_controller_interface::{Capabilities, extended_capabilities, registers};
+use memory_address_kinds::PhysicalMemoryAddress;
 
 use crate::arch::mmu;
 
@@ -133,7 +134,7 @@ pub fn bring_up() -> Result<Found, Absent> {
             && crate::iommu::confine(
                 dev.rid,
                 &[page_tables::domain::DirectMemoryAccessRegion {
-                    base: dma,
+                    base: PhysicalMemoryAddress::new(dma),
                     size: pages * page_frames::FRAME_BYTES,
                     writable: true,
                 }],
