@@ -6812,7 +6812,7 @@ def selftest():
         with open(f'{tmp}/c_library/Cargo.toml', 'w') as handle:
             handle.write(f'[dependencies]\n{_abi_line(ABI_OLD)}\n')
         with open(f'{tmp}/Cargo.lock', 'w') as handle:
-            handle.write(_abi_package('', ABI_OLD) + _abi_package('', ABI_NEW, version='0.2.0'))
+            handle.write(_abi_package('', ABI_NEW, version='0.2.0'))
         sh('add', 'c_library/Cargo.toml', 'Cargo.lock')
         sh('commit', '-q', '-m', 'pins')
         pinned_base = sh('rev-parse', 'HEAD').stdout.strip()
