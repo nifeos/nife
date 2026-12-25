@@ -25,10 +25,11 @@
 
 use core::sync::atomic::{Ordering, fence};
 
-use compositor::proto::{ctl, wlist};
 use compositor::{Rect, SCENE};
 use driver_process_contract::compositor_input::COMPOSITOR_RINGS_KIND;
-use moho_abi::compositor::{self as interface, Request, input_ring, refusal};
+use moho_abi::compositor::{
+    self as interface, Request, control_page, input_ring, refusal, window_list,
+};
 use moho_abi::graphics::{self, Rectangle};
 use moho_abi::served_versions::ServedVersions;
 use moho_abi::service_error::Code;
@@ -142,6 +143,13 @@ fn source(i: usize) -> &'static [u32] {
     unsafe { core::slice::from_raw_parts(surface_va(i) as *const u32, SCENE[i].pixels()) }
 }
 
+/// Store a page's magic in one 8-byte write, which a reader loads in one.
+fn write_magic(va: u64, magic: [u8; 8]) {
+    // SAFETY: `va` is the start of a page the kernel mapped read/write into this process at spawn,
+    // so it is 8-byte aligned.
+    unsafe { core::ptr::write_volatile(va as *mut u64, u64::from_le_bytes(magic)) }
+}
+
 fn die(code: u64) -> ! {
     send(REPORT, 0xDEAD_0000_0000_0000 | code, 0, 0);
     user_mode_runtime::exit();
@@ -153,28 +161,46 @@ fn die(code: u64) -> ! {
 fn publish(n: usize, focus: u32) {
     for (i, win) in SCENE.iter().take(n).enumerate() {
         let c = ctl_va(i);
-        wr32(c + ctl::ID, i as u32);
-        wr32(c + ctl::WIDTH, win.w);
-        wr32(c + ctl::HEIGHT, win.h);
-        wr32(c + ctl::STRIDE, win.stride());
-        wr32(c + ctl::STATUS, ctl::STATUS_OK);
-        wr32(c + ctl::ACKED, 0);
-        // MAGIC last, though `write_volatile` orders nothing: the check is sound because
-        // `publish` runs once before the serve loop, so no client's `HELLO` reply can arrive
-        // before every control page is written. Publishing again while clients run would need
-        // a release fence here and an acquire in each client. See nifeos/record:notes/memory-ordering.md.
-        wr32(c + ctl::MAGIC, ctl::MAGIC_VALUE);
+        wr32(c + control_page::WINDOW_OFFSET_BYTES as u64, i as u32);
+        wr32(c + control_page::WIDTH_OFFSET_BYTES as u64, win.w);
+        wr32(c + control_page::HEIGHT_OFFSET_BYTES as u64, win.h);
+        wr32(
+            c + control_page::OUTCOME_OFFSET_BYTES as u64,
+            control_page::DAMAGE_WHOLE,
+        );
+        wr32(c + control_page::ACKNOWLEDGED_OFFSET_BYTES as u64, 0);
+        // PAIR: the acquire fence after the magic load in `read_validated_geometry`
+        // (fixtures/src/window.rs) and `negotiate_geometry` (components/src/display_terminal.rs).
+        fence(Ordering::Release);
+        write_magic(
+            c + control_page::MAGIC_OFFSET_BYTES as u64,
+            control_page::MAGIC,
+        );
     }
 
-    wr32(WLIST_VA + wlist::COUNT, n as u32);
-    wr32(WLIST_VA + wlist::FOCUSED, focus);
+    wr32(WLIST_VA + window_list::COUNT_OFFSET_BYTES as u64, n as u32);
+    wr32(WLIST_VA + window_list::FOCUSED_OFFSET_BYTES as u64, focus);
     for (i, win) in SCENE.iter().take(n).enumerate() {
-        let r = WLIST_VA + wlist::RECORDS + i as u64 * wlist::RECORD_STRIDE;
-        wr32(r, win.origin_x as u32);
-        wr32(r + 4, win.origin_y as u32);
-        wr32(r + 8, win.w);
-        wr32(r + 12, win.h);
+        let r = WLIST_VA
+            + (window_list::RECORDS_OFFSET_BYTES + i * window_list::RECORD_SIZE_BYTES) as u64;
+        wr32(
+            r + window_list::RECORD_X_OFFSET_BYTES as u64,
+            win.origin_x as u32,
+        );
+        wr32(
+            r + window_list::RECORD_Y_OFFSET_BYTES as u64,
+            win.origin_y as u32,
+        );
+        wr32(r + window_list::RECORD_WIDTH_OFFSET_BYTES as u64, win.w);
+        wr32(r + window_list::RECORD_HEIGHT_OFFSET_BYTES as u64, win.h);
     }
+    // PAIR: the acquire fence after the magic load in the capture role of fixtures/src/window.rs.
+    // No rendezvous covers this list.
+    fence(Ordering::Release);
+    write_magic(
+        WLIST_VA + window_list::MAGIC_OFFSET_BYTES as u64,
+        window_list::MAGIC,
+    );
 }
 
 /// Put `damage` on the screen: `FLUSH`, the same request `painter` made, through the same
@@ -263,10 +289,13 @@ fn drain_input(focusable: usize, input: &mut Input) {
         // SAFETY: inside the ring page, which the kernel mapped read/write.
         let byte = unsafe { core::ptr::read_volatile(at as *const u8) };
 
-        if byte == compositor::proto::FOCUS_NEXT {
+        if byte == compositor::FOCUS_NEXT {
             if focusable > 0 {
                 input.focus = (input.focus + 1) % focusable as u32;
-                wr32(WLIST_VA + wlist::FOCUSED, input.focus);
+                wr32(
+                    WLIST_VA + window_list::FOCUSED_OFFSET_BYTES as u64,
+                    input.focus,
+                );
             }
             continue;
         }
@@ -292,7 +321,7 @@ fn drain_input(focusable: usize, input: &mut Input) {
 }
 
 /// **Serve one frame.** Read every client's control page, composite whatever changed, flush exactly
-/// that, and nothing more.
+/// that, and nothing more. Then tell each client it read what became of its commit.
 ///
 /// The caller is blocked in `CALL` throughout, which is what makes reading a client's pixels safe
 /// without a lock: the client that rang cannot be writing while we read. A client that rang *for*
@@ -307,40 +336,58 @@ fn serve_frame(
     drain_input(focusable, input);
 
     let mut damage = compositor::EMPTY;
+    // The sequence and the outcome of each client read, written back once the frame is shown.
+    let mut read: [Option<(u32, u32)>; compositor::MAXIMUM_WINDOWS] =
+        [None; compositor::MAXIMUM_WINDOWS];
     for i in 0..n {
         let c = ctl_va(i);
-        let seq = rd32(c + ctl::SEQ);
+        let seq = rd32(c + control_page::SEQUENCE_OFFSET_BYTES as u64);
         if seq == last_seq[i] {
             continue; // an idle client costs nothing
         }
-        last_seq[i] = seq;
         committed[i] = true;
 
         // The acquire half of each client's release (nifeos/record:notes/shared-page-audit.md finding 7):
         // without it a fresh sequence can be read beside the previous frame's pixels.
         // PAIR: each client's release fence in fixtures/src/window.rs and components/src/display_terminal.rs
-        // (milestone 43), between the pixel/rectangle stores and the `ctl::SEQ` store loaded above.
-        core::sync::atomic::fence(core::sync::atomic::Ordering::Acquire);
+        // (milestone 43), between the pixel/rectangle stores and the sequence store loaded above.
+        fence(Ordering::Acquire);
 
         // The client's rectangle is **untrusted input**: `commit_damage` clips it to the surface the
-        // client owns and says in the status word if it had to. Read here, decided there, so the host
-        // fuzz target (`fuzz/fuzz_targets/compositor_session.rs`) runs the same decode.
-        let (seen, status) = compositor::commit_damage(
+        // client owns and says whether it was whole. Read here, decided there, so the host fuzz
+        // target (`fuzz/fuzz_targets/compositor_session.rs`) runs the same decode.
+        let (seen, whole) = compositor::commit_damage(
             &SCENE[i],
-            rd32(c + ctl::DAMAGE_X),
-            rd32(c + ctl::DAMAGE_Y),
-            rd32(c + ctl::DAMAGE_W),
-            rd32(c + ctl::DAMAGE_H),
+            rd32(c + control_page::DAMAGE_X_OFFSET_BYTES as u64),
+            rd32(c + control_page::DAMAGE_Y_OFFSET_BYTES as u64),
+            rd32(c + control_page::DAMAGE_WIDTH_OFFSET_BYTES as u64),
+            rd32(c + control_page::DAMAGE_HEIGHT_OFFSET_BYTES as u64),
         );
-        wr32(c + ctl::STATUS, status);
+        let outcome = if whole {
+            control_page::DAMAGE_WHOLE
+        } else {
+            control_page::DAMAGE_CLIPPED
+        };
         damage = damage.union(&seen);
-        wr32(c + ctl::ACKED, seq);
+        read[i] = Some((seq, outcome));
     }
 
-    if damage.is_empty() {
-        return;
+    if !damage.is_empty() {
+        paint(n, damage, committed);
     }
-    paint(n, damage, committed);
+
+    for (i, (seq, outcome)) in read
+        .iter()
+        .enumerate()
+        .filter_map(|(i, r)| r.map(|r| (i, r)))
+    {
+        let c = ctl_va(i);
+        wr32(c + control_page::OUTCOME_OFFSET_BYTES as u64, outcome);
+        // PAIR: none in this tree: no client here reads its outcome.
+        fence(Ordering::Release);
+        wr32(c + control_page::ACKNOWLEDGED_OFFSET_BYTES as u64, seq);
+        last_seq[i] = seq;
+    }
 }
 
 /// Composite `damage` and put it on the screen. A client that has never committed contributes an
