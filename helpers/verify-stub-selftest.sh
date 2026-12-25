@@ -20,6 +20,8 @@
 #      carry no flag; the listing, which does not read it, is given the manifest's `unstable` keys
 #      as `-Z` flags (boot_ladder's `-Z stubbing`), and a manifest with no such
 #      table gives it none.
+#   4. `--help` and `-h` print the usage, exit 0 and call no `cargo` at all: a run that got past the
+#      help would install the pinned Kani over the one every worktree shares.
 #
 # Every stage uses the scratch slot directory, so none waits on, nor takes a unit of, a real job.
 # Run by script/lint.
@@ -180,3 +182,28 @@ grep -q '^kani list --format json' "$tmp/log" ||
 grep -q -- '-Z' "$tmp/log" && fail "a manifest with no unstable table still gave the listing a -Z"
 rm -f "$tmp/row/Cargo.toml"
 echo "script/verify: a row held apart proves the rest, then each held harness alone, reads the row's flags from its manifest, and refuses a stale name"
+
+# 4. Help is answered before anything runs. Both `cargo` and `cargo-kani` here record every call and
+# fail it, `--version` included, so a run that gets past the help stops at the install and never
+# reaches the real cargo. VERIFY_CARGO_KANI would name a prover outside these stubs, so it is unset.
+unset VERIFY_CARGO_KANI
+mkdir -p "$tmp/help-bin"
+cat >"$tmp/help-bin/cargo" <<'STUB'
+#!/bin/sh
+# Stub: every call is recorded and fails.
+printf '%s\n' "$*" >>"$VERIFY_STUB_LOG"
+exit 1
+STUB
+cp "$tmp/help-bin/cargo" "$tmp/help-bin/cargo-kani"
+chmod +x "$tmp/help-bin/cargo" "$tmp/help-bin/cargo-kani"
+for flag in --help -h; do
+	: >"$tmp/log"
+	rc=0
+	bounded 60 env PATH="$tmp/help-bin:$PATH" NIFE_KANI_POOL=off VERIFY_STUB_LOG="$tmp/log" \
+		sh -c 'exec script/verify "$1" >"$2" 2>&1' sh "$flag" "$tmp/help.out" || rc=$?
+	[ "$rc" -eq 0 ] || { sed 's/^/  /' "$tmp/help.out" >&2; fail "script/verify $flag exited $rc, not 0"; }
+	grep -q 'usage: script/verify' "$tmp/help.out" ||
+		{ sed 's/^/  /' "$tmp/help.out" >&2; fail "script/verify $flag did not print its usage"; }
+	[ ! -s "$tmp/log" ] || { sed 's/^/  /' "$tmp/log" >&2; fail "script/verify $flag called cargo"; }
+done
+echo "script/verify: --help and -h print the usage and call no cargo"
