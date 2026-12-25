@@ -38,7 +38,7 @@ use core::sync::atomic::{Ordering, fence};
 
 use compositor::proto::{ctl, wlist};
 use compositor::status;
-use moho_abi::compositor::input_ring;
+use moho_abi::compositor::{Operation, acknowledged, bare, input_ring};
 use user_mode_runtime::mapped_window::MappedWindow;
 use user_mode_runtime::{call, exit, map_page_frame, notification_wait, send};
 
@@ -195,10 +195,14 @@ fn die(code: u64) -> ! {
 }
 
 /// Ring the doorbell. Content-free by design: the compositor learns what changed from our control
-/// page, not from this message, because a shared endpoint's messages cannot be trusted.
-fn ring(operation: u64) -> i64 {
-    let (r0, _) = call(DOORBELL, compositor::proto::req(operation, 0), 0);
-    r0 as i64
+/// page, not from this message, because a shared endpoint's messages cannot be trusted. Says
+/// whether the compositor acknowledged it.
+fn ring(operation: Operation) -> bool {
+    let Ok(word_0) = bare(operation) else {
+        return false;
+    };
+    let (r0, r1) = call(DOORBELL, word_0, 0);
+    acknowledged(r0, r1).is_ok()
 }
 
 /// [`ROLE_FORGE_CTL`]: forge the control page's identity, geometry and bookkeeping and commit after
@@ -254,7 +258,7 @@ fn commit(seq: &mut u32, damage: compositor::Rect) {
     // the compositor's own loads. See nifeos/record:notes/memory-ordering.md.
     core::sync::atomic::fence(core::sync::atomic::Ordering::SeqCst);
     wr32(CTL_VA + ctl::SEQ, *seq);
-    if ring(compositor::proto::COMMIT) != 0 {
+    if !ring(Operation::COMMIT) {
         die(E_COMMIT);
     }
 }
@@ -265,7 +269,7 @@ fn start(role: u64, neighbor_va: u64, _arg2: u64) -> ! {
     // `HELLO` first, for one reason: its reply cannot arrive until the compositor is serving the
     // doorbell, and the compositor publishes every control page before it starts serving. So the
     // rendezvous *is* the synchronization, and no client polls for a valid control page.
-    if ring(compositor::proto::HELLO) != 0 {
+    if !ring(Operation::HELLO) {
         die(E_HELLO);
     }
 

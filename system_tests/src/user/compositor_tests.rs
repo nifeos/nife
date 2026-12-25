@@ -8,7 +8,9 @@ use compositor_service::{
     Wiring,
 };
 use driver_process_contract::display;
+use moho_abi::compositor::{self as interface, Operation, bare, refusal};
 use moho_abi::graphics::{self, Dimensions, Rectangle, Request};
+use moho_abi::served_versions::ServedVersions;
 use moho_abi::service_error::Code;
 
 use super::*;
@@ -936,6 +938,38 @@ fn a_client_that_never_takes_its_input_does_not_stop_the_compositor() {
         (0, 256),
         "(consumed, produced): a full ring must drop the new byte, not overwrite an unread one",
     );
+    retire_kernel_display(display_region);
+}
+
+/// **The doorbell answers its version and refuses what it does not define** (#5220).
+///
+/// The kernel rings with words no client's code builds, so each refusal is the compositor's own.
+///
+/// Falsification: replayable `system_tests/falsifications/user.compositor_tests.the_doorbell_answers_its_version_and_refuses_what_it_does_not_define.patch`
+#[test_case]
+fn the_doorbell_answers_its_version_and_refuses_what_it_does_not_define() {
+    let (display, screen, display_region) = kernel_display();
+    let w = compositor_service::start(1, 1, display, screen);
+    wait_for_compositor(&w);
+
+    let word =
+        |operation| bare(operation).expect("an operation of the interface that takes no operand");
+    let commit = word(Operation::COMMIT);
+    let served = ServedVersions::current_only(interface::VERSION).word();
+    for (word_0, word_1, want) in [
+        (word(Operation::VERSION_QUERY), 0, (served, 0)),
+        (word(Operation::HELLO), 0, (0, 0)),
+        (3 << 56, 0, refusal(Code::UnknownOperation)),
+        (commit | 5, 0, refusal(Code::InvalidInput)),
+        (commit, 5, refusal(Code::InvalidInput)),
+        (commit, 0, (0, 0)),
+    ] {
+        assert_eq!(
+            w.ring_doorbell(word_0, word_1),
+            want,
+            "the reply to ({word_0:#x}, {word_1:#x})",
+        );
+    }
     retire_kernel_display(display_region);
 }
 

@@ -15,6 +15,7 @@
 use core::num::NonZeroU64;
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
+use memory_address_kinds::PhysicalMemoryAddress;
 use moho_abi::{Error, address_space, page_frame};
 
 use crate::arch::exceptions::TrapFrame;
@@ -161,7 +162,7 @@ fn send_the_run(ep: u64, run: crate::capability_object::Capability, base: u64) {
 }
 
 /// Each page of the run is mapped device-typed to its own frame, and the pages on either side are not.
-fn assert_maps_exactly_the_run(root: u64, base: u64) {
+fn assert_maps_exactly_the_run(root: PhysicalMemoryAddress, base: u64) {
     let page = page_tables::PAGE_SIZE;
     for k in 0..RUN {
         let mapped = mmu::translate_at(root, VA + k * page);
@@ -182,7 +183,7 @@ fn assert_maps_exactly_the_run(root: u64, base: u64) {
 
 /// After the take-back: the run is unmapped and the neighbor is not, the invoker keeps the run,
 /// and the receiver lost its run and the copy inside it but kept the neighbor.
-fn assert_revoked_whole(root: u64, base: u64, run_slot: u64) {
+fn assert_revoked_whole(root: PhysicalMemoryAddress, base: u64, run_slot: u64) {
     let page = page_tables::PAGE_SIZE;
     for k in 0..RUN {
         assert!(

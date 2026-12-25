@@ -205,7 +205,7 @@ pub fn overwrite_embryo_entry(tid: ThreadId, entry: u64) -> Option<()> {
 /// (test support, milestone 779 (fuzz the surface a confined process can reach), provisional
 /// name). No system call hands out a root; the confined fuzzer's page oracle walks mappings from it.
 #[cfg(feature = "system_tests")]
-pub fn thread_space_root(tid: ThreadId) -> Option<u64> {
+pub fn thread_space_root(tid: ThreadId) -> Option<memory_address_kinds::PhysicalMemoryAddress> {
     let guard = IPC_TABLES.lock();
     guard
         .as_ref()?
@@ -224,7 +224,7 @@ pub fn thread_space_root(tid: ThreadId) -> Option<u64> {
 pub fn object_page(object: &Object) -> Option<u64> {
     // The user-space registry's lock before `IPC_TABLES`, never nested.
     if let Object::AddressSpace(name) = *object {
-        return crate::user::user_address_space_root(name);
+        return crate::user::user_address_space_root(name).map(|root| root.get());
     }
     let guard = IPC_TABLES.lock();
     let sched = guard.as_ref()?;
@@ -645,7 +645,7 @@ fn dump_thread_place(t: &Thread) {
         .map(|s| crate::arch::exceptions::user_pc(s.top()))
         .unwrap_or(0);
     // The space's root tells processes apart: every user program links at one base.
-    let root = t.space.as_ref().map(|s| s.root()).unwrap_or(0);
+    let root = t.space.as_ref().map(|s| s.root().get()).unwrap_or(0);
     crate::print!(
         " has_outgoing_cap={} pc={:#010x}{} address_space={:#010x}",
         t.outgoing_capability.is_some(),
