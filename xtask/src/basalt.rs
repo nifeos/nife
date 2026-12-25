@@ -235,11 +235,14 @@ pub(crate) fn built_repository() -> PathBuf {
 /// its first argument names, its `BUILD_ROOT` set to the second, and its own `main` run on the
 /// rest. The module's `if __name__` guard keeps the import from running anything.
 ///
-/// Its `fetch` is wrapped to try a download five times, waiting 2, 4, 8 and 16 seconds between
-/// tries, because hosted runners lose the route to a source host for a few seconds at a time: the
-/// first merge group to run this build failed two of four rows on `[Errno 101] Network is
-/// unreachable` from `git.kernel.org`, while the other two rows fetched the same file in the same
-/// minute. The recipe's digest, checked after every try, still decides whether the bytes are taken.
+/// Its `fetch` is wrapped to try a download eight times, waiting 2, 4, 8, 16, 32, 64 and 128
+/// seconds between tries (about four minutes), because hosted runners lose the route to a source
+/// host for a few seconds at a time: the first merge group to run this build failed two of four
+/// rows on `[Errno 101] Network is unreachable` from `git.kernel.org`, while the other two rows
+/// fetched the same file in the same minute. Later, `raw.githubusercontent.com` answered HTTP 503
+/// (Backend.max_conn reached) for longer than the 2, 4, 8 and 16 second waits allowed, ejecting
+/// a merge group's `rg-threads` job. The recipe's digest, checked after every try, still decides
+/// whether the bytes are taken.
 ///
 /// The pinned basalt at cf4bfc8 still names `nife/crates/user_mode_runtime/link.ld`. Until the next
 /// basalt pin carries basalt#267's cargo-metadata lookup, the shim resolves that path through the
@@ -256,7 +259,7 @@ if not callable(getattr(packages, "fetch", None)):
 packages.BUILD_ROOT = pathlib.Path(root)
 fetch_once = packages.fetch
 def fetch_with_retries(url, path, want):
-    for wait in (2, 4, 8, 16):
+    for wait in (2, 4, 8, 16, 32, 64, 128):
         try:
             return fetch_once(url, path, want)
         except OSError as error:
