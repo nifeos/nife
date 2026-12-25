@@ -17,7 +17,7 @@
 //! - **Intermediate tables are not checked.** `UNMAP` leaves them linked on purpose, and this module
 //!   does not assert either way.
 
-use memory_address_kinds::VirtualCpuAddress;
+use memory_address_kinds::{PhysicalMemoryAddress, VirtualCpuAddress};
 use moho_abi::Error;
 
 use crate::arch::exceptions::TrapFrame;
@@ -37,7 +37,7 @@ const VA: u64 = moho_abi::layout::PAIR_PAGES
 const NEXT: u64 = VA + page_tables::PAGE_SIZE;
 
 /// A fresh space backed by its own region. Returns its name, its root, and the region.
-fn space() -> (u64, u64, u64) {
+fn space() -> (u64, PhysicalMemoryAddress, u64) {
     let region = crate::memory_region::create(SPACE_PAGES).expect("no space region");
     let name = crate::user::user_address_space_create(region).expect("no address space");
     let root = crate::user::user_address_space_root(name).expect("no root");
@@ -95,7 +95,7 @@ fn unmap(aspace: u64, va: u64) -> Result<i64, Error> {
 }
 
 /// What the page tables say `va` maps to in the space rooted at `root`.
-fn maps(root: u64, va: u64) -> Option<u64> {
+fn maps(root: PhysicalMemoryAddress, va: u64) -> Option<u64> {
     crate::arch::mmu::translate_at(root, va).map(|(pa, _)| pa)
 }
 

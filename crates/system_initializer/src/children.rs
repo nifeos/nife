@@ -509,7 +509,8 @@ impl GraphicalTerminalCapabilities {
     /// request tries again.
     ///
     /// Called at every spawn request rather than when the session dies, so the spawn loop waits on
-    /// nothing new: an ended session's pages wait in the job pool's books until the next request.
+    /// nothing new: an ended session's pages wait in the remainder pool's books until the next
+    /// request.
     ///
     /// Name: provisional, minted 2026-12-10 (UTC) by lane/memory-region-destroy-subtree.
     pub(super) fn retire_ended_session(&mut self) -> bool {
@@ -631,7 +632,7 @@ const SCREEN_IN_VA: u64 = moho_abi::layout::PAIR_PAGES
 
 /// **One `graphical_terminal` session's region, in pages**: everything the session is made of, so
 /// destroying the region once the session program ends ends the drivers with it. Measured on aarch64 and riscv64 under
-/// `script/swish-check`'s graphical launch, not counted; it comes out of [`JOBS_BUDGET_PAGES`] for
+/// `script/swish-check`'s graphical launch, not counted; it comes out of the remainder pool for
 /// the life of the session. How it was measured is in `nifeos/record:notes/system-initializer/budgets.md`.
 /// The session's `terminal_supervisor` takes `line_editor_component::supervisor::BUDGET_PAGES` of
 /// it whole, so that term is added rather than folded into the measured 464: a larger line editor
@@ -640,8 +641,8 @@ const SCREEN_IN_VA: u64 = moho_abi::layout::PAIR_PAGES
 /// # BUGS
 ///
 /// - On `x86_64` this is unmeasured and ungated: there is no graphical leg.
-/// - An ended session's pages stay out of the job pool until the next spawn request, of any kind,
-///   destroys its region ([`GraphicalTerminalCapabilities::retire_ended_session`]).
+/// - An ended session's pages stay out of the remainder pool until the next spawn request, of any
+///   kind, destroys its region ([`GraphicalTerminalCapabilities::retire_ended_session`]).
 /// - A launch right after a session ends can be refused with `SPAWN_DISPLAY_BUSY`, while that
 ///   session's drivers are being ended.
 /// - On a mediated display a second session does not come up: its gpu driver resets the device
@@ -677,8 +678,9 @@ pub(super) struct GraphicalTerminalLaunch<'a> {
     /// The spawn service's own untyped: the loader's scratch tables for every build come from
     /// here, everything the children are made of from [`Self::region`].
     pub(super) own_ut: u64,
-    /// The session's job region, split by the caller. [`build_graphical_terminal_session`] hands it
-    /// back when the session came up, and destroys it when it did not.
+    /// The session's region, split from the remainder pool by the caller.
+    /// [`build_graphical_terminal_session`] hands it back when the session came up, and destroys it
+    /// when it did not.
     pub(super) region: u64,
     /// The session program's fault slot, [`GraphicalTerminalCapabilities`]' own surveyed endpoint
     /// and never `deaths`: no reap collects a session, its region is destroyed whole.

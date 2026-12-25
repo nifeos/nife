@@ -203,7 +203,7 @@ fn timebase_page_phys() -> Option<u64> {
 
     // `alloc_zeroed`: only the first bytes are written, and the whole frame is mapped into every
     // process on this architecture.
-    let phys = crate::memory::alloc_zeroed()?.physical_address();
+    let phys = crate::memory::alloc_zeroed()?.physical_address().get();
     let dst = mmu::phys_to_virt(phys) as *mut u8;
     // `build_page` refuses a rate outside the plausible band, which `frequency_checked` never
     // answers; a refusal would leave the frame zeroed, as an unmeasured rate does.

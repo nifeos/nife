@@ -129,12 +129,86 @@ pub(crate) fn ext4_manifest(name: &str) -> Option<String> {
     }
 }
 
-/// Where the pinned ext4 build puts its artifacts under this workspace.
-pub(crate) fn ext4_target_dir() -> String {
-    workspace_root()
-        .join("target/ext4-pin")
+/// The directory the ext4 build for `revision` writes under this workspace, relative to it.
+///
+/// Name: provisional.
+fn ext4_target_relative(revision: &str) -> String {
+    format!("target/ext4-pin/{revision}")
+}
+
+/// The pinned revision of `ext4_server` in `lock`, or `None` when it is a `[patch]` checkout.
+///
+/// Name: provisional.
+fn ext4_pin_revision_from_lock(lock: &str) -> Result<Option<String>, String> {
+    let mut packages = lock.split("[[package]]").filter(|block| {
+        block
+            .lines()
+            .any(|line| line.trim() == "name = \"ext4_server\"")
+    });
+    match (packages.next(), packages.next()) {
+        (None, _) => Err("Cargo.lock has no ext4_server package".into()),
+        (Some(_), Some(_)) => Err("Cargo.lock has more than one ext4_server package".into()),
+        (Some(block), None) => {
+            let Some(source) = block
+                .lines()
+                .find_map(|line| line.trim().strip_prefix("source = "))
+            else {
+                return Ok(None);
+            };
+            let source = source.trim().trim_matches('"');
+            let Some((_, revision)) = source.rsplit_once('#') else {
+                return Err(format!("ext4_server source has no revision: {source}"));
+            };
+            if revision.len() != 40 || !revision.bytes().all(|b| b.is_ascii_hexdigit()) {
+                return Err(format!(
+                    "ext4_server revision is not 40 hexadecimal digits: {revision}"
+                ));
+            }
+            Ok(Some(revision.to_string()))
+        }
+    }
+}
+
+/// The pinned ext4 revision, or a hash of the patched checkout's path.
+///
+/// Name: provisional.
+fn ext4_pin_revision() -> Result<String, String> {
+    let lock_path = workspace_root().join("Cargo.lock");
+    let lock =
+        std::fs::read_to_string(&lock_path).map_err(|e| format!("{}: {e}", lock_path.display()))?;
+    if let Some(revision) = ext4_pin_revision_from_lock(&lock)? {
+        return Ok(revision);
+    }
+    let root = ext4_checkout_root().ok_or_else(|| {
+        "no ext4_server checkout root to name the patched target folder".to_string()
+    })?;
+    let digest = measured_boot::sha256(root.as_os_str().as_encoded_bytes());
+    Ok(format!(
+        "patched-{}",
+        String::from_utf8_lossy(&measured_boot::hex(&digest))
+    ))
+}
+
+/// Where the pinned ext4 build puts its artifacts under this workspace. The folder carries the
+/// pinned revision, so a build never reuses another revision's artifacts. Folders of earlier
+/// revisions are not removed; delete them by hand to free the space.
+pub(crate) fn ext4_target_dir() -> Result<String, String> {
+    let revision = ext4_pin_revision()?;
+    Ok(workspace_root()
+        .join(ext4_target_relative(&revision))
         .display()
-        .to_string()
+        .to_string())
+}
+
+/// The ELF of `name`, one of the ext4 server program's workspace's binaries, for a target triple,
+/// relative to this workspace.
+///
+/// Name: provisional.
+pub(crate) fn ext4_program_relative_elf(triple: &str, name: &str) -> Result<String, String> {
+    Ok(format!(
+        "{}/{triple}/release/{name}",
+        ext4_target_relative(&ext4_pin_revision()?)
+    ))
 }
 
 /// Build the ext4 server program for `triple` from the pinned `nifeos/ext4` checkout.
@@ -142,7 +216,13 @@ pub(crate) fn ext4_server_program_build(triple: &str) -> bool {
     let Some(manifest) = ext4_manifest("ext4_server_program") else {
         return false;
     };
-    let target_dir = ext4_target_dir();
+    let target_dir = match ext4_target_dir() {
+        Ok(target_dir) => target_dir,
+        Err(error) => {
+            eprintln!("ext4: {error}");
+            return false;
+        }
+    };
     run(
         "cargo",
         &[
@@ -160,11 +240,11 @@ pub(crate) fn ext4_server_program_build(triple: &str) -> bool {
 
 /// The ELF of `name`, one of the ext4 server program's workspace's binaries
 /// (`ext4_server_program`, `ext4_formatter`), for a target triple.
-pub(crate) fn ext4_program_elf(triple: &str, name: &str) -> String {
-    workspace_root()
-        .join(format!("target/ext4-pin/{triple}/release/{name}"))
+pub(crate) fn ext4_program_elf(triple: &str, name: &str) -> Result<String, String> {
+    Ok(workspace_root()
+        .join(ext4_program_relative_elf(triple, name)?)
         .display()
-        .to_string()
+        .to_string())
 }
 
 /// The FS server's own build, which [`file_servers_build`] wraps.
@@ -244,13 +324,20 @@ pub(crate) fn redoxfs_host(args: &[&str]) -> bool {
 }
 
 /// **Write `image` as an ext4 volume of `mebibytes` MiB holding `tree`**, with `ext4_from_tree`
-/// (`crates/rsext4_volume`): `rsext4` formats it and copies the tree on through the adapter the
-/// on-target server mounts. Returns success, after the tool has said what failed.
+/// (`ext4/rsext4_volume` in nifeos/ext4): `rsext4` formats it and copies the tree on through the
+/// adapter the on-target server mounts. Returns success, after the tool has said what failed. The
+/// test disks are handed no seed, so each one written has its own random identity.
 pub(crate) fn ext4_from_tree(image: &str, mebibytes: &str, tree: &str) -> bool {
     let Some(manifest) = ext4_manifest("rsext4_volume") else {
         return false;
     };
-    let target_dir = ext4_target_dir();
+    let target_dir = match ext4_target_dir() {
+        Ok(target_dir) => target_dir,
+        Err(error) => {
+            eprintln!("ext4: {error}");
+            return false;
+        }
+    };
     run(
         "cargo",
         &[
@@ -1569,4 +1656,109 @@ pub(crate) fn mkblankdisk() -> bool {
         return false;
     }
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const OLD_REVISION: &str = "f03d95da695d4975b698ace8ad7211b576d5815f";
+    const NEW_REVISION: &str = "40046f131205f75c9f9e6609f70e437bb352cbc7";
+
+    /// A lock with one `ext4_server` package, carrying `source` when given.
+    ///
+    /// Name: provisional.
+    fn ext4_lock(source: Option<&str>) -> String {
+        let mut lock = "[[package]]\nname = \"ext4_server\"\nversion = \"0.0.0\"\n".to_string();
+        if let Some(source) = source {
+            lock.push_str(&format!("source = \"{source}\"\n"));
+        }
+        lock
+    }
+
+    /// Two pins extract their revisions and name different target folders.
+    ///
+    /// Name: provisional.
+    #[test]
+    fn the_pin_revision_names_the_target_folder() {
+        let old = ext4_pin_revision_from_lock(&ext4_lock(Some(&format!(
+            "git+https://github.com/nifeos/ext4?rev={OLD_REVISION}#{OLD_REVISION}"
+        ))))
+        .unwrap()
+        .unwrap();
+        let new = ext4_pin_revision_from_lock(&ext4_lock(Some(&format!(
+            "git+https://github.com/nifeos/ext4?rev={NEW_REVISION}#{NEW_REVISION}"
+        ))))
+        .unwrap()
+        .unwrap();
+        assert_eq!(old, OLD_REVISION);
+        assert_eq!(new, NEW_REVISION);
+        let old_target = ext4_target_relative(&old);
+        let new_target = ext4_target_relative(&new);
+        assert_ne!(old_target, new_target);
+        assert!(old_target.contains(old.as_str()));
+        assert!(new_target.contains(new.as_str()));
+    }
+
+    /// The workspace lock's pinned revision and the paths derived from it agree.
+    ///
+    /// Name: provisional.
+    #[test]
+    fn the_workspace_lock_names_the_ext4_paths() {
+        let lock = std::fs::read_to_string(workspace_root().join("Cargo.lock")).unwrap();
+        let revision = ext4_pin_revision_from_lock(&lock).unwrap().unwrap();
+        assert_eq!(revision.len(), 40);
+        assert!(
+            revision.bytes().all(|b| b.is_ascii_hexdigit()),
+            "{revision}"
+        );
+        assert_eq!(ext4_pin_revision().unwrap(), revision);
+        assert_eq!(
+            ext4_target_dir().unwrap(),
+            workspace_root()
+                .join(ext4_target_relative(&revision))
+                .display()
+                .to_string()
+        );
+        assert_eq!(
+            ext4_program_relative_elf("x86_64-unknown-none", "ext4_server_program").unwrap(),
+            format!(
+                "{}/x86_64-unknown-none/release/ext4_server_program",
+                ext4_target_relative(&revision)
+            )
+        );
+    }
+
+    /// A lock without a single readable revision is refused.
+    ///
+    /// Name: provisional.
+    #[test]
+    fn a_lock_without_one_revision_is_refused() {
+        let no_package = "[[package]]\nname = \"other\"\nversion = \"0.0.0\"\n";
+        let twice = format!("{}{}", ext4_lock(None), ext4_lock(None));
+        let no_hash = ext4_lock(Some("git+https://github.com/nifeos/ext4"));
+        let short = ext4_lock(Some("git+https://github.com/nifeos/ext4#abc"));
+        let not_hex = ext4_lock(Some(&format!(
+            "git+https://github.com/nifeos/ext4#{}",
+            "g".repeat(40)
+        )));
+        for (name, lock) in [
+            ("no ext4_server", no_package.to_string()),
+            ("two ext4_server", twice),
+            ("source without #", no_hash),
+            ("short revision", short),
+            ("non-hex revision", not_hex),
+        ] {
+            let error = ext4_pin_revision_from_lock(&lock).unwrap_err();
+            assert!(!error.is_empty(), "{name}: empty error");
+        }
+    }
+
+    /// A patched ext4 checkout has no source, so no revision is pinned.
+    ///
+    /// Name: provisional.
+    #[test]
+    fn a_patched_ext4_checkout_has_no_revision() {
+        assert_eq!(ext4_pin_revision_from_lock(&ext4_lock(None)).unwrap(), None);
+    }
 }

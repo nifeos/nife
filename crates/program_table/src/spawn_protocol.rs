@@ -1271,8 +1271,8 @@ pub const SPAWN_REFUSED_BY_MANIFEST: u64 = u64::MAX - 3;
 /// **The spawn service's word for a `graphical_terminal` launch on a boot with no display**
 /// (milestone 715 (provisional)). The shell holds no display device, so it asks, and this is the
 /// answer. Distinct from [`SPAWN_FAILED`]: no display is a fact about the machine, and a session
-/// that could not be built (the job pool spent) is a failure, and a session refused over the last
-/// one's drivers gets [`SPAWN_DISPLAY_BUSY`]. Four below
+/// that could not be built (the remainder pool or the session's ceiling spent) is a failure, and a
+/// session refused over the last one's drivers gets [`SPAWN_DISPLAY_BUSY`]. Four below
 /// `u64::MAX`, for [`JOB_FAULTED`]'s reason.
 ///
 /// Mechanism: ruled 2026-10-04 (UTC): the shell learns "no display" from this result word,

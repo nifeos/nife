@@ -133,7 +133,7 @@ program_asks = { version = "0.1.0", path = "../crates/program_asks" }
 static_elf = "0.1.0"
 # The ext4 package lives in `nifeos/ext4`; this pin makes Cargo fetch the checkout whose
 # `ext4_server_program` and `rsext4_volume` xtask builds for the image and file disks.
-ext4_server = { version = "0.0.0", git = "https://github.com/nifeos/ext4", rev = "f03d95da695d4975b698ace8ad7211b576d5815f" }
+ext4_server = { version = "0.0.0", git = "https://github.com/nifeos/ext4", rev = "40046f131205f75c9f9e6609f70e437bb352cbc7" }
 # Recipes and package declarations are TOML (calef, 2026-09-27; JSON refused for having no comments,
 # YAML too). A §46 (thin primitives or whole subsystems) dependency, taken rather than written: it is
 # host-only and never on the shipping graph, no target reads a recipe, it parses a format calef chose

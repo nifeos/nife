@@ -211,9 +211,13 @@ fn mapping(tally: &mut Checks) {
         );
         return;
     };
-    let pa = frame.physical_address();
+    let pa = frame.physical_address().get();
 
-    if let Err(e) = arch::mmu::map_page(va, pa, Flags::kernel_data()) {
+    if let Err(e) = arch::mmu::map_page(
+        memory_address_kinds::VirtualCpuAddress::new(va),
+        memory_address_kinds::PhysicalMemoryAddress::new(pa),
+        Flags::kernel_data(),
+    ) {
         tally.record(
             check!("mapping"),
             false,
@@ -227,7 +231,8 @@ fn mapping(tally: &mut Checks) {
     unsafe { (va as *mut u64).write_volatile(WITNESS) };
     // SAFETY: the same VA the write above used, still mapped read/write.
     let read_back = unsafe { (va as *const u64).read_volatile() };
-    let unmapped = arch::mmu::unmap_page(va);
+    let unmapped = arch::mmu::unmap_page(memory_address_kinds::VirtualCpuAddress::new(va))
+        .map(memory_address_kinds::PhysicalMemoryAddress::get);
 
     let ok = translated.map(|(p, _)| p) == Some(pa)
         && read_back == WITNESS
@@ -331,7 +336,7 @@ fn frames(tally: &mut Checks) {
         );
         return;
     };
-    let addr = frame.physical_address();
+    let addr = frame.physical_address().get();
     let held = memory::stats().map(|s| s.used_frames);
     memory::free(frame);
     let after = memory::stats().map(|s| s.used_frames);

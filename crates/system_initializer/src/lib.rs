@@ -17,7 +17,8 @@
 //! - A refused `console` or `line_editor`, or an absent core component, traps silently.
 //! - Measurement is checked once, at load; nothing re-measures a running process.
 //! - Pages return LIFO: a reclaimed job region below a live one is a hole until that job ends.
-//! - A `graphical_terminal` session crowds the job pool, and `^C` cannot end it.
+//! - A `graphical_terminal` session takes its 648 pages from the remainder pool, and `^C`
+//!   cannot end it.
 //! - A kernel that grants no slot 28 leaves every scratch window mapped.
 //! - Exhausting the capability table inside `build_child` halts in silence.
 //! - A screen-narrowed child or a `graphical_terminal` session is outside `deaths`'s domain, so a

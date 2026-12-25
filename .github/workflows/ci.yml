@@ -43,6 +43,14 @@ on:
   # The failure looks like the queue hanging rather than like a missing trigger, which is why this
   # is here before the queue is switched on rather than after.
   merge_group:
+  # Mondays at 03:23 UTC, on `main`: the suite a merge group runs, ext4 boots on aarch64, riscv64 and
+  # x86_64 included. Milestone 1132 (RedoxFS leaves the tree) asks for the ext4 boot in a weekly run
+  # as well as in the queue, and a push to `main` skips the suite (A′ on the `gate` job). GitHub
+  # starts a schedule hours late and can miss a week, so nothing may depend on the hour.
+  # helpers/draft-lint-selftest.sh holds the conditions that make a scheduled run test what a merge
+  # group tests.
+  schedule:
+    - cron: "23 3 * * 1"
   # `full_ci` false runs only the pull-request set; the default runs everything, heavy gates
   # included, which is how a lane runs them on its branch (helpers/full_ci.py).
   workflow_dispatch:
@@ -400,9 +408,11 @@ jobs:
         if: steps.checkout_first_1.outcome != 'success'
         with:
           fetch-depth: 0
+      # Not asked on the weekly run: its diff would be `main`'s newest commit alone, and a prose one
+      # would skip every boot the run is for. The empty output reads as "run".
       - name: Is this change prose that no build or test reads?
         id: prose
-        if: steps.state.outputs.run != 'false'
+        if: steps.state.outputs.run != 'false' && github.event_name != 'schedule'
         env:
           BASE_REF: ${{ github.event.pull_request.base.ref }}
           # On a push, the commit `main` held before it: a merge-queue batch lands as one push whose
@@ -980,14 +990,14 @@ jobs:
       # legs then type `jig install ripgrep` against those bytes, so this job tests `jig` and
       # basalt's delivery too, and run the package's `rg` by path over the walk. About 9 MB.
       # **In the queue the row runs basalt's programs built from this tree** (milestone 1115 (the
-      # gate builds basalt's delivered programs from the candidate tree)). In a merge group and on
-      # a push to main, `cargo xtask basalt-build` builds them for this row's architectures with
-      # basalt's own build at the commit `xtask/basalt-pin` names, and the row's `basalt-fetch`
-      # takes them from that repository (`NIFE_BASALT_REPOSITORY`) instead of basalt's Release. So
-      # a change that breaks a wire format the programs read is tested against rebuilt programs in
-      # its own merge group. A pull request's run fetches, to stay cheap. xtask/src/basalt.rs has
-      # the rest.
-      - if: steps.merge-group-gate.outputs.skip != 'true' && (github.event_name == 'merge_group' || github.event_name == 'push') && !startsWith(matrix.check, 'swish-check-window-')
+      # gate builds basalt's delivered programs from the candidate tree)). In a merge group, on a
+      # push to main and on the weekly run, `cargo xtask basalt-build` builds them for this row's
+      # architectures with basalt's own build at the commit `xtask/basalt-pin` names, and the row's
+      # `basalt-fetch` takes them from that repository (`NIFE_BASALT_REPOSITORY`) instead of
+      # basalt's Release. So a change that breaks a wire format the programs read is tested against
+      # rebuilt programs in its own merge group. A pull request's run fetches, to stay cheap.
+      # xtask/src/basalt.rs has the rest.
+      - if: steps.merge-group-gate.outputs.skip != 'true' && (github.event_name == 'merge_group' || github.event_name == 'push' || github.event_name == 'schedule') && !startsWith(matrix.check, 'swish-check-window-')
         name: Build basalt's delivered programs from this tree
         run: cargo xtask basalt-build ${{ matrix.arch }} && echo "NIFE_BASALT_REPOSITORY=$GITHUB_WORKSPACE/target/basalt-built" >> "$GITHUB_ENV"
       # Each item's time into the job's record (milestone 808 (every gate accounts for its time)):
@@ -1157,7 +1167,7 @@ jobs:
 
       # The row fetches `rg` from basalt first (in the queue, builds it from this tree); the
       # `swish-check` job above says why.
-      - if: steps.merge-group-gate.outputs.skip != 'true' && (github.event_name == 'merge_group' || github.event_name == 'push')
+      - if: steps.merge-group-gate.outputs.skip != 'true' && (github.event_name == 'merge_group' || github.event_name == 'push' || github.event_name == 'schedule')
         name: Build basalt's delivered programs from this tree
         run: cargo xtask basalt-build x86_64 && echo "NIFE_BASALT_REPOSITORY=$GITHUB_WORKSPACE/target/basalt-built" >> "$GITHUB_ENV"
       # Each item's time into the job's record (milestone 808 (every gate accounts for its time)):
@@ -1250,7 +1260,7 @@ jobs:
           NIFE_SKIP_LINT_TOOLS: "1"
       # In the queue the row runs basalt's programs built from this tree; the `swish-check` job
       # above says why.
-      - if: steps.merge-group-gate.outputs.skip != 'true' && (github.event_name == 'merge_group' || github.event_name == 'push')
+      - if: steps.merge-group-gate.outputs.skip != 'true' && (github.event_name == 'merge_group' || github.event_name == 'push' || github.event_name == 'schedule')
         name: Build basalt's delivered programs from this tree
         run: cargo xtask basalt-build aarch64 riscv64 && echo "NIFE_BASALT_REPOSITORY=$GITHUB_WORKSPACE/target/basalt-built" >> "$GITHUB_ENV"
       - if: steps.merge-group-gate.outputs.skip != 'true'
@@ -1313,7 +1323,7 @@ jobs:
           NIFE_SKIP_LINT_TOOLS: "1"
       # In the queue the row runs basalt's programs built from this tree; the `swish-check` job
       # above says why.
-      - if: steps.merge-group-gate.outputs.skip != 'true' && (github.event_name == 'merge_group' || github.event_name == 'push')
+      - if: steps.merge-group-gate.outputs.skip != 'true' && (github.event_name == 'merge_group' || github.event_name == 'push' || github.event_name == 'schedule')
         name: Build basalt's delivered programs from this tree
         run: cargo xtask basalt-build x86_64 && echo "NIFE_BASALT_REPOSITORY=$GITHUB_WORKSPACE/target/basalt-built" >> "$GITHUB_ENV"
       - if: steps.merge-group-gate.outputs.skip != 'true'
@@ -1635,7 +1645,7 @@ jobs:
       # would break basalt's check fails here first. Its legs install basalt's programs, so in the
       # queue and on main they are built from this tree as the swish-check shards build theirs
       # (milestone 1115 (the gate builds basalt's delivered programs from the candidate tree)).
-      - if: steps.merge-group-gate.outputs.skip != 'true' && (github.event_name == 'merge_group' || github.event_name == 'push')
+      - if: steps.merge-group-gate.outputs.skip != 'true' && (github.event_name == 'merge_group' || github.event_name == 'push' || github.event_name == 'schedule')
         name: Build basalt's delivered programs from this tree
         run: cargo xtask basalt-build aarch64 && echo "NIFE_BASALT_REPOSITORY=$GITHUB_WORKSPACE/target/basalt-built" >> "$GITHUB_ENV"
       # One row of `script/ci-build`'s table: build the base packages from this tree's own
@@ -1904,14 +1914,14 @@ jobs:
           BASE_SHA: ${{ github.event.merge_group.base_sha }}
         run: python3 helpers/prose_only.py merge-group "$BASE_SHA"
 
-      # **Milestone 593 (a wedged kernel resets itself), provisional number, and a NARROWER predicate
-      # than the other QEMU jobs, deliberately.** The other jobs skip only on the gate's prose-only
-      # rule, which this one also obeys at the job level. This one costs a runner for six minutes of
-      # mostly waiting, and nothing outside these paths changes what it checks: the TCO driver, the
-      # soak that arms it, the harness
-      # that judges it, the runner that starts QEMU, and the kernel's features. Not a required check,
-      # so a skipped run posts nothing that blocks a merge. A push to `main` always runs it, so a
-      # predicate that was wrong about a path shows up one merge later rather than never.
+      # **Milestone 593 (a wedged kernel resets itself), provisional number, and a NARROWER
+      # predicate than the other QEMU jobs, deliberately.** The other jobs skip only on the gate's
+      # prose-only rule, which this one also obeys at the job level. This one costs a runner for six
+      # minutes of mostly waiting, and nothing outside these paths changes what it checks: the TCO
+      # driver, the soak that arms it, the harness that judges it, the runner that starts QEMU, and
+      # the kernel's features. Not a required check, so a skipped run posts nothing that blocks a
+      # merge. A push to `main` and the weekly run always run it, so a predicate that was wrong
+      # about a path shows up within a week rather than never.
       - if: steps.merge-group-gate.outputs.skip != 'true'
         name: Does this change touch the watchdog?
         id: scope
@@ -1919,7 +1929,7 @@ jobs:
           BASE_REF: ${{ github.event.pull_request.base.ref }}
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
         run: |
-          if [ "${{ github.event_name }}" = "push" ]; then echo "needed=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          if [ "${{ github.event_name }}" = "push" ] || [ "${{ github.event_name }}" = "schedule" ]; then echo "needed=true" >> "$GITHUB_OUTPUT"; exit 0; fi
           base="$(sh vendor/crate-workflows/helpers/scope-merge-base.sh \
               "$BASE_REF" \
               "$BASE_SHA" 2>/dev/null || true)"
@@ -2127,6 +2137,14 @@ jobs:
         run: |
           command -v cargo-machete >/dev/null || cargo install cargo-machete --locked
           command -v typos        >/dev/null || cargo install typos-cli     --locked
+      # cbindgen 0.29.0 is the version the committed headers in vendor/relibc/include/ came from
+      # (helpers/c-library-headers.sh). The check below regenerates them and fails on any
+      # difference, so a change to a seeded module's exported types must regenerate its header.
+      - name: Install cbindgen 0.29.0
+        run: |
+          if [ "$(cbindgen --version 2>/dev/null)" != "cbindgen 0.29.0" ]; then
+            cargo install cbindgen --version 0.29.0 --locked --force
+          fi
       # The runner has 4 cores, where the default gives 1. At 3 the lanes that share target/ run
       # as one lane, beside the pool and the own-workspace lanes (helpers/lint-sections.sh,
       # "Running sections side by side"); 4 would give each target triple its own build directory
@@ -2149,6 +2167,12 @@ jobs:
       # one silently. A `local` row that rides in this job for rule-violations's reason: this
       # job's clippy has already built xtask, so the step's marginal cost is the grading itself.
       - run: helpers/hang_evidence.py run -- script/ci-build vt-replay
+      # The C library's committed headers cannot drift from the seeded modules (milestone 869 (the C
+      # library's headers cannot drift, and its contract is tested in nife), ruling on #1896: Q2
+      # option B). It runs the same script a developer runs by hand and fails on any difference
+      # under vendor/relibc/include/.
+      - name: The C library headers match their seeded modules
+        run: helpers/hang_evidence.py run -- script/ci-build c-library-headers
       # **The fleet tooling's checks, as their own step** (milestone 889 (the tree's gates stop
       # depending on the fleet tooling), provisional). The 22 checks of the lane, queue, label and
       # identity machinery left script/lint for script/lint-fleet, so that a stranger's lint reads
@@ -2455,6 +2479,8 @@ jobs:
       CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS: -C target-feature=+sse4.2
       CARGO_TARGET_RISCV64GC_UNKNOWN_LINUX_GNU_LINKER: riscv64-linux-gnu-gcc
       CARGO_TARGET_RISCV64GC_UNKNOWN_LINUX_GNU_RUNNER: qemu-riscv64 -L /usr/riscv64-linux-gnu
+      # This is `-L` for a program that a test starts itself, which cargo's runner does not wrap.
+      QEMU_LD_PREFIX: /usr/riscv64-linux-gnu
     steps:
       - name: Start the job wall-time clock
         run: echo "JOB_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"

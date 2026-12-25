@@ -57,7 +57,8 @@ pub fn provision(
 
     let req_phys = crate::memory::alloc()
         .expect("no frame for the provisioning request")
-        .physical_address();
+        .physical_address()
+        .get();
     // SAFETY: a fresh frame, direct-mapped, owned by nobody else until the mapping below hands it
     // to the spawned process. Written before that mapping exists, so there is no concurrent access.
     let req_slice = unsafe {

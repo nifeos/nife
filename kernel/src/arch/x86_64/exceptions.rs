@@ -1012,29 +1012,36 @@ fn report_walk(address: u64) {
     #[cfg(feature = "system_tests")]
     let own = crate::sched::thread_space_root(crate::sched::current());
     #[cfg(not(feature = "system_tests"))]
-    let own: Option<u64> = None;
+    let own: Option<memory_address_kinds::PhysicalMemoryAddress> = None;
     match own {
         Some(own) if own != live => {
-            crate::println!("    cr3 root {live:#x}, NOT the thread's own root {own:#x}");
+            crate::println!(
+                "    cr3 root {:#x}, NOT the thread's own root {:#x}",
+                live.get(),
+                own.get()
+            );
         }
-        Some(_) => crate::println!("    cr3 root {live:#x}, the thread's own"),
+        Some(_) => crate::println!("    cr3 root {:#x}, the thread's own", live.get()),
         // `thread_space_root` answers `None` for a thread whose record holds no space, which the
         // switch-in then runs on the reserved root; say so, or it reads like a shipping build.
         None if cfg!(feature = "system_tests") => {
-            crate::println!("    cr3 root {live:#x}, and the thread's record holds no space");
+            crate::println!(
+                "    cr3 root {:#x}, and the thread's record holds no space",
+                live.get()
+            );
         }
-        None => crate::println!("    cr3 root {live:#x}"),
+        None => crate::println!("    cr3 root {:#x}", live.get()),
     }
     let walk = super::mmu::walk_user(live, address);
     for (level, step) in walk.steps().iter().enumerate() {
-        let frame = match crate::memory::frame_is_allocated(step.table) {
+        let frame = match crate::memory::frame_is_allocated(step.table.get()) {
             Some(true) => "allocated",
             Some(false) => "FREE",
             None => "unmanaged",
         };
         crate::println!(
             "      level {level}: table {:#x} ({frame}) [{}] = {:#018x}",
-            step.table,
+            step.table.get(),
             step.index,
             step.entry,
         );

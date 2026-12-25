@@ -15,7 +15,8 @@ The answer has two cases:
   `$RECORD_TREE` names a checkout at that commit instead (CI checks the record out there), and one
   at another commit is refused. Otherwise the checkout is kept under `$NIFE_PINNED_TREES` (default
   `~/.cache/nife/pinned-trees`), fetched once per pinned commit, with its write bits taken off so a
-  reader cannot change what the next one reads.
+  reader cannot change what the next one reads. `tree_at(commit)` reads a checkout of `nifeos/record`
+  at any commit, cached the same way under its commit.
 
     python3 helpers/record_root.py               # the directory, one line, for a shell reader
     python3 helpers/record_root.py --top DIR     # the same, for the tree at DIR
@@ -48,6 +49,7 @@ BUGS
 """
 
 import os
+import re
 import subprocess
 import sys
 
@@ -109,18 +111,11 @@ def _read_only(tree):
             os.chmod(top, os.stat(top).st_mode & ~0o222)
 
 
-def fetched(top):
-    """A checkout of `nifeos/record` at its pin, for a `top` the record has left."""
-    want = commit()
-    tree = os.environ.get("RECORD_TREE")
-    if tree:
-        have = _git("-C", tree, "rev-parse", "HEAD")
-        if have != want:
-            raise RecordNotHere(
-                f"record_root: $RECORD_TREE ({tree}) is at {have[:12]}, and basalt's main pins "
-                f"the record at {want[:12]}. Check out that commit there, or unset RECORD_TREE.")
-        return os.path.abspath(tree)
-    tree = os.path.join(qualified_paths._cache_dir(), f"record-tree-{want}")
+def tree_at(commit):
+    """A read-only checkout of `nifeos/record` at `commit` (provisional name)."""
+    if not re.fullmatch(r"[0-9a-f]{40}", commit):
+        raise RecordNotHere(f"record_root: {commit!r} is not a 40-character lower-case hex commit")
+    tree = os.path.join(qualified_paths._cache_dir(), f"record-tree-{commit}")
     if os.path.isfile(os.path.join(tree, COMPLETE)):
         return tree
     partial = tree + f".partial-{os.getpid()}"
@@ -128,7 +123,7 @@ def fetched(top):
     try:
         qualified_paths._remote(
             "-C", partial, "fetch", "-q", "--depth=1",
-            f"https://github.com/{qualified_paths.ORGANIZATION}/{qualified_paths.RECORD}", want)
+            f"https://github.com/{qualified_paths.ORGANIZATION}/{qualified_paths.RECORD}", commit)
     except RuntimeError as e:
         raise RecordNotHere(f"record_root: {e}")
     _git("-C", partial, "checkout", "-q", "--detach", "FETCH_HEAD")
@@ -141,8 +136,22 @@ def fetched(top):
         subprocess.run(["chmod", "-R", "u+w", partial])
         subprocess.run(["rm", "-rf", partial])
     if not here(tree):
-        raise RecordNotHere(f"record_root: nifeos/record at {want[:12]} has no {MARKER}")
+        raise RecordNotHere(f"record_root: nifeos/record at {commit[:12]} has no {MARKER}")
     return tree
+
+
+def fetched(top):
+    """A checkout of `nifeos/record` at its pin, for a `top` the record has left."""
+    want = commit()
+    tree = os.environ.get("RECORD_TREE")
+    if tree:
+        have = _git("-C", tree, "rev-parse", "HEAD")
+        if have != want:
+            raise RecordNotHere(
+                f"record_root: $RECORD_TREE ({tree}) is at {have[:12]}, and basalt's main pins "
+                f"the record at {want[:12]}. Check out that commit there, or unset RECORD_TREE.")
+        return os.path.abspath(tree)
+    return tree_at(want)
 
 
 def root(top=None):
@@ -221,6 +230,13 @@ def selftest():
         assert root(present) == present, root(present)
         assert path("design", "tenets", top=present) == os.path.join(present, "design", "tenets")
         assert path(MARKER, top=present) == os.path.join(present, MARKER)
+        # `tree_at` refuses anything that is not a commit, offline and before any fetch.
+        try:
+            tree_at("not-a-commit")
+        except RecordNotHere as refusal:
+            assert "not-a-commit" in str(refusal), refusal
+        else:
+            raise AssertionError("tree_at accepted a value that is not a commit")
         # The record gone: the answer is the pinned tree, read from $RECORD_TREE when it is set,
         # and a $RECORD_TREE at another commit is refused, never read.
         gone = os.path.join(tmp, "gone")

@@ -7,7 +7,7 @@
 //! untyped reclamation) and §132 (what `PageFrame::REVOKE` owes an overlapping run); the design is
 //! nifeos/record:notes/mapping-log.md.
 
-use memory_address_kinds::VirtualCpuAddress;
+use memory_address_kinds::{PhysicalMemoryAddress, VirtualCpuAddress};
 
 use crate::arch::mmu;
 use crate::sync::{InterruptSafeGuard, InterruptSafeMutualExclusionLock, rank};
@@ -111,12 +111,12 @@ impl PageMapSource {
 /// A live address space, as revocation sees it: where its tables root, which region pays for its
 /// records, its TLB tag, and its chain of log pages.
 struct SpaceLog {
-    root: u64,   // [S]
-    region: u64, // [S]
+    root: PhysicalMemoryAddress, // [S]
+    region: u64,                 // [S]
     /// The space's TLB tag, which [`revoke_region`] flushes after cutting a table out of it: a cut
     /// takes a whole span, and only a flush by tag reaches every page and every cached walk in it.
     asid: u16, // [S]
-    log: chain::LogChain, // [S]
+    log: chain::LogChain,        // [S]
 }
 
 impl SpaceLog {
@@ -294,7 +294,7 @@ impl Registry {
     /// Drop every entry naming `root` and bring the bound back down over whatever emptiness that
     /// left at the top. The downward walk stops at the first live slot and can only step over a
     /// slot that was filled and freed, so it is amortized O(1).
-    fn release(&mut self, root: u64) {
+    fn release(&mut self, root: PhysicalMemoryAddress) {
         for slot in self.spaces[..self.top].iter_mut() {
             if slot.as_ref().is_some_and(|s| s.root == root) {
                 *slot = None;
@@ -317,7 +317,7 @@ impl Registry {
 /// (and the caller should fail creation) if the registry is full.
 ///
 /// Takes `SPACES` (`rank::MAPPINGS`).
-pub(crate) fn register_space(root: u64, region: u64, asid: u16) -> bool {
+pub(crate) fn register_space(root: PhysicalMemoryAddress, region: u64, asid: u16) -> bool {
     let mut spaces = SPACES.lock();
     spaces.claim(SpaceLog {
         root,
@@ -332,7 +332,7 @@ pub(crate) fn register_space(root: u64, region: u64, asid: u16) -> bool {
 /// The log pages need no cleanup; they come back with the region.
 ///
 /// Takes `SPACES` (`rank::MAPPINGS`).
-pub(crate) fn forget_root(root: u64) {
+pub(crate) fn forget_root(root: PhysicalMemoryAddress) {
     let mut spaces = SPACES.lock();
     spaces.release(root);
 }
@@ -408,7 +408,7 @@ impl MappingHold {
     pub(crate) fn record_mapping(
         &mut self,
         phys: u64,
-        root: u64,
+        root: PhysicalMemoryAddress,
         va: VirtualCpuAddress,
         flags: page_tables::Flags,
         under: PageMapSource,
@@ -438,7 +438,7 @@ impl MappingHold {
     /// Runs with `SPACES` held.
     fn would_make_writable_executable_pair(
         &mut self,
-        root: u64,
+        root: PhysicalMemoryAddress,
         phys: u64,
         flags: page_tables::Flags,
     ) -> bool {
@@ -470,7 +470,7 @@ impl MappingHold {
     /// failed with `AlreadyMapped` is that record's. Silent when the space is gone.
     ///
     /// Runs with `SPACES` held.
-    pub(crate) fn forget_recorded(&mut self, root: u64, recorded: Recorded) {
+    pub(crate) fn forget_recorded(&mut self, root: PhysicalMemoryAddress, recorded: Recorded) {
         let Some(space) = self.spaces.live_mut().find(|s| s.root == root) else {
             return;
         };
@@ -494,7 +494,7 @@ impl MappingHold {
     pub(crate) fn retype_table(
         &mut self,
         region: u64,
-        root: u64,
+        root: PhysicalMemoryAddress,
         va: VirtualCpuAddress,
     ) -> Option<u64> {
         let table = crate::memory_region::retype_page(region)?;
@@ -514,7 +514,7 @@ impl MappingHold {
     /// unknown or its budget is exhausted.
     ///
     /// Runs with `SPACES` held; may take `MEMORY_REGION`.
-    fn file(&mut self, root: u64, entry: LogEntry) -> Option<Recorded> {
+    fn file(&mut self, root: PhysicalMemoryAddress, entry: LogEntry) -> Option<Recorded> {
         let space = self.spaces.live_mut().find(|s| s.root == root)?;
 
         for (page_phys, page) in space.log.pages_mut() {
@@ -546,7 +546,12 @@ impl MappingHold {
     /// the space or the record is unknown: there is nothing left to undo.
     ///
     /// Runs with `SPACES` held.
-    pub(crate) fn forget_mapping(&mut self, phys: u64, root: u64, va: VirtualCpuAddress) {
+    pub(crate) fn forget_mapping(
+        &mut self,
+        phys: u64,
+        root: PhysicalMemoryAddress,
+        va: VirtualCpuAddress,
+    ) {
         let Some(space) = self.spaces.live_mut().find(|s| s.root == root) else {
             return;
         };
@@ -568,7 +573,11 @@ impl MappingHold {
     /// A table record at `va` stays (`nifeos/record:notes/unmap.md`'s `BUGS`).
     ///
     /// Runs with `SPACES` held.
-    pub(crate) fn forget_mapping_at(&mut self, root: u64, va: VirtualCpuAddress) -> Option<u64> {
+    pub(crate) fn forget_mapping_at(
+        &mut self,
+        root: PhysicalMemoryAddress,
+        va: VirtualCpuAddress,
+    ) -> Option<u64> {
         let space = self.spaces.live_mut().find(|s| s.root == root)?;
         for (_, page) in space.log.pages_mut() {
             for e in page.used_mut() {
@@ -597,7 +606,7 @@ impl MappingHold {
 ///
 /// Name: provisional, minted 2026-12-10 (UTC) by milestone/1248-list-cursor-is-a-user-address.
 pub fn next_mapped_page(
-    root: u64,
+    root: PhysicalMemoryAddress,
     cursor: VirtualCpuAddress,
     budget: usize,
 ) -> Option<Result<page_tables::NextMapped, page_tables::MapError>> {
@@ -613,7 +622,7 @@ pub fn next_mapped_page(
 ///
 /// Name: provisional, minted 2026-12-10 (UTC) by milestone/1248-list-cursor-is-a-user-address.
 #[cfg(any(test, feature = "system_tests"))]
-pub fn records_mapping_at(root: u64, va: VirtualCpuAddress) -> bool {
+pub fn records_mapping_at(root: PhysicalMemoryAddress, va: VirtualCpuAddress) -> bool {
     let mut spaces = SPACES.lock();
     let Some(space) = spaces.live_mut().find(|s| s.root == root) else {
         return false;
@@ -631,7 +640,7 @@ pub fn records_mapping_at(root: u64, va: VirtualCpuAddress) -> bool {
 ///
 /// Name: provisional, minted 2026-12-10 (UTC) by milestone/1248-list-cursor-is-a-user-address.
 #[cfg(feature = "system_tests")]
-pub fn has_mapping_records(root: u64) -> Option<bool> {
+pub fn has_mapping_records(root: PhysicalMemoryAddress) -> Option<bool> {
     let mut spaces = SPACES.lock();
     let space = spaces.live_mut().find(|s| s.root == root)?;
     Some(
@@ -648,17 +657,17 @@ pub fn has_mapping_records(root: u64) -> Option<bool> {
 ///
 /// Name: provisional, minted 2026-12-10 (UTC) by milestone/1248-list-cursor-is-a-user-address.
 #[cfg(feature = "system_tests")]
-pub fn for_each_mapped_page(root: u64, mut each: impl FnMut(u64)) {
+pub fn for_each_mapped_page(root: PhysicalMemoryAddress, mut each: impl FnMut(u64)) {
     let mut cursor = 0;
     loop {
         match next_mapped_page(root, VirtualCpuAddress::new(cursor), 512) {
             Some(Ok(page_tables::NextMapped::Page {
                 virtual_address, ..
             })) => {
-                each(virtual_address);
-                cursor = virtual_address + page_tables::PAGE_SIZE;
+                each(virtual_address.get());
+                cursor = virtual_address.get() + page_tables::PAGE_SIZE;
             }
-            Some(Ok(page_tables::NextMapped::Gap { resume })) => cursor = resume,
+            Some(Ok(page_tables::NextMapped::Gap { resume })) => cursor = resume.get(),
             _ => return,
         }
     }
@@ -674,7 +683,7 @@ pub fn for_each_mapped_page(root: u64, mut each: impl FnMut(u64)) {
 /// Takes `SPACES` and calls `paid` under it, so `paid` takes no lock.
 #[cfg(any(test, feature = "system_tests"))]
 pub fn tables_built_within(
-    root: u64,
+    root: PhysicalMemoryAddress,
     vas: core::ops::Range<VirtualCpuAddress>,
     mut paid: impl FnMut(u64),
 ) {
@@ -691,14 +700,14 @@ pub fn tables_built_within(
     }
 }
 
-/// Unmap `phys` from every address space whose log records it, except `spare`'s (0 spares none),
-/// tombstoning the records. Object-blind on purpose: its callers are reclamation
+/// Unmap `phys` from every address space whose log records it, except `spare`'s (`None` spares
+/// none), tombstoning the records. Object-blind on purpose: its callers are reclamation
 /// ([`revoke_region`]), where any surviving mapping is a use-after-free, and the device take-back
 /// ([`revoke_device_from_others`]), which scopes by holder. Capability scope is
 /// [`unmap_under_object`].
 ///
 /// Takes `SPACES`; the unmaps and their TLB invalidation run under it.
-fn unmap_everywhere(phys: u64, spare: u64) {
+fn unmap_everywhere(phys: u64, spare: Option<PhysicalMemoryAddress>) {
     unmap_matching(phys, spare, None);
 }
 
@@ -708,7 +717,7 @@ fn unmap_everywhere(phys: u64, spare: u64) {
 ///
 /// Takes `SPACES`; the unmaps and their TLB invalidation run under it.
 fn unmap_under_object(phys: u64, object: u64) {
-    unmap_matching(phys, 0, Some(object));
+    unmap_matching(phys, None, Some(object));
 }
 
 /// The body both sweeps share: unmap `phys` from every recorded mapping except those in `spare`'s
@@ -716,11 +725,11 @@ fn unmap_under_object(phys: u64, object: u64) {
 /// locking, the tombstoning and the TLB invalidation the same for both.
 ///
 /// Takes `SPACES`; the unmaps and their TLB invalidation run under it.
-fn unmap_matching(phys: u64, spare: u64, object: Option<u64>) {
+fn unmap_matching(phys: u64, spare: Option<PhysicalMemoryAddress>, object: Option<u64>) {
     let mut spaces = SPACES.lock();
     for space in spaces.live_mut() {
         let root = space.root;
-        if root == spare {
+        if Some(root) == spare {
             continue;
         }
         for (_, page) in space.log.pages_mut() {
@@ -810,7 +819,7 @@ pub fn revoke_device_from_others(
 ) -> Result<(), moho_abi::Error> {
     crate::sched::delete_device_frame_capabilities_from_others(phys, count, authority)?;
     // The invoker is the current thread, so its space is the one installed in TTBR0 (satp, CR3).
-    let spare = mmu::current_user_root();
+    let spare = Some(mmu::current_user_root());
     for k in 0..count.get() {
         unmap_everywhere(phys + k * page_frames::FRAME_BYTES, spare);
     }
@@ -1082,7 +1091,7 @@ mod tests {
             )
             .expect("map loser");
 
-        unmap_everywhere(shared, keeper.root());
+        unmap_everywhere(shared, Some(keeper.root()));
 
         assert!(
             mmu::translate_at(keeper.root(), va_keeper).is_some(),
@@ -1151,7 +1160,10 @@ mod tests {
     fn revoke_unmaps_a_shared_page_from_every_address_space() {
         let mut a = AddressSpace::new(2).expect("no space A");
         let mut b = AddressSpace::new(2).expect("no space B");
-        let shared = crate::memory::alloc().expect("no frame").physical_address();
+        let shared = crate::memory::alloc()
+            .expect("no frame")
+            .physical_address()
+            .get();
         let (va_a, va_b) = (0x40_0000u64, 0x80_0000u64);
 
         a.map_physical(
@@ -1189,6 +1201,7 @@ mod tests {
             "B still maps the revoked page"
         );
 
+        let shared = PhysicalMemoryAddress::new(shared);
         crate::memory::free(page_frames::PageFrame::from_physical_address(shared));
     }
 
@@ -1204,7 +1217,7 @@ mod tests {
         // First-fit fills any hole below the bound first; keep entering bare spaces until one
         // lands at the top, which at most the holes plus one take.
         let top_root = loop {
-            let root = FIRST_ROOT + registered * 0x1000;
+            let root = PhysicalMemoryAddress::new(FIRST_ROOT + registered * 0x1000);
             assert!(register_space(root, 0, 0), "the registry is full");
             registered += 1;
             let spaces = SPACES.lock();
@@ -1225,7 +1238,7 @@ mod tests {
             );
         }
         for n in 0..registered {
-            forget_root(FIRST_ROOT + n * 0x1000);
+            forget_root(PhysicalMemoryAddress::new(FIRST_ROOT + n * 0x1000));
         }
     }
 
@@ -1236,7 +1249,10 @@ mod tests {
     #[test_case]
     fn forgetting_one_mapping_keeps_the_record_of_another() {
         let mut space = AddressSpace::new(2).expect("no space");
-        let page = crate::memory::alloc().expect("no frame").physical_address();
+        let page = crate::memory::alloc()
+            .expect("no frame")
+            .physical_address()
+            .get();
         let (kept, forgotten) = (0x40_0000u64, 0x80_0000u64);
         for va in [kept, forgotten] {
             space
@@ -1257,6 +1273,7 @@ mod tests {
         );
 
         mmu::unmap_user_at(space.root(), VirtualCpuAddress::new(forgotten));
+        let page = PhysicalMemoryAddress::new(page);
         crate::memory::free(page_frames::PageFrame::from_physical_address(page));
     }
 
@@ -1267,7 +1284,10 @@ mod tests {
     #[test_case]
     fn a_kernel_executable_alias_of_a_writable_page_is_refused() {
         let mut space = AddressSpace::new(2).expect("no space");
-        let page = crate::memory::alloc().expect("no frame").physical_address();
+        let page = crate::memory::alloc()
+            .expect("no frame")
+            .physical_address()
+            .get();
         let (writable, alias) = (0x40_0000u64, 0x80_0000u64);
         space
             .map_physical(
@@ -1293,6 +1313,7 @@ mod tests {
         );
 
         revoke_page_frame(page);
+        let page = PhysicalMemoryAddress::new(page);
         crate::memory::free(page_frames::PageFrame::from_physical_address(page));
     }
 
@@ -1333,7 +1354,10 @@ mod tests {
     #[test_case]
     fn an_exhausted_budget_refuses_the_record_not_the_safety() {
         let mut space = AddressSpace::new(0).expect("no space");
-        let shared = crate::memory::alloc().expect("no frame").physical_address();
+        let shared = crate::memory::alloc()
+            .expect("no frame")
+            .physical_address()
+            .get();
 
         // A 0-content space has about 15 spendable pages, and 4096 mappings need 25 log pages at
         // `LOG_ENTRIES` (170) a page, plus about 8 table pages, so the budget runs out mid-loop. An
@@ -1360,6 +1384,7 @@ mod tests {
             crate::memory_region::usage(0).map(|(_, p)| p).unwrap_or(0),
         );
 
+        let shared = PhysicalMemoryAddress::new(shared);
         crate::memory::free(page_frames::PageFrame::from_physical_address(shared));
     }
 
@@ -1421,11 +1446,11 @@ mod tests {
                     Ok(page_tables::NextMapped::Page {
                         virtual_address, ..
                     }) => {
-                        assert!(virtual_address >= cursor, "the listing went back");
+                        assert!(virtual_address.get() >= cursor, "the listing went back");
                         listed += 1;
-                        cursor = virtual_address + page_frames::FRAME_BYTES;
+                        cursor = virtual_address.get() + page_frames::FRAME_BYTES;
                     }
-                    Ok(page_tables::NextMapped::Gap { resume }) => cursor = resume,
+                    Ok(page_tables::NextMapped::Gap { resume }) => cursor = resume.get(),
                     Ok(page_tables::NextMapped::End) => return listed,
                     Err(e) => panic!("the listing refused its own cursor {cursor:#x}: {e}"),
                 }
@@ -1433,7 +1458,10 @@ mod tests {
         };
         // A new space already maps its current-CPU page; the aliases are counted past it.
         let before = count(space.root());
-        let shared = crate::memory::alloc().expect("no frame").physical_address();
+        let shared = crate::memory::alloc()
+            .expect("no frame")
+            .physical_address()
+            .get();
         for i in 0..MAPPINGS {
             space
                 .map_physical(
@@ -1452,6 +1480,7 @@ mod tests {
         );
 
         revoke_page_frame(shared);
+        let shared = PhysicalMemoryAddress::new(shared);
         crate::memory::free(page_frames::PageFrame::from_physical_address(shared));
     }
 }

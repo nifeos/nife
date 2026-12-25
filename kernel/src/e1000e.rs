@@ -544,8 +544,8 @@ fn region_for(rid: u32) -> Result<u64, crate::iommu::AttachError> {
             return Err(e);
         }
     }
-    REGION.store(base, Ordering::Release);
-    Ok(base)
+    REGION.store(base.get(), Ordering::Release);
+    Ok(base.get())
 }
 
 /// Zero the region, after the reset and before the rings are programmed. A stale descriptor status

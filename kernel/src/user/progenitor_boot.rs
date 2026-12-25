@@ -543,7 +543,7 @@ fn grant_file_system_disk(
         crate::println!("  fs disk: REFUSED, no contiguous DMA region is free");
         return None;
     };
-    let dma = dma.physical_address();
+    let dma = dma.physical_address().get();
     let Some(vid) = crate::virtual_io::register(
         dev.transport,
         PhysicalMemoryAddress::new(dma),
@@ -552,7 +552,8 @@ fn grant_file_system_disk(
     ) else {
         crate::println!("  fs disk: REFUSED, the transport did not register it");
         for page in 0..pages as u64 {
-            crate::memory::free(PageFrame::from_physical_address(dma + page * FRAME_BYTES));
+            let start = PhysicalMemoryAddress::new(dma + page * FRAME_BYTES);
+            crate::memory::free(PageFrame::from_physical_address(start));
         }
         return None;
     };
@@ -568,7 +569,8 @@ fn grant_file_system_disk(
     ) {
         crate::virtual_io::unregister(vid);
         for page in 0..pages as u64 {
-            crate::memory::free(PageFrame::from_physical_address(dma + page * FRAME_BYTES));
+            let start = PhysicalMemoryAddress::new(dma + page * FRAME_BYTES);
+            crate::memory::free(PageFrame::from_physical_address(start));
         }
         return None;
     }
@@ -724,7 +726,8 @@ pub(super) fn stage_direct(
 fn grant_file_client_windows(tid: crate::thread::ThreadId) -> u64 {
     let pool = crate::memory::alloc_contiguous_zeroed(fs_service::FILE_POOL_PAGES as usize)
         .expect("no contiguous run for the file service's client windows")
-        .physical_address();
+        .physical_address()
+        .get();
     grant_fixed(
         tid,
         page_frame_run_capability(
@@ -789,10 +792,12 @@ fn grant_non_volatile_memory_express_disk(
     );
     let pool = crate::memory::alloc_contiguous_zeroed(fs_service::FILE_POOL_PAGES as usize)
         .expect("no contiguous run for the file service's client windows")
-        .physical_address();
+        .physical_address()
+        .get();
     let tree_pool = crate::memory::alloc_contiguous_zeroed(super::disk_tree_service::POOL_PAGES)
         .expect("no contiguous run for the disk tree's client windows")
-        .physical_address();
+        .physical_address()
+        .get();
     let all = Rights::READ.union(Rights::WRITE).union(Rights::GRANT);
     information.device(
         Kind::NON_VOLATILE_MEMORY_EXPRESS_CONTROLLER,
@@ -1225,7 +1230,8 @@ fn grant_base_digest(tid: crate::thread::ThreadId) {
     // Zeroed, so a previous occupant's bytes are not visible past `PAGE_CONTENT_BYTES`.
     let phys = crate::memory::alloc_zeroed()
         .expect("no frame for the base digest page")
-        .physical_address();
+        .physical_address()
+        .get();
     // SAFETY: `phys` names that frame, direct-mapped and owned by nobody else yet, and `bytes` is
     // `PAGE_CONTENT_BYTES` (40) long, far under `FRAME_BYTES`, so the copy stays inside the frame.
     unsafe {

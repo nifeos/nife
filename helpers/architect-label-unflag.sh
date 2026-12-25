@@ -70,7 +70,7 @@ body="$(cat <<BODY
 
 $rules
 
-At head \`$head\` no rule in \`helpers/architect-label-rules.py\` matches the diff from any merge base with the base branch, no ruling is recorded here and no question for calef is open, so the hold had nothing left to rule. Only a label a bot added comes off this way; one a person adds stays until a ruling is recorded.
+At head \`$head\` no rule in \`helpers/architect-label-rules.py\` matches the diff from any merge base with the base branch, no ruling is recorded here and no question for an architect is open, so the hold had nothing left to rule. Only a label a bot added comes off this way; one a person adds stays until a ruling is recorded.
 
 <!-- $marker -->
 BODY

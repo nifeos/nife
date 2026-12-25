@@ -3,8 +3,11 @@
 //! A guest can only report what it believes it did. These open the same disks from outside,
 //! with the same parsers, and say what is actually on them.
 
+use std::path::PathBuf;
+
 use crate::disk::{blank_disk_path, crash_disk_path, ext4_crash_disk_path, file_disk_path};
 use crate::host::capture;
+use crate::installed_files::{installed_files, one_install_added};
 
 /// After a test run, read the blank disk back **from the host** and check what the guest put on it:
 /// the partition table with `globally_unique_id_partition_table`, and the filesystem
@@ -297,34 +300,119 @@ pub(crate) fn ext4_crash_disk_is_whole_after_run() -> bool {
     }
 }
 
-/// **The installed-programs table, read back by Linux's tools after `script/swish-check`'s
-/// boots** (milestone 1131 (ext4 becomes the launch store, and Linux reads the image)): the file
-/// disk passes [`file_disk_check_copy`], `debugfs` reads `activation/current`, and the generation
-/// it names is a file with lines in it. Returns whether all hold, after printing the generation.
+/// **The installed-programs table and the files it names, read back by Linux's tools after
+/// `script/swish-check`'s boots** (milestone 1131 (ext4 becomes the launch store, and Linux reads
+/// the image)): the file disk passes [`file_disk_check_copy`], the live generation has lines
+/// ([`live_generation`]), and every program an install placed, in any generation, holds the bytes
+/// its package holds ([`installed_files`]). Returns whether all hold, after printing the
+/// generation and the programs compared.
 ///
 /// What `jig` installed is the guest's claim; this is the volume's, read by another
 /// implementation from the image the boots left.
 ///
-/// `installed` says whether the boots typed the script's installs. A fresh file disk has no
-/// installed-programs table ([`crate::disk::seed_installed`] installs nothing), so a run that
-/// typed none, such as a one-boot probe, has no table to read: it still requires the volume
-/// clean, and reads nothing back.
+/// `packages` is where the boots' package files are, or `None` when they typed none of the
+/// script's installs. A fresh file disk has no installed-programs table
+/// ([`crate::disk::seed_installed`] installs nothing), so a run that typed none, such as a
+/// one-boot probe, has no table to read: it still requires the volume clean, and reads nothing
+/// back.
 ///
 /// Name: provisional, minted 2026-12-08 (UTC) by lane/1131-ext4-cut-over.
-pub(crate) fn installed_table_after_run(arch: &str, installed: bool) -> bool {
+pub(crate) fn installed_table_after_run(arch: &str, packages: Option<&[PathBuf]>) -> bool {
     let Some(img) = file_disk_check_copy() else {
         return false;
     };
-    if !installed {
+    let Some(packages) = packages else {
         eprintln!(
             "file disk check ({arch}): the boots typed no install, so the volume holds no \
              installed-programs table to read back"
         );
         return true;
+    };
+    if live_generation(arch, &img).is_none() {
+        return false;
     }
+    let compared = volume_generations(&img)
+        .ok_or_else(|| format!("`{}` did not list", installed_programs::DIRECTORY))
+        .and_then(|generations| {
+            let read = |path: &str| volume_file(&img, path);
+            installed_files(&generations, &read, arch, packages)
+        });
+    match compared {
+        Ok(paths) => {
+            eprintln!(
+                "file disk check ({arch}): debugfs reads {} installed programs, each the bytes its \
+                 package holds: {}",
+                paths.len(),
+                paths.join(", "),
+            );
+            true
+        }
+        Err(why) => {
+            eprintln!("FILE DISK CHECK FAILED ({arch}): {why}");
+            false
+        }
+    }
+}
+
+/// **A composed image's launch volume after a boot that installed `package` at `version` on it**,
+/// read back by Linux's tools: the volume passes [`file_disk_check_copy`], generation 2 is live,
+/// it is generation 1 with that install added ([`one_install_added`]), and every program an install
+/// placed holds the bytes its package holds ([`installed_files`]). Returns whether all hold, after
+/// printing the rows kept and the programs compared.
+///
+/// Generation 1 is the one `base-image` wrote on the host, so this is the one check that `jig` can
+/// read it and make the next from it.
+///
+/// Name: provisional, minted 2026-12-25 (UTC) by lane/5313-launch-volume-install.
+pub(crate) fn launch_volume_after_run(
+    arch: &str,
+    packages: &[PathBuf],
+    (package, version): (&str, &str),
+) -> bool {
+    let checked = || {
+        let img = file_disk_check_copy().ok_or("the volume did not pass the file disk check")?;
+        let live = live_generation(arch, &img).ok_or("there is no live generation")?;
+        if live != 2 {
+            return Err(format!("generation {live} is live, not 2"));
+        }
+        let generations = volume_generations(&img)
+            .ok_or_else(|| format!("`{}` did not list", installed_programs::DIRECTORY))?;
+        let text = |number: &str| {
+            generations
+                .iter()
+                .find(|(name, _)| name == number)
+                .map(|(_, text)| text.as_str())
+                .ok_or_else(|| format!("generation {number} is missing"))
+        };
+        let kept = one_install_added(text("1")?, text("2")?, package, version)?;
+        let read = |path: &str| volume_file(&img, path);
+        installed_files(&generations, &read, arch, packages).map(|paths| (kept, paths))
+    };
+    match checked() {
+        Ok((kept, paths)) => {
+            eprintln!(
+                "launch volume check ({arch}): generation 2 keeps {kept} rows of generation 1, and \
+                 debugfs reads {} installed programs, each the bytes its package holds: {}",
+                paths.len(),
+                paths.join(", "),
+            );
+            true
+        }
+        Err(why) => {
+            eprintln!("LAUNCH VOLUME CHECK FAILED ({arch}): {why}");
+            false
+        }
+    }
+}
+
+/// The number of the live generation on the checked copy `image`: `activation/current` names it,
+/// and it is a file with lines in it. `None` after saying which does not hold.
+///
+/// Name: provisional, minted 2026-12-25 (UTC) by lane/5313-installed-files.
+fn live_generation(arch: &str, image: &str) -> Option<u32> {
     let read = |name: &str| {
         let request = format!("cat /{}/{name}", installed_programs::DIRECTORY);
-        capture("debugfs", &["-R", &request, &img]).unwrap_or_default()
+        capture("debugfs", &["-R", &request, image]).unwrap_or_default()
     };
     let current = read(installed_programs::CURRENT);
     let Some(number) = installed_programs::parse_current(&current) else {
@@ -333,7 +421,7 @@ pub(crate) fn installed_table_after_run(arch: &str, installed: bool) -> bool {
             installed_programs::DIRECTORY,
             installed_programs::CURRENT,
         );
-        return false;
+        return None;
     };
     let mut name = [0u8; 10];
     let generation = installed_programs::generation_name(number, &mut name).to_string();
@@ -344,13 +432,47 @@ pub(crate) fn installed_table_after_run(arch: &str, installed: bool) -> bool {
              missing",
             installed_programs::DIRECTORY,
         );
-        return false;
+        return None;
     }
     eprintln!(
         "file disk check ({arch}): debugfs reads generation {number}, {rows} lines, as the live \
          installed-programs table"
     );
-    true
+    Some(number)
+}
+
+/// The bytes of the file at `path` on the checked copy `image`, as `debugfs`'s `cat` writes them,
+/// empty on failure. Not [`capture`], which returns text, and a program is not text.
+///
+/// Name: provisional, minted 2026-12-25 (UTC) by lane/5313-installed-files.
+fn volume_file(image: &str, path: &str) -> Vec<u8> {
+    let request = format!("cat /{path}");
+    match std::process::Command::new("debugfs")
+        .args(["-R", &request, image])
+        .output()
+    {
+        Ok(out) if out.status.success() => out.stdout,
+        _ => Vec::new(),
+    }
+}
+
+/// Every generation of the installed-programs table on the checked copy `image`, as (name, text):
+/// the files of the table's directory whose names are all digits. `None` when the directory does
+/// not list.
+///
+/// Name: provisional, minted 2026-12-25 (UTC) by lane/5313-installed-files.
+fn volume_generations(image: &str) -> Option<Vec<(String, String)>> {
+    let names = debugfs_ls(image, installed_programs::DIRECTORY)?;
+    let generations = names
+        .into_iter()
+        .filter(|name| name.bytes().all(|b| b.is_ascii_digit()))
+        .map(|name| {
+            let path = format!("{}/{name}", installed_programs::DIRECTORY);
+            let text = String::from_utf8_lossy(&volume_file(image, &path)).into_owned();
+            (name, text)
+        })
+        .collect();
+    Some(generations)
 }
 
 /// **The set grant, witnessed from outside the guest** (milestone 47 (navigation and naming)'s

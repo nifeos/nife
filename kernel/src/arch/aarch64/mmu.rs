@@ -8,7 +8,7 @@
 use core::ffi::c_void;
 use core::sync::atomic::{AtomicU64, Ordering};
 
-use memory_address_kinds::VirtualCpuAddress;
+use memory_address_kinds::{PhysicalMemoryAddress, VirtualCpuAddress};
 use page_tables::aarch64::memory_attribute_indirection;
 use page_tables::{Aarch64, Flags, Half, MapError, Mapper, PAGE_SIZE, PageSize, PageTable};
 
@@ -76,13 +76,13 @@ const TCR_FIXED: u64 = TCR_TXSZ_48_BIT << TCR_T0SZ_SHIFT
     | TCR_IRGN1_WBWA;
 
 /// The table root `TTBR0_EL1` holds, without its ASID.
-fn ttbr0_root() -> u64 {
-    instructions::read_ttbr0() & TTBR_BADDR
+fn ttbr0_root() -> PhysicalMemoryAddress {
+    PhysicalMemoryAddress::new(instructions::read_ttbr0() & TTBR_BADDR)
 }
 
 /// The table root `TTBR1_EL1` holds.
-fn ttbr1_root() -> u64 {
-    instructions::read_ttbr1() & TTBR_BADDR
+fn ttbr1_root() -> PhysicalMemoryAddress {
+    PhysicalMemoryAddress::new(instructions::read_ttbr1() & TTBR_BADDR)
 }
 
 /// Where the kernel lives, virtually.
@@ -126,8 +126,8 @@ const UART_SIZE: u64 = 0x1000;
 ///
 /// The direct map, valid from the first instruction of Rust: boot.s established it and the fine
 /// tables preserve it.
-pub fn phys_to_ptr(pa: u64) -> *mut PageTable {
-    phys_to_virt(pa) as *mut PageTable
+pub fn phys_to_ptr(pa: PhysicalMemoryAddress) -> *mut PageTable {
+    phys_to_virt(pa.get()) as *mut PageTable
 }
 
 /// Build the kernel's fine page tables and switch TTBR1 to them.
@@ -171,7 +171,7 @@ pub fn initialize() {
     unsafe { install(root) };
 
     // For `initialize_secondary`: the coarse boot map does not reach the thread-stack area.
-    KERNEL_ROOT.store(root, Ordering::Relaxed);
+    KERNEL_ROOT.store(root.get(), Ordering::Relaxed);
 
     // And give TTBR0 an empty table to walk, so a stray low address faults.
     install_reserved_ttbr0();
@@ -209,15 +209,24 @@ pub(crate) fn initialize_secondary() {
 
     // TTBR0 still holds `secondary_boot`'s identity map; a low address must fault instead.
     // SAFETY: RESERVED_TTBR0 is a zeroed L0 table the boot core allocated in `install_reserved_ttbr0`.
-    unsafe { set_ttbr0(ttbr0_value(RESERVED_TTBR0.load(Ordering::Relaxed), 0)) };
+    unsafe {
+        set_ttbr0(ttbr0_value(
+            PhysicalMemoryAddress::new(RESERVED_TTBR0.load(Ordering::Relaxed)),
+            0,
+        ));
+    }
 }
 
 /// A mapper over the kernel's own half: [`table_frame`] allocates its tables, and [`phys_to_ptr`]
 /// reaches them.
-type KernelMapper = Mapper<fn() -> Option<u64>, fn(u64) -> *mut PageTable, Aarch64>;
+type KernelMapper = Mapper<
+    fn() -> Option<PhysicalMemoryAddress>,
+    fn(PhysicalMemoryAddress) -> *mut PageTable,
+    Aarch64,
+>;
 
 /// A frame for a new kernel page table, or `None` when no frame is free.
-fn table_frame() -> Option<u64> {
+fn table_frame() -> Option<PhysicalMemoryAddress> {
     memory::alloc().map(|f| f.physical_address())
 }
 
@@ -373,7 +382,8 @@ fn map_range(
         return Ok(());
     }
     let pages = (va_end - va_start).div_ceil(PAGE_SIZE);
-    m.map_range(va_start, virt_to_phys(va_start), pages, flags)
+    let pa = PhysicalMemoryAddress::new(virt_to_phys(va_start));
+    m.map_range(VirtualCpuAddress::new(va_start), pa, pages, flags)
 }
 
 /// Map a range of *physical* addresses into the direct map at `pa | KERNEL_VA_BASE`.
@@ -394,14 +404,19 @@ fn direct_map(
     } else {
         PageSize::OneGibibyte
     };
-    m.map_span(phys_to_virt(pa_start), pa_start, len, flags, largest)
+    let va = VirtualCpuAddress::new(phys_to_virt(pa_start));
+    let pa = PhysicalMemoryAddress::new(pa_start);
+    m.map_span(va, pa, len, flags, largest)
 }
 
 /// Walk the tables in software and check the things that would kill us.
 ///
 /// Panics, while it can still print, on a map the switch would not survive.
 fn verify(m: &KernelMapper) {
-    let at = |va: u64| m.translate(va);
+    let at = |va: u64| {
+        m.translate(VirtualCpuAddress::new(va))
+            .map(|(pa, flags)| (pa.get(), flags))
+    };
     // The code we are executing right now. If this isn't mapped executable, the instruction
     // after `msr sctlr_el1` never gets fetched.
     let here = initialize as *const () as u64;
@@ -459,7 +474,7 @@ fn verify(m: &KernelMapper) {
 ///
 /// The tables at `root` must map, at minimum: the code executing this function, its stack,
 /// and the UART. `verify` checks all three.
-unsafe fn install(root: u64) {
+unsafe fn install(root: PhysicalMemoryAddress) {
     // The table walker is a separate observer: the table stores must reach it first.
     instructions::dsb_sy();
 
@@ -473,7 +488,7 @@ unsafe fn install(root: u64) {
     unsafe {
         instructions::write_mair(memory_attribute_indirection::VALUE);
         instructions::write_tcr(tcr);
-        instructions::write_ttbr1(root & TTBR_BADDR);
+        instructions::write_ttbr1(root.get() & TTBR_BADDR);
     }
 
     // The system register writes must take effect before the TLB work below.
@@ -514,7 +529,7 @@ fn install_reserved_ttbr0() {
         (*phys_to_ptr(root)).entries = [0; page_tables::ENTRIES];
     }
 
-    RESERVED_TTBR0.store(root, Ordering::Relaxed);
+    RESERVED_TTBR0.store(root.get(), Ordering::Relaxed);
 
     // SAFETY: the table is zeroed, so every translation through it faults. That is the point.
     unsafe { set_ttbr0(ttbr0_value(root, 0)) };
@@ -523,8 +538,8 @@ fn install_reserved_ttbr0() {
 /// Compose the value `TTBR0_EL1` actually holds: the table root in the low bits, the ASID in
 /// bits 63:48. This composed value is what travels through the switch path, so the register
 /// write and the "already installed?" comparison are both one operation on one word.
-pub(crate) fn ttbr0_value(root: u64, asid: u16) -> u64 {
-    root | (asid as u64) << 48
+pub(crate) fn ttbr0_value(root: PhysicalMemoryAddress, asid: u16) -> u64 {
+    root.get() | (asid as u64) << 48
 }
 
 /// Read the ASID back out of a composed [`ttbr0_value`]. The inverse of the line above, and it
@@ -551,7 +566,7 @@ pub fn permit_kernel_access_to_user_pages(_allowed: bool) -> bool {
 /// separate `TTBR1` that every process shares implicitly, so a process's `TTBR0` root carries only
 /// user mappings. It exists so portable `user::AddressSpace` can call it unconditionally; on RISC-V,
 /// with one `satp` per address space, it copies the kernel high-half into the root. See DECISIONS §17.
-pub(crate) fn share_kernel_half(_root: u64) {}
+pub(crate) fn share_kernel_half(_root: PhysicalMemoryAddress) {}
 
 /// Point `TTBR0_EL1` at a composed root-plus-ASID value ([`ttbr0_value`]). **No TLB flush.**
 ///
@@ -617,7 +632,7 @@ pub fn deactivate_user() {
 
     // SAFETY: the reserved table is zeroed, so this makes every low address fault. ASID 0: the
     // kernel's own tag, permanently reserved by the allocator, never a user's.
-    unsafe { set_ttbr0(ttbr0_value(reserved, 0)) };
+    unsafe { set_ttbr0(ttbr0_value(PhysicalMemoryAddress::new(reserved), 0)) };
 }
 
 /// **Could EL0 read this address?** Asked of the silicon with `AT S1E0R`, not of the kernel's own
@@ -679,7 +694,7 @@ unsafe fn can_el0_access(va: u64, write: bool) -> bool {
 }
 
 /// The root of whatever user address space is currently installed, read back from the CPU.
-pub fn current_user_root() -> u64 {
+pub fn current_user_root() -> PhysicalMemoryAddress {
     ttbr0_root()
 }
 
@@ -688,13 +703,13 @@ pub fn current_user_root() -> u64 {
 ///
 /// Revocation (§13 (capability revocation)) calls it for every holder's space, so `root` is
 /// explicit; the registry forgets a root before its tables are freed, so it is always live.
-pub(crate) fn unmap_user_at(root: u64, va: VirtualCpuAddress) -> Option<u64> {
+pub(crate) fn unmap_user_at(root: PhysicalMemoryAddress, va: VirtualCpuAddress) -> Option<u64> {
     // SAFETY: `root` is a live L0 table built with `Half::Low`; the direct map makes `phys_to_ptr`
     // valid; `unmap` allocates nothing.
     let mut mapper = unsafe { Mapper::<_, _, Aarch64>::new(root, Half::Low, || None, phys_to_ptr) };
-    let (pa, flush) = mapper.unmap(va.get()).ok()?;
+    let (pa, flush) = mapper.unmap(va).ok()?;
     flush.flush(flush_tlb);
-    Some(pa)
+    Some(pa.get())
 }
 
 /// **Unmap many user pages of one space and invalidate once, by its tag**, for a caller that takes
@@ -705,7 +720,7 @@ pub(crate) fn unmap_user_at(root: u64, va: VirtualCpuAddress) -> Option<u64> {
 /// One [`flush_asid`] after the last unmap replaces a broadcast `tlbi` per page (683 for the
 /// scanout). The caller must not hand any frame back before this returns.
 pub(crate) fn unmap_user_pages(
-    root: u64,
+    root: PhysicalMemoryAddress,
     asid: u16,
     each: impl FnOnce(&mut dyn FnMut(VirtualCpuAddress)),
 ) {
@@ -713,7 +728,7 @@ pub(crate) fn unmap_user_pages(
     let mut mapper = unsafe { Mapper::<_, _, Aarch64>::new(root, Half::Low, || None, phys_to_ptr) };
     let mut unmapped = false;
     each(&mut |va| {
-        if let Ok((_, flush)) = mapper.unmap(va.get()) {
+        if let Ok((_, flush)) = mapper.unmap(va) {
             flush.flush(|_| {}); // owed to, and paid by, the one flush_asid below
             unmapped = true;
         }
@@ -733,7 +748,7 @@ pub(crate) fn unmap_user_pages(
 /// rather than by page because the span is up to a whole table's reach and the walk caches above
 /// the leaves have to go too, and a by-tag flush reaches both on every core.
 pub(crate) fn cut_user_table(
-    root: u64,
+    root: PhysicalMemoryAddress,
     va: VirtualCpuAddress,
     table: u64,
     asid: u16,
@@ -741,19 +756,20 @@ pub(crate) fn cut_user_table(
     // SAFETY: `root` is a live low-half table (the registry forgets a root before its space frees
     // it); the direct map makes `phys_to_ptr` valid; a cut allocates nothing.
     let mut mapper = unsafe { Mapper::<_, _, Aarch64>::new(root, Half::Low, || None, phys_to_ptr) };
-    let (base, span, flush) = mapper.unlink_table(va.get(), table)?;
+    let (base, span, flush) = mapper.unlink_table(va, PhysicalMemoryAddress::new(table))?;
     flush.flush(|_| flush_asid(asid));
-    Some((VirtualCpuAddress::new(base), span))
+    Some((base, span))
 }
 
 /// Ask the user page tables rooted at `root` what `va` maps to. Like [`translate_user`], but for an
 /// arbitrary root rather than the installed one, so revocation (and its tests) can inspect another
 /// address space, and, for milestone 126 (who else is running) and DECISIONS §114 (`pmap` gets its
 /// listing). Reads the tables in memory; touches no register.
-pub fn translate_at(root: u64, va: u64) -> Option<(u64, Flags)> {
+pub fn translate_at(root: PhysicalMemoryAddress, va: u64) -> Option<(u64, Flags)> {
     // SAFETY: `root` is an L0 table; the direct map makes `phys_to_ptr` valid.
     let mapper = unsafe { Mapper::<_, _, Aarch64>::new(root, Half::Low, || None, phys_to_ptr) };
-    mapper.translate(va)
+    let (pa, flags) = mapper.translate(VirtualCpuAddress::new(va))?;
+    Some((pa.get(), flags))
 }
 
 /// **The first page mapped at or above `cursor` in the user tables at `root`, reading at most
@@ -763,13 +779,13 @@ pub fn translate_at(root: u64, va: u64) -> Option<(u64, Flags)> {
 ///
 /// Name: provisional, minted 2026-12-10 (UTC) by milestone/1248-list-cursor-is-a-user-address.
 pub(crate) fn next_mapped_at(
-    root: u64,
+    root: PhysicalMemoryAddress,
     cursor: VirtualCpuAddress,
     budget: usize,
 ) -> Result<page_tables::NextMapped, page_tables::MapError> {
     // SAFETY: `root` is a live user root; the direct map makes `phys_to_ptr` valid; no allocation.
     let mapper = unsafe { Mapper::<_, _, Aarch64>::new(root, Half::Low, || None, phys_to_ptr) };
-    mapper.next_mapped(cursor.get(), budget)
+    mapper.next_mapped(cursor, budget)
 }
 
 /// **Map a run of user pages into the current space and invalidate once, when the batch drops**,
@@ -796,13 +812,15 @@ impl UserMapBatch {
         va: VirtualCpuAddress,
         phys: u64,
         flags: Flags,
-        alloc: impl FnMut() -> Option<u64>,
+        mut alloc: impl FnMut() -> Option<u64>,
     ) -> Result<(), MapError> {
         let root = ttbr0_root();
+
+        let alloc = || alloc().map(PhysicalMemoryAddress::new);
         // SAFETY: as `map_current_user_page_frame`.
         let mut mapper =
             unsafe { Mapper::<_, _, Aarch64>::new(root, Half::Low, alloc, phys_to_ptr) };
-        mapper.map(va.get(), phys, flags)?;
+        mapper.map(va, PhysicalMemoryAddress::new(phys), flags)?;
         self.lo = self.lo.min(va.get());
         self.hi = self.hi.max(va.get() + PAGE_SIZE);
         Ok(())
@@ -828,14 +846,15 @@ pub(crate) fn map_current_user_page_frame(
     va: VirtualCpuAddress,
     phys: u64,
     flags: Flags,
-    alloc: impl FnMut() -> Option<u64>,
+    mut alloc: impl FnMut() -> Option<u64>,
 ) -> Result<(), MapError> {
     let root = ttbr0_root();
 
+    let alloc = || alloc().map(PhysicalMemoryAddress::new);
     // SAFETY: `root` is the live low-half table this thread owns; Half::Low refuses a high
     // address; the direct map makes `phys_to_ptr` valid for any page `alloc` returns.
     let mut mapper = unsafe { Mapper::<_, _, Aarch64>::new(root, Half::Low, alloc, phys_to_ptr) };
-    mapper.map(va.get(), phys, flags)?;
+    mapper.map(va, PhysicalMemoryAddress::new(phys), flags)?;
 
     synchronize_new_leaf();
     Ok(())
@@ -844,7 +863,10 @@ pub(crate) fn map_current_user_page_frame(
 /// The empty table that means "no process is running", composed with the kernel's ASID 0,
 /// ready for [`switch_user_root`].
 pub(crate) fn reserved_root() -> u64 {
-    ttbr0_value(RESERVED_TTBR0.load(Ordering::Relaxed), 0)
+    ttbr0_value(
+        PhysicalMemoryAddress::new(RESERVED_TTBR0.load(Ordering::Relaxed)),
+        0,
+    )
 }
 
 /// Install `ttbr` (a composed root + ASID) as the live low half, **unless already installed**.
@@ -922,7 +944,11 @@ pub(crate) fn synchronize_user_tables() {
 ///
 /// Refuses to overwrite an existing mapping (`MapError::AlreadyMapped`), which is what forces
 /// break-before-make: to *change* a mapping you must [`unmap_page`] first.
-pub(crate) fn map_page(va: u64, pa: u64, flags: Flags) -> Result<(), MapError> {
+pub(crate) fn map_page(
+    va: VirtualCpuAddress,
+    pa: PhysicalMemoryAddress,
+    flags: Flags,
+) -> Result<(), MapError> {
     let _guard = KERNEL_MMU.lock(); // exclusive: two cores must not mutate the tables at once
     kernel_mapper().map(va, pa, flags)?;
     synchronize_new_leaf();
@@ -935,7 +961,7 @@ pub(crate) fn map_page(va: u64, pa: u64, flags: Flags) -> Result<(), MapError> {
 ///
 /// The `TranslationLookasideBufferFlush` obligation is discharged here, properly, with a real `tlbi`. It cannot be
 /// forgotten: dropping one un-discharged panics.
-pub(crate) fn unmap_page(va: u64) -> Result<u64, MapError> {
+pub(crate) fn unmap_page(va: VirtualCpuAddress) -> Result<PhysicalMemoryAddress, MapError> {
     let _guard = KERNEL_MMU.lock(); // exclusive: see map_page
     let (pa, flush) = kernel_mapper().unmap(va)?;
     flush.flush(flush_tlb);
@@ -949,7 +975,7 @@ pub(crate) fn unmap_page(va: u64) -> Result<u64, MapError> {
 ///
 /// Interrupts are masked across it, because a `dsb` completes the maintenance that its own core
 /// issued.
-pub(crate) fn flush_tlb(va: u64) {
+pub(crate) fn flush_tlb(va: VirtualCpuAddress) {
     let interrupts_were_enabled = crate::arch::interrupts::disable();
     // SAFETY: TLB maintenance is always sound. Getting it wrong means a stale translation, not
     // memory unsafety in the Rust sense; but a stale translation IS memory unsafety in the
@@ -960,7 +986,7 @@ pub(crate) fn flush_tlb(va: u64) {
             "tlbi vaae1is, {page}",  // then forget the translation
             "dsb ish",               // wait for every core to have done so
             "isb",                   // and discard anything fetched through the old mapping
-            page = in(reg) va >> 12,
+            page = in(reg) va.get() >> 12,
             options(nostack),
         );
     }
@@ -980,7 +1006,8 @@ pub fn translate(va: u64) -> Option<(u64, Flags)> {
     // SAFETY: TTBR1_EL1 holds the root we installed, and the direct map makes `phys_to_ptr`
     // valid.
     let mapper = unsafe { Mapper::<_, _, Aarch64>::new(root, Half::High, || None, phys_to_ptr) };
-    mapper.translate(va)
+    let (pa, flags) = mapper.translate(VirtualCpuAddress::new(va))?;
+    Some((pa.get(), flags))
 }
 
 /// **Is this kernel address mapped, asked without taking a lock?**
@@ -1005,7 +1032,8 @@ pub fn translate_user(va: u64) -> Option<(u64, Flags)> {
 
     // SAFETY: TTBR0_EL1 holds a root we installed, and the direct map makes `phys_to_ptr` valid.
     let mapper = unsafe { Mapper::<_, _, Aarch64>::new(root, Half::Low, || None, phys_to_ptr) };
-    mapper.translate(va)
+    let (pa, flags) = mapper.translate(VirtualCpuAddress::new(va))?;
+    Some((pa.get(), flags))
 }
 
 /// The boot banner's MMU line. Its only caller is the banner in `main.rs`, which the test build and
@@ -1119,16 +1147,16 @@ mod tests {
         use crate::arch::mmu::{phys_to_virt, virt_to_phys};
 
         let frame = crate::memory::alloc().expect("out of memory");
-        let va = phys_to_virt(frame.physical_address());
+        let va = phys_to_virt(frame.physical_address().get());
 
         assert_eq!(
             virt_to_phys(va),
-            frame.physical_address(),
+            frame.physical_address().get(),
             "the transform is not reversible"
         );
 
         let (pa, flags) = crate::arch::mmu::translate(va).expect("frame is NOT in the direct map");
-        assert_eq!(pa, frame.physical_address());
+        assert_eq!(pa, frame.physical_address().get());
         assert!(flags.is_writable());
 
         // And it is real memory: write through the virtual name, read it back.
@@ -1235,10 +1263,10 @@ mod tests {
         use crate::arch::mmu;
 
         let frame = crate::memory::alloc().expect("out of memory");
-        let va = mmu::phys_to_virt(frame.physical_address());
+        let va = mmu::phys_to_virt(frame.physical_address().get());
         let (pa, flags) = mmu::translate(va).expect("allocated frame is NOT MAPPED");
 
-        assert_eq!(pa, frame.physical_address());
+        assert_eq!(pa, frame.physical_address().get());
         assert!(flags.is_writable());
         assert!(!flags.is_kernel_executable(), "RAM is executable");
 
@@ -1251,6 +1279,7 @@ mod tests {
     /// reads again. A stale TLB returns A's data while the tables in memory are correct.
     #[test_case]
     fn unmap_invalidates_the_tlb() {
+        use memory_address_kinds::VirtualCpuAddress;
         use page_tables::Flags;
 
         use crate::arch::mmu::{self, phys_to_virt};
@@ -1273,25 +1302,41 @@ mod tests {
         // SAFETY: two frames the allocator just gave us exclusively, reached via the direct
         // map.
         unsafe {
-            core::ptr::write_volatile(phys_to_virt(a.physical_address()) as *mut u64, PATTERN_A);
-            core::ptr::write_volatile(phys_to_virt(b.physical_address()) as *mut u64, PATTERN_B);
+            core::ptr::write_volatile(
+                phys_to_virt(a.physical_address().get()) as *mut u64,
+                PATTERN_A,
+            );
+            core::ptr::write_volatile(
+                phys_to_virt(b.physical_address().get()) as *mut u64,
+                PATTERN_B,
+            );
         }
 
-        mmu::map_page(test_va, a.physical_address(), Flags::kernel_data()).expect("map A");
+        mmu::map_page(
+            VirtualCpuAddress::new(test_va),
+            a.physical_address(),
+            Flags::kernel_data(),
+        )
+        .expect("map A");
 
         // SAFETY: just mapped, writable.
         let seen = unsafe { core::ptr::read_volatile(test_va as *const u64) };
         assert_eq!(seen, PATTERN_A, "the mapping didn't take");
         // ^ that read is the point: it pulls the translation into the TLB.
 
-        let returned = mmu::unmap_page(test_va).expect("unmap");
+        let returned = mmu::unmap_page(VirtualCpuAddress::new(test_va)).expect("unmap");
         assert_eq!(
             returned,
             a.physical_address(),
             "unmap returned the wrong frame"
         );
 
-        mmu::map_page(test_va, b.physical_address(), Flags::kernel_data()).expect("map B");
+        mmu::map_page(
+            VirtualCpuAddress::new(test_va),
+            b.physical_address(),
+            Flags::kernel_data(),
+        )
+        .expect("map B");
 
         // SAFETY: mapped again, to a different frame.
         let seen = unsafe { core::ptr::read_volatile(test_va as *const u64) };
@@ -1302,7 +1347,7 @@ mod tests {
              This is the bug that reads back another process's memory."
         );
 
-        mmu::unmap_page(test_va).expect("cleanup");
+        mmu::unmap_page(VirtualCpuAddress::new(test_va)).expect("cleanup");
         crate::memory::free(a);
         crate::memory::free(b);
     }
@@ -1310,6 +1355,7 @@ mod tests {
     /// Changing a mapping is forced through break-before-make.
     #[test_case]
     fn the_kernel_mapper_refuses_to_overwrite() {
+        use memory_address_kinds::VirtualCpuAddress;
         use page_tables::{Flags, MapError};
 
         use crate::arch::mmu;
@@ -1317,16 +1363,25 @@ mod tests {
         let va = mmu::KERNEL_VA_BASE | 0xfe00_0000;
         let f = crate::memory::alloc().unwrap();
 
-        mmu::map_page(va, f.physical_address(), Flags::kernel_data()).unwrap();
+        mmu::map_page(
+            VirtualCpuAddress::new(va),
+            f.physical_address(),
+            Flags::kernel_data(),
+        )
+        .unwrap();
 
         // aarch64 does not permit valid -> valid directly: it can raise a TLB conflict abort.
         // The API makes it unrepresentable.
         assert_eq!(
-            mmu::map_page(va, f.physical_address(), Flags::kernel_data()),
+            mmu::map_page(
+                VirtualCpuAddress::new(va),
+                f.physical_address(),
+                Flags::kernel_data()
+            ),
             Err(MapError::AlreadyMapped)
         );
 
-        mmu::unmap_page(va).unwrap();
+        mmu::unmap_page(VirtualCpuAddress::new(va)).unwrap();
         crate::memory::free(f);
     }
 }
