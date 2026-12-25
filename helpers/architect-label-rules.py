@@ -139,9 +139,11 @@ request holds no ask or ruling (`helpers/architect-label-unflag.sh`).
 5. **decisions**: `AGENTS.md` or `CLAUDE.md` (a link to it) changed at all, renamed or deleted
    included, or a `design/decisions/*.md` file (excluding
    `README.md`, which says how the directory works and holds no decision) changed OUTSIDE its YAML frontmatter block (the first `---`-delimited
-   section) by more than bookkeeping. A frontmatter-only edit (a status flip, a date) is
-   provenance, not the decision's substance, and does not fire. Nor, since calef's ruling of
-   2026-10-11 (UTC), does a bookkeeping edit: the body reads the same once link targets, backticked
+   section) by more than bookkeeping. A decision file renamed or moved, into, out of or inside
+   design/decisions/, fires on the path change alone, whatever its body says. A frontmatter-only
+   edit (a status flip, a date) is provenance, not the decision's substance, and does not fire.
+   Nor, since calef's ruling of 2026-10-11 (UTC), does a bookkeeping edit: the body reads the same
+   once link targets, backticked
    repository paths, wrapping and whitespace are normalized away, and a relative link rewritten as
    the qualified path `nifeos/<repository>:<the same target>` reads as the link (`rule_decisions`
    has the exact terms). A changed word, number, quotation, heading, list item or table cell fires, and so does
@@ -288,8 +290,13 @@ by design: #2416's handoff crosses a live swap and #2512's page is read by publi
   what see the number move. Milestone 1075 (`abi`: what an outside maintainer would fix before the
   move) records the gap, and nife#5285 tracks it.
 - **decisions reads a directory that has left.** The half of rule 5 that reads decision files looks
-  under `design/decisions/`, which left for `nifeos/record`. No labeler reads that repository's pull
-  requests, so an edit to a decision there gets no label from this script (record#853).
+  under `design/decisions/`, which left for `nifeos/record`. That repository's labeler runs this
+  script at the nife commit basalt pins (record#859), so a change to the rule reaches it when that
+  pin moves.
+- **A decision moved out of `design/decisions/`, or deleted, is absent at the head.** `drop_ruled`
+  does not cover it, and a branch stacked on a ruled pull request fires again. The exception is a
+  deletion that git pairs, as a rename, with a similar decision the ruled pull request adds: the
+  finding is then at the added file, and that ruling covers it.
 - **`RULE_PATHS` is kept by hand.** The self-test does not check a path that a rule names and that
   nobody adds there.
 - **decisions still fires on a rename sweep, an emphasis sweep, a line citation turned anchor, and
@@ -2351,6 +2358,10 @@ def rule_spawnproto(fd, out, ctx):
 # other difference fires: a word, a number, a quotation, a heading, a list item, a table cell. Any
 # edit to AGENTS.md or CLAUDE.md fires; the ruling covered decision files only.
 #
+# A rename or move of a decision file, into, out of or inside `design/decisions/`, fires from the
+# path change alone, whatever its body says. The finding names the decision at its
+# `design/decisions/` path, preferring the head's path, and says when the text changed too.
+#
 # A "repository path" is one whose first segment, past any `./` or `../`, is a top-level entry of
 # this tree. That keeps `/dev/kmsg`, `America/Los_Angeles` and a URL out: §-files cite all three,
 # and changing one is substance. A top-level entry added later and missing below makes its paths
@@ -2486,22 +2497,40 @@ AGENT_INSTRUCTIONS = ('AGENTS.md', 'CLAUDE.md')
 DECISIONS_DIRECTORY = 'design/decisions/'
 
 
+def _is_decision_file(path):
+    """A decision of the record: a Markdown file under design/decisions/, not README.md."""
+    # Not a decision. README.md held the generated index table until calef retired it on
+    # 2026-10-12 (UTC), and since then it holds only how the directory works, so neither its prose
+    # nor that table's removal is a ruling to review.
+    return (path.startswith(DECISIONS_DIRECTORY) and path.endswith('.md')
+            and path != DECISIONS_DIRECTORY + 'README.md')
+
+
 def rule_decisions(fd, out, _ctx=None):
     path = fd['path']
+    old_path = fd.get('old_path', path)
     # Any entry counts: a rename, a deletion or a mode change has no changed line.
-    sides = (path,) if fd.get('copied') else (path, fd['old_path'])
+    sides = (path,) if fd.get('copied') else (path, old_path)
     for name in AGENT_INSTRUCTIONS:
         finding = ('decisions', name, f'({name} changed)')
         if name in sides and finding not in out:   # git writes a link made a file as two entries
             out.append(finding)
+    if not fd.get('copied') and old_path != path:
+        # A moved decision's body can be unchanged, and the body comparison then calls the move
+        # quiet; the path change itself is the edit to the record. The head's path comes first,
+        # because `drop_ruled` compares the file there. A move that also changes the text says so:
+        # approving the move must not read as approving words nobody was told about.
+        text = ('' if bookkeeping_equal(decision_body(base_lines(fd)), decision_body(head_lines(fd)),
+                                        path) else ', and its text changed')
+        if _is_decision_file(path):
+            out.append(('decisions', path, f'(renamed from {old_path}{text})'))
+            return
+        if _is_decision_file(old_path):
+            out.append(('decisions', old_path, f'(renamed to {path}{text})'))
+            return
     if path in AGENT_INSTRUCTIONS:
         return
-    if not (path.startswith(DECISIONS_DIRECTORY) and path.endswith('.md')):
-        return
-    if path == DECISIONS_DIRECTORY + 'README.md':
-        # Not a decision. It held the generated index table until calef retired it on 2026-10-12
-        # (UTC), and since then it holds only how the directory works, so neither its prose nor that
-        # table's removal is a ruling to review.
+    if not _is_decision_file(path):
         return
     base_body = decision_body(base_lines(fd))
     head_body = decision_body(head_lines(fd))
@@ -2644,6 +2673,7 @@ QUESTIONS = {
         f"Does this change a spawn-protocol value another program sends or reads (`{d}`)?"),
     'decisions': lambda p, d: (
         f"Do you approve this edit to {p}?" if p in AGENT_INSTRUCTIONS
+        else f"Do you approve this move of {_section(p)} {d}?" if d.startswith('(renamed ')
         else f"Do you approve this edit to {_section(p)}? It changes more than link targets, "
         "repository paths or wrapping, which no longer need you (your ruling, 2026-10-11 UTC)."),
     'system-call-error': lambda p, d: (
@@ -6071,6 +6101,48 @@ diff --git a/notes/about-AGENTS.md b/notes/about-AGENTS.md
 +new sentence
 """, None),
 
+    ("decisions: a decision moved out of design/decisions/ fires", """\
+diff --git a/design/decisions/0088-needs-architect-as-a-check.md b/notes/0088-needs-architect-as-a-check.md
+similarity index 100%
+rename from design/decisions/0088-needs-architect-as-a-check.md
+rename to notes/0088-needs-architect-as-a-check.md
+""", 'decisions'),
+
+    ("decisions: a decision renamed inside design/decisions/ fires", """\
+diff --git a/design/decisions/0088-needs-architect-as-a-check.md b/design/decisions/0089-a-renamed-decision.md
+similarity index 100%
+rename from design/decisions/0088-needs-architect-as-a-check.md
+rename to design/decisions/0089-a-renamed-decision.md
+""", 'decisions'),
+
+    ("decisions: a file moved into design/decisions/ as a decision fires", """\
+diff --git a/notes/draft.md b/design/decisions/0099-a-new-decision.md
+similarity index 100%
+rename from notes/draft.md
+rename to design/decisions/0099-a-new-decision.md
+""", 'decisions'),
+
+    ("decisions: a non-decision moved out of design/ stays quiet", """\
+diff --git a/design/naming.md b/notes/naming.md
+similarity index 100%
+rename from design/naming.md
+rename to notes/naming.md
+""", None),
+
+    ("decisions: design/decisions/README.md moved out stays quiet", """\
+diff --git a/design/decisions/README.md b/notes/README.md
+similarity index 100%
+rename from design/decisions/README.md
+rename to notes/README.md
+""", None),
+
+    ("decisions: a decision copied out of design/decisions/ stays quiet", """\
+diff --git a/design/decisions/0088-needs-architect-as-a-check.md b/notes/0088-needs-architect-as-a-check.md
+similarity index 100%
+copy from design/decisions/0088-needs-architect-as-a-check.md
+copy to notes/0088-needs-architect-as-a-check.md
+""", None),
+
     ("decisions: a substantive body edit to a decision file fires", """\
 diff --git a/design/decisions/0088-needs-architect-as-a-check.md b/design/decisions/0088-needs-architect-as-a-check.md
 --- a/design/decisions/0088-needs-architect-as-a-check.md
@@ -6425,6 +6497,8 @@ ASK_FIXTURES = [
      "this edit to §88 (needs architect as a check)"),
     ("decisions: AGENTS.md: (AGENTS.md changed)", "this edit to AGENTS.md"),
     ("decisions: CLAUDE.md: (CLAUDE.md changed)", "this edit to CLAUDE.md"),
+    ("decisions: design/decisions/0088-needs-architect-as-a-check.md: (renamed to notes/a.md)",
+     "this move of §88 (needs architect as a check) (renamed to notes/a.md)?"),
     ("system-call-error: kernel/src/system_call.rs: return Err(Error::BadPointer);", "which error"),
     ("unexamined: no base to diff against, so no rule read this pull request", "could not read"),
     ("dependency: kernel/Cargo.toml: bar no longer from our crate pinned at a full commit, " + REGISTRY_RELEASE_DOUBT,
@@ -6703,7 +6777,7 @@ diff --git a/crates/nifefs/src/b.rs b/crates/nifefs/src/b.rs
     print(f"  {'ok  ' if ok else 'FAIL'}  ruled: a file whose contents this diff leaves alone is not covered")
     if not ok:
         bad.append(f"ruled: a file whose contents this diff leaves alone is not covered: {kept!r} {covered!r}")
-    # One finding per instructions file, whatever shape git gives the change.
+    # One finding per instructions file or rename, whatever shape git gives the change.
     for name, diff_text, want in (
             ('decisions: AGENTS.md renamed away is asked about by its own name',
              'diff --git a/AGENTS.md b/notes/agents.md\nsimilarity index 100%\n'
@@ -6715,7 +6789,32 @@ diff --git a/crates/nifefs/src/b.rs b/crates/nifefs/src/b.rs
              '\\ No newline at end of file\n'
              'diff --git a/CLAUDE.md b/CLAUDE.md\nnew file mode 100644\n'
              '--- /dev/null\n+++ b/CLAUDE.md\n@@ -0,0 +1 @@\n+new sentence\n',
-             [('decisions', 'CLAUDE.md', '(CLAUDE.md changed)')])):
+             [('decisions', 'CLAUDE.md', '(CLAUDE.md changed)')]),
+            ('decisions: a decision moved out is named with its new path',
+             'diff --git a/design/decisions/0088-needs-architect-as-a-check.md '
+             'b/notes/0088-needs-architect-as-a-check.md\nsimilarity index 100%\n'
+             'rename from design/decisions/0088-needs-architect-as-a-check.md\n'
+             'rename to notes/0088-needs-architect-as-a-check.md\n',
+             [('decisions', 'design/decisions/0088-needs-architect-as-a-check.md',
+               '(renamed to notes/0088-needs-architect-as-a-check.md)')]),
+            ('decisions: a decision renamed inside design/decisions/ is named at its head path',
+             'diff --git a/design/decisions/0088-needs-architect-as-a-check.md '
+             'b/design/decisions/0089-a-renamed-decision.md\nsimilarity index 100%\n'
+             'rename from design/decisions/0088-needs-architect-as-a-check.md\n'
+             'rename to design/decisions/0089-a-renamed-decision.md\n',
+             [('decisions', 'design/decisions/0089-a-renamed-decision.md',
+               '(renamed from design/decisions/0088-needs-architect-as-a-check.md)')]),
+            ('decisions: a decision renamed with its text changed says so',
+             'diff --git a/design/decisions/0088-needs-architect-as-a-check.md '
+             'b/design/decisions/0089-a-renamed-decision.md\nsimilarity index 90%\n'
+             'rename from design/decisions/0088-needs-architect-as-a-check.md\n'
+             'rename to design/decisions/0089-a-renamed-decision.md\n'
+             '--- a/design/decisions/0088-needs-architect-as-a-check.md\n'
+             '+++ b/design/decisions/0089-a-renamed-decision.md\n@@ -1,3 +1,3 @@\n'
+             ' # Title\n \n-The limit is 4 pages.\n+The limit is 400 pages.\n',
+             [('decisions', 'design/decisions/0089-a-renamed-decision.md',
+               '(renamed from design/decisions/0088-needs-architect-as-a-check.md, '
+               'and its text changed)')])):
         got = evaluate(diff_text)
         ok = got == want
         print(f"  {'ok  ' if ok else 'FAIL'}  {name}")
