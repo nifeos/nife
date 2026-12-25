@@ -27,8 +27,8 @@ const WATCH_SECONDS: u64 = 300;
 /// How long the serial line may go without growing, once the screen has shown the marker, before
 /// the wait ends. Growth resets the window, so a slow serial line that keeps arriving is waited for
 /// beyond 120 s on a loaded machine, while a serial line that never prints anything ends the wait
-/// after 120 s. Nothing here bounds a serial line that grows forever without the marker; the
-/// caller's own time limit ends that run.
+/// after 120 s. Nothing here bounds a serial line that grows forever without the marker, and no
+/// caller in xtask does: a CI job's time limit ends that run, or a person does.
 ///
 /// Name: provisional. Considered `SERIAL_GRACE_SECONDS`, which named a fixed window rather than one
 /// growth resets.
@@ -280,8 +280,8 @@ fn screen_showed_the_tour(seen: Option<&str>, arch: &str, shot: &std::path::Path
 /// wait returns `true` when the transcript carries the marker, and `false` when the line has been
 /// quiet for `quiet` or the machine has exited.
 ///
-/// Name: provisional. Considered `wait_for_serial_marker`, since the wait also ends on silence or an
-/// exit.
+/// Name: provisional. Refused `wait_for_serial_marker`, because the wait also ends on silence or an
+/// exit, and `wait_for_the_serial_copy`, because the naming gate reads it as a question.
 fn wait_until_serial_copy_has_arrived(
     transcript: impl Fn() -> String,
     mut still_running: impl FnMut() -> bool,
@@ -313,8 +313,8 @@ fn wait_until_serial_copy_has_arrived(
 
 /// The line [`serial_control_holds`] prints when the serial line did not carry the marker.
 ///
-/// Name: provisional. Considered `serial_failure_message`, since it names what is missing, the
-/// serial copy.
+/// Name: provisional. Refused `serial_failure_message`, because it names a failure rather than
+/// what is missing, the serial copy.
 fn serial_missing_message(screen_ok: bool) -> &'static str {
     if screen_ok {
         "screen-boot: the screen carried the marker but the serial copy did not arrive in time"
@@ -323,9 +323,9 @@ fn serial_missing_message(screen_ok: bool) -> &'static str {
     }
 }
 
-/// **The serial line, as the control**: false when the tour never reached it either. When the
-/// screen carried the marker, a missing serial marker is a serial copy that did not arrive in time;
-/// a marker missing from both is a boot failure. When anything has failed (the screen, per
+/// **The serial line, as the control**: false when the serial line did not carry the marker. When
+/// the screen carried the marker, a missing serial marker is a serial copy that did not arrive in
+/// time; a marker missing from both is a boot failure. When anything has failed (the screen, per
 /// `screen_ok`, or this), the transcript's tail is printed.
 fn serial_control_holds(transcript: &str, screen_ok: bool) -> bool {
     let serial_ok = serial_console::HEADS.self_test().is_in(transcript);
