@@ -1,7 +1,8 @@
 /*
  * c_library_contract.c -- what nife's C library promises for the pieces fio 3.40 needed
- * (milestone 833 (the same storage benchmark on nife and Linux, by porting real fio)), and for
- * the scanf family.
+ * (milestone 833 (the same storage benchmark on nife and Linux, by porting real fio)), for
+ * the scanf family, seek and stat through a grant, the wall clock, `malloc`, a `double` through
+ * `printf`'s varargs, and `errno` on a refused grant.
  *
  * Written for the purpose, so it fetches nothing. `cargo xtask test` builds it
  * (helpers/build-c-library-contract.sh) for the legs it boots, as milestone 869 (the C library's
@@ -34,6 +35,7 @@
 #include <sys/resource.h>
 #include <sys/select.h>
 #include <sys/shm.h>
+#include <sys/stat.h>
 #include <sys/utsname.h>
 #include <syslog.h>
 #include <time.h>
@@ -412,6 +414,95 @@ static void check_fscanf(void) {
     scan_group("fscanf: a pipe is left after what was consumed");
 }
 
+static void check_seek_and_stat(void) {
+    const char *path = "contract-seek";
+    int fd = open(path, O_CREAT | O_TRUNC | O_RDWR, 0600);
+    if (fd < 0) {
+        check(0, "seek through a grant", "open failed");
+        check(0, "seek before the start", "open failed");
+        check(0, "stat through a grant", "open failed");
+        check(0, "fstat through a grant", "open failed");
+        return;
+    }
+    int wrote = write(fd, "0123456789", 10) == 10;
+    char buf[4] = {0};
+    int good = wrote && lseek(fd, 4, SEEK_SET) == 4 && read(fd, buf, 1) == 1 && buf[0] == '4'
+               && lseek(fd, 0, SEEK_END) == 10 && lseek(fd, -2, SEEK_CUR) == 8
+               && read(fd, buf, 2) == 2 && memcmp(buf, "89", 2) == 0;
+    check(good, "seek through a grant", "a seek or read answered wrong");
+    errno = 0;
+    check(lseek(fd, -1, SEEK_SET) == -1 && errno == EINVAL, "seek before the start",
+          "was not EINVAL");
+    struct stat st;
+    memset(&st, 0, sizeof st);
+    check(stat(path, &st) == 0 && S_ISREG(st.st_mode) && st.st_size == 10,
+          "stat through a grant", "the file was not a 10-byte regular file");
+    memset(&st, 0, sizeof st);
+    check(fstat(fd, &st) == 0 && S_ISREG(st.st_mode) && st.st_size == 10,
+          "fstat through a grant", "the file was not a 10-byte regular file");
+    close(fd);
+    unlink(path);
+}
+
+static void check_wall_clock(void) {
+    time_t t1 = time(NULL);
+    struct timespec rt;
+    memset(&rt, 0, sizeof rt);
+    int got = clock_gettime(CLOCK_REALTIME, &rt);
+    long long diff = (long long)t1 - (long long)rt.tv_sec;
+    if (diff < 0) diff = -diff;
+    check(t1 >= 1767225600 && t1 < 4102444800 && got == 0 && rt.tv_sec >= 1767225600
+              && rt.tv_sec < 4102444800 && rt.tv_nsec >= 0 && rt.tv_nsec <= 999999999
+              && diff <= 2,
+          "wall clock", "not in 2026-2100, or time and clock_gettime disagree");
+    time_t t2 = 0;
+    int wrote = time(&t2) == t2;
+    time_t t3 = time(NULL);
+    long long diff2 = (long long)t2 - (long long)t3;
+    if (diff2 < 0) diff2 = -diff2;
+    check(wrote && diff2 <= 2, "time writes its argument",
+          "it did not write t2 or it disagreed");
+}
+
+static void check_malloc(void) {
+    unsigned char *p = malloc(64);
+    int ok = p != NULL && (uintptr_t)p % 16 == 0;
+    if (p != NULL) memset(p, 0x5a, 64);
+    unsigned char *q = ok ? realloc(p, 256) : NULL;
+    ok = ok && q != NULL && (uintptr_t)q % 16 == 0 && q[0] == 0x5a && q[63] == 0x5a;
+    check(ok, "malloc and realloc", "NULL, misaligned, or lost its bytes");
+    if (q != NULL) {
+        free(q);
+    } else {
+        free(p);
+    }
+    unsigned char *z = calloc(32, 4);
+    int zero = z != NULL;
+    if (z != NULL) {
+        for (size_t i = 0; i < 128; i++) {
+            if (z[i] != 0) zero = 0;
+        }
+    }
+    check(zero, "calloc zeroes", "NULL or not all zero");
+    free(z);
+}
+
+static void check_printf_double(void) {
+    char buf[32] = {0};
+    int n = snprintf(buf, sizeof buf, "%.2f %.3f", 1.5, -2.625);
+    check(n == 11 && strcmp(buf, "1.50 -2.625") == 0, "printf double through varargs",
+          "the formatted doubles were wrong");
+}
+
+static void check_refused_grant(void) {
+    errno = 0;
+    check(mkdir("contract-refused", 0700) == -1 && errno == EACCES,
+          "refused grant: mkdir without DESCEND", "it was not EACCES");
+    errno = 0;
+    check(open("../contract-escape", O_CREAT | O_WRONLY, 0600) == -1 && errno == ENAMETOOLONG,
+          "refused grant: leaving the grant", "it was not ENAMETOOLONG");
+}
+
 int main(void) {
     check_scanf();
     check_fscanf();
@@ -421,6 +512,11 @@ int main(void) {
     check_sync_write();
     check_uname();
     check_refusals();
+    check_seek_and_stat();
+    check_wall_clock();
+    check_malloc();
+    check_printf_double();
+    check_refused_grant();
     printf("contract: %d failed\n", failed);
     return failed != 0;
 }
