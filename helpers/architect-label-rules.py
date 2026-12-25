@@ -40,8 +40,10 @@ it runs `git` (`--label`), and a dependency finding is kept once per package eve
 manifests make the same change (`drop_manifest_echoes`, both nife#4947).
 
 While a rule still fires, only calef's ruling releases the hold; a provisional ruling by the
-repository owner is a recommendation. A false match that text can prove false is fixed here, with a
-fixture. The labeler takes back a label a bot added when no rule fires any longer and the pull
+repository owner is a recommendation. A ruling that names the covered changes releases it for the
+head its final review read (`ruling.py release` in nifeos/agent_workflow; the merge drain leaves
+that head alone and adds the label back on any later commit), and a change that no ruling names
+still holds. A false match that text can prove false is fixed here, with a fixture. The labeler takes back a label a bot added when no rule fires any longer and the pull
 request holds no ask or ruling (`helpers/architect-label-unflag.sh`).
 
 # The six rules (the brief's wording; this file is the one place that has to agree with it)

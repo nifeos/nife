@@ -602,7 +602,8 @@ NM_QUERY='query($owner: String!, $name: String!, $labelled: String!, $budget: St
     pullRequests(states: OPEN, first: 100, orderBy: {field: CREATED_AT, direction: DESC}) { nodes {
       number isDraft baseRefName isCrossRepository headRefName headRefOid createdAt mergeable body url
       labels(first: 30) { nodes { name } }
-      comments(last: 30) { nodes { createdAt url body } }
+      comments(last: 30) { nodes { createdAt url body authorAssociation lastEditedAt author { __typename login } editor { login } } }
+      reviews(last: 30) { nodes { url state body commit { oid } authorAssociation lastEditedAt author { __typename login } editor { login } } }
       autoMergeRequest { enabledAt }
       removed: timelineItems(last: 1, itemTypes: [REMOVED_FROM_MERGE_QUEUE_EVENT]) { nodes { ... on RemovedFromMergeQueueEvent { createdAt reason beforeCommit { oid parents(first: 2) { nodes { oid } } } } } }
       added: timelineItems(last: 1, itemTypes: [ADDED_TO_MERGE_QUEUE_EVENT]) { nodes { ... on AddedToMergeQueueEvent { createdAt } } }
@@ -613,7 +614,7 @@ NM_QUERY='query($owner: String!, $name: String!, $labelled: String!, $budget: St
     issues(states: OPEN, first: 50, orderBy: {field: CREATED_AT, direction: DESC}) { nodes {
       number createdAt url body
       labels(first: 30) { nodes { name } }
-      comments(last: 30) { nodes { createdAt url body } }
+      comments(last: 30) { nodes { createdAt url body authorAssociation lastEditedAt author { __typename login } editor { login } } }
       labelEvents: timelineItems(last: 20, itemTypes: [LABELED_EVENT]) { nodes { ... on LabeledEvent { createdAt label { name } } } }
     } }
     refs(refPrefix: "refs/heads/", first: 100) { nodes {
@@ -778,7 +779,7 @@ Any of these takes the label off."
 
 $rules
 
-So the drain added \`needs-architect\` (calef's ruling on #1792: the bot adds, and only flags removals). An answer is the ruling (\"nothing like that moved\" on a false positive included), and so is one calef already gave on this surface: record it with \`script/record-ruling $1\`. While a rule still fires, only calef's ruling releases this hold. The repository owner leaves the label on and posts its reading of the diff as a recommendation; a provisional ruling releases nothing, and the merge drain adds back a label removed by hand. A lane that knows more than the rule does posts one \`Ask:\` comment in the fixed form (nifeos/agent_workflow \`skills/writing/SKILL.md\`, \"Asking for a ruling\") and leaves the labels alone; the repository owner reviews the ask with the label on and posts its reading as a recommendation. A hold with no ask is flagged \`hold-no-ask\` after $NM_MINUTES minutes."
+So the drain added \`needs-architect\` (calef's ruling on #1792: the bot adds, and only flags removals). An answer is the ruling (\"nothing like that moved\" on a false positive included), and so is one calef already gave on this surface: record it with \`script/record-ruling $1\`. While a rule still fires, only calef's ruling releases this hold. When his ruling names each covered change, a final review at the current head lists each with its ruling and \`ruling.py release\` in nifeos/agent_workflow posts the release and takes the label off, the drain leaves that head alone, and any later commit holds again. A change that no ruling names still holds. The repository owner leaves the label on and posts its reading of the diff as a recommendation; a provisional ruling releases nothing, and the merge drain adds back a label removed by hand. A lane that knows more than the rule does posts one \`Ask:\` comment in the fixed form (nifeos/agent_workflow \`skills/writing/SKILL.md\`, \"Asking for a ruling\") and leaves the labels alone; the repository owner reviews the ask with the label on and posts its reading as a recommendation. A hold with no ask is flagged \`hold-no-ask\` after $NM_MINUTES minutes."
 		;;
 	missing-check)
 		head=$(printf '%s' "$c" | jq -r '.head')
@@ -910,7 +911,8 @@ needs_maintainer() {
 		blockers=$(printf '%s' "$blockers" | jq -c --arg n "$num" --argjson s "$states" '. + {($n): $s}')
 	done
 
-	# The architect-label rules on each head with no hold or ruling label, spliced into its node as
+	# The architect-label rules on each head with no hold or ruling label and no valid release for
+	# that head, spliced into its node as
 	# `architectSurface` (the `surface-no-hold` cause). A head this checkout lacks (a fork's), or a
 	# diff the rules cannot read, is skipped here: architect-label.yml labels the unexamined case on
 	# push, and this pass is its backstop, not its replacement.
