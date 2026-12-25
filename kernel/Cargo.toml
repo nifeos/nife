@@ -179,7 +179,7 @@ memory_address_kinds = { version = "0.1.0-pre.1", git = "https://github.com/part
 # handoff and the driver's bring-up report are `driver_process_contract`'s.
 extensible_host_controller_interface = { version = "0.1.0-pre.10", git = "https://github.com/partsfoundry/extensible_host_controller_interface", rev = "2ae91133576c43cb04a7e8564a0ebbcb1e2a36f8" }
 static_elf = "0.1.0"
-page_frames = { version = "0.1.0", git = "https://github.com/partsfoundry/page_frames", rev = "1554790c81baffbe94d0bb292bbf494729d944b9" }
+page_frames = { version = "0.1.0", git = "https://github.com/partsfoundry/page_frames", rev = "6584a26b2ab8b6706f221cea7879dfffcf9bcae8" }
 intrusive_queue = { version = "0.1.0-pre.2", git = "https://github.com/partsfoundry/intrusive_queue", rev = "d6724834611b9a00f26280f684fbeb7b57eadf13" }
 inter_process_communication = { version = "0.1.0", git = "https://github.com/nifeos/inter_process_communication", rev = "998fbec1ed17e836a6fc4263a53ad308d040903b" }
 # What machine is this (milestone 60). The kernel reads the device tree and the ID registers; every

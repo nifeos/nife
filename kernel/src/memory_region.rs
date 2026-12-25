@@ -8,6 +8,7 @@
 //! `Error::OutOfMemory` collapses three causes into one code (DECISIONS §119 (splitting
 //! `OutOfMemory`'s three causes is declined for want of a customer)); see the note.
 
+use memory_address_kinds::PhysicalMemoryAddress;
 use memory_regions::{CeilingReached, PageUse, RegionKey, RegionTable};
 pub use memory_regions::{Ceilings, Counted, ObjectKind};
 use page_frames::{FRAME_BYTES, PageFrame};
@@ -79,7 +80,9 @@ pub fn create(pages: u64) -> Option<u64> {
 ///
 /// Name: provisional.
 pub fn create_with_ceilings(pages: u64, ceilings: Ceilings) -> Option<u64> {
-    let base = memory::alloc_contiguous(pages as usize)?.physical_address();
+    let base = memory::alloc_contiguous(pages as usize)?
+        .physical_address()
+        .get();
 
     let name = {
         let mut table = REGIONS.lock();
@@ -94,7 +97,8 @@ pub fn create_with_ceilings(pages: u64, ceilings: Ceilings) -> Option<u64> {
         // other shortage. Slots are reused, but this refusal can come with fewer than
         // `MAXIMUM_REGIONS` live, so no caller may treat it as unreachable.
         for i in 0..pages {
-            memory::free(PageFrame::from_physical_address(base + i * FRAME_BYTES));
+            let page = PhysicalMemoryAddress::new(base + i * FRAME_BYTES);
+            memory::free(PageFrame::from_physical_address(page));
         }
     }
     name
@@ -527,7 +531,8 @@ pub fn destroy(region: u64) -> bool {
         // `destroy_outcome` guarantees only roots reach this path, which is what makes double-free
         // impossible: a page reaches the allocator only through the one root that owns it.
         for i in 0..pages {
-            memory::free(PageFrame::from_physical_address(base + i * FRAME_BYTES));
+            let page = PhysicalMemoryAddress::new(base + i * FRAME_BYTES);
+            memory::free(PageFrame::from_physical_address(page));
         }
     } else {
         // A child region: its pages return to the parent, never the allocator. The LIFO test and the

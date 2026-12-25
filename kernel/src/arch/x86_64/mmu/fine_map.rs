@@ -9,6 +9,8 @@
 //! Name: provisional (lane `maintainer/last-three-over-2000`, 2026-10-12 UTC), for the module and
 //! the file.
 
+use memory_address_kinds::PhysicalMemoryAddress;
+
 use super::*;
 
 /// **Which mapping [`map_everything`] was making when the mapper refused, and what else claims the
@@ -85,7 +87,7 @@ pub(super) type KernelMapper = Mapper<
 
 /// A frame for a new kernel page table, or `None` when no frame is free.
 pub(super) fn table_frame() -> Option<PhysicalMemoryAddress> {
-    memory::alloc().map(|f| PhysicalMemoryAddress::new(f.physical_address()))
+    memory::alloc().map(|f| f.physical_address())
 }
 
 /// Build every mapping the kernel needs. Mirrors the aarch64 and RISC-V `map_everything`, and the

@@ -11,9 +11,10 @@ Expected to fail: the free count after the second spawn is one frame short. Meas
 (UTC) on aarch64: red with "a std spawn kept 1 frames after it was handed back".
 
 diff --git a/system_tests/src/user/std_service.rs b/system_tests/src/user/std_service.rs
+index 1c24288854..88ad5f2c3e 100644
 --- a/system_tests/src/user/std_service.rs
 +++ b/system_tests/src/user/std_service.rs
-@@ -288,8 +288,9 @@
+@@ -334,8 +334,10 @@ fn spawn_std(
      // through the reserved tail past `PAGE_CONTENT_BYTES` (`ConfigurationPage` only ever reads the first
      // `PAGE_CONTENT_BYTES`, but a frame's contents are otherwise unspecified until written). The retype
      // zeroes it.
@@ -21,7 +22,8 @@ diff --git a/system_tests/src/user/std_service.rs b/system_tests/src/user/std_se
 -        .expect("no frame for the std program's config page");
 +    let config_phys = crate::memory::alloc_zeroed()
 +        .expect("no frame for the std program's config page")
-+        .physical_address();
++        .physical_address()
++        .get();
      // SAFETY: `config_phys` is that fresh frame, direct-mapped and owned by nobody else, and
      // `config_bytes` is `PAGE_CONTENT_BYTES` long, far under `FRAME_BYTES`.
      unsafe {

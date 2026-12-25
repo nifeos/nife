@@ -320,7 +320,8 @@ fn map_the_archive(space: &mut AddressSpace, archive: &[u8], archive_pages: u64)
 fn map_a_clock_page(space: &mut AddressSpace) -> u64 {
     let phys = crate::memory::alloc_zeroed()
         .expect("no frame for a clock page")
-        .physical_address();
+        .physical_address()
+        .get();
     // SAFETY: a frame this test just allocated, named through the direct map.
     unsafe { moho_abi::clock::ClockWriter::new(mmu::phys_to_virt(phys) as *mut _) }.initialize();
     space

@@ -1578,14 +1578,15 @@ impl RegionRun {
 
     fn assert_all(&self, used: bool, what: &str) {
         for i in 0..self.pages {
-            let frame = page_frames::PageFrame::from_physical_address(
+            let address = memory_address_kinds::PhysicalMemoryAddress::new(
                 self.base + i * page_frames::FRAME_BYTES,
             );
+            let frame = page_frames::PageFrame::from_physical_address(address);
             assert_eq!(
                 crate::memory::is_page_frame_used(frame),
                 Some(used),
                 "{what}: frame {:#x} (page {i} of the {}-page run at {:#x})",
-                frame.physical_address(),
+                frame.physical_address().get(),
                 self.pages,
                 self.base,
             );

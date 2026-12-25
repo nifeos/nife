@@ -295,14 +295,14 @@ pub fn initialize() {
         .physical_address();
     // SAFETY: a fresh frame; zero it before the hardware can ever walk it.
     unsafe {
-        (*phys_to_ptr(PhysicalMemoryAddress::new(root))).entries = [0; page_tables::ENTRIES];
+        (*phys_to_ptr(root)).entries = [0; page_tables::ENTRIES];
     }
 
     // SAFETY: `root` is zeroed and page-aligned; `phys_to_ptr` is valid because the boot table's
     // direct-map gigapages cover all of RAM (so every frame the mapper allocates is addressable).
     let mut mapper = unsafe {
         Mapper::<_, _, Format>::new(
-            PhysicalMemoryAddress::new(root),
+            root,
             Half::High,
             table_frame as fn() -> _,
             phys_to_ptr as fn(_) -> _,
@@ -313,9 +313,9 @@ pub fn initialize() {
     verify(&mapper);
 
     // SAFETY: the fine map covers this function's code, its stack, and the UART; we checked.
-    unsafe { install(root) };
+    unsafe { install(root.get()) };
 
-    KERNEL_ROOT.store(root, Ordering::Relaxed);
+    KERNEL_ROOT.store(root.get(), Ordering::Relaxed);
 
     // Probe after `install`, against the real kernel root.
     ASID_BITS.store(probe_asid_bits(), Ordering::Relaxed);
@@ -464,7 +464,7 @@ type KernelMapper = Mapper<
 
 /// A frame for a new kernel page table, or `None` when no frame is free.
 fn table_frame() -> Option<PhysicalMemoryAddress> {
-    memory::alloc().map(|f| PhysicalMemoryAddress::new(f.physical_address()))
+    memory::alloc().map(|f| f.physical_address())
 }
 
 /// Build every mapping the kernel needs in `m`: the direct map of RAM, the W^X kernel sections, the
@@ -1150,7 +1150,7 @@ pub(crate) fn map_page(va: u64, pa: u64, flags: Flags) -> Result<(), MapError> {
     let mut table_created = false;
     let (page, pa) = (VirtualCpuAddress::new(va), PhysicalMemoryAddress::new(pa));
     let result = kernel_mapper(|| {
-        let frame = memory::alloc().map(|f| PhysicalMemoryAddress::new(f.physical_address()));
+        let frame = memory::alloc().map(|f| f.physical_address());
         table_created |= frame.is_some();
         frame
     })

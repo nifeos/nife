@@ -549,6 +549,7 @@ fn zeroed_frames(count: usize, what: &str) -> u64 {
     crate::memory::alloc_contiguous_zeroed(count)
         .unwrap_or_else(|| panic!("no {count} frame(s) for the AMD-Vi {what}"))
         .physical_address()
+        .get()
 }
 
 /// **What a unit's exclusion registers held when this kernel cleared them**: the raw Exclusion Base
@@ -1864,7 +1865,8 @@ mod tests {
 
         let dma = crate::memory::alloc_zeroed()
             .expect("no DMA frame")
-            .physical_address();
+            .physical_address()
+            .get();
         let id = crate::virtual_io::register(
             crate::virtual_io::Transport::pci(&forger),
             PhysicalMemoryAddress::new(dma),
@@ -1922,6 +1924,7 @@ mod tests {
         while take_fault().is_some() {}
         super::super::interrupts::restore(was);
         crate::virtual_io::unregister(id);
+        let dma = PhysicalMemoryAddress::new(dma);
         crate::memory::free(page_frames::PageFrame::from_physical_address(dma));
     }
 

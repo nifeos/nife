@@ -138,7 +138,10 @@ fn an_asid_flush_reaches_the_other_cpus() {
     let fresh = crate::memory::alloc().expect("out of memory");
     // SAFETY: the allocator just handed us this frame exclusively; the direct map reaches it.
     unsafe {
-        core::ptr::write_volatile(mmu::phys_to_virt(fresh.physical_address()) as *mut u8, NEW);
+        core::ptr::write_volatile(
+            mmu::phys_to_virt(fresh.physical_address().get()) as *mut u8,
+            NEW,
+        );
     };
 
     let probe = sched::spawn_on(target, move || {
@@ -151,7 +154,7 @@ fn an_asid_flush_reaches_the_other_cpus() {
         "the probe never cached the translation on core {target}",
     );
 
-    remap_with_no_invalidation(&space, VA, fresh.physical_address());
+    remap_with_no_invalidation(&space, VA, fresh.physical_address().get());
 
     mmu::flush_asid(asid);
     handshake.stage.store(2, Ordering::SeqCst);
@@ -390,7 +393,10 @@ fn an_installed_space_stays_installed_across_a_timer_tick() {
     }
 
     let mut space = AddressSpace::new(2).expect("no address space");
-    let frame = crate::memory::alloc().expect("no frame").physical_address();
+    let frame = crate::memory::alloc()
+        .expect("no frame")
+        .physical_address()
+        .get();
     space
         .map_physical(
             VA,
@@ -443,7 +449,8 @@ fn an_installed_space_stays_installed_across_a_timer_tick() {
         "the competitors never stopped",
     );
     drop(space);
-    crate::memory::free(PageFrame::from_physical_address(frame));
+    let freed = PhysicalMemoryAddress::new(frame);
+    crate::memory::free(PageFrame::from_physical_address(freed));
 
     let Some(seen) = seen else {
         panic!(

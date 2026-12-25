@@ -113,14 +113,16 @@ pub(crate) fn start(
     }
     let transfer_phys = crate::memory::alloc_contiguous_zeroed(block::TRANSFER_BLOCKS)
         .ok_or(NotStarted::NoMemory)?
-        .physical_address();
+        .physical_address()
+        .get();
 
     let mut frames = [0u64; EXTRA_STACK_PAGES];
     for f in &mut frames {
         // Zeroed, as every stack page is: nothing of a previous owner sits in the server's frames.
         *f = crate::memory::alloc_zeroed()
             .ok_or(NotStarted::NoMemory)?
-            .physical_address();
+            .physical_address()
+            .get();
     }
     let stack = stack_maps(frames);
 

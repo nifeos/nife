@@ -1,4 +1,5 @@
 use driver_process_contract::display;
+use memory_address_kinds::PhysicalMemoryAddress;
 use painter_fixture::{NO_MISMATCH, PAINTED, expected_checksum};
 
 use super::*;
@@ -493,7 +494,8 @@ fn a_firmware_screen_shows_the_terminal_through_the_framebuffer_driver() {
     let frames = bytes.div_ceil(FRAME_BYTES as usize);
     let phys = crate::memory::alloc_contiguous_zeroed(frames)
         .expect("no frames for a pretend screen")
-        .physical_address();
+        .physical_address()
+        .get();
     let at = |offset: usize| (mmu::phys_to_virt(phys) + OFFSET) as usize + offset;
     for i in 0..bytes - OFFSET as usize {
         // SAFETY: inside the frames just allocated, which nothing else has a name for yet.
@@ -592,13 +594,10 @@ fn a_firmware_screen_shows_the_terminal_through_the_framebuffer_driver() {
     // screen are frames rather than regions, and are freed only after both are gone.
     w.held
         .release_or_fail("the framebuffer driver and its terminal");
-    for k in 0..w.surface_frames {
-        crate::memory::free(PageFrame::from_physical_address(
-            w.surface + k * FRAME_BYTES,
-        ));
-    }
-    crate::memory::free(PageFrame::from_physical_address(w.out));
-    for k in 0..frames as u64 {
-        crate::memory::free(PageFrame::from_physical_address(phys + k * FRAME_BYTES));
+    let surface = (0..w.surface_frames).map(|k| w.surface + k * FRAME_BYTES);
+    let pretend_screen = (0..frames as u64).map(|k| phys + k * FRAME_BYTES);
+    for address in surface.chain([w.out]).chain(pretend_screen) {
+        let page = PhysicalMemoryAddress::new(address);
+        crate::memory::free(PageFrame::from_physical_address(page));
     }
 }

@@ -1027,7 +1027,8 @@ mod tests {
 
         let dma = crate::memory::alloc_zeroed()
             .expect("no DMA frame")
-            .physical_address();
+            .physical_address()
+            .get();
         let id = crate::virtual_io::register(
             crate::virtual_io::Transport::pci(&forger),
             PhysicalMemoryAddress::new(dma),
@@ -1088,6 +1089,7 @@ mod tests {
         imsic_clear(victim);
         crate::arch::interrupts::restore(was);
         crate::virtual_io::unregister(id);
+        let dma = PhysicalMemoryAddress::new(dma);
         crate::memory::free(page_frames::PageFrame::from_physical_address(dma));
         forget_no_functions();
 
