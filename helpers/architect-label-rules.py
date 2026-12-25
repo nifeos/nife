@@ -2734,14 +2734,15 @@ def drop_ruled(findings, head, base, ruled, blob):
     read it. The test is the whole file, so a branch that changes the ruled file any further still
     fires on it. Measured 2026-11-11 (UTC): #3450 merged #3434's branch and was held for #3434's
     §130 (how the userspace clock service reads the x86 CMOS RTC) edit, which #3434's
-    ruling covers; both blobs match. `blob(rev, path)` is `git_blob`, injected so the selftest needs
-    no repository.
+    ruling covers; both blobs match. A file whose blob this diff does not change (a mode change) is
+    never covered: every pull request that leaves the file alone holds the same blob.
+    `blob(rev, path)` is `git_blob`, injected so the selftest needs no repository.
     """
     kept, covered = [], []
     for rule, path, detail in findings:
         by = None
         for number, r_head, r_bases in ruled:
-            if (blob(head, path) is not None and blob(head, path) == blob(r_head, path)
+            if (blob(head, path) not in (None, blob(base, path)) and blob(head, path) == blob(r_head, path)
                     and any(blob(base, path) == blob(rb, path) for rb in r_bases)):
                 by = number
                 break
@@ -6684,7 +6685,7 @@ diff --git a/crates/nifefs/src/b.rs b/crates/nifefs/src/b.rs
     blobs = {('H', 'd/130.md'): 'new130', ('R', 'd/130.md'): 'new130', ('B', 'd/130.md'): 'old130',
              ('RB', 'd/130.md'): 'old130', ('H', 'd/4.md'): 'new4', ('R', 'd/4.md'): 'old4',
              ('B', 'd/4.md'): 'old4', ('RB', 'd/4.md'): 'old4',
-             ('H2', 'd/130.md'): 'newer130'}
+             ('H2', 'd/130.md'): 'newer130', ('H3', 'd/4.md'): 'old4'}
     blob = lambda rev, path: blobs.get((rev, path))
     found = [('decisions', 'd/130.md', 'a'), ('decisions', 'd/4.md', 'b')]
     kept, covered = drop_ruled(found, 'H', 'B', [('3434', 'R', ['RB'])], blob)
@@ -6697,6 +6698,11 @@ diff --git a/crates/nifefs/src/b.rs b/crates/nifefs/src/b.rs
     print(f"  {'ok  ' if ok else 'FAIL'}  ruled: the ruled file changed any further still fires")
     if not ok:
         bad.append(f"drop_ruled changed further: {kept!r}")
+    kept, covered = drop_ruled(found[1:], 'R', 'B', [('3434', 'H3', ['RB'])], blob)
+    ok = kept == found[1:] and not covered
+    print(f"  {'ok  ' if ok else 'FAIL'}  ruled: a file whose contents this diff leaves alone is not covered")
+    if not ok:
+        bad.append(f"ruled: a file whose contents this diff leaves alone is not covered: {kept!r} {covered!r}")
     # One finding per instructions file, whatever shape git gives the change.
     for name, diff_text, want in (
             ('decisions: AGENTS.md renamed away is asked about by its own name',
