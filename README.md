@@ -5,8 +5,8 @@
 
 A capability microkernel in Rust, built from the first instruction. Every driver and server is an
 ordinary process, and the kernel allocates no memory of its own. It boots on aarch64, riscv64 and
-x86_64, under emulation and on real silicon, and it runs unmodified `ripgrep`
-from crates.io ([notes/ripgrep-on-nife.md](https://github.com/nifeos/record/blob/main/notes/ripgrep-on-nife.md)).
+x86_64 under emulation, and on riscv64 and x86_64 hardware, and it runs unmodified `ripgrep` from
+crates.io ([notes/ripgrep-on-nife.md](https://github.com/nifeos/record/blob/main/notes/ripgrep-on-nife.md)).
 
 It is a demonstrator, per §14 (the project's direction): built to stand next to Linux, macOS and
 seL4 on the primitives that define an operating system. The security-critical logic carries
