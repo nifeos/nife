@@ -690,6 +690,7 @@ case "$STUB_CARGO_MODE" in
         exec sleep 600
         ;;
     sleep-fail)
+        case "$PWD" in */work/quiet-replay) exit 1 ;; esac
         echo $$ > "$STUB_CARGO_PID"
         if [ -n "${STUB_CARGO_HOLD:-}" ]; then
             while [ ! -e "$STUB_CARGO_HOLD" ] && [ -d "${STUB_CARGO_HOLD%/*}" ]; do sleep 0.1; done
