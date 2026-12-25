@@ -26,7 +26,7 @@ pub(super) fn window_image_boots(arch: &str) -> bool {
     LARGE_IMAGE_BOOT.store(true, std::sync::atomic::Ordering::Relaxed);
     let passed = swish_check_boot(arch, SWISH_CHECK_WINDOW_IMAGE_BOOT, true, None);
     LARGE_IMAGE_BOOT.store(false, std::sync::atomic::Ordering::Relaxed);
-    passed && crate::disk_check::installed_table_after_run(arch, false)
+    passed && crate::disk_check::installed_table_after_run(arch, None)
 }
 
 /// **Whether the boot being started is [`large_image_boots`]'s**, which [`swish_check_runner`]

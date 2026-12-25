@@ -45,6 +45,7 @@ mod icount;
 mod inbound;
 mod inspect;
 mod install;
+mod installed_files;
 mod manual;
 mod measure;
 mod network_bench;
