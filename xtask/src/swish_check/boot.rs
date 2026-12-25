@@ -94,7 +94,33 @@ pub(super) fn swish_check_leg(arch: &str) -> bool {
                 .iter()
                 .all(|&hubs| usb_keyboard_boot(arch, hubs)))
         && (one_boot || lease_boots(arch))
-        && crate::disk_check::installed_table_after_run(arch, installed)
+        && crate::disk_check::installed_table_after_run(
+            arch,
+            installed
+                .then(|| installed_from(arch))
+                .as_ref()
+                .map(|p| &p[..]),
+        )
+}
+
+/// Where the packages a leg's disk is seeded from are: the composed image's recipe packages under
+/// `--composed`, and `target/packages` otherwise.
+///
+/// Name: provisional, minted 2026-12-25 (UTC) by lane/5313-installed-files.
+pub(super) fn leg_packages(arch: &str) -> std::path::PathBuf {
+    if composed() {
+        crate::base_image::composed_directory(arch).join(crate::base_image::RECIPES)
+    } else {
+        crate::host::workspace_root().join("target/packages")
+    }
+}
+
+/// The directories holding every package a leg's boots can install from: [`leg_packages`], and the
+/// package source the gate serves, for the versions only it has.
+///
+/// Name: provisional, minted 2026-12-25 (UTC) by lane/5313-installed-files.
+pub(super) fn installed_from(arch: &str) -> [std::path::PathBuf; 2] {
+    [leg_packages(arch), crate::disk::package_source_dir(arch)]
 }
 
 /// **Whether `script` types a `jig install`**, the only line that writes the installed-programs
@@ -768,12 +794,7 @@ fn build_leg(arch: &str, fresh: bool) -> bool {
         }
         return mkdisk()
             && make_file_disk_of(disk_mebibytes)
-            && crate::disk::seed_installed(
-                arch,
-                &archive,
-                &crate::base_image::composed_directory(arch).join(crate::base_image::RECIPES),
-                window_image,
-            );
+            && crate::disk::seed_installed(arch, &archive, &leg_packages(arch), window_image);
     }
     !fresh
         || if x86 {
@@ -797,7 +818,7 @@ fn build_leg(arch: &str, fresh: bool) -> bool {
     && crate::disk::seed_installed(
         arch,
         &leg_archive(arch),
-        &crate::host::workspace_root().join("target/packages"),
+        &leg_packages(arch),
         window_image,
     )
     && (x86
