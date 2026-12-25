@@ -33,7 +33,8 @@ usage: script/verify [cargo kani argument...]                 prove every crate 
        script/verify --parallel [N]                           prove the table, N shards at a time
        script/verify --affected-since <base-ref>              say whether a change needs proofs
 
-Every form that proves first installs the Kani that .kani-version pins, replacing the one in the home directory.
+Every form that proves first installs the Kani that .kani-version pins, replacing the one in
+the home directory, unless VERIFY_CARGO_KANI names another cargo kani to run.
 USAGE
 	exit 0
 	;;
