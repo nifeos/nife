@@ -75,12 +75,12 @@ const E_SECOND_WORD: u64 = 0x07;
 const E_VERSION: u64 = 0x08;
 
 // SAFETY: the `MAP` loop in `_start` maps `display::SURFACE_PAGE_FRAMES` frames
-// (`display::SURFACE_BYTES` bytes) read/write at `SURFACE_VA` before any pixel is touched, shared
-// only with the driver (milestone 139 round 4: this collapsed the two hand-rolled
-// `read_volatile`/`write_volatile` functions below into one window construction, the same shape
-// round 1's `MappedWindow` cluster used). Constructing a window touches no memory, so declaring it
-// before the loop that maps the frames is fine; nothing reads or writes through it until after that
-// loop succeeds.
+// (`display::SURFACE_BYTES` bytes)
+// read/write at `SURFACE_VA` before any pixel is touched, shared only with the driver (milestone 139
+// round 4: this collapsed the two hand-rolled `read_volatile`/`write_volatile` functions below into
+// one window construction, the same shape round 1's `MappedWindow` cluster used). Constructing a
+// window touches no memory, so declaring it before the loop that maps the frames is fine; nothing
+// reads or writes through it until after that loop succeeds.
 const SURFACE: MappedWindow =
     unsafe { MappedWindow::new(SURFACE_VA, display::SURFACE_BYTES as u64) };
 
