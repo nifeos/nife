@@ -289,10 +289,7 @@ fn probe_across_the_flush(handshake: &AsidFlushProbe, installed: u64, va: u64) {
 /// Move `va` in `space` onto `frame` with NO per-address invalidation, so `flush_asid` is the only
 /// announcement in the system and the test measures it alone.
 fn remap_with_no_invalidation(space: &AddressSpace, va: u64, frame: u64) {
-    let (root, va) = (
-        PhysicalMemoryAddress::new(space.root()),
-        VirtualCpuAddress::new(va),
-    );
+    let (root, va) = (space.root(), VirtualCpuAddress::new(va));
     // SAFETY: `space.root()` is this live space's low-half root, and the direct map makes
     // `phys_to_ptr` valid for its tables. `|| None`: the tables reaching `VA` already exist, so
     // the mapper never allocates.

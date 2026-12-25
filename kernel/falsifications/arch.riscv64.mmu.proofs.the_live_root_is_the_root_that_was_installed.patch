@@ -17,9 +17,9 @@ diff --git a/src/arch/riscv64/mmu.rs b/src/arch/riscv64/mmu.rs
 @@ -68,7 +68,7 @@ unsafe fn write_satp(satp: u64) {
  
  /// The physical address of the currently-installed root page table (`satp.PPN << 12`).
- fn current_root_pa() -> u64 {
--    (read_satp() & SATP_PPN_MASK) << 12
-+    (read_satp() & SATP_PPN_MASK) << 10
+ fn current_root_pa() -> PhysicalMemoryAddress {
+-    PhysicalMemoryAddress::new((read_satp() & SATP_PPN_MASK) << 12)
++    PhysicalMemoryAddress::new((read_satp() & SATP_PPN_MASK) << 10)
  }
  
  /// The base of the kernel's virtual address space, the Sv39 high half (bits 63:38 all one). Must
