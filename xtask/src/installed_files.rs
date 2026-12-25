@@ -12,6 +12,9 @@
 //! digest picks the package**: the gate's package source serves a tampered `uptime` under its
 //! genuine name, so a file name alone does not say which build an install took.
 //!
+//! After a rollback, a lost generation numbered above the live one is not seen, because the table
+//! does not record the highest number.
+//!
 //! Name: provisional, minted 2026-12-25 (UTC) by lane/5313-installed-files.
 
 use std::collections::BTreeSet;
@@ -74,6 +77,48 @@ pub(crate) fn installed_files(
         return Err("no generation names a program jig installed".into());
     }
     Ok(compared.into_iter().map(|(path, _)| path).collect())
+}
+
+/// **Whether generation 2 is generation 1 with one install added**, and how many rows it kept.
+/// `first` and `second` are the two generations' texts: every row of `first` must be in `second`
+/// unchanged, and `second` must add at least one row, each of `package` at `version`. `Err` says
+/// which does not hold.
+///
+/// Name: provisional, minted 2026-12-25 (UTC) by lane/5313-launch-volume-install.
+pub(crate) fn one_install_added(
+    first: &str,
+    second: &str,
+    package: &str,
+    version: &str,
+) -> Result<usize, String> {
+    let rows = |name: u32, text| {
+        let rows = installed_programs::entries(text)
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| format!("generation {name} is unreadable: {e:?}"))?;
+        if rows.is_empty() {
+            return Err(format!("generation {name} has no row"));
+        }
+        Ok(rows)
+    };
+    let first = rows(1, first)?;
+    let second = rows(2, second)?;
+    if let Some(lost) = first.iter().find(|row| !second.contains(row)) {
+        return Err(format!("generation 2 lost {}", lost.program));
+    }
+    let added: Vec<_> = second.iter().filter(|row| !first.contains(row)).collect();
+    if let Some(row) = added
+        .iter()
+        .find(|row| row.package != package || row.version != version)
+    {
+        return Err(format!(
+            "generation 2 has an unexpected row: {} of {} {}",
+            row.program, row.package, row.version
+        ));
+    }
+    if added.is_empty() {
+        return Err("generation 2 added no row".into());
+    }
+    Ok(first.len())
 }
 
 /// The bytes of `row`'s program from the first directory of `packages` whose package of that name
@@ -340,5 +385,39 @@ mod tests {
         let refused = check(&generations, &volume(), std::slice::from_ref(&dir)).unwrap_err();
         assert_eq!(refused, "generation 2 is missing");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_second_generation_keeps_the_first_and_adds_one_package() {
+        let base = Entry {
+            version: installed_programs::NO_VERSION,
+            manager: installed_programs::OWNER,
+            ..row("swish", installed_programs::OWNER, b"a base program")
+        };
+        let solo = row("solo", "solo", SOLO);
+        let alto = row("alto", "duet", ALTO);
+        let text = |rows: &[Entry]| generation("1", rows).1;
+        let added = |first: &str, second: &str| one_install_added(first, second, "duet", "0.1.0");
+
+        let first = text(&[base, solo]);
+        assert_eq!(added(&first, &text(&[base, solo, alto])), Ok(2));
+        assert_eq!(
+            added(&first, &text(&[base, alto])),
+            Err("generation 2 lost solo".into())
+        );
+        let other = row("tenor", "other", TENOR);
+        assert_eq!(
+            added(&first, &text(&[base, solo, alto, other])),
+            Err("generation 2 has an unexpected row: tenor of other 0.1.0".into())
+        );
+        assert_eq!(
+            added(&first, &first),
+            Err("generation 2 added no row".into())
+        );
+        assert_eq!(
+            added("not a row\n", &first),
+            Err("generation 1 is unreadable: Malformed".into())
+        );
+        assert_eq!(added("", &first), Err("generation 1 has no row".into()));
     }
 }

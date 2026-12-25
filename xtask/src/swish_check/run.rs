@@ -139,7 +139,9 @@ static COMPOSED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
 /// image this tree's own build packs. Nothing of the image is built here, and the disk's seed
 /// comes from that composition too: the recipe packages its catalog vouches for, which
 /// `base-image` copies to `recipes/` beside the image, and `jig` from its archive. The flag is a
-/// provisional name (milestone 909's lane, 2026-12-02 UTC).
+/// provisional name (milestone 909's lane, 2026-12-02 UTC). A composed leg ends with a boot on a
+/// copy of the image's own launch volume that installs one package, and Linux's tools read the
+/// result.
 pub(super) fn composed() -> bool {
     *COMPOSED.get().unwrap_or(&false)
 }

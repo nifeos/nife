@@ -7,7 +7,7 @@ use std::path::PathBuf;
 
 use crate::disk::{blank_disk_path, crash_disk_path, ext4_crash_disk_path, file_disk_path};
 use crate::host::capture;
-use crate::installed_files::installed_files;
+use crate::installed_files::{installed_files, one_install_added};
 
 /// After a test run, read the blank disk back **from the host** and check what the guest put on it:
 /// the partition table with `globally_unique_id_partition_table`, and the filesystem
@@ -349,6 +349,57 @@ pub(crate) fn installed_table_after_run(arch: &str, packages: Option<&[PathBuf]>
         }
         Err(why) => {
             eprintln!("FILE DISK CHECK FAILED ({arch}): {why}");
+            false
+        }
+    }
+}
+
+/// **A composed image's launch volume after a boot that installed `package` at `version` on it**,
+/// read back by Linux's tools: the volume passes [`file_disk_check_copy`], generation 2 is live,
+/// it is generation 1 with that install added ([`one_install_added`]), and every program an install
+/// placed holds the bytes its package holds ([`installed_files`]). Returns whether all hold, after
+/// printing the rows kept and the programs compared.
+///
+/// Generation 1 is the one `base-image` wrote on the host, so this is the one check that `jig` can
+/// read it and make the next from it.
+///
+/// Name: provisional, minted 2026-12-25 (UTC) by lane/5313-launch-volume-install.
+pub(crate) fn launch_volume_after_run(
+    arch: &str,
+    packages: &[PathBuf],
+    (package, version): (&str, &str),
+) -> bool {
+    let checked = || {
+        let img = file_disk_check_copy().ok_or("the volume did not pass the file disk check")?;
+        let live = live_generation(arch, &img).ok_or("there is no live generation")?;
+        if live != 2 {
+            return Err(format!("generation {live} is live, not 2"));
+        }
+        let generations = volume_generations(&img)
+            .ok_or_else(|| format!("`{}` did not list", installed_programs::DIRECTORY))?;
+        let text = |number: &str| {
+            generations
+                .iter()
+                .find(|(name, _)| name == number)
+                .map(|(_, text)| text.as_str())
+                .ok_or_else(|| format!("generation {number} is missing"))
+        };
+        let kept = one_install_added(text("1")?, text("2")?, package, version)?;
+        let read = |path: &str| volume_file(&img, path);
+        installed_files(&generations, &read, arch, packages).map(|paths| (kept, paths))
+    };
+    match checked() {
+        Ok((kept, paths)) => {
+            eprintln!(
+                "launch volume check ({arch}): generation 2 keeps {kept} rows of generation 1, and \
+                 debugfs reads {} installed programs, each the bytes its package holds: {}",
+                paths.len(),
+                paths.join(", "),
+            );
+            true
+        }
+        Err(why) => {
+            eprintln!("LAUNCH VOLUME CHECK FAILED ({arch}): {why}");
             false
         }
     }
