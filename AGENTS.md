@@ -38,8 +38,8 @@ A lane brief names the ones its lane needs.
 [The tenet](https://github.com/nifeos/record/blob/main/design/tenets/three-principles.md) explains
 each.
 
-1. The ranking function is the shortest path to a system a customer runs. While that path is
-   vacant, the tie breaks toward
+1. The ranking function is the shortest path to a system a customer runs. That path is
+   vacant now, so ties break toward
    [the fatal risks](https://github.com/nifeos/record/blob/main/design/fatal-risks/README.md).
 2. The method is a result. Record it
    [with its caveats](https://github.com/nifeos/record/blob/main/notes/how-this-is-built.md). It works
@@ -106,7 +106,7 @@ buys.
 4. Assume weak memory ordering.
 5. [Architectural parity](https://github.com/nifeos/record/blob/main/design/decisions/0019-architectural-parity.md)
    is a gate. A kernel capability ships on aarch64, riscv64 and x86_64, proven by the same suite, or
-   a scope note records the gap and the plan. aarch64 has run only under HVF until krypton boots it.
+   a scope note records the gap and the plan. aarch64 has yet to boot on bare metal; krypton is next.
 6. Taking a dependency is a decision. Every crate meets the bar of
    [the dependency rule](https://github.com/nifeos/record/blob/main/design/decisions/0046-dependency-rule.md),
    in every layer, the kernel included. An architect rules on each third-party one, and that rule says
@@ -116,8 +116,8 @@ buys.
 ## The system call surface is a boundary, not a habit
 
 A new method within the established capability model is fine; record its semantics in
-`design/decisions/`, not just in code. A method that does not fit the model, or a new system call
-number, is a design fork: raise it before building it.
+`nifeos/record:design/decisions/`, not just in code. A method that does not fit the model, or a new
+system call number, is a design fork: raise it before building it.
 
 ## Testing
 
