@@ -28,8 +28,10 @@ use core::sync::atomic::{Ordering, fence};
 use compositor::proto::{ctl, wlist};
 use compositor::{Rect, SCENE};
 use driver_process_contract::compositor_input::COMPOSITOR_RINGS_KIND;
-use moho_abi::compositor::input_ring;
+use moho_abi::compositor::{self as interface, Request, input_ring, refusal};
 use moho_abi::graphics::{self, Rectangle};
+use moho_abi::served_versions::ServedVersions;
+use moho_abi::service_error::Code;
 use startup_page_contract::StartupWindow;
 use user_mode_runtime::mapped_window::PAGE_BYTES;
 use user_mode_runtime::{call, map_page_frame, notification_signal, receive_request, reply, send};
@@ -247,16 +249,10 @@ fn deliver(client: usize, produced: &mut u32, byte: u8) -> bool {
 /// here waits on a client.
 fn drain_input(focusable: usize, input: &mut Input) {
     let produced = rd32(RING_VA + input_ring::PRODUCED_OFFSET_BYTES as u64);
-    // **The acquire half of `keyboard_driver::ring_publish`'s release** (milestone 43,
-    // nifeos/record:notes/shared-page-audit.md finding 7). The producer fences before it stores the tail, with a
-    // comment saying the bytes must be visible before the tail that advertises them; that orders
-    // the producer's stores and does nothing whatever for this reader. `rd32` is a plain volatile
-    // load, and on aarch64 the byte loads below may be satisfied before the tail load above, so
-    // without this the compositor can act on a fresh tail and stale bytes. The kernel's stand-in
-    // for this same ring (`kernel/src/user/keyboard_service.rs`, `take_typed`) already fences
-    // here; the userspace reader of the same contract did not.
-    // PAIR: `keyboard_driver::ring_publish`'s release fence in the input source (milestone 43,
-    // nifeos/record:notes/shared-page-audit.md finding 7), which fences before it stores the tail loaded above.
+    // PAIR: the release fences in `ring_publish` (components/src/keyboard_driver.rs) and
+    // `put_typed` (kernel/src/user/compositor_service.rs), each between the bytes and the produced
+    // count loaded above. No rendezvous covers this: any client's commit drains this ring, so the
+    // source may be writing it while this runs.
     fence(Ordering::Acquire);
     // **At most one ring's worth a frame.** The produced count sits on a page the input source
     // writes, so it says whatever the source likes; `unread` never names more than the ring holds.
@@ -286,9 +282,8 @@ fn drain_input(focusable: usize, input: &mut Input) {
         // The answer is ignored: a client that is gone has nothing to hear.
         let _ = notification_signal(INPUT + i as u64, input_ring::BYTES_WAITING);
     }
-    // PAIR: the source's acquire fence after it loads the consumed count, which
-    // `moho_abi::compositor::input_ring` requires of a writer. Neither producer in this tree
-    // loads that count.
+    // PAIR: the acquire fences in `ring_push` (components/src/keyboard_driver.rs) and `put_typed`
+    // (kernel/src/user/compositor_service.rs), each after it loads the consumed count.
     fence(Ordering::Release);
     wr32(
         RING_VA + input_ring::CONSUMED_OFFSET_BYTES as u64,
@@ -410,18 +405,25 @@ fn start(windows: u64, focusable: u64, _arg2: u64) -> ! {
         // a Reply from a delegation)) gets no reply, and a delegated capability is deleted rather
         // than answered into.
         let req = receive_request(DOORBELL);
-        let w0 = req.w0;
+        // Both words, read before the reply capability is taken.
+        let request = Request::decode(req.w0, req.w1);
         let reply_slot = req.delivered.into_reply();
-        let r0: i64 = match compositor::proto::operation(w0) {
-            compositor::proto::HELLO => 0,
-            compositor::proto::COMMIT => {
-                serve_frame(n, focusable, &mut input, &mut last_seq, &mut committed);
-                0
+        let (r0, r1) = match request {
+            Ok(Request::VersionQuery) => {
+                (ServedVersions::current_only(interface::VERSION).word(), 0)
             }
-            _ => compositor::proto::EBADOP,
+            Ok(Request::Hello) => (0, 0),
+            Ok(Request::Commit) => {
+                serve_frame(n, focusable, &mut input, &mut last_seq, &mut committed);
+                (0, 0)
+            }
+            // `Request` is non-exhaustive: an operation a later `moho_abi` adds is one this
+            // compositor does not serve.
+            Ok(_) => refusal(Code::UnknownOperation),
+            Err(error) => refusal(error.code()),
         };
         if let Some(to) = reply_slot {
-            reply(to, r0 as u64, 0);
+            reply(to, r0, r1);
         }
     }
 }

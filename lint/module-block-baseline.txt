@@ -874,11 +874,8 @@ crates/capability_witness_contract/src/lib.rs::WHOLE
 
 crates/compositor/src/lib.rs::ACKED
 
-crates/compositor/src/lib.rs::BYTES
 
-crates/compositor/src/lib.rs::CAPACITY
 
-crates/compositor/src/lib.rs::COMMIT
 
 crates/compositor/src/lib.rs::COMP_UP
 
@@ -892,7 +889,6 @@ crates/compositor/src/lib.rs::DAMAGE_X
 
 crates/compositor/src/lib.rs::DAMAGE_Y
 
-crates/compositor/src/lib.rs::EBADOP
 
 crates/compositor/src/lib.rs::EMPTY
 
@@ -900,11 +896,9 @@ crates/compositor/src/lib.rs::FOCUSED
 
 crates/compositor/src/lib.rs::FOCUS_NEXT
 
-crates/compositor/src/lib.rs::HEAD
 
 crates/compositor/src/lib.rs::HEIGHT
 
-crates/compositor/src/lib.rs::HELLO
 
 crates/compositor/src/lib.rs::ID
 
@@ -938,7 +932,6 @@ crates/compositor/src/lib.rs::STATUS_OK
 
 crates/compositor/src/lib.rs::STRIDE
 
-crates/compositor/src/lib.rs::TAIL
 
 crates/compositor/src/lib.rs::WIDTH
 

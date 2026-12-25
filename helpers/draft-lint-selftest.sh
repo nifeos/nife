@@ -12,6 +12,10 @@
 # runs the draft step's script. A step with no `if:` runs only while every earlier step succeeded,
 # which is GitHub's rule, so after the draft step fails the real lint cannot start.
 #
+# It also holds the weekly run of ci.yml to what a merge group tests: the gate asks a schedule no
+# prose question, the jobs that boot ext4 run with basalt's programs built from the tree, and the
+# watchdog proof runs (milestone 1132 (RedoxFS leaves the tree)).
+#
 # ci.yml is parsed by `ruby -ryaml`, the tree's YAML parser (helpers/workflow_parses.py's header says
 # why), and handed to Python as JSON: script/lint's Python uses the standard library alone
 # (helpers/stdlib_imports.py), so it runs on any python3 a lane has.
@@ -61,16 +65,18 @@ def gate_outputs(event, draft):
 
 def evaluate(expr, ctx, always_ok):
     """GitHub's expression subset this job uses: ==, !=, &&, ||, !, parentheses, string literals,
-    needs.gate.outputs.*, github.event_name, steps.*.outputs.* (empty here), steps.*.outcome (always
-    success: a bounded checkout's first attempt), and the status
-    functions. `always_ok` is whether a status function would be true (always() is; success() is
-    not after a failed step)."""
+    startsWith() (always false here), needs.gate.outputs.*, github.event_name, steps.*.outputs.*
+    (empty here), steps.*.outcome (always success: a bounded checkout's first attempt), and the
+    status functions. `always_ok` is whether a status function would be true (always() is;
+    success() is not after a failed step)."""
     if expr is None:
         return always_ok == "success"
     e = expr.strip()
     if e.startswith("${{"):
         e = e[3:-2].strip()
     e = re.sub(r"hashFiles\([^)]*\)", "''", e)
+    # Only the prefix `swish-check-window-` is asked for, and the rows checked here do not carry it.
+    e = re.sub(r"startsWith\([^)]*\)", "False", e)
     e = re.sub(r"!cancelled\(\)", "True", e)
     e = re.sub(r"always\(\)", "True", e)
     e = re.sub(r"success\(\)", "True" if always_ok == "success" else "False", e)
@@ -127,6 +133,31 @@ check("a merge group's lint runs the real lint", real in ran and "A draft runs n
 
 tested = {"event": "push", "gate": {"run": "false", "draft": ""}}
 check("a push to main a merge group tested still skips lint", walk(tested)[0] is None)
+
+# The weekly run on `main` tests what a merge group tests, whatever `main`'s newest commit holds.
+prose = next(s for s in gate["steps"] if s.get("id") == "prose")
+weekly = {"event": "schedule", "gate": dict(gate_outputs("schedule", False), heavy="true")}
+check("the gate runs everything on a schedule", weekly["gate"].get("run") == "true")
+check("the gate asks a schedule no prose question", not evaluate(prose["if"], weekly, "success"))
+check("the gate asks a push the prose question", evaluate(prose["if"], {"event": "push", "gate": {}}, "success"))
+for job in ("test-shard", "swish-check-shard", "swish-check-x86_64", "ext4-server-qemu"):
+    check("a schedule runs %s" % job, evaluate(wf["jobs"][job]["if"], weekly, "success"))
+basalt = [(job, s) for job, body in wf["jobs"].items() for s in body["steps"]
+          if s.get("name") == "Build basalt's delivered programs from this tree"]
+check("five jobs build basalt's programs (found %d)" % len(basalt), len(basalt) == 5)
+for job, step in basalt:
+    for event, builds in (("merge_group", True), ("push", True), ("schedule", True), ("pull_request", False)):
+        check("%s: a %s run %s basalt's programs from the tree" % (job, event, "builds" if builds else "does not build"),
+              evaluate(step["if"], {"event": event, "gate": {}}, "success") == builds)
+# The watchdog job's own scope step, run where there is no repository to diff: only an answer given
+# for the event itself says "needed".
+scope = next(s for s in wf["jobs"]["watchdog"]["steps"] if s.get("id") == "scope")
+out = os.path.join(os.environ["TMP"], "scope")
+open(out, "w").close()
+subprocess.run(["bash", "-e", "-c", scope["run"].replace("${{ github.event_name }}", "schedule")],
+               cwd=os.environ["TMP"], env=dict(os.environ, GITHUB_OUTPUT=out, BASE_REF="", BASE_SHA=""),
+               capture_output=True)
+check("a schedule runs the watchdog proof", "needed=true" in open(out).read())
 
 for f in failed:
     print("%s: %s" % (me, f), file=sys.stderr)
