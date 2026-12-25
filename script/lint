@@ -4211,7 +4211,7 @@ echo "==> the tooling's Python imports only the standard library"
 python3 helpers/stdlib_imports.py --selftest >/dev/null
 python3 helpers/stdlib_imports.py
 
-# A magic or a public ABI number that moves owes its version constant in the same change (milestone
+# A magic that moves owes its version constant in the same change (milestone
 # 956 step 4, calef's ruling of 2026-10-29 UTC, PR #2852, question 5). The selftest drives the rules
 # as fixtures and a scratch repository; the check reads this branch's diff against the merge base.
 echo "==> format values move with their version constants"
