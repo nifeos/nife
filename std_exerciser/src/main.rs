@@ -5,9 +5,10 @@
 //! `TERM` the inert-configuration page at slot 7 (milestone 47's environment-variable fork,
 //! DECISIONS §111).
 //!
-//! The two `#![feature]`s are upstream's API stability, not this platform's: `std::random`
-//! (rust-lang/rust#130703) and `std::fs::Dir` (rust-lang/rust#120426) are unstable on every target.
-#![feature(dirfd, random)]
+//! The four `#![feature]`s are upstream's API stability, not this platform's: `std::random`
+//! (rust-lang/rust#130703), `std::fs::Dir` (rust-lang/rust#120426), TCP keepalive
+//! (rust-lang/rust#155889) and its options (rust-lang/rust#167283) are unstable on every target.
+#![feature(dirfd, random, tcp_keepalive, tcp_keepalive_options)]
 //!
 //! **One binary, its behavior chosen by the authority it was granted** (no ambient authority,
 //! DECISIONS §10 (process model: capability-based, microkernel), §25 (socket identity), §27 (the
@@ -1245,6 +1246,45 @@ fn connect_completes() -> TcpStream {
         .expect("connect_timeout to the echo peer failed")
 }
 
+/// **TCP keepalive is refused.** A net server that sends no probe must not let a program believe
+/// that it does, so turning keepalive on and every one of its options is `Unsupported`, while
+/// turning it off succeeds and `keepalive` answers `false`, because both are true.
+fn keepalive_is_refused(stream: &TcpStream) {
+    let probe = Duration::from_secs(60);
+    let refusals = [
+        ("set_keepalive(true)", stream.set_keepalive(true).err()),
+        (
+            "set_keepalive_idle_time",
+            stream.set_keepalive_idle_time(probe).err(),
+        ),
+        ("keepalive_idle_time", stream.keepalive_idle_time().err()),
+        (
+            "set_keepalive_interval",
+            stream.set_keepalive_interval(probe).err(),
+        ),
+        ("keepalive_interval", stream.keepalive_interval().err()),
+        (
+            "set_keepalive_retries",
+            stream.set_keepalive_retries(3).err(),
+        ),
+        ("keepalive_retries", stream.keepalive_retries().err()),
+    ];
+    for (method, error) in refusals {
+        assert_eq!(
+            error.map(|e| e.kind()),
+            Some(ErrorKind::Unsupported),
+            "{method} was not Unsupported"
+        );
+    }
+    stream
+        .set_keepalive(false)
+        .expect("set_keepalive(false) failed");
+    assert!(
+        !stream.keepalive().expect("keepalive failed"),
+        "keepalive answered true"
+    );
+}
+
 /// **`connect_timeout` and `set_read_timeout` ride the net server's wait bound, and a connect says
 /// why it failed** (nifeos/nife#4820, #4870).
 ///
@@ -1265,6 +1305,7 @@ fn timeouts_hold() {
         "a zero connect timeout was not InvalidInput"
     );
     let stream = connect_completes();
+    keepalive_is_refused(&stream);
     connect_refused();
     let zero = stream
         .set_read_timeout(Some(Duration::ZERO))
