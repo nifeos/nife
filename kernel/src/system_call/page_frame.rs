@@ -44,8 +44,8 @@ pub(super) fn page_frame_map(
     let Some(last_va) = run_end_virtual_address(va, count) else {
         return Err(Error::BadPointer);
     };
-    if !page_tables::is_user_page_virtual_address::<crate::arch::mmu::Format>(va.get())
-        || !page_tables::is_user_page_virtual_address::<crate::arch::mmu::Format>(last_va.get())
+    if !page_tables::is_user_page_virtual_address::<crate::arch::mmu::Format>(va)
+        || !page_tables::is_user_page_virtual_address::<crate::arch::mmu::Format>(last_va)
     {
         return Err(Error::BadPointer);
     }

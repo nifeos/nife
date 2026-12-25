@@ -459,7 +459,7 @@ fn confine_to(rid: u32, dma: u64, pages: usize) -> Result<(), crate::iommu::Atta
     crate::iommu::confine(
         rid,
         &[page_tables::domain::DirectMemoryAccessRegion {
-            base: dma,
+            base: memory_address_kinds::PhysicalMemoryAddress::new(dma),
             size: pages as u64 * FRAME_BYTES,
             writable: true,
         }],

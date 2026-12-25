@@ -248,7 +248,7 @@ fn write_companions(arch: &str, out: &Path, composed: &Composed) -> bool {
             return false;
         }
     }
-    let Some(volume) = write_launch_volume(arch, out, &composed.first_generation) else {
+    let Some(volume) = write_launch_volume(arch, out, composed) else {
         return false;
     };
     println!(
@@ -1203,10 +1203,9 @@ fn first_generation(
 ///
 /// # BUGS
 ///
-/// - **Every volume has the same filesystem universally unique identifier (UUID).** `rsext4`
-///   derives the UUID (and the directory hash seed) from constants rather than from a random or
-///   caller-given value, so two images' volumes cannot be told apart by UUID, and a host that
-///   mounts by UUID confuses them.
+/// - **Every machine started from one image has the same filesystem UUID.** The identity is the
+///   image's, not the machine's, so a host that mounts two such machines' disks by UUID confuses
+///   them. Two images that differ only in the kernel share it too ([`launch_volume_seed`]).
 ///
 /// Name: provisional, minted 2026-11-01 (UTC) by lane
 /// milestone/990-the-base-images-first-installed-programs-table.
@@ -1219,16 +1218,17 @@ const LAUNCH_VOLUME_MEBIBYTES: &str = "32";
 
 /// **Write the launch volume**, `<out>/launch.img`: stage `activation/1` and `activation/current`
 /// under `<out>/launch-tree`, the volume's root, and have `ext4_from_tree`
-/// (`crates/rsext4_volume`, the adapter the on-target server mounts) format the volume with
-/// `rsext4` on the host and copy the tree onto it through the server's `Volume` calls. `None`
-/// after saying what failed.
+/// (`ext4/rsext4_volume` in nifeos/ext4, the adapter the on-target server mounts) format the
+/// volume with `rsext4` on the host and copy the tree onto it through the server's `Volume` calls.
+/// `None` after saying what failed.
 ///
 /// A fixed date: the volume ships, so two builds of one commit must write the same bytes
 /// (milestone 1193 (every shipped artifact builds the same bytes twice)). Under
 /// `SOURCE_DATE_EPOCH`, the caller's value or 0, `ext4_from_tree` dates the format by it and every
-/// node it writes by its own fixed clock, and `rsext4` derives the volume's id from constants
-/// ([`LAUNCH_VOLUME`]'s `BUGS`).
-fn write_launch_volume(arch: &str, out: &Path, first_generation: &str) -> Option<PathBuf> {
+/// node it writes by its own fixed clock, and the volume's identity comes from the seed
+/// ([`launch_volume_seed`]).
+fn write_launch_volume(arch: &str, out: &Path, composed: &Composed) -> Option<PathBuf> {
+    let first_generation = &composed.first_generation;
     let tree = out.join("launch-tree");
     let _ = std::fs::remove_dir_all(&tree);
     let directory = tree.join(installed_programs::DIRECTORY);
@@ -1260,6 +1260,13 @@ fn write_launch_volume(arch: &str, out: &Path, first_generation: &str) -> Option
         return None;
     };
     let target_dir = crate::disk::ext4_target_dir();
+    let seed = match launch_volume_seed(arch, composed) {
+        Ok(seed) => seed,
+        Err(complaint) => {
+            eprintln!("base-image ({arch}): {complaint}");
+            return None;
+        }
+    };
     let written = dated_tool(&[
         "--locked",
         "--manifest-path",
@@ -1272,6 +1279,7 @@ fn write_launch_volume(arch: &str, out: &Path, first_generation: &str) -> Option
     .arg(&volume)
     .arg(LAUNCH_VOLUME_MEBIBYTES)
     .arg(&tree)
+    .arg(seed)
     .status()
     .is_ok_and(|s| s.success());
     if !written {
@@ -1282,6 +1290,24 @@ fn write_launch_volume(arch: &str, out: &Path, first_generation: &str) -> Option
         return None;
     }
     Some(volume)
+}
+
+/// **The seed the launch volume's UUID and directory hash seed come from**, as the 64
+/// hexadecimal digits `ext4_from_tree` takes: SHA-256 over the architecture, the system
+/// manifest's text (each package with its digest) and generation 1 of the installed-programs
+/// table. It is not random, because the image that ships must be the same bytes when built twice,
+/// and not a constant, because two images that differ in architecture, in any package or in any
+/// approval must not share a UUID. The kernel is not in it: it is built after the volume.
+///
+/// Name: provisional, minted 2026-12-25 (UTC) by lane/ext4-37-image-identity.
+fn launch_volume_seed(arch: &str, composed: &Composed) -> Result<String, String> {
+    let text = format!(
+        "nife launch volume {arch}\n{}{}",
+        system_manifest_text(composed)?,
+        composed.first_generation
+    );
+    String::from_utf8(measured_boot::hex(&measured_boot::sha256(text.as_bytes())).to_vec())
+        .map_err(|e| format!("the launch volume's seed is not text: {e}"))
 }
 
 /// **A host tool run through `cargo run`** with `cargo_arguments` (its manifest, and its binary

@@ -15,7 +15,7 @@ Architecture: x86_64
 diff --git a/src/arch/x86_64/amd_vi.rs b/src/arch/x86_64/amd_vi.rs
 --- a/src/arch/x86_64/amd_vi.rs
 +++ b/src/arch/x86_64/amd_vi.rs
-@@ -182,6 +182,7 @@ fn blocked_dte(empty_root: u64) -> [u64; 4] {
+@@ -183,6 +183,7 @@ fn blocked_dte(empty_root: u64) -> [u64; 4] {
  /// does not need to. Name: provisional (milestone 1068).
  const fn remapped_entry(vector: u8, destination: u8) -> u32 {
      INTERRUPT_ENTRY_REMAP_ENABLE

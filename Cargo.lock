@@ -505,7 +505,7 @@ dependencies = [
 [[package]]
 name = "ext4_server"
 version = "0.0.0"
-source = "git+https://github.com/nifeos/ext4?rev=f03d95da695d4975b698ace8ad7211b576d5815f#f03d95da695d4975b698ace8ad7211b576d5815f"
+source = "git+https://github.com/nifeos/ext4?rev=40046f131205f75c9f9e6609f70e437bb352cbc7#40046f131205f75c9f9e6609f70e437bb352cbc7"
 dependencies = [
  "moho_abi",
  "subtree_scope",
@@ -1167,7 +1167,10 @@ source = "git+https://github.com/partsfoundry/page_frames?rev=1554790c81baffbe94
 [[package]]
 name = "page_tables"
 version = "0.1.0"
-source = "git+https://github.com/partsfoundry/page_tables?rev=0c0c7e0e975e0afba1c1b4ba3146e594b2f4bce7#0c0c7e0e975e0afba1c1b4ba3146e594b2f4bce7"
+source = "git+https://github.com/partsfoundry/page_tables?rev=fd8d02f50f50210e55615143373e44531b13be77#fd8d02f50f50210e55615143373e44531b13be77"
+dependencies = [
+ "memory_address_kinds",
+]
 
 [[package]]
 name = "painter_fixture"

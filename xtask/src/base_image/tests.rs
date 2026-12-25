@@ -390,6 +390,28 @@ fn the_system_manifest_lists_each_package_and_the_progenitors() {
 }
 
 #[test]
+fn the_launch_volumes_seed_follows_what_the_image_holds() {
+    let init = format!("sha256:{}", "1".repeat(64));
+    let other = format!("sha256:{}", "2".repeat(64));
+    let image = |digest: &str, generation: &str| Composed {
+        first_generation: generation.to_string(),
+        ..composed_of(&[("init-0.1.0-x86_64", digest)], "init-0.1.0-x86_64")
+    };
+    let seed = |arch: &str, composed: &Composed| launch_volume_seed(arch, composed).unwrap();
+    let base = seed("x86_64", &image(&init, "one"));
+    assert_eq!(base, seed("x86_64", &image(&init, "one")));
+    assert_eq!(base.len(), 64);
+    assert!(base.bytes().all(|b| b.is_ascii_hexdigit()), "{base}");
+    assert_ne!(base, seed("aarch64", &image(&init, "one")), "architecture");
+    assert_ne!(
+        base,
+        seed("x86_64", &image(&other, "one")),
+        "package digest"
+    );
+    assert_ne!(base, seed("x86_64", &image(&init, "two")), "generation");
+}
+
+#[test]
 fn the_system_manifest_refuses_a_missing_progenitor_and_a_bad_digest() {
     let init = format!("sha256:{}", "1".repeat(64));
     let composed = composed_of(&[("init-0.1.0-x86_64", &init)], "absent-0.1.0-x86_64");

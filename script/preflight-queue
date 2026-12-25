@@ -146,8 +146,11 @@ set -e
 #
 # The lint runs in its own cgroup scope with `MemoryMax=16G` and no swap when `systemd-run` and a user
 # manager are there, so a runaway section is killed alone (and reported as exit 4) and not the session
-# around it. PREFLIGHT_MEMORY_MAX=<size> changes the cap and `0` runs the lint with no cap; a replaced
-# lint (PREFLIGHT_LINT) is never wrapped.
+# around it. Inside a `script/heavy` of nifeos/agent_workflow reservation the lint runs in the caller's
+# scope with no new scope, so it stays in the reservation, and `PREFLIGHT_MEMORY_MAX` is unused; outside
+# one the scope with `MemoryMax=16G` (or `PREFLIGHT_MEMORY_MAX`) and no swap is as before.
+# PREFLIGHT_MEMORY_MAX=<size> changes the cap and `0` runs the lint with no cap; a replaced lint
+# (PREFLIGHT_LINT) is never wrapped.
 #
 # `--no-cargo`, for nife, because every lint failure the queue met in the week the proposal measured was a
 # section that runs no cargo, and that mode takes about a minute and no heavy slot; the queue's own
@@ -387,8 +390,19 @@ if not LINT:
         LINT = "script/lint"
 
 
+sys.path.insert(0, "helpers")
+from kani_peaks import heavy_reservation
+
+
 def memory_cap():
-    """The `systemd-run` prefix that holds the lint to a memory cap, or [] when there is none to use."""
+    """The `systemd-run` prefix that holds the lint to a memory cap, or [] when there is none to use.
+
+    Inside a `script/heavy` reservation it returns [] at once: the caller's scope already caps the
+    lint, and a scope of the lint's own would move the lint out of the slice, so PREFLIGHT_MEMORY_MAX
+    is unused.
+    """
+    if heavy_reservation() is not None:
+        return []
     size = os.environ.get("PREFLIGHT_MEMORY_MAX", "16G")
     if size == "0" or os.environ.get("PREFLIGHT_LINT") or not shutil.which("systemd-run"):
         return []

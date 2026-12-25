@@ -64,10 +64,10 @@ fn every_page_between_the_checked_ends_is_itself_a_user_page() {
     };
     kani::assume(page_tables::is_user_page_virtual_address::<
         crate::arch::mmu::Format,
-    >(va));
+    >(VirtualCpuAddress::new(va)));
     kani::assume(page_tables::is_user_page_virtual_address::<
         crate::arch::mmu::Format,
-    >(last_va.get()));
+    >(last_va));
 
     // What the loop body computes. In a release build this is wrapping arithmetic; the claim
     // is that it never gets the chance to wrap.
@@ -76,7 +76,7 @@ fn every_page_between_the_checked_ends_is_itself_a_user_page() {
         va as u128 + offset <= last_va.get() as u128,
         "no page of the run is computed past the end the guard checked"
     );
-    let page_va = run_page_virtual_address(VirtualCpuAddress::new(va), k).get();
+    let page_va = run_page_virtual_address(VirtualCpuAddress::new(va), k);
     assert!(
         page_tables::is_user_page_virtual_address::<crate::arch::mmu::Format>(page_va),
         "every page the map loop touches is an aligned user-half page"

@@ -480,7 +480,7 @@ impl<'a> Index<'a> {
     }
 
     /// Every entry, in the order the index lists them.
-    pub fn entries(&self) -> impl Iterator<Item = Entry<'a>> + 'a {
+    pub fn entries(&self) -> impl Iterator<Item = Entry<'a>> + use<'a> {
         let text = self.text;
         Index { text }
             .lines()
@@ -524,7 +524,7 @@ impl<'a> Index<'a> {
             .chain(core::iter::once(Source::Repository(pinned.unwrap_or(from))))
     }
 
-    fn lines(&self) -> impl Iterator<Item = (usize, &'a str)> + 'a {
+    fn lines(&self) -> impl Iterator<Item = (usize, &'a str)> + use<'a> {
         self.text
             .split('\n')
             .enumerate()

@@ -6,6 +6,8 @@
 
 use core::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, AtomicUsize, Ordering};
 
+use memory_address_kinds::{PhysicalMemoryAddress, VirtualCpuAddress};
+
 use super::test_programs::{a_kernel_address, kernel_test_subject_image, loader_subject_image};
 use super::*;
 use crate::arch::exceptions::USER_FAULTS;
@@ -284,18 +286,23 @@ fn probe_across_the_flush(handshake: &AsidFlushProbe, installed: u64, va: u64) {
 /// Move `va` in `space` onto `frame` with NO per-address invalidation, so `flush_asid` is the only
 /// announcement in the system and the test measures it alone.
 fn remap_with_no_invalidation(space: &AddressSpace, va: u64, frame: u64) {
+    let (root, va) = (
+        PhysicalMemoryAddress::new(space.root()),
+        VirtualCpuAddress::new(va),
+    );
     // SAFETY: `space.root()` is this live space's low-half root, and the direct map makes
     // `phys_to_ptr` valid for its tables. `|| None`: the tables reaching `VA` already exist, so
     // the mapper never allocates.
     let mut mapper =
-        unsafe { Mapper::<_, _, mmu::Format>::new(space.root(), Half::Low, || None, phys_to_ptr) };
+        unsafe { Mapper::<_, _, mmu::Format>::new(root, Half::Low, || None, phys_to_ptr) };
     let (old, flush) = mapper.unmap(va).expect("VA was not mapped");
     assert_ne!(
-        old, frame,
+        old.get(),
+        frame,
         "the allocator handed back the frame we just unmapped: nothing would change"
     );
     mapper
-        .map(va, frame, Flags::user_data())
+        .map(va, PhysicalMemoryAddress::new(frame), Flags::user_data())
         .expect("remap onto the fresh frame");
 
     // Discharged with a no-op ON PURPOSE, and this is the only place in the tree that does it.

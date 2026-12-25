@@ -558,7 +558,7 @@ jobs:
           **The default is to merge** (calef, 2026-09-24). Once the floors name \`$TARGET\` and CI is
           green, this pull request enters the queue on the auto-merge this workflow armed. For a
           compelling reason, post one \`Ask:\` comment in the fixed form (nifeos/agent_workflow
-          \`skills/writing/SKILL.md\`, "Asking for a ruling"), add \`blocked\`, and make the pull
+          \`skills/writing/SKILL.md\`, \"Asking for a ruling\"), add \`blocked\`, and make the pull
           request a draft (\`gh pr ready <N> --undo\`); this workflow reads \`blocked\` and then
           neither readies nor arms it. A compelling reason is:
           a changed proof or falsification result, a bench move beyond tolerance, a lint silenced
@@ -721,8 +721,8 @@ jobs:
           \`verify\` run on the new Kani; the proposing job proves nothing.
 
           **The default is to merge** (calef, 2026-09-24). For a compelling reason, post one \`Ask:\`
-          comment in the fixed form (nifeos/agent_workflow \`skills/writing/SKILL.md\`, "Asking for a
-          ruling"), add \`blocked\`, and make the pull request a draft (\`gh pr ready <N> --undo\`);
+          comment in the fixed form (nifeos/agent_workflow \`skills/writing/SKILL.md\`, \"Asking for a
+          ruling\"), add \`blocked\`, and make the pull request a draft (\`gh pr ready <N> --undo\`);
           this workflow reads \`blocked\` and then does not arm it. The reason is a Kani proof or
           falsification result that changed
           (a red \`verify\` or \`falsifications\`), and record any harness whose result or time moved.

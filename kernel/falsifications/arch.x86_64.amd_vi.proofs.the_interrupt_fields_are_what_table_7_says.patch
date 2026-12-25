@@ -17,7 +17,7 @@ Architecture: x86_64
 diff --git a/src/arch/x86_64/amd_vi.rs b/src/arch/x86_64/amd_vi.rs
 --- a/src/arch/x86_64/amd_vi.rs
 +++ b/src/arch/x86_64/amd_vi.rs
-@@ -204,7 +204,7 @@ const fn with_interrupt_half(direct_memory_access: u64, interrupts: u64) -> u64
+@@ -205,7 +205,7 @@ const fn with_interrupt_half(direct_memory_access: u64, interrupts: u64) -> u64
  /// the root field; [`Unit::grant_interrupt`] panics on one that does not. Name: provisional
  /// (milestone 1068).
  const fn remapping_through(old: u64, table: u64) -> u64 {

@@ -586,7 +586,7 @@ requeue_stuck_head() {
 NM_LABEL="needs-maintainer"
 NM_MINUTES=${NM_MINUTES:-30}
 NM_JQ="$(dirname "$0")/needs-maintainer.jq"
-# What makes a question for calef open, shared with script/architect-queue (lane/architect-queue).
+# What makes a question for an architect open, shared with script/architect-queue (lane/architect-queue).
 OQ_JQ="$(dirname "$0")/open-question.jq"
 STUCK_JQ="$(dirname "$0")/stuck-head.jq"
 # The diff rules architect-label.yml runs on each push, run here again on every head that carries no
