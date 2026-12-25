@@ -20,6 +20,31 @@ cd "$(dirname "$0")/.."
 # the parent has changed directory by then (helpers/heavy-slot.sh says the same about "$0").
 self="$(pwd)/script/verify"
 
+# Help comes first, wherever -h or --help stands among the arguments: nothing below may run before it
+# is answered, because script/kani-install replaces the Kani every worktree shares.
+usage() {
+	cat <<'USAGE'
+script/verify: run the machine-checked proofs (Kani) over the pure-logic crates.
+
+usage: script/verify [cargo kani argument...]                 prove every crate in the table
+       script/verify --only <crate> [cargo kani argument...]  prove one row of the table
+       script/verify --shard <k>/<n>                          prove one time-balanced slice
+       script/verify --parallel [N]                           prove the table, N shards at a time
+       script/verify --affected-since <base-ref>              say whether a change needs proofs
+
+Every form that proves first installs the Kani that .kani-version pins, replacing the one in
+the home directory, unless VERIFY_CARGO_KANI names another cargo kani to run.
+USAGE
+}
+for arg in "$@"; do
+	case "$arg" in
+	-h | --help)
+		usage
+		exit 0
+		;;
+	esac
+done
+
 # A heavy job, and the one that also takes Kani units (helpers/heavy_slot.py, "The Kani pool"). It
 # takes its heavy-job slot after it has parsed its options, not first as helpers/heavy-slot.sh would:
 # a run takes its Kani units and its slot together through `heavy_slot.py --pool kani --units`,
@@ -786,8 +811,9 @@ for c in $crates; do
             exit 2 ;;
         esac
         # The row's harnesses, from Kani itself, so a harness added later is in the first pass and
-        # never in neither. `cargo kani list` reads the package of the directory it runs in and
-        # writes kani-list.json there.
+        # never in neither. `cargo kani list` reads the package of the directory it runs in.
+        # `--output` puts kani-list.json in the crate's directory, where the next step reads it;
+        # without it Kani 0.69.0 writes the file under the target directory.
         dir="$(cargo metadata --no-deps --format-version 1 \
             | python3 -c 'import json, os, sys; m = json.load(sys.stdin); print(next(os.path.dirname(p["manifest_path"]) for p in m["packages"] if p["name"] == sys.argv[1]))' "$c")"
         # `cargo kani list` does not read the manifest's `[package.metadata.kani]`, which the real runs
@@ -806,7 +832,7 @@ except (OSError, KeyError, ValueError):
 print(" ".join("-Z " + key for key, on in table.items() if on is True))
 ' "$dir")"
         # shellcheck disable=SC2086
-        (cd "$dir" && kani list $extra $listing_flags --format json >/dev/null) || exit 1
+        (cd "$dir" && kani list $extra $listing_flags --format json --output "$dir" >/dev/null) || exit 1
         rest="$(python3 - "$dir/kani-list.json" "$apart" <<'PY'
 import json, sys
 listed = json.load(open(sys.argv[1]))["standard-harnesses"]
