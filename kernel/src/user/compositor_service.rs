@@ -1,4 +1,5 @@
 use compositor::SCENE;
+use driver_process_contract::display;
 
 use super::*;
 use crate::capability_object::{
@@ -91,13 +92,12 @@ pub const ROLE_FORGE_CTL: u64 = 1 << 9;
 /// The screen's frames, in the scanout's own geometry. The same run of frames rung one's driver
 /// scans out, because the screen *is* rung one's surface.
 const SCREEN_PAGE_FRAMES: core::num::NonZeroU64 =
-    crate::capability_object::page_frame_run_len(graphics_contract::SURFACE_PAGE_FRAMES as u64);
+    crate::capability_object::page_frame_run_len(display::SURFACE_PAGE_FRAMES as u64);
 
 // The compositor states its own screen size and composites into the driver's surface, so the two
 // must be one size. Neither crate names the other; the kernel wires them, so it checks.
 const _: () = assert!(
-    compositor::SCREEN_W == graphics_contract::WIDTH
-        && compositor::SCREEN_H == graphics_contract::HEIGHT,
+    compositor::SCREEN_W == display::WIDTH && compositor::SCREEN_H == display::HEIGHT,
     "the compositor's screen and the driver's surface are not the same size",
 );
 

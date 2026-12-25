@@ -3,7 +3,7 @@
 The test picture that `painter` puts on the display, in one place so the program that paints it, the
 kernel test and the host's scanout check agree. It holds the pixel at each coordinate, the digest the
 right surface has, the first pixel that differs, and the status word `painter` reports. `no_std`. Its
-one dependency is `graphics_contract`, for the surface's size and the digest. It stays in nife and is
+one dependency is `driver_process_contract`, for the surface's size and the digest. It stays in nife and is
 not published.
 
 ## EXAMPLES

@@ -4,6 +4,8 @@
 //!
 //! Name: provisional (milestone 843's lane, 2026-10-11 UTC).
 
+use driver_process_contract::display;
+
 use super::devices::{DeviceGrant, DirectGrant};
 use super::*;
 
@@ -842,7 +844,7 @@ fn start_gpu_driver(
         return Err(());
     }
     let (up, _, _) = receive(driver_report);
-    if up != graphics_contract::status::UP {
+    if up != display::status::UP {
         drop_capabilities(&[display, driver_report]);
         return Err(());
     }
@@ -911,7 +913,7 @@ fn start_display_terminal(
     }
     capability_delete(term_report);
     let (tag, _, _) = receive(driver_report);
-    if tag != graphics_contract::status::FLUSHED {
+    if tag != display::status::FLUSHED {
         drop_capabilities(&[driver_report, term, out]);
         return Err(());
     }

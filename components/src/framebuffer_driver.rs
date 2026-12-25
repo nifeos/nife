@@ -33,7 +33,7 @@
 #![no_main]
 
 use components::graphics_answer::answer;
-use graphics_contract as gfx;
+use driver_process_contract::display;
 use moho_abi::graphics::Dimensions;
 use moho_abi::service_error::Code;
 use screen_console::Aperture;
@@ -119,7 +119,7 @@ fn start(size: u64, layout: u64, offset: u64) -> ! {
 
     send(
         REPORT,
-        gfx::status::UP,
+        display::status::UP,
         width as u64 | ((height as u64) << 32),
         1,
     );
