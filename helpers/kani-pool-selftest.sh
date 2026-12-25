@@ -129,12 +129,18 @@ run3_decided() { grep -q "waiting for" "$tmp/run3.out" || starts 3; }
 #
 # three: start three `script/verify --only queue_lock` runs one at a time, each only once the one before
 # it holds a proof, hold all of them until the third has either said it waits or started, then
-# release them and join. When UNITS_PER_RUN is set, run i+1 starts only once runs 1 to i hold
+# release them and join. It empties the runs' output files before launching them, because a
+# background command truncates its output file in the child after the fork, so a poll of run 3's
+# output could otherwise read the previous stage's, which says the third run waits. When
+# UNITS_PER_RUN is set, run i+1 starts only once runs 1 to i hold
 # i * UNITS_PER_RUN units, observed in `--status`, since a proof started is not a unit held. A third run that starts without waiting still ends the stage, and the
 # stage's own assertion then fails on what it saw.
 three() {
 	rm -f "$tmp/go"
 	: >"$tmp/events"
+	: >"$tmp/run1.out"
+	: >"$tmp/run2.out"
+	: >"$tmp/run3.out"
 	for i in 1 2 3; do
 		"$root/script/verify" --only queue_lock >"$tmp/run$i.out" 2>&1 &
 		pids="$pids $!"
