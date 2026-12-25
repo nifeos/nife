@@ -119,8 +119,8 @@ updates:
   # updates of what vendor/redoxfs declares.
   #
   # EXCEPTION (§81): no version update of a crate that reaches this workspace only through RedoxFS.
-  # ext4 replaces RedoxFS, which takes no more version updates and leaves the tree
-  # (nifeos/record milestone 1132). The list is every direct dependency that
+  # ext4 replaces RedoxFS, which takes no more version updates and leaves the tree (nifeos/record
+  # milestone 1132, RedoxFS leaves the tree). The list is every direct dependency that
   # vendor/redoxfs/Cargo.toml and redoxfs_server/Cargo.toml take from crates.io (normal, dev and
   # per-target); none of the crates that the other fuzz targets build declares one of them. If one
   # comes to, take its name off the list. `update-types` limits an `ignore` to version updates, so
