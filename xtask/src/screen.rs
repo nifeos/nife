@@ -498,4 +498,21 @@ mod tests {
         );
         assert!(!serial_control_holds("", true));
     }
+
+    #[test]
+    fn a_serial_line_ends_the_wait_when_the_machine_exits() {
+        let clock = std::cell::Cell::new(std::time::Duration::ZERO);
+        let quiet = std::time::Duration::from_secs(SERIAL_IDLE_SECONDS);
+        let poll = std::time::Duration::from_secs(10);
+        let arrived = wait_until_serial_copy_has_arrived(
+            String::new,
+            || clock.get() < std::time::Duration::from_secs(20),
+            || clock.get(),
+            |step| clock.set(clock.get() + step),
+            quiet,
+            poll,
+        );
+        assert!(!arrived);
+        assert_eq!(clock.get(), std::time::Duration::from_secs(20));
+    }
 }
