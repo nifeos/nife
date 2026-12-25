@@ -26,8 +26,12 @@ import functools
 import os
 import re
 import sys
+import tempfile
+
+import lint_index
 
 _DEP_TABLES = ("dependencies", "dev-dependencies", "build-dependencies")
+RUST_STRIP = lint_index.deriver('rust-strip', os.path.abspath(__file__))
 
 
 def bin_paths(manifest_text):
@@ -179,6 +183,11 @@ def strip(text):
     return "".join(out)
 
 
+def cached_strip(text):
+    """`strip(text)` through the shared index."""
+    return RUST_STRIP.lookup(text, lambda: strip(text))
+
+
 @functools.lru_cache(maxsize=None)
 def _without_attributes(header):
     """A block header with its `#[...]` and `#![...]` attributes removed, brackets nested."""
@@ -250,14 +259,14 @@ class Reach:
     matched that way, every crate's `Error` reached 38 packages.
     """
 
-    def __init__(self, manifests, sources):
+    def __init__(self, manifests, sources, stripper=strip):
         self.dirs, self.info = {}, {}
         for d, text in manifests.items():
             name, ident, deps = parse_manifest(text)
             if name:
                 self.dirs[d], self.info[name] = name, (ident, deps)
         self.sources = sources
-        self.stripped = {p: strip(t) for p, t in sources.items()}
+        self.stripped = {p: stripper(t) for p, t in sources.items()}
         self._enclosers = {}
         words = {p: set(_WORD.findall(t)) for p, t in self.stripped.items()}
         by_package = {}
@@ -444,6 +453,27 @@ def _selftest():
         6: (("mod", "m"),), 7: (), 8: (("impl", "Baz"),), 9: ()}, enclosers(nest)
     assert encloser("#[cfg(test)] #[derive(Debug)] mod tests") == ("mod", "tests")
     assert encloser("pub(crate) unsafe impl Send for X") == ("impl", "X")
+
+    global RUST_STRIP
+    saved_env = os.environ.get('NIFE_LINT_INDEX')
+    saved_deriver = RUST_STRIP
+    try:
+        with tempfile.TemporaryDirectory(prefix='name-crossings-index-') as store:
+            os.environ['NIFE_LINT_INDEX'] = store
+            text = 'fn f() { // { virtio\n    let s = "{";\n}\n'
+            want = strip(text)
+            for stage in ('cold', 'warm'):
+                RUST_STRIP = lint_index.deriver('rust-strip', os.path.abspath(__file__))
+                got = cached_strip(text)
+                assert got == want, (stage, got, want)
+                if stage == 'cold':
+                    RUST_STRIP.commit()
+    finally:
+        RUST_STRIP = saved_deriver
+        if saved_env is None:
+            os.environ.pop('NIFE_LINT_INDEX', None)
+        else:
+            os.environ['NIFE_LINT_INDEX'] = saved_env
     print("name_crossings: selftest ok")
 
 

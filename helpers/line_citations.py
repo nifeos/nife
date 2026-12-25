@@ -68,11 +68,15 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 
 sys.dont_write_bytecode = True
 
+import lint_index  # noqa: E402
+
 SELF = 'helpers/line_citations.py'
 MARKER = 'line-citation: exception'
+CITATIONS = lint_index.deriver('citations', os.path.abspath(__file__))
 
 # Citations into code on 2026-10-11 (UTC), 835 in 161 files, and since lowered by `--bank`. Never raise it by hand: a
 # new citation names a symbol, not a line.
@@ -179,15 +183,22 @@ def tracked():
             if f and in_scope(f) and os.path.isfile(f) and not os.path.islink(f)]
 
 
-def census(paths):
+def census(paths, hits_of=file_hits):
     out = {}
     for p in paths:
         t = read(p)
         if t is not None and '\0' not in t:
-            hits = file_hits(t, p)
+            hits = hits_of(t, p)
             if hits:
                 out[p] = hits
     return out
+
+
+def cached_file_hits(text, path):
+    """`file_hits(text, path)` through the shared index, with tuples from stored and computed alike."""
+    variant = 'md' if path.endswith('.md') else 'other'
+    return [tuple(hit) for hit in CITATIONS.lookup(
+        text, lambda: file_hits(text, path), variant=variant)]
 
 
 def count(by_path, which):
@@ -237,7 +248,9 @@ def growth(base):
 
 def check():
     bad = []
-    found = census(tracked())
+    found = census(tracked(), cached_file_hits)
+    CITATIONS.commit()
+    CITATIONS.report()
     docs = [(p, h) for p, hits in sorted(found.items()) for h in hits if h[2] == 'doc']
     for p, (line, target, _) in docs:
         bad.append(f'{p}:{line}: cites {target}; cite the heading instead '
@@ -318,9 +331,38 @@ def selftest():
         if in_scope(p) != want:
             failed += 1
             print(f'line-citations selftest: in_scope({p!r}) is {not want}', file=sys.stderr)
+    global CITATIONS
+    saved_env = os.environ.get('NIFE_LINT_INDEX')
+    saved_deriver = CITATIONS
+    try:
+        with tempfile.TemporaryDirectory(prefix='line-citations-index-') as store:
+            os.environ['NIFE_LINT_INDEX'] = store
+            fenced = '```\nnotes/net.md:63\n```\n'
+            want_md = file_hits(fenced, md)
+            want_yml = file_hits(fenced, 'notes/x.yml')
+            if want_md != [] or len(want_yml) != 1:
+                failed += 1
+                print(f'line-citations selftest: fenced citation counted md {want_md}, yml {want_yml}',
+                      file=sys.stderr)
+            for stage in ('cold', 'warm'):
+                CITATIONS = lint_index.deriver('citations', os.path.abspath(__file__))
+                got_md = cached_file_hits(fenced, md)
+                got_yml = cached_file_hits(fenced, 'notes/x.yml')
+                if got_md != want_md or got_yml != want_yml:
+                    failed += 1
+                    print(f'line-citations selftest: {stage} cached fenced citation counted '
+                          f'md {got_md}, yml {got_yml}', file=sys.stderr)
+                if stage == 'cold':
+                    CITATIONS.commit()
+    finally:
+        CITATIONS = saved_deriver
+        if saved_env is None:
+            os.environ.pop('NIFE_LINT_INDEX', None)
+        else:
+            os.environ['NIFE_LINT_INDEX'] = saved_env
     if failed:
         return 1
-    print(f'line-citations selftest: {len(cases) + 8} fixtures')
+    print(f'line-citations selftest: {len(cases) + 9} fixtures')
     return 0
 
 
