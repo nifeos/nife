@@ -1,23 +1,16 @@
 #!/usr/bin/env python3
-"""A pull request that moves a magic or a number moves its version constant too.
+"""A pull request that moves a magic moves its version constant too.
 
     python3 helpers/format_values_check.py            # judge the tree against the merge base
     python3 helpers/format_values_check.py --selftest # the rules, as fixtures plus a scratch repo
 
 The enforcement of the shape calef ruled on 2026-10-29 (UTC, PR #2852, question 5), built by
-milestone 956 (the linked interfaces carry checkable versions) step 4. The pinned-values test in
-`crates/moho_abi` catches a renumber that skips the test; this catches the other half, a value that
-moves with its test edited and its version constant left alone. It reads the pull request's
-changed lines (the merge base against the tree) and fails in two cases:
-
-1. A `MAGIC` constant's value changed in a crate, and no `VERSION` or `REVISION` constant's value
-   changed in that crate. A magic is a format's identity, and a format never changes in place, so
-   a new magic is a new version.
-2. A public number in `crates/moho_abi` changed or was removed (a `pub const` of any module, or an
-   `Error` discriminant), and `VERSION_BREAKING` did not change. The system call surface is one
-   version pair, and a moved number is a break; adding a number is an addition and owes nothing,
-   so the pair's own constants (`VERSION`, `VERSION_BREAKING`, `VERSION_ADDITIONS`) are not
-   numbers this rule counts.
+milestone 956 (the linked interfaces carry checkable versions) step 4. A `moho_abi` number is held
+to its version in that repository, and `helpers/architect-label-rules.py` asks about it here. This
+reads the pull request's changed lines (the merge base against the tree) and fails when a `MAGIC`
+constant's value changed or was removed in a crate, and no `VERSION` or `REVISION` constant's value
+changed in that crate. A magic is a format's identity, and a format never changes in place, so a
+new magic is a new version.
 
 A rename is not a move (the maintainer's ruling of 2026-11-08 UTC): the number a reader of the
 version ledger cares about did not change, so a bump would tell them something false. A removed
@@ -50,13 +43,8 @@ import tempfile
 
 # A public constant, joined across continuation lines up to its semicolon.
 CONST = re.compile(r'^\s*pub\s+const\s+([A-Z][A-Z0-9_]*)\s*:([^=]+)=\s*([^;]+);', re.M)
-# An enum discriminant line: `    NoSuchSlot = -1,`.
-DISCRIMINANT = re.compile(r'^\s+([A-Z][A-Za-z0-9]*)\s*=\s*(-?\d+)\s*,', re.M)
 MAGIC = re.compile(r'(^|_)MAGIC($|_)')
 VERSION = re.compile(r'(^|_)(VERSION|REVISION)($|_)')
-ABI_CRATE = 'crates/moho_abi/'
-# The version pair's own constants in `ABI_CRATE`: the word and its two parts.
-ABI_VERSION_PARTS = ('VERSION', 'VERSION_BREAKING', 'VERSION_ADDITIONS')
 
 
 def squeeze(text):
@@ -94,19 +82,15 @@ def doc_above(text, start, name=None):
     return joined
 
 
-def values(text, path):
-    """{key: (normalized value, meaning)} of the public constants (and, in moho_abi, the
-    discriminants). The meaning is what a rename must keep: the type and the doc comment."""
+def values(text):
+    """{name: (normalized value, meaning)} of the public constants. The meaning is what a rename
+    must keep: the type and the doc comment."""
     found = {}
     # Drop the test module: everything from `#[cfg(test)]` on is not a public format.
     text = text.split('#[cfg(test)]', 1)[0]
     for match in CONST.finditer(text):
         name, kind, value = match.groups()
-        found[('const', name)] = (squeeze(value), (squeeze(kind), doc_above(text, match.start(), name)))
-    if path.startswith(ABI_CRATE):
-        for match in DISCRIMINANT.finditer(text):
-            name, value = match.groups()
-            found[('discriminant', name)] = (value, ('', doc_above(text, match.start(), name)))
+        found[name] = (squeeze(value), (squeeze(kind), doc_above(text, match.start(), name)))
     return found
 
 
@@ -117,7 +101,7 @@ def one_spelling(doc):
 
 
 def renames(before, after, renamed_names=None):
-    """{removed key: added key} for the one-to-one renames: same kind, value and meaning.
+    """{removed name: added name} for the one-to-one renames: same value and meaning.
 
     `renamed_names` maps other old names to their new ones, renames already found in the same
     change; a removed item's doc comment is read with them applied, so a doc that names a sibling
@@ -131,7 +115,7 @@ def renames(before, after, renamed_names=None):
         groups = {}
         for key in keys:
             value, (kind, doc) = side[key]
-            groups.setdefault((key[0], (value, (kind, one_spelling(spell(doc))))), []).append(key)
+            groups.setdefault((value, (kind, one_spelling(spell(doc)))), []).append(key)
         return groups
     removed = by_signature(set(before) - set(after), before, respell)
     added = by_signature(set(after) - set(before), after, lambda doc: doc)
@@ -140,7 +124,7 @@ def renames(before, after, renamed_names=None):
 
 
 def all_renames(sides):
-    """{path: {removed key: added key}} over every judged file, to a fixed point.
+    """{path: {removed name: added name}} over every judged file, to a fixed point.
 
     A rename found in one pass lets the next read a sibling's doc comment that names it, so the
     system calls renamed together, whose docs name each other, pair; a doc that names a constant no
@@ -148,7 +132,7 @@ def all_renames(sides):
     names = {}
     while True:
         found = {path: renames(before, after, names) for path, (before, after) in sides.items()}
-        now = {old[1]: new[1] for pairs in found.values() for old, new in pairs.items()}
+        now = {old: new for pairs in found.values() for old, new in pairs.items()}
         if now == names:
             return found
         names = now
@@ -165,47 +149,38 @@ def crate_of(path):
 
 def problems(files):
     """`files` is {path: (base text or None, head text or None)}; returns the failure messages."""
-    moved = {}  # crate -> {'magic': [...], 'version': [...], 'abi': [...]}
-    sides = {path: (values(old or '', path), values(new or '', path))
+    moved = {}  # crate -> {'magic': [...], 'version': [...]}
+    sides = {path: (values(old or ''), values(new or ''))
              for path, (old, new) in files.items() if judged(path)}
     found = all_renames(sides)
     for path in sorted(sides):
         before, after = sides[path]
         renamed = found[path]
-        crate = moved.setdefault(crate_of(path), {'magic': [], 'version': [], 'abi': []})
-        for key in sorted(set(before) | set(after)):
-            kind, name = key
-            if key in renamed:
+        crate = moved.setdefault(crate_of(path), {'magic': [], 'version': []})
+        for name in sorted(set(before) | set(after)):
+            if name in renamed:
                 continue
-            was = before[key][0] if key in before else None
-            now = after[key][0] if key in after else None
+            was = before[name][0] if name in before else None
+            now = after[name][0] if name in after else None
             if was == now:
                 continue
             changed = was is not None  # a changed or removed value; a new one is an addition
             if not changed:
                 continue
             label = f'{path}: {name} {was} -> {now if now is not None else "(removed)"}'
-            if kind == 'const' and MAGIC.search(name):
+            if MAGIC.search(name):
                 crate_bucket = 'magic'
-            elif kind == 'const' and VERSION.search(name) and now is not None:
+            elif VERSION.search(name) and now is not None:
                 crate_bucket = 'version'
             else:
                 crate_bucket = None
             if crate_bucket:
                 crate and moved[crate_of(path)][crate_bucket].append(label)
-            if path.startswith(ABI_CRATE):
-                if name in ABI_VERSION_PARTS:
-                    moved[crate_of(path)]['version'].append(label)
-                else:
-                    moved[crate_of(path)]['abi'].append(label)
     out = []
     for crate, buckets in sorted(moved.items()):
         if buckets['magic'] and not buckets['version']:
             out.append(f'{crate}: a magic moved and no version constant moved with it:\n    '
                        + '\n    '.join(buckets['magic']))
-        if buckets['abi'] and not any(': VERSION_BREAKING ' in v for v in buckets['version']):
-            out.append(f'{crate}: a public number moved or went away and VERSION_BREAKING did not '
-                       'change:\n    ' + '\n    '.join(buckets['abi']))
     return out
 
 
@@ -269,92 +244,67 @@ def selftest():
                                     '#[cfg(test)]\nmod t { pub const MAGIC: u64 = 2; }\n')}, False)
     fails('a multi-line value is read whole',
           {'crates/x/src/lib.rs': ('pub const MAGIC: u64 =\n    1;\n', 'pub const MAGIC: u64 =\n    2;\n')}, True)
-
-    abi = 'pub const VERSION_BREAKING: u16 = 1;\npub const SYSTEM_CALL_EXIT: u64 = 0;\n'
-    fails('a renumbered system call without the version fails',
-          {'crates/moho_abi/src/lib.rs': (abi, 'pub const VERSION_BREAKING: u16 = 1;\npub const SYSTEM_CALL_EXIT: u64 = 9;\n')}, True)
-    fails('a renumbered system call with the version passes',
-          {'crates/moho_abi/src/lib.rs': (abi, 'pub const VERSION_BREAKING: u16 = 2;\npub const SYSTEM_CALL_EXIT: u64 = 9;\n')}, False)
-    fails('a number in a module of moho_abi without the version fails',
-          {'crates/moho_abi/src/timer.rs': ('pub const ARM: u64 = 0;\n', 'pub const ARM: u64 = 1;\n'),
-           'crates/moho_abi/src/lib.rs': (abi, abi)}, True)
-    fails('an additions bump alone passes',
-          {'crates/moho_abi/src/lib.rs': (abi + 'pub const VERSION_ADDITIONS: u16 = 0;\n',
-                                     abi + 'pub const VERSION_ADDITIONS: u16 = 1;\n')}, False)
-    fails('a renumbered system call with only an additions bump fails',
-          {'crates/moho_abi/src/lib.rs': (abi + 'pub const VERSION_ADDITIONS: u16 = 0;\n',
-                                     abi.replace('= 0;', '= 9;') + 'pub const VERSION_ADDITIONS: u16 = 1;\n')},
-          True)
-    fails('an added system call is an addition',
-          {'crates/moho_abi/src/lib.rs': (abi, abi + 'pub const SYSTEM_CALL_NEW: u64 = 5;\n')}, False)
-    fails('a removed number fails',
-          {'crates/moho_abi/src/lib.rs': (abi, 'pub const VERSION_BREAKING: u16 = 1;\n')}, True)
-    fails('a renumbered error without the version fails',
-          {'crates/moho_abi/src/lib.rs': ('    NoSuchSlot = -1,\n', '    NoSuchSlot = -2,\n')}, True)
-    fails('a constant outside moho_abi is not an abi number',
+    fails('a constant that is not a magic owes nothing',
           {'crates/x/src/lib.rs': ('pub const SIZE: u64 = 1;\n', 'pub const SIZE: u64 = 2;\n')}, False)
 
     # A rename is not a move; a changed value, a deleted name or a reused value still is.
-    word = ('pub const VERSION_BREAKING: u16 = 1;\n/// The word\'s offset.\n///\n/// Name: provisional.\n'
+    word = ('pub const VERSION: u32 = 1;\n/// The word\'s offset.\n///\n/// Name: provisional.\n'
             '#[doc(alias = "w")]\npub const {}: u64 = 4096 - 8;\n')
     fails('a renamed constant with its value, type and doc passes',
-          {'crates/moho_abi/src/virtual_io.rs': (word.format('OLD'), word.format('NEW'))}, False)
-    named = ('pub const VERSION_BREAKING: u16 = 1;\n/// `invoke(c, {0}, _)` makes one object.\n{1}'
+          {'crates/x/src/virtual_io.rs': (word.format('OLD_MAGIC'), word.format('NEW_MAGIC'))}, False)
+    named = ('pub const VERSION: u32 = 1;\n/// `invoke(c, {0}, _)` makes one object.\n{1}'
              'pub const {0}: u64 = 2;\n')
     fails('a renamed constant whose doc names it, gaining a Name: block, passes',
-          {'crates/moho_abi/src/memory_region.rs': (named.format('OLD', ''),
-                                               named.format('NEW', '///\n/// Name: provisional. Refused `OLD`.\n'))},
+          {'crates/x/src/memory_region.rs': (named.format('OLD_MAGIC', ''),
+                                        named.format('NEW_MAGIC', '///\n/// Name: provisional. Refused `OLD_MAGIC`.\n'))},
           False)
     fails('a renamed constant whose doc names another constant still fails',
-          {'crates/moho_abi/src/memory_region.rs': (named.format('OLD', ''),
-                                               named.format('NEW', '').replace('makes one', 'OTHER makes one'))},
+          {'crates/x/src/memory_region.rs': (named.format('OLD_MAGIC', ''),
+                                        named.format('NEW_MAGIC', '').replace('makes one', 'OTHER makes one'))},
           True)
-    spelled = ('pub const VERSION_BREAKING: u16 = 1;\n/// The {} number is not one of the five.\n'
+    spelled = ('pub const VERSION: u32 = 1;\n/// The {} number is not one of the five.\n'
                'pub const {}: u64 = 6;\n')
     fails('a renamed constant whose doc respells the system call passes',
-          {'crates/moho_abi/src/lib.rs': (spelled.format('syscall', 'BAD_SYSCALL'),
-                                     spelled.format('system call', 'BAD_SYSTEM_CALL'))}, False)
+          {'crates/x/src/lib.rs': (spelled.format('syscall', 'BAD_SYSCALL_MAGIC'),
+                              spelled.format('system call', 'BAD_SYSTEM_CALL_MAGIC'))}, False)
     fails('a renamed constant whose doc changes more than the spelling still fails',
-          {'crates/moho_abi/src/lib.rs': (spelled.format('syscall', 'BAD_SYSCALL'),
-                                     spelled.format('system call', 'BAD_SYSTEM_CALL').replace('five', 'six'))}, True)
-    siblings = ('pub const VERSION_BREAKING: u16 = 1;\n/// End the process.\npub const {0}EXIT: u64 = 0;\n'
+          {'crates/x/src/lib.rs': (spelled.format('syscall', 'BAD_SYSCALL_MAGIC'),
+                              spelled.format('system call', 'BAD_SYSTEM_CALL_MAGIC').replace('five', 'six'))}, True)
+    siblings = ('pub const VERSION: u32 = 1;\n/// End the process.\npub const {0}EXIT: u64 = 0;\n'
                 '/// End the thread; the last one ends the process, as [`{0}EXIT`] would.\n'
                 'pub const {0}EXIT_THREAD: u64 = 4;\n')
     fails('renamed siblings whose docs name each other pass',
-          {'crates/moho_abi/src/lib.rs': (siblings.format('OLD_'), siblings.format('NEW_'))}, False)
+          {'crates/x/src/lib.rs': (siblings.format('OLD_MAGIC_'), siblings.format('NEW_MAGIC_'))}, False)
     fails('a renamed sibling whose doc names a constant no rename accounts for still fails',
-          {'crates/moho_abi/src/lib.rs': (siblings.format('OLD_'),
-                                     siblings.format('NEW_').replace('[`NEW_EXIT`]', '[`OTHER`]'))},
+          {'crates/x/src/lib.rs': (siblings.format('OLD_MAGIC_'),
+                              siblings.format('NEW_MAGIC_').replace('[`NEW_MAGIC_EXIT`]', '[`OTHER`]'))},
           True)
     fails('a renamed constant whose value changed fails',
-          {'crates/moho_abi/src/virtual_io.rs': (word.format('OLD'), word.format('NEW').replace('- 8', '- 16'))}, True)
+          {'crates/x/src/virtual_io.rs': (word.format('OLD_MAGIC'), word.format('NEW_MAGIC').replace('- 8', '- 16'))}, True)
     fails('a renamed constant whose type changed fails',
-          {'crates/moho_abi/src/virtual_io.rs': (word.format('OLD'), word.format('NEW').replace('u64', 'usize'))}, True)
+          {'crates/x/src/virtual_io.rs': (word.format('OLD_MAGIC'), word.format('NEW_MAGIC').replace('u64', 'usize'))}, True)
     fails('a deleted constant fails',
-          {'crates/moho_abi/src/virtual_io.rs': (word.format('OLD'), 'pub const VERSION_BREAKING: u16 = 1;\n')}, True)
+          {'crates/x/src/virtual_io.rs': (word.format('OLD_MAGIC'), 'pub const VERSION: u32 = 1;\n')}, True)
     fails('a value reused under a new name for a different meaning fails',
-          {'crates/moho_abi/src/virtual_io.rs': (word.format('OLD'),
-                                        word.format('NEW').replace("word's offset", 'ring length'))}, True)
+          {'crates/x/src/virtual_io.rs': (word.format('OLD_MAGIC'),
+                                 word.format('NEW_MAGIC').replace("word's offset", 'ring length'))}, True)
     fails('a value moved onto a name that already held another fails',
-          {'crates/moho_abi/src/lib.rs': ('pub const A: u64 = 5;\npub const B: u64 = 6;\n',
-                                     'pub const B: u64 = 5;\n')}, True)
+          {'crates/x/src/lib.rs': ('pub const A_MAGIC: u64 = 5;\npub const B_MAGIC: u64 = 6;\n',
+                              'pub const B_MAGIC: u64 = 5;\n')}, True)
     fails('two removed names of one value are not one rename',
-          {'crates/moho_abi/src/lib.rs': ('pub const A: u64 = 5;\npub const B: u64 = 5;\n',
-                                     'pub const C: u64 = 5;\n')}, True)
+          {'crates/x/src/lib.rs': ('pub const A_MAGIC: u64 = 5;\npub const B_MAGIC: u64 = 5;\n',
+                              'pub const C_MAGIC: u64 = 5;\n')}, True)
     fails('one removed name added twice is not one rename',
-          {'crates/moho_abi/src/lib.rs': ('pub const A: u64 = 5;\n',
-                                     'pub const C: u64 = 5;\npub const D: u64 = 5;\n')}, True)
-    fails('a name moved to another file of moho_abi is not a rename',
-          {'crates/moho_abi/src/a.rs': ('pub const A: u64 = 5;\n', ''),
-           'crates/moho_abi/src/b.rs': ('', 'pub const A: u64 = 5;\n')}, True)
-    fails('a renamed error discriminant passes',
-          {'crates/moho_abi/src/lib.rs': ('    /// No slot.\n    NoSuchSlot = -1,\n',
-                                     '    /// No slot.\n    SlotAbsent = -1,\n')}, False)
+          {'crates/x/src/lib.rs': ('pub const A_MAGIC: u64 = 5;\n',
+                              'pub const C_MAGIC: u64 = 5;\npub const D_MAGIC: u64 = 5;\n')}, True)
+    fails('a name moved to another file is not a rename',
+          {'crates/x/src/a.rs': ('pub const A_MAGIC: u64 = 5;\n', ''),
+           'crates/x/src/b.rs': ('', 'pub const A_MAGIC: u64 = 5;\n')}, True)
     fails('a renamed magic with its value passes',
           {'crates/x/src/lib.rs': (magic_old, magic_old.replace('MAGIC', 'FORMAT_MAGIC'))}, False)
     fails('a rename with a version bump still passes',
-          {'crates/moho_abi/src/virtual_io.rs': (word.format('OLD'),
-                                        word.format('NEW').replace('VERSION: u32 = 1', 'VERSION: u32 = 2'))},
+          {'crates/x/src/virtual_io.rs': (word.format('OLD_MAGIC'),
+                                 word.format('NEW_MAGIC').replace('VERSION: u32 = 1', 'VERSION: u32 = 2'))},
           False)
 
 
@@ -401,11 +351,11 @@ def main():
     for message in bad:
         print(f'format values: {message}', file=sys.stderr)
     if bad:
-        print('format values: a magic or a public ABI number moved without its version constant. '
+        print('format values: a magic moved without its version constant. '
               'Bump it in the same change, with the dated ledger entry (nifeos/record:design/roadmap/0979).',
               file=sys.stderr)
         return 1
-    print('format values: every moved magic or ABI number moved with its version constant')
+    print('format values: every moved magic moved with its version constant')
     return 0
 
 
