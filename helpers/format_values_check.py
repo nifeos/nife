@@ -28,6 +28,14 @@ read by its text, and a semantic change behind an unchanged number is a break th
 blind spot milestone 610 (the interface's stability is measured weekly) records for the weekly series, too). The interface ids are not a rule here:
 `helpers/interface_declarations_check.py` holds every `INTERFACE_ID` to milestone 956's table.
 
+A crate that keeps neither a magic nor a version constant owes no bump: there is nothing in it
+left to version, as when its formats moved to another crate that carries their versions, and a
+constant added only to satisfy this check would version nothing. The rule reads the names of public
+constants. So a crate that removes its last magic and has no version constant, or removes that in
+the same change, passes. In a crate with no version constant, a last magic that is renamed to a name
+without `MAGIC` in it, or that stops being `pub`, passes too, even when its value changes in the
+same commit.
+
 A test module's constants are not a
 format and are skipped, as is any file under a `tests` path.
 
@@ -189,11 +197,26 @@ def git(*args, cwd=None):
     return run.stdout if run.returncode == 0 else None
 
 
+def keeps_a_format(crate, cwd=None):
+    """Whether any judged file of `crate` in the tree has a public magic or version constant."""
+    root = cwd or '.'
+    for directory, _, names in os.walk(os.path.join(root, crate)):
+        for name in names:
+            path = os.path.relpath(os.path.join(directory, name), root)
+            if not judged(path):
+                continue
+            found = values(open(os.path.join(root, path), errors='replace').read(), path)
+            if any(MAGIC.search(key[1]) or VERSION.search(key[1]) for key in found if key[0] == 'const'):
+                return True
+    return False
+
+
 def changed_files(base, cwd=None):
     """Each changed path with its base and head text. A file git reads as moved is judged against
     the text it had at its old path, so moving a crate's directory is not a removal of its magic.
     A crate whose manifest is gone left the tree for a repository of its own: its values did not
-    move here, and its own identity test guards them there, so none of its files is judged."""
+    move here, and its own identity test guards them there, so none of its files is judged. A crate
+    that stays and keeps no format is the same case for the format it had."""
     rows = (git('diff', '--name-status', '-M', base, '--', 'crates', cwd=cwd) or '').splitlines()
     files = {}
     for row in rows:
@@ -202,6 +225,8 @@ def changed_files(base, cwd=None):
         if not judged(path) and not judged(old_path):
             continue
         if not os.path.exists(os.path.join(cwd or '.', crate_of(path), 'Cargo.toml')):
+            continue
+        if not keeps_a_format(crate_of(path), cwd=cwd):
             continue
         old = git('show', f'{base}:{old_path}', cwd=cwd)
         head = os.path.join(cwd or '.', path)
@@ -336,6 +361,18 @@ def selftest():
         open(os.path.join(scratch, 'crates/y/src/lib.rs'), 'w').write('pub const VERSION: u32 = 1;\n')
         sh('commit', '-qam', 'removes its magic')
         assert problems(changed_files(base, cwd=scratch)), 'a removed magic in a kept crate fails'
+        other = os.path.join(scratch, 'crates/y/src/v.rs')
+        open(os.path.join(scratch, 'crates/y/src/lib.rs'), 'w').write('pub const WIDTH: u32 = 1;\n')
+        sh('commit', '-qam', 'keeps no format')
+        assert not problems(changed_files(base, cwd=scratch)), 'a crate that keeps no format owes no bump'
+        open(other, 'w').write('pub const VERSION: u32 = 1;\n')
+        sh('add', '.')
+        sh('commit', '-qm', 'a version constant in another file')
+        assert problems(changed_files(base, cwd=scratch)), 'a version constant that did not change still owes the bump'
+        open(other, 'w').write('pub const WIDTH: u32 = 1;\n')
+        open(os.path.join(scratch, 'crates/y/src/lib.rs'), 'w').write('pub const MAGIC: u64 = 2;\n')
+        sh('commit', '-qam', 'a magic and no version constant')
+        assert problems(changed_files(base, cwd=scratch)), 'a changed magic in a crate with no version constant fails'
         sh('rm', '-rq', 'crates/y')
         sh('commit', '-qm', 'the crate leaves the tree')
         assert not problems(changed_files(base, cwd=scratch)), 'a crate that left moves no magic'
