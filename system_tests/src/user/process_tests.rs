@@ -756,6 +756,44 @@ fn a_process_refuses_what_its_contract_refuses() {
     sched::reclaim_region(region).expect("the region did not come back");
 }
 
+/// **`CONFIGURE` refuses a thread that already belongs to a process**, with `WrongState`: an
+/// embryo that joined one is not given an address space of its own.
+///
+/// Falsification: replayable `system_tests/falsifications/user.process_tests.configure_refuses_a_thread_that_belongs_to_a_process.patch`
+#[test_case]
+fn configure_refuses_a_thread_that_belongs_to_a_process() {
+    let region = crate::memory_region::create(32).expect("no region");
+    let (space, _) = lay_out(region, &[SPINNER]);
+    let (process, _) = create_process(region, space);
+    let (_, member) = join(region, process, 0, STACK_VA);
+    let (other, _) = lay_out(region, &[SPINNER]);
+    let other = sched::grant(crate::capability_object::address_space_capability(
+        other,
+        Rights::WRITE,
+    ))
+    .expect("grant");
+    assert_eq!(
+        call(
+            member,
+            moho_abi::thread_control_block::CONFIGURE,
+            CODE_VA,
+            STACK_VA + page_frames::FRAME_BYTES,
+            other,
+        ),
+        Err(Error::WrongState),
+        "CONFIGURE took a thread that belongs to a process",
+    );
+    assert_eq!(
+        call(process, moho_abi::process::DESTROY, 0, 0, 0),
+        Ok(0),
+        "DESTROY refused"
+    );
+    for slot in [process, member, other] {
+        let _ = sched::delete_current_capability(slot);
+    }
+    sched::reclaim_region(region).expect("the region did not come back");
+}
+
 /// **Destroying the region a process lives in ends it, members elsewhere included.** The process
 /// and its space come from one region and its member's TCB from another, so the member is not a
 /// resident of the region being destroyed. The first `DESTROY` of the region is refused while the

@@ -111,7 +111,10 @@ impl Host {
     /// its first entry a third time. Stops at the first that does not complete with Success.
     fn probe_no_operation_storm(&mut self) {
         let total = probe::no_operation_storm_commands(direct_memory_access::RING_ENTRIES);
-        let base = self.commands.entry_physical_address(0).get();
+        let base = self
+            .commands
+            .entry_direct_memory_access_bus_address(0)
+            .get();
         let (mut successes, mut laps, mut wrapped, mut failure) = (0u32, 0u16, 0u16, 0u64);
         for _ in 0..total {
             let at = self.commands.dequeue_pointer() & !0xf;
@@ -159,7 +162,12 @@ impl Host {
     /// Check 5: a report read was just placed; at each lap of the interrupt ring, say so.
     pub(super) fn probe_interrupt_ring(&mut self, k: Attached) {
         let pointer = self.interrupt.dequeue_pointer();
-        if pointer & !0xf != self.interrupt.entry_physical_address(0).get() {
+        if pointer & !0xf
+            != self
+                .interrupt
+                .entry_direct_memory_access_bus_address(0)
+                .get()
+        {
             return;
         }
         self.probe.interrupt_laps += 1;

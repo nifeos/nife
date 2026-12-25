@@ -370,7 +370,9 @@ impl Host {
         ) else {
             return Err(Fail::NoRoom);
         };
-        let at = self.commands.entry_physical_address(p.index);
+        let at = self
+            .commands
+            .entry_direct_memory_access_bus_address(p.index);
         self.ring_doorbell(0, 0);
         match self.wait_for(
             deadline(COMMAND_COMPLETION_TIMEOUT_MILLISECONDS),
@@ -831,7 +833,7 @@ impl Host {
         }
         barrier();
         self.set_reg64(
-            self.op(registers::DEVICE_CONTEXT_BASE_PHYSICAL_ADDRESS_ARRAY_POINTER_REGISTER),
+            self.op(registers::DEVICE_CONTEXT_BASE_ADDRESS_ARRAY_POINTER_REGISTER),
             phys(direct_memory_access::DEVICE_CONTEXT_ARRAY),
         );
         self.set_reg64(
@@ -860,7 +862,7 @@ impl Host {
         );
         self.set_reg64(
             self.capabilities
-                .interrupter(registers::EVENT_RING_SEGMENT_TABLE_BASE_PHYSICAL_ADDRESS_REGISTER),
+                .interrupter(registers::EVENT_RING_SEGMENT_TABLE_BASE_ADDRESS_REGISTER),
             phys(direct_memory_access::EVENT_SEGMENT_TABLE),
         );
         self.set_reg(
