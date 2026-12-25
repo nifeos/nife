@@ -16,4 +16,4 @@
 # then builds stock Kani, and the check and the bump go with it.
 #
 # Name: provisional (milestone 1230 (nife's patched riscv64 Kani is kept current)).
-84ee0c3769dc3fc796b224d2801207e17c70e4a2
+33c84dcccbf173dee0736a135c3d5942f47e481d
