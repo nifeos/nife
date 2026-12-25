@@ -157,8 +157,8 @@ pub fn initialize() {
         Mapper::<_, _, Aarch64>::new(
             root,
             Half::High,
-            || memory::alloc().map(|f| f.physical_address()),
-            phys_to_ptr,
+            table_frame as fn() -> _,
+            phys_to_ptr as fn(_) -> _,
         )
     };
 
@@ -212,13 +212,18 @@ pub(crate) fn initialize_secondary() {
     unsafe { set_ttbr0(ttbr0_value(RESERVED_TTBR0.load(Ordering::Relaxed), 0)) };
 }
 
+/// A mapper over the kernel's own half: [`table_frame`] allocates its tables, and [`phys_to_ptr`]
+/// reaches them.
+type KernelMapper = Mapper<fn() -> Option<u64>, fn(u64) -> *mut PageTable, Aarch64>;
+
+/// A frame for a new kernel page table, or `None` when no frame is free.
+fn table_frame() -> Option<u64> {
+    memory::alloc().map(|f| f.physical_address())
+}
+
 /// Identity-map everything the kernel needs, each region with the tightest permissions that
 /// still let it work.
-fn map_everything<A, P>(m: &mut Mapper<A, P, Aarch64>) -> Result<(), MapError>
-where
-    A: FnMut() -> Option<u64>,
-    P: Fn(u64) -> *mut PageTable,
-{
+fn map_everything(m: &mut KernelMapper) -> Result<(), MapError> {
     // 1. The direct map, never executable, skipping the kernel image. The mapper refuses to
     //    overwrite, so an ordering mistake is an error rather than a wrong permission.
     let image_lo = virt_to_phys(image_start());
@@ -358,16 +363,12 @@ pub(crate) const PCI_INTERRUPT_NUMBER_BASE: u32 = 35;
 /// Map a range of *virtual* addresses to the physical ones they were linked against.
 ///
 /// Kernel sections: their VA is what the linker gave them, and the PA is that minus the base.
-fn map_range<A, P>(
-    m: &mut Mapper<A, P, Aarch64>,
+fn map_range(
+    m: &mut KernelMapper,
     va_start: u64,
     va_end: u64,
     flags: Flags,
-) -> Result<(), MapError>
-where
-    A: FnMut() -> Option<u64>,
-    P: Fn(u64) -> *mut PageTable,
-{
+) -> Result<(), MapError> {
     if va_end <= va_start {
         return Ok(());
     }
@@ -378,16 +379,12 @@ where
 /// Map a range of *physical* addresses into the direct map at `pa | KERNEL_VA_BASE`.
 ///
 /// RAM in the largest leaf that fits wholly inside the range; device windows in 4 KiB pages.
-fn direct_map<A, P>(
-    m: &mut Mapper<A, P, Aarch64>,
+fn direct_map(
+    m: &mut KernelMapper,
     pa_start: u64,
     pa_end: u64,
     flags: Flags,
-) -> Result<(), MapError>
-where
-    A: FnMut() -> Option<u64>,
-    P: Fn(u64) -> *mut PageTable,
-{
+) -> Result<(), MapError> {
     if pa_end <= pa_start {
         return Ok(());
     }
@@ -403,17 +400,13 @@ where
 /// Walk the tables in software and check the things that would kill us.
 ///
 /// Panics, while it can still print, on a map the switch would not survive.
-fn verify<A, P>(m: &Mapper<A, P, Aarch64>)
-where
-    A: FnMut() -> Option<u64>,
-    P: Fn(u64) -> *mut PageTable,
-{
+fn verify(m: &KernelMapper) {
+    let at = |va: u64| m.translate(va);
     // The code we are executing right now. If this isn't mapped executable, the instruction
     // after `msr sctlr_el1` never gets fetched.
     let here = initialize as *const () as u64;
-    let (pa, flags) = m
-        .translate(here)
-        .expect("the code switching tables is not mapped: we would die on the next fetch");
+    let (pa, flags) =
+        at(here).expect("the code switching tables is not mapped: we would die on the next fetch");
     assert_eq!(pa, virt_to_phys(here), "our .text maps to the wrong frame");
     assert!(
         flags.is_kernel_executable(),
@@ -428,31 +421,31 @@ where
     let sp: u64;
     // SAFETY: reads a register.
     unsafe { core::arch::asm!("mov {}, sp", out(reg) sp, options(nomem, nostack)) };
-    let (pa, flags) = m.translate(sp).expect("the stack is not mapped");
+    let (pa, flags) = at(sp).expect("the stack is not mapped");
     assert_eq!(pa, virt_to_phys(sp), "the stack maps to the wrong frame");
     assert!(flags.is_writable(), "the stack is not writable");
 
     // The UART. Without it we cannot say anything, including why we died.
     let uart = phys_to_virt(UART_BASE);
-    let (pa, flags) = m.translate(uart).expect("the UART is not mapped");
+    let (pa, flags) = at(uart).expect("the UART is not mapped");
     assert_eq!(pa, UART_BASE);
     assert!(flags.is_writable());
 
     assert!(
-        m.translate(stack_guard()).is_none(),
+        at(stack_guard()).is_none(),
         "the guard page IS mapped: stack overflow protection is off"
     );
 
     for id in 0..crate::cpu::MAXIMUM_CPUS {
         assert!(
-            m.translate(crate::smp::secondary_stack_guard(id)).is_none(),
+            at(crate::smp::secondary_stack_guard(id)).is_none(),
             "a secondary's guard page IS mapped: its stack overflow protection is off"
         );
     }
 
     for id in 0..crate::cpu::MAXIMUM_CPUS {
         assert!(
-            m.translate(crate::interrupt_stack::guard(id)).is_none(),
+            at(crate::interrupt_stack::guard(id)).is_none(),
             "an interrupt stack's guard page IS mapped: its overflow protection is off"
         );
     }
@@ -889,10 +882,7 @@ static KERNEL_MMU: crate::sync::InterruptSafeMutualExclusionLock<()> =
 ///
 /// Reads `TTBR1_EL1` back out of the hardware, so this walks what the CPU is actually walking,
 /// not a copy of what we intended. **Call only while holding [`KERNEL_MMU`].**
-// The concrete Mapper type (an opaque closure plus a fn pointer plus the format) is unavoidably
-// verbose and cannot be a `type` alias without TAIT; the shape is the point, not a problem.
-#[allow(clippy::type_complexity)]
-fn kernel_mapper() -> Mapper<impl FnMut() -> Option<u64>, fn(u64) -> *mut PageTable, Aarch64> {
+fn kernel_mapper() -> KernelMapper {
     let root = ttbr1_root();
 
     // SAFETY: TTBR1_EL1 holds the root we installed, and the direct map makes `phys_to_ptr`
@@ -901,8 +891,8 @@ fn kernel_mapper() -> Mapper<impl FnMut() -> Option<u64>, fn(u64) -> *mut PageTa
         Mapper::<_, _, Aarch64>::new(
             root,
             Half::High,
-            || memory::alloc().map(|f| f.physical_address()),
-            phys_to_ptr,
+            table_frame as fn() -> _,
+            phys_to_ptr as fn(_) -> _,
         )
     }
 }

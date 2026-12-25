@@ -75,13 +75,18 @@ fn first_conflict(what: &'static str, lo: u64, hi: u64) -> Option<(u64, &'static
     best
 }
 
+/// A mapper over the kernel's own half: [`table_frame`] allocates its tables, and [`phys_to_ptr`]
+/// reaches them.
+pub(super) type KernelMapper = Mapper<fn() -> Option<u64>, fn(u64) -> *mut PageTable, Ia32e>;
+
+/// A frame for a new kernel page table, or `None` when no frame is free.
+pub(super) fn table_frame() -> Option<u64> {
+    memory::alloc().map(|f| f.physical_address())
+}
+
 /// Build every mapping the kernel needs. Mirrors the aarch64 and RISC-V `map_everything`, and the
 /// order is the same: physical memory first, then the image's own sections over the top of it.
-pub(super) fn map_everything<A, P>(m: &mut Mapper<A, P, Ia32e>) -> Result<(), MapFailure>
-where
-    A: FnMut() -> Option<u64>,
-    P: Fn(u64) -> *mut PageTable,
-{
+pub(super) fn map_everything(m: &mut KernelMapper) -> Result<(), MapFailure> {
     // Steps 1, 1b, 5 and 2, in the order `direct_map_claims` yields them. The closure stops doing
     // work after the first failure rather than returning early, because the enumeration is a
     // callback and there is nothing to return through; the cost is a few dozen no-op calls on the
@@ -183,16 +188,12 @@ where
 ///
 /// The one concession to a list nobody promised is disjoint, and it is deliberately not reachable
 /// from the ordinary path: see [`Claim::guarded`].
-fn guarded_direct_map<A, P>(
-    m: &mut Mapper<A, P, Ia32e>,
+fn guarded_direct_map(
+    m: &mut KernelMapper,
     pa_start: u64,
     pa_end: u64,
     flags: Flags,
-) -> Result<(), MapError>
-where
-    A: FnMut() -> Option<u64>,
-    P: Fn(u64) -> *mut PageTable,
-{
+) -> Result<(), MapError> {
     for pa in (pa_start..pa_end).step_by(PAGE_SIZE as usize) {
         if m.translate(phys_to_virt(pa)).is_none() {
             m.map(phys_to_virt(pa), pa, flags)?;
@@ -202,16 +203,12 @@ where
 }
 
 /// Map a range of *virtual* addresses to the physical ones they were linked against.
-fn map_range<A, P>(
-    m: &mut Mapper<A, P, Ia32e>,
+fn map_range(
+    m: &mut KernelMapper,
     va_start: u64,
     va_end: u64,
     flags: Flags,
-) -> Result<(), MapError>
-where
-    A: FnMut() -> Option<u64>,
-    P: Fn(u64) -> *mut PageTable,
-{
+) -> Result<(), MapError> {
     if va_end <= va_start {
         return Ok(());
     }
@@ -222,17 +219,13 @@ where
 /// Map a range of *physical* addresses into the direct map at [`phys_to_virt`], in leaves no
 /// larger than `largest`. `page_tables::Mapper::map_span` puts a block only where it lies wholly inside
 /// the range, so this maps exactly the pages it always did, in fewer entries.
-fn direct_map<A, P>(
-    m: &mut Mapper<A, P, Ia32e>,
+fn direct_map(
+    m: &mut KernelMapper,
     pa_start: u64,
     pa_end: u64,
     flags: Flags,
     largest: PageSize,
-) -> Result<(), MapError>
-where
-    A: FnMut() -> Option<u64>,
-    P: Fn(u64) -> *mut PageTable,
-{
+) -> Result<(), MapError> {
     if pa_end <= pa_start {
         return Ok(());
     }
@@ -245,17 +238,13 @@ where
 /// its keep here more than anywhere: a mistake in these tables is not a fault report, it is a page
 /// fault taken with a page-table root that cannot describe the fault handler, which escalates to a
 /// double fault, then to a triple fault, which QEMU shows as a silent machine reset.
-pub(super) fn verify<A, P>(m: &Mapper<A, P, Ia32e>)
-where
-    A: FnMut() -> Option<u64>,
-    P: Fn(u64) -> *mut PageTable,
-{
+pub(super) fn verify(m: &KernelMapper) {
+    let at = |va: u64| m.translate(va);
     // The code we are executing right now. If this is wrong, the instruction after `mov cr3` never
     // gets fetched.
     let here = initialize as *const () as u64;
-    let (pa, flags) = m
-        .translate(here)
-        .expect("the code switching tables is not mapped: we would die on the next fetch");
+    let (pa, flags) =
+        at(here).expect("the code switching tables is not mapped: we would die on the next fetch");
     assert_eq!(pa, virt_to_phys(here), "our .text maps to the wrong frame");
     assert!(
         flags.is_kernel_executable(),
@@ -269,7 +258,7 @@ where
     // This CPU's stack, which the `mov cr3` does not push to but the return from `install` does.
     let sp = super::current_sp();
     assert!(
-        m.translate(sp).is_some(),
+        at(sp).is_some(),
         "the current stack is not mapped: the return from `install` would fault"
     );
 
@@ -279,7 +268,7 @@ where
     // that would look like memory corruption rather than like a page fault.
     let bitmap = memory::bitmap_region().0;
     assert!(
-        m.translate(phys_to_virt(bitmap)).is_some(),
+        at(phys_to_virt(bitmap)).is_some(),
         "the frame allocator's own bitmap is not in the direct map"
     );
 
@@ -299,21 +288,21 @@ where
     // The guard page must NOT be mapped, or stack-overflow protection is silently off and the next
     // time anyone finds out is during an overflow.
     assert!(
-        m.translate(stack_guard()).is_none(),
+        at(stack_guard()).is_none(),
         "the guard page IS mapped: stack overflow protection is off"
     );
     for id in 0..crate::cpu::MAXIMUM_CPUS {
         assert!(
-            m.translate(crate::smp::secondary_stack_guard(id)).is_none(),
+            at(crate::smp::secondary_stack_guard(id)).is_none(),
             "a secondary's guard page IS mapped: its stack overflow protection is off"
         );
         assert!(
-            m.translate(crate::interrupt_stack::guard(id)).is_none(),
+            at(crate::interrupt_stack::guard(id)).is_none(),
             "an interrupt stack's guard page IS mapped: its overflow protection is off"
         );
         for k in 0..super::super::ist::VECTORS.len() {
             assert!(
-                m.translate(super::super::ist::guard(id, k)).is_none(),
+                at(super::super::ist::guard(id, k)).is_none(),
                 "an IST stack's guard page IS mapped: its overflow protection is off"
             );
         }
