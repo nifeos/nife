@@ -336,10 +336,8 @@ fn program_path(
         }
         tried.push(path);
     }
-    let (source, path) = match crate::disk::ext4_program_relative_elf(triple, name) {
-        Ok(path) => (Source::Elf(path.clone()), path),
-        Err(error) => return Err(error),
-    };
+    let path = crate::disk::ext4_program_relative_elf(triple, name)?;
+    let source = Source::Elf(path.clone());
     if root.join(&path).exists() {
         return Ok((source, path));
     }
