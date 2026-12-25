@@ -83,8 +83,13 @@ pub(crate) fn coverage() -> bool {
     }
     // SAFETY: as above. Instrument both images and every crate they link. Set only now, after the
     // userspace archive is built: nothing built before this line is instrumented. The explicit
-    // `--target` below keeps build scripts and proc macros uninstrumented.
-    unsafe { std::env::set_var("RUSTFLAGS", "-C instrument-coverage -Zno-profiler-runtime") };
+    // `--target` below keeps build scripts and proc macros uninstrumented. Incremental builds are
+    // off because cargo splits a crate into extra objects that the linker drops when nothing refers
+    // to them, taking their coverage records out of the report in an ordinary clone.
+    unsafe {
+        std::env::set_var("RUSTFLAGS", "-C instrument-coverage -Zno-profiler-runtime");
+        std::env::set_var("CARGO_INCREMENTAL", "0");
+    }
 
     let mut boots_passed = true;
     let mut elfs: Vec<Option<String>> = Vec::new();
