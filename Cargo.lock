@@ -757,15 +757,15 @@ dependencies = [
 [[package]]
 name = "inter_process_communication"
 version = "0.1.0"
-source = "git+https://github.com/nifeos/inter_process_communication?rev=606bcf470e7bf17246cb163591c96469e65eec1a#606bcf470e7bf17246cb163591c96469e65eec1a"
+source = "git+https://github.com/nifeos/inter_process_communication?rev=998fbec1ed17e836a6fc4263a53ad308d040903b#998fbec1ed17e836a6fc4263a53ad308d040903b"
 dependencies = [
  "intrusive_queue",
 ]
 
 [[package]]
 name = "intrusive_queue"
-version = "0.1.0-pre.1"
-source = "git+https://github.com/partsfoundry/intrusive_queue?rev=cee2b5935d74fafbf10c62e7b9e8adb2c89570bd#cee2b5935d74fafbf10c62e7b9e8adb2c89570bd"
+version = "0.1.0-pre.2"
+source = "git+https://github.com/partsfoundry/intrusive_queue?rev=d6724834611b9a00f26280f684fbeb7b57eadf13#d6724834611b9a00f26280f684fbeb7b57eadf13"
 
 [[package]]
 name = "jh7110_audio_output"
