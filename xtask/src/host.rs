@@ -11,8 +11,7 @@ use crate::{TARGET, profile_dir};
 
 /// The absolute ELF path of the binary `name` the `user` package builds for `target` (milestone 19f
 /// (run a real workload), from 19f.2): `hello`, `least_authority_demo`, `console`, and so on, each
-/// of which `has_initial_ramdisk_aarch64` packs into the archive under that same name. The target
-/// argument lets `cargo xtask coverage` name a program's unstripped ELF in its report.
+/// of which `has_initial_ramdisk_aarch64` packs into the archive under that same name.
 ///
 /// **The path is absolute** because cargo runs the runner script from the package directory for
 /// `cargo test` and from the workspace root for `cargo run`. A relative path resolved under one and
