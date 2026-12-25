@@ -4,7 +4,7 @@
 //! Name: provisional (lane maintainer/near-ceiling-splits, 2026-10-12 UTC), for the module and the
 //! file.
 
-use memory_address_kinds::VirtualCpuAddress;
+use memory_address_kinds::{PhysicalMemoryAddress, VirtualCpuAddress};
 
 use super::*;
 use crate::arch::mmu;
@@ -264,7 +264,7 @@ pub(super) fn map_refusal(e: page_tables::MapError) -> Error {
 /// multi-page map still costs the caller those tables. Recorded in nifeos/record:notes/frames.md.
 pub(super) fn unmap_run_prefix(
     hold: &mut crate::revoke::MappingHold,
-    root: u64,
+    root: PhysicalMemoryAddress,
     phys: u64,
     va: VirtualCpuAddress,
     mapped: u64,

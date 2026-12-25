@@ -104,7 +104,7 @@ impl AddressSpace {
     /// own. The region's pages are retyped zeroed, so the root needs no separate scrub.
     pub fn new(content_pages: u64) -> Option<Self> {
         let region = crate::memory_region::create(content_pages + AS_OVERHEAD)?;
-        let root = crate::memory_region::retype_page(region)?;
+        let root = PhysicalMemoryAddress::new(crate::memory_region::retype_page(region)?);
 
         // Share the kernel into this root. On RISC-V a process runs on a single `satp` that must map
         // both the process (low half) and the kernel (high half), so the root gets copies of the
@@ -128,7 +128,7 @@ impl AddressSpace {
         }
 
         let mut space = AddressSpace {
-            root: PageFrame::from_physical_address(PhysicalMemoryAddress::new(root)),
+            root: PageFrame::from_physical_address(root),
             asid,
             backing: Backing::Owned(region),
             current_cpu_page: None,
@@ -299,7 +299,7 @@ impl AddressSpace {
         flags: Flags,
         under: crate::revoke::PageMapSource,
     ) -> Result<(), MapError> {
-        let root = self.root.physical_address().get();
+        let root = self.root.physical_address();
         let recorded = hold.record_mapping(phys, root, va, flags, under)?;
         if let Err(e) = self.map_at(va.get(), phys, flags) {
             hold.forget_recorded(root, recorded);
@@ -311,7 +311,7 @@ impl AddressSpace {
     /// Map `phys` at `va`. Intermediate tables come from this address space's own region, so
     /// they are covered by the one teardown call; the target page is whoever's it was.
     fn map_at(&mut self, va: u64, phys: u64, flags: Flags) -> Result<(), MapError> {
-        let root = self.root.physical_address().get();
+        let root = self.root.physical_address();
         let region = self.backing.region();
 
         // SAFETY: `root` is a zeroed L0 table. Half::Low, so the mapper refuses a high address:
@@ -319,7 +319,7 @@ impl AddressSpace {
         // consults, and we would chase the ghost for hours.
         let mut mapper = unsafe {
             Mapper::<_, _, crate::arch::mmu::Format>::new(
-                PhysicalMemoryAddress::new(root),
+                root,
                 Half::Low,
                 || crate::memory_region::retype_page(region).map(PhysicalMemoryAddress::new),
                 phys_to_ptr,
@@ -342,13 +342,13 @@ impl AddressSpace {
     /// The physical address of the L0 table: what page-table walks (translate, unmap,
     /// revocation) use. Not what goes in `TTBR0_EL1` any more; that is [`ttbr0`](Self::ttbr0),
     /// which carries the ASID too.
-    pub fn root(&self) -> u64 {
-        self.root.physical_address().get()
+    pub fn root(&self) -> PhysicalMemoryAddress {
+        self.root.physical_address()
     }
 
     /// The composed `TTBR0_EL1` value: root plus this space's ASID, ready to install.
     pub fn ttbr0(&self) -> u64 {
-        mmu::ttbr0_value(self.root.physical_address().get(), self.asid)
+        mmu::ttbr0_value(self.root.physical_address(), self.asid)
     }
 
     /// **Run `body` with this space installed as the current user half, then uninstall it**, so a
@@ -393,11 +393,11 @@ impl Drop for AddressSpace {
     fn drop(&mut self) {
         // Forget this space's revocation records before its tables are freed and reused: a stale
         // (root, va) would send a later revoke into someone else's tables.
-        crate::revoke::forget_root(self.root.physical_address().get());
+        crate::revoke::forget_root(self.root.physical_address());
 
         // Stop being the live space before the frames go back, or the walker reads freed memory.
         // Cached translations are the `flush_asid` below, which reaches the other cores.
-        if mmu::current_user_root() == self.root.physical_address().get() {
+        if mmu::current_user_root() == self.root.physical_address() {
             mmu::deactivate_user();
         }
 

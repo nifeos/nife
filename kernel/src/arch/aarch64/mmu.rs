@@ -76,13 +76,13 @@ const TCR_FIXED: u64 = TCR_TXSZ_48_BIT << TCR_T0SZ_SHIFT
     | TCR_IRGN1_WBWA;
 
 /// The table root `TTBR0_EL1` holds, without its ASID.
-fn ttbr0_root() -> u64 {
-    instructions::read_ttbr0() & TTBR_BADDR
+fn ttbr0_root() -> PhysicalMemoryAddress {
+    PhysicalMemoryAddress::new(instructions::read_ttbr0() & TTBR_BADDR)
 }
 
 /// The table root `TTBR1_EL1` holds.
-fn ttbr1_root() -> u64 {
-    instructions::read_ttbr1() & TTBR_BADDR
+fn ttbr1_root() -> PhysicalMemoryAddress {
+    PhysicalMemoryAddress::new(instructions::read_ttbr1() & TTBR_BADDR)
 }
 
 /// Where the kernel lives, virtually.
@@ -168,7 +168,7 @@ pub fn initialize() {
     verify(&mapper);
 
     // SAFETY: the map covers this function's code, its stack, and the UART. We checked.
-    unsafe { install(root.get()) };
+    unsafe { install(root) };
 
     // For `initialize_secondary`: the coarse boot map does not reach the thread-stack area.
     KERNEL_ROOT.store(root.get(), Ordering::Relaxed);
@@ -209,7 +209,12 @@ pub(crate) fn initialize_secondary() {
 
     // TTBR0 still holds `secondary_boot`'s identity map; a low address must fault instead.
     // SAFETY: RESERVED_TTBR0 is a zeroed L0 table the boot core allocated in `install_reserved_ttbr0`.
-    unsafe { set_ttbr0(ttbr0_value(RESERVED_TTBR0.load(Ordering::Relaxed), 0)) };
+    unsafe {
+        set_ttbr0(ttbr0_value(
+            PhysicalMemoryAddress::new(RESERVED_TTBR0.load(Ordering::Relaxed)),
+            0,
+        ));
+    }
 }
 
 /// A mapper over the kernel's own half: [`table_frame`] allocates its tables, and [`phys_to_ptr`]
@@ -469,7 +474,7 @@ fn verify(m: &KernelMapper) {
 ///
 /// The tables at `root` must map, at minimum: the code executing this function, its stack,
 /// and the UART. `verify` checks all three.
-unsafe fn install(root: u64) {
+unsafe fn install(root: PhysicalMemoryAddress) {
     // The table walker is a separate observer: the table stores must reach it first.
     instructions::dsb_sy();
 
@@ -483,7 +488,7 @@ unsafe fn install(root: u64) {
     unsafe {
         instructions::write_mair(memory_attribute_indirection::VALUE);
         instructions::write_tcr(tcr);
-        instructions::write_ttbr1(root & TTBR_BADDR);
+        instructions::write_ttbr1(root.get() & TTBR_BADDR);
     }
 
     // The system register writes must take effect before the TLB work below.
@@ -517,15 +522,14 @@ static RESERVED_TTBR0: AtomicU64 = AtomicU64::new(0);
 fn install_reserved_ttbr0() {
     let root = memory::alloc()
         .expect("no frame for the reserved TTBR0 root")
-        .physical_address()
-        .get();
+        .physical_address();
 
     // SAFETY: a fresh frame, and nothing walks it until the `msr` below.
     unsafe {
-        (*phys_to_ptr(PhysicalMemoryAddress::new(root))).entries = [0; page_tables::ENTRIES];
+        (*phys_to_ptr(root)).entries = [0; page_tables::ENTRIES];
     }
 
-    RESERVED_TTBR0.store(root, Ordering::Relaxed);
+    RESERVED_TTBR0.store(root.get(), Ordering::Relaxed);
 
     // SAFETY: the table is zeroed, so every translation through it faults. That is the point.
     unsafe { set_ttbr0(ttbr0_value(root, 0)) };
@@ -534,8 +538,8 @@ fn install_reserved_ttbr0() {
 /// Compose the value `TTBR0_EL1` actually holds: the table root in the low bits, the ASID in
 /// bits 63:48. This composed value is what travels through the switch path, so the register
 /// write and the "already installed?" comparison are both one operation on one word.
-pub(crate) fn ttbr0_value(root: u64, asid: u16) -> u64 {
-    root | (asid as u64) << 48
+pub(crate) fn ttbr0_value(root: PhysicalMemoryAddress, asid: u16) -> u64 {
+    root.get() | (asid as u64) << 48
 }
 
 /// Read the ASID back out of a composed [`ttbr0_value`]. The inverse of the line above, and it
@@ -562,7 +566,7 @@ pub fn permit_kernel_access_to_user_pages(_allowed: bool) -> bool {
 /// separate `TTBR1` that every process shares implicitly, so a process's `TTBR0` root carries only
 /// user mappings. It exists so portable `user::AddressSpace` can call it unconditionally; on RISC-V,
 /// with one `satp` per address space, it copies the kernel high-half into the root. See DECISIONS §17.
-pub(crate) fn share_kernel_half(_root: u64) {}
+pub(crate) fn share_kernel_half(_root: PhysicalMemoryAddress) {}
 
 /// Point `TTBR0_EL1` at a composed root-plus-ASID value ([`ttbr0_value`]). **No TLB flush.**
 ///
@@ -628,7 +632,7 @@ pub fn deactivate_user() {
 
     // SAFETY: the reserved table is zeroed, so this makes every low address fault. ASID 0: the
     // kernel's own tag, permanently reserved by the allocator, never a user's.
-    unsafe { set_ttbr0(ttbr0_value(reserved, 0)) };
+    unsafe { set_ttbr0(ttbr0_value(PhysicalMemoryAddress::new(reserved), 0)) };
 }
 
 /// **Could EL0 read this address?** Asked of the silicon with `AT S1E0R`, not of the kernel's own
@@ -690,7 +694,7 @@ unsafe fn can_el0_access(va: u64, write: bool) -> bool {
 }
 
 /// The root of whatever user address space is currently installed, read back from the CPU.
-pub fn current_user_root() -> u64 {
+pub fn current_user_root() -> PhysicalMemoryAddress {
     ttbr0_root()
 }
 
@@ -699,8 +703,7 @@ pub fn current_user_root() -> u64 {
 ///
 /// Revocation (§13 (capability revocation)) calls it for every holder's space, so `root` is
 /// explicit; the registry forgets a root before its tables are freed, so it is always live.
-pub(crate) fn unmap_user_at(root: u64, va: VirtualCpuAddress) -> Option<u64> {
-    let root = PhysicalMemoryAddress::new(root);
+pub(crate) fn unmap_user_at(root: PhysicalMemoryAddress, va: VirtualCpuAddress) -> Option<u64> {
     // SAFETY: `root` is a live L0 table built with `Half::Low`; the direct map makes `phys_to_ptr`
     // valid; `unmap` allocates nothing.
     let mut mapper = unsafe { Mapper::<_, _, Aarch64>::new(root, Half::Low, || None, phys_to_ptr) };
@@ -717,11 +720,10 @@ pub(crate) fn unmap_user_at(root: u64, va: VirtualCpuAddress) -> Option<u64> {
 /// One [`flush_asid`] after the last unmap replaces a broadcast `tlbi` per page (683 for the
 /// scanout). The caller must not hand any frame back before this returns.
 pub(crate) fn unmap_user_pages(
-    root: u64,
+    root: PhysicalMemoryAddress,
     asid: u16,
     each: impl FnOnce(&mut dyn FnMut(VirtualCpuAddress)),
 ) {
-    let root = PhysicalMemoryAddress::new(root);
     // SAFETY: as `unmap_user_at`.
     let mut mapper = unsafe { Mapper::<_, _, Aarch64>::new(root, Half::Low, || None, phys_to_ptr) };
     let mut unmapped = false;
@@ -746,12 +748,11 @@ pub(crate) fn unmap_user_pages(
 /// rather than by page because the span is up to a whole table's reach and the walk caches above
 /// the leaves have to go too, and a by-tag flush reaches both on every core.
 pub(crate) fn cut_user_table(
-    root: u64,
+    root: PhysicalMemoryAddress,
     va: VirtualCpuAddress,
     table: u64,
     asid: u16,
 ) -> Option<(VirtualCpuAddress, u64)> {
-    let root = PhysicalMemoryAddress::new(root);
     // SAFETY: `root` is a live low-half table (the registry forgets a root before its space frees
     // it); the direct map makes `phys_to_ptr` valid; a cut allocates nothing.
     let mut mapper = unsafe { Mapper::<_, _, Aarch64>::new(root, Half::Low, || None, phys_to_ptr) };
@@ -764,8 +765,7 @@ pub(crate) fn cut_user_table(
 /// arbitrary root rather than the installed one, so revocation (and its tests) can inspect another
 /// address space, and, for milestone 126 (who else is running) and DECISIONS §114 (`pmap` gets its
 /// listing). Reads the tables in memory; touches no register.
-pub fn translate_at(root: u64, va: u64) -> Option<(u64, Flags)> {
-    let root = PhysicalMemoryAddress::new(root);
+pub fn translate_at(root: PhysicalMemoryAddress, va: u64) -> Option<(u64, Flags)> {
     // SAFETY: `root` is an L0 table; the direct map makes `phys_to_ptr` valid.
     let mapper = unsafe { Mapper::<_, _, Aarch64>::new(root, Half::Low, || None, phys_to_ptr) };
     let (pa, flags) = mapper.translate(VirtualCpuAddress::new(va))?;
@@ -779,11 +779,10 @@ pub fn translate_at(root: u64, va: u64) -> Option<(u64, Flags)> {
 ///
 /// Name: provisional, minted 2026-12-10 (UTC) by milestone/1248-list-cursor-is-a-user-address.
 pub(crate) fn next_mapped_at(
-    root: u64,
+    root: PhysicalMemoryAddress,
     cursor: VirtualCpuAddress,
     budget: usize,
 ) -> Result<page_tables::NextMapped, page_tables::MapError> {
-    let root = PhysicalMemoryAddress::new(root);
     // SAFETY: `root` is a live user root; the direct map makes `phys_to_ptr` valid; no allocation.
     let mapper = unsafe { Mapper::<_, _, Aarch64>::new(root, Half::Low, || None, phys_to_ptr) };
     mapper.next_mapped(cursor, budget)
@@ -815,7 +814,7 @@ impl UserMapBatch {
         flags: Flags,
         mut alloc: impl FnMut() -> Option<u64>,
     ) -> Result<(), MapError> {
-        let root = PhysicalMemoryAddress::new(ttbr0_root());
+        let root = ttbr0_root();
 
         let alloc = || alloc().map(PhysicalMemoryAddress::new);
         // SAFETY: as `map_current_user_page_frame`.
@@ -849,7 +848,7 @@ pub(crate) fn map_current_user_page_frame(
     flags: Flags,
     mut alloc: impl FnMut() -> Option<u64>,
 ) -> Result<(), MapError> {
-    let root = PhysicalMemoryAddress::new(ttbr0_root());
+    let root = ttbr0_root();
 
     let alloc = || alloc().map(PhysicalMemoryAddress::new);
     // SAFETY: `root` is the live low-half table this thread owns; Half::Low refuses a high
@@ -864,7 +863,10 @@ pub(crate) fn map_current_user_page_frame(
 /// The empty table that means "no process is running", composed with the kernel's ASID 0,
 /// ready for [`switch_user_root`].
 pub(crate) fn reserved_root() -> u64 {
-    ttbr0_value(RESERVED_TTBR0.load(Ordering::Relaxed), 0)
+    ttbr0_value(
+        PhysicalMemoryAddress::new(RESERVED_TTBR0.load(Ordering::Relaxed)),
+        0,
+    )
 }
 
 /// Install `ttbr` (a composed root + ASID) as the live low half, **unless already installed**.
@@ -909,7 +911,7 @@ fn kernel_mapper() -> KernelMapper {
     // valid for any frame.
     unsafe {
         Mapper::<_, _, Aarch64>::new(
-            PhysicalMemoryAddress::new(root),
+            root,
             Half::High,
             table_frame as fn() -> _,
             phys_to_ptr as fn(_) -> _,
@@ -996,7 +998,7 @@ pub(crate) fn is_enabled() -> bool {
 ///
 /// Reads `TTBR1_EL1` back out of the hardware, so tests check the tables the CPU walks.
 pub fn translate(va: u64) -> Option<(u64, Flags)> {
-    let root = PhysicalMemoryAddress::new(ttbr1_root());
+    let root = ttbr1_root();
 
     // SAFETY: TTBR1_EL1 holds the root we installed, and the direct map makes `phys_to_ptr`
     // valid.
@@ -1023,7 +1025,7 @@ pub fn is_mapped(va: u64) -> bool {
 /// is either a process's or the empty reserved table.
 #[cfg_attr(not(any(test, feature = "system_tests")), allow(dead_code))] // the address-space tests are the only callers
 pub fn translate_user(va: u64) -> Option<(u64, Flags)> {
-    let root = PhysicalMemoryAddress::new(ttbr0_root());
+    let root = ttbr0_root();
 
     // SAFETY: TTBR0_EL1 holds a root we installed, and the direct map makes `phys_to_ptr` valid.
     let mapper = unsafe { Mapper::<_, _, Aarch64>::new(root, Half::Low, || None, phys_to_ptr) };
