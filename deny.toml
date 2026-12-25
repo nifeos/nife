@@ -192,7 +192,7 @@ deny = [
     { crate = "rayon", wrappers = ["std_exerciser"], reason = "ruled for std_exerciser only (#1892)" },
     { crate = "rayon-core", wrappers = ["rayon"], reason = "reached only through rayon (#1892)" },
     # `rsext4` is adopted as the ext4 server's implementation (record#420, ruled 2026-12-04 UTC),
-    # through one adapter: `rsext4_volume` (crates/rsext4_volume, in the `ext4` package), which
+    # through one adapter: `rsext4_volume` (ext4/rsext4_volume in nifeos/ext4), which
     # every shipped graph that serves ext4 links and whose `ext4_from_tree` writes base-image's
     # launch volume and the boot disks. Two test-only graphs take it directly: `ext4_oracle`, the oracle
     # of milestone 190 (ext4, read and write), and `rsext4-fuzz`, its own fuzz target bodies, in the
