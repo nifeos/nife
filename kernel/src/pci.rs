@@ -518,7 +518,11 @@ fn adopt(bus_device_function: BusDeviceFunction, index: usize, bar: &PlacedBar) 
     }
     let mut pa = lo;
     while pa < hi {
-        match mmu::map_page(mmu::phys_to_virt(pa), pa, page_tables::Flags::device()) {
+        match mmu::map_page(
+            memory_address_kinds::VirtualCpuAddress::new(mmu::phys_to_virt(pa)),
+            memory_address_kinds::PhysicalMemoryAddress::new(pa),
+            page_tables::Flags::device(),
+        ) {
             Ok(()) | Err(page_tables::MapError::AlreadyMapped) => {}
             Err(e) => {
                 crate::println!(

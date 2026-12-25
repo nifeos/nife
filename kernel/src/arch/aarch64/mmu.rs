@@ -944,10 +944,13 @@ pub(crate) fn synchronize_user_tables() {
 ///
 /// Refuses to overwrite an existing mapping (`MapError::AlreadyMapped`), which is what forces
 /// break-before-make: to *change* a mapping you must [`unmap_page`] first.
-pub(crate) fn map_page(va: u64, pa: u64, flags: Flags) -> Result<(), MapError> {
+pub(crate) fn map_page(
+    va: VirtualCpuAddress,
+    pa: PhysicalMemoryAddress,
+    flags: Flags,
+) -> Result<(), MapError> {
     let _guard = KERNEL_MMU.lock(); // exclusive: two cores must not mutate the tables at once
-    let pa = PhysicalMemoryAddress::new(pa);
-    kernel_mapper().map(VirtualCpuAddress::new(va), pa, flags)?;
+    kernel_mapper().map(va, pa, flags)?;
     synchronize_new_leaf();
     Ok(())
 }
@@ -958,11 +961,11 @@ pub(crate) fn map_page(va: u64, pa: u64, flags: Flags) -> Result<(), MapError> {
 ///
 /// The `TranslationLookasideBufferFlush` obligation is discharged here, properly, with a real `tlbi`. It cannot be
 /// forgotten: dropping one un-discharged panics.
-pub(crate) fn unmap_page(va: u64) -> Result<u64, MapError> {
+pub(crate) fn unmap_page(va: VirtualCpuAddress) -> Result<PhysicalMemoryAddress, MapError> {
     let _guard = KERNEL_MMU.lock(); // exclusive: see map_page
-    let (pa, flush) = kernel_mapper().unmap(VirtualCpuAddress::new(va))?;
+    let (pa, flush) = kernel_mapper().unmap(va)?;
     flush.flush(flush_tlb);
-    Ok(pa.get())
+    Ok(pa)
 }
 
 /// Invalidate the TLB entry for one virtual address.
@@ -1276,6 +1279,7 @@ mod tests {
     /// reads again. A stale TLB returns A's data while the tables in memory are correct.
     #[test_case]
     fn unmap_invalidates_the_tlb() {
+        use memory_address_kinds::VirtualCpuAddress;
         use page_tables::Flags;
 
         use crate::arch::mmu::{self, phys_to_virt};
@@ -1308,21 +1312,31 @@ mod tests {
             );
         }
 
-        mmu::map_page(test_va, a.physical_address().get(), Flags::kernel_data()).expect("map A");
+        mmu::map_page(
+            VirtualCpuAddress::new(test_va),
+            a.physical_address(),
+            Flags::kernel_data(),
+        )
+        .expect("map A");
 
         // SAFETY: just mapped, writable.
         let seen = unsafe { core::ptr::read_volatile(test_va as *const u64) };
         assert_eq!(seen, PATTERN_A, "the mapping didn't take");
         // ^ that read is the point: it pulls the translation into the TLB.
 
-        let returned = mmu::unmap_page(test_va).expect("unmap");
+        let returned = mmu::unmap_page(VirtualCpuAddress::new(test_va)).expect("unmap");
         assert_eq!(
             returned,
-            a.physical_address().get(),
+            a.physical_address(),
             "unmap returned the wrong frame"
         );
 
-        mmu::map_page(test_va, b.physical_address().get(), Flags::kernel_data()).expect("map B");
+        mmu::map_page(
+            VirtualCpuAddress::new(test_va),
+            b.physical_address(),
+            Flags::kernel_data(),
+        )
+        .expect("map B");
 
         // SAFETY: mapped again, to a different frame.
         let seen = unsafe { core::ptr::read_volatile(test_va as *const u64) };
@@ -1333,7 +1347,7 @@ mod tests {
              This is the bug that reads back another process's memory."
         );
 
-        mmu::unmap_page(test_va).expect("cleanup");
+        mmu::unmap_page(VirtualCpuAddress::new(test_va)).expect("cleanup");
         crate::memory::free(a);
         crate::memory::free(b);
     }
@@ -1341,6 +1355,7 @@ mod tests {
     /// Changing a mapping is forced through break-before-make.
     #[test_case]
     fn the_kernel_mapper_refuses_to_overwrite() {
+        use memory_address_kinds::VirtualCpuAddress;
         use page_tables::{Flags, MapError};
 
         use crate::arch::mmu;
@@ -1348,16 +1363,25 @@ mod tests {
         let va = mmu::KERNEL_VA_BASE | 0xfe00_0000;
         let f = crate::memory::alloc().unwrap();
 
-        mmu::map_page(va, f.physical_address().get(), Flags::kernel_data()).unwrap();
+        mmu::map_page(
+            VirtualCpuAddress::new(va),
+            f.physical_address(),
+            Flags::kernel_data(),
+        )
+        .unwrap();
 
         // aarch64 does not permit valid -> valid directly: it can raise a TLB conflict abort.
         // The API makes it unrepresentable.
         assert_eq!(
-            mmu::map_page(va, f.physical_address().get(), Flags::kernel_data()),
+            mmu::map_page(
+                VirtualCpuAddress::new(va),
+                f.physical_address(),
+                Flags::kernel_data()
+            ),
             Err(MapError::AlreadyMapped)
         );
 
-        mmu::unmap_page(va).unwrap();
+        mmu::unmap_page(VirtualCpuAddress::new(va)).unwrap();
         crate::memory::free(f);
     }
 }
