@@ -2,7 +2,7 @@ use core::sync::atomic::{Ordering, fence};
 
 use compositor::SCENE;
 use driver_process_contract::display;
-use moho_abi::compositor::{Operation, bare, input_ring};
+use moho_abi::compositor::{Operation, bare, control_page, input_ring, window_list};
 
 use super::*;
 use crate::capability_object::{
@@ -91,6 +91,12 @@ pub const ROLE_SMALL_DAMAGE: u64 = 1 << 6;
 pub const ROLE_PROBE_READ: u64 = 1 << 7;
 pub const ROLE_LIE_DAMAGE: u64 = 1 << 8;
 pub const ROLE_FORGE_CTL: u64 = 1 << 9;
+
+/// The words of a control page up to and including the damage height, which is everything the
+/// interface defines on it.
+///
+/// Name: provisional, minted 2026-12-25 (UTC) by `lane/5220-compositor-pages`.
+pub const CONTROL_WORDS: usize = control_page::DAMAGE_HEIGHT_OFFSET_BYTES / 4 + 1;
 
 /// The screen's frames, in the scanout's own geometry. The same run of frames rung one's driver
 /// scans out, because the screen *is* rung one's surface.
@@ -440,12 +446,12 @@ impl Wiring {
         })
     }
 
-    /// The first twelve words of client `i`'s control page (everything the contract defines), read by
-    /// the kernel through the direct map: a witness of what the compositor and the client did to
+    /// The first [`CONTROL_WORDS`] words of client `i`'s control page (everything the interface
+    /// defines), read by the kernel through the direct map: a witness of what the compositor and the client did to
     /// that page, taken by a party neither of them controls.
-    pub fn client_control_words(&self, i: usize) -> [u32; 12] {
+    pub fn client_control_words(&self, i: usize) -> [u32; CONTROL_WORDS] {
         let base = mmu::phys_to_virt(self.client[i]);
-        let mut out = [0u32; 12];
+        let mut out = [0u32; CONTROL_WORDS];
         for (k, w) in out.iter_mut().enumerate() {
             // SAFETY: inside the control frame this kernel allocated for client `i`.
             *w = unsafe { core::ptr::read_volatile((base + (k * 4) as u64) as *const u32) };
@@ -472,7 +478,7 @@ impl Wiring {
     /// Which window the compositor says has focus, read out of the page it publishes. The
     /// compositor's decision, witnessed rather than asked for.
     pub fn focused(&self) -> u32 {
-        let at = mmu::phys_to_virt(self.wlist) + compositor::proto::wlist::FOCUSED;
+        let at = mmu::phys_to_virt(self.wlist) + window_list::FOCUSED_OFFSET_BYTES as u64;
         // SAFETY: inside the window-list frame this kernel allocated.
         unsafe { core::ptr::read_volatile(at as *const u32) }
     }
