@@ -131,7 +131,11 @@ jobs:
       # token can write labels, so the pull request's tree, the working directory, is read as data.
       # The cost: a pull request that changes a rule is judged by `main`'s rules, and its own rules
       # are proved by their `--selftest` in `script/lint-fleet`. `main` is written out, not taken
-      # from the event, because a pull request names its own base.
+      # from the event, because a pull request names its own base. A new helper argument lands before
+      # the workflow that passes it.
+      - name: .main starts empty
+        run: rm -rf -- .main
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         id: checkout_first_2
         timeout-minutes: 2

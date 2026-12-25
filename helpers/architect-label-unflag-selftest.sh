@@ -120,5 +120,14 @@ for want in 'ref: main' 'path: \.main' 'persist-credentials: false'; do
 	[ "$n" = 2 ] || { echo "$me: architect-label.yml has '$want' $n times, want 2" >&2; fail=1; }
 done
 
+# 6. `.main` starts empty: one step removes it, before the first checkout that writes it.
+rm_at="$(printf '%s\n' "$plain" | grep -nE '^ +run: rm -rf -- \.main$' | cut -d: -f1)"
+path_at="$(printf '%s\n' "$plain" | grep -nE '^ +path: \.main$' | head -n 1 | cut -d: -f1)"
+case "$rm_at" in
+'' | *[!0-9]*) ok=0 ;;
+*) [ "$rm_at" -lt "${path_at:-0}" ] && ok=1 || ok=0 ;;
+esac
+[ "$ok" = 1 ] || { echo "$me: architect-label.yml wants one line 'run: rm -rf -- .main', before the first 'path: .main'" >&2; fail=1; }
+
 [ "$fail" = 0 ] && echo "$me: ok"
 exit "$fail"
