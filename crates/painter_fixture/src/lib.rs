@@ -13,7 +13,7 @@
 
 #![no_std]
 
-use graphics_contract::{PIXELS, WIDTH, checksum};
+use driver_process_contract::display::{PIXELS, WIDTH, checksum};
 
 /// **The pixel at `(x, y)`: a function of the coordinates, not a fill.** Each channel is a
 /// different coordinate-dependent function: red rises with `x` five times faster than with `y`,
@@ -50,7 +50,7 @@ pub const fn pixel_at(i: usize) -> u32 {
 /// checksum over a solid fill could never see.
 ///
 /// ```
-/// use graphics_contract::checksum;
+/// use driver_process_contract::display::checksum;
 /// use painter_fixture::{expected_checksum, first_mismatch, pixel_at};
 /// # // Each whole-surface digest takes minutes under Miri, which skips the example.
 /// # if cfg!(miri) { return; }
@@ -97,7 +97,7 @@ pub const PAINTED: u64 = 0xD15_0003;
 
 #[cfg(test)]
 mod tests {
-    use graphics_contract::{HEIGHT, SURFACE_BYTES, offset_of};
+    use driver_process_contract::display::{HEIGHT, SURFACE_BYTES, offset_of};
 
     use super::*;
     extern crate std;

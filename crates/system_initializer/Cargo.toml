@@ -88,9 +88,8 @@ user_mode_runtime = { version = "0.1.0", git = "https://github.com/nifeos/user_m
 # The two graphical programs' status words (milestone 600 (provisional)): `gpu_driver`'s `UP` and
 # `FLUSHED`, `display_terminal`'s `TERM_UP` and mode, and `keyboard_driver`'s `KEYBOARD_UP`, which
 # this crate receives now that it builds the graphical stack the kernel used to. Rule 7: what two
-# binaries agree on is a crate. `graphics_contract` brings nothing; `video_terminal` brings
-# `bitmap_font`.
-graphics_contract = { version = "0.1.0", path = "../graphics_contract" }
+# binaries agree on is a crate. The first two are in `driver_process_contract`, above;
+# `video_terminal` brings `bitmap_font`.
 video_terminal = { version = "0.1.0", path = "../video_terminal" }
 # The login service's spawn contract (milestone 233), for exactly two constants: the addresses this
 # crate maps `fs_subtree_caretaker`'s image and the measurement table at before starting `login`.

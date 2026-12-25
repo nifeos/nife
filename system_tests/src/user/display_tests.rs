@@ -1,4 +1,4 @@
-use graphics_contract as gfx;
+use driver_process_contract::display;
 use painter_fixture::{NO_MISMATCH, PAINTED, expected_checksum};
 
 use super::*;
@@ -56,17 +56,17 @@ fn a_confined_userspace_driver_puts_a_known_pattern_in_a_framebuffer() {
     let [tag, geometry, display, ..] = sched::ipc_receive(driver_report);
     assert_eq!(
         tag,
-        gfx::status::UP,
+        display::status::UP,
         "the GPU driver did not come up (it reported {tag:#x}; a 0xDEAD_.. word's low byte \
          is the bring-up step that failed, see components/src/gpu_driver.rs)",
     );
     assert_eq!(
         geometry,
-        gfx::WIDTH as u64 | ((gfx::HEIGHT as u64) << 32),
+        display::WIDTH as u64 | ((display::HEIGHT as u64) << 32),
         "the driver created a surface of the wrong geometry",
     );
     assert!(
-        (display & 0xffff_ffff) >= gfx::WIDTH as u64,
+        (display & 0xffff_ffff) >= display::WIDTH as u64,
         "the device reported a display narrower than our surface: {display:#x}",
     );
 
@@ -77,12 +77,12 @@ fn a_confined_userspace_driver_puts_a_known_pattern_in_a_framebuffer() {
     let [tag, driver_digest, pixels, ..] = sched::ipc_receive(driver_report);
     assert_eq!(
         tag,
-        gfx::status::FLUSHED,
+        display::status::FLUSHED,
         "the driver never served a flush (it reported {tag:#x})",
     );
     assert_eq!(
         pixels,
-        gfx::PIXELS as u64,
+        display::PIXELS as u64,
         "the driver flushed a different surface size"
     );
     assert_eq!(
@@ -103,7 +103,7 @@ fn a_confined_userspace_driver_puts_a_known_pattern_in_a_framebuffer() {
         mismatch,
         NO_MISMATCH,
         "the client read back a wrong pixel at index {mismatch} of {}",
-        gfx::PIXELS,
+        display::PIXELS,
     );
     assert_eq!(
         client_digest,
@@ -167,7 +167,7 @@ fn a_backing_outside_the_grant_is_refused_by_the_iommu() {
     let [tag, response, ..] = sched::ipc_receive(report);
     assert_eq!(
         tag,
-        gfx::status::BACKING,
+        display::status::BACKING,
         "the escape driver did not reach its attach (it reported {tag:#x}; a 0xDEAD_.. word's \
          low byte names the bring-up step, see components/src/gpu_driver.rs)",
     );
@@ -235,10 +235,13 @@ fn a_bitmap_font_and_a_vt_engine_put_readable_text_on_the_scanout() {
     let [tag, geometry, ..] = sched::ipc_receive(w.driver_report);
     assert_eq!(
         tag,
-        gfx::status::UP,
+        display::status::UP,
         "the GPU driver did not come up (it reported {tag:#x})",
     );
-    assert_eq!(geometry, gfx::WIDTH as u64 | ((gfx::HEIGHT as u64) << 32),);
+    assert_eq!(
+        geometry,
+        display::WIDTH as u64 | ((display::HEIGHT as u64) << 32),
+    );
 
     // The terminal negotiated its geometry from the driver rather than assuming it, and got the
     // grid the script is written for.
@@ -274,14 +277,14 @@ fn a_bitmap_font_and_a_vt_engine_put_readable_text_on_the_scanout() {
     // sequentially); nothing else in this process can reach `BLANK`.
     let blank: &video_terminal::Vt = unsafe { &*blank_ptr };
     let [tag, driver_digest, pixels, ..] = sched::ipc_receive(w.driver_report);
-    assert_eq!(tag, gfx::status::FLUSHED, "the driver served no flush");
-    assert_eq!(pixels, gfx::PIXELS as u64);
+    assert_eq!(tag, display::status::FLUSHED, "the driver served no flush");
+    assert_eq!(pixels, display::PIXELS as u64);
     assert_eq!(
         driver_digest,
-        gfx::checksum(|i| {
+        display::checksum(|i| {
             let (x, y) = (
-                (i % gfx::WIDTH as usize) as u32,
-                (i / gfx::WIDTH as usize) as u32,
+                (i % display::WIDTH as usize) as u32,
+                (i / display::WIDTH as usize) as u32,
             );
             blank.pixel(x, y)
         }),
@@ -318,7 +321,8 @@ fn a_bitmap_font_and_a_vt_engine_put_readable_text_on_the_scanout() {
     typo.feed(video_terminal::script::GREETING_TYPO);
     typo.feed(video_terminal::script::TYPED);
     assert!(
-        (0..gfx::HEIGHT).any(|y| (0..gfx::WIDTH).any(|x| typo.pixel(x, y) != expect.pixel(x, y))),
+        (0..display::HEIGHT)
+            .any(|y| (0..display::WIDTH).any(|x| typo.pixel(x, y) != expect.pixel(x, y))),
         "the one-letter typo produces an identical picture: the negative control is inert",
     );
 
@@ -334,7 +338,8 @@ fn a_bitmap_font_and_a_vt_engine_put_readable_text_on_the_scanout() {
     // end, must fail it, or a picture scrolled by the wrong number of rows could pass.
     video_terminal::script::feed_scroller(typo, Some(video_terminal::script::SCROLL_LINES + 1));
     assert!(
-        (0..gfx::HEIGHT).any(|y| (0..gfx::WIDTH).any(|x| typo.pixel(x, y) != expect.pixel(x, y))),
+        (0..display::HEIGHT)
+            .any(|y| (0..display::WIDTH).any(|x| typo.pixel(x, y) != expect.pixel(x, y))),
         "the one-digit scroller typo produces an identical scrolled picture: the negative \
          control is inert",
     );
@@ -477,7 +482,7 @@ fn a_firmware_screen_shows_the_terminal_through_the_framebuffer_driver() {
     // hands little of it back (`user::holding`'s module note), so a pretend screen the size of a
     // real one would be spending a few hundred frames on pixels nothing reads.
     const WIDTH: u32 = 3 * video_terminal::CELL_W;
-    const HEIGHT: u32 = gfx::HEIGHT + video_terminal::CELL_H;
+    const HEIGHT: u32 = display::HEIGHT + video_terminal::CELL_H;
     // 60, not a round 64: with it the stride is 228, an odd number of words, which is what puts
     // every other row off qword alignment below.
     const PAD: u32 = 60;
@@ -507,7 +512,7 @@ fn a_firmware_screen_shows_the_terminal_through_the_framebuffer_driver() {
     let [tag, geometry, ..] = sched::ipc_receive(w.driver_report);
     assert_eq!(
         tag,
-        gfx::status::UP,
+        display::status::UP,
         "the framebuffer driver reported {tag:#x}"
     );
     assert_eq!(

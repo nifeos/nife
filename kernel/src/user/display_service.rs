@@ -3,7 +3,7 @@
 //!
 //! Each program holds its pages as `PageFrame` capabilities and maps them itself, out of a memory
 //! region it also holds. A capability names a whole run (§102 (a Frame names a run of pages)), so
-//! the [`graphics_contract::SURFACE_PAGE_FRAMES`]-page scanout is one capability and one `MAP` call.
+//! the [`display::SURFACE_PAGE_FRAMES`]-page scanout is one capability and one `MAP` call.
 //! The kernel places no page at spawn beyond the one `load` gives every process.
 //!
 //! See nifeos/record:notes/framebuffer-contract.md and nifeos/record:notes/framebuffer-contract/kernel-wiring.md.
@@ -13,6 +13,7 @@ use core::num::NonZeroU64;
 use driver_process_contract::device_hand_off::{
     BackingEscapeBlock, DirectRole, DisplayRole, VictimFrame,
 };
+use driver_process_contract::display;
 use memory_address_kinds::PhysicalMemoryAddress;
 
 use super::*;
@@ -23,13 +24,13 @@ use crate::capability_object::{
 use crate::sched::RendezvousId;
 
 /// The DMA region, in frames: one for the rings and control buffers, then the surface.
-const DMA_PAGE_FRAMES: u64 = 1 + graphics_contract::SURFACE_PAGE_FRAMES as u64;
+const DMA_PAGE_FRAMES: u64 = 1 + display::SURFACE_PAGE_FRAMES as u64;
 
 /// The three run lengths this file grants.
 ///
 /// They are `const` so that [`crate::capability_object::page_frame_run_len`]'s refusal of a zero-page run fails
 /// the build, not a driver at boot. Name: provisional.
-const SURFACE_RUN: NonZeroU64 = page_frame_run_len(graphics_contract::SURFACE_PAGE_FRAMES as u64);
+const SURFACE_RUN: NonZeroU64 = page_frame_run_len(display::SURFACE_PAGE_FRAMES as u64);
 const DMA_RUN: NonZeroU64 = page_frame_run_len(DMA_PAGE_FRAMES);
 const ONE_PAGE_RUN: NonZeroU64 = NonZeroU64::MIN;
 
@@ -181,7 +182,7 @@ pub struct GpuDevice {
     /// The surface's physical base, `dma` plus one frame: [`SURFACE_PAGE_FRAMES`] frames, the part
     /// of the region a client also maps.
     ///
-    /// [`SURFACE_PAGE_FRAMES`]: graphics_contract::SURFACE_PAGE_FRAMES
+    /// [`SURFACE_PAGE_FRAMES`]: display::SURFACE_PAGE_FRAMES
     pub surface: u64,
 }
 
@@ -461,7 +462,7 @@ pub struct TerminalWiring {
     /// grade it against a value it computed itself.
     pub surface: u64,
     /// How many frames [`Self::surface`] is, which a caller that frees them needs: the contract's
-    /// [`graphics_contract::SURFACE_PAGE_FRAMES`] on the virtio path, and on a firmware screen
+    /// [`display::SURFACE_PAGE_FRAMES`] on the virtio path, and on a firmware screen
     /// whatever covers that screen (see [`start_screen_terminal`]).
     pub surface_frames: u64,
     /// What a caller hands back to end it: the threads, the region its endpoints live in, and the
@@ -489,15 +490,14 @@ pub fn start_terminal(
     // At least one character cell, not a whole number: a strip no cell covers is painted as
     // background and `Vt::pixel` answers for it, so the picture is a function of the state.
     const _: () = assert!(
-        graphics_contract::WIDTH >= video_terminal::CELL_W
-            && graphics_contract::HEIGHT >= video_terminal::CELL_H,
+        display::WIDTH >= video_terminal::CELL_W && display::HEIGHT >= video_terminal::CELL_H,
         "the scanout is too small for one character cell",
     );
     // And the script's geometry is the scanout's, checked here rather than trusted, because the
     // script is what three independent parties predict the picture from.
     const _: () = assert!(
-        graphics_contract::WIDTH / video_terminal::CELL_W == video_terminal::script::COLS
-            && graphics_contract::HEIGHT / video_terminal::CELL_H == video_terminal::script::ROWS,
+        display::WIDTH / video_terminal::CELL_W == video_terminal::script::COLS
+            && display::HEIGHT / video_terminal::CELL_H == video_terminal::script::ROWS,
         "video_terminal::script's geometry and the scanout's have drifted apart",
     );
 
@@ -515,7 +515,7 @@ pub fn start_terminal(
         term: t.term,
         out: t.out,
         surface,
-        surface_frames: graphics_contract::SURFACE_PAGE_FRAMES as u64,
+        surface_frames: display::SURFACE_PAGE_FRAMES as u64,
         held: super::holding::Holding::new(),
     })
 }
@@ -811,7 +811,7 @@ impl TerminalWiring {
     /// A scanout pixel, read by the **kernel** through the direct map: a witness that belongs to
     /// no process in userspace.
     pub(crate) fn screen_pixel(&self, x: u32, y: u32) -> u32 {
-        let at = mmu::phys_to_virt(self.surface) + (y * graphics_contract::WIDTH + x) as u64 * 4;
+        let at = mmu::phys_to_virt(self.surface) + (y * display::WIDTH + x) as u64 * 4;
         // SAFETY: inside the scanout frames this kernel allocated.
         unsafe { core::ptr::read_volatile(at as *const u32) }
     }
@@ -819,8 +819,8 @@ impl TerminalWiring {
     /// **The scanout holds exactly the picture `expect` describes.** Compared pixel for pixel
     /// rather than by digest, so a failure names a coordinate.
     pub fn assert_screen_is(&self, expect: &video_terminal::Vt, what: &str) {
-        for y in 0..graphics_contract::HEIGHT {
-            for x in 0..graphics_contract::WIDTH {
+        for y in 0..display::HEIGHT {
+            for x in 0..display::WIDTH {
                 let (got, want) = (self.screen_pixel(x, y), expect.pixel(x, y));
                 assert_eq!(
                     got,

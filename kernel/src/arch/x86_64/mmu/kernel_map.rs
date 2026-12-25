@@ -124,8 +124,8 @@ pub fn initialize() {
         Mapper::<_, _, Ia32e>::new(
             root,
             Half::High,
-            || memory::alloc().map(|f| f.physical_address()),
-            phys_to_ptr,
+            table_frame as fn() -> _,
+            phys_to_ptr as fn(_) -> _,
         )
     };
 
@@ -180,8 +180,7 @@ pub(crate) fn initialize_secondary() {
 }
 
 /// The kernel's live page tables, as a `Mapper`. **Call only while holding [`KERNEL_MMU`].**
-#[allow(clippy::type_complexity)]
-fn kernel_mapper() -> Mapper<impl FnMut() -> Option<u64>, fn(u64) -> *mut PageTable, Ia32e> {
+fn kernel_mapper() -> KernelMapper {
     let root = KERNEL_ROOT.load(Ordering::Relaxed);
     // SAFETY: `root` is the fine kernel table `initialize` built; the direct map makes
     // `phys_to_ptr` valid for every table frame.
@@ -189,8 +188,8 @@ fn kernel_mapper() -> Mapper<impl FnMut() -> Option<u64>, fn(u64) -> *mut PageTa
         Mapper::new(
             root,
             Half::High,
-            || memory::alloc().map(|f| f.physical_address()),
-            phys_to_ptr,
+            table_frame as fn() -> _,
+            phys_to_ptr as fn(_) -> _,
         )
     }
 }

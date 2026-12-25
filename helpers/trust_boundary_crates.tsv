@@ -98,7 +98,7 @@ glyph_atlas	shared	retired
 gpt	userspace	retired
 grant_contract	shared	retired
 grant_plan	shared	components,fixtures,jig,kernel,std_exerciser
-graphics_contract	shared	components,fixtures,kernel
+graphics_contract	shared	retired
 graphics_proto	shared	retired
 graphics_protocol	shared	retired
 heap	kernel	retired
