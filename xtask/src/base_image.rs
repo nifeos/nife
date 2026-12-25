@@ -1209,7 +1209,7 @@ fn first_generation(
 ///
 /// Name: provisional, minted 2026-11-01 (UTC) by lane
 /// milestone/990-the-base-images-first-installed-programs-table.
-const LAUNCH_VOLUME: &str = "launch.img";
+pub(crate) const LAUNCH_VOLUME: &str = "launch.img";
 
 /// **How large the launch volume is**, in MiB: the smallest power of two `rsext4` formats with
 /// its journal at 4 KiB blocks (16 MiB is refused for want of space). Provisional: nothing yet
