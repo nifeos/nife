@@ -190,7 +190,8 @@ fn ext4_pin_revision() -> Result<String, String> {
 }
 
 /// Where the pinned ext4 build puts its artifacts under this workspace. The folder carries the
-/// pinned revision, so a build never reuses another revision's artifacts.
+/// pinned revision, so a build never reuses another revision's artifacts. Folders of earlier
+/// revisions are not removed; delete them by hand to free the space.
 pub(crate) fn ext4_target_dir() -> Result<String, String> {
     let revision = ext4_pin_revision()?;
     Ok(workspace_root()
