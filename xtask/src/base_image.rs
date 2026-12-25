@@ -1352,11 +1352,11 @@ fn asks_of_carried<'b>(
 
 /// **The grants one program asks for that its package's entry in the image's approval file does
 /// not allow**, spelled the way a refusal reads them. `asks` is [`asks_of_carried`]'s reading of
-/// the program's note, the same reading the
-/// progenitor's install checks at boot, so the composition and the install cannot disagree on what
-/// a program asks (milestone 911 (scripted installs grant only what the owner's approval file
-/// allows)'s subset test; milestone 909 (basalt composes the bootable image from its packages) item
-/// 3). Errs only when the file cannot answer for `package`.
+/// the program's note. The progenitor's install reads the note at boot with
+/// [`program_asks::asked_grants_of`], which shares the decoding but takes a note it cannot read
+/// for no asks, where [`asks_of_carried`] refuses it (milestone 911 (scripted installs grant only
+/// what the owner's approval file allows)'s subset test; milestone 909 (basalt composes the
+/// bootable image from its packages) item 3). Errs only when the file cannot answer for `package`.
 fn extra_asks(
     path: &Path,
     approval: &approval_file::File<'_>,
