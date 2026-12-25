@@ -2127,6 +2127,14 @@ jobs:
         run: |
           command -v cargo-machete >/dev/null || cargo install cargo-machete --locked
           command -v typos        >/dev/null || cargo install typos-cli     --locked
+      # cbindgen 0.29.0 is the version the committed headers in vendor/relibc/include/ came from
+      # (helpers/c-library-headers.sh). The check below regenerates them and fails on any
+      # difference, so a change to a seeded module's exported types must regenerate its header.
+      - name: Install cbindgen 0.29.0
+        run: |
+          if [ "$(cbindgen --version 2>/dev/null)" != "cbindgen 0.29.0" ]; then
+            cargo install cbindgen --version 0.29.0 --locked --force
+          fi
       # The runner has 4 cores, where the default gives 1. At 3 the lanes that share target/ run
       # as one lane, beside the pool and the own-workspace lanes (helpers/lint-sections.sh,
       # "Running sections side by side"); 4 would give each target triple its own build directory
@@ -2149,6 +2157,12 @@ jobs:
       # one silently. A `local` row that rides in this job for rule-violations's reason: this
       # job's clippy has already built xtask, so the step's marginal cost is the grading itself.
       - run: helpers/hang_evidence.py run -- script/ci-build vt-replay
+      # The C library's committed headers cannot drift from the seeded modules (milestone 869 (the C
+      # library's headers cannot drift, and its contract is tested in nife), ruling on #1896: Q2
+      # option B). It runs the same script a developer runs by hand and fails on any difference
+      # under vendor/relibc/include/.
+      - name: The C library headers match their seeded modules
+        run: helpers/hang_evidence.py run -- script/ci-build c-library-headers
       # **The fleet tooling's checks, as their own step** (milestone 889 (the tree's gates stop
       # depending on the fleet tooling), provisional). The 22 checks of the lane, queue, label and
       # identity machinery left script/lint for script/lint-fleet, so that a stranger's lint reads
