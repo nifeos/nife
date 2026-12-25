@@ -399,6 +399,10 @@ fn aarch64_device_tree_was_split(transcript: &str) -> bool {
     }
 }
 
+/// Poll the monitor for a screendump until the tour's marker is on the screen, or the machine has
+/// exited, or the limit has elapsed. Returns the decoded screen that carried the marker, or the last
+/// non-blank screen seen, or `None` when nothing ever decoded.
+///
 /// Name: provisional. Considered `watch_for_the_screen`, since the watch also ends when the machine
 /// exits and when an answered monitor stops.
 #[allow(clippy::too_many_arguments)] // the test passes the clock, the sleep and the machine's state
