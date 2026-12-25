@@ -378,10 +378,11 @@ dependencies = [
 
 [[package]]
 name = "designware_ethernet_quality_of_service"
-version = "0.1.0-pre.6"
-source = "git+https://github.com/partsfoundry/designware_ethernet_quality_of_service?rev=d23ec063cceda915d5aef493a7ced98754c4871c#d23ec063cceda915d5aef493a7ced98754c4871c"
+version = "0.1.0-pre.7"
+source = "git+https://github.com/partsfoundry/designware_ethernet_quality_of_service?rev=ad35f4df18ca91721244bbfa96a42ccd86895195#ad35f4df18ca91721244bbfa96a42ccd86895195"
 dependencies = [
  "ethernet_link_state",
+ "ethernet_physical_layer_device",
  "memory_address_kinds",
 ]
 
