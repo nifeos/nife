@@ -30,8 +30,9 @@ pub(crate) type ReadFile<'a> = &'a dyn Fn(&str) -> Vec<u8>;
 /// directories that hold this `architecture`'s package files.
 ///
 /// A row whose package is [`installed_programs::OWNER`] is skipped: a base row or an owner's
-/// vouch, for which no install placed a file. `Err` says why: a generation that does not parse, a
-/// table that names no installed program, a row no package holds, or a file that differs.
+/// vouch, for which no install placed a file. `Err` says why: a generation that is empty or does
+/// not parse, a table that names no installed program, a row no package holds, or a file that
+/// differs.
 ///
 /// Name: provisional, minted 2026-12-25 (UTC) by lane/5313-installed-files.
 pub(crate) fn installed_files(
@@ -42,6 +43,9 @@ pub(crate) fn installed_files(
 ) -> Result<Vec<String>, String> {
     let mut compared = BTreeSet::new();
     for (name, text) in generations {
+        if text.is_empty() {
+            return Err(format!("generation {name} is empty"));
+        }
         for row in installed_programs::entries(text) {
             let row = row.map_err(|e| format!("generation {name} is unreadable: {e:?}"))?;
             if row.package == installed_programs::OWNER {
@@ -315,5 +319,14 @@ mod tests {
         };
         let refused = check(&[generation("1", &[base])], &volume(), &[]).unwrap_err();
         assert_eq!(refused, "no generation names a program jig installed");
+
+        let dir = packages("empty");
+        let generations = [
+            generation("1", &[row("solo", "solo", SOLO)]),
+            ("2".to_string(), String::new()),
+        ];
+        let refused = check(&generations, &volume(), std::slice::from_ref(&dir)).unwrap_err();
+        assert_eq!(refused, "generation 2 is empty");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
