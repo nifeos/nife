@@ -204,7 +204,7 @@ fn report(root: &Path, out: &Path, profiles: &[&Path], objects: &[&Path]) -> boo
     let html: PathBuf = out.join("html");
     let lcov = out.join("lcov.info");
     // Code the kernel links from outside the tree is not the kernel's coverage.
-    let ignore = "--ignore-filename-regex=(/\\.cargo/registry/|/rustlib/)";
+    let ignore = "--ignore-filename-regex=(/\\.cargo/(registry|git)/|/rustlib/)";
     let _ = std::fs::remove_dir_all(&html);
 
     let mut merge_args: Vec<String> = vec![
@@ -222,6 +222,7 @@ fn report(root: &Path, out: &Path, profiles: &[&Path], objects: &[&Path]) -> boo
     let mut show_args: Vec<String> = vec![
         "show".to_string(),
         "-format=html".to_string(),
+        "-show-instantiations=false".to_string(),
         ignore.to_string(),
         format!("-instr-profile={}", merged.display()),
         format!("-output-dir={}", html.display()),
