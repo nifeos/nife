@@ -51,7 +51,8 @@ mkdir -p "$tmp/bin" "$tmp/slots"
 cat >"$tmp/bin/cargo" <<'STUB'
 #!/bin/sh
 # Stub: `cargo kani --version` succeeds; any other call is recorded. For stage 3, `cargo metadata`
-# places queue_lock in a scratch directory and `cargo kani list` writes three harnesses there.
+# places queue_lock in a scratch directory and `cargo kani list` writes three harnesses, as Kani
+# 0.69.0 does: under target/kani unless --output names a directory.
 [ "$1" = kani ] && [ "$2" = "--version" ] && { echo "cargo-kani $(cat .kani-version)"; exit 0; }
 if [ "$1" = metadata ]; then
 	printf '{"packages": [{"name": "queue_lock", "manifest_path": "%s/row/Cargo.toml"}, {"name": "boot_ladder", "manifest_path": "%s/row/Cargo.toml"}]}\n' "$VERIFY_STUB_DIR" "$VERIFY_STUB_DIR"
@@ -59,7 +60,13 @@ if [ "$1" = metadata ]; then
 fi
 if [ "$1 $2" = "kani list" ]; then
 	printf '%s\n' "$*" >>"$VERIFY_STUB_LOG"
-	echo '{"standard-harnesses": {"src/lib.rs": ["verification::c", "verification::a", "verification::b"]}}' >kani-list.json
+	out=target/kani
+	while [ $# -gt 0 ]; do
+		[ "$1" = --output ] && out=$2
+		shift
+	done
+	mkdir -p "$out"
+	echo '{"standard-harnesses": {"src/lib.rs": ["verification::c", "verification::a", "verification::b"]}}' >"$out/kani-list.json"
 	exit 0
 fi
 printf '%s\n' "$*" >>"$VERIFY_STUB_LOG"
