@@ -328,10 +328,6 @@ fn program_path(
             Source::Elf(format!("redoxfs_server/target/{triple}/release/{name}")),
             format!("redoxfs_server/target/{triple}/release/{name}"),
         ),
-        (
-            Source::Elf(format!("target/ext4-pin/{triple}/release/{name}")),
-            format!("target/ext4-pin/{triple}/release/{name}"),
-        ),
     ];
     let mut tried = Vec::new();
     for (source, path) in candidates {
@@ -340,6 +336,14 @@ fn program_path(
         }
         tried.push(path);
     }
+    let (source, path) = match crate::disk::ext4_program_relative_elf(triple, name) {
+        Ok(path) => (Source::Elf(path.clone()), path),
+        Err(error) => return Err(error),
+    };
+    if root.join(&path).exists() {
+        return Ok((source, path));
+    }
+    tried.push(path);
     Err(format!(
         "`{name}` is not built for {arch}; looked for {}",
         tried.join(", ")
