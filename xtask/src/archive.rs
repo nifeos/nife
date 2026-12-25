@@ -622,16 +622,28 @@ fn blobs_built_elsewhere(
                 };
                 match name.as_str() {
                     "mkfs" => ("mkfs", result, mkfs_elf(target).into()),
-                    "ext4_server_program" => (
-                        "ext4_server_program",
-                        result,
-                        crate::disk::ext4_program_elf(target, "ext4_server_program").into(),
-                    ),
-                    "ext4_formatter" => (
-                        "ext4_formatter",
-                        result,
-                        crate::disk::ext4_program_elf(target, "ext4_formatter").into(),
-                    ),
+                    "ext4_server_program" => {
+                        let (result, elf) =
+                            match crate::disk::ext4_program_elf(target, "ext4_server_program") {
+                                Ok(path) => (result, std::path::PathBuf::from(path)),
+                                Err(error) => (
+                                    if result.is_ok() { Err(error) } else { result },
+                                    std::path::PathBuf::new(),
+                                ),
+                            };
+                        ("ext4_server_program", result, elf)
+                    }
+                    "ext4_formatter" => {
+                        let (result, elf) =
+                            match crate::disk::ext4_program_elf(target, "ext4_formatter") {
+                                Ok(path) => (result, std::path::PathBuf::from(path)),
+                                Err(error) => (
+                                    if result.is_ok() { Err(error) } else { result },
+                                    std::path::PathBuf::new(),
+                                ),
+                            };
+                        ("ext4_formatter", result, elf)
+                    }
                     _ => ("redoxfs_server", result, redoxfs_server_elf(target).into()),
                 }
             }

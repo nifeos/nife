@@ -1259,7 +1259,13 @@ fn write_launch_volume(arch: &str, out: &Path, composed: &Composed) -> Option<Pa
         eprintln!("base-image ({arch}): cannot find the pinned ext4 checkout");
         return None;
     };
-    let target_dir = crate::disk::ext4_target_dir();
+    let target_dir = match crate::disk::ext4_target_dir() {
+        Ok(target_dir) => target_dir,
+        Err(error) => {
+            eprintln!("base-image ({arch}): {error}");
+            return None;
+        }
+    };
     let seed = match launch_volume_seed(arch, composed) {
         Ok(seed) => seed,
         Err(complaint) => {
