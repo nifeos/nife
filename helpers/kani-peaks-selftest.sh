@@ -112,7 +112,7 @@ for case, events_max, status, wanted in CASES:
         else:
             assert left is not None and left.code, "%s: no nonzero exit, rows %r" % (name, rows)
             assert not rows, "%s: recorded %r" % (name, rows)
-            assert "a exited %d" % wanted in said, "%s: stderr %r" % (name, said)
+            assert "a exited %d after" % wanted in said, "%s: stderr %r" % (name, said)
             if wanted == 75:
                 assert "nothing recorded" in said, "%s: stderr %r" % (name, said)
 PY
