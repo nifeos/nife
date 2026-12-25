@@ -140,7 +140,7 @@ healthy; checks red; run; expect "host commit" FAIL
 healthy; checks pending; run; expect "host commit" UNKNOWN; exit_is 0
 
 # ---- host mode
-healthy; run --host
+healthy; run --host --disk-floor-gib 0
 for c in "service active" "publish timer" "slot iteration" follow-main "output directory" "slot worktrees" "corpus growth" "disk free"; do
     expect "$c" PASS
 done
@@ -152,7 +152,7 @@ healthy; printf '%s host nife-fuzz[1]: continuous-fuzz: slot 1 confined: ok\n' "
 run --host; expect "slot iteration" FAIL
 healthy; printf '%s host nife-fuzz[1]: continuous-fuzz: main is at x\n' "$((NOW - 60))" > "$fx/journal"
 run --host; expect "slot iteration" FAIL
-healthy; rm "$fx/journal"; run --host; expect "slot iteration" UNKNOWN; expect "slot worktrees" UNKNOWN; exit_is 0
+healthy; rm "$fx/journal"; run --host --disk-floor-gib 0; expect "slot iteration" UNKNOWN; expect "slot worktrees" UNKNOWN; exit_is 0
 healthy; run --host --max-behind 0; expect follow-main FAIL
 healthy; git -C "$clone" update-ref -d refs/fuzz-follow/main; run --host; expect follow-main UNKNOWN
 healthy; rm -rf "$home/out/$TODAY"; run --host; expect "output directory" FAIL
