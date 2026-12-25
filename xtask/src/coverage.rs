@@ -17,9 +17,11 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use crate::host::{llvm_tool, run, runner_env, workspace_root};
+use crate::inbound::InboundProber;
+use crate::scanout::ScanoutReferee;
 use crate::suite::{
     ArchLegs, attach_test_leg_devices, build_suite_programs, kernel_test_elf_with,
-    prepare_aarch64_images,
+    prepare_aarch64_images, watch_the_scanout,
 };
 use crate::{CONFINEMENT_ATTACKERS, TARGET};
 
@@ -105,7 +107,15 @@ pub(crate) fn coverage() -> bool {
         );
         let mut booted = false;
         if let Some(elf) = &elf {
-            booted = Command::new(root.join("helpers/qemu-bounded.sh"))
+            let system_tests = image.package == "system_tests";
+            // The whole-system image's tests wait on the two host-side actors the unfiltered
+            // suite leg starts: the referee sets `NIFE_GPU_MON` and presses the key the keyboard
+            // test waits for, and the prober sets `NIFE_HOSTFWD_PORT`. Both are constructed before
+            // the child and before any thread, because the runner reads their environment.
+            let referee = system_tests.then(|| ScanoutReferee::new("aarch64"));
+            let mut prober = system_tests.then(|| InboundProber::new("aarch64"));
+            let (running, watcher) = watch_the_scanout(referee);
+            let child_ok = Command::new(root.join("helpers/qemu-bounded.sh"))
                 .args([image.bound_seconds, "helpers/qemu-runner-aarch64.sh", elf])
                 .current_dir(&root)
                 .status()
@@ -114,6 +124,18 @@ pub(crate) fn coverage() -> bool {
                     eprintln!("coverage: cannot start the bounded runner: {e}");
                     false
                 });
+            // Stopped and collected on every image: a green run prints the prober's trace too.
+            running.store(false, std::sync::atomic::Ordering::Relaxed);
+            let scanout_ok = match watcher.join() {
+                Ok(Some(referee)) => referee.report(false),
+                Ok(None) => true,
+                Err(_) => {
+                    eprintln!("coverage: the scanout referee panicked");
+                    false
+                }
+            };
+            let inbound_ok = prober.take().is_none_or(|prober| prober.report(false));
+            booted = child_ok && scanout_ok && inbound_ok;
             if !booted {
                 eprintln!(
                     "coverage: the instrumented {} image did not pass; reporting what it covered",
