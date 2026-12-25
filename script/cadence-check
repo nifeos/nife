@@ -75,18 +75,17 @@
 #
 #     CADENCE_STALE_DAYS=1 script/cadence-check    # tighten the threshold, to see the other branches
 #
-# A worked run, 2026-09-03:
+# Rows from a worked run, 2026-12-25 (UTC):
 #
-#     workflow                         last scheduled success   verdict
-#     audit-cadence                    never                    DEAD: never succeeded; 3 failed runs since 2026-07-31
-#     falsifications                   never                    too young to have fired
-#     mutation                         never                    DEAD: never succeeded; 4 failed runs since 2026-07-31
-#     toolchain-bump                   2026-09-03T12:27:41Z     live
-#     undefined-behavior-check         never                    DEAD: never succeeded; 4 failed runs since 2026-07-31
+#     cadence                          last result              verdict
+#     ci                               never                    DEAD: never succeeded; no scheduled runs
+#     mutation                         2026-12-21T12:33:42Z     live
+#     toolchain-drift                  2026-12-24T14:29:59Z     live
+#     undefined-behavior-check         2026-12-07T17:42:15Z     DEAD: last success 2026-12-07, 1 failed since
 #
-#     3 scheduled workflow(s) have produced no result in the last 15 days. Nobody is assigned to this.
+#     2 cadence(s) have produced no result. Nobody is assigned to this.
 #
-# `toolchain-drift` reads `live` in that run while its last two daily runs were red, and that is the
+# `toolchain-drift` reads `live` in that run while its newest daily run was red, and that is the
 # intended reading rather than a miss: a red daily is `helpers/trunk-health.sh`'s existing job, and
 # this one answers the different question of whether an answer is still arriving at all.
 #
@@ -103,10 +102,17 @@
 #
 # # BUGS
 #
-# - **It only sees as far back as 100 scheduled runs.** At this tree's cadence (two dailies and five
-#   weeklies) that is about five weeks, comfortably past the 15-day threshold, but a repository that
-#   grew a dozen more dailies would shorten the window under the threshold and this would start
-#   calling live cadences dead. The check prints the oldest run it saw so the reader can tell.
+# - **A DEAD row counts failures from that workflow's newest 100 scheduled runs.** Its newest scheduled
+#   success is asked for on its own with `status=success` and `per_page=1`, so the answer is not
+#   capped. The failed-run count, and the oldest date in a `never succeeded` row, come from one
+#   listing of that workflow's newest 100 scheduled runs; a workflow that fires more than once per
+#   3.6 hours can have more than 100 scheduled runs in 15 days. The check costs one API call per
+#   scheduled workflow, plus one more for each workflow that reads DEAD. The watching form of
+#   `helpers/trunk-health.sh` asks every 90 seconds, so with 18 scheduled workflows it spends about
+#   840 calls an hour.
+# - **A cron added to an old workflow reads DEAD until its first scheduled success.** "Too young"
+#   comes from the date GitHub first saw the workflow file, not from the date of its cron, so `ci`
+#   reads DEAD in the run above although its weekly cron was only hours old.
 # - **It reports, and cannot fix.** That is the same boundary `script/audits` and the merge drain
 #   keep, and it is deliberate: red means "go look", never "an automation handled it".
 # - **The delivery inherits patagonia's gap.** `helpers/trunk-health.sh` runs under `launchd` on one
@@ -160,15 +166,11 @@ later_than() {
 	[ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort | tail -1)" = "$1" ]
 }
 
-# Two calls, not one per workflow. The runs call carries `.path`, so a run identifies its own
-# workflow file and nothing has to join on the display name, which is the field most likely to be
-# edited. The workflows call is only for `created_at`, which is what keeps a workflow too young to
-# have fired from being reported as dead.
-runs=$(gh api "repos/$REPO/actions/runs?event=schedule&per_page=100" \
-	--jq '.workflow_runs[] | [.path, .conclusion, .created_at] | @tsv' 2>/dev/null) || {
-	echo "script/cadence-check: could not read run history for $REPO" >&2
-	exit 2
-}
+# Each scheduled workflow is asked for its own run history. Its newest scheduled success is one
+# `status=success` call with `per_page=1`, which finds it wherever it falls inside the threshold and
+# whatever the other workflows ran since. The workflows call is only for `created_at`, which keeps a
+# workflow too young to have fired from being reported as dead. A workflow that reads DEAD gets one
+# more call for its newest 100 scheduled runs, to count the failures beside the verdict.
 created=$(gh api "repos/$REPO/actions/workflows?per_page=100" \
 	--jq '.workflows[] | [.path, .created_at] | @tsv' 2>/dev/null) || {
 	echo "script/cadence-check: could not read the workflow list for $REPO" >&2
@@ -182,16 +184,24 @@ created=$(gh api "repos/$REPO/actions/workflows?per_page=100" \
 scheduled=$(grep -l '^  schedule:$' .github/workflows/*.yml | grep -v -e '/merge-drain\.yml$' -e '/trunk-health\.yml$' | sort)
 [ -n "$scheduled" ] || { echo "script/cadence-check: no scheduled workflows found" >&2; exit 2; }
 
-oldest=$(printf '%s\n' "$runs" | cut -f3 | sort | head -1)
 dead=0
 
-[ -n "$quiet" ] || printf '%-32s %-24s %s\n' "cadence" "last result" "verdict"
+# Rows are held until every workflow and the kernel census have been asked, so exit 2 leaves stdout
+# empty: helpers/trunk-health.sh prints its `cannot ask` row only when it is.
+rows=""
+[ -n "$quiet" ] || rows=$(printf '%-32s %-24s %s' "cadence" "last result" "verdict")
 
 for file in $scheduled; do
-	last_ok=$(printf '%s\n' "$runs" \
-		| awk -F'\t' -v f="$file" '$1 == f && $2 == "success" { print $3 }' | sort | tail -1)
-	born=$(printf '%s\n' "$created" | awk -F'\t' -v f="$file" '$1 == f { print $2 }' | head -1)
 	name=$(basename "$file" .yml)
+	wf=$(basename "$file")
+	born=$(printf '%s\n' "$created" | awk -F'\t' -v f="$file" '$1 == f { print $2 }' | head -1)
+	# A file GitHub has no workflow for yet (new on this branch) has no runs to ask for: a 404.
+	last_ok=""
+	[ -z "$born" ] || last_ok=$(gh api "repos/$REPO/actions/workflows/$wf/runs?event=schedule&status=success&per_page=1" \
+		--jq '.workflow_runs[0].created_at // ""' 2>/dev/null) || {
+		echo "script/cadence-check: could not read run history for $file in $REPO" >&2
+		exit 2
+	}
 
 	if [ -n "$last_ok" ] && later_than "$last_ok" "$cutoff"; then
 		verdict="live"
@@ -203,20 +213,35 @@ for file in $scheduled; do
 		# succeeded is broken; one whose last success has aged out has stopped, and the date it
 		# stopped is the first thing a reader wants. An earlier draft printed "no success" for
 		# both, and so lied about every workflow in the second class.
-		fails=$(printf '%s\n' "$runs" \
-			| awk -F'\t' -v f="$file" '$1 == f && $2 != "success" { n++ } END { print n + 0 }')
+		recent=""
+		[ -z "$born" ] || recent=$(gh api "repos/$REPO/actions/workflows/$wf/runs?event=schedule&per_page=100" \
+			--jq '.workflow_runs[] | [.conclusion, .created_at] | @tsv' 2>/dev/null) || {
+			echo "script/cadence-check: could not read run history for $file in $REPO" >&2
+			exit 2
+		}
 		if [ -n "$last_ok" ]; then
+			fails=$(printf '%s\n' "$recent" \
+				| awk -F'\t' -v ok="$last_ok" 'NF && $1 != "success" && $2 > ok { n++ } END { print n + 0 }')
 			verdict="DEAD: last success ${last_ok%T*}, $fails failed since"
 		else
-			verdict="DEAD: never succeeded; $fails failed runs since ${oldest%T*}"
+			fails=$(printf '%s\n' "$recent" \
+				| awk -F'\t' 'NF && $1 != "success" { n++ } END { print n + 0 }')
+			oldest=$(printf '%s\n' "$recent" | awk -F'\t' 'NF { print $2 }' | sort | head -1)
+			if [ -n "$oldest" ]; then
+				verdict="DEAD: never succeeded; $fails failed runs since ${oldest%T*}"
+			else
+				verdict="DEAD: never succeeded; no scheduled runs"
+			fi
 		fi
 		dead=$((dead + 1))
 	fi
 
 	case "$verdict" in
-	DEAD*) printf '%-32s %-24s %s\n' "$name" "${last_ok:-never}" "$verdict" ;;
-	*) [ -n "$quiet" ] || printf '%-32s %-24s %s\n' "$name" "${last_ok:-never}" "$verdict" ;;
+	DEAD*) ;;
+	*) [ -z "$quiet" ] || continue ;;
 	esac
+	rows="${rows:+$rows
+}$(printf '%-32s %-24s %s' "$name" "${last_ok:-never}" "$verdict")"
 done
 
 # The kernel census (milestone 955 (mutation testing reaches the kernel and its programs under QEMU), part 4) keeps a per-slice record, and a slice whose newest row
@@ -227,9 +252,11 @@ if command -v python3 >/dev/null 2>&1; then
 	rot=0
 	rot_out=$(python3 helpers/mutation_kernel_census.py rotation) || rot=$?
 	case "$rot" in
-	0) [ -n "$quiet" ] || printf '%-32s %-24s %s\n' "kernel-census-rotation" "-" "live" ;;
+	0) [ -n "$quiet" ] || rows="$rows
+$(printf '%-32s %-24s %s' "kernel-census-rotation" "-" "live")" ;;
 	1)
-		printf '%s\n' "$rot_out"
+		rows="${rows:+$rows
+}$rot_out"
 		dead=$((dead + $(printf '%s\n' "$rot_out" | wc -l)))
 		;;
 	*)
@@ -238,6 +265,7 @@ if command -v python3 >/dev/null 2>&1; then
 		;;
 	esac
 fi
+[ -z "$rows" ] || printf '%s\n' "$rows"
 
 if [ "$dead" -gt 0 ]; then
 	[ -n "$quiet" ] || echo
