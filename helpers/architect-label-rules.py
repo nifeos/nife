@@ -13,8 +13,9 @@ produces, so every file's diff is one hunk holding the WHOLE file, changed lines
 which of six rules fired, and where. With a diff on stdin it never talks to GitHub; `--against` and
 `--base-rev` run `git`, and rule 3 may fetch a crate from the network. `--selftest` below runs
 against literal fixture strings plus a small temporary git repository, with no network, cheap
-enough for `script/lint-fleet` to run on every invocation. `--against MAIN HEAD` makes the diffs itself, one from each merge base, and is
-what the workflow and the merge drain call.
+enough for `script/lint-fleet` to run on every invocation. It also checks the paths the rules name
+against this tree (`stale_rule_paths`). `--against MAIN HEAD` makes the diffs itself, one from each
+merge base, and is what the workflow and the merge drain call.
 
     python3 helpers/architect-label-rules.py --selftest        # fixtures; script/lint-fleet runs this
     python3 helpers/architect-label-rules.py --against origin/main HEAD [--ruled N:SHA]...
@@ -145,7 +146,7 @@ request holds no ask or ruling (`helpers/architect-label-unflag.sh`).
    the qualified path `nifeos/<repository>:<the same target>` reads as the link (`rule_decisions`
    has the exact terms). A changed word, number, quotation, heading, list item or table cell fires, and so does
    a link added or removed rather than retargeted.
-6. **system-call-error**: a changed code line in `kernel/src/system_call.rs` (or a future
+6. **system-call-error**: a changed code line in `kernel/src/system_call.rs` (or
    `kernel/src/system_call/`) that names an `Error::` variant: a method returns an error it did not, or
    stops returning one. Added by lane/architect-queue, 2026-10-06 (UTC), after #1745's forged-cursor
    refusal went unlabeled. A line removed and re-added verbatim (a move) pairs off; comments do
@@ -285,7 +286,12 @@ by design: #2416's handoff crosses a live swap and #2512's page is read by publi
   changed a system call number therefore fires nothing here, and `helpers/format_values_check.py`'s
   second case reads the same path. The crate's own counting test and its repository's review are
   what see the number move. Milestone 1075 (`abi`: what an outside maintainer would fix before the
-  move) records the gap.
+  move) records the gap, and nife#5285 tracks it.
+- **decisions reads a directory that has left.** The half of rule 5 that reads decision files looks
+  under `design/decisions/`, which left for `nifeos/record`. No labeler reads that repository's pull
+  requests, so an edit to a decision there gets no label from this script (record#853).
+- **`RULE_PATHS` is kept by hand.** The self-test does not check a path that a rule names and that
+  nobody adds there.
 - **decisions still fires on a rename sweep, an emphasis sweep, a line citation turned anchor, and
   an unbackticked path.** Measured 2026-10-11 (UTC) over 75 merges: 6, 26, 3 and 4 file firings
   (the section above names them). The first is deliberate: calef's 2026-10-11 ruling covered link
@@ -784,6 +790,8 @@ class Context:
 
 # ---- rule 1: crates/moho_abi --------------------------------------------------------------------
 
+ABI_DIRECTORY = 'crates/moho_abi/'
+
 ABI_CONST_RE = re.compile(
     r'^\s*pub const [A-Za-z_][A-Za-z0-9_]*\s*:\s*(u8|u16|u32|u64|usize|i8|i16|i32|i64|isize)\b')
 
@@ -833,7 +841,7 @@ def unpaired_const_changes(fd, const_re, renames=None):
 
 
 def rule_abi_surface(fd, out, ctx):
-    if not (fd['path'].startswith('crates/moho_abi/') and fd['path'].endswith('.rs')):
+    if not (fd['path'].startswith(ABI_DIRECTORY) and fd['path'].endswith('.rs')):
         return
     if code_unchanged(fd, ctx.renames):
         return
@@ -2296,11 +2304,12 @@ def layout_signature(line):
 
 # ---- rule 4: spawnproto ---------------------------------------------------------------------------
 
+SPAWN_PROTOCOL_PATH = 'crates/program_table/src/spawn_protocol.rs'
 SPAWNPROTO_CONST_RE = re.compile(r'^\s*pub const \w+\s*:')
 
 
 def rule_spawnproto(fd, out, ctx):
-    if not fd['path'].endswith('spawn_protocol.rs'):
+    if not fd['path'].endswith(posixpath.basename(SPAWN_PROTOCOL_PATH)):
         return
     if code_unchanged(fd, ctx.renames):
         return
@@ -2522,12 +2531,14 @@ def rule_decisions(fd, out, _ctx=None):
 # so a changed line there naming an `Error::` variant fires. A line removed and added back verbatim
 # is a move, not a change, and pairs off.
 
+SYSTEM_CALL_FILE = 'kernel/src/system_call.rs'
+SYSTEM_CALL_DIRECTORY = 'kernel/src/system_call/'
 SYSTEM_CALL_ERROR_RE = re.compile(r'\bError::[A-Z]\w*')
 
 
 def rule_system_call_error(fd, out, ctx):
     path = fd['path']
-    if not (path == 'kernel/src/system_call.rs' or path.startswith('kernel/src/system_call/')):
+    if not (path == SYSTEM_CALL_FILE or path.startswith(SYSTEM_CALL_DIRECTORY)):
         return
     if code_unchanged(fd, ctx.renames):
         return  # the same code once renames read under their new names (#2779, #2809)
@@ -2551,6 +2562,47 @@ def rule_system_call_error(fd, out, ctx):
 
 
 RULES = (rule_abi_surface, rule_spawnproto, rule_decisions, rule_system_call_error)
+
+
+# ---- the paths the rules name --------------------------------------------------------------------
+#
+# A rule whose path has moved, or is a link, fires on nothing and says nothing. So the selftest
+# holds every path below to the tree. A rule that names a new path adds it here.
+
+RULE_PATHS = (*AGENT_INSTRUCTIONS, SYSTEM_CALL_FILE, SYSTEM_CALL_DIRECTORY, SPAWN_PROTOCOL_PATH,
+              'crates/', PUBLISH_ALLOWLIST, 'Cargo.toml', 'Cargo.lock', CARGO_CONFIG_PATHS[0])
+
+# A path that left the tree -> where it went, and the issue that gives its rule something to read.
+DEPARTED_PATHS = {ABI_DIRECTORY: 'nifeos/moho_abi (nife#5285)',
+                  DECISIONS_DIRECTORY: 'nifeos/record (record#853)'}
+
+
+def stale_rule_paths(root, paths=RULE_PATHS, departed=DEPARTED_PATHS):
+    """What is wrong with the paths the rules name, in the tree at `root`: one line each, or [].
+
+    A path ending in `/` must be a directory that holds something, any other a regular file. A
+    link, or a path through one, passes only when it leads to another of `paths`: git names the
+    file a change was made in, never the link to it. A departed path must be absent.
+    """
+    root = os.path.realpath(root)
+    named = {p.rstrip('/') for p in paths}
+    wrong = []
+    for path in paths:
+        full = os.path.join(root, path)
+        if path.endswith('/'):
+            present = os.path.isdir(full) and bool(os.listdir(full))
+        else:
+            present = os.path.isfile(full)
+        if not present:
+            wrong.append(f'{path} is not in the tree; point the rule at where it went')
+            continue
+        real = os.path.relpath(os.path.realpath(full), root)
+        if real != path.rstrip('/') and real not in named:
+            wrong.append(f'{path} is a link to {real}, which no rule names')
+    for path, home in departed.items():
+        if os.path.lexists(os.path.join(root, path.rstrip('/'))):
+            wrong.append(f'{path} is in the tree, and DEPARTED_PATHS says it left for {home}')
+    return wrong
 
 
 # ---- the question each finding puts to calef ------------------------------------------------------
@@ -6663,6 +6715,34 @@ diff --git a/crates/nifefs/src/b.rs b/crates/nifefs/src/b.rs
         print(f"  {'ok  ' if ok else 'FAIL'}  {name}")
         if not ok:
             bad.append(f"{name}: wanted {want!r}, got {got!r}")
+    # stale_rule_paths, on a small tree of its own and then on this one.
+    with tempfile.TemporaryDirectory() as tmp:
+        for directory in ('kept', 'empty'):
+            os.mkdir(os.path.join(tmp, directory))
+        for file in ('AGENTS.md', 'kept/file'):
+            with open(os.path.join(tmp, file), 'w') as handle:
+                handle.write('text\n')
+        os.symlink('AGENTS.md', os.path.join(tmp, 'CLAUDE.md'))
+        absent = ' is not in the tree; point the rule at where it went'
+        for name, paths, departed, want in (
+                ('paths: a link that leads to another named path passes',
+                 ('AGENTS.md', 'CLAUDE.md', 'kept/'), {}, []),
+                ('paths: a link that leads to a path no rule names fails',
+                 ('CLAUDE.md',), {}, ['CLAUDE.md is a link to AGENTS.md, which no rule names']),
+                ('paths: an absent path, an empty directory and a directory for a file fail',
+                 ('gone.md', 'gone/', 'empty/', 'kept'), {},
+                 [p + absent for p in ('gone.md', 'gone/', 'empty/', 'kept')]),
+                ('paths: a departed path that is in the tree fails',
+                 (), {'kept/': 'elsewhere', 'gone/': 'elsewhere'},
+                 ['kept/ is in the tree, and DEPARTED_PATHS says it left for elsewhere'])):
+            got = stale_rule_paths(tmp, paths, departed)
+            ok = got == want
+            print(f"  {'ok  ' if ok else 'FAIL'}  {name}")
+            if not ok:
+                bad.append(f"{name}: wanted {want!r}, got {got!r}")
+    got = stale_rule_paths(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    print(f"  {'ok  ' if not got else 'FAIL'}  paths: every path the rules name is in this tree")
+    bad.extend(got)
     for name, diff_text, want_rule, *rest in FIXTURES:
         got = evaluate(diff_text, rest[0] if rest else None, rest[1] if len(rest) > 1 else None)
         got_rules = {r for r, _p, _d in got}

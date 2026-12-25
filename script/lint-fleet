@@ -230,9 +230,10 @@ python3 "$(dirname "$0")/../helpers/agents-index-check.py"
 # §88 (`needs-architect` as a required check, rather than as a script's restraint)'s diff-reading
 # half (.github/workflows/architect-label.yml, the general case of
 # coe-architect-label.yml): whether a pull request's diff moved the system call surface, the dependency
-# graph, a format crate's wire layout, the spawn protocol, or CLAUDE.md/design/decisions/. The rule
-# engine is helpers/architect-label-rules.py; its selftest runs fixtures plus a small local git
-# repository, needs no network, and costs nothing here.
+# graph, a format crate's wire layout, the spawn protocol, or AGENTS.md (and CLAUDE.md, its
+# link)/design/decisions/. The rule engine is helpers/architect-label-rules.py; its selftest runs
+# fixtures plus a small local git repository, needs no network, and costs nothing here. It also
+# checks the paths the rules name against the tree.
 echo "==> the architect-label diff rules"
 python3 helpers/architect-label-rules.py --selftest >/dev/null
 
