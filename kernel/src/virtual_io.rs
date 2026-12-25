@@ -1245,10 +1245,10 @@ const TEST_HOOK_DRIVER_OK: u32 = 1 | 2 | 8 | 4;
 ///
 /// Points queue 0's used ring into the shadow page, fills `flags` with `0xffff`, and posts one
 /// `VIRTIO_BLK_T_IN` read request. The device writes the request's status byte outside the shadow
-/// page when it completes the read; once the hook sees status `VIRTIO_BLK_S_OK` it resets the
-/// device and then reads the flags canary, so a device that has not run yet is not mistaken for
-/// one whose write was refused and a live device cannot change the word while it is read. No fault
-/// record is promised. See nifeos/record:notes/virtual-io.md, "The kernel's half".
+/// page when it completes the read; once the hook sees status `VIRTIO_BLK_S_OK` it resets the device,
+/// waits for the reset to land, and then reads the flags canary, so a device that has not run yet is
+/// not mistaken for one whose write was refused and a live device cannot change the word while it is
+/// read. No fault record is promised. See nifeos/record:notes/virtual-io.md, "The kernel's half".
 #[cfg(test)]
 pub(crate) fn provoke_write_to_shadow(id: u64) -> Option<u16> {
     /// (`VIRTIO_BLK_T_IN`) A read (virtio 1.2 section 5.2.6): the device writes the data buffer.
@@ -1321,6 +1321,7 @@ pub(crate) fn provoke_write_to_shadow(id: u64) -> Option<u16> {
     });
     // Reset before the read: a live device can still set and clear the word for the kick itself.
     dev.transport.write_reg(REG_STATUS, 0);
+    dev.transport.reset_has_landed();
     served.then(|| direct_memory_access_read16(used))
 }
 
