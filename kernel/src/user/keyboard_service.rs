@@ -307,8 +307,6 @@ impl Wiring {
     pub fn take_typed(&mut self, out: &mut [u8]) -> usize {
         let base = mmu::phys_to_virt(self.ring);
         let produced = self.produced_count();
-        // The produced count is published after the bytes it advertises; read it before them.
-        //
         // PAIR: the release fence in `ring_publish` in components/src/keyboard_driver.rs.
         fence(Ordering::Acquire);
         let (first, waiting) = input_ring::unread(self.taken, produced);
@@ -319,8 +317,7 @@ impl Wiring {
             *byte = unsafe { core::ptr::read_volatile(at as *const u8) };
         }
         self.taken = first.wrapping_add(n as u32);
-        // PAIR: the acquire fence in `ring_push` in components/src/keyboard_driver.rs, after it
-        // loads the consumed count.
+        // PAIR: the acquire fence in `ring_push` in components/src/keyboard_driver.rs.
         fence(Ordering::Release);
         self.write_consumed_count();
         n
@@ -343,8 +340,7 @@ impl Wiring {
         self.taken = self
             .produced_count()
             .wrapping_sub(input_ring::CAPACITY_BYTES as u32);
-        // PAIR: the acquire fence in `ring_push` in components/src/keyboard_driver.rs, after it
-        // loads the consumed count.
+        // PAIR: the acquire fence in `ring_push` in components/src/keyboard_driver.rs.
         fence(Ordering::Release);
         self.write_consumed_count();
     }

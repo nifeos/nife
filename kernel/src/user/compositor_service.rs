@@ -501,8 +501,7 @@ impl Wiring {
                 (base + input_ring::CONSUMED_OFFSET_BYTES as u64) as *const u32,
             )
         };
-        // PAIR: the release fence in `drain_input` in components/src/compositor.rs, before it
-        // writes its consumed count.
+        // PAIR: the release fence in `drain_input` in components/src/compositor.rs.
         fence(Ordering::Acquire);
         for &b in bytes {
             if self.typed.wrapping_sub(consumed) >= input_ring::CAPACITY_BYTES as u32 {
@@ -513,12 +512,9 @@ impl Wiring {
             unsafe { core::ptr::write_volatile(at as *mut u8, b) };
             self.typed = self.typed.wrapping_add(1);
         }
-        // The bytes must be visible before the produced count that advertises them.
-        //
-        // PAIR: the acquire fence in `drain_input` in components/src/compositor.rs, the single
-        // reader of every writer of the ring. The `CALL` in `type_bytes` orders the bytes only for
-        // the frame it asks for. Another client's commit drains this ring with no rendezvous, so
-        // the fence is needed. See nifeos/record:notes/memory-ordering.md.
+        // PAIR: the acquire fence in `drain_input` in components/src/compositor.rs. The `CALL` in
+        // `type_bytes` orders the bytes only for the frame it asks for; another client's commit
+        // drains this ring with no rendezvous. See nifeos/record:notes/memory-ordering.md.
         fence(Ordering::Release);
         // SAFETY: inside the ring frame.
         unsafe {
