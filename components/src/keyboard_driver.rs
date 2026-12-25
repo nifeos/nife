@@ -27,7 +27,8 @@
 //!   buffers it names, up to 65,535 of them a wake-up. Every buffer below `EVENTS` is posted, so
 //!   the replay stays inside the page; it types old keys again, and only a device can cause it.
 //! - [`MODE_RING`] drops a new byte while the compositor has a whole ring of bytes to take, so a
-//!   stalled compositor loses the newest keys, and nothing counts them.
+//!   stalled compositor loses the newest keys, and nothing counts them. A key that sends several
+//!   bytes can lose its last ones.
 
 #![no_std]
 // Program entry points, not the crates/ library surface milestone 68's ratchet tracks
@@ -193,8 +194,8 @@ fn die(code: u64) -> ! {
 ///
 /// The ring is `moho_abi::compositor::input_ring`: bytes, a consumed count the compositor writes and
 /// a produced count this driver writes. Writing the bytes *before* the produced count is the whole
-/// synchronization, and the
-/// fence between them is what makes it true on a weakly ordered machine (DECISIONS rule 4).
+/// synchronization, and the fence between them is what makes it true on a weakly ordered machine
+/// (DECISIONS rule 4).
 ///
 /// `produced` is this driver's own count, never read back from the page. The byte is dropped when
 /// [`input_ring::CAPACITY_BYTES`] are unread.
