@@ -200,20 +200,23 @@ fn kernel_mapper() -> KernelMapper {
 ///
 /// Nothing follows the map: a not-present entry is never cached at any level, and stores are
 /// ordered (Intel SDM volume 3, "Optional Invalidation"), so the next walk reads the new entry.
-pub(crate) fn map_page(va: u64, pa: u64, flags: Flags) -> Result<(), MapError> {
+pub(crate) fn map_page(
+    va: VirtualCpuAddress,
+    pa: PhysicalMemoryAddress,
+    flags: Flags,
+) -> Result<(), MapError> {
     let _guard = KERNEL_MMU.lock(); // exclusive: two CPUs must not mutate the tables at once
-    let pa = PhysicalMemoryAddress::new(pa);
-    kernel_mapper().map(VirtualCpuAddress::new(va), pa, flags)
+    kernel_mapper().map(va, pa, flags)
 }
 
 /// Unmap one page in the kernel's address space, invalidate the TLB, and return the physical frame
 /// (the caller's to free; the mapper never owned it).
 #[allow(dead_code)]
-pub(crate) fn unmap_page(va: u64) -> Result<u64, MapError> {
+pub(crate) fn unmap_page(va: VirtualCpuAddress) -> Result<PhysicalMemoryAddress, MapError> {
     let _guard = KERNEL_MMU.lock(); // exclusive: see map_page
-    let (pa, flush) = kernel_mapper().unmap(VirtualCpuAddress::new(va))?;
+    let (pa, flush) = kernel_mapper().unmap(va)?;
     flush.flush(flush_tlb);
-    Ok(pa.get())
+    Ok(pa)
 }
 
 /// Invalidate the TLB entry for `va`, **on every online CPU**.
