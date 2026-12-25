@@ -106,10 +106,11 @@
 #   success is asked for on its own with `status=success` and `per_page=1`, so the answer is not
 #   capped. The failed-run count, and the oldest date in a `never succeeded` row, come from one
 #   listing of that workflow's newest 100 scheduled runs; a workflow that fires more than once per
-#   3.6 hours can have more than 100 scheduled runs in 15 days. The check costs one API call per
-#   scheduled workflow, plus one more for each workflow that reads DEAD. The watching form of
-#   `helpers/trunk-health.sh` asks every 90 seconds, so with 18 scheduled workflows it spends about
-#   840 calls an hour.
+#   3.6 hours can have more than 100 scheduled runs in 15 days. Every run that is not a success
+#   counts as failed, including cancelled and unfinished runs. The check costs one API call for
+#   the workflow list, one per scheduled workflow, and one more for each workflow that reads DEAD.
+#   The watching form of `helpers/trunk-health.sh` asks every 90 seconds, so with 18 scheduled
+#   workflows it spends about 840 calls an hour.
 # - **A cron added to an old workflow reads DEAD until its first scheduled success.** "Too young"
 #   comes from the date GitHub first saw the workflow file, not from the date of its cron, so `ci`
 #   reads DEAD in the run above although its weekly cron was only hours old.

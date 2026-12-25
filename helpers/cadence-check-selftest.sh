@@ -8,8 +8,10 @@
 # What it proves, against a scratch tree holding a copy of script/cadence-check, a stub gh and JSON
 # fixtures in GitHub's API shape, with no network and no token:
 #
-#   1. All five non-excluded workflows read correctly, including a workflow whose last success was
-#      10 days ago with 100 failures since, and both DEAD classes count the failures beside them.
+#   1. All five workflows in the API listing read correctly, including a workflow whose last
+#      success was 10 days ago with 100 failures since, and both DEAD classes count the failures
+#      beside them; a failure older than the last success is not counted, and a workflow file the
+#      listing omits reads `no scheduled runs`.
 #   2. One workflows-list call, one success call per scheduled workflow, a newest-100 runs call
 #      only for the DEAD ones, and no global actions/runs call or excluded workflow named.
 #   3. A failure on a later workflow, or on a DEAD workflow's own runs call, exits 2 with empty
@@ -51,6 +53,7 @@ d6=$(ago 6)
 d9=$(ago 9)
 d10=$(ago 10)
 d20=$(ago 20)
+d25=$(ago 25)
 d60=$(ago 60)
 d120=$(ago 120)
 
@@ -58,7 +61,7 @@ write_wf() { # <file name>
 	printf "on:\n  schedule:\n    - cron: '0 0 * * 1'\n" >"$dir/.github/workflows/$1"
 }
 for wf in weekly-live.yml weekly-dead.yml hourly-recent-success.yml never-succeeded.yml young.yml \
-	merge-drain.yml trunk-health.yml; do
+	unlisted.yml merge-drain.yml trunk-health.yml; do
 	write_wf "$wf"
 done
 
@@ -104,8 +107,8 @@ success hourly-recent-success.yml "$d10"
 empty_success never-succeeded.yml
 empty_success young.yml
 
-printf '{"workflow_runs":[%s,%s]}\n' \
-	"$(run_row failure "$d2")" "$(run_row failure "$d9")" \
+printf '{"workflow_runs":[%s,%s,%s]}\n' \
+	"$(run_row failure "$d2")" "$(run_row failure "$d9")" "$(run_row failure "$d25")" \
 	>"$dir/fixtures/runs-weekly-dead.yml.json"
 printf '{"workflow_runs":[%s,%s,%s]}\n' \
 	"$(run_row failure "$d2")" "$(run_row failure "$d6")" "$(run_row failure "$d10")" \
@@ -210,12 +213,13 @@ run "$dir/out"
 	printf '%s\n' "$(row "cadence" "last result" "verdict")"
 	printf '%s\n' "$(row "hourly-recent-success" "$d10" "live")"
 	printf '%s\n' "$(row "never-succeeded" "never" "DEAD: never succeeded; 3 failed runs since ${d10%T*}")"
+	printf '%s\n' "$(row "unlisted" "never" "DEAD: never succeeded; no scheduled runs")"
 	printf '%s\n' "$(row "weekly-dead" "$d20" "DEAD: last success ${d20%T*}, 2 failed since")"
 	printf '%s\n' "$(row "weekly-live" "$d3" "live")"
 	printf '%s\n' "$(row "young" "never" "too young to have fired")"
 	printf '%s\n' "$(row "kernel-census-rotation" "-" "live")"
 	printf '\n'
-	printf '%s\n' "2 cadence(s) have produced no result. Nobody is assigned to this."
+	printf '%s\n' "3 cadence(s) have produced no result. Nobody is assigned to this."
 } >"$dir/expected"
 if ! diff -u "$dir/expected" "$dir/out"; then
 	fail "the default run printed the wrong rows (diff above)"
@@ -236,7 +240,7 @@ for wf in hourly-recent-success.yml weekly-live.yml young.yml; do
 	n=$(calls "actions/workflows/$wf/runs?event=schedule&per_page=100")
 	[ "$n" = 0 ] || fail "wanted no newest-100 runs call for $wf, got $n"
 done
-for bad in 'actions/runs?' merge-drain.yml trunk-health.yml; do
+for bad in 'actions/runs?' merge-drain.yml trunk-health.yml unlisted.yml; do
 	n=$(calls "$bad")
 	[ "$n" = 0 ] || fail "wanted no call naming $bad, got $n"
 done
@@ -256,7 +260,8 @@ fail_on=""
 [ ! -s "$dir/out" ] || fail "a failure on weekly-dead.yml's runs call printed stdout: $(cat "$dir/out")"
 
 # 4. Remove the DEAD workflows: clean exit, no DEAD row, no newest-100 runs call.
-rm "$dir/.github/workflows/weekly-dead.yml" "$dir/.github/workflows/never-succeeded.yml"
+rm "$dir/.github/workflows/weekly-dead.yml" "$dir/.github/workflows/never-succeeded.yml" \
+	"$dir/.github/workflows/unlisted.yml"
 fresh_log
 run "$dir/out"
 [ "$st" = 0 ] || fail "the clean run exited $st, wanted 0 (stderr: $(cat "$dir/stderr"))"
@@ -269,6 +274,7 @@ fi
 	|| fail "the clean run made a newest-100 runs call"
 write_wf weekly-dead.yml
 write_wf never-succeeded.yml
+write_wf unlisted.yml
 
 # 5. A global gh failure exits 2 with empty stdout.
 fail="1"
