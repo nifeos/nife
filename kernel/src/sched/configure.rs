@@ -14,9 +14,10 @@ use super::{IPC_TABLES, State, ThreadId, current_thread_id};
 ///
 /// The space stays in the registry and keeps its name; the thread keeps a copy of what the context
 /// switch reads, and the registry records the holder, which refuses a second one (`WrongState`).
-/// Threads share a space by joining its process instead. Refuses anything but an `Embryo` with
-/// `WrongState`, so a running thread is never reconfigured under itself; checked before a stale
-/// space name answers `NoSuchSlot`, and again under both locks.
+/// Threads share a space by joining its process instead. Refuses anything but an `Embryo`, and one
+/// that belongs to a process, with `WrongState`, so neither a running thread nor a process's member
+/// is configured again; checked before a stale space name answers `NoSuchSlot`, and again under
+/// both locks.
 pub fn configure_thread_control_block(
     tid: ThreadId,
     entry: VirtualCpuAddress,
@@ -103,8 +104,8 @@ pub fn configure_thread_control_block_with_thread_pointer(
         let guard = IPC_TABLES.lock();
         let sched = guard.as_ref().ok_or(moho_abi::Error::NoSuchSlot)?;
         let t = sched.threads.get(tid).ok_or(moho_abi::Error::NoSuchSlot)?;
-        if t.handshake.state != State::Embryo {
-            return Err(moho_abi::Error::WrongState); // only an unstarted TCB may be configured
+        if t.handshake.state != State::Embryo || t.process.is_some() {
+            return Err(moho_abi::Error::WrongState); // only an unstarted TCB of no process may be configured
         }
     }
 
@@ -122,7 +123,7 @@ pub fn configure_thread_control_block_with_thread_pointer(
             .threads
             .get_mut(tid)
             .ok_or(moho_abi::Error::NoSuchSlot)?;
-        if t.handshake.state != State::Embryo {
+        if t.handshake.state != State::Embryo || t.process.is_some() {
             return Err(moho_abi::Error::WrongState);
         }
         t.space = Some(bound);
