@@ -205,8 +205,8 @@ def keeps_a_format(crate, cwd=None):
             path = os.path.relpath(os.path.join(directory, name), root)
             if not judged(path):
                 continue
-            found = values(open(os.path.join(root, path), errors='replace').read(), path)
-            if any(MAGIC.search(key[1]) or VERSION.search(key[1]) for key in found if key[0] == 'const'):
+            found = values(open(os.path.join(root, path), errors='replace').read())
+            if any(MAGIC.search(constant) or VERSION.search(constant) for constant in found):
                 return True
     return False
 
