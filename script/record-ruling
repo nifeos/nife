@@ -14,7 +14,7 @@
 # lived in a chat and in a comment; the label swap was a second step somebody had to remember. This
 # makes them one command: it posts the ruling (or a link to where it is recorded), then removes
 # `needs-architect` and adds `architect-ruled`, plus `held-by-lane` when the ruling sends work back
-# to the lane. The labels keep their meanings: `needs-architect` is "an open ask for calef",
+# to the lane. The labels keep their meanings: `needs-architect` is "an open ask for an architect",
 # `architect-ruled` is "calef ruled", `held-by-lane` is "ruled, and the lane still owes the change".
 #
 # What makes forgetting visible anyway: the posted comment carries `<!-- architect-ruling -->`, and
