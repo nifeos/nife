@@ -2433,6 +2433,7 @@ echo "==> counted claims"
 # once backtracked exponentially on an unterminated raw string (CodeQL alert 26, see
 # nifeos/record:notes/code-scanning.md), which would hang this gate instead of failing it.
 python3 helpers/rust_source.py --selftest >/dev/null
+python3 helpers/record_audits.py --selftest >/dev/null
 python3 - <<'PYEOF' || exit 1
 import json
 import os
@@ -2451,6 +2452,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, 'helpers')
 sys.path.insert(0, 'vendor/crate-workflows/helpers')
 import counted_claims                                                       # noqa: E402
+import record_audits                                                        # noqa: E402
 import rust_source                                                          # noqa: E402
 
 # --- the registry -------------------------------------------------------------------------------
@@ -2632,11 +2634,11 @@ def _security_audits():
     pointed at four of them by name, while the index held five. That page is read by exactly the
     person we most want to have read the fifth one first, and the stale number sent them to look
     for a lens that had already been taken.
+
+    The count is also accepted between the pinned count and the count at `nifeos/record`'s `main`
+    head through `ALTERNATIVES` below.
     """
-    # The index is in nifeos/record, read at the commit basalt pins (helpers/record_root.py).
-    import record_root
-    text = pathlib.Path(record_root.path('design', 'audit-reports', 'README.md', top='.')).read_text(errors='replace')
-    return len(re.findall(r'^\| \d{4}-\d\d-\d\d \| security \|.*\]\(', text, re.M))
+    return record_audits.pinned_count()
 
 
 # The unsafe census (milestone 134 (the register of measures: every number this kernel owes itself)), raised on 2026-08-18 as one question: how much
@@ -2797,6 +2799,14 @@ REGISTRY = {
     ),
 }
 
+# A listed name's `count:` claim is accepted when it lies between the pinned count and the
+# alternative source count, read lazily only on a mismatch with the pinned value, so an ordinary
+# run makes no extra network call. While the two counts agree, the gate demands exact equality,
+# and while they differ, it accepts either count or one between them and refuses any other. This
+# breaks the pin-bump deadlock between nife's lint and basalt's `nife's main reads the pinned
+# record`.
+ALTERNATIVES = {'security-audits': record_audits.published_count}
+
 # --- finding the markers ------------------------------------------------------------------------
 #
 # `git grep` rather than a walk: it is one process, it reads only tracked files, and it skips
@@ -2847,6 +2857,7 @@ if grep.returncode not in (0, 1):
 
 bad, checked, seen = [], 0, set()
 derived = {}
+alternates = {}
 for path in sorted({line.split(':', 1)[0] for line in grep.stdout.splitlines() if line}):
     text = pathlib.Path(path).read_text(errors='replace')
     for lineno, relation, name, claimed in counted_claims.claims(path, text):
@@ -2888,8 +2899,17 @@ for path in sorted({line.split(':', 1)[0] for line in grep.stdout.splitlines() i
                            f'RATCHET_CEILINGS in script/lint): the count went DOWN, so bank it by '
                            f'lowering the ceiling to {actual} in this commit')
         elif claimed != actual:
-            bad.append(f'{path}:{lineno}: says {claimed}, the tree says {actual} '
-                       f'({name}: {REGISTRY[name][0]})')
+            rest = ''
+            if name in ALTERNATIVES:
+                if name not in alternates:
+                    alternates[name] = ALTERNATIVES[name]()
+                commit, value = alternates[name]
+                if record_audits.accepts(claimed, actual, value):
+                    continue
+                if value != actual:
+                    rest = f' and nifeos/record main at {commit[:12]} says {value}'
+            bad.append(f'{path}:{lineno}: says {claimed}, the tree says {actual}'
+                       f'{rest} ({name}: {REGISTRY[name][0]})')
 
 if bad:
     print('lint: a counted claim disagrees with the tree:', file=sys.stderr)
