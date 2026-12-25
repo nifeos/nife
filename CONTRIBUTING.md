@@ -116,7 +116,7 @@ about:
 | | |
 |---|---|
 | **The system call surface** | A boundary, not a habit. A new method inside the existing capability model is fine and gets its semantics recorded in [`design/decisions/`](https://github.com/nifeos/record/tree/main/design/decisions); a new system call number is a design fork. |
-| **A new dependency** | Taking one is a decision ([§46 (thin primitives, whole subsystems and everything in between)](https://github.com/nifeos/record/blob/main/design/decisions/0046-dependency-rule.md)); every crate in the tree meets that bar, and a dependency on one of our own `nifeos` crates needs no ruling when its git `rev` is a full commit on that repository's main. |
+| **A new dependency** | Taking one is a decision ([§46 (thin primitives, whole subsystems and everything in between)](https://github.com/nifeos/record/blob/main/design/decisions/0046-dependency-rule.md)); every third-party crate a nife image links is held to that bar, and one that falls short is [listed as debt](https://github.com/nifeos/record/blob/main/notes/third-party-dependency-debt.md); a dependency on one of our own `nifeos` crates needs no ruling when its git `rev` is a full commit on that repository's main. |
 | **Names** | Crates, programs, modules, public functions and directories are named by an architect. Ship provisional, say so. |
 | **Anything two programs agree on** | A wire format, an opcode number, a packed word. The code is a morning's work; the un-shipping is not. |
 | **[`design/decisions/`](https://github.com/nifeos/record/tree/main/design/decisions) section numbers** | Assigned at merge. |
