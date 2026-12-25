@@ -8,9 +8,7 @@ description: >-
 
 # Never leave QEMU running
 
-Moved whole from `AGENTS.md` on 2026-10-06 (UTC) by lane/agents-md-skills, wording unchanged apart
-from heading levels and link paths, so where it says "this file" it means `AGENTS.md`. Its name was
-ratified by calef on 2026-10-06 (UTC); notes/skills/README.md records it.
+This skill's name was ratified by calef on 2026-10-06 (UTC); notes/skills/README.md records it.
 
 ## Never leave QEMU running
 

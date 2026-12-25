@@ -146,10 +146,11 @@ dependencies = [
 
 [[package]]
 name = "designware_ethernet_quality_of_service"
-version = "0.1.0-pre.6"
-source = "git+https://github.com/partsfoundry/designware_ethernet_quality_of_service?rev=d23ec063cceda915d5aef493a7ced98754c4871c#d23ec063cceda915d5aef493a7ced98754c4871c"
+version = "0.1.0-pre.7"
+source = "git+https://github.com/partsfoundry/designware_ethernet_quality_of_service?rev=ad35f4df18ca91721244bbfa96a42ccd86895195#ad35f4df18ca91721244bbfa96a42ccd86895195"
 dependencies = [
  "ethernet_link_state",
+ "ethernet_physical_layer_device",
  "memory_address_kinds",
 ]
 
@@ -212,6 +213,14 @@ dependencies = [
 name = "ethernet_link_state"
 version = "0.1.0-pre.1"
 source = "git+https://github.com/partsfoundry/ethernet_link_state?rev=d608c86cd4e83bc9c24069e0b15bbb4b4295e133#d608c86cd4e83bc9c24069e0b15bbb4b4295e133"
+
+[[package]]
+name = "ethernet_physical_layer_device"
+version = "0.1.0-pre.1"
+source = "git+https://github.com/partsfoundry/ethernet_physical_layer_device?rev=d43779e1ba9a5c2d91fb624ee869cce999e189b3#d43779e1ba9a5c2d91fb624ee869cce999e189b3"
+dependencies = [
+ "ethernet_link_state",
+]
 
 [[package]]
 name = "file_system_fixture"

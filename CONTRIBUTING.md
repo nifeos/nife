@@ -23,8 +23,8 @@ honest.
 
 ## Before you write anything
 
-Read [`AGENTS.md`](AGENTS.md). It is about 40 KB and you do not need all of it to start, but you
-do need these, and each one will otherwise cost you a rewrite:
+Read [`AGENTS.md`](AGENTS.md). It is short, so read all of it. Each of these parts
+will cost you a rewrite if you miss it:
 
 - Where architecture-specific code lives. All of it is under `kernel/src/arch/`. `asm!` outside
   that directory is the bug, not the exception.
@@ -231,7 +231,7 @@ is dual licensed the same way, with no additional terms. There is no CLA.
   are more, and some of them (the ladder, the record-versus-code distinction, the worktree hazards)
   are judgment rather than checklist. The split is deliberate: this file is for deciding whether to
   contribute, that one is for doing the work.
-- `AGENTS.md` is about 40 KB and reads as a constitution rather than a manual, which is a real cost to
+- `AGENTS.md` reads as a constitution rather than a manual, which is a real cost to
   a first-time reader and is known. `CLAUDE.md` at the root is a symlink to it, kept so agent tooling
   keeps finding it; a human who opens `CLAUDE.md` and a human who opens `AGENTS.md` get the same
   file.

@@ -5,7 +5,6 @@
 # Each row is a ceiling: a count above its row fails and one below it passes, and a count above its
 # count at the merge base fails too. Bank a fall with `ratchet.py bank` to lower its row; a row
 # whose count is 0 fails until bank drops it.
-passive	AGENTS.md	15
 passive	ARCHITECTS.md	2
 passive	CODE_OF_CONDUCT.md	8
 passive	CONTRIBUTING.md	22
