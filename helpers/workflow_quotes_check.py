@@ -1,19 +1,21 @@
 #!/usr/bin/env python3
 """Refuse a workflow `run:` block in which a double-quoted shell string ends early.
 
-    helpers/workflow_quotes.py              # script/lint: .github/workflows/*.yml and *.yaml
-    helpers/workflow_quotes.py --selftest   # plant a bad and a good workflow in a temporary tree
+    helpers/workflow_quotes_check.py              # script/lint: .github/workflows/*.yml and *.yaml
+    helpers/workflow_quotes_check.py --selftest   # plant a bad and a good workflow in a temporary tree
 
 A multi-line string that holds an unescaped inner quote ends there, and the shell runs the next
 word as a command. It fails only when the job runs. ShellCheck names it SC1078.
 
-Only SC1078 is asked for: the tree is free of it, and warnings of other kinds are not in scope here.
+Only SC1078 is asked for, with SC1072 and SC1073, which say a block could not be parsed and so was
+not checked. The tree is free of all three; warnings of other kinds are not in scope here.
 `${{ ... }}` becomes underscores of the same length before ShellCheck reads a block. Steps whose
 `shell` is neither bash nor sh are skipped. YAML is read with `ruby -ryaml`, the tree's parser.
 
 BUGS
-    ShellCheck finds this only when the string spans lines. A quoted pair that falls inside one
-    line, or whose words happen to parse, is not seen. `run:` in composite actions is not read.
+    ShellCheck finds this only when the string has spanned a line before the inner quote. An inner
+    quote on the string's first line is not seen, so neither is one in a string written on one line.
+    `run:` in composite actions is not read.
 
 Name: provisional (nifeos/nife#5304).
 """
@@ -73,14 +75,19 @@ def check_tree(root):
                                      step.get("name", index))
         if not blocks:
             raise Failure("no run block found under .github/workflows, so nothing was checked")
-        checked = run(["shellcheck", "--shell=bash", "--include=SC1078", "--format=json", *blocks])
+        checked = run(["shellcheck", "--shell=bash", "--include=SC1078,SC1072,SC1073",
+                       "--format=json", *blocks])
         if checked.returncode not in (0, 1):
             raise Failure(f"shellcheck exited {checked.returncode}:\n{checked.stderr}")
         findings = []
         for found in json.loads(checked.stdout):
             path, job_name, step_name = blocks[found["file"]]
+            if found["code"] in (1072, 1073):
+                message = "ShellCheck could not parse this block, so its quotes were not checked"
+            else:
+                message = "a double-quoted string ends early; escape the inner quotes"
             findings.append(f"{path}: job {job_name}, step {step_name}, line {found['line']} of its "
-                            "run block: a double-quoted string ends early; escape the inner quotes")
+                            f"run block: {message}")
         if checked.returncode == 1 and not findings:
             raise Failure(f"shellcheck exited 1 and reported nothing:\n{checked.stderr}")
         return len(blocks), findings
@@ -112,6 +119,12 @@ jobs:
                 failed.append(f"an unescaped inner quote was not refused naming its job: {findings}")
             if not refused and findings:
                 failed.append(f"escaped inner quotes were refused: {findings}")
+        with open(path, "w", encoding="utf-8") as out:
+            out.write(workflow.replace("QUOTE", '"').replace(
+                "run: |\n", "run: |\n          if [ 1 = 1 ; then echo; fi\n"))
+        _, findings = check_tree(root)
+        if not any("job propose," in f and "could not parse this block" in f for f in findings):
+            failed.append(f"a block ShellCheck cannot parse was not refused as such: {findings}")
         os.remove(path)
         try:
             check_tree(root)
@@ -119,10 +132,10 @@ jobs:
         except Failure:
             pass
     for message in failed:
-        print(f"workflow_quotes selftest: {message}", file=sys.stderr)
+        print(f"workflow_quotes_check selftest: {message}", file=sys.stderr)
     if failed:
         return 1
-    print("workflow_quotes selftest: 3 cases pass")
+    print("workflow_quotes_check selftest: 4 cases pass")
     return 0
 
 
@@ -131,17 +144,17 @@ def main(arguments):
         if arguments == ["--selftest"]:
             return selftest()
         if arguments:
-            print("usage: helpers/workflow_quotes.py [--selftest]", file=sys.stderr)
+            print("usage: helpers/workflow_quotes_check.py [--selftest]", file=sys.stderr)
             return 2
         count, findings = check_tree(ROOT)
     except Failure as failure:
-        print(f"workflow_quotes: {failure}", file=sys.stderr)
+        print(f"workflow_quotes_check: {failure}", file=sys.stderr)
         return 1
     for finding in findings:
         print(finding, file=sys.stderr)
     if findings:
         return 1
-    print(f"workflow quotes: {count} run blocks, none ends a string early")
+    print(f"workflow_quotes_check: {count} run blocks, none ends a string early")
     return 0
 
 

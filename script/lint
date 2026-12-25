@@ -4352,8 +4352,8 @@ shellcheck --severity=warning script/* helpers/*.sh
 echo "shellcheck: $(ls script/* helpers/*.sh | wc -l | tr -d ' ') sh scripts, no errors or warnings"
 # The shell inside `.github/workflows` too: a pull request body there ended at an inner quote, and
 # the daily Kani proposal failed on it (nifeos/nife#5304).
-python3 helpers/workflow_quotes.py --selftest
-python3 helpers/workflow_quotes.py
+python3 helpers/workflow_quotes_check.py --selftest
+python3 helpers/workflow_quotes_check.py
 
 # Dependency direction: nothing under crates/ may depend on a BINARY (kernel, user, xtask).
 #
