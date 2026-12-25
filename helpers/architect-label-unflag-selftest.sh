@@ -109,5 +109,16 @@ if grep -v '^[[:space:]]*#' "$wf" "$here/architect-label-unflag.sh" | grep -q --
 	echo "$me: something removes architect-ruled" >&2; fail=1
 fi
 
+# 5. The workflow's token can write labels, so every helper it runs is main's, from the `.main`
+# checkout. The one other mention is the text printed when the rules helper fails.
+plain="$(grep -v '^[[:space:]]*#' "$wf")"
+own="$(printf '%s\n' "$plain" | grep -vF 'report="unexamined: helpers/architect-label-rules.py exited ' |
+	sed 's|\.main/helpers/||g' | grep -E 'helpers/[^ ]*\.(sh|py)')"
+[ -z "$own" ] || { echo "$me: architect-label.yml runs a helper that is not main's: $own" >&2; fail=1; }
+for want in 'ref: main' 'path: \.main' 'persist-credentials: false'; do
+	n="$(printf '%s\n' "$plain" | grep -cE "^ +$want\$")"
+	[ "$n" = 2 ] || { echo "$me: architect-label.yml has '$want' $n times, want 2" >&2; fail=1; }
+done
+
 [ "$fail" = 0 ] && echo "$me: ok"
 exit "$fail"
