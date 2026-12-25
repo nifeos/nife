@@ -63,7 +63,6 @@ crates/firmware_configuration/src/lib.rs::DmaCommand spelled-out
 
 
 
-crates/graphics_contract/src/lib.rs::rect_in_surface question-shape
 
 crates/hot_swap_contract/src/lib.rs::BROKER_WARN_VA spelled-out
 

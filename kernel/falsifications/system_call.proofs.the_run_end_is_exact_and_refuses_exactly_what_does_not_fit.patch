@@ -14,12 +14,13 @@ solver found a panic proves nothing about the property. This makes the code wron
 exactly the way the real defect was wrong, and leaves the harness the only thing that can
 object.
 
-Expected to fail: `assert!(last as u128 == want, "the last page of the run is va + (count
-- 1) * PAGE_SIZE, with no wrap")`. Confirmed red on 2026-09-01.
+Expected to fail: `assert!(last.get() as u128 == want, "the last page of the run is va +
+(count - 1) * PAGE_SIZE, with no wrap")`. Confirmed red on 2026-12-24.
 
-The sibling harness `every_page_between_the_checked_ends_is_itself_a_user_page` stays
-green under this patch, which is the honest half of the record: it reasons about a run
-whose two ends are already given, so it never calls this function.
+The sibling harness `every_page_between_the_checked_ends_is_itself_a_user_page` turns red
+under this patch too, at its first assertion: it takes the run's last page from this
+function, so a wrapped end lies below a page the run holds. Its second assertion stays
+green, because Kani assumes an assertion's condition for the code after it.
 
 Region: 1 src/system_call/address_space.rs run_end_virtual_address sha256:e1bcd5b23dd30f62ccdc7292ef71666be8c55189a85ebfab9dd42a0a32db0188
 
@@ -35,4 +36,4 @@ index 5006d51eba..7eb9e4816c 100644
 +    va.checked_add(count.wrapping_sub(1).wrapping_mul(page_tables::PAGE_SIZE))
  }
  
- /// The address of page `page`, counted from 0, of a run that starts at `start`. The caller has checked the run's end with
+ /// The address of page `page`, counted from 0, of a run that starts at `start`. The caller has

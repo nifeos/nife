@@ -91,7 +91,8 @@ struct LoaderBuffers {
     notes: [u8; NOTES_BYTES],
     kept: [KeptNote; NOTE_SEGMENTS],
     kept_count: usize,
-    /// The notes did not fit. [`static_elf::Headers::parse`] has already refused a note segment that lies past the end of the file.
+    /// The notes did not fit. [`static_elf::Headers::parse`] has already refused a note segment
+    /// that lies past the end of the file.
     notes_refused: bool,
 }
 
