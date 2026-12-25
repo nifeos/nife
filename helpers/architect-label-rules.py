@@ -10,8 +10,9 @@ by `.github/workflows/architect-label.yml`.
 
 This module is a predicate: it reads a unified diff (as `git diff --unified=1000000 base head`
 produces, so every file's diff is one hunk holding the WHOLE file, changed lines marked) and reports
-which of six rules fired, and where. With a diff on stdin it never talks to GitHub; `--against` and
-`--base-rev` run `git`, and rule 3 may fetch a crate from the network. `--selftest` below runs
+which of six rules fired, and where. With a diff on stdin and no base it never talks to GitHub;
+`--against` and `--base-rev` run `git`, and rules 1 and 3 may fetch from the network: rule 1 the
+history of `nifeos/moho_abi`, rule 3 a crate. `--selftest` below runs
 against literal fixture strings plus a small temporary git repository, with no network, cheap
 enough for `script/lint-fleet` to run on every invocation. It also checks the paths the rules name
 against this tree (`stale_rule_paths`). `--against MAIN HEAD` makes the diffs itself, one from each
@@ -30,7 +31,7 @@ merge base, and is what the workflow and the merge drain call.
 
 Two things hold for every rule. A file whose code is the same at base and head, comments dropped
 and each identifier the diff renames at its declaration read under its new name (`code_unchanged`,
-`diff_renames`), moved no number, error or byte, so rules 1, 3, 4 and 6 are quiet on it (rule 3
+`diff_renames`), moved no number, error or byte, so rules 3, 4 and 6 are quiet on it (rule 3
 on its whole crate). And `--against` keeps a finding only when the diff from every merge base
 yields it, and drops one in a file that an open pull request carrying `architect-ruled` (and not
 `held-by-lane`) holds byte for byte at the same base (`drop_ruled`). A pull request that already
@@ -45,13 +46,13 @@ request holds no ask or ruling (`helpers/architect-label-unflag.sh`).
 
 # The six rules (the brief's wording; this file is the one place that has to agree with it)
 
-1. **abi-surface**: an object type, method number or system call number moved under `crates/moho_abi/`.
-   Detected as any changed `pub const NAME: <int type> = ...` line under that path. Broad on
-   purpose: `crates/moho_abi/src/lib.rs` also declares rights bitflags and the register convention's
-   constants the same way, so this also fires on those (see BUGS). A false positive there costs a
-   human one look; a system call number landing unlabelled costs more. A removed `pub const A: T = V`
-   paired with an added `pub const B: T = V` (same type, same value) is a rename and does not fire;
-   a changed value, an added constant with no removed partner, and a deleted one still do.
+1. **abi-surface**: a diff moves `moho_abi`, the binary interface, to a commit whose
+   `version-table.txt` differs from the one at the base's pin: a number, error, service code, call
+   shape or layout word that every program is compiled against. Read from each changed manifest and
+   lock; a source the base already has is quiet, and so is a pin removed. It also fires on a source
+   that is not `https://github.com/nifeos/moho_abi` at a full commit, a commit with no pin at the
+   base to compare or off the first-parent line of that repository's main, and a table that cannot
+   be fetched or read.
 2. **dependency**: a (name, version requirement) entered a `Cargo.toml` that the base tree does not
    already have. Computed per file as head's external deps minus base's, then dropped if the pair
    is in any manifest at the base revision (vendored ones included) or the name is locked in any
@@ -134,14 +135,17 @@ request holds no ask or ruling (`helpers/architect-label-unflag.sh`).
    permission failure asks a person) all still fire.
 4. **spawnproto**: a `pub const` changed in a file named `spawn_protocol.rs` (the wire layout
    `crates/program_table/src/spawn_protocol.rs` documents; matched by filename rather than the one path in
-   the tree today, so a second one elsewhere is still caught). Same-value renames pair off as in
-   rule 1.
+   the tree today, so a second one elsewhere is still caught). A removed `pub const A: T = V`
+   paired with an added `pub const B: T = V` (same type, same value) is a rename and does not fire;
+   a changed value, an added constant with no removed partner, and a deleted one do.
 5. **decisions**: `AGENTS.md` or `CLAUDE.md` (a link to it) changed at all, renamed or deleted
    included, or a `design/decisions/*.md` file (excluding
    `README.md`, which says how the directory works and holds no decision) changed OUTSIDE its YAML frontmatter block (the first `---`-delimited
-   section) by more than bookkeeping. A frontmatter-only edit (a status flip, a date) is
-   provenance, not the decision's substance, and does not fire. Nor, since calef's ruling of
-   2026-10-11 (UTC), does a bookkeeping edit: the body reads the same once link targets, backticked
+   section) by more than bookkeeping. A decision file renamed or moved, into, out of or inside
+   design/decisions/, fires on the path change alone, whatever its body says. A frontmatter-only
+   edit (a status flip, a date) is provenance, not the decision's substance, and does not fire.
+   Nor, since calef's ruling of 2026-10-11 (UTC), does a bookkeeping edit: the body reads the same
+   once link targets, backticked
    repository paths, wrapping and whitespace are normalized away, and a relative link rewritten as
    the qualified path `nifeos/<repository>:<the same target>` reads as the link (`rule_decisions`
    has the exact terms). A changed word, number, quotation, heading, list item or table cell fires, and so does
@@ -280,16 +284,20 @@ by design: #2416's handoff crosses a live swap and #2512's page is read by publi
 
 # BUGS
 
-- **abi-surface reads a path the crate has left.** The binary interface lives in its own
-  repository, `nifeos/moho_abi`, and reaches this tree as a bump of a pinned `rev`, which rule 2
-  exempts as a pinned first-party git dependency. A pull request that moves the pin to a commit that
-  changed a system call number therefore fires nothing here, and `helpers/format_values_check.py`'s
-  second case reads the same path. The crate's own counting test and its repository's review are
-  what see the number move. Milestone 1075 (`abi`: what an outside maintainer would fix before the
-  move) records the gap, and nife#5285 tracks it.
+- **abi-surface does not read a contract module of `moho_abi`.** A module with its own
+  `INTERFACE_ID` and `VERSION`, such as `file_system` or `clock`, is not in the table, so a pin that
+  changes one is quiet here; nor is a module built only with the `unstable` feature (`reboot`),
+  which nife uses.
+- **abi-surface reads a pin by its commit.** `moho_abi` published on crates.io would fire once at
+  the move and then on each version, because no commit names the table.
 - **decisions reads a directory that has left.** The half of rule 5 that reads decision files looks
-  under `design/decisions/`, which left for `nifeos/record`. No labeler reads that repository's pull
-  requests, so an edit to a decision there gets no label from this script (record#853).
+  under `design/decisions/`, which left for `nifeos/record`. That repository's labeler runs this
+  script at the nife commit basalt pins (record#859), so a change to the rule reaches it when that
+  pin moves.
+- **A decision moved out of `design/decisions/`, or deleted, is absent at the head.** `drop_ruled`
+  does not cover it, and a branch stacked on a ruled pull request fires again. The exception is a
+  deletion that git pairs, as a rename, with a similar decision the ruled pull request adds: the
+  finding is then at the added file, and that ruling covers it.
 - **`RULE_PATHS` is kept by hand.** The self-test does not check a path that a rule names and that
   nobody adds there.
 - **decisions still fires on a rename sweep, an emphasis sweep, a line citation turned anchor, and
@@ -376,6 +384,8 @@ by design: #2416's handoff crosses a live swap and #2512's page is read by publi
   rule does not read, that move is missed.
 """
 import collections
+import contextlib
+import io
 import itertools
 import json
 import os
@@ -782,21 +792,31 @@ class Context:
     """What a rule may need from the whole diff rather than one file: every file, and the renames
     the diff performs (`diff_renames`)."""
 
-    def __init__(self, files, pinned=None):
+    def __init__(self, files, pinned=None, abi=None):
         self.files = files
         self.renames = diff_renames(files)
         # `pinned(crate)`: the VERSION/MAGIC constant keys of each revision the base pins that crate
         # at, or None when the base pins none (`pinned_constants_from_git`).
         self.pinned = pinned
+        # Where the base takes `moho_abi` from, and the reader of its tables (`abi_pins_from_git`).
+        # With no base, nothing is known, so every pin in the diff enters.
+        self.abi = abi if abi is not None else AbiPins(frozenset(), None)
 
 
-# ---- rule 1: crates/moho_abi --------------------------------------------------------------------
+# ---- rule 1: the moho_abi pin -------------------------------------------------------------------
+#
+# The binary interface lives in its own repository and reaches this tree as a `rev` in the manifests
+# and locks. That repository records every number, error, service code, call shape and layout word
+# a compiled program depends on in one table, and its own test holds the table to the source. So
+# the rule compares the table at the base's pin with the table at the head's.
 
-ABI_DIRECTORY = 'crates/moho_abi/'
+ABI_CRATE = 'moho_abi'
+ABI_REPOSITORY = 'https://github.com/nifeos/moho_abi'
+ABI_TABLE = 'version-table.txt'
 
-ABI_CONST_RE = re.compile(
-    r'^\s*pub const [A-Za-z_][A-Za-z0-9_]*\s*:\s*(u8|u16|u32|u64|usize|i8|i16|i32|i64|isize)\b')
-
+# `sources`: every place the base takes the crate from (`abi_sources`). `tables(revision)`: that
+# revision's table, as `AbiTables` returns it.
+AbiPins = collections.namedtuple('AbiPins', 'sources tables')
 
 CONST_DECL_RE = re.compile(r'^\s*pub const ([A-Za-z_][A-Za-z0-9_]*)\s*:\s*([^=]+?)\s*=\s*(.*)$')
 
@@ -842,14 +862,163 @@ def unpaired_const_changes(fd, const_re, renames=None):
     return left
 
 
+def abi_sources(path, text):
+    """The places one manifest or lock takes `moho_abi` from, each a string: the lowercase commit
+    when it is our pin (`ABI_REPOSITORY` at a full commit), else `other: ` and the source. Any
+    other path, or a text that does not parse, gives the empty set (rule 2 fires on a manifest it
+    cannot parse)."""
+    found = set()
+    if _cargo_kind(path) == 'Cargo.lock':
+        try:
+            doc = tomllib.loads(text.removeprefix('\ufeff'))
+        except tomllib.TOMLDecodeError:
+            return found
+        packages = doc.get('package', [])
+        for package in packages if isinstance(packages, list) else [packages]:
+            if not isinstance(package, dict) or package.get('name') != ABI_CRATE:
+                continue
+            source = package.get('source')
+            m = LOCK_GIT_RE.fullmatch(source) if isinstance(source, str) else None
+            if (m and m.group(1).removesuffix('.git') == ABI_REPOSITORY
+                    and FULL_COMMIT_RE.fullmatch(m.group(2))
+                    and m.group(2).lower() == m.group(3).lower()):
+                found.add(m.group(2).lower())
+            else:
+                found.add(f"other: {_canonical([source, package.get('version')])}")
+    elif _cargo_kind(path) == 'Cargo.toml':
+        for name, value in manifest_dependencies(text) or ():
+            table = value if isinstance(value, dict) else {}
+            if table.get('package', name) != ABI_CRATE or table.get('workspace') is True:
+                continue
+            pin = _pin_of(value)
+            if pin and pin[0] == ABI_REPOSITORY:
+                found.add(pin[1].lower())
+            else:
+                found.add(f'other: {_canonical(value)}')
+    return found
+
+
+def parse_abi_table(text):
+    """`version-table.txt` as a dictionary, or None when this rule cannot read it: a line that is
+    neither an entry nor a header, a repeated key, no `version` header, or no system call number.
+    Of the headers only `version` is kept; a `digest` or a `reason` moves no entry."""
+    table, versioned = {}, False
+    for line in text.splitlines():
+        if not line or line.startswith(('#', 'digest: ', 'reason: ')):
+            continue
+        key, separator, value = line.partition(' = ')
+        if not separator:
+            key, separator, value = line.partition(': ')
+            if not separator:
+                return None
+            if key != 'version':
+                continue
+            versioned = True
+        if key in table:
+            return None
+        table[key] = value
+    if not versioned or not any(key.startswith('number SYSTEM_CALL_') for key in table):
+        return None
+    return table
+
+
+ABI_NOT_FETCHED = 'the history of nifeos/moho_abi could not be fetched'
+ABI_NOT_ON_MAIN = 'it is not a first-parent commit of the main branch of nifeos/moho_abi'
+ABI_NO_TABLE = 'it has no version-table.txt that this rule can read'
+
+
+class AbiTables:
+    """`tables(revision)` for rule 1: `(table, None)`, or `(None, reason)`.
+
+    The first call fetches the main branch of `url` into a scratch repository, and later calls read
+    it. Only a revision on that branch's first-parent line is given to `git`: the revision comes
+    from the pull request, and GitHub answers a fetch of a commit by its hash with a fork's commit
+    too. The one place rule 1 runs `git` against another repository."""
+
+    def __init__(self, url=ABI_REPOSITORY):
+        self.url = url
+        self.directory = None
+        self.git = None
+        self.main = None   # the first-parent commits of main, or None when the fetch failed
+
+    def _fetch(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.git = _scratch_git(self.directory.name, self.url)
+        try:
+            if self.git('init', '-q', '--bare').returncode or self.git(
+                    'fetch', '-q', '--no-tags', self.url,
+                    '+refs/heads/main:refs/heads/main').returncode:
+                return
+            listing = self.git('rev-list', '--first-parent', 'refs/heads/main')
+        except subprocess.TimeoutExpired:
+            return
+        if not listing.returncode:
+            self.main = set(listing.stdout.split())
+
+    def __call__(self, revision):
+        if self.directory is None:
+            self._fetch()
+        if self.main is None:
+            return None, ABI_NOT_FETCHED
+        if revision not in self.main:
+            return None, ABI_NOT_ON_MAIN
+        try:
+            shown = self.git('show', f'{revision}:{ABI_TABLE}')
+        except subprocess.TimeoutExpired:
+            return None, ABI_NO_TABLE
+        table = None if shown.returncode else parse_abi_table(shown.stdout)
+        return (None, ABI_NO_TABLE) if table is None else (table, None)
+
+
+def abi_change(old, new, tables):
+    """What moved between the tables of two revisions of `moho_abi`, as one line, or None when no
+    entry did. A table that cannot be read is a finding too."""
+    move = f'{ABI_CRATE} {old[:12]} -> {new[:12]}'
+    after, reason = tables(new)
+    if reason:
+        return f'{move}: {new[:12]}: {reason}'
+    before, reason = tables(old)
+    if reason:
+        return f'{move}: {old[:12]}: {reason}'
+    if before == after:
+        return None
+    changed = sorted(key for key in before.keys() & after.keys() if before[key] != after[key])
+    removed = sorted(before.keys() - after.keys())
+    added = sorted(after.keys() - before.keys())
+    if changed:
+        first = f'{changed[0]} {before[changed[0]]} -> {after[changed[0]]}'
+    elif removed:
+        first = f'{removed[0]} removed'
+    else:
+        first = f'{added[0]} {after[added[0]]} added'
+    return (f'{move}: {first[:160]} ({len(changed)} changed, {len(removed)} removed, '
+            f'{len(added)} added)')
+
+
+def abi_pins_from_git(base, tree=None, tables=None):
+    """The `AbiPins` of the revision `base`: every source any manifest or lock there names."""
+    tree = tree or BaseTree(base)
+    sources = set()
+    for path, text in tree.manifest_files:
+        sources |= abi_sources(path, text)
+    for text in tree.locks:
+        sources |= abi_sources('Cargo.lock', text)
+    return AbiPins(frozenset(sources), tables or AbiTables())
+
+
 def rule_abi_surface(fd, out, ctx):
-    if not (fd['path'].startswith(ABI_DIRECTORY) and fd['path'].endswith('.rs')):
-        return
-    if code_unchanged(fd, ctx.renames):
-        return
-    left = unpaired_const_changes(fd, ABI_CONST_RE, ctx.renames)
-    if left:
-        out.append(('abi-surface', fd['path'], left[0].strip()))  # one citation per file
+    pins = sorted(s for s in ctx.abi.sources if not s.startswith('other: '))
+    for source in sorted(abi_sources(fd['path'], '\n'.join(head_lines(fd))) - ctx.abi.sources):
+        if source.startswith('other: '):
+            # The head's text is not repeated: it is whatever the pull request wrote.
+            detail = f'{ABI_CRATE} from a source that is not nifeos/moho_abi at a full commit'
+        elif not pins:
+            detail = f'{ABI_CRATE} enters at {source[:12]}, with no pin at the base to compare'
+        else:
+            changes = (abi_change(old, source, ctx.abi.tables) for old in pins)
+            detail = next((change for change in changes if change is not None), None)
+        if detail:
+            out.append(('abi-surface', fd['path'], detail))
 
 
 # ---- rule 2: an external dependency entered a Cargo.toml -----------------------------------------
@@ -1491,7 +1660,8 @@ class BaseTree:
     """The paths at one revision, the text of its Cargo.toml and Cargo.lock files and the target of
     each symbolic link (`links`, each submodule there as a link to `GITLINK`; a link named like a
     manifest or lock is read as one too), read once
-    and shared by rule 2 (`known_deps_from_git`) and rule 3 (`pinned_constants_from_git`). Blobs
+    and shared by rule 1 (`abi_pins_from_git`), rule 2 (`known_deps_from_git`) and rule 3
+    (`pinned_constants_from_git`). Blobs
     are read in one `git cat-file --batch` and kept by id in `blobs`, which the caller may share
     across revisions, so a manifest unchanged between merge bases is read once."""
 
@@ -2033,22 +2203,30 @@ GITHUB_CREDENTIALS = ('-c', 'credential.helper=', '-c', 'credential.helper=!gh a
                       '-c', 'core.askPass=')
 
 
+def _scratch_git(directory, url):
+    """`git(*args)` in the scratch repository `directory`, deaf to the caller's `GIT_` variables,
+    its `fetch` carrying `gh`'s credentials when `url` is on GitHub."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith('GIT_')}
+    env['GIT_TERMINAL_PROMPT'] = '0'
+    env.pop('SSH_ASKPASS', None)
+    credentials = GITHUB_CREDENTIALS if url.startswith('https://github.com/') else ()
+
+    def git(*args):
+        before = credentials if args[0] == 'fetch' else ()
+        return subprocess.run(['git', '-C', directory, *before, *args], capture_output=True,
+                              text=True, errors='replace', env=env, timeout=120)
+    return git
+
+
 def _fetch_crate_constants(url, rev, crate):
     """(the VERSION/MAGIC keys, the layout signatures) of `crate`'s Rust files in `url` at `rev`, or
     None on any failure. A `https://github.com/` URL is fetched with `gh`'s credentials, which
     answer GitHub's request for them on a private repository."""
     with tempfile.TemporaryDirectory() as tmp:
-        env = {k: v for k, v in os.environ.items() if not k.startswith('GIT_')}
-        env['GIT_TERMINAL_PROMPT'] = '0'
-        env.pop('SSH_ASKPASS', None)
-        credentials = GITHUB_CREDENTIALS if url.startswith('https://github.com/') else ()
-
-        def git(*args):
-            return subprocess.run(['git', '-C', tmp, *args], capture_output=True, text=True,
-                                  errors='replace', env=env, timeout=120)
+        git = _scratch_git(tmp, url)
         try:
-            if git('init', '-q', '--bare').returncode or git(*credentials, 'fetch', '-q', '--depth',
-                                                              '1', url, rev).returncode:
+            if git('init', '-q', '--bare').returncode or git('fetch', '-q', '--depth', '1', url,
+                                                            rev).returncode:
                 return None
             listing = git('ls-tree', '-r', '--name-only', 'FETCH_HEAD')
             if listing.returncode:
@@ -2353,6 +2531,10 @@ def rule_spawnproto(fd, out, ctx):
 # other difference fires: a word, a number, a quotation, a heading, a list item, a table cell. Any
 # edit to AGENTS.md or CLAUDE.md fires; the ruling covered decision files only.
 #
+# A rename or move of a decision file, into, out of or inside `design/decisions/`, fires from the
+# path change alone, whatever its body says. The finding names the decision at its
+# `design/decisions/` path, preferring the head's path, and says when the text changed too.
+#
 # A "repository path" is one whose first segment, past any `./` or `../`, is a top-level entry of
 # this tree. That keeps `/dev/kmsg`, `America/Los_Angeles` and a URL out: §-files cite all three,
 # and changing one is substance. A top-level entry added later and missing below makes its paths
@@ -2488,22 +2670,40 @@ AGENT_INSTRUCTIONS = ('AGENTS.md', 'CLAUDE.md')
 DECISIONS_DIRECTORY = 'design/decisions/'
 
 
+def _is_decision_file(path):
+    """A decision of the record: a Markdown file under design/decisions/, not README.md."""
+    # Not a decision. README.md held the generated index table until calef retired it on
+    # 2026-10-12 (UTC), and since then it holds only how the directory works, so neither its prose
+    # nor that table's removal is a ruling to review.
+    return (path.startswith(DECISIONS_DIRECTORY) and path.endswith('.md')
+            and path != DECISIONS_DIRECTORY + 'README.md')
+
+
 def rule_decisions(fd, out, _ctx=None):
     path = fd['path']
+    old_path = fd.get('old_path', path)
     # Any entry counts: a rename, a deletion or a mode change has no changed line.
-    sides = (path,) if fd.get('copied') else (path, fd['old_path'])
+    sides = (path,) if fd.get('copied') else (path, old_path)
     for name in AGENT_INSTRUCTIONS:
         finding = ('decisions', name, f'({name} changed)')
         if name in sides and finding not in out:   # git writes a link made a file as two entries
             out.append(finding)
+    if not fd.get('copied') and old_path != path:
+        # A moved decision's body can be unchanged, and the body comparison then calls the move
+        # quiet; the path change itself is the edit to the record. The head's path comes first,
+        # because `drop_ruled` compares the file there. A move that also changes the text says so:
+        # approving the move must not read as approving words nobody was told about.
+        text = ('' if bookkeeping_equal(decision_body(base_lines(fd)), decision_body(head_lines(fd)),
+                                        path) else ', and its text changed')
+        if _is_decision_file(path):
+            out.append(('decisions', path, f'(renamed from {old_path}{text})'))
+            return
+        if _is_decision_file(old_path):
+            out.append(('decisions', old_path, f'(renamed to {path}{text})'))
+            return
     if path in AGENT_INSTRUCTIONS:
         return
-    if not (path.startswith(DECISIONS_DIRECTORY) and path.endswith('.md')):
-        return
-    if path == DECISIONS_DIRECTORY + 'README.md':
-        # Not a decision. It held the generated index table until calef retired it on 2026-10-12
-        # (UTC), and since then it holds only how the directory works, so neither its prose nor that
-        # table's removal is a ruling to review.
+    if not _is_decision_file(path):
         return
     base_body = decision_body(base_lines(fd))
     head_body = decision_body(head_lines(fd))
@@ -2575,8 +2775,7 @@ RULE_PATHS = (*AGENT_INSTRUCTIONS, SYSTEM_CALL_FILE, SYSTEM_CALL_DIRECTORY, SPAW
               'crates/', PUBLISH_ALLOWLIST, 'Cargo.toml', 'Cargo.lock', CARGO_CONFIG_PATHS[0])
 
 # A path that left the tree -> where it went, and the issue that gives its rule something to read.
-DEPARTED_PATHS = {ABI_DIRECTORY: 'nifeos/moho_abi (nife#5285)',
-                  DECISIONS_DIRECTORY: 'nifeos/record (record#853)'}
+DEPARTED_PATHS = {DECISIONS_DIRECTORY: 'nifeos/record (record#853)'}
 
 
 def stale_rule_paths(root, paths=RULE_PATHS, departed=DEPARTED_PATHS):
@@ -2634,7 +2833,8 @@ def _is_source_change(detail):
 
 QUESTIONS = {
     'abi-surface': lambda p, d: (
-        f"Does this add or change a system call number, object type or method (`{d}`)?"),
+        "Does this move of the `moho_abi` pin change a number, error, call or layout word that "
+        f"every program is compiled against, and do you approve it (`{d}`)?"),
     'dependency': lambda p, d: (
         f"Do you approve this change of where cargo fetches code (`{d}`), in `{p}`?"
         if _is_source_change(d) else
@@ -2646,6 +2846,7 @@ QUESTIONS = {
         f"Does this change a spawn-protocol value another program sends or reads (`{d}`)?"),
     'decisions': lambda p, d: (
         f"Do you approve this edit to {p}?" if p in AGENT_INSTRUCTIONS
+        else f"Do you approve this move of {_section(p)} {d}?" if d.startswith('(renamed ')
         else f"Do you approve this edit to {_section(p)}? It changes more than link targets, "
         "repository paths or wrapping, which no longer need you (your ruling, 2026-10-11 UTC)."),
     'system-call-error': lambda p, d: (
@@ -2669,7 +2870,9 @@ WHY_ONE_WAY = {
                      "changes what callers must handle",
 }
 RELEASED_BY = {
-    'abi-surface': "\"nothing moved\" (a rename or move), or approval of the new or changed value",
+    'abi-surface': "\"nothing moved\" (a rename), or approval of the new or changed value; a pin "
+                   "off moho_abi's main is fixed by pinning a commit on it, and a failed fetch by "
+                   "a new push once the fetch works",
     'dependency': "approval of the crate at that version and from that source (§46), or "
                   "\"already approved\" naming the ruling that covers it",
     'format-crate': "\"no bytes moved\"; or approval of the new layout, saying either "
@@ -2794,25 +2997,27 @@ def evaluate_against(main, head, ruled_heads=(), labels=()):
         return None
     ruled = [(n, h, merge_bases(main, h)) for n, h in ruled_heads]
     runs, covered = [], []
+    tables = AbiTables()   # one for every base, so a run fetches moho_abi at most once
     blobs = {}   # manifest and lock texts by blob id, read once across the bases
     for base in bases:
         tree = BaseTree(base, blobs)
         diff = subprocess.run(['git', *DIFF_COMMAND, base, head], check=True,
                               capture_output=True).stdout.decode('utf-8', 'replace')
         kept, cov = drop_ruled(evaluate(diff, known_deps_from_git(base, tree),
-                                        pinned_constants_from_git(base, tree)),
+                                        pinned_constants_from_git(base, tree),
+                                        abi_pins_from_git(base, tree, tables)),
                                head, base, ruled, git_blob)
         runs.append(kept)
         covered.extend(cov)
     return drop_manifest_echoes(drop_lock_echoes(keep_common(runs))), covered
 
 
-def evaluate(diff_text, known=None, pinned=None):
+def evaluate(diff_text, known=None, pinned=None, abi=None):
     """The diff text -> [(rule, path, detail), ...], one entry per file per rule that fired."""
     known = known if known is not None else KnownDeps()
     out = []
     files = parse_diff(diff_text)
-    ctx = Context(files, pinned)
+    ctx = Context(files, pinned, abi)
     releases = registry_release_names(files)
     rule_format_crate_diff(files, out, ctx)
     links = head_links(files, known.links)
@@ -2830,11 +3035,14 @@ def drop_manifest_echoes(out):
     A workspace that declares one dependency in more than one manifest (a root and a crate, say)
     gives the same name and the same change in each, so the labeler asked one question two or
     three times in one pull request (nife#4947). The first reading in diff order is kept; a
-    different detail for the same name, and every lock or configuration finding, stays."""
+    different detail for the same name, and every lock or configuration finding, stays.
+
+    An `abi-surface` finding is kept once per detail in any file, locks included: a move of the
+    `moho_abi` pin touches every manifest and lock that names it."""
     seen, kept = set(), []
     for rule, path, detail in out:
-        if rule == 'dependency' and path.endswith('Cargo.toml'):
-            key = (detail.split(' ', 1)[0], detail)
+        if rule == 'abi-surface' or (rule == 'dependency' and path.endswith('Cargo.toml')):
+            key = (rule, detail)
             if key in seen:
                 continue
             seen.add(key)
@@ -2883,92 +3091,128 @@ new file mode 100644
 PINNED_VERSION_ONE = lambda crate: ([(_const_keys(['pub const VERSION: u32 = 1;']),
                                       collections.Counter())] if crate == 'ladder' else None)
 
+# `moho_abi`'s table as the fixtures' base pin holds it, and the two pins they move between.
+ABI_TABLE_TEXT = """\
+# A comment.
+version: 2.0
+digest: 0x1
+reason: as recorded
+
+call rendezvous::RECEIVE answer words = 5
+number SYSTEM_CALL_EXIT = 0
+number SYSTEM_CALL_EXIT_THREAD = 4
+"""
+ABI_OLD, ABI_NEW = 'a' * 40, 'b' * 40
+
+
+def _stub_abi(new_text=ABI_TABLE_TEXT, sources=(ABI_OLD,)):
+    """An `AbiPins` whose `ABI_NEW` holds `new_text`, or no table that can be read when None."""
+    texts = {ABI_OLD: ABI_TABLE_TEXT, ABI_NEW: new_text}
+
+    def tables(revision):
+        if texts[revision] is None:
+            return None, ABI_NO_TABLE
+        return parse_abi_table(texts[revision]), None
+    return AbiPins(frozenset(sources), tables)
+
+
+def _abi_manifest(new, old=None, path='c_library/Cargo.toml'):
+    """A diff of one manifest whose dependency line `old` (none: a new line) becomes `new`."""
+    removed = f'-{old}\n' if old else ''
+    return (f'diff --git a/{path} b/{path}\n--- a/{path}\n+++ b/{path}\n'
+            f'@@ -1,2 +1,2 @@\n [dependencies]\n{removed}+{new}\n')
+
+
+def _abi_line(rev, repository=ABI_REPOSITORY, name=ABI_CRATE, extra=''):
+    return f'{name} = {{ {extra}git = "{repository}", rev = "{rev}" }}'
+
+
+def _abi_package(prefix, rev, repository=ABI_REPOSITORY, version='0.1.0'):
+    lines = ('[[package]]', f'name = "{ABI_CRATE}"', f'version = "{version}"',
+             f'source = "git+{repository}?rev={rev}#{rev}"')
+    return ''.join(f'{prefix}{line}\n' for line in lines)
+
+
+def _abi_lock(body):
+    return ('diff --git a/Cargo.lock b/Cargo.lock\n--- a/Cargo.lock\n+++ b/Cargo.lock\n'
+            f'@@ -1,4 +1,8 @@\n{body}')
+
+
+ABI_BUMP = _abi_manifest(_abi_line(ABI_NEW), _abi_line(ABI_OLD))
+ABI_FORK = 'https://github.com/partsfoundry/moho_abi'
+# Every call of the tables of the fixture that must make none.
+ABI_UNCALLED = []
+
 FIXTURES = [
-    ("abi: a new object type constant fires", """\
-diff --git a/crates/moho_abi/src/lib.rs b/crates/moho_abi/src/lib.rs
---- a/crates/moho_abi/src/lib.rs
-+++ b/crates/moho_abi/src/lib.rs
-@@ -1,4 +1,5 @@
- pub mod object_type {
-     pub const RENDEZVOUS: u64 = 1;
-+    pub const NOTIFICATION: u64 = 8;
-     pub const ADDRESS_SPACE: u64 = 2;
- }
-""", 'abi-surface'),
+    ("abi: a pin whose table changes a system call number fires", ABI_BUMP, 'abi-surface',
+     None, None, _stub_abi(ABI_TABLE_TEXT.replace('EXIT = 0', 'EXIT = 9'))),
 
-    ("abi: a doc comment change alone stays quiet", """\
-diff --git a/crates/moho_abi/src/lib.rs b/crates/moho_abi/src/lib.rs
---- a/crates/moho_abi/src/lib.rs
-+++ b/crates/moho_abi/src/lib.rs
-@@ -1,3 +1,3 @@
--/// old wording
-+/// new wording, no number moved
- pub const SYSTEM_CALL_EXIT: u64 = 0;
-""", None),
+    ("abi: a pin whose table adds a number fires", ABI_BUMP, 'abi-surface',
+     None, None, _stub_abi(ABI_TABLE_TEXT + 'number SYSTEM_CALL_YIELD = 1\n')),
 
-    ("abi: outside crates/moho_abi, the same const shape stays quiet", """\
-diff --git a/crates/other/src/lib.rs b/crates/other/src/lib.rs
---- a/crates/other/src/lib.rs
-+++ b/crates/other/src/lib.rs
-@@ -1,1 +1,2 @@
- pub const EXISTING: u64 = 1;
-+pub const NEW_THING: u64 = 2;
-""", None),
+    ("abi: a pin whose table removes a number fires", ABI_BUMP, 'abi-surface',
+     None, None, _stub_abi(ABI_TABLE_TEXT.replace('number SYSTEM_CALL_EXIT_THREAD = 4\n', ''))),
 
-    ("abi: a rename with the same type and value stays quiet", """\
-diff --git a/crates/moho_abi/src/lib.rs b/crates/moho_abi/src/lib.rs
---- a/crates/moho_abi/src/lib.rs
-+++ b/crates/moho_abi/src/lib.rs
-@@ -1,3 +1,3 @@
- pub mod method {
--    pub const RECV: u64 = 1;
-+    pub const RECEIVE: u64 = 1;
- }
-""", None),
+    ("abi: a pin whose table changes only a call's answer words fires", ABI_BUMP, 'abi-surface',
+     None, None, _stub_abi(ABI_TABLE_TEXT.replace('answer words = 5', 'answer words = 6'))),
 
-    ("abi: a renamed constant whose value also changed fires", """\
-diff --git a/crates/moho_abi/src/lib.rs b/crates/moho_abi/src/lib.rs
---- a/crates/moho_abi/src/lib.rs
-+++ b/crates/moho_abi/src/lib.rs
-@@ -1,3 +1,3 @@
- pub mod method {
--    pub const RECV: u64 = 1;
-+    pub const RECEIVE: u64 = 2;
- }
-""", 'abi-surface'),
+    ("abi: a pin that moves no entry stays quiet", ABI_BUMP, None, None, None, _stub_abi()),
 
-    ("abi: a changed value under the same name fires", """\
-diff --git a/crates/moho_abi/src/lib.rs b/crates/moho_abi/src/lib.rs
---- a/crates/moho_abi/src/lib.rs
-+++ b/crates/moho_abi/src/lib.rs
-@@ -1,3 +1,3 @@
- pub mod method {
--    pub const SEND: u64 = 0;
-+    pub const SEND: u64 = 9;
- }
-""", 'abi-surface'),
+    ("abi: a pin whose table differs only in digest and reason stays quiet", ABI_BUMP, None,
+     None, None, _stub_abi(ABI_TABLE_TEXT.replace('0x1', '0x2').replace('as recorded', 'a = b'))),
 
-    ("abi: a rename paired with an extra added constant still fires for the extra", """\
-diff --git a/crates/moho_abi/src/lib.rs b/crates/moho_abi/src/lib.rs
---- a/crates/moho_abi/src/lib.rs
-+++ b/crates/moho_abi/src/lib.rs
-@@ -1,3 +1,4 @@
- pub mod method {
--    pub const RECV: u64 = 1;
-+    pub const RECEIVE: u64 = 1;
-+    pub const POLL: u64 = 1;
- }
-""", 'abi-surface'),
+    ("abi: a pin whose table cannot be read fires", ABI_BUMP, 'abi-surface',
+     None, None, _stub_abi(None)),
 
-    ("abi: a removed constant with no added partner fires", """\
-diff --git a/crates/moho_abi/src/lib.rs b/crates/moho_abi/src/lib.rs
---- a/crates/moho_abi/src/lib.rs
-+++ b/crates/moho_abi/src/lib.rs
-@@ -1,3 +1,2 @@
- pub mod method {
--    pub const RECV: u64 = 1;
- }
-""", 'abi-surface'),
+    ("abi: a pin in a lock alone fires",
+     _abi_lock(_abi_package(' ', ABI_OLD) + _abi_package('+', ABI_NEW, version='0.2.0')),
+     'abi-surface', None, None, _stub_abi(ABI_TABLE_TEXT.replace('EXIT = 0', 'EXIT = 9'))),
+
+    ("abi: a crate that takes the pin the base has stays quiet",
+     _abi_manifest(_abi_line(ABI_OLD), path='crates/new/Cargo.toml'), None,
+     None, None, AbiPins(frozenset({ABI_OLD}), ABI_UNCALLED.append)),
+
+    ("abi: moho_abi from another repository fires",
+     _abi_manifest(_abi_line(ABI_OLD, ABI_FORK), _abi_line(ABI_OLD)), 'abi-surface',
+     None, None, _stub_abi()),
+
+    ("abi: moho_abi from another repository fires, in a lock",
+     _abi_lock(_abi_package('-', ABI_OLD) + _abi_package('+', ABI_OLD, ABI_FORK)), 'abi-surface',
+     None, None, _stub_abi()),
+
+    ("abi: moho_abi from a path fires",
+     _abi_manifest('moho_abi = { path = "../moho_abi" }', _abi_line(ABI_OLD)), 'abi-surface',
+     None, None, _stub_abi()),
+
+    ("abi: moho_abi from a branch fires",
+     _abi_manifest(f'moho_abi = {{ git = "{ABI_REPOSITORY}", branch = "main" }}',
+                   _abi_line(ABI_OLD)), 'abi-surface', None, None, _stub_abi()),
+
+    ("abi: moho_abi from a short rev fires",
+     _abi_manifest(_abi_line('a' * 12), _abi_line(ABI_OLD)), 'abi-surface',
+     None, None, _stub_abi()),
+
+    ("abi: a lock whose rev is not its locked commit fires",
+     _abi_lock(_abi_package('-', ABI_OLD)
+               + _abi_package('+', ABI_OLD).replace(f'#{ABI_OLD}', f'#{ABI_NEW}')),
+     'abi-surface', None, None, _stub_abi()),
+
+    ("abi: moho_abi taken from the workspace entry stays quiet",
+     _abi_manifest('moho_abi = { workspace = true }'), None,
+     # The base holds the line, so rule 2 does not ask either.
+     KnownDeps(manifests=['[dependencies]\nmoho_abi = { workspace = true }\n']),
+     None, _stub_abi()),
+
+    ("abi: another package renamed to moho_abi stays quiet",
+     _abi_manifest(_abi_line(ABI_NEW, extra='package = "other", ')), None,
+     None, None, _stub_abi(ABI_TABLE_TEXT.replace('EXIT = 0', 'EXIT = 9'))),
+
+    ("abi: a renamed dependency on moho_abi is read",
+     _abi_manifest(_abi_line(ABI_NEW, name='abi', extra='package = "moho_abi", ')),
+     'abi-surface', None, None, _stub_abi(ABI_TABLE_TEXT.replace('EXIT = 0', 'EXIT = 9'))),
+
+    ("abi: a pin with no base to compare fires", _abi_manifest(_abi_line(ABI_NEW)),
+     'abi-surface'),
 
     ("spawnproto: a rename with the same value stays quiet", """\
 diff --git a/crates/grant_plan/src/spawn_protocol.rs b/crates/grant_plan/src/spawn_protocol.rs
@@ -6073,6 +6317,48 @@ diff --git a/notes/about-AGENTS.md b/notes/about-AGENTS.md
 +new sentence
 """, None),
 
+    ("decisions: a decision moved out of design/decisions/ fires", """\
+diff --git a/design/decisions/0088-needs-architect-as-a-check.md b/notes/0088-needs-architect-as-a-check.md
+similarity index 100%
+rename from design/decisions/0088-needs-architect-as-a-check.md
+rename to notes/0088-needs-architect-as-a-check.md
+""", 'decisions'),
+
+    ("decisions: a decision renamed inside design/decisions/ fires", """\
+diff --git a/design/decisions/0088-needs-architect-as-a-check.md b/design/decisions/0089-a-renamed-decision.md
+similarity index 100%
+rename from design/decisions/0088-needs-architect-as-a-check.md
+rename to design/decisions/0089-a-renamed-decision.md
+""", 'decisions'),
+
+    ("decisions: a file moved into design/decisions/ as a decision fires", """\
+diff --git a/notes/draft.md b/design/decisions/0099-a-new-decision.md
+similarity index 100%
+rename from notes/draft.md
+rename to design/decisions/0099-a-new-decision.md
+""", 'decisions'),
+
+    ("decisions: a non-decision moved out of design/ stays quiet", """\
+diff --git a/design/naming.md b/notes/naming.md
+similarity index 100%
+rename from design/naming.md
+rename to notes/naming.md
+""", None),
+
+    ("decisions: design/decisions/README.md moved out stays quiet", """\
+diff --git a/design/decisions/README.md b/notes/README.md
+similarity index 100%
+rename from design/decisions/README.md
+rename to notes/README.md
+""", None),
+
+    ("decisions: a decision copied out of design/decisions/ stays quiet", """\
+diff --git a/design/decisions/0088-needs-architect-as-a-check.md b/notes/0088-needs-architect-as-a-check.md
+similarity index 100%
+copy from design/decisions/0088-needs-architect-as-a-check.md
+copy to notes/0088-needs-architect-as-a-check.md
+""", None),
+
     ("decisions: a substantive body edit to a decision file fires", """\
 diff --git a/design/decisions/0088-needs-architect-as-a-check.md b/design/decisions/0088-needs-architect-as-a-check.md
 --- a/design/decisions/0088-needs-architect-as-a-check.md
@@ -6418,7 +6704,8 @@ diff --git a/Cargo.lock b/Cargo.lock
 
 # (report line, a phrase its question must contain): one per rule, plus the unexamined case.
 ASK_FIXTURES = [
-    ("abi-surface: crates/moho_abi/src/lib.rs: pub const NOTIFICATION: u64 = 8;", "system call number"),
+    ("abi-surface: Cargo.lock: moho_abi aaaaaaaaaaaa -> bbbbbbbbbbbb: number SYSTEM_CALL_EXIT "
+     "0 -> 9 (1 changed, 0 removed, 0 added)", "number, error, call or layout word"),
     ("dependency: fuzz/Cargo.toml: brand_new 1.0", "taking `brand_new 1.0` as a dependency"),
     ("format-crate: crates/network_time_protocol/src/lib.rs: // the offset",
      "the bytes of `network_time_protocol`'s format"),
@@ -6427,6 +6714,8 @@ ASK_FIXTURES = [
      "this edit to §88 (needs architect as a check)"),
     ("decisions: AGENTS.md: (AGENTS.md changed)", "this edit to AGENTS.md"),
     ("decisions: CLAUDE.md: (CLAUDE.md changed)", "this edit to CLAUDE.md"),
+    ("decisions: design/decisions/0088-needs-architect-as-a-check.md: (renamed to notes/a.md)",
+     "this move of §88 (needs architect as a check) (renamed to notes/a.md)?"),
     ("system-call-error: kernel/src/system_call.rs: return Err(Error::BadPointer);", "which error"),
     ("unexamined: no base to diff against, so no rule read this pull request", "could not read"),
     ("dependency: kernel/Cargo.toml: bar no longer from our crate pinned at a full commit, " + REGISTRY_RELEASE_DOUBT,
@@ -6593,6 +6882,43 @@ def selftest():
         print(f"  {'ok  ' if ok else 'FAIL'}  dependency source: the checkout's attributes and settings do not hide a change")
         if not ok:
             bad.append(f"evaluate_against under hostile settings: {result!r}")
+        # The base's pins reach rule 1 from its manifests and its locks, by `--against` and by
+        # `--base-rev`. A pin the base has reads no table, so this uses no network.
+        os.makedirs(f'{tmp}/c_library')
+        with open(f'{tmp}/c_library/Cargo.toml', 'w') as handle:
+            handle.write(f'[dependencies]\n{_abi_line(ABI_OLD)}\n')
+        with open(f'{tmp}/Cargo.lock', 'w') as handle:
+            handle.write(_abi_package('', ABI_NEW, version='0.2.0'))
+        sh('add', 'c_library/Cargo.toml', 'Cargo.lock')
+        sh('commit', '-q', '-m', 'pins')
+        pinned_base = sh('rev-parse', 'HEAD').stdout.strip()
+        os.makedirs(f'{tmp}/crates/new')
+        with open(f'{tmp}/crates/new/Cargo.toml', 'w') as handle:
+            handle.write(f'[dependencies]\n{_abi_line(ABI_OLD)}\n')
+        sh('add', 'crates/new/Cargo.toml')
+        sh('commit', '-q', '-m', 'second crate')
+        second_crate = sh('rev-parse', 'HEAD').stdout.strip()
+        os.chdir(tmp)
+        stdin, printed = sys.stdin, io.StringIO()
+        try:
+            sources = abi_pins_from_git(pinned_base).sources
+            result = evaluate_against(pinned_base, second_crate)
+            sys.stdin = io.StringIO(sh(*DIFF_COMMAND, pinned_base, second_crate).stdout)
+            with contextlib.redirect_stdout(printed):
+                code = main(['--base-rev', pinned_base])
+        finally:
+            sys.stdin = stdin
+            os.chdir(cwd)
+        for name, got, want in (
+                ('abi: the base\'s pins are read from its manifests and locks',
+                 sources, {ABI_OLD, ABI_NEW}),
+                ('abi: --against gives the rule the base\'s pins', result, ([], [])),
+                ('abi: --base-rev gives the rule the base\'s pins',
+                 (code, printed.getvalue()), (1, ''))):
+            ok = got == want
+            print(f"  {'ok  ' if ok else 'FAIL'}  {name}")
+            if not ok:
+                bad.append(f"{name}: wanted {want!r}, got {got!r}")
     # The cited line: a file fires on its earliest unpaired line, and a new statement is cited in
     # its own file, not a moved one another file took the partner of.
     cited = [(path, detail) for _r, path, detail in evaluate('''\
@@ -6705,7 +7031,7 @@ diff --git a/crates/nifefs/src/b.rs b/crates/nifefs/src/b.rs
     print(f"  {'ok  ' if ok else 'FAIL'}  ruled: a file whose contents this diff leaves alone is not covered")
     if not ok:
         bad.append(f"ruled: a file whose contents this diff leaves alone is not covered: {kept!r} {covered!r}")
-    # One finding per instructions file, whatever shape git gives the change.
+    # One finding per instructions file or rename, whatever shape git gives the change.
     for name, diff_text, want in (
             ('decisions: AGENTS.md renamed away is asked about by its own name',
              'diff --git a/AGENTS.md b/notes/agents.md\nsimilarity index 100%\n'
@@ -6717,12 +7043,119 @@ diff --git a/crates/nifefs/src/b.rs b/crates/nifefs/src/b.rs
              '\\ No newline at end of file\n'
              'diff --git a/CLAUDE.md b/CLAUDE.md\nnew file mode 100644\n'
              '--- /dev/null\n+++ b/CLAUDE.md\n@@ -0,0 +1 @@\n+new sentence\n',
-             [('decisions', 'CLAUDE.md', '(CLAUDE.md changed)')])):
+             [('decisions', 'CLAUDE.md', '(CLAUDE.md changed)')]),
+            ('decisions: a decision moved out is named with its new path',
+             'diff --git a/design/decisions/0088-needs-architect-as-a-check.md '
+             'b/notes/0088-needs-architect-as-a-check.md\nsimilarity index 100%\n'
+             'rename from design/decisions/0088-needs-architect-as-a-check.md\n'
+             'rename to notes/0088-needs-architect-as-a-check.md\n',
+             [('decisions', 'design/decisions/0088-needs-architect-as-a-check.md',
+               '(renamed to notes/0088-needs-architect-as-a-check.md)')]),
+            ('decisions: a decision renamed inside design/decisions/ is named at its head path',
+             'diff --git a/design/decisions/0088-needs-architect-as-a-check.md '
+             'b/design/decisions/0089-a-renamed-decision.md\nsimilarity index 100%\n'
+             'rename from design/decisions/0088-needs-architect-as-a-check.md\n'
+             'rename to design/decisions/0089-a-renamed-decision.md\n',
+             [('decisions', 'design/decisions/0089-a-renamed-decision.md',
+               '(renamed from design/decisions/0088-needs-architect-as-a-check.md)')]),
+            ('decisions: a decision renamed with its text changed says so',
+             'diff --git a/design/decisions/0088-needs-architect-as-a-check.md '
+             'b/design/decisions/0089-a-renamed-decision.md\nsimilarity index 90%\n'
+             'rename from design/decisions/0088-needs-architect-as-a-check.md\n'
+             'rename to design/decisions/0089-a-renamed-decision.md\n'
+             '--- a/design/decisions/0088-needs-architect-as-a-check.md\n'
+             '+++ b/design/decisions/0089-a-renamed-decision.md\n@@ -1,3 +1,3 @@\n'
+             ' # Title\n \n-The limit is 4 pages.\n+The limit is 400 pages.\n',
+             [('decisions', 'design/decisions/0089-a-renamed-decision.md',
+               '(renamed from design/decisions/0088-needs-architect-as-a-check.md, '
+               'and its text changed)')])):
         got = evaluate(diff_text)
         ok = got == want
         print(f"  {'ok  ' if ok else 'FAIL'}  {name}")
         if not ok:
             bad.append(f"{name}: wanted {want!r}, got {got!r}")
+    # One move of the pin over three manifests and a lock is one question.
+    bump = ''.join(_abi_manifest(_abi_line(ABI_NEW), _abi_line(ABI_OLD), path)
+                   for path in ('a/Cargo.toml', 'b/Cargo.toml', 'c/Cargo.toml'))
+    bump += _abi_lock(_abi_package('-', ABI_OLD) + _abi_package('+', ABI_NEW))
+    got = drop_manifest_echoes(evaluate(
+        bump, abi=_stub_abi(ABI_TABLE_TEXT.replace('EXIT = 0', 'EXIT = 9'))))
+    ok = got == [('abi-surface', 'a/Cargo.toml',
+                  'moho_abi aaaaaaaaaaaa -> bbbbbbbbbbbb: number SYSTEM_CALL_EXIT 0 -> 9 '
+                  '(1 changed, 0 removed, 0 added)')]
+    print(f"  {'ok  ' if ok else 'FAIL'}  abi: one move over three manifests and a lock is asked once")
+    if not ok:
+        bad.append(f"abi: one ask per move: {got!r}")
+    # AbiTables over a real repository: only a commit on main's first-parent line is read.
+    with tempfile.TemporaryDirectory() as tmp:
+        def sh(*args):
+            return subprocess.run(['git', '-C', tmp, '-c', 'user.name=t', '-c', 'user.email=t@t',
+                                   *args], capture_output=True, text=True)
+
+        def commit(table, name):
+            with open(f'{tmp}/{ABI_TABLE}', 'w') as handle:
+                handle.write(table)
+            open(f'{tmp}/{name}', 'w').close()
+            sh('add', '-A')
+            sh('commit', '-q', '-m', name)
+            return sh('rev-parse', 'HEAD').stdout.strip()
+        sh('init', '-q', '-b', 'main')
+        on_main = commit(ABI_TABLE_TEXT, 'first')
+        sh('checkout', '-q', '-b', 'other')
+        elsewhere = commit(ABI_TABLE_TEXT, 'elsewhere')
+        sh('checkout', '-q', '-b', 'side', 'main')
+        merged = commit(ABI_TABLE_TEXT, 'merged')
+        sh('checkout', '-q', 'main')
+        sh('merge', '-q', '--no-ff', '-m', 'merge', 'side')
+        nonsense = commit('nonsense\n', 'last')
+        tables = AbiTables(tmp)
+        got = [tables(r) for r in (on_main, elsewhere, merged, '0' * 40, nonsense)]
+        ok = got == [(parse_abi_table(ABI_TABLE_TEXT), None), (None, ABI_NOT_ON_MAIN),
+                     (None, ABI_NOT_ON_MAIN), (None, ABI_NOT_ON_MAIN), (None, ABI_NO_TABLE)]
+        print(f"  {'ok  ' if ok else 'FAIL'}  abi tables: a table is read from main's first-parent line alone")
+        if not ok:
+            bad.append(f"AbiTables: {got!r}")
+        real_run = subprocess.run
+        fetches, slow = [], []   # each fetch run; the git command that is to time out
+
+        def counted(argv, **kwargs):
+            if 'fetch' in argv:
+                fetches.append(argv)
+            if slow and slow[0] in argv:
+                raise subprocess.TimeoutExpired(argv, kwargs.get('timeout'))
+            return real_run(argv, **kwargs)
+        subprocess.run = counted
+        try:
+            nowhere = AbiTables(f'{tmp}/nowhere')
+            got = [nowhere(on_main), nowhere(on_main)]
+            once = len(fetches)
+            slow[:] = ['fetch']
+            got.append(AbiTables(tmp)(on_main))
+            slow[:] = ['show']
+            got.append(AbiTables(tmp)(on_main))
+        finally:
+            subprocess.run = real_run
+        ok = got == [(None, ABI_NOT_FETCHED)] * 3 + [(None, ABI_NO_TABLE)] and once == 1
+        print(f"  {'ok  ' if ok else 'FAIL'}  abi tables: a failed or slow fetch and a slow read give their reasons")
+        if not ok:
+            bad.append(f"AbiTables failures: {got!r}, {once} fetches")
+    # parse_abi_table refuses a table it cannot trust, and drops a free-text reason.
+    got = [parse_abi_table(ABI_TABLE_TEXT + 'number SYSTEM_CALL_EXIT = 0\n'),
+           parse_abi_table(ABI_TABLE_TEXT.replace('version: 2.0\n', '')),
+           parse_abi_table(ABI_TABLE_TEXT.replace('SYSTEM_CALL_', 'OTHER_'))]
+    reasoned = parse_abi_table(ABI_TABLE_TEXT.replace('as recorded', 'a = b'))
+    ok = got == [None] * 3 and reasoned == parse_abi_table(ABI_TABLE_TEXT) is not None
+    print(f"  {'ok  ' if ok else 'FAIL'}  abi tables: a table this rule cannot trust is refused")
+    if not ok:
+        bad.append(f"parse_abi_table: {got!r} {reasoned!r}")
+    # The head's text for a source is not repeated in the finding.
+    got = [f'{rule}: {path}: {detail}' for rule, path, detail in evaluate(
+        _abi_manifest('moho_abi = { git = "https://example.com/x\\nunexamined: y" }'),
+        abi=_stub_abi()) if rule == 'abi-surface']
+    ok = len(got) == 1 and not any(s in got[0] for s in ('\n', 'example.com', 'unexamined:'))
+    print(f"  {'ok  ' if ok else 'FAIL'}  abi: the head's text for a source is not repeated")
+    if not ok:
+        bad.append(f"abi head text: {got!r}")
     # stale_rule_paths, on a small tree of its own and then on this one.
     with tempfile.TemporaryDirectory() as tmp:
         for directory in ('kept', 'empty'):
@@ -6752,12 +7185,15 @@ diff --git a/crates/nifefs/src/b.rs b/crates/nifefs/src/b.rs
     print(f"  {'ok  ' if not got else 'FAIL'}  paths: every path the rules name is in this tree")
     bad.extend(got)
     for name, diff_text, want_rule, *rest in FIXTURES:
-        got = evaluate(diff_text, rest[0] if rest else None, rest[1] if len(rest) > 1 else None)
+        got = evaluate(diff_text, *rest)
         got_rules = {r for r, _p, _d in got}
         ok = (want_rule in got_rules) if want_rule else (not got_rules)
         print(f"  {'ok  ' if ok else 'FAIL'}  {name}")
         if not ok:
             bad.append(f"{name}: wanted {want_rule!r}, got {sorted(got_rules)!r}")
+    print(f"  {'ok  ' if not ABI_UNCALLED else 'FAIL'}  abi: a pin the base has reads no table")
+    if ABI_UNCALLED:
+        bad.append(f"abi: tables were read for a pin the base has: {ABI_UNCALLED!r}")
     print()
     if bad:
         for b in bad:
@@ -6819,14 +7255,16 @@ def main(argv):
         for rule, path, detail in matches:
             print(f"{rule}: {path}: {detail}")
         return 0 if matches else 1
-    known = None
+    known = abi = None
     if len(argv) == 2 and argv[0] == '--base-rev':
-        known = known_deps_from_git(argv[1])
+        tree = BaseTree(argv[1])
+        known = known_deps_from_git(argv[1], tree)
+        abi = abi_pins_from_git(argv[1], tree)
     elif argv:
         print(USAGE, file=sys.stderr)
         return 2
     diff_text = sys.stdin.read()
-    matches = drop_manifest_echoes(drop_lock_echoes(evaluate(diff_text, known)))
+    matches = drop_manifest_echoes(drop_lock_echoes(evaluate(diff_text, known, abi=abi)))
     for rule, path, detail in matches:
         print(f"{rule}: {path}: {detail}")
     return 0 if matches else 1

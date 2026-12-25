@@ -355,8 +355,9 @@ it is mechanical**, which is why nothing automates past the first step:
 4. Extend this file's divergence list, which claims to be exhaustive and has been wrong once.
 5. Run `script/test` and milestone 37's crash injector. **The store's safety claim is the thing a
    bump risks**, so a green build is not the bar.
-6. For RedoxFS, make the `ignore` list in `.github/dependabot.yml` match the new manifest's direct
-   dependencies, since it exists only to keep Dependabot from rewriting this vendored manifest.
+6. For RedoxFS, make the `ignore` list of the `/fuzz` entry in `.github/dependabot.yml` match the
+   new manifest's direct dependencies, since it keeps Dependabot from proposing version updates of
+   them while RedoxFS is on its way out of the tree.
 
 ## Taking a held bump
 
