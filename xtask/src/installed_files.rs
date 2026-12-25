@@ -30,9 +30,9 @@ pub(crate) type ReadFile<'a> = &'a dyn Fn(&str) -> Vec<u8>;
 /// directories that hold this `architecture`'s package files.
 ///
 /// A row whose package is [`installed_programs::OWNER`] is skipped: a base row or an owner's
-/// vouch, for which no install placed a file. `Err` says why: a generation that is empty or does
-/// not parse, a table that names no installed program, a row no package holds, or a file that
-/// differs.
+/// vouch, for which no install placed a file. `Err` says why: a generation that is missing, is
+/// empty or does not parse, a table that names no installed program, a row no package holds, or a
+/// file that differs.
 ///
 /// Name: provisional, minted 2026-12-25 (UTC) by lane/5313-installed-files.
 pub(crate) fn installed_files(
@@ -42,6 +42,11 @@ pub(crate) fn installed_files(
     packages: &[PathBuf],
 ) -> Result<Vec<String>, String> {
     let mut compared = BTreeSet::new();
+    // Generations are numbered from 1 and never deleted, so a gap is a file the volume lost.
+    let named = |n: &usize| generations.iter().any(|(name, _)| *name == n.to_string());
+    if let Some(lost) = (1..=generations.len()).find(|n| !named(n)) {
+        return Err(format!("generation {lost} is missing"));
+    }
     for (name, text) in generations {
         if text.is_empty() {
             return Err(format!("generation {name} is empty"));
@@ -309,9 +314,9 @@ mod tests {
 
     #[test]
     fn an_unreadable_generation_is_refused() {
-        let broken = [("3".to_string(), "not a row\n".to_string())];
+        let broken = [("1".to_string(), "not a row\n".to_string())];
         let refused = check(&broken, &volume(), &[]).unwrap_err();
-        assert_eq!(refused, "generation 3 is unreadable: Malformed");
+        assert_eq!(refused, "generation 1 is unreadable: Malformed");
         let base = Entry {
             version: installed_programs::NO_VERSION,
             manager: installed_programs::OWNER,
@@ -327,6 +332,13 @@ mod tests {
         ];
         let refused = check(&generations, &volume(), std::slice::from_ref(&dir)).unwrap_err();
         assert_eq!(refused, "generation 2 is empty");
+
+        let generations = [
+            generation("1", &[row("solo", "solo", SOLO)]),
+            generation("3", &[row("solo", "solo", SOLO)]),
+        ];
+        let refused = check(&generations, &volume(), std::slice::from_ref(&dir)).unwrap_err();
+        assert_eq!(refused, "generation 2 is missing");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
