@@ -116,7 +116,7 @@ if [ -e "$FLEET_DIR/lint-sections" ]; then
 	echo "==> the failing section"
 	i=0
 	while [ "$i" -lt 15 ]; do
-		if [ "$i" -eq 7 ]; then
+		if [ "$i" -eq 0 ]; then
 			echo "lint: detail from the failing section"
 		else
 			echo "the failing section's detail line $i"

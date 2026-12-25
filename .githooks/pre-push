@@ -188,6 +188,7 @@ else
             END {
                 for (i = 1; i <= NR; i++) {
                     if (line[i] ~ /^lint: [0-9]+ of [0-9]+ sections failed/) {
+                        n = 0
                         for (j = i + 1; j <= NR; j++) {
                             if (line[j] ~ /^  .* \(exit [0-9]+\)$/) {
                                 name = line[j]
@@ -198,7 +199,6 @@ else
                                 break
                             }
                         }
-                        break
                     }
                 }
                 missing = (n == 0)
