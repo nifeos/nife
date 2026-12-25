@@ -135,7 +135,8 @@ request holds no ask or ruling (`helpers/architect-label-unflag.sh`).
    `crates/program_table/src/spawn_protocol.rs` documents; matched by filename rather than the one path in
    the tree today, so a second one elsewhere is still caught). Same-value renames pair off as in
    rule 1.
-5. **decisions**: `CLAUDE.md` changed at all, or a `design/decisions/*.md` file (excluding
+5. **decisions**: `AGENTS.md` or `CLAUDE.md` (a link to it) changed at all, renamed or deleted
+   included, or a `design/decisions/*.md` file (excluding
    `README.md`, which says how the directory works and holds no decision) changed OUTSIDE its YAML frontmatter block (the first `---`-delimited
    section) by more than bookkeeping. A frontmatter-only edit (a status flip, a date) is
    provenance, not the decision's substance, and does not fire. Nor, since calef's ruling of
@@ -484,7 +485,8 @@ def parse_diff(text):
             # The b/ path names where the file ends up; a pure deletion still has SOME b/ path in
             # git's own header (historically `/dev/null` is only the +++ line, not this one), and
             # nothing here acts on a file with no b/ path anyway (rule 2 reads a deleted cargo
-            # configuration as its source keys going; no other rule fires on a deleted file).
+            # configuration as its source keys going, and rule 5 also reads a deletion; no other
+            # rule fires on a deleted file).
             cur = {'path': paths[1], 'old_path': paths[0], 'lines': []}
             continue
         if in_header and cur is not None:
@@ -2307,7 +2309,7 @@ def rule_spawnproto(fd, out, ctx):
         out.append(('spawnproto', fd['path'], left[0].strip()))
 
 
-# ---- rule 5: CLAUDE.md and design/decisions/*.md (outside frontmatter, past bookkeeping) ---------
+# ---- rule 5: AGENTS.md, CLAUDE.md and design/decisions/*.md (past frontmatter and bookkeeping) ----
 #
 # calef, 2026-10-11 (UTC), after approving #1953 by hand (two link targets in §147 (a timer a
 # userspace service cannot hold) retargeted to a split note, no word of the ruling changed): "I
@@ -2337,8 +2339,8 @@ def rule_spawnproto(fd, out, ctx):
 # direction. So does a target that left for a crate's own repository, whose path differs (BUGS).
 #
 # The comparison is over the whole file (the diff is one hunk holding it), not line by line. Any
-# other difference fires: a word, a number, a quotation, a heading, a list item, a table cell. A
-# CLAUDE.md edit fires as before; the ruling covered decision files only.
+# other difference fires: a word, a number, a quotation, a heading, a list item, a table cell. Any
+# edit to AGENTS.md or CLAUDE.md fires; the ruling covered decision files only.
 #
 # A "repository path" is one whose first segment, past any `./` or `../`, is a top-level entry of
 # this tree. That keeps `/dev/kmsg`, `America/Los_Angeles` and a URL out: §-files cite all three,
@@ -2471,15 +2473,23 @@ def bookkeeping_equal(base_lines_, head_lines_, file_path):
         for b, h in zip(base, head))
 
 
+AGENT_INSTRUCTIONS = ('AGENTS.md', 'CLAUDE.md')
+DECISIONS_DIRECTORY = 'design/decisions/'
+
+
 def rule_decisions(fd, out, _ctx=None):
     path = fd['path']
-    if path == 'CLAUDE.md':
-        if changed_lines(fd):
-            out.append(('decisions', path, '(CLAUDE.md edited)'))
+    # Any entry counts: a rename, a deletion or a mode change has no changed line.
+    sides = (path,) if fd.get('copied') else (path, fd['old_path'])
+    for name in AGENT_INSTRUCTIONS:
+        finding = ('decisions', name, f'({name} changed)')
+        if name in sides and finding not in out:   # git writes a link made a file as two entries
+            out.append(finding)
+    if path in AGENT_INSTRUCTIONS:
         return
-    if not (path.startswith('design/decisions/') and path.endswith('.md')):
+    if not (path.startswith(DECISIONS_DIRECTORY) and path.endswith('.md')):
         return
-    if path == 'design/decisions/README.md':
+    if path == DECISIONS_DIRECTORY + 'README.md':
         # Not a decision. It held the generated index table until calef retired it on 2026-10-12
         # (UTC), and since then it holds only how the directory works, so neither its prose nor that
         # table's removal is a ruling to review.
@@ -2581,7 +2591,7 @@ QUESTIONS = {
     'spawnproto': lambda p, d: (
         f"Does this change a spawn-protocol value another program sends or reads (`{d}`)?"),
     'decisions': lambda p, d: (
-        "Do you approve this edit to CLAUDE.md?" if p == 'CLAUDE.md'
+        f"Do you approve this edit to {p}?" if p in AGENT_INSTRUCTIONS
         else f"Do you approve this edit to {_section(p)}? It changes more than link targets, "
         "repository paths or wrapping, which no longer need you (your ruling, 2026-10-11 UTC)."),
     'system-call-error': lambda p, d: (
@@ -5961,6 +5971,53 @@ diff --git a/CLAUDE.md b/CLAUDE.md
 +new sentence
 """, 'decisions'),
 
+    ("decisions: any AGENTS.md edit fires", """\
+diff --git a/AGENTS.md b/AGENTS.md
+--- a/AGENTS.md
++++ b/AGENTS.md
+@@ -1,1 +1,1 @@
+-old sentence
++new sentence
+""", 'decisions'),
+
+    ("decisions: a deleted AGENTS.md fires", """\
+diff --git a/AGENTS.md b/AGENTS.md
+deleted file mode 100644
+--- a/AGENTS.md
++++ /dev/null
+@@ -1,1 +0,0 @@
+-old sentence
+""", 'decisions'),
+
+    ("decisions: AGENTS.md renamed with no line changed fires", """\
+diff --git a/AGENTS.md b/notes/agents.md
+similarity index 100%
+rename from AGENTS.md
+rename to notes/agents.md
+""", 'decisions'),
+
+    ("decisions: a file renamed to AGENTS.md fires", """\
+diff --git a/notes/agents.md b/AGENTS.md
+similarity index 100%
+rename from notes/agents.md
+rename to AGENTS.md
+""", 'decisions'),
+
+    ("decisions: a mode change to AGENTS.md fires", """\
+diff --git a/AGENTS.md b/AGENTS.md
+old mode 100644
+new mode 100755
+""", 'decisions'),
+
+    ("decisions: a file whose name holds AGENTS.md stays quiet", """\
+diff --git a/notes/about-AGENTS.md b/notes/about-AGENTS.md
+--- a/notes/about-AGENTS.md
++++ b/notes/about-AGENTS.md
+@@ -1,1 +1,1 @@
+-old sentence
++new sentence
+""", None),
+
     ("decisions: a substantive body edit to a decision file fires", """\
 diff --git a/design/decisions/0088-needs-architect-as-a-check.md b/design/decisions/0088-needs-architect-as-a-check.md
 --- a/design/decisions/0088-needs-architect-as-a-check.md
@@ -6313,7 +6370,8 @@ ASK_FIXTURES = [
     ("spawnproto: crates/grant_plan/src/spawn_protocol.rs: pub const SLOT: u64 = 2;", "spawn-protocol"),
     ("decisions: design/decisions/0088-needs-architect-as-a-check.md: **What.**",
      "this edit to §88 (needs architect as a check)"),
-    ("decisions: CLAUDE.md: (CLAUDE.md edited)", "this edit to CLAUDE.md"),
+    ("decisions: AGENTS.md: (AGENTS.md changed)", "this edit to AGENTS.md"),
+    ("decisions: CLAUDE.md: (CLAUDE.md changed)", "this edit to CLAUDE.md"),
     ("system-call-error: kernel/src/system_call.rs: return Err(Error::BadPointer);", "which error"),
     ("unexamined: no base to diff against, so no rule read this pull request", "could not read"),
     ("dependency: kernel/Cargo.toml: bar no longer from our crate pinned at a full commit, " + REGISTRY_RELEASE_DOUBT,
@@ -6587,6 +6645,24 @@ diff --git a/crates/nifefs/src/b.rs b/crates/nifefs/src/b.rs
     print(f"  {'ok  ' if ok else 'FAIL'}  ruled: the ruled file changed any further still fires")
     if not ok:
         bad.append(f"drop_ruled changed further: {kept!r}")
+    # One finding per instructions file, whatever shape git gives the change.
+    for name, diff_text, want in (
+            ('decisions: AGENTS.md renamed away is asked about by its own name',
+             'diff --git a/AGENTS.md b/notes/agents.md\nsimilarity index 100%\n'
+             'rename from AGENTS.md\nrename to notes/agents.md\n',
+             [('decisions', 'AGENTS.md', '(AGENTS.md changed)')]),
+            ('decisions: CLAUDE.md turned from a link into a file is asked about once',
+             'diff --git a/CLAUDE.md b/CLAUDE.md\ndeleted file mode 120000\n'
+             '--- a/CLAUDE.md\n+++ /dev/null\n@@ -1 +0,0 @@\n-AGENTS.md\n'
+             '\\ No newline at end of file\n'
+             'diff --git a/CLAUDE.md b/CLAUDE.md\nnew file mode 100644\n'
+             '--- /dev/null\n+++ b/CLAUDE.md\n@@ -0,0 +1 @@\n+new sentence\n',
+             [('decisions', 'CLAUDE.md', '(CLAUDE.md changed)')])):
+        got = evaluate(diff_text)
+        ok = got == want
+        print(f"  {'ok  ' if ok else 'FAIL'}  {name}")
+        if not ok:
+            bad.append(f"{name}: wanted {want!r}, got {got!r}")
     for name, diff_text, want_rule, *rest in FIXTURES:
         got = evaluate(diff_text, rest[0] if rest else None, rest[1] if len(rest) > 1 else None)
         got_rules = {r for r, _p, _d in got}
