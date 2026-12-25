@@ -32,12 +32,15 @@ fi
 # The stub `cargo`: a version line for the pin check, one log line per call, and a failure on
 # demand. `script/kani-install` reads that version, finds the pin, and exits 0, so the parent's
 # install is a no-op and so is each child's, which is what nifeos/nife#2882 makes of them.
+# The stub answers with the pinned version, so a bump does not send script/kani-install installing.
+NIFE_SELFTEST_KANI_VERSION="$(tr -d '[:space:]' <"$root/.kani-version")"
+export NIFE_SELFTEST_KANI_VERSION
 mkdir -p "$tmp/bin"
 cat >"$tmp/bin/cargo" <<'STUB'
 #!/bin/sh
 printf '%s\n' "$*" >>"${NIFE_SELFTEST_LOG:?}"
 case "$1 $2" in
-  "kani --version") echo "Kani Rust Verifier 0.68.0 (cargo plugin)"; exit 0 ;;
+  "kani --version") echo "Kani Rust Verifier ${NIFE_SELFTEST_KANI_VERSION:?} (cargo plugin)"; exit 0 ;;
 esac
 if [ -n "${NIFE_SELFTEST_FAIL_CRATE:-}" ] &&
    printf '%s\n' "$*" | grep -q -- "-p ${NIFE_SELFTEST_FAIL_CRATE} "; then

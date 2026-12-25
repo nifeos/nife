@@ -130,7 +130,8 @@ fn the_page_is_returned_when_the_space_is_dropped() {
         // The kernel VA is this frame through the direct map, so inverting the map names the
         // physical frame the allocator handed out. Taken while the space is alive, because the
         // accessor goes away with it.
-        let frame = PageFrame::containing(mmu::virt_to_phys(va));
+        let address = memory_address_kinds::PhysicalMemoryAddress::new(mmu::virt_to_phys(va));
+        let frame = PageFrame::containing(address);
         assert_eq!(
             crate::memory::is_page_frame_used(frame),
             Some(true),
@@ -145,6 +146,6 @@ fn the_page_is_returned_when_the_space_is_dropped() {
         crate::memory::is_page_frame_used(frame),
         Some(false),
         "dropping an address space did not return its current-cpu frame at {:#x}",
-        frame.physical_address(),
+        frame.physical_address().get(),
     );
 }

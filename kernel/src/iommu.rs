@@ -159,6 +159,7 @@ fn zeroed_page_frame() -> u64 {
     crate::memory::alloc_zeroed()
         .expect("no frame for an IOMMU DMA domain")
         .physical_address()
+        .get()
 }
 
 /// **Confine PCI device `rid` to exactly `regions`.** Builds a DMA domain in this architecture's
@@ -180,7 +181,7 @@ pub(crate) fn confine(rid: u32, regions: &[DirectMemoryAccessRegion]) -> Result<
     // overlaps the grant is skipped, since mapping a page twice fails the build. See
     // nifeos/record:notes/iommu.md, "Reserved regions".
     let mut all = [DirectMemoryAccessRegion {
-        base: 0,
+        base: PhysicalMemoryAddress::new(0),
         size: 0,
         writable: false,
     }; MAXIMUM_CONFINED_REGIONS];
@@ -193,7 +194,8 @@ pub(crate) fn confine(rid: u32, regions: &[DirectMemoryAccessRegion]) -> Result<
     let mut n = regions.len();
     crate::arch::iommu::for_each_reserved_region(rid, &mut |r| {
         let overlaps = all[..n].iter().any(|g| {
-            r.base < g.base.saturating_add(g.size) && g.base < r.base.saturating_add(r.size)
+            r.base.get() < g.base.get().saturating_add(g.size)
+                && g.base.get() < r.base.get().saturating_add(r.size)
         });
         if !overlaps && n < all.len() {
             all[n] = r;
@@ -201,7 +203,7 @@ pub(crate) fn confine(rid: u32, regions: &[DirectMemoryAccessRegion]) -> Result<
         } else if !overlaps {
             crate::println!(
                 "  iommu: region {:#x}+{:#x} not reserved for {rid:#06x}; writes to it fault",
-                r.base,
+                r.base.get(),
                 r.size
             );
         }
@@ -245,9 +247,9 @@ pub(crate) fn build_identity<F: page_tables::PageFormat>(
     // installs `root` until the driver's `attach`, which happens only after this returns.
     unsafe {
         build_identity_domain::<_, _, F>(
-            root,
-            || Some(zeroed_page_frame()),
-            |pa| phys_to_virt(pa) as *mut page_tables::PageTable,
+            PhysicalMemoryAddress::new(root),
+            || Some(PhysicalMemoryAddress::new(zeroed_page_frame())),
+            |pa| phys_to_virt(pa.get()) as *mut page_tables::PageTable,
             regions,
         )
         .expect("IOMMU DMA domain build failed");
@@ -274,12 +276,12 @@ pub(crate) fn virtual_io_regions(
 ) -> [DirectMemoryAccessRegion; 2] {
     [
         DirectMemoryAccessRegion {
-            base: direct_memory_access_base.get(),
+            base: direct_memory_access_base,
             size: direct_memory_access_size,
             writable: true,
         },
         DirectMemoryAccessRegion {
-            base: shadow_base.get(),
+            base: shadow_base,
             size: page_frames::FRAME_BYTES,
             writable: false,
         },

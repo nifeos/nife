@@ -169,7 +169,8 @@ pub fn start(n: usize, focusable: usize, display: RendezvousId, screen: u64) -> 
     // Zeroed so no client and no test ever reads a stale pixel.
     let run_base = crate::memory::alloc_contiguous_zeroed(total as usize)
         .expect("no contiguous run for the compositor's client surfaces")
-        .physical_address();
+        .physical_address()
+        .get();
 
     let mut client = [0u64; compositor::MAXIMUM_WINDOWS];
     let mut client_report = [0; compositor::MAXIMUM_WINDOWS];
@@ -575,7 +576,8 @@ impl Wiring {
 
         let out = crate::memory::alloc_zeroed()
             .expect("no output-page frame for a display terminal")
-            .physical_address();
+            .physical_address()
+            .get();
 
         let frames = SCENE[i].page_frames() as u64;
         let mut maps = [Mapping {
@@ -721,4 +723,5 @@ fn zeroed_page_frame() -> u64 {
     crate::memory::alloc_zeroed()
         .expect("no frame for the compositor's shared pages")
         .physical_address()
+        .get()
 }

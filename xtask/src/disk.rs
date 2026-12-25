@@ -244,8 +244,9 @@ pub(crate) fn redoxfs_host(args: &[&str]) -> bool {
 }
 
 /// **Write `image` as an ext4 volume of `mebibytes` MiB holding `tree`**, with `ext4_from_tree`
-/// (`crates/rsext4_volume`): `rsext4` formats it and copies the tree on through the adapter the
-/// on-target server mounts. Returns success, after the tool has said what failed.
+/// (`ext4/rsext4_volume` in nifeos/ext4): `rsext4` formats it and copies the tree on through the
+/// adapter the on-target server mounts. Returns success, after the tool has said what failed. The
+/// test disks are handed no seed, so each one written has its own random identity.
 pub(crate) fn ext4_from_tree(image: &str, mebibytes: &str, tree: &str) -> bool {
     let Some(manifest) = ext4_manifest("rsext4_volume") else {
         return false;

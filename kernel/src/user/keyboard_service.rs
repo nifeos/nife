@@ -82,7 +82,7 @@ fn wire_found_device(d: crate::pci::PciVirtualIoDevice) -> Option<KeyboardDevice
         crate::println!("  keyboard: REFUSED, no contiguous DMA region is free");
         return None;
     };
-    let dma = dma.physical_address();
+    let dma = dma.physical_address().get();
     // Where the page is, in the page
     // (`moho_abi::virtual_io::DIRECT_MEMORY_ACCESS_REGION_BASE_PHYSICAL_ADDRESS_WORD_OFFSET`): the driver
     // reads it there rather than from `arg1`, so a supervisor that holds only the frame capability
@@ -140,7 +140,8 @@ pub fn start(image: &'static [u8]) -> Option<Wiring> {
     } = wire_found_device(d)?;
     let ring = crate::memory::alloc_zeroed()
         .expect("no frame for the input ring")
-        .physical_address();
+        .physical_address()
+        .get();
 
     let report = crate::sched::create_rendezvous();
     let doorbell = crate::sched::create_rendezvous();
@@ -215,7 +216,8 @@ fn start_direct(
     let intid = d.intid;
     let ring = crate::memory::alloc_zeroed()
         .expect("no frame for the input ring")
-        .physical_address();
+        .physical_address()
+        .get();
     let report = crate::sched::create_rendezvous();
     let doorbell = crate::sched::create_rendezvous();
 
@@ -274,9 +276,8 @@ fn start_direct(
 /// Give `dma`, a run of [`DMA_PAGE_FRAMES`] frames nobody else holds, back to the allocator.
 fn free_contiguous(dma: u64) {
     for k in 0..DMA_PAGE_FRAMES {
-        crate::memory::free(page_frames::PageFrame::from_physical_address(
-            dma + k * FRAME_BYTES,
-        ));
+        let page = PhysicalMemoryAddress::new(dma + k * FRAME_BYTES);
+        crate::memory::free(page_frames::PageFrame::from_physical_address(page));
     }
 }
 

@@ -215,7 +215,7 @@ mod tests {
         ROUND_RAN_UNMASKED.store(false, Ordering::Relaxed);
         shoot_down_others(SHOOTDOWN_ALL);
         super::super::flush_asid(0);
-        super::super::flush_tlb(0);
+        super::super::flush_tlb(VirtualCpuAddress::new(0));
         let unmasked = ROUND_RAN_UNMASKED.load(Ordering::Relaxed);
         crate::arch::interrupts::restore(was);
         assert!(

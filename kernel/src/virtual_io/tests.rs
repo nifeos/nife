@@ -1,3 +1,5 @@
+use memory_address_kinds::PhysicalMemoryAddress;
+
 use super::*;
 
 /// The device-writable descriptor flag, bit 1. The kernel validator does not name it (it bounds
@@ -39,14 +41,18 @@ fn write_desc(desc: u64, i: u64, addr: u64, len: u32, flags: u16, next: u16) {
 fn two_regions() -> (u64, u64, u64) {
     let driver = crate::memory::alloc()
         .expect("no driver frame")
-        .physical_address();
+        .physical_address()
+        .get();
     let shadow = crate::memory::alloc()
         .expect("no shadow frame")
-        .physical_address();
+        .physical_address()
+        .get();
     (driver, shadow, page_frames::FRAME_BYTES)
 }
 fn free_regions(driver: u64, shadow: u64) {
+    let driver = PhysicalMemoryAddress::new(driver);
     crate::memory::free(page_frames::PageFrame::from_physical_address(driver));
+    let shadow = PhysicalMemoryAddress::new(shadow);
     crate::memory::free(page_frames::PageFrame::from_physical_address(shadow));
 }
 
@@ -449,7 +455,8 @@ fn the_iommu_faults_a_dma_that_escapes_the_domain() {
     // Register (and thereby confine) the device to its DMA region + shadow page.
     let dma = crate::memory::alloc_zeroed()
         .expect("no DMA frame")
-        .physical_address();
+        .physical_address()
+        .get();
     let id = register(
         Transport::pci(&d),
         PhysicalMemoryAddress::new(dma),
@@ -461,7 +468,8 @@ fn the_iommu_faults_a_dma_that_escapes_the_domain() {
     // A frame the domain does not map: the device's escape target.
     let victim = crate::memory::alloc()
         .expect("no victim frame")
-        .physical_address();
+        .physical_address()
+        .get();
     let victim_page = victim & !0xfff;
 
     // Drain any stale fault first, so what we observe is ours.
@@ -469,8 +477,8 @@ fn the_iommu_faults_a_dma_that_escapes_the_domain() {
 
     provoke_iommu_escape(id, PhysicalMemoryAddress::new(victim));
 
-    // Poll the fault/event queue. QEMU records the fault as it processes the kick under TCG, so a
-    // bounded spin is plenty; the loop bound turns "no fault ever" into a failure, not a hang.
+    // QEMU may serve the kick after `notify_queue(0)` returns, so the bounded spin polls the
+    // IOMMU's fault queue and the loop bound turns "no fault ever" into a failure, not a hang.
     let mut fault = None;
     for _ in 0..2_000_000 {
         if let Some(f) = crate::iommu::take_fault() {
@@ -529,7 +537,8 @@ fn a_device_write_to_the_read_only_shadow_is_refused() {
     }
     let dma = crate::memory::alloc_zeroed()
         .expect("no DMA frame")
-        .physical_address();
+        .physical_address()
+        .get();
     let id = register(
         Transport::pci(&d),
         PhysicalMemoryAddress::new(dma),
@@ -537,7 +546,10 @@ fn a_device_write_to_the_read_only_shadow_is_refused() {
         Some(d.rid),
     )
     .expect("the IOMMU refused to attach the PCIe disk");
-    let flags = provoke_write_to_shadow(id);
+    let flags = provoke_write_to_shadow(id).expect(
+        "the device did not serve the request within the bound: the test cannot tell whether its \
+         write landed",
+    );
     assert_eq!(
         flags, 0xffff,
         "the device rewrote its read-only shadow page (used.flags {flags:#06x}): the domain \
@@ -572,7 +584,8 @@ fn register_borrowed() -> Option<(u64, u64)> {
     let transport = borrow_block_transport()?;
     let dma = crate::memory::alloc_zeroed()
         .expect("no DMA frame")
-        .physical_address();
+        .physical_address()
+        .get();
     Some((
         register(
             transport,
@@ -587,6 +600,7 @@ fn register_borrowed() -> Option<(u64, u64)> {
 /// [`unregister`] a borrowed device and return its DMA frame.
 fn release_borrowed(id: u64, dma: u64) -> bool {
     let released = unregister(id);
+    let dma = PhysicalMemoryAddress::new(dma);
     crate::memory::free(page_frames::PageFrame::from_physical_address(dma));
     released
 }
@@ -682,6 +696,7 @@ fn a_dying_owner_releases_its_device() {
         "the owner died and its device stayed registered"
     );
     let _ = tid;
+    let dma = PhysicalMemoryAddress::new(dma);
     crate::memory::free(page_frames::PageFrame::from_physical_address(dma));
 }
 
@@ -709,7 +724,8 @@ fn a_direct_grant_ends_the_mediated_grants_of_its_function() {
     let register_on_function = || {
         let dma = crate::memory::alloc_zeroed()
             .expect("no DMA frame")
-            .physical_address();
+            .physical_address()
+            .get();
         let id = register(
             Transport::pci(&d),
             PhysicalMemoryAddress::new(dma),
@@ -755,6 +771,7 @@ fn a_direct_grant_ends_the_mediated_grants_of_its_function() {
     );
     transport.write_reg(REG_STATUS, 0);
     for dma in [owned_dma, unowned_dma] {
+        let dma = PhysicalMemoryAddress::new(dma);
         crate::memory::free(page_frames::PageFrame::from_physical_address(dma));
     }
 }
@@ -780,7 +797,8 @@ fn a_mediated_release_never_overlaps_a_direct_grant() {
     let live_before = live_count();
     let dma = crate::memory::alloc_zeroed()
         .expect("no DMA frame")
-        .physical_address();
+        .physical_address()
+        .get();
     let releaser = crate::sched::spawn(move || {
         while !DONE.load(Ordering::Acquire) {
             let id = register(
@@ -805,6 +823,7 @@ fn a_mediated_release_never_overlaps_a_direct_grant() {
         releaser
     )));
     assert_eq!(live_count(), live_before);
+    let dma = PhysicalMemoryAddress::new(dma);
     crate::memory::free(page_frames::PageFrame::from_physical_address(dma));
 }
 
@@ -861,7 +880,10 @@ fn a_slot_without_magic_or_device_is_not_reported_as_refused() {
 /// Falsification: replayable `kernel/falsifications/virtual_io.tests.the_pci_transport_answers_the_device_configuration_generation.patch`
 #[test_case]
 fn the_pci_transport_answers_the_device_configuration_generation() {
-    let common = crate::memory::alloc().expect("no frame").physical_address();
+    let common = crate::memory::alloc()
+        .expect("no frame")
+        .physical_address()
+        .get();
     let t = Transport::Pci {
         common,
         notify_base: 0,
@@ -888,6 +910,7 @@ fn the_pci_transport_answers_the_device_configuration_generation() {
              bracketed configuration read on that bus checks nothing",
         );
     }
+    let common = PhysicalMemoryAddress::new(common);
     crate::memory::free(page_frames::PageFrame::from_physical_address(common));
 }
 
@@ -896,7 +919,10 @@ fn the_pci_transport_answers_the_device_configuration_generation() {
 /// region's end answers 0, as an mmio hole would.
 #[test_case]
 fn the_pci_transport_answers_the_device_configuration_region_to_its_end() {
-    let config = crate::memory::alloc().expect("no frame").physical_address();
+    let config = crate::memory::alloc()
+        .expect("no frame")
+        .physical_address()
+        .get();
     let t = Transport::Pci {
         common: 0,
         notify_base: 0,
@@ -927,6 +953,7 @@ fn the_pci_transport_answers_the_device_configuration_region_to_its_end() {
         0,
         "a word past the region answered"
     );
+    let config = PhysicalMemoryAddress::new(config);
     crate::memory::free(page_frames::PageFrame::from_physical_address(config));
 }
 

@@ -20,10 +20,10 @@ outside every grant before any fuzzer draws a call. Replayed red on aarch64 and 
 at seed 0, step 0: "fuzzer 0 holds Rendezvous(3, 0), an object outside every grant".
 
 diff --git a/kernel/src/memory_region.rs b/kernel/src/memory_region.rs
-index 4f1452ca4..7e0f305cb 100644
+index e4a795600f..f081c563a5 100644
 --- a/kernel/src/memory_region.rs
 +++ b/kernel/src/memory_region.rs
-@@ -304,21 +304,12 @@ pub fn retype_object_page(region: u64, kind: ObjectKind) -> Option<u64> {
+@@ -361,21 +361,12 @@ pub fn retype_object_page(region: u64, kind: ObjectKind) -> Option<u64> {
      if crate::retype_fault::fails_now() {
          return None;
      }
@@ -46,7 +46,7 @@ index 4f1452ca4..7e0f305cb 100644
 +    // list, not from the caller's region, so a confined process that retypes an object reaches a
 +    // page it was never granted. The conductor's capability oracle must say so.
 +    let _ = (region, kind);
-+    let page = memory::alloc_contiguous(1)?.physical_address() / FRAME_BYTES;
++    let page = memory::alloc_contiguous(1)?.physical_address().get() / FRAME_BYTES;
 +    let phys = page * FRAME_BYTES;
  
      // SAFETY: as retype_page: exclusively ours, direct-mapped; zero before anyone reads it.

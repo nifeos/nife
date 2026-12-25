@@ -10,11 +10,11 @@
 # own program, the way helpers/queue-eligible.jq is spliced (jq cannot compose `-f` with an inline
 # program): helpers/needs-maintainer.jq's two architect causes, and script/architect-queue.
 #
-# An ASK is a comment whose body starts with `Ask:`, the one fixed form (nifeos/agent_workflow
-# `skills/writing/SKILL.md`, "Asking for a ruling"). One ask per item: it names the decision, the
-# two-way test, the background, the lettered options and the recommendation. A pull request body
-# carries no separate section of questions. A `## What I need from you` heading is no longer read,
-# in a body or in a comment, and a comment in that old form is not an ask.
+# An ASK is a comment whose body starts with `Ask:`, in one of the forms
+# [Asking for a ruling](https://github.com/nifeos/agent_workflow/blob/main/skills/writing/SKILL.md#asking-for-a-ruling)
+# defines. One ask per item. A pull request body carries no separate section of questions. A
+# `## What I need from you` heading is no longer read, in a body or in a comment, and a comment in
+# that old form is not an ask.
 #
 # **A task for a person that needs the merge first goes under `## After this merges`** (name
 # provisional, lane/after-this-merges-asks-nothing, 2026-11-11 UTC), and no reader here counts it.

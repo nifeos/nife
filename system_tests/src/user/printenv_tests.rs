@@ -94,6 +94,7 @@ fn blank_page() -> u64 {
     crate::memory::alloc_zeroed()
         .expect("no frame for a blank config page")
         .physical_address()
+        .get()
 }
 
 /// Assemble a page with `builder`, into a fresh frame, and return its physical address.
@@ -103,7 +104,8 @@ fn assembled_page(
     let bytes = builder(moho_abi::environment::PageBuilder::new()).build();
     let phys = crate::memory::alloc_zeroed()
         .expect("no frame for a config page")
-        .physical_address();
+        .physical_address()
+        .get();
     // SAFETY: `phys` is that fresh frame, named through the direct map and owned by nobody else,
     // and `bytes` is a `PageBuilder`'s output, far under `FRAME_BYTES`.
     unsafe {

@@ -54,7 +54,8 @@ fn a_page_the_kernel_wired_is_unmapped_when_its_frame_is_revoked() {
     // pure capability question: `PageFrame::REVOKE` reclaims nothing, so nobody's budget moves.
     let shared = crate::memory::alloc()
         .expect("no frame to share")
-        .physical_address();
+        .physical_address()
+        .get();
 
     // The recorded half: a user-built address space, mapped through the `MAP_INTO` engine. Thirty-two
     // pages is the root, its tables, and its log page, with room to spare.
@@ -112,5 +113,6 @@ fn a_page_the_kernel_wired_is_unmapped_when_its_frame_is_revoked() {
     drop(take_user_address_space(recorded));
     drop(wired);
     crate::memory_region::destroy(region);
+    let shared = memory_address_kinds::PhysicalMemoryAddress::new(shared);
     crate::memory::free(page_frames::PageFrame::from_physical_address(shared));
 }

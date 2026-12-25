@@ -28,10 +28,11 @@ the registry and recorded in another, with the seam between. Replayed red on aar
 re-cut, at the headline assertion.
 
 diff --git a/kernel/src/system_call/memory_region.rs b/kernel/src/system_call/memory_region.rs
+index 233d0ce2d6..4f323db683 100644
 --- a/kernel/src/system_call/memory_region.rs
 +++ b/kernel/src/system_call/memory_region.rs
 @@ -84,8 +84,6 @@ pub(super) fn memory_region_map(region: u64, va: VirtualCpuAddress) -> Result<i6
-     if !page_tables::is_user_page_virtual_address::<crate::arch::mmu::Format>(va.get()) {
+     if !page_tables::is_user_page_virtual_address::<crate::arch::mmu::Format>(va) {
          return Err(Error::BadPointer);
      }
 -    #[cfg(feature = "system_tests")]

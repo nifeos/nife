@@ -20,6 +20,9 @@
 #      carry no flag; the listing, which does not read it, is given the manifest's `unstable` keys
 #      as `-Z` flags (boot_ladder's `-Z stubbing`), and a manifest with no such
 #      table gives it none.
+#   4. `--help` and `-h`, first or after other arguments, print the usage, exit 0 and call no `cargo`
+#      at all: a run that got past the help would install the pinned Kani over the one every worktree
+#      shares.
 #
 # Every stage uses the scratch slot directory, so none waits on, nor takes a unit of, a real job.
 # Run by script/lint.
@@ -49,7 +52,8 @@ mkdir -p "$tmp/bin" "$tmp/slots"
 cat >"$tmp/bin/cargo" <<'STUB'
 #!/bin/sh
 # Stub: `cargo kani --version` succeeds; any other call is recorded. For stage 3, `cargo metadata`
-# places queue_lock in a scratch directory and `cargo kani list` writes three harnesses there.
+# places queue_lock in a scratch directory and `cargo kani list` writes three harnesses, as Kani
+# 0.69.0 does: under target/kani unless --output names a directory.
 [ "$1" = kani ] && [ "$2" = "--version" ] && { echo "cargo-kani $(cat .kani-version)"; exit 0; }
 if [ "$1" = metadata ]; then
 	printf '{"packages": [{"name": "queue_lock", "manifest_path": "%s/row/Cargo.toml"}, {"name": "boot_ladder", "manifest_path": "%s/row/Cargo.toml"}]}\n' "$VERIFY_STUB_DIR" "$VERIFY_STUB_DIR"
@@ -57,7 +61,13 @@ if [ "$1" = metadata ]; then
 fi
 if [ "$1 $2" = "kani list" ]; then
 	printf '%s\n' "$*" >>"$VERIFY_STUB_LOG"
-	echo '{"standard-harnesses": {"src/lib.rs": ["verification::c", "verification::a", "verification::b"]}}' >kani-list.json
+	out=target/kani
+	while [ $# -gt 0 ]; do
+		[ "$1" = --output ] && out=$2
+		shift
+	done
+	mkdir -p "$out"
+	echo '{"standard-harnesses": {"src/lib.rs": ["verification::c", "verification::a", "verification::b"]}}' >"$out/kani-list.json"
 	exit 0
 fi
 printf '%s\n' "$*" >>"$VERIFY_STUB_LOG"
@@ -180,3 +190,30 @@ grep -q '^kani list --format json' "$tmp/log" ||
 grep -q -- '-Z' "$tmp/log" && fail "a manifest with no unstable table still gave the listing a -Z"
 rm -f "$tmp/row/Cargo.toml"
 echo "script/verify: a row held apart proves the rest, then each held harness alone, reads the row's flags from its manifest, and refuses a stale name"
+
+# 4. Help is answered before anything runs. Both `cargo` and `cargo-kani` here record every call and
+# fail it, `--version` included, so a run that gets past the help stops at the install and never
+# reaches the real cargo. VERIFY_CARGO_KANI would name a prover outside these stubs, so it is unset.
+unset VERIFY_CARGO_KANI
+mkdir -p "$tmp/help-bin"
+cat >"$tmp/help-bin/cargo" <<'STUB'
+#!/bin/sh
+# Stub: every call is recorded and fails.
+printf '%s\n' "$*" >>"$VERIFY_STUB_LOG"
+exit 1
+STUB
+cp "$tmp/help-bin/cargo" "$tmp/help-bin/cargo-kani"
+chmod +x "$tmp/help-bin/cargo" "$tmp/help-bin/cargo-kani"
+for args in --help -h '--only queue_lock --help'; do
+	: >"$tmp/log"
+	rc=0
+	# Unquoted on purpose: each word of $args is one argument.
+	# shellcheck disable=SC2086
+	bounded 60 env PATH="$tmp/help-bin:$PATH" NIFE_KANI_POOL=off VERIFY_STUB_LOG="$tmp/log" \
+		sh -c 'out=$1; shift; exec script/verify "$@" >"$out" 2>&1' sh "$tmp/help.out" $args || rc=$?
+	[ "$rc" -eq 0 ] || { sed 's/^/  /' "$tmp/help.out" >&2; fail "script/verify $args exited $rc, not 0"; }
+	grep -q 'usage: script/verify' "$tmp/help.out" ||
+		{ sed 's/^/  /' "$tmp/help.out" >&2; fail "script/verify $args did not print its usage"; }
+	[ ! -s "$tmp/log" ] || { sed 's/^/  /' "$tmp/log" >&2; fail "script/verify $args called cargo"; }
+done
+echo "script/verify: --help and -h, in any position, print the usage and call no cargo"

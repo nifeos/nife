@@ -41,6 +41,7 @@ pub(super) fn page_frame() -> u64 {
     crate::memory::alloc_zeroed()
         .expect("no frame for the fs service")
         .physical_address()
+        .get()
 }
 
 /// Where every caretaker maps its read-only grant page.
@@ -91,6 +92,7 @@ pub(super) fn file_pool() -> u64 {
     crate::memory::alloc_contiguous_zeroed(CLIENT_WINDOWS * FILE_PAGES)
         .expect("no contiguous run for the fs service's client windows")
         .physical_address()
+        .get()
 }
 
 /// The pool's length in pages: what the progenitor's run capability over it names.
@@ -103,6 +105,7 @@ pub(super) fn file_channel() -> u64 {
     crate::memory::alloc_contiguous_zeroed(FILE_PAGES)
         .expect("no contiguous run for the fs service's file channel")
         .physical_address()
+        .get()
 }
 
 /// Write the file channel's mappings into `maps`, `va` upward against `phys` upward, and answer how

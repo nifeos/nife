@@ -244,7 +244,8 @@ fn an_unknown_clock_is_said_plainly_rather_than_printed_as_1970() {
     // out and what `moho_abi::clock`'s `a_zeroed_page_reads_as_unknown` pins as UNKNOWN.
     let blank = crate::memory::alloc_zeroed()
         .expect("no frame for a blank clock page")
-        .physical_address();
+        .physical_address()
+        .get();
 
     let (out, region) = spawn_date(Some(blank), FMT_HUMAN, 0, PROVENANCE);
     let n = line(out, &mut buf);

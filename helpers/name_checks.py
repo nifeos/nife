@@ -105,6 +105,7 @@ KEPT = {
     "xtask/src/disk.rs::make_file_disk": ({"question-shape"}, _ACTS),
     "xtask/src/disk_check.rs::file_disk_check_after_run": ({"question-shape"}, _ACTS),
     "xtask/src/disk_check.rs::installed_table_after_run": ({"question-shape"}, _ACTS),
+    "xtask/src/disk_check.rs::launch_volume_after_run": ({"question-shape"}, _ACTS),
     "kernel/src/arch/riscv64/harts.rs::sbi_send_ipi": ({"spelled-out"}, _SBI),
     "kernel/src/arch/riscv64/remote_fence.rs::sbi_remote_sfence_vma_asid": ({"spelled-out"}, _SBI),
     # Stores zero in a thread's exit word and answers whether the kernel could.

@@ -32,8 +32,12 @@ unset LINT_NO_CARGO
 here="$(cd "$(dirname "$0")" && pwd)"
 work="$(mktemp -d "${TMPDIR:-/tmp}/heavy-slot-selftest.XXXXXX")"
 holder=
+dead=
+first=
 cleanup() {
     [ -z "$holder" ] || kill -9 "$holder" 2>/dev/null || true
+    [ -z "$dead" ] || kill -9 "$dead" 2>/dev/null || true
+    [ -z "$first" ] || kill -9 "$first" 2>/dev/null || true
     pkill -9 -f "$work/" 2>/dev/null || true
     rm -rf "$work"
 }
@@ -81,29 +85,30 @@ fail() {
     exit 1
 }
 
+# A wall-clock bound for waits that poll: counting sleeps does not bound wall time on a loaded host.
+DEADLINE_SECONDS=300
+
 # Polls for a file for up to $2 seconds.
 appears() {
-    i=0
+    end=$(($(date +%s) + $2))
     while [ ! -e "$1" ]; do
-        i=$((i + 1))
-        [ "$i" -le $(($2 * 10)) ] || return 1
+        [ "$(date +%s)" -lt "$end" ] || return 1
         sleep 0.1
     done
 }
 
-"$work/script/hold" "$work/held" 60 &
+"$work/script/hold" "$work/held" 600 &
 holder=$!
-appears "$work/held" 10 || fail "the holder never started"
+appears "$work/held" "$DEADLINE_SECONDS" || fail "the holder never started"
 
 "$work/script/run" "$work/second-ran" 2>"$work/second.err" &
 second=$!
 # The message appears at the first poll. Then four more polls (0.2 s each): long enough that a
 # second job not held back would have run, and that a waiting message printed per poll would have
 # printed more than once.
-i=0
+end=$(($(date +%s) + DEADLINE_SECONDS))
 until grep -q 'is waiting' "$work/second.err" 2>/dev/null; do
-    i=$((i + 1))
-    [ "$i" -le 100 ] || fail "the second job never said it was waiting"
+    [ "$(date +%s)" -lt "$end" ] || fail "the second job never said it was waiting"
     sleep 0.1
 done
 sleep 0.8
@@ -114,18 +119,18 @@ grep -q "pid=$holder job=hold" "$work/second.err" \
     || fail "the waiting message was not printed exactly once: $(cat "$work/second.err")"
 
 LINT_NO_CARGO=1 "$work/script/run" "$work/no-cargo-ran" 2>"$work/no-cargo.err" &
-appears "$work/no-cargo-ran" 10 \
+appears "$work/no-cargo-ran" "$DEADLINE_SECONDS" \
     || fail "a job under LINT_NO_CARGO waited for the held slot: $(cat "$work/no-cargo.err")"
 
 kill -9 "$holder"
 wait "$holder" 2>/dev/null || true
 holder=
-appears "$work/second-ran" 10 || fail "the slot stayed held after its holder was killed"
+appears "$work/second-ran" "$DEADLINE_SECONDS" || fail "the slot stayed held after its holder was killed"
 wait "$second" || fail "the second job failed after taking the freed slot"
 
 "$work/script/run" "$work/outer-ran" "$work/inner-ran" 2>"$work/nested.err" &
 outer=$!
-appears "$work/inner-ran" 10 \
+appears "$work/inner-ran" "$DEADLINE_SECONDS" \
     || fail "a nested job did not run inside its parent's slot: $(cat "$work/nested.err")"
 wait "$outer" || fail "the nested run failed: $(cat "$work/nested.err")"
 ! grep -q 'is waiting' "$work/nested.err" || fail "a nested job waited: $(cat "$work/nested.err")"
@@ -157,37 +162,38 @@ PY
 # once it has it) and a third (which runs and exits) join. When the holder dies, the second must
 # start and the third must not: polling alone hands the slot to whichever asks first.
 waiting_in() {
-    i=0
+    end=$(($(date +%s) + DEADLINE_SECONDS))
     until grep -q 'is waiting' "$1" 2>/dev/null; do
-        i=$((i + 1))
-        [ "$i" -le 100 ] || fail "$2 never said it was waiting"
+        [ "$(date +%s)" -lt "$end" ] || fail "$2 never said it was waiting"
         sleep 0.1
     done
 }
-"$work/script/hold" "$work/order-holder" 60 &
+"$work/script/hold" "$work/order-holder" 600 &
 holder=$!
-appears "$work/order-holder" 10 || fail "the order stage's holder never started"
-"$work/script/hold" "$work/order-dead" 60 2>"$work/order-dead.err" &
+appears "$work/order-holder" "$DEADLINE_SECONDS" || fail "the order stage's holder never started"
+"$work/script/hold" "$work/order-dead" 600 2>"$work/order-dead.err" &
 dead=$!
 waiting_in "$work/order-dead.err" "the waiter that dies in line"
-"$work/script/hold" "$work/order-first" 60 2>"$work/order-first.err" &
+"$work/script/hold" "$work/order-first" 600 2>"$work/order-first.err" &
 first=$!
 waiting_in "$work/order-first.err" "the first live waiter"
 kill -9 "$dead"
 wait "$dead" 2>/dev/null || true
+dead=
 "$work/script/run" "$work/order-second" 2>"$work/order-second.err" &
 second=$!
 waiting_in "$work/order-second.err" "the second live waiter"
 kill -9 "$holder"
 wait "$holder" 2>/dev/null || true
 holder=
-appears "$work/order-first" 10 \
+appears "$work/order-first" "$DEADLINE_SECONDS" \
     || fail "the oldest live waiter did not start when the slot freed: $(cat "$work/order-first.err")"
 sleep 0.8
 [ ! -e "$work/order-second" ] || fail "a later waiter started while the slot was held"
 kill -9 "$first"
 wait "$first" 2>/dev/null || true
-appears "$work/order-second" 10 || fail "the last waiter never started: $(cat "$work/order-second.err")"
+first=
+appears "$work/order-second" "$DEADLINE_SECONDS" || fail "the last waiter never started: $(cat "$work/order-second.err")"
 wait "$second" || fail "the last waiter failed after taking the slot"
 python3 "$work/helpers/heavy_ledger.py" --selftest >/dev/null || fail "the ledger's decision selftest failed"
 

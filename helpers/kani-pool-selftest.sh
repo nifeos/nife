@@ -51,11 +51,14 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 fail() { echo "kani-pool-selftest: $*" >&2; exit 1; }
 
+# The stub answers with the pinned version, so a bump does not send script/kani-install installing.
+NIFE_SELFTEST_KANI_VERSION="$(tr -d '[:space:]' <"$root/.kani-version")"
+export NIFE_SELFTEST_KANI_VERSION
 mkdir -p "$tmp/bin"
 cat >"$tmp/bin/cargo" <<'STUB'
 #!/bin/sh
 case "$1 $2" in
-  "kani --version") echo "Kani Rust Verifier 0.68.0 (cargo plugin)"; exit 0 ;;
+  "kani --version") echo "Kani Rust Verifier ${NIFE_SELFTEST_KANI_VERSION:?} (cargo plugin)"; exit 0 ;;
 esac
 printf '%s\n' "$*" >>"${NIFE_SELFTEST_ARGS:?}"
 printf 'start %s\n' "$$" >>"${NIFE_SELFTEST_EVENTS:?}"
@@ -126,12 +129,18 @@ run3_decided() { grep -q "waiting for" "$tmp/run3.out" || starts 3; }
 #
 # three: start three `script/verify --only queue_lock` runs one at a time, each only once the one before
 # it holds a proof, hold all of them until the third has either said it waits or started, then
-# release them and join. When UNITS_PER_RUN is set, run i+1 starts only once runs 1 to i hold
+# release them and join. It empties the runs' output files before launching them, because a
+# background command truncates its output file in the child after the fork, so a poll of run 3's
+# output could otherwise read the previous stage's, which says the third run waits. When
+# UNITS_PER_RUN is set, run i+1 starts only once runs 1 to i hold
 # i * UNITS_PER_RUN units, observed in `--status`, since a proof started is not a unit held. A third run that starts without waiting still ends the stage, and the
 # stage's own assertion then fails on what it saw.
 three() {
 	rm -f "$tmp/go"
 	: >"$tmp/events"
+	: >"$tmp/run1.out"
+	: >"$tmp/run2.out"
+	: >"$tmp/run3.out"
 	for i in 1 2 3; do
 		"$root/script/verify" --only queue_lock >"$tmp/run$i.out" 2>&1 &
 		pids="$pids $!"

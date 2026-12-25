@@ -94,7 +94,34 @@ pub(super) fn swish_check_leg(arch: &str) -> bool {
                 .iter()
                 .all(|&hubs| usb_keyboard_boot(arch, hubs)))
         && (one_boot || lease_boots(arch))
-        && crate::disk_check::installed_table_after_run(arch, installed)
+        && crate::disk_check::installed_table_after_run(
+            arch,
+            installed
+                .then(|| installed_from(arch))
+                .as_ref()
+                .map(|p| &p[..]),
+        )
+        && (!composed() || launch_volume_boots(arch))
+}
+
+/// Where the packages a leg's disk is seeded from are: the composed image's recipe packages under
+/// `--composed`, and `target/packages` otherwise.
+///
+/// Name: provisional, minted 2026-12-25 (UTC) by lane/5313-installed-files.
+pub(super) fn leg_packages(arch: &str) -> std::path::PathBuf {
+    if composed() {
+        crate::base_image::composed_directory(arch).join(crate::base_image::RECIPES)
+    } else {
+        crate::host::workspace_root().join("target/packages")
+    }
+}
+
+/// The directories holding every package a leg's boots can install from: [`leg_packages`], and the
+/// package source the gate serves, for the versions only it has.
+///
+/// Name: provisional, minted 2026-12-25 (UTC) by lane/5313-installed-files.
+pub(super) fn installed_from(arch: &str) -> [std::path::PathBuf; 2] {
+    [leg_packages(arch), crate::disk::package_source_dir(arch)]
 }
 
 /// **Whether `script` types a `jig install`**, the only line that writes the installed-programs
@@ -229,39 +256,6 @@ fn leg_archive(arch: &str) -> String {
         "riscv64" => riscv64_initial_ramdisk_path(),
         _ => crate::archive::x86_initial_ramdisk_path(),
     }
-}
-
-/// **Whether `base-image` left a whole image for `arch` in `dir`**: the archive, then the file that
-/// boots it (`esp/EFI/BOOT/BOOTX64.EFI` on x86_64, `kernel` elsewhere), written no earlier than the
-/// archive. `Err` says which is missing or older.
-fn composed_image_is_whole(arch: &str, dir: &std::path::Path) -> Result<(), String> {
-    let archive = dir.join("initrd.img");
-    let boots = if arch == "x86_64" {
-        dir.join("esp/EFI/BOOT/BOOTX64.EFI")
-    } else {
-        dir.join("kernel")
-    };
-    let written = |path: &std::path::Path| {
-        std::fs::metadata(path)
-            .and_then(|m| m.modified())
-            .map_err(|_| format!("no {}", path.display()))
-    };
-    let archive_written = written(&archive)?;
-    if written(&boots)? < archive_written {
-        return Err(format!(
-            "{} is older than {}",
-            boots.display(),
-            archive.display()
-        ));
-    }
-    let recipes = dir.join(crate::base_image::RECIPES);
-    if !recipes.is_dir() {
-        return Err(format!(
-            "no {} (only a `--test` composition writes the recipe packages the seed reads)",
-            recipes.display()
-        ));
-    }
-    Ok(())
 }
 
 /// Whether the archive a leg boots carries an entry named `program`. False when the archive
@@ -768,12 +762,7 @@ fn build_leg(arch: &str, fresh: bool) -> bool {
         }
         return mkdisk()
             && make_file_disk_of(disk_mebibytes)
-            && crate::disk::seed_installed(
-                arch,
-                &archive,
-                &crate::base_image::composed_directory(arch).join(crate::base_image::RECIPES),
-                window_image,
-            );
+            && crate::disk::seed_installed(arch, &archive, &leg_packages(arch), window_image);
     }
     !fresh
         || if x86 {
@@ -797,7 +786,7 @@ fn build_leg(arch: &str, fresh: bool) -> bool {
     && crate::disk::seed_installed(
         arch,
         &leg_archive(arch),
-        &crate::host::workspace_root().join("target/packages"),
+        &leg_packages(arch),
         window_image,
     )
     && (x86
@@ -1807,8 +1796,9 @@ fn job_pool_failure(filtered: &str) -> Option<String> {
     })
 }
 
-/// **Say what a passing boot proved**: the scriptless keyboard boot's launch, the second boot's
-/// packages, or the first boot's whole script.
+/// **Say what a passing boot proved**: the keyboard boot's launch, the second boot's
+/// packages, another boot that rebuilt nothing by its count of lines, or the first boot's whole
+/// script.
 fn report_leg_passed(leg: &Leg) {
     let Leg {
         arch,
@@ -1819,10 +1809,18 @@ fn report_leg_passed(leg: &Leg) {
         ref programs,
         ..
     } = *leg;
-    if !fresh && script.is_empty() {
+    if !fresh && graphics == Some(Keystrokes::Device) {
         eprintln!(
             "swish-check ({arch}): rebooted against the same disk with a gpu and a keyboard and \
              launched `graphical_terminal` from the prompt"
+        );
+        return;
+    }
+    // Only the after-reboot script removes a package, and the sentence below is its alone.
+    if !fresh && !script.iter().any(|l| l.typed.starts_with("jig remove ")) {
+        eprintln!(
+            "swish-check ({arch}): booted without a rebuild and every answer to {} typed lines held",
+            script.len()
         );
         return;
     }
@@ -1913,83 +1911,5 @@ mod tests {
         };
         assert!(from_basalt(&SWISH_CHECK_SCRIPT));
         assert!(!from_basalt(SWISH_CHECK_WINDOW_IMAGE_BOOT));
-    }
-
-    /// A directory holding `files`, each written in the order given, so a later one is no older.
-    fn image_with(name: &str, files: &[&str]) -> std::path::PathBuf {
-        let dir = std::env::temp_dir().join(format!("nife-whole-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        for file in files {
-            let path = dir.join(file);
-            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-            std::fs::write(&path, b"x").unwrap();
-        }
-        dir
-    }
-
-    /// Set `file`'s modification time an hour before now.
-    fn age(dir: &std::path::Path, file: &str) {
-        let hour_ago = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
-        std::fs::File::options()
-            .write(true)
-            .open(dir.join(file))
-            .unwrap()
-            .set_modified(hour_ago)
-            .unwrap();
-    }
-
-    #[test]
-    fn a_composed_image_is_whole_only_with_its_recipes_and_a_boot_file_no_older_than_its_archive() {
-        let whole = image_with("whole", &["initrd.img", "kernel", "recipes/r.nifepkg"]);
-        assert_eq!(composed_image_is_whole("aarch64", &whole), Ok(()));
-
-        let no_archive = image_with("no-archive", &["kernel"]);
-        let refused = composed_image_is_whole("riscv64", &no_archive).unwrap_err();
-        assert!(
-            refused.starts_with("no ") && refused.ends_with("initrd.img"),
-            "{refused}"
-        );
-
-        let no_kernel = image_with("no-kernel", &["initrd.img"]);
-        let refused = composed_image_is_whole("aarch64", &no_kernel).unwrap_err();
-        assert!(refused.ends_with("kernel"), "{refused}");
-
-        let stale = image_with("stale", &["initrd.img", "kernel", "recipes/r.nifepkg"]);
-        age(&stale, "kernel");
-        let refused = composed_image_is_whole("aarch64", &stale).unwrap_err();
-        assert!(refused.contains("is older than"), "{refused}");
-
-        // x86_64 boots the loader in `esp/`, not the kernel beside it.
-        let x86 = image_with(
-            "x86",
-            &[
-                "initrd.img",
-                "kernel",
-                "esp/EFI/BOOT/BOOTX64.EFI",
-                "recipes/r.nifepkg",
-            ],
-        );
-        assert_eq!(composed_image_is_whole("x86_64", &x86), Ok(()));
-        age(&x86, "esp/EFI/BOOT/BOOTX64.EFI");
-        assert!(composed_image_is_whole("x86_64", &x86).is_err());
-        let x86_no_loader = image_with("x86-no-loader", &["initrd.img", "kernel"]);
-        assert!(composed_image_is_whole("x86_64", &x86_no_loader).is_err());
-
-        // A release composition copies no recipe packages, and the seed needs them.
-        let release = image_with("release", &["initrd.img", "kernel"]);
-        let refused = composed_image_is_whole("aarch64", &release).unwrap_err();
-        assert!(refused.contains("--test"), "{refused}");
-
-        for dir in [
-            whole,
-            no_archive,
-            no_kernel,
-            stale,
-            x86,
-            x86_no_loader,
-            release,
-        ] {
-            let _ = std::fs::remove_dir_all(dir);
-        }
     }
 }

@@ -48,7 +48,7 @@ def unflag:
      elif $added.actor.__typename != "Bot" then {why: "a person (\($added.actor.login // "unknown")) added needs-architect"}
      elif (oq_rulings | length) > 0 then {why: "a ruling is recorded"}
      elif ([.comments.nodes[]? | .body // "" | select(unflag_partial)] | length) > 0 then {why: "a partial ruling is recorded"}
-     elif (oq_asks | length) > 0 then {why: "a question for calef was asked here"}
+     elif (oq_asks | length) > 0 then {why: "a question for an architect was asked here"}
      elif .files.pageInfo.hasNextPage != false then {why: "the changed-file list could not be read whole"}
      elif ([.files.nodes[]? | select(.changeType == "ADDED") | .path | select(unflag_coe_record)] | length) > 0
        then {why: "it adds a correction of error, which coe-architect-label.yml flags"}

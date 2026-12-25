@@ -136,7 +136,8 @@ pub(crate) fn spawn_with_settle(
     for frame in &mut stack {
         *frame = crate::memory::alloc_zeroed()
             .expect("no frame for the USB keyboard driver's stack")
-            .physical_address();
+            .physical_address()
+            .get();
     }
     let driver = crate::sched::spawn(move || {
         let mut maps = [Mapping {

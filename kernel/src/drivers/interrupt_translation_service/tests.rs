@@ -65,7 +65,8 @@ impl Disk {
         super::configure(interrupt, 0x40, enabled);
         let direct_memory_access = crate::memory::alloc_zeroed()
             .expect("no DMA frame")
-            .physical_address();
+            .physical_address()
+            .get();
         let transport = crate::virtual_io::register(
             crate::virtual_io::Transport::pci(&found),
             PhysicalMemoryAddress::new(direct_memory_access),
@@ -90,9 +91,8 @@ impl Disk {
             false,
         );
         crate::virtual_io::unregister(self.transport);
-        crate::memory::free(page_frames::PageFrame::from_physical_address(
-            self.direct_memory_access,
-        ));
+        let page = PhysicalMemoryAddress::new(self.direct_memory_access);
+        crate::memory::free(page_frames::PageFrame::from_physical_address(page));
         crate::arch::interrupts::restore(self.interrupts);
     }
 }

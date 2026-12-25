@@ -4,7 +4,7 @@
 //! Name: provisional (lane maintainer/near-ceiling-splits, 2026-10-12 UTC), for the module and the
 //! file.
 
-use memory_address_kinds::VirtualCpuAddress;
+use memory_address_kinds::{PhysicalMemoryAddress, VirtualCpuAddress};
 
 use super::*;
 use crate::arch::mmu;
@@ -124,8 +124,8 @@ fn address_space_layout_into(
         let Some(last_va) = run_end_virtual_address(va, count) else {
             return Err(Error::BadPointer);
         };
-        if !page_tables::is_user_page_virtual_address::<crate::arch::mmu::Format>(va.get())
-            || !page_tables::is_user_page_virtual_address::<crate::arch::mmu::Format>(last_va.get())
+        if !page_tables::is_user_page_virtual_address::<crate::arch::mmu::Format>(va)
+            || !page_tables::is_user_page_virtual_address::<crate::arch::mmu::Format>(last_va)
         {
             return Err(Error::BadPointer);
         }
@@ -200,7 +200,7 @@ fn device_flags(rights: Rights, mode: u64) -> Result<page_tables::Flags, Error> 
 /// order `MAP_INTO` takes them, so the two are ordered whole on one `va`.
 #[inline(never)]
 fn address_space_unmap(name: u64, va: VirtualCpuAddress) -> Result<i64, Error> {
-    if !page_tables::is_user_page_virtual_address::<crate::arch::mmu::Format>(va.get()) {
+    if !page_tables::is_user_page_virtual_address::<crate::arch::mmu::Format>(va) {
         return Err(Error::BadPointer);
     }
     crate::user::with_user_address_space(name, |space| {
@@ -264,7 +264,7 @@ pub(super) fn map_refusal(e: page_tables::MapError) -> Error {
 /// multi-page map still costs the caller those tables. Recorded in nifeos/record:notes/frames.md.
 pub(super) fn unmap_run_prefix(
     hold: &mut crate::revoke::MappingHold,
-    root: u64,
+    root: PhysicalMemoryAddress,
     phys: u64,
     va: VirtualCpuAddress,
     mapped: u64,
@@ -343,7 +343,7 @@ fn address_space_list(
 ) -> Result<i64, Error> {
     type Format = crate::arch::mmu::Format;
     let end = <Format as page_tables::PageFormat>::LOW_HALF_MAPPING_END;
-    if cursor.get() != end && !page_tables::is_user_page_virtual_address::<Format>(cursor.get()) {
+    if cursor.get() != end && !page_tables::is_user_page_virtual_address::<Format>(cursor) {
         return Err(Error::InvalidArgument);
     }
     let done = |frame: &mut TrapFrame| {
@@ -369,14 +369,14 @@ fn address_space_list(
                 } else {
                     moho_abi::address_space::MAP_READ_ONLY
                 };
-                frame.set_arg(1, virtual_address);
+                frame.set_arg(1, virtual_address.get());
                 frame.set_arg(2, kind);
-                Ok((virtual_address + page_tables::PAGE_SIZE) as i64)
+                Ok((virtual_address.get() + page_tables::PAGE_SIZE) as i64)
             }
             Some(Ok(page_tables::NextMapped::Gap { resume })) => {
                 frame.set_arg(1, cursor.get());
                 frame.set_arg(2, moho_abi::address_space::UNMAPPED_GAP);
-                Ok(resume as i64)
+                Ok(resume.get() as i64)
             }
             // The cursor passed the check above, so the walk refuses nothing it is handed.
             Some(Err(_)) => Err(Error::InvalidArgument),

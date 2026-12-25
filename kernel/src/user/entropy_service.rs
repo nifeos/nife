@@ -292,7 +292,8 @@ fn spawn_mediated(
     // old page posing as entropy.
     let dma = crate::memory::alloc_contiguous_zeroed(DMA_PAGE_FRAMES as usize)
         .expect("no DMA region for the entropy service")
-        .physical_address();
+        .physical_address()
+        .get();
     let vid = crate::virtual_io::register(
         transport,
         PhysicalMemoryAddress::new(dma),
