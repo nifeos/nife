@@ -189,7 +189,7 @@ merge until it has one. Why a lane report and a pull request body do not count a
 
 The merge checklist grows one line: every piece of identified work in the lane's report has a home.
 [`briefs/merge-and-cleanup.md`](../../../briefs/merge-and-cleanup.md) has that checklist whole, with the
-prune and the relink. Two things this deliberately does not do: it does not gate, because no check
+prune. Two things this deliberately does not do: it does not gate, because no check
 can tell an intention from an observation in prose, and it does not touch the `BUGS` convention.
 
 ## What drives the work
