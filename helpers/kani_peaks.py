@@ -30,8 +30,9 @@ system measure the row on a Linux host. Inside a `script/heavy` of nifeos/agent_
 reservation, the proof's scope inherits the heavy slice with `--slice-inherit` and the scope's cap
 is the reservation when that is smaller than `--cap`, so the proof stays inside the reservation while
 its own scope still holds only the proof; outside one the scope is capped at `--cap` GiB as before.
-Inside a reservation a run that reaches the cap leaves a nonzero `max` count in `memory.events` and
-records nothing, so a peak cut off by the cap is not recorded.
+A run that reaches the cap leaves a nonzero `max` count in the scope's `memory.events`, which the
+scope's own shell reads before it exits, so a peak cut off by the cap is not recorded even when the
+proof exits 0; measure that row again with a larger `--cap`, or inside a larger reservation.
 
 BUGS: the fingerprint is the crate's own directory. A change in a dependency of the crate can grow
 its proofs without staling the row.
@@ -48,9 +49,6 @@ not stopped by the pool, and the host's own out-of-memory killer is what ends it
 
 BUGS: inside a script/heavy reservation, that script counts the caller's scope and the proof's
 scope, so a measurement holds up to twice its reservation of the host's limit until the proof ends.
-
-BUGS: outside a reservation nothing reads memory.events. A run whose page cache reached the cap can
-exit 0, and then a peak just under the cap is recorded.
 """
 
 import math
@@ -279,14 +277,10 @@ def measure(names, cap_gib):
     failed = []
     for n in names:
         with tempfile.NamedTemporaryFile("r", suffix=".peak") as peak_file:
-            if reservation is None:
-                inner = ('VERIFY_JOBS=1 script/verify --only "$1"; rc=$?; '
-                         'cat "/sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup)/memory.peak" > "$2"; exit $rc')
-            else:
-                inner = ('g="/sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup)"; '
-                         'VERIFY_JOBS=1 script/verify --only "$1"; rc=$?; '
-                         'grep -qx "max 0" "$g/memory.events" || { [ "$rc" -ne 0 ] || rc=75; }; '
-                         'cat "$g/memory.peak" > "$2"; exit $rc')
+            inner = ('g="/sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup)"; '
+                     'VERIFY_JOBS=1 script/verify --only "$1"; rc=$?; '
+                     'grep -qx "max 0" "$g/memory.events" || { [ "$rc" -ne 0 ] || rc=75; }; '
+                     'cat "$g/memory.peak" > "$2"; exit $rc')
             began = time.monotonic()
             r = subprocess.run(["systemd-run", "--user", "--scope", "--quiet", *inherit,
                                 "-p", "MemoryMax=" + memory_max, "-p", "MemorySwapMax=0",
