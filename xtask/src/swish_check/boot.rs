@@ -101,6 +101,7 @@ pub(super) fn swish_check_leg(arch: &str) -> bool {
                 .as_ref()
                 .map(|p| &p[..]),
         )
+        && (!composed() || launch_volume_boots(arch))
 }
 
 /// Where the packages a leg's disk is seeded from are: the composed image's recipe packages under
