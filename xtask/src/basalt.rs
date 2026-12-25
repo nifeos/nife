@@ -240,7 +240,7 @@ pub(crate) fn built_repository() -> PathBuf {
 /// host for a few seconds at a time: the first merge group to run this build failed two of four
 /// rows on `[Errno 101] Network is unreachable` from `git.kernel.org`, while the other two rows
 /// fetched the same file in the same minute. Later, `raw.githubusercontent.com` answered HTTP 503
-/// (Backend.max_conn reached) for longer than the 2, 4, 8 and 16 second waits allowed, ejecting
+/// (`Backend.max_conn` reached) for longer than the 2, 4, 8 and 16 second waits allowed, ejecting
 /// a merge group's `rg-threads` job. The recipe's digest, checked after every try, still decides
 /// whether the bytes are taken.
 ///
