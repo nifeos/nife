@@ -34,6 +34,9 @@
 //!
 //! - **Non-blocking mode and write timeouts.** The contract has no poll verb:
 //!   `set_nonblocking(true)` and `set_write_timeout(Some(..))` refuse; `false` and `None` succeed.
+//! - **TCP keepalive.** No net server sends a probe and the contract has no verb for one:
+//!   `set_keepalive(true)` and the idle time, interval and retry options refuse;
+//!   `set_keepalive(false)` succeeds and `keepalive` answers `false`.
 //! - **DNS without a resolver grant** (numeric addresses only; the end of this file), **IPv6**
 //!   (net_stack is IPv4-only), and **`peek`, `duplicate`, multicast join/leave** (no verb).
 //! - Advisory knobs (`set_nodelay`, `set_ttl`, the IPv6 hop limits, `set_linger`, broadcast,
@@ -617,12 +620,37 @@ impl TcpStream {
         Ok(false)
     }
 
-    pub fn set_keepalive(&self, _: bool) -> io::Result<()> {
-        Ok(())
+    pub fn set_keepalive(&self, keepalive: bool) -> io::Result<()> {
+        // No nife net server sends a probe, so turning them on would promise what nobody does.
+        if keepalive { unsupported() } else { Ok(()) }
     }
 
     pub fn keepalive(&self) -> io::Result<bool> {
         Ok(false)
+    }
+
+    pub fn set_keepalive_idle_time(&self, _: Duration) -> io::Result<()> {
+        unsupported()
+    }
+
+    pub fn keepalive_idle_time(&self) -> io::Result<Duration> {
+        unsupported()
+    }
+
+    pub fn set_keepalive_interval(&self, _: Duration) -> io::Result<()> {
+        unsupported()
+    }
+
+    pub fn keepalive_interval(&self) -> io::Result<Duration> {
+        unsupported()
+    }
+
+    pub fn set_keepalive_retries(&self, _: u32) -> io::Result<()> {
+        unsupported()
+    }
+
+    pub fn keepalive_retries(&self) -> io::Result<u32> {
+        unsupported()
     }
 
     pub fn set_ttl(&self, _: u32) -> io::Result<()> {
