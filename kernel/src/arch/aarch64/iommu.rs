@@ -374,7 +374,7 @@ pub(crate) fn for_each_reserved_region(
 ) {
     if let Some(doorbell) = crate::drivers::interrupt_translation_service::doorbell_page() {
         each(page_tables::domain::DirectMemoryAccessRegion {
-            base: doorbell,
+            base: memory_address_kinds::PhysicalMemoryAddress::new(doorbell),
             size: page_frames::FRAME_BYTES,
             writable: true,
         });

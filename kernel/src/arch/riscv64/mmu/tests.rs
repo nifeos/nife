@@ -339,7 +339,7 @@ fn a_kernel_map_flushes_the_page_it_made_valid() {
     mmu::unmap_page(va).unwrap();
     assert_eq!(flushes(), 2, "the unmap did not flush");
 
-    super::flush_new_leaf(va, true);
+    super::flush_new_leaf(memory_address_kinds::VirtualCpuAddress::new(va), true);
     assert_eq!(sweeps(), 1, "a new table did not sweep");
 
     super::WATCHED_PAGE.store(0, Ordering::Relaxed);

@@ -114,7 +114,7 @@ pub fn initialize() {
     // SAFETY: a fresh frame from the allocator, reachable through the boot tables' direct map. Zero
     // it before the hardware could ever walk it.
     unsafe {
-        (*phys_to_ptr(root)).entries = [0; page_tables::ENTRIES];
+        (*phys_to_ptr(PhysicalMemoryAddress::new(root))).entries = [0; page_tables::ENTRIES];
     }
 
     // SAFETY: `root` is zeroed and page-aligned; `phys_to_ptr` is valid because `boot.s` installed
@@ -122,7 +122,7 @@ pub fn initialize() {
     // addressable through it (nifeos/record:notes/x86-port/kernel-page-tables.md's BUGS has the >4 GiB case).
     let mut mapper = unsafe {
         Mapper::<_, _, Ia32e>::new(
-            root,
+            PhysicalMemoryAddress::new(root),
             Half::High,
             table_frame as fn() -> _,
             phys_to_ptr as fn(_) -> _,
@@ -186,7 +186,7 @@ fn kernel_mapper() -> KernelMapper {
     // `phys_to_ptr` valid for every table frame.
     unsafe {
         Mapper::new(
-            root,
+            PhysicalMemoryAddress::new(root),
             Half::High,
             table_frame as fn() -> _,
             phys_to_ptr as fn(_) -> _,
@@ -200,7 +200,8 @@ fn kernel_mapper() -> KernelMapper {
 /// ordered (Intel SDM volume 3, "Optional Invalidation"), so the next walk reads the new entry.
 pub(crate) fn map_page(va: u64, pa: u64, flags: Flags) -> Result<(), MapError> {
     let _guard = KERNEL_MMU.lock(); // exclusive: two CPUs must not mutate the tables at once
-    kernel_mapper().map(va, pa, flags)
+    let pa = PhysicalMemoryAddress::new(pa);
+    kernel_mapper().map(VirtualCpuAddress::new(va), pa, flags)
 }
 
 /// Unmap one page in the kernel's address space, invalidate the TLB, and return the physical frame
@@ -208,9 +209,9 @@ pub(crate) fn map_page(va: u64, pa: u64, flags: Flags) -> Result<(), MapError> {
 #[allow(dead_code)]
 pub(crate) fn unmap_page(va: u64) -> Result<u64, MapError> {
     let _guard = KERNEL_MMU.lock(); // exclusive: see map_page
-    let (pa, flush) = kernel_mapper().unmap(va)?;
+    let (pa, flush) = kernel_mapper().unmap(VirtualCpuAddress::new(va))?;
     flush.flush(flush_tlb);
-    Ok(pa)
+    Ok(pa.get())
 }
 
 /// Invalidate the TLB entry for `va`, **on every online CPU**.
@@ -227,7 +228,7 @@ pub(crate) fn unmap_page(va: u64) -> Result<u64, MapError> {
 ///
 /// Interrupts are masked across both halves, because the mask leaves out the core that reads it, so
 /// that core must be the one that ran the local half.
-pub(crate) fn flush_tlb(va: u64) {
+pub(crate) fn flush_tlb(va: VirtualCpuAddress) {
     let interrupts_were_enabled = crate::arch::interrupts::disable();
     #[cfg(test)]
     if crate::arch::interrupts::is_enabled() {
@@ -235,15 +236,17 @@ pub(crate) fn flush_tlb(va: u64) {
     }
     // Getting TLB maintenance wrong means a stale translation, which is the memory-unsafety that
     // matters here rather than Rust's.
-    super::instructions::invlpg(va);
-    shoot_down_others(va);
+    super::instructions::invlpg(va.get());
+    shoot_down_others(va.get());
     crate::arch::interrupts::restore(interrupts_were_enabled);
 }
 
 /// Translate a kernel virtual address through the live kernel tables.
 pub fn translate(va: u64) -> Option<(u64, Flags)> {
     let _guard = KERNEL_MMU.lock();
-    kernel_mapper().translate(va)
+    kernel_mapper()
+        .translate(VirtualCpuAddress::new(va))
+        .map(|(pa, flags)| (pa.get(), flags))
 }
 
 /// **Is this kernel address mapped, asked without taking a lock?**
@@ -252,8 +255,8 @@ pub fn translate(va: u64) -> Option<(u64, Flags)> {
 /// lost the machine must not block on a lock whose holder might be the thread that just died. Same
 /// disposition and same caller (`stack::print_text_words`) as the RISC-V twin.
 pub(crate) fn is_mapped(va: u64) -> bool {
-    let root = KERNEL_ROOT.load(Ordering::Relaxed);
-    if root == 0 {
+    let root = PhysicalMemoryAddress::new(KERNEL_ROOT.load(Ordering::Relaxed));
+    if root.get() == 0 {
         // Before `initialize`, the boot map covers the low 4 GiB three ways over and nothing is a
         // hole.
         return true;
@@ -261,5 +264,5 @@ pub(crate) fn is_mapped(va: u64) -> bool {
     // SAFETY: `root` is the live kernel root; the direct map makes `phys_to_ptr` valid; a translate
     // allocates nothing, so the `|| None` allocator is never called.
     let mapper = unsafe { Mapper::<_, _, Ia32e>::new(root, Half::High, || None, phys_to_ptr) };
-    mapper.translate(va).is_some()
+    mapper.translate(VirtualCpuAddress::new(va)).is_some()
 }

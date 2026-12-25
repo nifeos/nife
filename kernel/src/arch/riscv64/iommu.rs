@@ -614,14 +614,14 @@ pub(crate) fn for_each_reserved_region(
 ) {
     if remaps_messages() {
         each(page_tables::domain::DirectMemoryAccessRegion {
-            base: MSI_WINDOW_BASE,
+            base: memory_address_kinds::PhysicalMemoryAddress::new(MSI_WINDOW_BASE),
             size: MSI_WINDOW_IDENTITIES << 12,
             writable: true,
         });
     } else if let Some(aia) = crate::memory::advanced_interrupt_architecture() {
         let files = aia.interrupt_files.region;
         each(page_tables::domain::DirectMemoryAccessRegion {
-            base: files.start(),
+            base: memory_address_kinds::PhysicalMemoryAddress::new(files.start()),
             size: files.size_bytes(),
             writable: true,
         });

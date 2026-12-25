@@ -76,10 +76,14 @@ fn the_interrupt_fields_are_what_table_7_says() {
 
     let root: u64 = kani::any();
     let domain: u16 = kani::any();
-    if let Some(entry) = page_tables::AmdVi::device_table_entry(root, domain) {
+    if let Some(entry) =
+        page_tables::AmdVi::device_table_entry(PhysicalMemoryAddress::new(root), domain)
+    {
         assert!(entry[2] & DTE_INTERRUPT_FIELDS == 0);
     }
-    if let Some(entry) = page_tables::AmdVi::blocked_device_table_entry(root) {
+    if let Some(entry) =
+        page_tables::AmdVi::blocked_device_table_entry(PhysicalMemoryAddress::new(root))
+    {
         assert!(entry[2] & DTE_INTERRUPT_FIELDS == 0);
     }
     assert!(DTE_INTERRUPTS_ABORTED & !DTE_INTERRUPT_FIELDS == 0);
