@@ -375,6 +375,8 @@ by design: #2416's handoff crosses a live swap and #2512's page is read by publi
   rule does not read, that move is missed.
 """
 import collections
+import contextlib
+import io
 import itertools
 import json
 import os
@@ -1649,7 +1651,8 @@ class BaseTree:
     """The paths at one revision, the text of its Cargo.toml and Cargo.lock files and the target of
     each symbolic link (`links`, each submodule there as a link to `GITLINK`; a link named like a
     manifest or lock is read as one too), read once
-    and shared by rule 2 (`known_deps_from_git`) and rule 3 (`pinned_constants_from_git`). Blobs
+    and shared by rule 1 (`abi_pins_from_git`), rule 2 (`known_deps_from_git`) and rule 3
+    (`pinned_constants_from_git`). Blobs
     are read in one `git cat-file --batch` and kept by id in `blobs`, which the caller may share
     across revisions, so a manifest unchanged between merge bases is read once."""
 
@@ -3156,6 +3159,21 @@ FIXTURES = [
     ("abi: moho_abi from a short rev fires",
      _abi_manifest(_abi_line('a' * 12), _abi_line(ABI_OLD)), 'abi-surface',
      None, None, _stub_abi()),
+
+    ("abi: a lock whose rev is not its locked commit fires",
+     _abi_lock(_abi_package('-', ABI_OLD)
+               + _abi_package('+', ABI_OLD).replace(f'#{ABI_OLD}', f'#{ABI_NEW}')),
+     'abi-surface', None, None, _stub_abi()),
+
+    ("abi: moho_abi taken from the workspace entry stays quiet",
+     _abi_manifest('moho_abi = { workspace = true }'), None,
+     # The base holds the line, so rule 2 does not ask either.
+     KnownDeps(manifests=['[dependencies]\nmoho_abi = { workspace = true }\n']),
+     None, _stub_abi()),
+
+    ("abi: another package renamed to moho_abi stays quiet",
+     _abi_manifest(_abi_line(ABI_NEW, extra='package = "other", ')), None,
+     None, None, _stub_abi(ABI_TABLE_TEXT.replace('EXIT = 0', 'EXIT = 9'))),
 
     ("abi: a renamed dependency on moho_abi is read",
      _abi_manifest(_abi_line(ABI_NEW, name='abi', extra='package = "moho_abi", ')),
@@ -6788,6 +6806,43 @@ def selftest():
         print(f"  {'ok  ' if ok else 'FAIL'}  dependency source: the checkout's attributes and settings do not hide a change")
         if not ok:
             bad.append(f"evaluate_against under hostile settings: {result!r}")
+        # The base's pins reach rule 1 from its manifests and its locks, by `--against` and by
+        # `--base-rev`. A pin the base has reads no table, so this uses no network.
+        os.makedirs(f'{tmp}/c_library')
+        with open(f'{tmp}/c_library/Cargo.toml', 'w') as handle:
+            handle.write(f'[dependencies]\n{_abi_line(ABI_OLD)}\n')
+        with open(f'{tmp}/Cargo.lock', 'w') as handle:
+            handle.write(_abi_package('', ABI_OLD) + _abi_package('', ABI_NEW, version='0.2.0'))
+        sh('add', 'c_library/Cargo.toml', 'Cargo.lock')
+        sh('commit', '-q', '-m', 'pins')
+        pinned_base = sh('rev-parse', 'HEAD').stdout.strip()
+        os.makedirs(f'{tmp}/crates/new')
+        with open(f'{tmp}/crates/new/Cargo.toml', 'w') as handle:
+            handle.write(f'[dependencies]\n{_abi_line(ABI_OLD)}\n')
+        sh('add', 'crates/new/Cargo.toml')
+        sh('commit', '-q', '-m', 'second crate')
+        second_crate = sh('rev-parse', 'HEAD').stdout.strip()
+        os.chdir(tmp)
+        stdin, printed = sys.stdin, io.StringIO()
+        try:
+            sources = abi_pins_from_git(pinned_base).sources
+            result = evaluate_against(pinned_base, second_crate)
+            sys.stdin = io.StringIO(sh(*DIFF_COMMAND, pinned_base, second_crate).stdout)
+            with contextlib.redirect_stdout(printed):
+                code = main(['--base-rev', pinned_base])
+        finally:
+            sys.stdin = stdin
+            os.chdir(cwd)
+        for name, got, want in (
+                ('abi: the base\'s pins are read from its manifests and locks',
+                 sources, {ABI_OLD, ABI_NEW}),
+                ('abi: --against gives the rule the base\'s pins', result, ([], [])),
+                ('abi: --base-rev gives the rule the base\'s pins',
+                 (code, printed.getvalue()), (1, ''))):
+            ok = got == want
+            print(f"  {'ok  ' if ok else 'FAIL'}  {name}")
+            if not ok:
+                bad.append(f"{name}: wanted {want!r}, got {got!r}")
     # The cited line: a file fires on its earliest unpaired line, and a new statement is cited in
     # its own file, not a moved one another file took the partner of.
     cited = [(path, detail) for _r, path, detail in evaluate('''\
