@@ -403,6 +403,46 @@ def selftest():
         os.environ["RELEASE_TAG_PINS_ROOT"] = remotes
         passed += 1
 
+        # 10. A .git suffix is parsed, not skipped: a wrong commit still fails.
+        repo, sha = producer("dotgit")
+        git(repo, "tag", "v9.0.0")
+        wrong = ("0" if sha[0] != "0" else "1") + sha[1:]
+        root, base = consumer(
+            "dotgit",
+            lockfile([]),
+            lockfile([("dotgit", "9.0.0", tag_source("dotgit.git", "v9.0.0", wrong))]),
+        )
+        code, out, err = run(root, base)
+        assert code == 1, (code, out, err)
+        assert "dotgit" in err and "is not tag" in err, err
+        passed += 1
+
+        # 11. A percent-encoded tag decodes and passes at the producer's tag.
+        repo, sha = producer("percent")
+        git(repo, "tag", "v3.1.0+build")
+        root, base = consumer(
+            "percent",
+            lockfile([]),
+            lockfile([("percent", "3.1.0+build", tag_source("percent", "v3.1.0%2Bbuild", sha))]),
+        )
+        code, out, err = run(root, base)
+        assert code == 0, (code, out, err)
+        assert "1 moved" in out, out
+        passed += 1
+
+        # 12. A <package>-v<version> tag is accepted.
+        repo, sha = producer("prefixed")
+        git(repo, "tag", "prefixed-v2.0.0")
+        root, base = consumer(
+            "prefixed",
+            lockfile([]),
+            lockfile([("prefixed", "2.0.0", tag_source("prefixed", "prefixed-v2.0.0", sha))]),
+        )
+        code, out, err = run(root, base)
+        assert code == 0, (code, out, err)
+        assert "1 moved" in out, out
+        passed += 1
+
         if old_root is None:
             os.environ.pop("RELEASE_TAG_PINS_ROOT", None)
         else:
