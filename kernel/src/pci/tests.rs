@@ -351,7 +351,7 @@ fn only_the_vl805_is_held_to_thirty_six_dma_bits() {
 /// and reads no bridge register past BAR 1 as a BAR: the bridge here has primary bus 4, whose low
 /// bits read as a 64-bit BAR's.
 ///
-/// Falsification: attested 2026-12-26. With a bridge given six BARs, the last case was counted.
+/// Falsification: replayable `kernel/falsifications/pci.tests.the_census_counts_only_bars_the_kernel_cannot_take.patch`
 #[test_case]
 fn the_census_counts_only_bars_the_kernel_cannot_take() {
     let ram = crate::memory::ram_regions()
