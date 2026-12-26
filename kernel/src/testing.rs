@@ -31,7 +31,9 @@ use crate::{print, println};
 ///
 /// # BUGS
 ///
-/// A filtered run is not the suite: whole-suite ceilings cannot fail in it, and a test that passes
+/// A filtered run is not the suite: a whole-suite ceiling can fail where the suite passes,
+/// because work the suite did early (wiring a service on first use) runs under the selected
+/// test's frames and can measure deeper than the suite's own maximum, and a test that passes
 /// only after another can fail alone. See nifeos/record:notes/kernel-test-harness.md.
 const TEST_FILTER: &str = env!("NIFE_TEST_FILTER");
 
