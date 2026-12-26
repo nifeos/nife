@@ -98,6 +98,9 @@ pub const KERNEL_VA_BASE: u64 = 0xffff_0000_0000_0000;
 /// `THREAD_STACK_AREA_PHYSICAL_BASE` has these addresses as its names, so
 /// `direct_map_address_is_own` refuses it.
 ///
+/// A RAM region overlapping the physical range whose direct-map addresses are the thread-stack
+/// area is refused at boot in `initialize`.
+///
 /// Name: provisional (milestone 161 (the `x86_64` kernel port)): this was a portable expression in
 /// `thread.rs` (`KERNEL_VA_BASE | 0x10_0000_0000`) until `x86_64` arrived, where the expression is
 /// not merely wrong but a no-op -- `KERNEL_VA_BASE` there already has every bit of `0x10_0000_0000`
@@ -126,6 +129,13 @@ const THREAD_STACK_AREA_BYTES: u64 = 1 << 30;
 /// The physical base whose direct-map addresses overlap [`THREAD_STACK_AREA`].
 const THREAD_STACK_AREA_PHYSICAL_BASE: u64 = THREAD_STACK_AREA - KERNEL_VA_BASE;
 
+/// Whether the physical range `[physical_start, physical_end)` overlaps the physical range whose
+/// direct-map addresses are [`THREAD_STACK_AREA`].
+const fn overlaps_thread_stack_area(physical_start: u64, physical_end: u64) -> bool {
+    physical_start < THREAD_STACK_AREA_PHYSICAL_BASE + THREAD_STACK_AREA_BYTES
+        && physical_end > THREAD_STACK_AREA_PHYSICAL_BASE
+}
+
 // Thread stacks fit in the area the constant above bounds.
 const _: () = assert!(
     crate::sched::MAXIMUM_THREADS as u64 * crate::thread::STACK_SLOT_SPAN
@@ -140,9 +150,28 @@ const _: () = assert!(
 /// Name: provisional, minted by lane nifeos/nife#5401 (2026-12-26 UTC). The same name on all
 /// three architectures.
 pub(crate) const fn direct_map_address_is_own(physical_start: u64, physical_end: u64) -> bool {
-    physical_end <= DIRECT_MAP_LIMIT
-        && (physical_end <= THREAD_STACK_AREA_PHYSICAL_BASE
-            || physical_start >= THREAD_STACK_AREA_PHYSICAL_BASE + THREAD_STACK_AREA_BYTES)
+    physical_end <= DIRECT_MAP_LIMIT && !overlaps_thread_stack_area(physical_start, physical_end)
+}
+
+/// Whether the RAM region `[start, start + size)` overlaps the physical range whose direct-map
+/// addresses are [`THREAD_STACK_AREA`].
+fn ram_region_collides_with_the_thread_stack_area(start: u64, size: u64) -> bool {
+    overlaps_thread_stack_area(start, start.saturating_add(size))
+}
+
+/// Panic if any RAM region collides with the thread-stack area in the direct map.
+///
+/// Called first in [`initialize`], before any frame is mapped. See `THREAD_STACK_AREA`.
+fn refuse_ram_colliding_with_the_thread_stack_area() {
+    for (start, size) in memory::ram_regions() {
+        let end = start.saturating_add(size);
+        assert!(
+            !ram_region_collides_with_the_thread_stack_area(start, size),
+            "RAM {start:#x}..{end:#x} overlaps the physical range {:#x}..{:#x} whose direct-map addresses are the thread-stack area at {THREAD_STACK_AREA:#x}: thread-stack collision with the direct map (arch/aarch64/mmu.rs)",
+            THREAD_STACK_AREA_PHYSICAL_BASE,
+            THREAD_STACK_AREA_PHYSICAL_BASE + THREAD_STACK_AREA_BYTES,
+        );
+    }
 }
 
 /// The PL011. Mapped as **device** memory, and that word is load-bearing.
@@ -168,6 +197,7 @@ pub fn phys_to_ptr(pa: PhysicalMemoryAddress) -> *mut PageTable {
 /// Name: provisional. Spelled out under the `init` ruling of 2026-10-26 (UTC), in
 /// nifeos/record:design/naming/acronyms-and-abbreviations.md.
 pub fn initialize() {
+    refuse_ram_colliding_with_the_thread_stack_area();
     let root = memory::alloc()
         .expect("no frame for the root page table")
         .physical_address();
@@ -1380,6 +1410,38 @@ mod tests {
         mmu::unmap_page(VirtualCpuAddress::new(test_va)).expect("cleanup");
         crate::memory::free(a);
         crate::memory::free(b);
+    }
+
+    /// The test covers 66 GiB of RAM reaching the thread-stack area and 60 GiB ending below it. It
+    /// covers the overlap predicate only and not the call in `initialize`; attested 2026-12-26:
+    /// booting with `NIFE_MEMORY=66G` panics with `thread-stack collision with the direct map`.
+    ///
+    /// Falsification: replayable `kernel/falsifications/arch.aarch64.mmu.tests.ram_in_the_thread_stack_area_is_refused.patch`
+    #[test_case]
+    fn ram_in_the_thread_stack_area_is_refused() {
+        let start = 1 << 30;
+        assert!(
+            super::ram_region_collides_with_the_thread_stack_area(start, 66 << 30),
+            "66 GiB of RAM reaching the thread-stack area was not refused"
+        );
+        assert!(
+            !super::ram_region_collides_with_the_thread_stack_area(start, 60 << 30),
+            "60 GiB of RAM ending below the thread-stack area was refused"
+        );
+        let base = super::THREAD_STACK_AREA_PHYSICAL_BASE;
+        let bytes = super::THREAD_STACK_AREA_BYTES;
+        assert!(
+            !super::overlaps_thread_stack_area(0, base),
+            "a region ending at the thread-stack area was refused"
+        );
+        assert!(
+            super::overlaps_thread_stack_area(base, base + 0x1000),
+            "a region starting at the thread-stack area was not refused"
+        );
+        assert!(
+            !super::overlaps_thread_stack_area(base + bytes, base + bytes + 0x1000),
+            "a region starting just past the thread-stack area was refused"
+        );
     }
 
     /// Changing a mapping is forced through break-before-make.
