@@ -137,6 +137,36 @@ fn the_direct_map_check_accepts_the_device_window() {
     );
 }
 
+/// The test covers 66 GiB of RAM reaching the thread-stack area and 60 GiB ending below it.
+///
+/// Falsification: replayable `kernel/falsifications/arch.riscv64.mmu.tests.ram_in_the_thread_stack_area_is_refused.patch`
+#[test_case]
+fn ram_in_the_thread_stack_area_is_refused() {
+    let start = 1 << 30;
+    assert!(
+        super::ram_region_collides_with_the_thread_stack_area(start, 66 << 30),
+        "66 GiB of RAM reaching the thread-stack area was not refused"
+    );
+    assert!(
+        !super::ram_region_collides_with_the_thread_stack_area(start, 60 << 30),
+        "60 GiB of RAM ending below the thread-stack area was refused"
+    );
+    let base = super::THREAD_STACK_AREA_PHYSICAL_BASE;
+    let bytes = super::THREAD_STACK_AREA_BYTES;
+    assert!(
+        !super::overlaps_thread_stack_area(0, base),
+        "a region ending at the thread-stack area was refused"
+    );
+    assert!(
+        super::overlaps_thread_stack_area(base, base + 0x1000),
+        "a region starting at the thread-stack area was not refused"
+    );
+    assert!(
+        !super::overlaps_thread_stack_area(base + bytes, base + bytes + 0x1000),
+        "a region starting just past the thread-stack area was refused"
+    );
+}
+
 /// The guard page is unmapped and the pages either side of it are mapped, so a linker-script edit
 /// that moved `__stack_guard` fails here.
 #[test_case]
