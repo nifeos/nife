@@ -370,18 +370,42 @@ fn ring_flags(seq: u64) -> u8 {
         .0
 }
 
+/// The flags of the first record at or after `from` in the kernel's ring whose text is `line`.
+/// Another core's line can take any sequence number, so a test finds its own by text.
+fn ring_flags_of(from: u64, line: &str) -> u8 {
+    let mut text = [0u8; system_log_contract::record::TEXT_MAXIMUM];
+    let mut seq = from;
+    loop {
+        let (next, record) = crate::kernel_log::test_read(seq, &mut text);
+        assert!(seq < next, "the ring holds no record of {line:?}");
+        if let Some((flags, length)) = record
+            && &text[..length] == line.as_bytes()
+        {
+            return flags;
+        }
+        seq += 1;
+    }
+}
+
 /// **A held line waits for the drainer, and a stalled drainer gets the counted fallback**
 /// (milestone 342 (the kernel and the `console` server drive one UART from two address spaces),
 /// §175 (where the kernel's own output goes)'s ruling B "with a fallback").
 ///
 /// The test plays the drainer by writing the cursor page itself. With a drainer attached and
-/// caught up, a `println!` reaches the ring and not the UART (`console::bytes_written` does not
-/// move). Left unread past `STALL_NANOSECONDS`, the next line finds the drainer stalled: it prints the
-/// held line and itself, flags both `DIRECT`, and counts two fallbacks.
+/// caught up, a `println!` reaches the ring and not the UART: the capture around it holds no probe
+/// line. Left unread past `STALL_NANOSECONDS`, the next line finds the drainer stalled: it prints
+/// the held line and itself, flags both `DIRECT`, and counts two fallbacks. The test finds its own
+/// ring records by their text and bounds the fallback count by the lines recorded since the held
+/// line, so another line, such as an unrouted interrupt's (`[interrupt] unexpected interrupt
+/// <intid>, masked` on aarch64), does not fail it.
+///
+/// Falsification: replayable `system_tests/falsifications/user.system_log_tests.a_held_line_waits_for_its_drainer_and_a_stalled_drainer_falls_back_counted.patch`
 #[test_case]
 fn a_held_line_waits_for_its_drainer_and_a_stalled_drainer_falls_back_counted() {
     use system_log_contract::kernel_ring::DETACHED;
     use system_log_contract::record::flags;
+
+    use crate::testing::capture_console;
     // The interactive boot publishes the ring as it builds the progenitor; the test kernel builds
     // none, so it publishes here. Idempotent, and every later line simply also lands in the ring.
     crate::kernel_log::publish();
@@ -392,36 +416,51 @@ fn a_held_line_waits_for_its_drainer_and_a_stalled_drainer_falls_back_counted() 
     let (next, _) = crate::kernel_log::test_read(0, &mut text);
     let fallbacks = crate::kernel_log::fallback_count();
     crate::kernel_log::test_set_cursor(next);
-    let written = crate::console::bytes_written();
-    crate::println!("  kernel log probe: held for the drainer");
-    let held_written = crate::console::bytes_written();
-    let held_flags = ring_flags(next);
-    spin_for(crate::kernel_log::STALL_NANOSECONDS + 100_000_000);
-    crate::println!("  kernel log probe: after the stall");
-    let after_written = crate::console::bytes_written();
-    let (flags_then, flags_now) = (ring_flags(next), ring_flags(next + 1));
+    let held_line = "  kernel log probe: held for the drainer";
+    let mut held_printed_early = false;
+    capture_console(
+        || crate::println!("{held_line}"),
+        |captured| held_printed_early = captured.contains(held_line),
+    );
+    let held_flags = ring_flags_of(next, held_line);
+    let after_line = "  kernel log probe: after the stall";
+    let mut both_printed = false;
+    // `stall_tick` can print the held line during the wait, so the capture covers the wait too.
+    capture_console(
+        || {
+            spin_for(crate::kernel_log::STALL_NANOSECONDS + 100_000_000);
+            crate::println!("{after_line}");
+        },
+        |captured| {
+            both_printed = captured
+                .find(held_line)
+                .is_some_and(|at| captured[at + held_line.len()..].contains(after_line));
+        },
+    );
+    let flags_then = ring_flags_of(next, held_line);
+    let flags_now = ring_flags_of(next, after_line);
     let counted = crate::kernel_log::fallback_count() - fallbacks;
+    // Read after the count: another core's line can add a record, and at most one fallback for it.
+    let recorded = crate::kernel_log::test_read(0, &mut text).0 - next;
     crate::kernel_log::test_set_cursor(DETACHED);
 
-    assert_eq!(
-        held_written, written,
+    assert!(
+        !held_printed_early,
         "a line held for a live drainer reached the UART anyway"
     );
     assert_eq!(held_flags & flags::DIRECT, 0);
     assert_ne!(held_flags & flags::KERNEL, 0);
-    let both = "  kernel log probe: held for the drainer\n  kernel log probe: after the stall\n";
-    assert_eq!(
-        after_written - held_written,
-        both.len() as u64,
-        "the fallback did not print both lines"
-    );
+    assert!(both_printed, "the fallback did not print both lines");
     assert_ne!(
         flags_then & flags::DIRECT,
         0,
         "the caught-up line was not flagged DIRECT"
     );
     assert_ne!(flags_now & flags::DIRECT, 0);
-    assert_eq!(counted, 2);
+    assert!(
+        (2..=recorded).contains(&counted),
+        "{counted} fallbacks counted for {recorded} lines"
+    );
 }
 
 /// **A stalled drainer's last line reaches the wire with nothing printed after it** (milestone
