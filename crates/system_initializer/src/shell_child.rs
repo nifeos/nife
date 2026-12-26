@@ -13,7 +13,7 @@
 //!
 //! - The child's process region is charged to the console's ceiling, and a `free` before and after
 //!   a child sees the same parent ledger, the pages having been returned: neither reading tells
-//!   that charge from a job-pool split.
+//!   that charge from a held job's region.
 //!
 //! Name: provisional (milestone 52's lane, 2026-12-11 UTC).
 
