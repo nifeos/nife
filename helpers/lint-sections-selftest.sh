@@ -503,6 +503,9 @@ run9() { # label mode ratchet-exit ratchet-stderr
     set +e
     (
         cd "$fixture_root" || exit 99
+        # A fresh top-level script/lint: clear the outer lint section's variables, so the fixture
+        # script dispatches to the copied helper instead of running as a section itself.
+        unset LINT_SECTION LINT_NO_CARGO
         PATH="$work/bin:$PATH"
         OUT="$r_out"
         SEC9_RATCHET_LOG="$r_log"
