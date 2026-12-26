@@ -128,13 +128,22 @@ const _: () = {
     assert!(DEVICE_WINDOW_PA + DEVICE_WINDOW_SIZE == 1 << 40);
     assert!(DEVICE_WINDOW_PA >= DIRECT_MAP_LIMIT);
     // The window round-trips at both edges, and the direct map at its last page.
-    assert!(virt_to_phys(phys_to_virt(DEVICE_WINDOW_PA)) == DEVICE_WINDOW_PA);
+    assert!(
+        virt_to_phys(VirtualCpuAddress::new(phys_to_virt(DEVICE_WINDOW_PA))).get()
+            == DEVICE_WINDOW_PA
+    );
     assert!(phys_to_virt(DEVICE_WINDOW_PA) == DEVICE_WINDOW_VA);
     assert!(
-        virt_to_phys(phys_to_virt(DEVICE_WINDOW_PA + DEVICE_WINDOW_SIZE - 1))
+        virt_to_phys(VirtualCpuAddress::new(phys_to_virt(
+            DEVICE_WINDOW_PA + DEVICE_WINDOW_SIZE - 1
+        )))
+        .get()
             == DEVICE_WINDOW_PA + DEVICE_WINDOW_SIZE - 1
     );
-    assert!(virt_to_phys(phys_to_virt(DIRECT_MAP_LIMIT - 1)) == DIRECT_MAP_LIMIT - 1);
+    assert!(
+        virt_to_phys(VirtualCpuAddress::new(phys_to_virt(DIRECT_MAP_LIMIT - 1))).get()
+            == DIRECT_MAP_LIMIT - 1
+    );
     assert!(phys_to_virt(DIRECT_MAP_LIMIT - 1) < DEVICE_WINDOW_VA);
     // Every console address a machine can choose is nameable.
     assert!(
@@ -322,12 +331,13 @@ fn refuse_unnameable_ram() {
 }
 
 /// Kernel-virtual to physical. The inverse of [`phys_to_virt`].
-pub const fn virt_to_phys(va: u64) -> u64 {
-    if va >= DEVICE_WINDOW_VA {
+pub const fn virt_to_phys(va: VirtualCpuAddress) -> PhysicalMemoryAddress {
+    let va = va.get();
+    PhysicalMemoryAddress::new(if va >= DEVICE_WINDOW_VA {
         va - DEVICE_WINDOW_VA + DEVICE_WINDOW_PA
     } else {
         va - KERNEL_VA_BASE
-    }
+    })
 }
 
 /// A physical page-table address as a kernel pointer through the direct map.
@@ -527,8 +537,8 @@ fn table_frame() -> Option<PhysicalMemoryAddress> {
 fn map_everything(m: &mut KernelMapper) -> Result<(), MapError> {
     // 1. The direct map of RAM, less the kernel image: the mapper refuses to overwrite, and the
     //    image's sections get tighter permissions below.
-    let image_lo = virt_to_phys(image_start());
-    let image_hi = virt_to_phys(image_end());
+    let image_lo = virt_to_phys(VirtualCpuAddress::new(image_start())).get();
+    let image_hi = virt_to_phys(VirtualCpuAddress::new(image_end())).get();
     for (start, size) in memory::ram_regions() {
         let end = start + size;
         direct_map(m, start, image_lo.min(end), Flags::kernel_data())?;
@@ -682,8 +692,8 @@ fn map_range(
         return Ok(());
     }
     let pages = (va_end - va_start).div_ceil(PAGE_SIZE);
-    let pa = PhysicalMemoryAddress::new(virt_to_phys(va_start));
-    m.map_range(VirtualCpuAddress::new(va_start), pa, pages, flags)
+    let va = VirtualCpuAddress::new(va_start);
+    m.map_range(va, virt_to_phys(va), pages, flags)
 }
 
 /// `map_everything`'s step 6d: the JH7110 Ethernet ports' registers and the syscon pages their
@@ -815,7 +825,11 @@ fn verify(m: &KernelMapper) {
     let here = initialize as *const () as u64;
     let (pa, flags) =
         at(here).expect("the code switching tables is not mapped: we would die on the next fetch");
-    assert_eq!(pa, virt_to_phys(here), "our .text maps to the wrong frame");
+    assert_eq!(
+        pa,
+        virt_to_phys(VirtualCpuAddress::new(here)).get(),
+        "our .text maps to the wrong frame"
+    );
     assert!(
         flags.is_kernel_executable(),
         "our own .text is not executable"

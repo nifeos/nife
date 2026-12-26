@@ -20,6 +20,8 @@
 
 use core::sync::atomic::{AtomicU64, Ordering};
 
+use memory_address_kinds::{PhysicalMemoryAddress, VirtualCpuAddress};
+
 /// The bytes one PML4 slot maps: 512 GiB.
 const PML4_SLOT_BYTES: u64 = 1 << 39;
 
@@ -275,8 +277,9 @@ pub(crate) const fn direct_map_address_is_own(_physical_start: u64, physical_end
 /// panics in every build; past the map's end it would return a physical address the map does not
 /// reach. A debug build names the address in either case.
 #[inline(always)]
-pub fn virt_to_phys(va: u64) -> u64 {
-    if va >= KERNEL_VA_BASE {
+pub fn virt_to_phys(va: VirtualCpuAddress) -> PhysicalMemoryAddress {
+    let va = va.get();
+    PhysicalMemoryAddress::new(if va >= KERNEL_VA_BASE {
         va - KERNEL_VA_BASE
     } else {
         debug_assert!(
@@ -289,7 +292,7 @@ pub fn virt_to_phys(va: u64) -> u64 {
             "virt_to_phys({va:#x}) lies past the direct map's end"
         );
         pa
-    }
+    })
 }
 
 /// COM1's I/O port on every x86 machine since the PC/AT, and on QEMU's `q35`. Not an address in the
@@ -330,7 +333,7 @@ pub(crate) const PCI_ECAM_PHYS: u64 = 0xb000_0000;
 pub(crate) const PCI_ECAM_BUSES: u16 = 1;
 
 /// A page table at physical address `pa`, reached through the direct map.
-pub fn phys_to_ptr(pa: memory_address_kinds::PhysicalMemoryAddress) -> *mut page_tables::PageTable {
+pub fn phys_to_ptr(pa: PhysicalMemoryAddress) -> *mut page_tables::PageTable {
     phys_to_virt(pa.get()) as *mut page_tables::PageTable
 }
 
@@ -358,8 +361,14 @@ mod tests {
             "the map from {base:#x} runs past the window's end {window_end:#x}"
         );
         assert_eq!(phys_to_virt(0x1000), base + 0x1000);
-        assert_eq!(virt_to_phys(phys_to_virt(0x1000)), 0x1000);
-        assert_eq!(virt_to_phys(KERNEL_VA_BASE + 0x1000), 0x1000);
+        assert_eq!(
+            virt_to_phys(VirtualCpuAddress::new(phys_to_virt(0x1000))),
+            PhysicalMemoryAddress::new(0x1000)
+        );
+        assert_eq!(
+            virt_to_phys(VirtualCpuAddress::new(KERNEL_VA_BASE + 0x1000)),
+            PhysicalMemoryAddress::new(0x1000)
+        );
     }
 
     /// The live kernel root holds the table's regions and nothing else in the kernel half: the

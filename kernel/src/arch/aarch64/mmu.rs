@@ -115,8 +115,8 @@ pub const fn phys_to_virt(pa: u64) -> u64 {
     pa | KERNEL_VA_BASE
 }
 
-pub const fn virt_to_phys(va: u64) -> u64 {
-    va & !KERNEL_VA_BASE
+pub const fn virt_to_phys(va: VirtualCpuAddress) -> PhysicalMemoryAddress {
+    PhysicalMemoryAddress::new(va.get() & !KERNEL_VA_BASE)
 }
 
 /// The first physical address the 48-bit kernel half cannot name: at or above it two physical
@@ -295,8 +295,8 @@ fn table_frame() -> Option<PhysicalMemoryAddress> {
 fn map_everything(m: &mut KernelMapper) -> Result<(), MapError> {
     // 1. The direct map, never executable, skipping the kernel image. The mapper refuses to
     //    overwrite, so an ordering mistake is an error rather than a wrong permission.
-    let image_lo = virt_to_phys(image_start());
-    let image_hi = virt_to_phys(image_end());
+    let image_lo = virt_to_phys(VirtualCpuAddress::new(image_start())).get();
+    let image_hi = virt_to_phys(VirtualCpuAddress::new(image_end())).get();
 
     for (start, size) in memory::ram_regions() {
         let end = start + size;
@@ -442,8 +442,8 @@ fn map_range(
         return Ok(());
     }
     let pages = (va_end - va_start).div_ceil(PAGE_SIZE);
-    let pa = PhysicalMemoryAddress::new(virt_to_phys(va_start));
-    m.map_range(VirtualCpuAddress::new(va_start), pa, pages, flags)
+    let va = VirtualCpuAddress::new(va_start);
+    m.map_range(va, virt_to_phys(va), pages, flags)
 }
 
 /// Map a range of *physical* addresses into the direct map at `pa | KERNEL_VA_BASE`.
@@ -482,7 +482,11 @@ fn verify(m: &KernelMapper) {
     let here = initialize as *const () as u64;
     let (pa, flags) =
         at(here).expect("the code switching tables is not mapped: we would die on the next fetch");
-    assert_eq!(pa, virt_to_phys(here), "our .text maps to the wrong frame");
+    assert_eq!(
+        pa,
+        virt_to_phys(VirtualCpuAddress::new(here)).get(),
+        "our .text maps to the wrong frame"
+    );
     assert!(
         flags.is_kernel_executable(),
         "our own .text is not executable"
@@ -497,7 +501,11 @@ fn verify(m: &KernelMapper) {
     // SAFETY: reads a register.
     unsafe { core::arch::asm!("mov {}, sp", out(reg) sp, options(nomem, nostack)) };
     let (pa, flags) = at(sp).expect("the stack is not mapped");
-    assert_eq!(pa, virt_to_phys(sp), "the stack maps to the wrong frame");
+    assert_eq!(
+        pa,
+        virt_to_phys(VirtualCpuAddress::new(sp)).get(),
+        "the stack maps to the wrong frame"
+    );
     assert!(flags.is_writable(), "the stack is not writable");
 
     // The UART. Without it we cannot say anything, including why we died.
@@ -1204,14 +1212,16 @@ mod tests {
     ///
     #[test_case]
     fn the_direct_map_reaches_physical_memory() {
+        use memory_address_kinds::VirtualCpuAddress;
+
         use crate::arch::mmu::{phys_to_virt, virt_to_phys};
 
         let frame = crate::memory::alloc().expect("out of memory");
         let va = phys_to_virt(frame.physical_address().get());
 
         assert_eq!(
-            virt_to_phys(va),
-            frame.physical_address().get(),
+            virt_to_phys(VirtualCpuAddress::new(va)),
+            frame.physical_address(),
             "the transform is not reversible"
         );
 
@@ -1261,12 +1271,14 @@ mod tests {
     /// `translate` reads `TTBR1_EL1` back out of the CPU and walks from there.
     #[test_case]
     fn kernel_text_is_executable_and_not_writable() {
+        use memory_address_kinds::VirtualCpuAddress;
+
         use crate::arch::mmu;
 
         let (pa, flags) = mmu::translate(mmu::text_start()).expect(".text is not mapped");
         assert_eq!(
             pa,
-            mmu::virt_to_phys(mmu::text_start()),
+            mmu::virt_to_phys(VirtualCpuAddress::new(mmu::text_start())).get(),
             ".text maps to the wrong frame"
         );
 

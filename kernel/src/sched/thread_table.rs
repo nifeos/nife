@@ -5,6 +5,8 @@
 //! Name: provisional (milestone 840's lane, 2026-10-11 UTC; §271 (the scheduler file splits into
 //! submodules of `sched`)).
 
+use memory_address_kinds::VirtualCpuAddress;
+
 use super::*;
 
 /// The most threads that were ever alive at once on this boot, which makes [`MAXIMUM_THREADS`] a
@@ -302,7 +304,9 @@ impl Threads {
         // aarch64 and riscv64)): a dead driver's route binds again.
         super::release_interrupts_owned_by(tid);
         if from_kmem {
-            crate::kmem::recycle(crate::arch::mmu::virt_to_phys(ptr as u64));
+            crate::kmem::recycle(
+                crate::arch::mmu::virt_to_phys(VirtualCpuAddress::new(ptr as u64)).get(),
+            );
         } else if let Some(region) = paid_by {
             // The slot is free, so the region's subtree holds one thread fewer.
             crate::memory_region::release_object(region, crate::memory_region::ObjectKind::Thread);

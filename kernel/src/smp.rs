@@ -385,7 +385,10 @@ pub(crate) fn bring_up_secondaries() {
     #[cfg(target_arch = "x86_64")]
     let entry = arch::secondary_boot_entry(secondary_boot as *const () as u64);
     #[cfg(not(target_arch = "x86_64"))]
-    let entry = arch::mmu::virt_to_phys(secondary_boot as *const () as u64);
+    let entry = arch::mmu::virt_to_phys(memory_address_kinds::VirtualCpuAddress::new(
+        secondary_boot as *const () as u64,
+    ))
+    .get();
 
     let mut started = 0;
     for id in 0..MAXIMUM_CPUS {
