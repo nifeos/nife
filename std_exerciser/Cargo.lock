@@ -5,7 +5,7 @@ version = 4
 [[package]]
 name = "byte_glob"
 version = "0.1.0-pre.3"
-source = "git+https://github.com/partsfoundry/byte_glob?rev=5e580786338eaab536f8c1aadaef17df7dcff3cc#5e580786338eaab536f8c1aadaef17df7dcff3cc"
+source = "git+https://github.com/partsfoundry/byte_glob?tag=v0.1.0-pre.3#5e580786338eaab536f8c1aadaef17df7dcff3cc"
 
 [[package]]
 name = "caretaker_start_conventions"

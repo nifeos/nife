@@ -54,7 +54,7 @@ installed_programs = { version = "0.1.0", path = "../installed_programs" }
 # `has_magic`, and only that. Whether an arbitrary word is a pattern at all is asked before anything
 # treats it as a path, so `echo a:b` prints text instead of being refused as a name. Expansion itself
 # is `grant_plan::expansion`; this crate moved the dependency off `user`, which no longer uses it.
-byte_glob = { version = "0.1.0-pre.3", git = "https://github.com/partsfoundry/byte_glob", rev = "5e580786338eaab536f8c1aadaef17df7dcff3cc" }
+byte_glob = { version = "0.1.0-pre.3", git = "https://github.com/partsfoundry/byte_glob", tag = "v0.1.0-pre.3" }
 
 # `index::Ranked` and `index::Found`, so `apropos`'s answer is rendered here with everything else
 # the user reads (milestone 40 phase 2). The *reading* of a shard is `manual`'s and needs a
