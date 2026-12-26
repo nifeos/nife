@@ -366,6 +366,19 @@ pub fn write_too_large_for_child(name: &[u8], needs: u64, room: u64, out: &mut d
     out(b" for a job; nothing was run\n");
 }
 
+/// **What an isolated child says of a pipeline line its slice cannot hold** (nifeos/nife#4773):
+/// `needs` is the line's held stage regions, pipe region and `--mem` grants in pages, and `room`
+/// what the child's slice has for a job line ([`spawn_protocol::isolated_child_job_pages`]).
+///
+/// Name: provisional.
+pub fn write_line_too_large_for_child(needs: u64, room: u64, out: &mut dyn FnMut(&[u8])) {
+    out(b"  refused: this line's stages need ");
+    write_num(needs, out);
+    out(b" pages and an isolated child has ");
+    write_num(room, out);
+    out(b" for a line; nothing was run\n");
+}
+
 /// **What the prompt says of a pipeline whose `std` stages the job pool cannot hold at once**
 /// (nifeos/nife#4773), before anything is spawned: `name` is the first stage that does not fit,
 /// `needs` its `std` region and `left` what the pool ([`program_table::JOB_POOL_PAGES`]) has after

@@ -5,7 +5,8 @@ use super::*;
 #[test]
 fn the_job_pool_check_reads_free_as_ci_printed_it() {
     // Run 37110045386's riscv64 transcript, verbatim: two stranded regions beside `free`'s own.
-    // The figure is the progenitor's pool then; the shell's budget carries its static pages too.
+    // The figure was the progenitor's pool then; the console session's arena carries the shell's
+    // held regions and static pages now.
     let leaked = "$ free\n                total        used        free\n\
                   Mem:        262144       84292      177852\n\
                   Yours:        2688         960        1728\n";

@@ -13,8 +13,8 @@
 //! # BUGS
 //!
 //! - A window whose `UNBIND` fails is never handed out again: it leaks for the life of the boot.
-//! - A window is only as free as the reaps that reach the progenitor: a job `job_undertaker` never
-//!   reaps, such as a screen-narrowed one behind a directory grant, keeps its window for the boot.
+//! - A window is only as free as the releases that reach the progenitor: a held job whose shell
+//!   never collects it keeps its window for the boot.
 
 /// The most windows a pool can track. The file service's pool has seven
 /// (`login_contract::DURABLE_WINDOW` is the last), so this is room, not a target.
