@@ -63,6 +63,11 @@ if [ -n "$COMMIT" ]; then
     git -C "$CLONE" checkout --quiet --detach "$COMMIT"
     RESOLVED="$(git -C "$CLONE" rev-parse HEAD)"
     set -- --config "patch.crates-io.jh7110_clock_and_reset.path=\"$CLONE\""
+    cargo metadata --format-version 1 --manifest-path "$TOOL/Cargo.toml" "$@" | python3 -I -c '
+import json, sys
+if not any(p["name"] == "jh7110_clock_and_reset" and p["source"] is None for p in json.load(sys.stdin)["packages"]):
+    sys.exit("build.sh: cargo did not take the clone; its version does not meet the one Cargo.toml asks for")
+'
 else
     RESOLVED="$(cargo metadata --locked --format-version 1 --manifest-path "$TOOL/Cargo.toml" | python3 -I -c '
 import json, os, sys

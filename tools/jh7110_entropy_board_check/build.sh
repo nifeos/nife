@@ -72,6 +72,11 @@ if [ -n "$COMMIT" ]; then
     git -C "$CLONE" checkout --quiet --detach "$COMMIT"
     RESOLVED="$(git -C "$CLONE" rev-parse HEAD)"
     set -- --config "patch.'https://github.com/partsfoundry/jh7110_entropy'.jh7110_entropy.path=\"$CLONE\""
+    cargo metadata --format-version 1 --manifest-path "$TOOL/Cargo.toml" "$@" | python3 -I -c '
+import json, sys
+if not any(p["name"] == "jh7110_entropy" and p["source"] is None for p in json.load(sys.stdin)["packages"]):
+    sys.exit("build.sh: cargo did not take the clone; its version does not meet the one Cargo.toml asks for")
+'
 else
     RESOLVED="$(sed -n 's|^source = "git+https://github.com/partsfoundry/jh7110_entropy?[^#]*#\([0-9a-f]*\)"$|\1|p' "$TOOL/Cargo.lock")"
 fi
