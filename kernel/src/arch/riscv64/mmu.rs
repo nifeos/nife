@@ -247,16 +247,17 @@ pub(crate) const PCI_INTERRUPT_NUMBER_BASE: u32 = 32;
 /// Physical to kernel-virtual: `pa + KERNEL_VA_BASE`, or [`DEVICE_WINDOW_VA`] onward inside the
 /// device window, by one branchless mask.
 ///
-/// `pa` must be below [`DIRECT_MAP_LIMIT`] or inside the window; any other address aliases another
-/// frame. [`refuse_unnameable_ram`] and `direct_map` check that at boot. See
-/// nifeos/record:notes/riscv-port/memory.md.
+/// `pa` must be below [`DIRECT_MAP_LIMIT`] or inside the window; any other address is a
+/// thread-stack address or aliases another frame. [`refuse_unnameable_ram`] and `direct_map` check
+/// that at boot. See nifeos/record:notes/riscv-port/memory.md.
 pub const fn phys_to_virt(pa: u64) -> u64 {
     (pa & ((1 << 38) - 1)) | KERNEL_VA_BASE
 }
 
 /// Whether [`phys_to_virt`] names `[pa_start, pa_end)` truthfully: the range lies wholly in the
-/// direct map (below [`DIRECT_MAP_LIMIT`]) or wholly in the device window. Anywhere else the mask
-/// aliases it onto some other physical address. Checked when mappings are built, never per call.
+/// direct map (below [`DIRECT_MAP_LIMIT`]) or wholly in the device window. Anywhere else the result
+/// is a thread-stack address or the mask aliases it onto some other physical address. Checked when
+/// mappings are built, never per call.
 const fn is_nameable(pa_start: u64, pa_end: u64) -> bool {
     pa_end <= DIRECT_MAP_LIMIT
         || (pa_start >= DEVICE_WINDOW_PA && pa_end <= DEVICE_WINDOW_PA + DEVICE_WINDOW_SIZE)
@@ -273,7 +274,8 @@ pub(crate) const fn direct_map_address_is_own(physical_start: u64, physical_end:
     is_nameable(physical_start, physical_end)
 }
 
-/// Panic if any RAM region reaches [`DIRECT_MAP_LIMIT`], where [`phys_to_virt`] would alias it.
+/// Panic if any RAM region reaches [`DIRECT_MAP_LIMIT`], where [`phys_to_virt`] would give it a
+/// thread-stack address or alias it.
 ///
 /// Called first in [`initialize`], before any frame is named through the direct map. A machine with
 /// that much RAM needs a second window or Sv48.
@@ -283,7 +285,7 @@ fn refuse_unnameable_ram() {
         assert!(
             end <= DIRECT_MAP_LIMIT,
             "RAM {start:#x}..{end:#x} reaches past the 254 GiB the Sv39 direct map can name; \
-             phys_to_virt would alias it (arch/riscv64/mmu.rs, DIRECT_MAP_LIMIT)"
+             phys_to_virt would give it a thread-stack address or alias it (arch/riscv64/mmu.rs, DIRECT_MAP_LIMIT)"
         );
     }
 }

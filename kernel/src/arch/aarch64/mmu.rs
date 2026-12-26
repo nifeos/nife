@@ -1448,6 +1448,10 @@ mod tests {
         );
         let base = super::THREAD_STACK_AREA_PHYSICAL_BASE;
         let bytes = super::THREAD_STACK_AREA_BYTES;
+        assert!(
+            super::ram_region_collides_with_the_thread_stack_area(base - bytes, 2 * bytes),
+            "RAM reaching the reserved top gigabyte was not refused"
+        );
         assert_eq!(
             base + bytes,
             super::DIRECT_MAP_LIMIT,
