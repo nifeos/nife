@@ -343,6 +343,12 @@ python3 -I helpers/crate_hardware_run.py --selftest >/dev/null
 # helpers/verify-parallel-selftest.sh proves the shards, the join and the one slot; the heavy-job
 # slots section above runs it, so it is not run twice.
 
+echo "==> script/cadence-check reads each scheduled workflow's own run history"
+# lint-scope: code
+# Stub gh and a scratch tree: one workflow's recent runs must not hide another's last success
+# (#5359), and a workflow that succeeded within 15 days reads live even with 100 failures since.
+helpers/cadence-check-selftest.sh >/dev/null
+
 echo "==> script/push believes origin's ref, not git's exit status"
 # lint-scope: code
 # A push that never landed has exited 141 and exited 0 alike (#2478), and no CI run pushes, so this

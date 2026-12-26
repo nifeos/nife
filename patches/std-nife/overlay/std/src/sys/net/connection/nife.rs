@@ -48,7 +48,9 @@
 //!   locked, a design from before std threads. Two threads on one socket can collide: two writers
 //!   overwrite each other's payload, a read and a write trample the frame, two readers can each
 //!   take one `RECEIVE` reply and read back the other's segment, and two UDP `send_to` calls share
-//!   the destination header, so a datagram can go to the other thread's address. Only a program
+//!   the destination header, so a datagram can go to the other thread's address, and a `send_to` can
+//!   overwrite the source before a `recv_from` on another thread reads it, so `recv_from` names the
+//!   wrong sender. Only a program
 //!   holding the process capability (to spawn) and sharing one socket by `Arc` or `&` is exposed:
 //!   `try_clone` refuses with `Unsupported`. notes/std/net.md has the account.
 //! - **An expired connect and a refused one are one answer on the wire**
@@ -93,7 +95,7 @@ fn page_frame_va(id: u64) -> u64 {
 // as the heap in `sys/alloc/nife`). It tracks which ids are in use, each open socket's capability,
 // each id's page (minted once per id and kept, so open/close cycles reuse the page without
 // re-mapping an already-mapped VA), a per-TCP-socket residual buffer (bytes net_stack delivered
-// into the frame that a short `read` could not take), and each UDP socket's peer/last destination.
+// into the frame that a short `read` could not take), and each UDP socket's connected peer.
 
 /// How many sockets this program holds at once. The PAL's own bound, not the wire's: ids are local.
 /// Six, the number the wire allowed before §255, because each id keeps a page minted from the
@@ -114,10 +116,8 @@ struct Slot {
     res_off: usize,
     res_len: usize,
     res: [u8; MAXIMUM_PAYLOAD_BYTES],
-    // UDP: the connected peer (set by `connect`) and the most recent send destination, used as the
-    // reported source of `recv_from` since the contract's RECEIVE does not carry the datagram source.
+    // UDP: the connected peer set by `connect`.
     peer: Option<(Ipv4Addr, u16)>,
-    last_dst: Option<(Ipv4Addr, u16)>,
     /// `set_read_timeout`'s duration, sent as each `RECEIVE`'s wait bound; `None` waits the net
     /// server's own bound.
     read_timeout: Option<Duration>,
@@ -133,7 +133,6 @@ impl Slot {
             res_len: 0,
             res: [0; MAXIMUM_PAYLOAD_BYTES],
             peer: None,
-            last_dst: None,
             read_timeout: None,
         }
     }
@@ -197,7 +196,6 @@ fn alloc_id() -> Option<u64> {
             slots[i].res_len = 0;
             slots[i].peer = None;
             slots[i].read_timeout = None;
-            slots[i].last_dst = None;
             // SAFETY: as above; advance so the next open prefers a different id (and port).
             unsafe { *REG.next.get() = (i + 1) % SOCKETS };
             return Some(i as u64);
@@ -245,6 +243,25 @@ fn set_dst(id: u64, ip: Ipv4Addr, port: u16) {
     // Port, little-endian, matching the frame header (`moho_abi::socket`).
     fw8(base + DESTINATION_PORT_OFFSET_BYTES, port as u8);
     fw8(base + DESTINATION_PORT_OFFSET_BYTES + 1, (port >> 8) as u8);
+}
+
+/// The destination fields of `id`'s frame. On a UDP `RECEIVE` reply `net_stack` writes the
+/// datagram's source endpoint into them (`moho_abi::socket`'s layout note: they are dead space on
+/// a reply); a `SEND_TO` names the destination there. The port is little-endian, matching
+/// [`set_dst`].
+fn read_dst(id: u64) -> (Ipv4Addr, u16) {
+    let base = page_frame_va(id);
+    let ip = Ipv4Addr::new(
+        fr8(base + DESTINATION_IPV4_ADDRESS_OFFSET_BYTES),
+        fr8(base + DESTINATION_IPV4_ADDRESS_OFFSET_BYTES + 1),
+        fr8(base + DESTINATION_IPV4_ADDRESS_OFFSET_BYTES + 2),
+        fr8(base + DESTINATION_IPV4_ADDRESS_OFFSET_BYTES + 3),
+    );
+    let port = u16::from_le_bytes([
+        fr8(base + DESTINATION_PORT_OFFSET_BYTES),
+        fr8(base + DESTINATION_PORT_OFFSET_BYTES + 1),
+    ]);
+    (ip, port)
 }
 
 fn write_payload(id: u64, buf: &[u8]) {
@@ -879,6 +896,30 @@ impl fmt::Debug for TcpListener {
     }
 }
 
+/// One UDP `RECEIVE` exchange on socket `id`: copy up to `buf.len()` bytes of the datagram into
+/// `buf` (a short buffer truncates it, as UDP does) and return the source endpoint `net_stack`
+/// wrote into the frame's destination fields. The payload and the source are read before this
+/// returns, so one exchange supplies both. This assumes one operation per socket at a time (see
+/// BUGS in the module docs).
+fn receive_datagram(id: u64, buf: &mut [u8]) -> io::Result<(usize, SocketAddr)> {
+    let bound = read_bound(id);
+    let (r0, _) = rt::call(socket_of(id), request(Operation::RECEIVE), bound);
+    if is_system_call_err(r0) {
+        return Err(io::Error::UNSUPPORTED_PLATFORM);
+    }
+    if r0 == REPLY_ERROR {
+        return Err(io::const_error!(
+            io::ErrorKind::TimedOut,
+            "the net server timed out waiting for a datagram"
+        ));
+    }
+    let total = (r0 as usize).min(MAXIMUM_PAYLOAD_BYTES);
+    let (ip, port) = read_dst(id);
+    let n = total.min(buf.len());
+    read_payload(id, 0, &mut buf[..n]);
+    Ok((n, SocketAddr::V4(SocketAddrV4::new(ip, port))))
+}
+
 // --- UdpSocket (outbound) --------------------------------------------------------------------
 
 pub struct UdpSocket {
@@ -916,21 +957,11 @@ impl UdpSocket {
         unsupported()
     }
 
+    /// **`Operation::RECEIVE`, with the datagram's source from the same reply frame.** The source
+    /// comes from the reply frame under the same exchange as the payload copy (see
+    /// [`receive_datagram`]).
     pub fn recv_from(&self, buf: &mut [u8]) -> io::Result<(usize, SocketAddr)> {
-        let n = self.recv(buf)?;
-        // The contract's RECEIVE does not report the datagram source, so recv_from names the peer set
-        // by `connect`, else the most recent send destination (correct for request/response, the
-        // pattern the resolver-less demo uses). Recorded in notes/std.md.
-        let src = {
-            let mut g = lock();
-            let s = &g.slots()[self.id as usize];
-            s.peer.or(s.last_dst)
-        };
-        let addr = match src {
-            Some((ip, port)) => SocketAddr::V4(SocketAddrV4::new(ip, port)),
-            None => SocketAddr::V4(SocketAddrV4::new(Ipv4Addr::UNSPECIFIED, 0)),
-        };
-        Ok((n, addr))
+        receive_datagram(self.id, buf)
     }
 
     pub fn peek_from(&self, _: &mut [u8]) -> io::Result<(usize, SocketAddr)> {
@@ -947,10 +978,6 @@ impl UdpSocket {
         }
         set_dst(self.id, ip, port);
         write_payload(self.id, buf);
-        {
-            let mut g = lock();
-            g.slots()[self.id as usize].last_dst = Some((ip, port));
-        }
         let (r0, _) = rt::call(socket_of(self.id), request(Operation::SEND_TO), buf.len() as u64);
         if is_system_call_err(r0) {
             return Err(io::Error::UNSUPPORTED_PLATFORM);
@@ -975,22 +1002,7 @@ impl UdpSocket {
     }
 
     pub fn recv(&self, buf: &mut [u8]) -> io::Result<usize> {
-        let bound = read_bound(self.id);
-        let (r0, _) = rt::call(socket_of(self.id), request(Operation::RECEIVE), bound);
-        if is_system_call_err(r0) {
-            return Err(io::Error::UNSUPPORTED_PLATFORM);
-        }
-        if r0 == REPLY_ERROR {
-            return Err(io::const_error!(
-                io::ErrorKind::TimedOut,
-                "the net server timed out waiting for a datagram"
-            ));
-        }
-        let total = (r0 as usize).min(MAXIMUM_PAYLOAD_BYTES);
-        // A datagram is message-oriented: a short buffer truncates it, standard UDP semantics.
-        let n = total.min(buf.len());
-        read_payload(self.id, 0, &mut buf[..n]);
-        Ok(n)
+        receive_datagram(self.id, buf).map(|(n, _)| n)
     }
 
     pub fn peek(&self, _: &mut [u8]) -> io::Result<usize> {

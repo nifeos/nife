@@ -383,9 +383,8 @@ due() {
 # FileNotFoundError run falls out of its group on its own.
 #
 # **The per-workflow runs endpoint is the point, not a style choice.** The all-workflows listing
-# `script/cadence-check` uses caps at 100 runs, and at this tree's daily cadence that window no
-# longer reaches back to a weekly's own last six: on 2026-10-16 it held a single audit-cadence
-# run. cadence-check's BUGS records the same cap biting its own 15-day threshold.
+# caps at 100 runs, and at this tree's cadence that window does not reach back to a weekly's own
+# last six. `script/cadence-check` asks each workflow for its own runs for the same reason.
 #
 # **Reading the final line is best effort, because `gh run view --log-failed` is a screen rather
 # than an API** (the header's BUGS carries the caveat). The frame is stripped, then the content:

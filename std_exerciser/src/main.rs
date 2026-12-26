@@ -1030,6 +1030,7 @@ fn net_demo(sock: UdpSocket) {
 
     // Assertions rather than printed status keep the transcript byte-stable: a failure faults (the
     // panic path), which the kernel test sees as a missing line and a timeout, not a wrong answer.
+    udp_names_the_sender(&sock);
     assert!(udp_ok(&sock), "the UDP round trip through std::net failed");
     println!("udp ok");
 
@@ -1126,6 +1127,38 @@ fn serve_one_inbound(listener: &TcpListener, round: usize) {
     conn.write_all(fixture::OUTBOUND_MESSAGE)
         .unwrap_or_else(|e| panic!("round {round}: answering failed: {e:?}"));
 }
+
+/// **`recv_from` names the datagram's sender, not the last address sent to** (nifeos/nife#5374).
+///
+/// Asks slirp's TFTP server for the fixture, then sends one byte to [`DECOY`] before reading, so
+/// the last destination is not the address that answers. The socket is not connected yet, so no
+/// peer can stand in for the sender either: this runs before [`udp_ok`].
+fn udp_names_the_sender(sock: &UdpSocket) {
+    let server: SocketAddr = "10.0.2.2:69"
+        .parse()
+        .expect("the TFTP server is an address");
+
+    // RRQ: { u16 opcode = 1 } "nife" 0 "octet" 0
+    sock.send_to(b"\x00\x01nife\x00octet\x00", server)
+        .expect("sending the read request failed");
+    sock.send_to(&[0], DECOY)
+        .expect("sending to the decoy failed");
+
+    let mut buf = [0u8; 512];
+    let (n, from) = sock.recv_from(&mut buf).expect("no datagram arrived");
+    assert_eq!(
+        from, server,
+        "recv_from named {from}, not the sender {server}"
+    );
+    assert_eq!(&buf[..n], b"\x00\x03\x00\x01nife-tftp!");
+
+    // ACK block 1, which ends the transfer.
+    let _ = sock.send_to(&[0x00, 0x04, 0x00, 0x01], from);
+}
+
+/// **An address that never answers a datagram**: slirp's DNS address at a port it does not serve,
+/// which slirp refuses itself.
+const DECOY: &str = "10.0.2.3:9";
 
 /// **The gating UDP round trip: slirp's own TFTP server**, the `std::net` twin of
 /// `socket_test_client`'s `udp_tftp`. libslirp serves TFTP itself (`tftp=` on the netdev), so

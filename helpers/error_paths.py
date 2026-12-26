@@ -526,7 +526,8 @@ def reached(i, col, kind, s, stripped, states, reds):
 
 # What script/coverage leaves out because it cannot run on the host, plus the programs outside the
 # workspace that ship. Test programs (system_tests, fixtures, the exercisers, socket_test_client, the
-# soak) are not product code and are left out of both populations. Keep in step with script/coverage.
+# soak) are not product code: the measured records are still written to measured.jsonl, while the
+# printed tables and the cleanup count leave test programs out. Keep in step with script/coverage.
 UNMEASURED = [
     "kernel/src", "components/src", "crates/supervision_contract",
     "crates/hot_swap_contract", "crates/system_initializer", "crates/boot_ladder",
@@ -642,8 +643,8 @@ def main():
         with open(os.path.join(out, name + ".jsonl"), "w") as f:
             for r in rows:
                 f.write(json.dumps(r) + "\n")
-    printed = [r for r in m if not r["file"].startswith(".cargo/")]
     print("## Measured: the host crates in the coverage report\n")
+    printed = [r for r in m if not r["file"].startswith(("system_tests/", ".cargo/"))]
     table(printed, True)
     print("## Unmeasured: code no coverage run reaches\n")
     table(u, False)
@@ -683,7 +684,7 @@ def selftest():
                              capture_output=True, text=True)
         rows = {line.split("|")[1].strip() for line in run.stdout.split("## Unmeasured")[0]
                 .split("| kind |")[0].splitlines() if line.startswith("| ")} - {"crate"}
-        want = {"TOTAL", "kernel", "system_tests", "timetable"}
+        want = {"TOTAL", "kernel", "timetable"}
         if run.returncode != 0 or rows != want:
             print(f"error_paths selftest: printed rows {sorted(rows)}, want {sorted(want)}",
                   file=sys.stderr)
