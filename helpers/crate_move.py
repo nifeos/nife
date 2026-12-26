@@ -591,8 +591,10 @@ def target_source(text, crate):
     return text
 
 
-def seed_script_source(text, names):
-    """A seed script as it runs from fuzz/: its output goes under fuzz/seeds/<target>."""
+def seed_script_source(text, crate, names):
+    """A seed script as it runs from fuzz/: its output goes under fuzz/seeds/<target>, and a path
+    into the crate's directory becomes the crate repository's path."""
+    text = moved_source(text, crate)[0]
     text = re.sub(r'fuzz/seeds/(?=[\w-]+\.py)', 'fuzz/', text)
     for name in names:
         text = text.replace(f"os.path.join(here, '{name}'", f"os.path.join(here, 'seeds', '{name}'")
@@ -679,7 +681,7 @@ def stage_fuzz(root, crate, into, report):
         counts.append(f'{name} ({len(files)} inputs)')
     for script in seed_scripts(root, names):
         text = open(os.path.join(root, 'fuzz', 'seeds', script)).read()
-        open(os.path.join(fuzz, script), 'w').write(seed_script_source(text, names))
+        open(os.path.join(fuzz, script), 'w').write(seed_script_source(text, crate, names))
     report('ok', 'fuzz', 'staged fuzz/ with ' + ', '.join(counts))
     for dictionary in (f'fuzz/dictionaries/{n}.dict' for n in names):
         if os.path.exists(os.path.join(root, dictionary)):
@@ -742,17 +744,17 @@ def fuzz_dry_run(into, names, work, report):
 
 
 def seed_script_reproduces(into, names, work, report):
-    """Run each staged seed script in a scratch copy and compare its files with the staged seeds."""
+    """Run each staged seed script in a scratch copy of the staged tree that mirrors the staged
+    layout, and compare the files it writes with the staged seeds."""
     fuzz = os.path.join(into, 'fuzz')
     for script in sorted(n for n in os.listdir(fuzz) if n.endswith('.py')):
         scratch = os.path.join(work, 'seed-script')
         shutil.rmtree(scratch, ignore_errors=True)
-        fuzz_scratch = os.path.join(scratch, 'fuzz')
-        os.makedirs(fuzz_scratch)
-        shutil.copy(os.path.join(fuzz, script), os.path.join(fuzz_scratch, script))
-        for dirpath, _dirs, _files in os.walk(os.path.join(fuzz, 'seeds')):
-            os.makedirs(os.path.join(scratch, os.path.relpath(dirpath, into)), exist_ok=True)
-        code, out = run([sys.executable, '-I', os.path.join(fuzz_scratch, script)], scratch)
+        shutil.copytree(into, scratch)
+        for dirpath, _dirs, files in os.walk(os.path.join(scratch, 'fuzz', 'seeds')):
+            for name in files:
+                os.remove(os.path.join(dirpath, name))
+        code, out = run([sys.executable, '-I', os.path.join(scratch, 'fuzz', script)], scratch)
         if code:
             report('FAIL', 'seed script', f'{script}: {tail(out)}')
             continue
@@ -1277,8 +1279,11 @@ def fuzz_selftest():
     assert seed_path_source('fuzz/seeds/make-x.py', ['x']) == 'fuzz/make-x.py'
     assert toml['package']['metadata']['cargo-fuzz'] and toml['workspace']['members'] == ['.']
     assert 'fuzz/README.md' in target_source('// notes/fuzzing/targets.md\n', 'x')
-    assert seed_script_source("fuzz/seeds/t/a.img; os.path.join(here, 't', 'a'); python3 fuzz/seeds/m.py", ['t']) \
-        == "fuzz/seeds/t/a.img; os.path.join(here, 'seeds', 't', 'a'); python3 fuzz/m.py"
+    assert seed_script_source(
+        "crates/x/recordings/a.rec; ../crates/x/b; fuzz/seeds/t/a.img; "
+        "os.path.join(here, 't', 'a'); python3 fuzz/seeds/m.py", 'x', ['t']) \
+        == ("recordings/a.rec; ../crates/x/b; fuzz/seeds/t/a.img; "
+            "os.path.join(here, 'seeds', 't', 'a'); python3 fuzz/m.py")
     with tempfile.TemporaryDirectory(prefix='crate-move-fuzz-selftest-') as tmp:
         into = os.path.join(tmp, 'into')
         for d in ('fuzz/fuzz_targets', 'fuzz/seeds/x_a', 'crates/x/tests/fixtures', 'crates/x/src',
@@ -1321,6 +1326,27 @@ def fuzz_selftest():
         for text in ('fuzz/corpus/<target>', 'Its seeds are in `fuzz/seeds/x_a`.', 'The seed note.',
                      '`fuzz/seeds/x_a` also holds copies of the inputs in `tests/fixtures`.'):
             assert text in readme, (text, readme)
+    with tempfile.TemporaryDirectory(prefix='crate-move-fuzz-selftest-') as tmp:
+        into = os.path.join(tmp, 'into')
+        work = os.path.join(tmp, 'work')
+        for d in ('recordings', 'fuzz/seeds/t'):
+            os.makedirs(os.path.join(into, d))
+        open(os.path.join(into, 'recordings', 'a.rec'), 'w').write('recording')
+        open(os.path.join(into, 'fuzz', 'seeds', 't', 'a.bin'), 'w').write('recording')
+        reader = ("open('fuzz/seeds/t/a.bin', 'wb').write("
+                  "open('recordings/a.rec', 'rb').read())\n")
+        open(os.path.join(into, 'fuzz', 'make-seeds.py'), 'w').write(reader)
+        said = []
+        seed_script_reproduces(into, ['t'], work, lambda *a: said.append(a))
+        assert said == [('ok', 'seed script', 'make-seeds.py rebuilds 1 staged input(s) byte for byte')], said
+        open(os.path.join(into, 'fuzz', 'seeds', 't', 'a.bin'), 'w').write('other')
+        said.clear()
+        seed_script_reproduces(into, ['t'], work, lambda *a: said.append(a))
+        assert any(r[0] == 'FAIL' and r[1] == 'seed script' for r in said), said
+        open(os.path.join(into, 'fuzz', 'make-seeds.py'), 'w').write('pass\n')
+        said.clear()
+        seed_script_reproduces(into, ['t'], work, lambda *a: said.append(a))
+        assert said == [('FAIL', 'seed script', 'make-seeds.py writes no file under fuzz/seeds/')], said
     with tempfile.TemporaryDirectory(prefix='crate-move-fuzz-selftest-') as tmp:
         doc = os.path.join(tmp, 'doc.md')
         open(doc, 'w').write('# T\n\n## `a`\n\nA.\n\n## `b`\n\nB.\n\n## `a/s.bin`\n\nS.\n')
