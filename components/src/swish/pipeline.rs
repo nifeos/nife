@@ -157,29 +157,15 @@ pub(super) fn run_pipeline(
         return;
     }
 
-    // **Every stage is held from this shell's budget** (milestone 933 (every job is built the way a supervised job is)): its region, its `--mem`
-    // grant and the pipe region all count against the line's room in an isolated child, and the
-    // child refuses a line whose stages need more than its slice before opening any file.
+    // **Every stage is held from this shell's budget** (milestone 933 (every job is built the way a
+    // supervised job is)): its region, its `--mem` grant and the pipe region all count against the
+    // line's room in an isolated child, and the child refuses a line whose stages need more than
+    // its slice before opening any file.
     let mut region_pages = [0u64; line::MAXIMUM_STAGES];
-    let mut needs = 0u64;
-    for i in 0..n {
-        if i == 0 && head_builtin {
-            continue;
-        }
-        let (Some(e), Some(program)) = (plans[i].as_ref(), rows[i]) else {
-            continue;
-        };
-        let Some(pages) = hold_pages(program, &e, l.stages()[i]) else {
-            refused();
-            print(b"  this line has a stage this shell cannot hold; nothing was run\n");
-            return;
-        };
-        region_pages[i] = pages;
-        needs += pages + e.memory_grant_pages;
-    }
-    if !(head_builtin && n == 1) {
-        needs += PIPE_REGION_PAGES;
-    }
+    let Some(needs) = line_hold_pages(l, &plans[..n], &rows[..n], head_builtin, &mut region_pages)
+    else {
+        return;
+    };
     if line_too_large_for_child(needs) {
         return;
     }
@@ -222,136 +208,227 @@ pub(super) fn run_pipeline(
         return;
     }
 
-    // **Everything the line retypes for the session is carved before any region the line
-    // returns**: the shared exit endpoint, the diagnostics endpoint when a stage declares one,
-    // and the image window's page tables when a stage hears words. A page retyped after the pipe
-    // region would leave it above what the line destroys, and a child's first `2>` line would
-    // strand every region it carved.
-    let Some(exit) = held::exit_endpoint() else {
-        close_line_files(&mut sink, &mut source, &mut diag_sink);
-        out_of_budget();
-        return;
-    };
-    if declarers > 0 && diag_rendezvous().is_none() {
-        close_line_files(&mut sink, &mut source, &mut diag_sink);
-        out_of_budget();
-        return;
-    }
-    if any_stage_hears_words(&plans[..n], head_builtin) && !prime_image_window() {
-        close_line_files(&mut sink, &mut source, &mut diag_sink);
-        out_of_budget();
-        return;
-    }
-
-    // A pipeline tail with `writes_while_reading` and no `>` output is quiet: its held job writes
-    // to the terminal's sink and reports its death on the exit endpoint.
-    let quiet_tail = sink.is_none()
-        && plans[n - 1]
-            .as_ref()
-            .is_some_and(|e| e.writes_while_reading);
-
-    let Some((region, pipes, minted)) = mint_pipes(n, source.is_some()) else {
-        close_line_files(&mut sink, &mut source, &mut diag_sink);
-        return;
-    };
-    let feed_pipe = source.is_some().then(|| pipes[n - 1]);
-
-    // Every argv is written before any stage spawns (§170 (how a foreign program is told what to
-    // do)), so running out of budget partway spawns nothing. The regions are kept until the line
-    // is drained: the progenitor copies each frame while serving that stage's request.
-    let mut argvs = [None::<Argv>; line::MAXIMUM_STAGES];
-    // **And every stage's words grant, the same way** (milestone 205's designation half): a stage
-    // that hears words is granted what they designated, on window `i`.
-    let mut sets = [None::<WordsGrant>; line::MAXIMUM_STAGES];
-    if let Err((prog, why)) = write_stage_words(
+    let Some(line) = RunningLine::start(
+        nav,
         l,
         &plans[..n],
         &rows[..n],
         head_builtin,
-        &mut argvs,
-        &mut sets,
-    ) {
-        give_back_words(&argvs, &sets, true);
-        release_pipeline(region, &pipes[..minted]);
-        close_line_files(&mut sink, &mut source, &mut diag_sink);
-        say_stage_words_failed(prog, why);
+        n,
+        sink,
+        source,
+        diag_sink,
+        declarers,
+        region_pages,
+    ) else {
         return;
-    }
-    // **And every stage's `--mem` region, asked for here and not as each stage spawns.** A region
-    // is a request whose answer arrives on `RESULT` (J6), and a stage already running could write
-    // there; so none is asked for after the first message to the progenitor.
-    let mut mems = [None::<u64>; line::MAXIMUM_STAGES];
-    if !request_stage_regions(&plans[..n], head_builtin, &mut mems) {
-        give_back_words(&argvs, &sets, true);
-        release_pipeline(region, &pipes[..minted]);
-        close_line_files(&mut sink, &mut source, &mut diag_sink);
-        out_of_budget();
-        return;
+    };
+    line.run();
+}
+
+/// One opened pipeline line's resources while its stages are spawned, drained and torn down.
+struct RunningLine<'a> {
+    nav: &'a mut Nav,
+    l: Line<'a>,
+    plans: &'a [Option<Endowment>],
+    rows: &'a [Option<Program>],
+    head_builtin: bool,
+    n: usize,
+    sink: Option<FileOut>,
+    source: Option<FileIn>,
+    diag_sink: Option<FileOut>,
+    declarers: usize,
+    exit: u64,
+    quiet_tail: bool,
+    region: u64,
+    pipes: [u64; line::MAXIMUM_STAGES],
+    minted: usize,
+    feed_pipe: Option<u64>,
+    region_pages: [u64; line::MAXIMUM_STAGES],
+    argvs: [Option<Argv>; line::MAXIMUM_STAGES],
+    sets: [Option<WordsGrant>; line::MAXIMUM_STAGES],
+    mems: [Option<u64>; line::MAXIMUM_STAGES],
+    mints: [Option<Minted>; line::MAXIMUM_STAGES],
+    labels: [u64; line::MAXIMUM_STAGES],
+    tcbs: [u64; line::MAXIMUM_STAGES],
+    fates: [Option<bool>; line::MAXIMUM_STAGES],
+    fault_reported: bool,
+    cut_off: bool,
+}
+
+impl<'a> RunningLine<'a> {
+    /// **Everything the line retypes for the session is carved before any region the line
+    /// returns**: the shared exit endpoint, the diagnostics endpoint when a stage declares one,
+    /// and the image window's page tables when a stage hears words. A page retyped after the pipe
+    /// region would leave it above what the line destroys, and a child's first `2>` line would
+    /// strand every region it carved.
+    #[allow(clippy::too_many_arguments)]
+    fn start(
+        nav: &'a mut Nav,
+        l: Line<'a>,
+        plans: &'a [Option<Endowment>],
+        rows: &'a [Option<Program>],
+        head_builtin: bool,
+        n: usize,
+        mut sink: Option<FileOut>,
+        mut source: Option<FileIn>,
+        mut diag_sink: Option<FileOut>,
+        declarers: usize,
+        region_pages: [u64; line::MAXIMUM_STAGES],
+    ) -> Option<RunningLine<'a>> {
+        let Some(exit) = held::exit_endpoint() else {
+            close_line_files(&mut sink, &mut source, &mut diag_sink);
+            out_of_budget();
+            return None;
+        };
+        if declarers > 0 && diag_rendezvous().is_none() {
+            close_line_files(&mut sink, &mut source, &mut diag_sink);
+            out_of_budget();
+            return None;
+        }
+        if any_stage_hears_words(plans, head_builtin) && !prime_image_window() {
+            close_line_files(&mut sink, &mut source, &mut diag_sink);
+            out_of_budget();
+            return None;
+        }
+        // A pipeline tail with `writes_while_reading` and no `>` output is quiet: its held job
+        // writes to the terminal's sink and reports its death on the exit endpoint.
+        let quiet_tail = sink.is_none()
+            && plans[n - 1]
+                .as_ref()
+                .is_some_and(|e| e.writes_while_reading);
+        let Some((region, pipes, minted)) = mint_pipes(n, source.is_some()) else {
+            close_line_files(&mut sink, &mut source, &mut diag_sink);
+            return None;
+        };
+        let feed_pipe = source.is_some().then(|| pipes[n - 1]);
+        Some(RunningLine {
+            nav,
+            l,
+            plans,
+            rows,
+            head_builtin,
+            n,
+            sink,
+            source,
+            diag_sink,
+            declarers,
+            exit,
+            quiet_tail,
+            region,
+            pipes,
+            minted,
+            feed_pipe,
+            region_pages,
+            argvs: [None; line::MAXIMUM_STAGES],
+            sets: [None; line::MAXIMUM_STAGES],
+            mems: [None; line::MAXIMUM_STAGES],
+            mints: [None; line::MAXIMUM_STAGES],
+            labels: [0; line::MAXIMUM_STAGES],
+            tcbs: [0; line::MAXIMUM_STAGES],
+            fates: [None; line::MAXIMUM_STAGES],
+            fault_reported: false,
+            cut_off: false,
+        })
     }
 
-    // **Every stage's held region is carved before the first spawn message**, after the argv
-    // pages and the `--mem` slots, so a refusal gives all of them back in reverse order.
-    let mut mints = [None::<Minted>; line::MAXIMUM_STAGES];
-    let mut mint_failed = false;
-    for i in 0..n {
-        if i == 0 && head_builtin {
-            continue;
+    /// Write the words, ask for `--mem` regions, mint every held stage region, then spawn, drain
+    /// and collect the line.
+    fn run(mut self) {
+        if !self.carve() {
+            return;
         }
-        if plans[i].is_none() {
-            continue;
+        let ends = StageEnds {
+            pipes: &self.pipes,
+            feed_pipe: self.feed_pipe,
+        };
+        if let Err((i, answer)) = spawn_stages(
+            self.plans,
+            self.rows,
+            self.head_builtin,
+            &ends,
+            &self.argvs,
+            &self.sets,
+            &self.mems,
+            &self.mints,
+            self.quiet_tail,
+            &mut self.labels,
+            &mut self.tcbs,
+        ) {
+            self.spawn_failed(i, answer);
+            return;
         }
-        match mint_held(region_pages[i]) {
-            Some(m) => mints[i] = Some(m),
-            None => {
-                mint_failed = true;
-                break;
+        self.drain();
+        self.cleanup();
+    }
+
+    /// Carve the line's argv, words and `--mem` regions and its stages' held regions, in reverse
+    /// release order. A refusal gives back what was carved, closes the files and says why.
+    fn carve(&mut self) -> bool {
+        if let Err((prog, why)) = write_stage_words(
+            self.l,
+            self.plans,
+            self.rows,
+            self.head_builtin,
+            &mut self.argvs,
+            &mut self.sets,
+        ) {
+            give_back_words(&self.argvs, &self.sets, true);
+            release_pipeline(self.region, &self.pipes[..self.minted]);
+            close_line_files(&mut self.sink, &mut self.source, &mut self.diag_sink);
+            say_stage_words_failed(prog, why);
+            return false;
+        }
+        if !request_stage_regions(self.plans, self.head_builtin, &mut self.mems) {
+            give_back_words(&self.argvs, &self.sets, true);
+            release_pipeline(self.region, &self.pipes[..self.minted]);
+            close_line_files(&mut self.sink, &mut self.source, &mut self.diag_sink);
+            out_of_budget();
+            return false;
+        }
+        let mut mint_failed = false;
+        for i in 0..self.n {
+            if i == 0 && self.head_builtin {
+                continue;
+            }
+            if self.plans[i].is_none() {
+                continue;
+            }
+            match mint_held(self.region_pages[i]) {
+                Some(m) => self.mints[i] = Some(m),
+                None => {
+                    mint_failed = true;
+                    break;
+                }
             }
         }
-    }
-    if mint_failed {
-        for m in mints.iter().rev().flatten() {
-            release_region(m.region);
+        if mint_failed {
+            for m in self.mints.iter().rev().flatten() {
+                release_region(m.region);
+            }
+            for slot in self.mems.iter().rev().flatten() {
+                release_region(*slot);
+            }
+            give_back_words(&self.argvs, &self.sets, true);
+            close_line_files(&mut self.sink, &mut self.source, &mut self.diag_sink);
+            release_pipeline(self.region, &self.pipes[..self.minted]);
+            out_of_budget();
+            return false;
         }
-        for slot in mems.iter().rev().flatten() {
-            release_region(*slot);
-        }
-        give_back_words(&argvs, &sets, true);
-        close_line_files(&mut sink, &mut source, &mut diag_sink);
-        release_pipeline(region, &pipes[..minted]);
-        out_of_budget();
-        return;
+        true
     }
 
-    // Left to right, which is the order that cannot deadlock: a producer blocks in its first `SEND`
-    // until its reader exists, and its reader is the next thing this loop spawns.
-    let ends = StageEnds {
-        pipes: &pipes,
-        feed_pipe,
-    };
-    let mut labels = [0u64; line::MAXIMUM_STAGES];
-    let mut tcbs = [0u64; line::MAXIMUM_STAGES];
-    let mut fates = [None::<bool>; line::MAXIMUM_STAGES];
-    let tail = n - 1;
-    let mut fault_reported = false;
-    let mut cut_off = false;
-    if let Err((i, answer)) = spawn_stages(
-        &plans[..n],
-        &rows[..n],
-        head_builtin,
-        &ends,
-        &argvs,
-        &sets,
-        &mems,
-        &mints,
-        quiet_tail,
-        &mut labels,
-        &mut tcbs,
-    ) {
+    /// Spawn failure at stage `i`: drain or close diagnostics, close the line's files, give back
+    /// the regions that were never delegated or were delegated to a refused or failed stage, then
+    /// await and collect the stages already started.
+    #[allow(clippy::too_many_lines)]
+    fn spawn_failed(&mut self, i: usize, answer: u64) {
         // The pipeline's pipe region goes first, waking anything blocked on a producer; then the
         // diagnostics stream is drained or closed before any stage is awaited or collected.
-        release_pipeline(region, &pipes[..minted]);
-        if let Some(f) = &mut diag_sink {
-            let mut count = plans
+        release_pipeline(self.region, &self.pipes[..self.minted]);
+        if let Some(f) = &mut self.diag_sink {
+            let mut count = self
+                .plans
                 .iter()
                 .take(i)
                 .filter(|p| {
@@ -365,7 +442,7 @@ pub(super) fn run_pipeline(
                 && !spawn_protocol::is_not_in_a_child(answer)
                 && !spawn_protocol::is_not_passed(answer);
             if built
-                && plans[i]
+                && self.plans[i]
                     .as_ref()
                     .is_some_and(|e| matches!(e.diagnostics, line::Diagnostics::File(..)))
             {
@@ -378,152 +455,190 @@ pub(super) fn run_pipeline(
                 f.finish();
             }
         }
-        if let Some(f) = &mut sink {
+        if let Some(f) = &mut self.sink {
             f.finish();
         }
-        if let Some(f) = &mut source {
+        if let Some(f) = &mut self.source {
             f.finish();
         }
         // Stages after the failed one were never delegated; the failed stage's region is live when
         // its request was refused before the build, and its `DESTROY` is refused harmlessly when
         // the progenitor built and reclaimed it (nifeos/nife#5394).
-        for j in (i..n).rev() {
-            if let Some(m) = mints[j] {
+        for j in (i..self.n).rev() {
+            if let Some(m) = self.mints[j] {
                 release_region(m.region);
             }
         }
-        for j in (i + 1..n).rev() {
-            if let Some(slot) = mems[j] {
+        for j in (i + 1..self.n).rev() {
+            if let Some(slot) = self.mems[j] {
                 release_region(slot);
             }
         }
-        if let Some(slot) = mems[i] {
-            if let Some(program) = rows[i] {
-                jobs::release_budget(slot, program);
-            }
+        if let Some(slot) = self.mems[i]
+            && let Some(program) = self.rows[i]
+        {
+            jobs::release_budget(slot, program);
         }
         for j in (0..i).rev() {
-            let Some(m) = mints[j] else {
+            let Some(m) = self.mints[j] else {
                 continue;
             };
-            let fault = held::await_death(labels[j]);
-            if fault && !fault_reported {
+            let fault = held::await_death(self.labels[j]);
+            if fault && !self.fault_reported {
                 failed();
                 print(swish::FAULTED_SENTENCE);
-                fault_reported = true;
+                self.fault_reported = true;
             }
-            held::collect(m.region, labels[j]);
-            process_builder::forget_thread_control_block(tcbs[j]);
-            if let Some(slot) = mems[j] {
-                if let Some(program) = rows[j] {
-                    jobs::release_budget(slot, program);
-                }
-            }
-        }
-        give_back_words(&argvs, &sets, false);
-        return;
-    }
-
-    // Diagnostics first: in `date | wc`, draining the output first waits on `wc`, which waits on
-    // `date`, which is blocked sending on the diagnostic rendezvous.
-    if let Some(f) = &mut diag_sink {
-        finish_diagnostics(f, declarers);
-    }
-
-    // The shell as the producer, in either of its two shapes. Both run after every reader exists,
-    // for the same reason the loop above goes left to right.
-    if head_builtin {
-        let mut w = SinkWriter::new(pipes[0]);
-        feed(nav, l.stages()[0], &mut w);
-    }
-    if let (Some(f), Some(p)) = (&mut source, feed_pipe) {
-        f.stream_into(p);
-    }
-
-    // The tail and every other stage answer on the exit endpoint now: a quiet tail's bytes go to
-    // the terminal's sink, and a redirected one's to `sink`.
-    if quiet_tail {
-        loop {
-            match held::read_stage_line(exit, &labels[..n]) {
-                held::StageHeard::Message(..) => {}
-                held::StageHeard::Died { stage, fault } => {
-                    fates[stage] = Some(fault);
-                    if fault {
-                        failed();
-                        print(swish::FAULTED_SENTENCE);
-                        fault_reported = true;
-                        break;
-                    }
-                    if stage == tail {
-                        break;
-                    }
-                }
-            }
-        }
-    } else {
-        let mut read = || loop {
-            match held::read_stage_line(exit, &labels[..n]) {
-                held::StageHeard::Message(a, b, c) => return Some((a, b, c)),
-                held::StageHeard::Died { stage, fault } => {
-                    fates[stage] = Some(fault);
-                    if fault {
-                        fault_reported = true;
-                        return Some((spawn_protocol::JOB_FAULTED, 0, 0));
-                    }
-                    if stage == tail {
-                        return None;
-                    }
-                }
-            }
-        };
-        match &mut sink {
-            Some(f) => {
-                cut_off = drain_into_with(f, &mut read);
-                f.report();
-            }
-            None => {
-                cut_off = drain_text_with(&mut read);
-            }
-        }
-    }
-
-    // Cleanup: release the pipes first to wake pending producers, then await every spawned stage
-    // whose death has not been heard, and collect each once in reverse order.
-    release_pipeline(region, &pipes[..minted]);
-    if mints[tail].is_some() && fates[tail].is_none() && !cut_off {
-        let fault = held::await_death(labels[tail]);
-        fates[tail] = Some(fault);
-        if fault && !fault_reported {
-            failed();
-            print(swish::FAULTED_SENTENCE);
-            fault_reported = true;
-        }
-    }
-    for j in (0..tail).rev() {
-        if mints[j].is_none() || fates[j].is_some() {
-            continue;
-        }
-        let fault = held::await_death(labels[j]);
-        fates[j] = Some(fault);
-        if fault && !fault_reported {
-            failed();
-            print(swish::FAULTED_SENTENCE);
-            fault_reported = true;
-        }
-    }
-    for j in (0..n).rev() {
-        let Some(m) = mints[j] else {
-            continue;
-        };
-        held::collect(m.region, labels[j]);
-        process_builder::forget_thread_control_block(tcbs[j]);
-        if let Some(slot) = mems[j] {
-            if let Some(program) = rows[j] {
+            held::collect(m.region, self.labels[j]);
+            process_builder::forget_thread_control_block(self.tcbs[j]);
+            if let Some(slot) = self.mems[j]
+                && let Some(program) = self.rows[j]
+            {
                 jobs::release_budget(slot, program);
             }
         }
+        give_back_words(&self.argvs, &self.sets, false);
     }
-    give_back_words(&argvs, &sets, false);
+
+    /// Drain diagnostics, feed the head builtin or `<` file, and read the tail off the exit
+    /// endpoint. Sets `cut_off` when the output ceiling ended the drain.
+    fn drain(&mut self) {
+        // Diagnostics first: in `date | wc`, draining the output first waits on `wc`, which waits on
+        // `date`, which is blocked sending on the diagnostic rendezvous.
+        if let Some(f) = &mut self.diag_sink {
+            finish_diagnostics(f, self.declarers);
+        }
+        // The shell as the producer, in either of its two shapes. Both run after every reader exists.
+        if self.head_builtin {
+            let mut w = SinkWriter::new(self.pipes[0]);
+            feed(self.nav, self.l.stages()[0], &mut w);
+        }
+        if let (Some(f), Some(p)) = (&mut self.source, self.feed_pipe) {
+            f.stream_into(p);
+        }
+        let tail = self.n - 1;
+        if self.quiet_tail {
+            loop {
+                match held::read_stage_line(self.exit, &self.labels[..self.n]) {
+                    held::StageHeard::Message(..) => {}
+                    held::StageHeard::Died { stage, fault } => {
+                        self.fates[stage] = Some(fault);
+                        if fault {
+                            failed();
+                            print(swish::FAULTED_SENTENCE);
+                            self.fault_reported = true;
+                            break;
+                        }
+                        if stage == tail {
+                            break;
+                        }
+                    }
+                }
+            }
+        } else {
+            let exit = self.exit;
+            let labels = &self.labels[..self.n];
+            let fates = &mut self.fates;
+            let fault_reported = &mut self.fault_reported;
+            let mut read = || loop {
+                match held::read_stage_line(exit, labels) {
+                    held::StageHeard::Message(a, b, c) => return Some((a, b, c)),
+                    held::StageHeard::Died { stage, fault } => {
+                        fates[stage] = Some(fault);
+                        if fault {
+                            *fault_reported = true;
+                            return Some((spawn_protocol::JOB_FAULTED, 0, 0));
+                        }
+                        if stage == tail {
+                            return None;
+                        }
+                    }
+                }
+            };
+            match &mut self.sink {
+                Some(f) => {
+                    self.cut_off = drain_into_with(f, &mut read);
+                    f.report();
+                }
+                None => {
+                    self.cut_off = drain_text_with(&mut read);
+                }
+            }
+        }
+    }
+
+    /// Release the pipes, await every spawned stage whose death was not heard, and collect each
+    /// once in reverse order with its budget and TCB.
+    fn cleanup(&mut self) {
+        release_pipeline(self.region, &self.pipes[..self.minted]);
+        let tail = self.n - 1;
+        if self.mints[tail].is_some() && self.fates[tail].is_none() && !self.cut_off {
+            let fault = held::await_death(self.labels[tail]);
+            self.fates[tail] = Some(fault);
+            if fault && !self.fault_reported {
+                failed();
+                print(swish::FAULTED_SENTENCE);
+                self.fault_reported = true;
+            }
+        }
+        for j in (0..tail).rev() {
+            if self.mints[j].is_none() || self.fates[j].is_some() {
+                continue;
+            }
+            let fault = held::await_death(self.labels[j]);
+            self.fates[j] = Some(fault);
+            if fault && !self.fault_reported {
+                failed();
+                print(swish::FAULTED_SENTENCE);
+                self.fault_reported = true;
+            }
+        }
+        for j in (0..self.n).rev() {
+            let Some(m) = self.mints[j] else {
+                continue;
+            };
+            held::collect(m.region, self.labels[j]);
+            process_builder::forget_thread_control_block(self.tcbs[j]);
+            if let Some(slot) = self.mems[j]
+                && let Some(program) = self.rows[j]
+            {
+                jobs::release_budget(slot, program);
+            }
+        }
+        give_back_words(&self.argvs, &self.sets, false);
+    }
+}
+
+/// The pages a pipeline line's held stages, `--mem` grants and pipe region need, and each spawned
+/// stage's held-region pages in `region_pages`. `None` after saying a stage cannot be held.
+fn line_hold_pages(
+    l: Line<'_>,
+    plans: &[Option<Endowment>],
+    rows: &[Option<Program>],
+    head_builtin: bool,
+    region_pages: &mut [u64; line::MAXIMUM_STAGES],
+) -> Option<u64> {
+    let n = l.stage_count();
+    let mut needs = 0u64;
+    for i in 0..n {
+        if i == 0 && head_builtin {
+            continue;
+        }
+        let (Some(e), Some(program)) = (plans[i].as_ref(), rows[i]) else {
+            continue;
+        };
+        let Some(pages) = hold_pages(program, e, l.stages()[i]) else {
+            refused();
+            print(b"  this line has a stage this shell cannot hold; nothing was run\n");
+            return None;
+        };
+        region_pages[i] = pages;
+        needs += pages + e.memory_grant_pages;
+    }
+    if !(head_builtin && n == 1) {
+        needs += PIPE_REGION_PAGES;
+    }
+    Some(needs)
 }
 
 /// Close the line's `>`, `<` and `2>` files, each if it was opened.
