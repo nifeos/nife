@@ -137,7 +137,9 @@ fn the_direct_map_check_accepts_the_device_window() {
     );
 }
 
-/// The test covers 66 GiB of RAM reaching the thread-stack area and 60 GiB ending below it.
+/// The test covers 66 GiB of RAM reaching the thread-stack area and 60 GiB ending below it. It
+/// covers the overlap predicate only and not the call in `initialize`; attested 2026-12-26:
+/// booting with `NIFE_MEMORY=66G` panics with `thread-stack collision with the direct map`.
 ///
 /// Falsification: replayable `kernel/falsifications/arch.riscv64.mmu.tests.ram_in_the_thread_stack_area_is_refused.patch`
 #[test_case]
