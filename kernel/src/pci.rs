@@ -23,7 +23,8 @@ use core::sync::atomic::{AtomicU16, AtomicU32, AtomicU64, Ordering};
 
 use page_tables::PAGE_SIZE;
 use pci_configuration_space::{
-    Bar, BarError, BarSlot, BarSpace, BusDeviceFunction, ConfigurationAccess, Register, walk,
+    Bar, BarError, BarSlot, BarSpace, BusDeviceFunction, ConfigurationAccess, HEADER_TYPE_BRIDGE,
+    Register, walk,
 };
 
 use crate::arch::mmu::{self, PCI_BAR_MAPPED, PCI_ECAM_BUSES};
@@ -884,21 +885,48 @@ pub(crate) fn bar_census() -> (usize, usize) {
     for function in walk(&mut Ecam::first(), 0, ecam_buses()) {
         let bus_device_function = function.bus_device_function();
         functions += 1;
-        // The raw BAR registers, not `pci_configuration_space::read_bars`, which sizes them by writing all-ones.
-        // Unsized, so only a BAR's first page is checked against RAM; `adopt` refuses the rest.
-        let stuck = (0..6).any(|i| {
-            let raw = cfg_read32(bus_device_function, BAR0_OFFSET + i * 4);
-            let base = u64::from(raw & !0xf);
-            raw & 1 == 0
-                && base != 0
-                && !(lo..hi).contains(&base)
-                && overlaps_ram(base, base + PAGE_SIZE)
-        });
-        if stuck {
+        // Raw BAR registers, not `pci_configuration_space::read_bars`, which sizes them by writing
+        // all-ones.
+        let mut registers = [0u32; 6];
+        for (slot, register) in (0u32..).zip(&mut registers) {
+            *register = cfg_read32(bus_device_function, BAR0_OFFSET + slot * 4);
+        }
+        if has_stranded_bar(function.header_type(), &registers, &(lo..hi)) {
             stranded += 1;
         }
     }
     (functions, stranded)
+}
+
+/// Does a memory BAR in `registers`, the six raw registers from BAR 0 on, begin outside `window`
+/// and where [`adopt`] would refuse it? A bridge (`header_type` 1) has two BARs, and its other four
+/// registers hold bus numbers and forwarding windows. An I/O BAR (bit 0 set) is passed over, and a
+/// 64-bit BAR (type bits `0b10`) has its upper half in the next register. Unsized, so only a BAR's
+/// first page is checked.
+fn has_stranded_bar(header_type: u8, registers: &[u32; 6], window: &core::ops::Range<u64>) -> bool {
+    let slots = match header_type {
+        0 => 6,
+        HEADER_TYPE_BRIDGE => 2,
+        _ => 0,
+    };
+    let mut registers = registers[..slots].iter();
+    while let Some(&low) = registers.next() {
+        if low & 1 != 0 {
+            continue;
+        }
+        let mut base = u64::from(low & !0xf);
+        if low & 0b110 == 0b100 {
+            base |= u64::from(registers.next().copied().unwrap_or(0)) << 32;
+        }
+        let page_end = base.saturating_add(PAGE_SIZE);
+        if base != 0
+            && !window.contains(&base)
+            && (!mmu::direct_map_address_is_own(base, page_end) || overlaps_ram(base, page_end))
+        {
+            return true;
+        }
+    }
+    false
 }
 
 /// Enumerate the bus for the first function matching `modern`, warning (once) if only a

@@ -347,6 +347,33 @@ fn only_the_vl805_is_held_to_thirty_six_dma_bits() {
     );
 }
 
+/// The census joins the halves of a 64-bit BAR, counts a BAR with no direct-map address of its own,
+/// and reads no bridge register past BAR 1 as a BAR: the bridge here has primary bus 4, whose low
+/// bits read as a 64-bit BAR's.
+///
+/// Falsification: attested 2026-12-26. With a bridge given six BARs, the last case was counted.
+#[test_case]
+fn the_census_counts_only_bars_the_kernel_cannot_take() {
+    let ram = crate::memory::ram_regions()
+        .map(|(start, _)| start.next_multiple_of(PAGE_SIZE))
+        .find(|&start| start != 0 && start < 1 << 32)
+        .expect("RAM below 4 GiB") as u32;
+    let none = 0..0;
+    let on_ram = [ram, 0, 0, 0, 0, 0];
+    assert!(has_stranded_bar(0, &on_ram, &none));
+    let window = u64::from(ram)..u64::from(ram) + PAGE_SIZE;
+    assert!(!has_stranded_bar(0, &on_ram, &window), "inside the window");
+    let above_ram = [ram | 0b100, 2, 0, 0, 0, 0];
+    assert!(!has_stranded_bar(0, &above_ram, &none), "a half read alone");
+    let past_the_map = [0b100, 1 << 16, 0, 0, 0, 0];
+    assert!(has_stranded_bar(0, &past_the_map, &none), "at 2^48");
+    let bridge = [0, 0, 0x0005_0504, 0x2000_f0f1, 0, 0];
+    assert!(
+        !has_stranded_bar(HEADER_TYPE_BRIDGE, &bridge, &none),
+        "a bridge"
+    );
+}
+
 /// Host numbers past the table answer "no host" and never index it, and the hosts counted are the
 /// ones present from zero without a gap.
 #[test_case]
