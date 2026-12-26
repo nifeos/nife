@@ -1504,7 +1504,7 @@ helpers/patch-section-check.sh
 
 echo "==> a release-tag pin locks the commit its tag names"
 # lint-scope: code
-# §305 (git dependencies on our own organizations only): a crate of ours is pinned by its release
+# §305 (git dependencies are allowed on `nifeos/*` and `partsfoundry/*` only): a crate of ours is pinned by its release
 # tag, and Cargo builds the commit that Cargo.lock records without asking whether the tag still
 # names it. This asks, for each pin the branch moves. Not in --quick: it reads the producers' tags.
 python3 helpers/release_tag_pins.py --selftest >/dev/null
