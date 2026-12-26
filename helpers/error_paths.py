@@ -10,8 +10,9 @@ with each error path marked reached or not, then a count of the error paths in c
 reaches (the kernel, the services, the boot-time crates; a report from `script/coverage --kernel`
 moves the kernel into the first table). Writes one JSON record per path to
 target/error-paths/. Records under .cargo/ (dependencies) are written there and left out of the
-printed table and the cleanup count. Milestone 745 (count the error paths no test reaches),
-provisional number; nifeos/record:notes/untested-error-paths.md is what the numbers mean.
+printed table and the cleanup count; a dependency is recognized by a `.cargo` directory in its
+path. Milestone 745 (count the error paths no test reaches), provisional number;
+nifeos/record:notes/untested-error-paths.md is what the numbers mean.
 
 Name: provisional, minted by milestone 745's lane on 2026-10-04 (UTC). A helper under `helpers/`,
 which `script/names` puts out of its own scope, so its provenance is this paragraph. calef names
@@ -41,6 +42,7 @@ import html as htmlmod
 import json
 import os
 import re
+import subprocess
 import sys
 import tempfile
 
@@ -676,6 +678,15 @@ def selftest():
         want = {dst for _, dst in pairs}
         if got != want:
             print(f"error_paths selftest: got {sorted(got)}, want {sorted(want)}", file=sys.stderr)
+            sys.exit(1)
+        run = subprocess.run([sys.executable, os.path.abspath(__file__), html], cwd=tmp,
+                             capture_output=True, text=True)
+        rows = {line.split("|")[1].strip() for line in run.stdout.split("## Unmeasured")[0]
+                .split("| kind |")[0].splitlines() if line.startswith("| ")} - {"crate"}
+        want = {"TOTAL", "kernel", "system_tests", "timetable"}
+        if run.returncode != 0 or rows != want:
+            print(f"error_paths selftest: printed rows {sorted(rows)}, want {sorted(want)}",
+                  file=sys.stderr)
             sys.exit(1)
         empty = os.path.join(tmp, "empty")
         os.mkdir(empty)
