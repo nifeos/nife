@@ -679,7 +679,7 @@ fn a_one_window_redraw_costs_one_rectangle_and_not_the_screen() {
 /// refusal, and publishes a rectangle one pixel too wide, so that the outcome the second `COMMIT`
 /// writes differs from the one the compositor published.
 ///
-/// Falsification: replayable `system_tests/falsifications/user.compositor_tests.a_refused_flush_acknowledges_nothing_and_the_next_commit_shows_it.patch`.
+/// Falsification: replayable `system_tests/falsifications/user.compositor_tests.a_refused_flush_acknowledges_nothing_and_the_next_commit_shows_it.patch`
 #[test_case]
 fn a_refused_flush_acknowledges_nothing_and_the_next_commit_shows_it() {
     let (display, screen, display_region) = kernel_display();
