@@ -24,11 +24,14 @@
 //! `connect_timeout` and `set_read_timeout` ride the wait bound of `CONNECT` and `RECEIVE`
 //! (`moho_abi::socket::wait_bound`), rounded up to whole milliseconds, and the net server waits
 //! exactly that long: a timeout longer than 15 s is never cut short. A read whose bound runs out
-//! reports `TimedOut`. A connected UDP socket whose receive drops a datagram from another source asks again with only the time left in the caller's timeout, so the wait still ends at the timeout the caller set. A connect whose bound runs out reports `TimedOut`, and a peer that resets
-//! reports `ConnectionRefused`; the wire carries one answer for both (`ConnectOutcome::REFUSED`),
-//! so this PAL tells them apart by whether the wait ran out, which is only sound because the stack
-//! keeps the whole bound asked for. A plain `connect` asks for [`STACK_WAIT`] so that its expiry is
-//! told apart the same way. A zero timeout is `InvalidInput`.
+//! reports `TimedOut`. A connected UDP socket whose receive drops a datagram from another source
+//! asks again with only the time left in the caller's timeout, so the wait still ends at the
+//! timeout the caller set. A connect whose bound runs out reports `TimedOut`, and a peer
+//! that resets reports `ConnectionRefused`; the wire carries one answer for both
+//! (`ConnectOutcome::REFUSED`), so this PAL tells them apart by whether the wait ran out,
+//! which is only sound because the stack keeps the whole bound asked for. A plain `connect`
+//! asks for [`STACK_WAIT`] so that its expiry is told apart the same way. A zero timeout is
+//! `InvalidInput`.
 
 //! ## A connected UDP socket filters on its peer
 //!
@@ -55,11 +58,12 @@
 //!   locked, a design from before std threads. Two threads on one socket can collide: two writers
 //!   overwrite each other's payload, a read and a write trample the frame, two readers can each
 //!   take one `RECEIVE` reply and read back the other's segment, and two UDP `send_to` calls share
-//!   the destination header, so a datagram can go to the other thread's address, and a `send_to` can
-//!   overwrite the source before a `recv_from` on another thread reads it, so `recv_from` names the
-//!   wrong sender. Only a program
-//!   holding the process capability (to spawn) and sharing one socket by `Arc` or `&` is exposed:
-//!   `try_clone` refuses with `Unsupported`. notes/std/net.md has the account.
+//!   the destination header, so a datagram can go to the other thread's address, and a `send_to`
+//!   can overwrite the source before a `recv_from` on another thread reads it, so `recv_from`
+//!   names the wrong sender. On a connected socket the same overwrite can drop the peer's datagram
+//!   or let a stranger's through. Only a program holding the process capability (to spawn) and
+//!   sharing one socket by `Arc` or `&` is exposed: `try_clone` refuses with `Unsupported`.
+//!   notes/std/net.md has the account.
 //! - **A connected UDP socket's peer filter runs in the PAL.** The socket contract delivers every
 //!   datagram for a bound port to the socket and smoltcp queues it, so `receive_datagram` reads a
 //!   stranger's datagram and drops it; a burst of strangers can fill the socket's receive buffer
@@ -130,7 +134,8 @@ struct Slot {
     res: [u8; MAXIMUM_PAYLOAD_BYTES],
     // UDP: the connected peer set by `connect`.
     peer: Option<(Ipv4Addr, u16)>,
-    /// set_read_timeout's duration, sent as a RECEIVE's wait bound (a UDP read that dropped a datagram sends only the time left); None waits the net server's own bound.
+    /// `set_read_timeout`'s duration, sent as a `RECEIVE`'s wait bound (a UDP read that dropped a
+    /// datagram sends only the time left); `None` waits the net server's own bound.
     read_timeout: Option<Duration>,
 }
 
@@ -1049,7 +1054,8 @@ impl UdpSocket {
     }
 
     pub fn connect<A: ToSocketAddrs>(&self, addr: A) -> io::Result<()> {
-        // A UDP "connect" fixes the default peer and the only source receive_datagram returns; there is no handshake and no contract call.
+        // A UDP "connect" fixes the default peer and the only source `receive_datagram` returns;
+        // there is no handshake and no contract call.
         for a in addr.to_socket_addrs()? {
             if let Ok((ip, port)) = v4(&a) {
                 lock().slots()[self.id as usize].peer = Some((ip, port));

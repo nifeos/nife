@@ -8,17 +8,17 @@
 # What it proves, against a scratch tree holding a copy of script/cadence-check, a stub gh and JSON
 # fixtures in GitHub's API shape, with no network and no token:
 #
-#   1. All five workflows in the API listing read correctly, including a workflow whose last
-#      success was 10 days ago with 100 failures since, and both DEAD classes count the failures
-#      beside them; a failure older than the last success is not counted, and a workflow file the
-#      listing omits reads `no scheduled runs`.
-#   2. One workflows-list call, one success call per scheduled workflow, a newest-100 runs call
-#      only for the DEAD ones, and no global actions/runs call or excluded workflow named.
+#   1. All five non-excluded workflows in the API listing read correctly, including a workflow
+#      whose last success was 10 days ago with 100 failures since, and both DEAD classes count
+#      the failures beside them; a failure older than the last success is not counted, and a
+#      workflow file the listing omits reads `no scheduled runs`.
+#   2. One workflows-list call, one success call per listed scheduled workflow, a newest-100 runs
+#      call only for the DEAD ones, and no global actions/runs call or excluded workflow named.
 #   3. A failure on a later workflow, or on a DEAD workflow's own runs call, exits 2 with empty
 #      stdout although earlier rows were DEAD.
 #   4. Removing the DEAD workflows gives exit 0 and a clean summary with no newest-100 call.
 #   5. FAKE_GH_FAIL exits 2 with empty stdout.
-#   6. A kernel-census failure exits 2 with empty stdout although two workflows are DEAD.
+#   6. A kernel-census failure exits 2 with empty stdout although three workflows are DEAD.
 #
 # script/lint runs this selftest, and helpers/under-each-sh.sh runs it under dash and bash.
 #
@@ -284,7 +284,7 @@ fail=""
 [ "$st" = 2 ] || fail "FAKE_GH_FAIL exited $st, wanted 2"
 [ ! -s "$dir/out" ] || fail "FAKE_GH_FAIL printed stdout: $(cat "$dir/out")"
 
-# 6. A kernel-census failure exits 2 with empty stdout although two workflows are DEAD.
+# 6. A kernel-census failure exits 2 with empty stdout although three workflows are DEAD.
 census_exit="2"
 fresh_log
 run "$dir/out" --quiet
