@@ -23,8 +23,7 @@
 //!   exit status about itself, never another job; a badged copy per sender would close it.
 //! - A job that faults reaches the prompt as [`swish::FAULTED_SENTENCE`] with `$?` 1, but one that
 //!   hangs without faulting hangs the prompt, and only an interruptible spawn ends with `^C`.
-//! - A fault reported while watching a screen-narrowed tail arrives one command late
-//!   (`job_undertaker`'s `BUGS`).
+//! - A pipeline line's cleanup wait can hold the prompt; its cases are in `pipeline.rs`'s `BUGS`.
 //!
 //! Name: ratified 2026-08-01 (calef), replacing `shell`. Refused `shell` (a category, where `bash`
 //! and `fish` are identities), `capsh` (Linux's libcap ships one) and `sheesh` (dated, and an
@@ -54,9 +53,9 @@ use swish::{Route, Say, Status, Untimed, sequence};
 use user_mode_runtime::mapped_window::MappedWindow;
 use user_mode_runtime::{
     Message, call, capability_delete, counter_hertz, counter_ticks, destroy_memory_region, exit,
-    monotonic_nanoseconds, reap_thread, receive, receive_capability, receive_message,
-    retype_into_kernel_object, retype_sleeper, send, sleep_until, split_memory_region,
-    thread_control_block_resume, thread_control_block_suspend, yield_now,
+    monotonic_nanoseconds, receive, receive_capability, receive_message, retype_into_kernel_object,
+    retype_sleeper, send, sleep_until, split_memory_region, thread_control_block_resume,
+    thread_control_block_suspend, yield_now,
 };
 
 // **The shell is a directory of modules** (milestone 844 (the shell program is split along its

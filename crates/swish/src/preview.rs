@@ -350,12 +350,10 @@ fn write_result_and_memory_rows(
         write_num(program_table::named_std_region_pages(m), out);
         out(b"-page region it is built in, less the\n");
         out(if m.installer {
-            b"                              build; from the progenitor's image pool, which holds\n                              one package beside the progenitor's copy of it, not\n".as_slice()
+            b"                              build and the room for two packages; from this session's memory\n                              and all of it goes back at exit\n".as_slice()
         } else {
-            b"                              build; from the progenitor's job pool, not this\n"
-                .as_slice()
+            b"                              build; from this session's memory\n                              and all of it goes back at exit\n".as_slice()
         });
-        out(b"                              shell's budget, and all of it goes back at exit\n");
         write_slot(std_runtime_contract::STDOUT_SLOT, out);
         out(b"endpoint  result   stdout and stderr, both\n");
     } else {

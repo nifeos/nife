@@ -17,12 +17,8 @@
 //!
 //! # BUGS
 //!
-//! - A fault the undertaker reports while this shell waits is relayed to the child whoever's job
-//!   it was, so a background job of this shell's that faults then is told to the child.
 //! - If the child shell itself faults, the undertaker's word arrives after the child's status and
 //!   is left on this shell's result endpoint.
-//! - The relay is a rendezvous: if the child never reads, this shell waits in it until the child
-//!   is reaped and the endpoint is gone.
 //! - The wait for the child wakes every ten milliseconds to read the `^C` count, on a timer this
 //!   shell arms, until milestone 103 (the interrupt watch stops spinning) has the terminal signal
 //!   `^C` itself. A shell with no notification at [`spawn_protocol::SHELL_WAKE_SLOT`], or whose
@@ -46,10 +42,10 @@ use super::*;
 /// wait for the child's status on the shared result endpoint.
 ///
 /// The child's status is this command's, as a scoped block's is its last command's. A word that
-/// is not a status is skipped: a job of the child's that faulted reports on this same endpoint
-/// ([`spawn_protocol::JOB_FAULTED`]), and the service answers this shell for the child itself
-/// ([`spawn_protocol::is_shell_child_answer`]), so waiting past the rest cannot hang on a stray
-/// word nor take one for the child's.
+/// is not a status is skipped: the service answers this shell for the child itself
+/// ([`spawn_protocol::is_shell_child_answer`]), and every job inside the child is held and reports
+/// its own death to the child's shell, so waiting past the rest cannot hang on a stray word nor
+/// take one for the child's.
 pub(super) fn isolate(nav: &mut Nav, line: &[u8], pass: spawn_protocol::PassList) {
     // **A child cannot isolate again.** Only this process's parent waits for a child's status, and
     // a grandchild's service would answer its parent, which has already ended its line and
@@ -201,15 +197,14 @@ struct ChildRegion {
     label: u64,
 }
 
-/// **Wait for the child's own word, relaying a fault on the way and ending the child on `^C`**,
-/// and return it: a `swish::Status` code ([`spawn_protocol::is_shell_child_answer`]). `budget` is
-/// this shell's copy of the child's budget, destroyed here whatever happens, once the child is
-/// reaped or torn down.
+/// **Wait for the child's own word and end it on `^C`**, and return it: a `swish::Status` code
+/// ([`spawn_protocol::is_shell_child_answer`]). `budget` is this shell's copy of the child's
+/// budget, destroyed here whatever happens, once the child is reaped or torn down.
 ///
-/// Only a job the progenitor builds (a redirection, a pipeline stage, a program that answers in a
-/// word or runs by its path) reaches the relay; a job the child holds reports its own death to the
-/// child. `script/swish-check --fault-relay` gates the relay with a redirected job that traps on
-/// purpose: without the relay the child waits for ever and the prompt never comes back.
+/// Every job inside a child is held now (milestone 933): a faulted job reports on the child
+/// shell's own exit endpoint, so no fault reaches this parent's result endpoint and there is no
+/// relay to keep. `script/swish-check --fault-relay` gates the held job's and held stage's faults
+/// on their own endpoint.
 ///
 /// **The wait is bounded** (ruled 2026-12-12 (UTC), nifeos/nife#4774): the receive ends every ten
 /// milliseconds on the notification bound to this thread ([`spawn_protocol::SHELL_WAKE_SLOT`]),
@@ -219,13 +214,13 @@ struct ChildRegion {
 /// signals the notification on `^C` and this timer goes.
 fn wait_for_child(budget: u64) -> u64 {
     // The service sends the child's result endpoint once the child starts (`SHELL_CHILD_STARTED`)
-    // and then the child's region (`SHELL_CHILD_REGION`). A fault the undertaker reports here
-    // meanwhile, most likely the child's job's, is sent on to it, so the child prints the fault
-    // and its line fails. Anything else is not the child's answer and is passed over; a
-    // capability on any other word is not kept.
+    // and then the child's region (`SHELL_CHILD_REGION`). The started capability is taken and
+    // deleted so the protocol stays in step and `still_waiting` knows the child started. Anything
+    // else is not the child's answer and is passed over; a capability on any other word is not
+    // kept.
     let wake = wake_timer();
     let base = CONSUMED.load(core::sync::atomic::Ordering::Relaxed);
-    let mut relay = None;
+    let mut started = false;
     let mut child: Option<ChildRegion> = None;
     let mut interrupted = false;
     let mut ended = false;
@@ -249,7 +244,7 @@ fn wait_for_child(budget: u64) -> u64 {
                         None => print(b"  ^C: the child shell will be torn down as it starts.\n"),
                     }
                 } else {
-                    print(still_waiting(relay.is_some(), ended));
+                    print(still_waiting(started, ended));
                     if region_bare {
                         print(b"  the child's region word came without its capability.\n");
                     }
@@ -264,11 +259,14 @@ fn wait_for_child(budget: u64) -> u64 {
             }
             continue;
         };
-        if carried != moho_abi::rendezvous::NO_CAPABILITY {
-            if w0 == spawn_protocol::SHELL_CHILD_STARTED && relay.is_none() {
-                relay = Some(carried);
-                continue;
+        if w0 == spawn_protocol::SHELL_CHILD_STARTED {
+            started = true;
+            if carried != moho_abi::rendezvous::NO_CAPABILITY {
+                capability_delete(carried);
             }
+            continue;
+        }
+        if carried != moho_abi::rendezvous::NO_CAPABILITY {
             if let (Some(label), None) = (spawn_protocol::shell_child_region_label(w0), child) {
                 child = Some(ChildRegion {
                     slot: carried,
@@ -287,13 +285,7 @@ fn wait_for_child(budget: u64) -> u64 {
         if spawn_protocol::is_shell_child_answer(w0) {
             break w0;
         }
-        if let (true, Some(child)) = (w0 == spawn_protocol::JOB_FAULTED, relay) {
-            send(child, spawn_protocol::JOB_FAULTED, 0, 0);
-        }
     };
-    if let Some(child) = relay {
-        capability_delete(child);
-    }
     // **The child is reaped by now** (nifeos/nife#4785): the service answers only at the reap,
     // which took the child's own region back, so its copy just goes. The budget is this shell's
     // to destroy, with anything a job of the child's left in it; nothing else ever would.

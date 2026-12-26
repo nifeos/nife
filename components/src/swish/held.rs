@@ -16,8 +16,9 @@
 //!   death after its output, and `^C` cannot reach a blocked receive. The cooperative tier (a `std`
 //!   program's `SIGINT`) is a question of its own, and milestone 933 leaves it unbuilt; `kill -9
 //!   %N` and `^C` under `fg` reach a job that went to the background.
-//! - At most [`STASHED`] deaths wait for their job to be asked about, and the table is eight
-//!   background jobs and the foreground one; a ninth is not started.
+//! - At most [`STASHED`] deaths wait for their job to be asked about, and the table holds the eight
+//!   background jobs, the foreground one and a pipeline line's four stages (at most twelve); a
+//!   ninth background job is not started.
 //!
 //! Name: provisional (milestone 933's lane, 2026-10-27 UTC).
 
@@ -31,7 +32,7 @@ use super::*;
 static EXIT: AtomicU64 = AtomicU64::new(0);
 
 /// **The endpoint every held job's death arrives on**, retyped out of [`BUDGET`] on first use and
-/// kept for the session, as [`screen_rendezvous`] is. `None` when the budget cannot back it.
+/// kept for the session. `None` when the budget cannot back it.
 pub(super) fn exit_endpoint() -> Option<u64> {
     let held = EXIT.load(Relaxed);
     if held != 0 {
@@ -52,7 +53,8 @@ static STASH_LABEL: [AtomicU64; STASHED] = [const { AtomicU64::new(0) }; STASHED
 static STASH_FAULT: [AtomicBool; STASHED] = [const { AtomicBool::new(false) }; STASHED];
 
 /// Keep a death heard while asking after another job. Dropped when the table is full, which the
-/// eight-job table above it cannot reach.
+/// shell's jobs cannot reach: the eight background jobs and a pipeline line's four stages are at
+/// most twelve of the sixteen entries, not only the eight-job table above it.
 fn stash(label: u64, fault: bool) {
     for (l, f) in STASH_LABEL.iter().zip(&STASH_FAULT) {
         if l.load(Relaxed) == 0 {
@@ -132,6 +134,45 @@ pub(super) fn read_job(label: u64) -> Result<(u64, u64, u64), bool> {
     }
 }
 
+/// What [`read_stage_line`] heard from a pipeline line's stages.
+pub(super) enum StageHeard {
+    /// A stage's own message: its three words.
+    Message(u64, u64, u64),
+    /// A stage died: its index in the line, and whether it was a fault.
+    Died { stage: usize, fault: bool },
+}
+
+/// **The next message any stage of a pipeline line sent, or one of their deaths**: `labels` is the
+/// line's labels by stage index. Deaths of jobs that are not this line's are kept for their own
+/// asking, and a stashed death of one of these stages is taken before another receive.
+pub(super) fn read_stage_line(exit: u64, labels: &[u64]) -> StageHeard {
+    loop {
+        for (l, f) in STASH_LABEL.iter().zip(&STASH_FAULT) {
+            let label = l.load(Relaxed);
+            if label != 0
+                && let Some(stage) = labels.iter().position(|&known| known == label)
+            {
+                unstash(label);
+                return StageHeard::Died {
+                    stage,
+                    fault: f.load(Relaxed),
+                };
+            }
+        }
+        match hear(exit) {
+            Heard::Message(a, b, c) => return StageHeard::Message(a, b, c),
+            Heard::Died(label, fault) => {
+                if label != 0
+                    && let Some(stage) = labels.iter().position(|&known| known == label)
+                {
+                    return StageHeard::Died { stage, fault };
+                }
+                stash(label, fault);
+            }
+        }
+    }
+}
+
 /// **Block until job `label` has died**, and say whether it faulted. Output it sent after the
 /// caller stopped reading is dropped.
 pub(super) fn await_death(label: u64) -> bool {
@@ -182,13 +223,13 @@ pub(super) fn has_died(label: u64) -> Option<bool> {
     None
 }
 
-/// **Tear down a job this shell held, and tell the progenitor it is gone.** `DESTROY` of the region
-/// takes the job, its corpse and anything built beside it (a directory grant's caretaker); the
-/// progenitor then frees the job's window, resolver grants and installer reply on the release
-/// message, which is sent only when the region came back, since a job that is still there could
-/// still use them. Returns whether the region came back.
+/// **Tear down a job this shell held, and tell the progenitor it is gone.** The whole region
+/// subtree goes (decision 0321), taking the job, its corpse, a `std` heap split and anything built
+/// beside it (a directory grant's caretaker); the progenitor then frees the job's window, resolver
+/// grants and installer reply on the release message, which is sent only when the region came
+/// back, since a job that is still there could still use them. Returns whether the region came back.
 pub(super) fn collect(region: u64, label: u64) -> bool {
-    let back = reclaim(region);
+    let back = reclaim_subtree(region);
     unstash(label);
     capability_delete(region);
     if back {

@@ -27,9 +27,16 @@ const LINE_VA: u64 = moho_abi::layout::PAIR_PAGES
 /// The budget the shell mints its pipes out of, and the region of the job it holds (milestone 933 (every job is built the way a supervised job is)).
 /// Each pipeline and each job splits a region off this and gives it back, so one number covers a
 /// script of several lines. A scripted shell is never reclaimed, so every page here is a frame the
-/// suite keeps, which is why this is still the 128 the boot once granted and not the boot's
+/// suite keeps, which is why this is still near the 128 the boot once granted and not the boot's
 /// `spawn_protocol::SHELL_BUDGET_PAGES`.
-const SH_BUDGET_PAGES: u64 = 128;
+///
+/// The pipeline and redirection roles use 144 (128 plus 16): the shell's heap and exit endpoint,
+/// the pipe region and two held 60-page stage regions need about 138 to 140 pages, and 144 holds
+/// them. The timing role holds at most one native job and keeps its 128.
+const SH_BUDGET_PAGES: u64 = 144;
+
+/// The budget [`ROLE_TIMING`] creates: it holds at most one native job, so it keeps 128.
+const TIMING_BUDGET_PAGES: u64 = 128;
 
 /// Pages of stack below the one `run` maps: a shell needs more than a hand-sized program for
 /// `spawn_fs_client`'s measured reason, and milestone 50 (pipes and redirection) added an array of
@@ -173,8 +180,13 @@ fn start_with(
     let term = crate::sched::create_rendezvous_from(endpoints).expect("no terminal rendezvous");
     let spawn_ep = crate::sched::create_rendezvous_from(endpoints).expect("no spawn rendezvous");
     let result = crate::sched::create_rendezvous_from(endpoints).expect("no result rendezvous");
-    let Some(budget) = crate::memory_region::create(SH_BUDGET_PAGES) else {
-        crate::println!("start_with: memory_region::create({SH_BUDGET_PAGES}) refused");
+    let budget_pages = if role == ROLE_TIMING {
+        TIMING_BUDGET_PAGES
+    } else {
+        SH_BUDGET_PAGES
+    };
+    let Some(budget) = crate::memory_region::create(budget_pages) else {
+        crate::println!("start_with: memory_region::create({budget_pages}) refused");
         return None;
     };
     // Both zeroed, so neither page starts with somebody else's bytes in it.
@@ -441,10 +453,10 @@ pub fn counts(said: &[u8]) -> (u64, u64, u64) {
 /// The operators add only this: receive a rendezvous, and put it where the result rendezvous would
 /// have gone. Nothing decides what is behind it, because nothing here can find out. Not
 /// implemented: a directory grant (`Wiring::directory_grant`, milestone 31 (a capability shell:
-/// designation is authorization) phase 3) and a screen-narrowed tail's completion rendezvous
-/// (`Wiring::screen`, DECISIONS §106 (take the `terminal_sink_caretaker` narrowing)). Each needs
-/// something this stub lacks, so neither bit is drained and a line setting one would desync the
-/// count of delegated capabilities; `script/swish-check` covers both.
+/// designation is authorization) phase 3), whose two data messages and grant page this stub does
+/// not drain, so a line setting that bit would desync the count of delegated capabilities;
+/// `script/swish-check` covers it. A pipeline tail's `Wiring::screen` bit is a quiet-output flag on
+/// a held job, and no capability follows it.
 ///
 /// # BUGS
 ///
