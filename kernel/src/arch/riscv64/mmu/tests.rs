@@ -141,9 +141,9 @@ fn the_direct_map_check_accepts_the_device_window() {
 /// area is the gigabyte below the device window, where the direct map ends. It covers the constants
 /// and predicates only and not the call in `initialize`.
 ///
-/// Falsification: replayable `kernel/falsifications/arch.riscv64.mmu.tests.ram_crossing_64_gib_does_not_collide_with_the_thread_stack_area.patch`
+/// Falsification: replayable `kernel/falsifications/arch.riscv64.mmu.tests.ram_crossing_64_gibibytes_does_not_collide_with_the_thread_stack_area.patch`
 #[test_case]
-fn ram_crossing_64_gib_does_not_collide_with_the_thread_stack_area() {
+fn ram_crossing_64_gibibytes_does_not_collide_with_the_thread_stack_area() {
     assert_ne!(
         super::THREAD_STACK_AREA,
         super::phys_to_virt(64 << 30),
