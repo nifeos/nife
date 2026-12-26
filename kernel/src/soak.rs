@@ -544,17 +544,17 @@ fn arm_watchdog() -> Option<Watchdog> {
     discard_stale_bytes();
     let Some((found, sys)) = crate::memory::jh7110_watchdog() else {
         println!(
-            "{WATCHDOG_MARKER} NOT ARMED: this machine's device tree names no JH7110 watchdog \
-             (starfive,jh7110-wdt or starfive,dskit-wdt). The soak runs without a watchdog, and a \
-             wedge on this machine waits for a person."
+            "{WATCHDOG_MARKER} NOT ARMED: this machine's device tree names no JH7110 watchdog this \
+             kernel can use (starfive,jh7110-wdt or starfive,dskit-wdt). The soak runs without a \
+             watchdog, and a wedge on this machine waits for a person."
         );
         return None;
     };
     println!(
         "{WATCHDOG_MARKER} found the JH7110 watchdog: {} at {:#x}, its clocks and resets in the \
          SYS CRG at {:#x} ({})",
-        core::str::from_utf8(found.compatible).unwrap_or("?"),
-        found.base_physical_address,
+        core::str::from_utf8(found.compatible()).unwrap_or("?"),
+        found.base_physical_address(),
         sys.base_physical_address(),
         if sys.is_from_tree() {
             "named by this machine's tree"
@@ -578,7 +578,7 @@ fn arm_watchdog() -> Option<Watchdog> {
     // and `mmu::map_everything` mapped its first page device-typed in the direct map.
     // `start_watchdog_clocks` has just read both clocks running and both resets released.
     let mut dog =
-        unsafe { Watchdog::new(arch::mmu::phys_to_virt(found.base_physical_address) as usize) };
+        unsafe { Watchdog::new(arch::mmu::phys_to_virt(found.base_physical_address()) as usize) };
     dog.arm(load);
     let hertz = measure_watchdog_rate(&dog);
     if !jh7110_watchdog::rate_agrees(hertz, CORE_CLOCK_HERTZ) {
@@ -621,7 +621,7 @@ fn start_watchdog_clocks(
     sys: &jh7110_clock_and_reset::WindowLocation<jh7110_clock_and_reset::System>,
 ) -> bool {
     use jh7110_clock_and_reset::Step;
-    let plan = found.clocks_and_resets;
+    let plan = found.clocks_and_resets();
     if !plan
         .plan()
         .steps()
@@ -630,8 +630,7 @@ fn start_watchdog_clocks(
     {
         println!(
             "{WATCHDOG_MARKER} NOT ARMED: the watchdog's node names no SYS-domain clock this \
-             kernel can turn on ({} specifier(s) skipped).",
-            plan.skipped_count
+             kernel can turn on."
         );
         return false;
     }
@@ -656,12 +655,10 @@ fn start_watchdog_clocks(
         );
     }
     println!(
-        "{WATCHDOG_MARKER} {} of {} reset(s) released, {} step(s) rejected, {} specifier(s) \
-         skipped{}",
+        "{WATCHDOG_MARKER} {} of {} reset(s) released, {} step(s) rejected{}",
         report.resets_released,
         report.resets,
         report.rejected,
-        plan.skipped_count,
         if report.was_already_up() {
             "; firmware had already started it"
         } else {
