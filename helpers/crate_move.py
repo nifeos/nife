@@ -1298,6 +1298,8 @@ def fuzz_selftest():
             '# Seeds\n\n## `x_a/s.bin`\n\nThe seed note.\n')
         targets = os.path.join(tmp, 'targets.md')
         open(targets, 'w').write('# Targets\n\n## `x_a`\n\nIts seeds are in `fuzz/seeds/x_a`.\n')
+        open(os.path.join(tmp, 'fuzz', 'seeds', 'make-x.py'), 'w').write(
+            "open('fuzz/seeds/x_a/s.bin', 'w').write('0')\n")
         run(['git', 'init', '-q'], tmp)
         run(['git', 'add', '--all'], tmp)
         saved_path = record_root.path
@@ -1310,6 +1312,9 @@ def fuzz_selftest():
         assert os.path.exists(os.path.join(into, 'fuzz', 'seeds', 'x_a', 'f.bin'))
         assert os.path.exists(os.path.join(into, 'fuzz', 'fuzz_targets', 'x_a.rs'))
         assert not os.path.exists(os.path.join(into, 'fuzz', 'corpus'))
+        said = []
+        seed_script_reproduces(into, ['x_a'], os.path.join(tmp, 'work'), lambda *a: said.append(a))
+        assert said == [('ok', 'seed script', 'make-x.py rebuilds 1 staged input(s) byte for byte')], said
         readme = open(os.path.join(into, 'fuzz', 'README.md')).read()
         for text in ('fuzz/corpus/<target>', 'Its seeds are in `fuzz/seeds/x_a`.', 'The seed note.',
                      '`fuzz/seeds/x_a` also holds copies of the inputs in `tests/fixtures`.'):
