@@ -107,8 +107,12 @@
 #   hold-no-ask, surface-no-hold   the architect queue's invariant broken
 #             (lane/architect-queue, 2026-10-06; definitions above `nm_decide`): `needs-architect`
 #             with no open `Ask:` comment, and a diff the architect-label rules fire on with no hold
-#             or ruling label. They apply to drafts and held items too, and the first to open issues
-#             as well as pull requests.
+#             or ruling label and no valid release for the head. A valid release for the head
+#             leaves the cause quiet; only the newest 30 comments and 30 reviews are read (a
+#             release beyond them is missed, which adds the label, the safe direction), and the
+#             drain does not re-read the review's ruling lines or the linked rulings, which
+#             `ruling.py release` checked. They apply to drafts and held items too, and the first to
+#             open issues as well as pull requests.
 #   budget   an open issue wearing `nm_budget_label`: a CI job's merge-group runs have passed about
 #             85% of its milestone 721 (each merge-group CI job has a 20-minute budget) budget, and
 #             `helpers/ci_job_times.py sync` opened the issue (milestone 808 (every gate accounts for
@@ -357,13 +361,61 @@ def nm_hold_no_ask($now; $minutes):
   | select(($labeled_at | nm_ts) <= $now - $minutes * 60)
   | { cause: "hold-no-ask", key: (oq_last_ruling // $labeled_at), since: $labeled_at, ruled: oq_last_ruling };
 
-# A diff helpers/architect-label-rules.py fires on, and no hold or ruling label: the labeler did not
-# run or did not finish. #1745 conflicted with `main`, and GitHub runs no `pull_request` workflow on
-# a conflicting pull request, so its system call change was never read. `architectSurface` is not a
-# GraphQL field: the shell runs the rules on each head and splices their lines into the node.
+def nm_release_association: . == "OWNER" or . == "MEMBER" or . == "COLLABORATOR";
+def nm_release_comment_trusted:
+  (.authorAssociation | nm_release_association)
+  or ((.author.__typename // "") == "Bot" and ((.author.login // "") == "github-actions" or (.author.login // "") == "nife-smelter"));
+def nm_release_reviewer_trusted:
+  (.authorAssociation | nm_release_association)
+  or ((.author.__typename // "") == "Bot" and (.author.login // "") == "nifeos-reviewer");
+def nm_release_unedited:
+  .lastEditedAt == null
+  or (((.editor.login // "") as $e
+       | $e != "" and (($e | ascii_downcase) == ((.author.login // "") | ascii_downcase))));
+def nm_release_merges:
+  ([ ((.body // "") | split("\n")[] | select(startswith("**Verdict:**")) | ltrimstr("**Verdict:**") | gsub("^\\s+|\\s+$"; "")) ]) as $v
+  | ($v | length) == 1 and (($v[0] == "merge as is") or ($v[0] == "merge after the should-fix items"));
+def nm_release_head:
+  ((.body // "") | split("\n") | first // "")
+  | (match("^Hold released under a ruling: `needs-architect` comes off at ([0-9a-f]{40})\\.$") // null)
+  | if . == null then null else .captures[0].string end;
+def nm_release_review:
+  [ ((.body // "") | split("\n")[]
+     | (match("^The final review (https://github\\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/pull/[1-9][0-9]*#pullrequestreview-[1-9][0-9]*) read this head\\.") // null)
+     | select(. != null) | .captures[0].string) ]
+  | if length == 1 then .[0] else null end;
+def nm_release_heading: (.body // "") | split("\n")[:3] | any(.[]; startswith("# Review of "));
+def nm_release_final_review:
+  [ (.reviews.nodes // [])[]
+    | select(nm_release_heading)
+    | select(nm_release_reviewer_trusted) ] | last;
+def nm_release_covers($head):
+  nm_release_final_review as $r
+  | any(.comments.nodes[]?;
+      . as $c
+      | true
+      and ($c | nm_release_unedited)
+      and ($c | nm_release_comment_trusted)
+      and (($c | nm_release_head) == $head)
+      and $r != null
+      and (($c | nm_release_review) == $r.url)
+      and ($r | nm_release_unedited)
+      and (($r.commit.oid // "") == $head)
+      and (($r.state // "") == "COMMENTED" or ($r.state // "") == "APPROVED")
+      and ($r | nm_release_merges));
+
+# A diff helpers/architect-label-rules.py fires on, and no hold or ruling label, that
+# `nm_surface_no_hold` leaves out when the head has a valid release: the labeler did not run or did
+# not finish. Only the newest 30 comments and 30 reviews are read (a release beyond them is missed,
+# which adds the label, the safe direction), and the drain does not re-read the review's ruling lines
+# or the linked rulings, which `ruling.py release` checked. #1745 conflicted with `main`, and GitHub
+# runs no `pull_request` workflow on a conflicting pull request, so its system call change was never
+# read. `architectSurface` is not a GraphQL field: the shell runs the rules on each head and splices
+# their lines into the node.
 def nm_surface_no_hold:
   select(((.architectSurface // []) | length) > 0)
   | select((oq_has_label("needs-architect") or oq_has_label("architect-ruled") or oq_has_label("held-by-lane")) | not)
+  | select((nm_release_covers(.headRefOid)) | not)
   | { cause: "surface-no-hold", key: .headRefOid, head: .headRefOid, rules: .architectSurface };
 
 # The causes the drain repairs by adding `needs-architect` (calef, #1792; see above).
