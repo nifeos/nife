@@ -521,7 +521,8 @@ def reached(i, col, kind, s, stripped, states, reds):
 
 # What script/coverage leaves out because it cannot run on the host, plus the programs outside the
 # workspace that ship. Test programs (system_tests, fixtures, the exercisers, socket_test_client, the
-# soak) are not product code and are left out of both populations. Keep in step with script/coverage.
+# soak) are not product code: the measured records are still written to measured.jsonl, while the
+# printed tables and the cleanup count leave test programs out. Keep in step with script/coverage.
 UNMEASURED = [
     "kernel/src", "components/src", "crates/supervision_contract",
     "crates/hot_swap_contract", "crates/system_initializer", "crates/boot_ladder",
@@ -616,10 +617,11 @@ def main():
             for r in rows:
                 f.write(json.dumps(r) + "\n")
     print("## Measured: the host crates in the coverage report\n")
-    table(m, True)
+    printed = [r for r in m if not r["file"].startswith("system_tests/")]
+    table(printed, True)
     print("## Unmeasured: code no coverage run reaches\n")
     table(u, False)
-    cleanup = [r for r in m + u if r["releases"]]
+    cleanup = [r for r in printed + u if r["releases"]]
     print(f"cleanup paths (an error path whose body releases something): {len(cleanup)}, "
           f"of which unreached: {sum(1 for r in cleanup if r.get('reached') is False)}, "
           f"unmeasured: {sum(1 for r in cleanup if 'reached' not in r)}")
