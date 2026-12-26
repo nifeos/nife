@@ -342,8 +342,8 @@ fn receive_within_a_beat(wake: Option<(u64, u64)>) -> Option<(u64, u64)> {
     let got = match user_mode_runtime::receive_capability_message(RESULT) {
         user_mode_runtime::Received::Notification(_) => None,
         // A full table refuses the delivery and leaves the message queued. A plain receive takes
-        // it without the capability, and the child runs with no relay or region. No word the
-        // service sends this shell here has the error's value.
+        // it without the capability, and the child runs with no region. No word the service
+        // sends this shell here has the error's value.
         user_mode_runtime::Received::Message(m)
             if m.w0 == moho_abi::Error::TableFull as i64 as u64 =>
         {

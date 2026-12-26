@@ -15,7 +15,7 @@
 //! - No shipped program declares `writes_while_reading: true`, so no gate exercises the quiet-tail
 //!   drain.
 //! - A stage that faults before it ends its `2>` stream holds the prompt in the diagnostics drain,
-//!   tracked by nifeos/nife#5383 (an escaped defect filed from this plan review).
+//!   tracked by nifeos/nife#5383.
 //! - A stage that faults while the shell is still feeding it (a builtin's output or a `<` file)
 //!   holds the prompt in that send, because the shell reads the exit endpoint only after it has fed
 //!   the line, tracked by nifeos/nife#5385.
@@ -170,9 +170,10 @@ pub(super) fn run_pipeline(
         return;
     }
 
-    // **Every stage is built from the spawn service's job pool at once, and it holds one `std`
-    // region** (nifeos/nife#4773): a line whose `std` stages the pool cannot hold is refused by the
-    // stage that does not fit, before a file is opened or a stage spawned.
+    // The old limit of the spawn service's job pool still applies until nifeos/nife#5365 removes
+    // it (nifeos/nife#4773): a line whose `std` stages would not fit that pool together is
+    // refused here, before a file is opened or a stage spawned, although no stage is built from
+    // it now.
     if std_stages_past_job_pool(l, &plans[..n], &rows[..n], head_builtin) {
         return;
     }
@@ -421,7 +422,6 @@ impl<'a> RunningLine<'a> {
     /// Spawn failure at stage `i`: drain or close diagnostics, close the line's files, give back
     /// the regions that were never delegated or were delegated to a refused or failed stage, then
     /// await and collect the stages already started.
-    #[allow(clippy::too_many_lines)]
     fn spawn_failed(&mut self, i: usize, answer: u64) {
         // The pipeline's pipe region goes first, waking anything blocked on a producer; then the
         // diagnostics stream is drained or closed before any stage is awaited or collected.
