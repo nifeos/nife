@@ -293,7 +293,7 @@ fn ram_region_collides_with_the_thread_stack_area(start: u64, size: u64) -> bool
 
 /// Panic if any RAM region collides with the thread-stack area in the direct map.
 ///
-/// Called first in [`initialize`], before any frame is mapped. See `THREAD_STACK_AREA`.
+/// Called in [`initialize`], after [`refuse_unnameable_ram`], before any frame is mapped.
 fn refuse_ram_colliding_with_the_thread_stack_area() {
     for (start, size) in memory::ram_regions() {
         let end = start.saturating_add(size);
