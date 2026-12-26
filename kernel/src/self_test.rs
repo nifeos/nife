@@ -225,7 +225,7 @@ fn mapping(tally: &mut Checks) {
         );
         return;
     }
-    let translated = arch::mmu::translate(va);
+    let translated = arch::mmu::translate(va).map(|(p, flags)| (p.get(), flags));
     // SAFETY: the line above mapped this VA read/write in the kernel's own tables, and nothing else
     // in the kernel names it.
     unsafe { (va as *mut u64).write_volatile(WITNESS) };

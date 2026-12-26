@@ -133,25 +133,16 @@ fn start_waiter(region: u64) -> (u64, u64, u64) {
     let name = user_address_space_create(region).expect("no address space");
     let code = PhysicalMemoryAddress::new(code_page(region, WAITER));
     user_address_space_map(name, CODE_VA, code, Flags::user_code(), none).expect("map code");
-    let stack = PhysicalMemoryAddress::new(
-        crate::memory_region::retype_page(region).expect("no stack frame"),
-    );
+    let stack = crate::memory_region::retype_page(region).expect("no stack frame");
     user_address_space_map(name, STACK_VA, stack, Flags::user_data(), none).expect("map stack");
     let page = crate::memory_region::retype_page(region).expect("no data frame");
     for offset in [0, 8, 16] {
         // SAFETY: a frame retyped for this test alone, through the direct map.
         unsafe {
-            core::ptr::write_volatile((mmu::phys_to_virt(page) + offset) as *mut u64, 0);
+            core::ptr::write_volatile((mmu::phys_to_virt(page.get()) + offset) as *mut u64, 0);
         }
     }
-    user_address_space_map(
-        name,
-        VA,
-        PhysicalMemoryAddress::new(page),
-        Flags::user_data(),
-        none,
-    )
-    .expect("map the word");
+    user_address_space_map(name, VA, page, Flags::user_data(), none).expect("map the word");
 
     let tid = sched::create_thread_control_block(region).expect("no tcb");
     sched::thread_control_block_insert_capability(
@@ -174,10 +165,10 @@ fn start_waiter(region: u64) -> (u64, u64, u64) {
             VirtualCpuAddress::new(VA)
         ) == 1),
         "the waiter never parked on its word (it returned {} times, results {:#x})",
-        word(page, 8),
-        word(page, 16),
+        word(page.get(), 8),
+        word(page.get(), 16),
     );
-    (tid, name, page)
+    (tid, name, page.get())
 }
 
 fn stop(tid: u64, region: u64) {

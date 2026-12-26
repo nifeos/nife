@@ -47,7 +47,7 @@ fn a_capability_revoked_while_it_is_in_flight_does_not_reach_the_receiver() {
     // and blocks. Holding it in the table too is what the premise check reads.
     sched::spawn(move || {
         let slot = sched::grant(page_frame_run_capability(
-            phys,
+            phys.get(),
             page_frame_run_len(1),
             Rights::ALL,
         ))
@@ -69,7 +69,7 @@ fn a_capability_revoked_while_it_is_in_flight_does_not_reach_the_receiver() {
         "the sender never parked on the rendezvous, so nothing was ever in flight to revoke",
     );
 
-    crate::revoke::revoke_page_frame(phys);
+    crate::revoke::revoke_page_frame(phys.get());
 
     let [_word, slot, _second, _badge, ..] =
         sched::inter_process_communication_receive_capability(ep);
@@ -90,7 +90,7 @@ fn a_capability_revoked_while_it_is_in_flight_does_not_reach_the_receiver() {
     );
 
     assert!(
-        !matches!(delivered, Some(c) if *c.object() == Object::PageFrame(phys, page_frame_run_len(1))),
+        !matches!(delivered, Some(c) if *c.object() == Object::PageFrame(phys.get(), page_frame_run_len(1))),
         "a revoked PageFrame capability was delivered out of the hand-off slot: revocation swept \
          every capability table and not `outgoing_cap`, so the receiver now names a run the \
          revoker took back",

@@ -58,11 +58,11 @@ fn page_frame() -> (u64, u64, u64) {
     let region = crate::memory_region::create(1).expect("no frame region");
     let phys = crate::memory_region::retype_page(region).expect("no frame");
     let slot = sched::grant(crate::capability_object::page_frame_capability(
-        phys,
+        phys.get(),
         Rights::ALL,
     ))
     .expect("grant the frame");
-    (slot, phys, region)
+    (slot, phys.get(), region)
 }
 
 /// `pmap_tests::tidy` verbatim: every slot back, then every region, because the suite shares one
@@ -96,7 +96,7 @@ fn unmap(aspace: u64, va: u64) -> Result<i64, Error> {
 
 /// What the page tables say `va` maps to in the space rooted at `root`.
 fn maps(root: PhysicalMemoryAddress, va: u64) -> Option<u64> {
-    crate::arch::mmu::translate_at(root, va).map(|(pa, _)| pa)
+    crate::arch::mmu::translate_at(root, va).map(|(pa, _)| pa.get())
 }
 
 /// Every `va` the space's tables map, through `LIST`'s own engine. Needs `ENUMERATE`, so it is

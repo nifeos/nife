@@ -113,9 +113,13 @@ fn contiguous_pages(region: u64, pages: u64) -> u64 {
     let base = crate::memory_region::retype_page(region).expect("retype 0");
     for k in 1..pages {
         let next = crate::memory_region::retype_page(region).expect("retype");
-        assert_eq!(next, base + k * page, "the pages must be contiguous");
+        assert_eq!(
+            next.get(),
+            base.get() + k * page,
+            "the pages must be contiguous"
+        );
     }
-    base
+    base.get()
 }
 
 /// The receiver: holds a one-page copy inside the run and one on the neighbor, takes the run over
@@ -167,7 +171,7 @@ fn assert_maps_exactly_the_run(root: PhysicalMemoryAddress, base: u64) {
     for k in 0..RUN {
         let mapped = mmu::translate_at(root, VA + k * page);
         assert!(
-            matches!(mapped, Some((phys, flags)) if phys == base + k * page && flags.is_device()),
+            matches!(mapped, Some((phys, flags)) if phys == PhysicalMemoryAddress::new(base + k * page) && flags.is_device()),
             "page {k} of the run is not mapped device-typed to its own frame: {mapped:?}",
         );
     }
@@ -193,7 +197,7 @@ fn assert_revoked_whole(root: PhysicalMemoryAddress, base: u64, run_slot: u64) {
     }
     assert_eq!(
         mmu::translate_at(root, VA + RUN * page).map(|(phys, _)| phys),
-        Some(base + RUN * page),
+        Some(PhysicalMemoryAddress::new(base + RUN * page)),
         "the take-back unmapped the page past the run, which it names no authority over",
     );
     assert!(

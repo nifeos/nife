@@ -341,7 +341,7 @@ fn spawn_std(
     unsafe {
         core::ptr::copy_nonoverlapping(
             config_bytes.as_ptr(),
-            mmu::phys_to_virt(config_phys) as *mut u8,
+            mmu::phys_to_virt(config_phys.get()) as *mut u8,
             config_bytes.len(),
         );
     }
@@ -359,14 +359,14 @@ fn spawn_std(
     };
     maps[1] = Mapping {
         va: CONFIG_PAGE_STD,
-        phys: config_phys,
+        phys: config_phys.get(),
         flags: Flags::user_read_only_data(), // same shape as the clock page: a READER, never a writer
     };
     for (k, m) in maps[2..].iter_mut().enumerate() {
         // Zeroed by the retype, so the new process starts clean.
         let phys = crate::memory_region::retype_page(region).expect("no frame for the std stack");
         m.va = USER_STACK_VA - (k as u64 + 1) * FRAME_BYTES;
-        m.phys = phys;
+        m.phys = phys.get();
     }
 
     let tid = crate::sched::spawn(move || {
@@ -375,7 +375,7 @@ fn spawn_std(
         // (2 and 3 hold the network when one was given, below).
         // The clock and config pages are `READ` only: the whole point of each is that a reader
         // cannot write it. See `grant_at`.
-        grant_std_clock_config_entropy(clock.page_phys, config_phys, entropy.request);
+        grant_std_clock_config_entropy(clock.page_phys, config_phys.get(), entropy.request);
         // The network, at its named slots, only when the caller gave one. Without it the PAL's
         // every `std::net` call answers `Unsupported`, which is "no ambient network" in one line.
         if let Some(net) = net {

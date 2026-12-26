@@ -80,7 +80,7 @@ fn build_child(
     user_address_space_map(
         aspace,
         STACK_VA,
-        PhysicalMemoryAddress::new(stack_phys),
+        stack_phys,
         Flags::user_data(),
         crate::revoke::PageMapSource::NoCapability,
     )

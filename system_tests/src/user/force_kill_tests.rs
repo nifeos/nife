@@ -48,7 +48,7 @@ fn destroy_force_kills_a_runaway_and_reclaims_its_region() {
     user_address_space_map(
         aspace,
         STACK_VA,
-        PhysicalMemoryAddress::new(stack_phys),
+        stack_phys,
         Flags::user_data(),
         crate::revoke::PageMapSource::NoCapability,
     )
@@ -177,7 +177,7 @@ fn child_blocked_on(
     user_address_space_map(
         aspace,
         STACK_VA,
-        PhysicalMemoryAddress::new(stack_phys),
+        stack_phys,
         Flags::user_data(),
         crate::revoke::PageMapSource::NoCapability,
     )
@@ -244,7 +244,7 @@ fn destroy_reclaims_a_region_whose_resident_is_blocked_in_receive() {
     user_address_space_map(
         aspace,
         STACK_VA,
-        PhysicalMemoryAddress::new(stack_phys),
+        stack_phys,
         Flags::user_data(),
         crate::revoke::PageMapSource::NoCapability,
     )
