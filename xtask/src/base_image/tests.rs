@@ -264,6 +264,29 @@ fn the_first_generation_names_the_approval_that_answered_it() {
 }
 
 #[test]
+fn a_first_generation_with_a_foreign_programs_unanswered_ask_is_refused_on_any_host() {
+    let bytes = image_with_note(foreign_machine(), &network_note());
+    let blobs = [("seeker".to_string(), bytes)];
+    let rows = [("core-tools".to_string(), [3u8; 32], 0)];
+    let refusal = first_generation_of(&blobs, &rows, None).unwrap_err();
+    assert_eq!(
+        refusal,
+        "`seeker` asks for network, and the image names no approval file to allow it"
+    );
+}
+
+#[test]
+fn a_first_generation_with_an_unreadable_note_is_refused_naming_the_program() {
+    let blobs = [("seeker".to_string(), b"not an elf".to_vec())];
+    let rows = [("core-tools".to_string(), [3u8; 32], 0)];
+    let refusal = first_generation_of(&blobs, &rows, None).unwrap_err();
+    assert!(
+        refusal.contains("program `seeker`: its manifest note cannot be read"),
+        "{refusal}"
+    );
+}
+
+#[test]
 fn a_grant_no_approval_file_answered_is_refused() {
     use installed_programs::Granted;
     let asked = || [("jig", Granted::Network)].into_iter();
