@@ -664,6 +664,8 @@ def selftest():
         ("home/runner/work/nife/nife/crates/timetable/src/lib.rs", "crates/timetable/src/lib.rs"),
         ("home/runner/.cargo/git/checkouts/byte_glob-5e58078/5e58078/src/lib.rs",
          ".cargo/git/checkouts/byte_glob-5e58078/5e58078/src/lib.rs"),
+        ("srv/kernel/nife/crates/machine_discovery/src/lib.rs",
+         "crates/machine_discovery/src/lib.rs"),
     ]
     row = ("<tr><td class='line-number'><a name='L1'><pre>1</pre></a></td>"
            "<td class='covered-line'></td>"
@@ -684,7 +686,7 @@ def selftest():
                              capture_output=True, text=True)
         rows = {line.split("|")[1].strip() for line in run.stdout.split("## Unmeasured")[0]
                 .split("| kind |")[0].splitlines() if line.startswith("| ")} - {"crate"}
-        want = {"TOTAL", "kernel", "timetable"}
+        want = {"TOTAL", "kernel", "machine_discovery", "timetable"}
         if run.returncode != 0 or rows != want:
             print(f"error_paths selftest: printed rows {sorted(rows)}, want {sorted(want)}",
                   file=sys.stderr)
