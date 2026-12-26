@@ -180,7 +180,7 @@ impl AddressSpace {
         if self
             .map_physical(
                 moho_abi::current_cpu::PAGE_VIRTUAL_ADDRESS.get(),
-                frame.physical_address().get(),
+                frame.physical_address(),
                 Flags::user_read_only_data(),
                 crate::revoke::PageMapSource::NoCapability,
             )
@@ -244,7 +244,7 @@ impl AddressSpace {
         // what keeps `.bss` free for the loader.
         let frame = crate::memory_region::retype_page(self.backing.region())
             .ok_or(MapError::OutOfPageFrames)?;
-        self.map_at(va, frame, flags)?;
+        self.map_at(va, PhysicalMemoryAddress::new(frame), flags)?;
 
         // SAFETY: the frame is ours (retyped from our region), and the direct map is valid for
         // it. 'static is a lie we tell for convenience and then keep: the frame outlives every
@@ -273,7 +273,7 @@ impl AddressSpace {
     pub fn map_physical(
         &mut self,
         va: u64,
-        phys: u64,
+        phys: PhysicalMemoryAddress,
         flags: Flags,
         under: crate::revoke::PageMapSource,
     ) -> Result<(), MapError> {
@@ -295,7 +295,7 @@ impl AddressSpace {
         &mut self,
         hold: &mut crate::revoke::MappingHold,
         va: VirtualCpuAddress,
-        phys: u64,
+        phys: PhysicalMemoryAddress,
         flags: Flags,
         under: crate::revoke::PageMapSource,
     ) -> Result<(), MapError> {
@@ -310,7 +310,12 @@ impl AddressSpace {
 
     /// Map `phys` at `va`. Intermediate tables come from this address space's own region, so
     /// they are covered by the one teardown call; the target page is whoever's it was.
-    fn map_at(&mut self, va: u64, phys: u64, flags: Flags) -> Result<(), MapError> {
+    fn map_at(
+        &mut self,
+        va: u64,
+        phys: PhysicalMemoryAddress,
+        flags: Flags,
+    ) -> Result<(), MapError> {
         let root = self.root.physical_address();
         let region = self.backing.region();
 
@@ -326,11 +331,7 @@ impl AddressSpace {
             )
         };
 
-        let result = mapper.map(
-            VirtualCpuAddress::new(va),
-            PhysicalMemoryAddress::new(phys),
-            flags,
-        );
+        let result = mapper.map(VirtualCpuAddress::new(va), phys, flags);
         if self.live {
             mmu::synchronize_user_tables();
             #[cfg(test)]

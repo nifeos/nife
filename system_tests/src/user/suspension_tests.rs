@@ -97,14 +97,23 @@ fn a_suspended_user_thread_stands_still_and_resumes_with_its_registers() {
     let region = crate::memory_region::create(16).expect("no region");
     let name = user_address_space_create(region).expect("no address space");
     let none = crate::revoke::PageMapSource::NoCapability;
-    let code = code_page(region, SPINNER);
+    let code = memory_address_kinds::PhysicalMemoryAddress::new(code_page(region, SPINNER));
     user_address_space_map(name, CODE_VA, code, Flags::user_code(), none).expect("map code");
-    let stack = crate::memory_region::retype_page(region).expect("no stack frame");
+    let stack = memory_address_kinds::PhysicalMemoryAddress::new(
+        crate::memory_region::retype_page(region).expect("no stack frame"),
+    );
     user_address_space_map(name, STACK_VA, stack, Flags::user_data(), none).expect("map stack");
     let page = crate::memory_region::retype_page(region).expect("no data frame");
     // SAFETY: a frame retyped for this test alone, named through the direct map.
     unsafe { core::ptr::write_bytes(mmu::phys_to_virt(page) as *mut u64, 0, 2) };
-    user_address_space_map(name, VA, page, Flags::user_data(), none).expect("map the data");
+    user_address_space_map(
+        name,
+        VA,
+        memory_address_kinds::PhysicalMemoryAddress::new(page),
+        Flags::user_data(),
+        none,
+    )
+    .expect("map the data");
 
     let given = sched::grant(capability(Object::AddressSpace(name), Rights::WRITE)).expect("grant");
     let tid = sched::create_thread_control_block(region).expect("no tcb");

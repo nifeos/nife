@@ -14,7 +14,7 @@
 //!   proved below, by a caller refused at each; the end-to-end proof is the milestone's exit test,
 //!   four threads contending a `std::sync::Mutex`.
 
-use memory_address_kinds::VirtualCpuAddress;
+use memory_address_kinds::{PhysicalMemoryAddress, VirtualCpuAddress};
 use moho_abi::Error;
 use moho_abi::address_wait::{PRIVATE, WIDTH_32_BITS, WIDTH_64_BITS};
 
@@ -131,9 +131,11 @@ fn word(page: u64, offset: u64) -> u64 {
 fn start_waiter(region: u64) -> (u64, u64, u64) {
     let none = crate::revoke::PageMapSource::NoCapability;
     let name = user_address_space_create(region).expect("no address space");
-    let code = code_page(region, WAITER);
+    let code = PhysicalMemoryAddress::new(code_page(region, WAITER));
     user_address_space_map(name, CODE_VA, code, Flags::user_code(), none).expect("map code");
-    let stack = crate::memory_region::retype_page(region).expect("no stack frame");
+    let stack = PhysicalMemoryAddress::new(
+        crate::memory_region::retype_page(region).expect("no stack frame"),
+    );
     user_address_space_map(name, STACK_VA, stack, Flags::user_data(), none).expect("map stack");
     let page = crate::memory_region::retype_page(region).expect("no data frame");
     for offset in [0, 8, 16] {
@@ -142,7 +144,14 @@ fn start_waiter(region: u64) -> (u64, u64, u64) {
             core::ptr::write_volatile((mmu::phys_to_virt(page) + offset) as *mut u64, 0);
         }
     }
-    user_address_space_map(name, VA, page, Flags::user_data(), none).expect("map the word");
+    user_address_space_map(
+        name,
+        VA,
+        PhysicalMemoryAddress::new(page),
+        Flags::user_data(),
+        none,
+    )
+    .expect("map the word");
 
     let tid = sched::create_thread_control_block(region).expect("no tcb");
     sched::thread_control_block_insert_capability(
@@ -374,18 +383,12 @@ fn a_word_in_device_memory_is_refused_and_left_alone() {
     let none = crate::revoke::PageMapSource::NoCapability;
 
     let mut space = AddressSpace::new(4).expect("no address space");
-    let data = crate::memory::alloc()
-        .expect("no frame")
-        .physical_address()
-        .get();
-    let device = crate::memory::alloc()
-        .expect("no frame")
-        .physical_address()
-        .get();
+    let data = crate::memory::alloc().expect("no frame").physical_address();
+    let device = crate::memory::alloc().expect("no frame").physical_address();
     for frame in [data, device] {
         // SAFETY: a frame allocated for this test alone, through the direct map.
         unsafe {
-            (*(mmu::phys_to_virt(frame) as *const core::sync::atomic::AtomicU32))
+            (*(mmu::phys_to_virt(frame.get()) as *const core::sync::atomic::AtomicU32))
                 .store(1, core::sync::atomic::Ordering::Relaxed);
         }
     }
@@ -398,7 +401,12 @@ fn a_word_in_device_memory_is_refused_and_left_alone() {
     let window = mmu::VIRTUAL_IO_MMIO_BASE;
     if window != 0 {
         space
-            .map_physical(WINDOW_VA, window, Flags::user_device(), none)
+            .map_physical(
+                WINDOW_VA,
+                PhysicalMemoryAddress::new(window),
+                Flags::user_device(),
+                none,
+            )
             .expect("map a page of the virtio-mmio window");
     }
 
@@ -415,17 +423,16 @@ fn a_word_in_device_memory_is_refused_and_left_alone() {
                 sched::clear_word(VirtualCpuAddress::new(DATA_VA)),
             )
         });
-    let read = |frame: u64| {
+    let read = |frame: PhysicalMemoryAddress| {
         // SAFETY: as above.
         unsafe {
-            (*(mmu::phys_to_virt(frame) as *const core::sync::atomic::AtomicU32))
+            (*(mmu::phys_to_virt(frame.get()) as *const core::sync::atomic::AtomicU32))
                 .load(core::sync::atomic::Ordering::Relaxed)
         }
     };
     let (device_word, data_word) = (read(device), read(data));
     drop(space);
     for frame in [data, device] {
-        let frame = memory_address_kinds::PhysicalMemoryAddress::new(frame);
         crate::memory::free(PageFrame::from_physical_address(frame));
     }
 

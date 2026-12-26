@@ -158,7 +158,7 @@ fn map_physical_maps_a_shared_frame_and_a_device_page() {
     space
         .map_physical(
             DATA_VA,
-            frame,
+            memory_address_kinds::PhysicalMemoryAddress::new(frame),
             Flags::user_data(),
             crate::revoke::PageMapSource::NoCapability,
         )
@@ -166,7 +166,7 @@ fn map_physical_maps_a_shared_frame_and_a_device_page() {
     space
         .map_physical(
             DEV_VA,
-            device_phys,
+            memory_address_kinds::PhysicalMemoryAddress::new(device_phys),
             Flags::user_device(),
             crate::revoke::PageMapSource::NoCapability,
         )

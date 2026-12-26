@@ -169,7 +169,7 @@ fn map_fixed_pages(
         space
             .map_physical(
                 moho_abi::counter_frequency::PAGE_VIRTUAL_ADDRESS.get(),
-                phys,
+                memory_address_kinds::PhysicalMemoryAddress::new(phys),
                 Flags::user_read_only_data(),
                 crate::revoke::PageMapSource::NoCapability,
             )
@@ -237,7 +237,7 @@ pub fn map_timebase_page(space: &mut AddressSpace) -> Result<(), MapError> {
     if let Some(phys) = timebase_page_phys() {
         space.map_physical(
             moho_abi::counter_frequency::PAGE_VIRTUAL_ADDRESS.get(),
-            phys,
+            memory_address_kinds::PhysicalMemoryAddress::new(phys),
             Flags::user_read_only_data(),
             crate::revoke::PageMapSource::NoCapability,
         )?;

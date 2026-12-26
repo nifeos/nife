@@ -14,7 +14,7 @@
 //!   mechanism, so these tests wait for members to go rather than asserting they are gone the
 //!   instant a process ends. `nifeos/record:notes/processes.md` records it.
 
-use memory_address_kinds::VirtualCpuAddress;
+use memory_address_kinds::{PhysicalMemoryAddress, VirtualCpuAddress};
 use moho_abi::Error;
 use moho_abi::address_wait::{PRIVATE, WIDTH_32_BITS};
 use moho_abi::fault::{EVENT_EXIT, FAULT_RENDEZVOUS_SLOT};
@@ -176,12 +176,14 @@ pub(super) fn lay_out(region: u64, programs: &[&[u32]]) -> (u64, u64) {
     let none = crate::revoke::PageMapSource::NoCapability;
     let name = user_address_space_create(region).expect("no address space");
     for (i, program) in programs.iter().enumerate() {
-        let code = code_page(region, program);
+        let code = PhysicalMemoryAddress::new(code_page(region, program));
         let va = CODE_VA + i as u64 * page_frames::FRAME_BYTES;
         user_address_space_map(name, va, code, Flags::user_code(), none).expect("map code");
     }
     for va in [STACK_VA, STACK_B_VA] {
-        let stack = crate::memory_region::retype_page(region).expect("no stack frame");
+        let stack = PhysicalMemoryAddress::new(
+            crate::memory_region::retype_page(region).expect("no stack frame"),
+        );
         user_address_space_map(name, va, stack, Flags::user_data(), none).expect("map stack");
     }
     let page = crate::memory_region::retype_page(region).expect("no data frame");
@@ -189,7 +191,14 @@ pub(super) fn lay_out(region: u64, programs: &[&[u32]]) -> (u64, u64) {
         // SAFETY: a frame retyped for this test alone, through the direct map.
         unsafe { core::ptr::write_volatile((mmu::phys_to_virt(page) + offset) as *mut u64, 0) };
     }
-    user_address_space_map(name, VA, page, Flags::user_data(), none).expect("map the page");
+    user_address_space_map(
+        name,
+        VA,
+        PhysicalMemoryAddress::new(page),
+        Flags::user_data(),
+        none,
+    )
+    .expect("map the page");
     (name, page)
 }
 

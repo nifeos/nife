@@ -1,4 +1,4 @@
-use memory_address_kinds::VirtualCpuAddress;
+use memory_address_kinds::{PhysicalMemoryAddress, VirtualCpuAddress};
 
 use super::*;
 use crate::sched;
@@ -38,7 +38,7 @@ fn destroy_force_kills_a_runaway_and_reclaims_its_region() {
     user_address_space_map(
         aspace,
         CODE_VA,
-        code_phys,
+        PhysicalMemoryAddress::new(code_phys),
         Flags::user_code(),
         crate::revoke::PageMapSource::NoCapability,
     )
@@ -48,7 +48,7 @@ fn destroy_force_kills_a_runaway_and_reclaims_its_region() {
     user_address_space_map(
         aspace,
         STACK_VA,
-        stack_phys,
+        PhysicalMemoryAddress::new(stack_phys),
         Flags::user_data(),
         crate::revoke::PageMapSource::NoCapability,
     )
@@ -167,7 +167,7 @@ fn child_blocked_on(
     user_address_space_map(
         aspace,
         CODE_VA,
-        code_phys,
+        PhysicalMemoryAddress::new(code_phys),
         Flags::user_code(),
         crate::revoke::PageMapSource::NoCapability,
     )
@@ -177,7 +177,7 @@ fn child_blocked_on(
     user_address_space_map(
         aspace,
         STACK_VA,
-        stack_phys,
+        PhysicalMemoryAddress::new(stack_phys),
         Flags::user_data(),
         crate::revoke::PageMapSource::NoCapability,
     )
@@ -235,7 +235,7 @@ fn destroy_reclaims_a_region_whose_resident_is_blocked_in_receive() {
     user_address_space_map(
         aspace,
         CODE_VA,
-        code_phys,
+        PhysicalMemoryAddress::new(code_phys),
         Flags::user_code(),
         crate::revoke::PageMapSource::NoCapability,
     )
@@ -244,7 +244,7 @@ fn destroy_reclaims_a_region_whose_resident_is_blocked_in_receive() {
     user_address_space_map(
         aspace,
         STACK_VA,
-        stack_phys,
+        PhysicalMemoryAddress::new(stack_phys),
         Flags::user_data(),
         crate::revoke::PageMapSource::NoCapability,
     )

@@ -407,12 +407,13 @@ impl MappingHold {
     /// Runs with `SPACES` held; may take `MEMORY_REGION` to retype a log page.
     pub(crate) fn record_mapping(
         &mut self,
-        phys: u64,
+        phys: PhysicalMemoryAddress,
         root: PhysicalMemoryAddress,
         va: VirtualCpuAddress,
         flags: page_tables::Flags,
         under: PageMapSource,
     ) -> Result<Recorded, page_tables::MapError> {
+        let phys = phys.get();
         let object = under.object(phys);
         // The enum stops a caller swapping the two arguments; this catches a wrongly computed base,
         // which would scope the record to a family it does not belong to.
@@ -548,10 +549,11 @@ impl MappingHold {
     /// Runs with `SPACES` held.
     pub(crate) fn forget_mapping(
         &mut self,
-        phys: u64,
+        phys: PhysicalMemoryAddress,
         root: PhysicalMemoryAddress,
         va: VirtualCpuAddress,
     ) {
+        let phys = phys.get();
         let Some(space) = self.spaces.live_mut().find(|s| s.root == root) else {
             return;
         };
@@ -950,7 +952,7 @@ mod tests {
             let va = va_a + k as u64 * page_frames::FRAME_BYTES;
             a.map_physical(
                 va,
-                *phys,
+                PhysicalMemoryAddress::new(*phys),
                 Flags::user_data(),
                 PageMapSource::Capability(run[0]),
             )
@@ -958,7 +960,7 @@ mod tests {
         }
         b.map_physical(
             va_b,
-            run[2],
+            PhysicalMemoryAddress::new(run[2]),
             Flags::user_read_only_data(),
             PageMapSource::Capability(run[0]),
         )
@@ -1022,7 +1024,7 @@ mod tests {
         driver
             .map_physical(
                 va_driver,
-                run[1],
+                PhysicalMemoryAddress::new(run[1]),
                 Flags::user_data(),
                 PageMapSource::Capability(run[0]),
             )
@@ -1030,7 +1032,7 @@ mod tests {
         client
             .map_physical(
                 va_client,
-                run[1],
+                PhysicalMemoryAddress::new(run[1]),
                 Flags::user_data(),
                 PageMapSource::Capability(run[1]),
             )
@@ -1077,7 +1079,7 @@ mod tests {
         keeper
             .map_physical(
                 va_keeper,
-                shared,
+                PhysicalMemoryAddress::new(shared),
                 Flags::user_data(),
                 PageMapSource::Capability(run[0]),
             )
@@ -1085,7 +1087,7 @@ mod tests {
         loser
             .map_physical(
                 va_loser,
-                shared,
+                PhysicalMemoryAddress::new(shared),
                 Flags::user_data(),
                 PageMapSource::Capability(shared),
             )
@@ -1120,7 +1122,7 @@ mod tests {
         space
             .map_physical(
                 va,
-                run[0],
+                PhysicalMemoryAddress::new(run[0]),
                 Flags::user_data(),
                 PageMapSource::Capability(run[0]),
             )
@@ -1168,14 +1170,14 @@ mod tests {
 
         a.map_physical(
             va_a,
-            shared,
+            PhysicalMemoryAddress::new(shared),
             Flags::user_data(),
             PageMapSource::NoCapability,
         )
         .expect("map A");
         b.map_physical(
             va_b,
-            shared,
+            PhysicalMemoryAddress::new(shared),
             Flags::user_read_only_data(),
             PageMapSource::NoCapability,
         )
@@ -1256,11 +1258,20 @@ mod tests {
         let (kept, forgotten) = (0x40_0000u64, 0x80_0000u64);
         for va in [kept, forgotten] {
             space
-                .map_physical(va, page, Flags::user_data(), PageMapSource::NoCapability)
+                .map_physical(
+                    va,
+                    PhysicalMemoryAddress::new(page),
+                    Flags::user_data(),
+                    PageMapSource::NoCapability,
+                )
                 .expect("map the page");
         }
 
-        hold().forget_mapping(page, space.root(), VirtualCpuAddress::new(forgotten));
+        hold().forget_mapping(
+            PhysicalMemoryAddress::new(page),
+            space.root(),
+            VirtualCpuAddress::new(forgotten),
+        );
         revoke_page_frame(page);
 
         assert!(
@@ -1292,7 +1303,7 @@ mod tests {
         space
             .map_physical(
                 writable,
-                page,
+                PhysicalMemoryAddress::new(page),
                 Flags::user_data(),
                 PageMapSource::NoCapability,
             )
@@ -1300,7 +1311,7 @@ mod tests {
         assert_eq!(
             space.map_physical(
                 alias,
-                page,
+                PhysicalMemoryAddress::new(page),
                 Flags::kernel_code(),
                 PageMapSource::NoCapability
             ),
@@ -1326,7 +1337,12 @@ mod tests {
         let phys = crate::memory_region::retype_page(region).expect("retype");
         let va = 0x40_0000u64;
         space
-            .map_physical(va, phys, Flags::user_data(), PageMapSource::NoCapability)
+            .map_physical(
+                va,
+                PhysicalMemoryAddress::new(phys),
+                Flags::user_data(),
+                PageMapSource::NoCapability,
+            )
             .expect("map");
         assert!(
             mmu::translate_at(space.root(), va).is_some(),
@@ -1368,7 +1384,7 @@ mod tests {
             if space
                 .map_physical(
                     va,
-                    shared,
+                    PhysicalMemoryAddress::new(shared),
                     Flags::user_read_only_data(),
                     PageMapSource::NoCapability,
                 )
@@ -1466,7 +1482,7 @@ mod tests {
             space
                 .map_physical(
                     0x40_0000 + i * page_frames::FRAME_BYTES,
-                    shared,
+                    PhysicalMemoryAddress::new(shared),
                     Flags::user_read_only_data(),
                     PageMapSource::NoCapability,
                 )

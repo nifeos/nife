@@ -21,7 +21,7 @@
 
 use core::sync::atomic::{AtomicU64, Ordering};
 
-use memory_address_kinds::VirtualCpuAddress;
+use memory_address_kinds::{PhysicalMemoryAddress, VirtualCpuAddress};
 use moho_abi::Error;
 use moho_abi::fault::{EVENT_FAULT, FAULT_RENDEZVOUS_SLOT};
 
@@ -79,16 +79,25 @@ pub(super) fn wait_for(seconds: u64, cond: impl FnMut() -> bool) -> bool {
 /// page and, when `counter` is asked for, a read/write page at [`VA`]. Returns that page's physical
 /// address, or 0.
 pub(super) fn lay_out(region: u64, name: u64, stub: &[u32], counter: bool) -> u64 {
-    let code = code_page(region, stub);
+    let code = PhysicalMemoryAddress::new(code_page(region, stub));
     let none = crate::revoke::PageMapSource::NoCapability;
     user_address_space_map(name, CODE_VA, code, Flags::user_code(), none).expect("map code");
-    let stack = crate::memory_region::retype_page(region).expect("no stack frame");
+    let stack = PhysicalMemoryAddress::new(
+        crate::memory_region::retype_page(region).expect("no stack frame"),
+    );
     user_address_space_map(name, STACK_VA, stack, Flags::user_data(), none).expect("map stack");
     if !counter {
         return 0;
     }
     let page = crate::memory_region::retype_page(region).expect("no counter frame");
-    user_address_space_map(name, VA, page, Flags::user_data(), none).expect("map the page");
+    user_address_space_map(
+        name,
+        VA,
+        PhysicalMemoryAddress::new(page),
+        Flags::user_data(),
+        none,
+    )
+    .expect("map the page");
     page
 }
 

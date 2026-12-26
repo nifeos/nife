@@ -18,7 +18,7 @@
 //! 4. A holder that takes the range back from everyone else keeps its own bitmap:
 //!    [`a_take_back_leaves_the_invokers_own_bitmap_installed`].
 
-use memory_address_kinds::VirtualCpuAddress;
+use memory_address_kinds::{PhysicalMemoryAddress, VirtualCpuAddress};
 use moho_abi::fault::{EVENT_EXIT, EVENT_FAULT, FAULT_RENDEZVOUS_SLOT};
 
 use super::*;
@@ -70,7 +70,7 @@ fn build_child(
     user_address_space_map(
         aspace,
         CODE_VA,
-        code_phys,
+        PhysicalMemoryAddress::new(code_phys),
         Flags::user_code(),
         crate::revoke::PageMapSource::NoCapability,
     )
@@ -80,7 +80,7 @@ fn build_child(
     user_address_space_map(
         aspace,
         STACK_VA,
-        stack_phys,
+        PhysicalMemoryAddress::new(stack_phys),
         Flags::user_data(),
         crate::revoke::PageMapSource::NoCapability,
     )
