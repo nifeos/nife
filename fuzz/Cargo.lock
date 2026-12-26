@@ -146,8 +146,8 @@ dependencies = [
 
 [[package]]
 name = "designware_ethernet_quality_of_service"
-version = "0.1.0-pre.7"
-source = "git+https://github.com/partsfoundry/designware_ethernet_quality_of_service?rev=ad35f4df18ca91721244bbfa96a42ccd86895195#ad35f4df18ca91721244bbfa96a42ccd86895195"
+version = "0.1.0-pre.8"
+source = "git+https://github.com/partsfoundry/designware_ethernet_quality_of_service?tag=v0.1.0-pre.8#2554e852baa5fa62e7ff7626ba06470a98433d74"
 dependencies = [
  "ethernet_link_state",
  "ethernet_physical_layer_device",
