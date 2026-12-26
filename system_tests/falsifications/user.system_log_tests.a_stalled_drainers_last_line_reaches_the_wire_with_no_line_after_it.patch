@@ -1,0 +1,20 @@
+Falsifies `system_tests::user::system_log_tests::a_stalled_drainers_last_line_reaches_the_wire_with_no_line_after_it`.
+
+Architecture: aarch64, riscv64, x86_64
+
+The defect: `sched::preemption::on_tick` never calls `kernel_log::stall_tick`, so the timer tick
+never polls for a stalled drainer, and the held line never reaches the UART without a later print.
+
+Expected to fail: "the held line never reached the UART without a later print", on aarch64, riscv64
+and x86_64 (replayed 2026-12-26 UTC with `script/test --arch x86_64 --test
+a_stalled_drainers_last_line`, `script/test --arch aarch64 --test a_stalled_drainers_last_line` and
+`script/test --arch riscv64 --test a_stalled_drainers_last_line`).
+
+diff --git a/kernel/src/sched/preemption.rs b/kernel/src/sched/preemption.rs
+index 1154217768..a1b1a8cd6b 100644
+--- a/kernel/src/sched/preemption.rs
++++ b/kernel/src/sched/preemption.rs
+@@ -187,3 +187,2 @@ pub fn on_tick() {
+     crate::kernel_log::signal_if_safe();
+-    crate::kernel_log::stall_tick();
+     #[cfg(feature = "console_flood")]
