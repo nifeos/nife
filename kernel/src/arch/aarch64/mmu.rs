@@ -94,8 +94,9 @@ pub const KERNEL_VA_BASE: u64 = 0xffff_0000_0000_0000;
 
 /// **Where kernel thread stacks live, virtually** (`thread.rs`'s `STACK_AREA`).
 ///
-/// Deliberately far above the direct map, so a stack address can never collide with the virtual
-/// *name* of a physical one. 64 GiB up: RAM will not reach there for a while.
+/// 64 GiB up, which is inside the direct map's range: the physical range from
+/// `THREAD_STACK_AREA_PHYSICAL_BASE` has these addresses as its names, so
+/// `direct_map_address_is_own` refuses it.
 ///
 /// Name: provisional (milestone 161 (the `x86_64` kernel port)): this was a portable expression in
 /// `thread.rs` (`KERNEL_VA_BASE | 0x10_0000_0000`) until `x86_64` arrived, where the expression is
@@ -113,6 +114,35 @@ pub const fn phys_to_virt(pa: u64) -> u64 {
 
 pub const fn virt_to_phys(va: u64) -> u64 {
     va & !KERNEL_VA_BASE
+}
+
+/// The first physical address the 48-bit kernel half cannot name: at or above it two physical
+/// addresses share a direct-map address.
+pub(crate) const DIRECT_MAP_LIMIT: u64 = 1 << 48;
+
+/// The span the thread-stack area occupies: one gigabyte.
+const THREAD_STACK_AREA_BYTES: u64 = 1 << 30;
+
+/// The physical base whose direct-map addresses overlap [`THREAD_STACK_AREA`].
+const THREAD_STACK_AREA_PHYSICAL_BASE: u64 = THREAD_STACK_AREA - KERNEL_VA_BASE;
+
+// Thread stacks fit in the area the constant above bounds.
+const _: () = assert!(
+    crate::sched::MAXIMUM_THREADS as u64 * crate::thread::STACK_SLOT_SPAN
+        <= THREAD_STACK_AREA_BYTES
+);
+
+/// Whether the direct map gives the physical range `[physical_start, physical_end)` an address of
+/// its own: the range ends at or below [`DIRECT_MAP_LIMIT`], where [`phys_to_virt`] is exact, and
+/// its direct-map address does not overlap the thread-stack area ([`THREAD_STACK_AREA`] is the
+/// direct-map name of physical [`THREAD_STACK_AREA_PHYSICAL_BASE`] onward).
+///
+/// Name: provisional, minted by lane nifeos/nife#5401 (2026-12-26 UTC). The same name on all
+/// three architectures.
+pub(crate) const fn direct_map_address_is_own(physical_start: u64, physical_end: u64) -> bool {
+    physical_end <= DIRECT_MAP_LIMIT
+        && (physical_end <= THREAD_STACK_AREA_PHYSICAL_BASE
+            || physical_start >= THREAD_STACK_AREA_PHYSICAL_BASE + THREAD_STACK_AREA_BYTES)
 }
 
 /// The PL011. Mapped as **device** memory, and that word is load-bearing.

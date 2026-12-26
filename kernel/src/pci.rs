@@ -479,11 +479,14 @@ fn overlaps_ram(lo: u64, hi: u64) -> bool {
 /// Take a BAR the machine already placed, and map it where it stands. True when it was adopted,
 /// false when the caller must place it instead.
 ///
-/// Refuses three kinds of BAR: on x86_64, one that ends past the direct map; one that overlaps RAM;
-/// and one with a page that fails to map for any reason other than `AlreadyMapped`, which is
-/// success here and nowhere else in this tree. Unreachable on the
-/// device-tree architectures, where every BAR arrives zero. See nifeos/record:notes/pcie.md, "Placing BARs, and
-/// routing interrupts".
+/// Refuses three kinds of BAR: one whose direct-map address is not its own, which
+/// [`mmu::direct_map_address_is_own`] answers (on x86_64, one that ends past `DIRECT_MAP_BYTES`;
+/// on riscv64, one outside the direct map and the device window or overlapping the thread-stack
+/// area; on aarch64, one that ends above 2^48 or overlapping the thread-stack area); one that
+/// overlaps RAM; and one with a page that fails to map for any reason other than `AlreadyMapped`,
+/// which is success here and nowhere else in this tree. Unreachable on the device-tree
+/// architectures, where every BAR arrives zero. See nifeos/record:notes/pcie.md, "Placing BARs,
+/// and routing interrupts".
 fn adopt(bus_device_function: BusDeviceFunction, index: usize, bar: &PlacedBar) -> bool {
     let lo = bar.base_physical_address & !(PAGE_SIZE - 1);
     let Some(hi) = bar
@@ -493,12 +496,12 @@ fn adopt(bus_device_function: BusDeviceFunction, index: usize, bar: &PlacedBar) 
     else {
         return false;
     };
-    // x86_64's direct map ends at `DIRECT_MAP_BYTES`, and a BAR past it has no address there: it
-    // moves into the kernel's window like one that overlaps RAM.
-    #[cfg(target_arch = "x86_64")]
-    if hi > mmu::DIRECT_MAP_BYTES {
+    // A BAR whose direct-map address is not its own moves into the kernel's window like one
+    // that overlaps RAM: the device would read and write something else's memory.
+    if !mmu::direct_map_address_is_own(lo, hi) {
         crate::println!(
-            "  pci: {:02x}:{:02x}.{} BAR{index} at {:#x} lies past the direct map; moving it",
+            "  pci: {:02x}:{:02x}.{} BAR{index} at {:#x} has no address of its own in the \
+             direct map; moving it",
             bus_device_function.bus(),
             bus_device_function.device(),
             bus_device_function.function(),

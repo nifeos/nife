@@ -75,8 +75,9 @@ fn current_root_pa() -> PhysicalMemoryAddress {
 /// match `KERNEL_VA_BASE` in link-riscv64.ld.
 pub const KERNEL_VA_BASE: u64 = 0xffff_ffc0_0000_0000;
 
-/// Where kernel thread stacks live, virtually (`thread.rs`'s `STACK_AREA`): 64 GiB up, far above
-/// the direct map, so a stack address never collides with a physical address's virtual name.
+/// Where kernel thread stacks live, virtually (`thread.rs`'s `STACK_AREA`): 64 GiB up, which is
+/// inside the direct map's range: the physical range from `THREAD_STACK_AREA_PHYSICAL_BASE` has
+/// these addresses as its names, so `direct_map_address_is_own` refuses it.
 ///
 /// Name: provisional (milestone 161 (the `x86_64` kernel port)): this was a portable expression in
 /// `thread.rs` (`KERNEL_VA_BASE | 0x10_0000_0000`) until `x86_64` arrived, where the expression is
@@ -85,9 +86,17 @@ pub const KERNEL_VA_BASE: u64 = 0xffff_ffc0_0000_0000;
 /// mapped over `.text`. Rule 1 says an architecture's addresses live under `arch/`; this is that.
 pub const THREAD_STACK_AREA: u64 = KERNEL_VA_BASE | 0x0000_0010_0000_0000;
 
+/// The span the thread-stack area occupies: one gigabyte, the top-level entry the stacks share.
+const THREAD_STACK_AREA_BYTES: u64 = 1 << 30;
+
+/// The physical base whose direct-map addresses overlap [`THREAD_STACK_AREA`].
+const THREAD_STACK_AREA_PHYSICAL_BASE: u64 = THREAD_STACK_AREA - KERNEL_VA_BASE;
+
 // Thread stacks fit in one top-level entry, which every process root copies (`share_kernel_half`).
-const _: () =
-    assert!(crate::sched::MAXIMUM_THREADS as u64 * crate::thread::STACK_SLOT_SPAN <= 1 << 30);
+const _: () = assert!(
+    crate::sched::MAXIMUM_THREADS as u64 * crate::thread::STACK_SLOT_SPAN
+        <= THREAD_STACK_AREA_BYTES
+);
 
 /// The device window's physical base: the top gigabyte of a 40-bit physical space, named at the
 /// top gigabyte of the Sv39 high half ([`DEVICE_WINDOW_VA`], root index 511).
@@ -250,6 +259,22 @@ pub const fn phys_to_virt(pa: u64) -> u64 {
 const fn is_nameable(pa_start: u64, pa_end: u64) -> bool {
     pa_end <= DIRECT_MAP_LIMIT
         || (pa_start >= DEVICE_WINDOW_PA && pa_end <= DEVICE_WINDOW_PA + DEVICE_WINDOW_SIZE)
+}
+
+/// Whether the direct map gives the physical range `[physical_start, physical_end)` an address of
+/// its own: [`is_nameable`] says `phys_to_virt` names it, and its direct-map address does not
+/// overlap the thread-stack area ([`THREAD_STACK_AREA`] is the direct-map name of physical
+/// [`THREAD_STACK_AREA_PHYSICAL_BASE`] onward).
+///
+/// The stack area is a condition here and not in [`is_nameable`], so [`direct_map`]'s boot-time
+/// assertion keeps its meaning.
+///
+/// Name: provisional, minted by lane nifeos/nife#5401 (2026-12-26 UTC). The same name on all
+/// three architectures.
+pub(crate) const fn direct_map_address_is_own(physical_start: u64, physical_end: u64) -> bool {
+    is_nameable(physical_start, physical_end)
+        && (physical_end <= THREAD_STACK_AREA_PHYSICAL_BASE
+            || physical_start >= THREAD_STACK_AREA_PHYSICAL_BASE + THREAD_STACK_AREA_BYTES)
 }
 
 /// Panic if any RAM region reaches [`DIRECT_MAP_LIMIT`], where [`phys_to_virt`] would alias it.

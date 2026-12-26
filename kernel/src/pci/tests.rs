@@ -2,29 +2,79 @@
 
 use super::*;
 
-/// **The third clip path**: `adopt` refuses a BAR that ends past the direct map, so the
-/// caller moves it into the kernel's window. Both cases return at the bound's check, before
-/// anything maps or reads configuration space; the test log shows the two refusal lines.
-#[cfg(target_arch = "x86_64")]
+/// **The third clip path**: `adopt` refuses a BAR whose direct-map address is not its own, so the
+/// caller moves it into the kernel's window. Every case returns at the address check, before
+/// anything maps or reads configuration space; the test log shows the refusal lines.
+///
+/// Falsification: attested 2026-12-26. With the call to `direct_map_address_is_own` removed from
+/// `adopt`, every case was adopted; with only the thread-stack condition removed, the stack cases
+/// were adopted and the others still refused.
 #[test_case]
 fn a_bar_past_the_direct_map_is_refused() {
     let nowhere = BusDeviceFunction::new(0xff, 0x1f, 7).expect("the last function");
-    let past = PlacedBar {
-        base_physical_address: mmu::DIRECT_MAP_BYTES,
-        size_bytes: 0x1000,
-    };
-    assert!(
-        !adopt(nowhere, 0, &past),
-        "a BAR wholly past the map was adopted"
-    );
-    let straddling = PlacedBar {
-        base_physical_address: mmu::DIRECT_MAP_BYTES - 0x1000,
-        size_bytes: 0x2000,
-    };
-    assert!(
-        !adopt(nowhere, 0, &straddling),
-        "a BAR across the map's end was adopted"
-    );
+    #[cfg(target_arch = "x86_64")]
+    let cases: &[(u64, u64, &str)] = &[
+        (mmu::DIRECT_MAP_BYTES, 0x1000, "wholly past the direct map"),
+        (
+            mmu::DIRECT_MAP_BYTES - 0x1000,
+            0x2000,
+            "across the direct map's end",
+        ),
+    ];
+    #[cfg(target_arch = "riscv64")]
+    let stack = mmu::THREAD_STACK_AREA - mmu::KERNEL_VA_BASE;
+    #[cfg(target_arch = "riscv64")]
+    let cases: &[(u64, u64, &str)] = &[
+        (
+            0x40_8000_0000,
+            0x1000,
+            "outside the direct map and the device window",
+        ),
+        (
+            mmu::DIRECT_MAP_LIMIT - 0x1000,
+            0x2000,
+            "across the direct map's end",
+        ),
+        (stack, 0x1000, "at the first page of the thread-stack area"),
+        (
+            stack - 0x1000,
+            0x2000,
+            "ending just inside the thread-stack area",
+        ),
+    ];
+    #[cfg(target_arch = "aarch64")]
+    let stack = mmu::THREAD_STACK_AREA - mmu::KERNEL_VA_BASE;
+    #[cfg(target_arch = "aarch64")]
+    let cases: &[(u64, u64, &str)] = &[
+        (
+            mmu::DIRECT_MAP_LIMIT,
+            0x1000,
+            "at the direct map's 2^48 bound",
+        ),
+        (
+            mmu::DIRECT_MAP_LIMIT - 0x1000,
+            0x2000,
+            "across the direct map's 2^48 bound",
+        ),
+        (stack, 0x1000, "at the first page of the thread-stack area"),
+        (
+            stack - 0x1000,
+            0x2000,
+            "ending just inside the thread-stack area",
+        ),
+    ];
+    let mut adopted = 0;
+    for &(base, size, what) in cases {
+        let bar = PlacedBar {
+            base_physical_address: base,
+            size_bytes: size,
+        };
+        if adopt(nowhere, 0, &bar) {
+            crate::println!("    a BAR {what} was adopted");
+            adopted += 1;
+        }
+    }
+    assert_eq!(adopted, 0, "a BAR with no address of its own was adopted");
 }
 
 /// **A spent MSI band refuses the function** rather than binding it to the INTx swizzle, which
