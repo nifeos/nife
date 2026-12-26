@@ -872,43 +872,30 @@ crates/capability_witness_contract/src/lib.rs::WHOLE
 
 
 
-crates/compositor/src/lib.rs::ACKED
 
 
 
 
 crates/compositor/src/lib.rs::COMP_UP
 
-crates/compositor/src/lib.rs::COUNT
 
-crates/compositor/src/lib.rs::DAMAGE_H
 
-crates/compositor/src/lib.rs::DAMAGE_W
 
-crates/compositor/src/lib.rs::DAMAGE_X
 
-crates/compositor/src/lib.rs::DAMAGE_Y
 
 
 crates/compositor/src/lib.rs::EMPTY
 
-crates/compositor/src/lib.rs::FOCUSED
 
 crates/compositor/src/lib.rs::FOCUS_NEXT
 
 
-crates/compositor/src/lib.rs::HEIGHT
 
 
-crates/compositor/src/lib.rs::ID
 
-crates/compositor/src/lib.rs::MAGIC
 
-crates/compositor/src/lib.rs::MAGIC_VALUE
 
-crates/compositor/src/lib.rs::RECORDS
 
-crates/compositor/src/lib.rs::RECORD_STRIDE
 
 crates/compositor/src/lib.rs::Rect
 
@@ -920,20 +907,14 @@ crates/compositor/src/lib.rs::SCREEN_PIXELS
 
 crates/compositor/src/lib.rs::SCREEN_W
 
-crates/compositor/src/lib.rs::SEQ
 
 crates/compositor/src/lib.rs::SMALL_DAMAGE
 
-crates/compositor/src/lib.rs::STATUS
-
-crates/compositor/src/lib.rs::STATUS_CLIPPED
-
-crates/compositor/src/lib.rs::STATUS_OK
-
-crates/compositor/src/lib.rs::STRIDE
 
 
-crates/compositor/src/lib.rs::WIDTH
+
+
+
 
 crates/compositor/src/lib.rs::WIN_CAPTURED
 
@@ -997,7 +978,6 @@ crates/compositor/src/lib.rs::right
 
 crates/compositor/src/lib.rs::screen
 
-crates/compositor/src/lib.rs::stride
 
 crates/compositor/src/lib.rs::surface_checksum
 

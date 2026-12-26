@@ -37,9 +37,8 @@
 
 use core::sync::atomic::{Ordering, fence};
 
-use compositor::proto::ctl;
 use driver_process_contract::compositor_input::TERMINAL_RING_KIND;
-use moho_abi::compositor::{acknowledged, bare, input_ring};
+use moho_abi::compositor::{acknowledged, bare, control_page, input_ring};
 use moho_abi::graphics::{self, Dimensions, Operation, Rectangle};
 use moho_abi::service_error::Code;
 use moho_abi::terminal as proto;
@@ -164,8 +163,9 @@ fn die(code: u64) -> ! {
 /// **Paint a rectangle of the surface** from the engine's picture.
 ///
 /// `stride` is the surface's bytes per row, which differs between the two wirings (the scanout's in
-/// [`MODE_DISPLAY`], the window's in [`MODE_WINDOW`]) and is therefore *read* rather than assumed.
-/// Ordinarily only the damaged rectangle is passed: everything outside it is already correct, and
+/// [`MODE_DISPLAY`], the window's in [`MODE_WINDOW`]) and therefore follows from the width each
+/// is told. Ordinarily only the damaged rectangle is passed: everything outside it is already
+/// correct, and
 /// repainting it would make the damage rectangle a decoration rather than a saving. The exception
 /// is the first frame, which paints the whole surface; see [`Wiring::present`].
 fn paint(
@@ -329,7 +329,7 @@ impl Wiring {
 
         // MODE_WINDOW. The compositor publishes the sequence it has composited, so damage that has
         // not been acknowledged is carried forward rather than overwritten.
-        if rd32(CTL_VA + ctl::ACKED) == self.seq {
+        if rd32(CTL_VA + control_page::ACKNOWLEDGED_OFFSET_BYTES as u64) == self.seq {
             self.pending = None;
         }
         let d = match self.pending {
@@ -344,10 +344,10 @@ impl Wiring {
         } else {
             d.to_pixels()
         };
-        wr32(CTL_VA + ctl::DAMAGE_X, x);
-        wr32(CTL_VA + ctl::DAMAGE_Y, y);
-        wr32(CTL_VA + ctl::DAMAGE_W, w);
-        wr32(CTL_VA + ctl::DAMAGE_H, h);
+        wr32(CTL_VA + control_page::DAMAGE_X_OFFSET_BYTES as u64, x);
+        wr32(CTL_VA + control_page::DAMAGE_Y_OFFSET_BYTES as u64, y);
+        wr32(CTL_VA + control_page::DAMAGE_WIDTH_OFFSET_BYTES as u64, w);
+        wr32(CTL_VA + control_page::DAMAGE_HEIGHT_OFFSET_BYTES as u64, h);
         self.seq += 1;
         // The sequence must become visible after the pixels and the rectangle that describes them,
         // or the compositor could composite a frame we have not finished writing.
@@ -358,7 +358,10 @@ impl Wiring {
         // rescans every client's page; see the note in fixtures/src/window.rs and
         // nifeos/record:notes/memory-ordering.md.
         core::sync::atomic::fence(core::sync::atomic::Ordering::SeqCst);
-        wr32(CTL_VA + ctl::SEQ, self.seq);
+        wr32(
+            CTL_VA + control_page::SEQUENCE_OFFSET_BYTES as u64,
+            self.seq,
+        );
         if !ring_doorbell(moho_abi::compositor::Operation::COMMIT) {
             die(E_PRESENT);
         }
@@ -490,9 +493,8 @@ impl HandoffRun {
     }
 }
 
-/// Map the surface (in [`MODE_DISPLAY`]) and learn its size from whoever owns the screen:
-/// `(width, height, stride)` in pixels and bytes.
-fn negotiate_geometry(mode: u64) -> (u32, u32, u32) {
+/// Map the surface (in [`MODE_DISPLAY`]) and learn its size from whoever owns the screen.
+fn negotiate_geometry(mode: u64) -> Dimensions {
     // **The geometry is asked for, never assumed**, in both wirings. Rung one added `DIMENSIONS` for this
     // and rung two publishes a control page for it, and the reason is the same in both: the process
     // that owns the screen decides how big a surface is, and a client that guessed would paint the
@@ -520,12 +522,7 @@ fn negotiate_geometry(mode: u64) -> (u32, u32, u32) {
             // Four bytes a pixel and no padding, at the width `DIMENSIONS` answered: on virtio-gpu
             // that is `STRIDE` exactly, and on a firmware screen the driver's surface was
             // allocated at this width (2026-10-04, when it started filling the screen).
-            // A side is at most 16,383 pixels, so the cast loses nothing.
-            (
-                dimensions.width(),
-                dimensions.height(),
-                dimensions.row_size_bytes() as u32,
-            )
+            dimensions
         }
         MODE_WINDOW => {
             // `HELLO` first: its reply cannot arrive until the compositor is serving the doorbell,
@@ -534,14 +531,24 @@ fn negotiate_geometry(mode: u64) -> (u32, u32, u32) {
             if !ring_doorbell(moho_abi::compositor::Operation::HELLO) {
                 die(E_HELLO);
             }
-            if rd32(CTL_VA + ctl::MAGIC) != ctl::MAGIC_VALUE {
+            // SAFETY: the first 8 bytes of the control page the spawner mapped, so 8-byte aligned.
+            let magic = unsafe {
+                core::ptr::read_volatile(
+                    (CTL_VA + control_page::MAGIC_OFFSET_BYTES as u64) as *const u64,
+                )
+            };
+            if magic != u64::from_le_bytes(control_page::MAGIC) {
                 die(E_MAGIC);
             }
-            (
-                rd32(CTL_VA + ctl::WIDTH),
-                rd32(CTL_VA + ctl::HEIGHT),
-                rd32(CTL_VA + ctl::STRIDE),
-            )
+            // PAIR: the release fence before the magic in `publish` (components/src/compositor.rs).
+            fence(Ordering::Acquire);
+            let Ok(dimensions) = Dimensions::new(
+                rd32(CTL_VA + control_page::WIDTH_OFFSET_BYTES as u64),
+                rd32(CTL_VA + control_page::HEIGHT_OFFSET_BYTES as u64),
+            ) else {
+                die(E_GEOMETRY)
+            };
+            dimensions
         }
         _ => die(E_MODE),
     }
@@ -557,7 +564,11 @@ fn start(mode: u64, control: u64, start: u64) -> ! {
         component::CONTROL => true,
         _ => die(E_MODE),
     };
-    let (w, h, stride) = negotiate_geometry(mode);
+    let dimensions = negotiate_geometry(mode);
+    let (w, h) = (dimensions.width(), dimensions.height());
+    // Rows are packed, so this is also the surface's stride. A side is at most 16,383 pixels, so
+    // the cast loses nothing.
+    let stride = dimensions.row_size_bytes() as u32;
 
     // A surface too small for one character has nothing to show and is refused. It does **not**
     // have to be a whole number of cells: a compositor window or a firmware screen can leave a
@@ -572,13 +583,6 @@ fn start(mode: u64, control: u64, start: u64) -> ! {
         || rows as usize > video_terminal::MAXIMUM_ROWS
         || cols as usize * rows as usize > video_terminal::MAXIMUM_CELLS
     {
-        die(E_GEOMETRY);
-    }
-    // Both wirings pack their rows: `negotiate_geometry` derives the scanout's stride from the
-    // width, and the compositor publishes `Window::stride`, which is the same product. A control
-    // page that says otherwise is refused, because the stride sizes the mapping below and every
-    // offset `paint` writes at; the grid check bounds it only through this equality.
-    if stride != w * graphics::BYTES_PER_PIXEL as u32 {
         die(E_GEOMETRY);
     }
     // `reset_to`, not `*term() = Vt::new(cols, rows)` (milestone 142): `cols`/`rows` are runtime
@@ -599,11 +603,11 @@ fn start(mode: u64, control: u64, start: u64) -> ! {
     // SURFACE_VA itself, above, and the kernel sized that run from the same geometry the driver
     // answers `DIMENSIONS` with: `SURFACE_PAGE_FRAMES` on virtio-gpu (where `stride * h` is
     // `SURFACE_BYTES`), `width * height * 4` rounded up on a firmware screen
-    // (`display_service::start_screen_terminal`). The grid check above, with the stride check
-    // that ties `stride` to `w`, bounds `stride * h` under 28 MB, far short of `OUT_VA`, in both
+    // (`display_service::start_screen_terminal`). The grid check above, with `stride` being `w`
+    // packed pixels, bounds `stride * h` under 28 MB, far short of `OUT_VA`, in both
     // wirings, so even a driver or a control page that lied could only fault this process, never
     // write its output page. MODE_WINDOW's frames are mapped by the compositor's
-    // `spawn_client_term` before `HELLO`'s reply arrived, sized to the same geometry (`stride`,
+    // `spawn_client_term` before `HELLO`'s reply arrived, sized to the same geometry (`w`,
     // `h`) this process just read off the control page it validated above (milestone 139 (drive
     // the unsafe count down), round 4).
     let window = unsafe { MappedWindow::new(SURFACE_VA, stride as u64 * h as u64) };
