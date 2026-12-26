@@ -322,6 +322,11 @@ echo "==> an issue claim refuses a held issue, and a stale one is released"
 # holds an issue, that a second claim never steals, that a pasted marker is ignored, the outsider
 # limit and the stale rule, on fixture comments with no `gh` and no network.
 python3 helpers/issue_claim.py --selftest >/dev/null
+echo "==> error-path records keep repository-relative paths"
+# lint-scope: code
+# A coverage report can hold out-of-tree `.cargo/git` pages, and in-tree pages must still keep
+# repository-relative paths with no `projects` row.
+python3 helpers/error_paths.py --selftest >/dev/null
 echo "==> script/crate-move stages a move as the runbook says"
 # lint-scope: code
 # nifeos/record:notes/crate-move.md: the dry run deletes Name: blocks, regenerates falsification patches over the stripped source and
