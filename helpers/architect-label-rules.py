@@ -50,9 +50,10 @@ request holds no ask or ruling (`helpers/architect-label-unflag.sh`).
    `version-table.txt` differs from the one at the base's pin: a number, error, service code, call
    shape or layout word that every program is compiled against. Read from each changed manifest and
    lock; a source the base already has is quiet, and so is a pin removed. It also fires on a source
-   that is not `https://github.com/nifeos/moho_abi` at a full commit, a commit with no pin at the
-   base to compare or off the first-parent line of that repository's main, and a table that cannot
-   be fetched or read.
+   that is not `https://github.com/nifeos/moho_abi` at a full commit or a release tag, a commit
+   with no pin at the base to compare or off the first-parent line of that repository's main, and a
+   table that cannot be fetched or read. A manifest tag pin's commit comes from `Cargo.lock`, so a
+   manifest tag pin alone adds no source and a source that is neither still fires.
 2. **dependency**: a (name, version requirement) entered a `Cargo.toml` that the base tree does not
    already have. Computed per file as head's external deps minus base's, then dropped if the pair
    is in any manifest at the base revision (vendored ones included) or the name is locked in any
@@ -77,19 +78,26 @@ request holds no ask or ruling (`helpers/architect-label-unflag.sh`).
    `paths`, `include`, `http`, `net` or `unstable` keys of a `.cargo/config.toml` or
    `.cargo/config`, a source a `Cargo.lock` gains (a package already there taking another source,
    a git commit moved included, or a new package from anywhere but crates.io; our own pinned
-   crates, whose locked commit is their rev, and paths excepted, and any name and source other
-   than crates.io some base lock records), a lock that does not parse, and a lock removed that
-   held a source other than crates.io and our pins.
+   crates, whose locked commit is their rev or the commit a release tag names, and paths excepted,
+   and any name and source other than crates.io some base lock records), a lock that does not
+   parse, and a lock removed that held a source other than crates.io and our pins.
    Since calef's ruling of 2026-11-09
    (UTC), a dependency on one of our own crates is approved in advance and does not fire when it is
    a git dependency whose URL is `https://github.com/partsfoundry/<repository>` or
-   `https://github.com/nifeos/<repository>` (a trailing `.git` is allowed) with `rev` a full 40-hexadecimal-digit commit and no `branch` or `tag`. A branch, a tag,
-   a short rev, no rev, another organization, or a look-alike such as `nifeos-fork` still fires.
+   `https://github.com/nifeos/<repository>` (a trailing `.git` is allowed) and either `rev` is a
+   full 40-hexadecimal-digit commit or `tag` is a release tag (`v<version>` or
+   `<package>-v<version>`), with no `branch`. The ruling of 2026-12-25 (UTC, option C on
+   `nifeos/nife#5357`, recorded in `nifeos/record#901`) adds the release tag to that approval, in a
+   manifest and in a `Cargo.lock` source
+   `git+https://github.com/<org>/<repository>?tag=<release tag>#<commit>`: a branch, a non-release
+   tag, a short rev, no rev, another organization, or a look-alike such as `nifeos-fork` still
+   fires.
    Third-party dependencies are unchanged (§46). Known gaps, both deliberate: (a) a crates.io
    dependency whose name is a first-party crate but not on the publish allowlist still fires,
    because no other reliable list exists (the organization's repositories include non-crates and
    `packages/homes.toml` names homes rather than crates); (b) the rule cannot tell that the commit is
-   on that repository's main, which the ruling requires. Reviewers check it until a lint does.
+   on that repository's main, nor that a tag exists, was made by the release app, or names the
+   stated version, which a reviewer checks. Reviewers check it until a lint does.
    The ruling of 2026-11-25 (UTC) extends that approval to the same crates in the `partsfoundry`
    organization, where the crate repositories are moving, so both organizations count as our own.
    The ruling of 2026-12-07 (UTC, option A, nife#4577) extends it again to our own crates taken from
@@ -125,7 +133,7 @@ request holds no ask or ruling (`helpers/architect-label-unflag.sh`).
    that one side wraps over a line break pairs too, within one file, when every wrapped statement
    the diff changes finds its partner. A crate the diff adds
    whole, with no removed side to pair against, is read against the revision the base pins it at
-   (a first-party git dependency at a full commit): when its `VERSION`/`MAGIC` constants equal that
+   (a first-party git dependency at a full commit or release tag): when its `VERSION`/`MAGIC` constants equal that
    revision's, name and value alike, none of them fires, and a layout statement the pin also holds
    does not either (#4296, boot_ladder and file_system_fixture returning from partsfoundry). A
    changed value, a renamed, added or dropped constant, a layout statement the pin lacks, a crate
@@ -318,9 +326,17 @@ by design: #2416's handoff crosses a live swap and #2512's page is read by publi
   pairs; a `const` whose initializer spans lines, or whose type differs, never does (it fires). A
   pair of unrelated constants that swap to each other's spelling at equal values would pass; that is
   a rename by definition.
-- **Rule 2 does not peel a tag.** A lock entry for our own crate whose `rev` names an annotated tag
-  object locks the commit the tag points at, so the two differ and it fires: the objects are not in
-  this repository, and the check runs offline. Our pins name commits, not tags.
+- **Rule 2 does not peel a `rev` naming a tag.** A lock entry for our own crate whose `rev` names an
+  annotated tag object locks the commit the tag points at, so the two differ and it fires: the
+  objects are not in this repository, and the check runs offline. The `tag` form is read by its
+  `tag=` lock source instead.
+- **The release-tag form is read by shape alone.** The rule cannot check that the tag exists, that
+  its commit is on main, that the release app made it, or that its manifest carries the version
+  stated beside the dependency; a reviewer checks those. Cargo builds the locked commit of a tag
+  source, so a lock that first pairs a new tag with a commit the tag does not name stays quiet in
+  rule 2 (a later commit under the same tag fires). A manifest `moho_abi` tag pin names no commit,
+  so rule 1 reads the commit from the lock's `?tag=...#<commit>` source and a manifest tag pin
+  alone contributes no source to compare.
 - **Rule 2 reads a dependency that changes table as a new entry.** One moved from an in-tree path
   in `[dependencies]` to crates.io in `[dev-dependencies]` is judged by the version test alone. A
   manifest or cargo configuration renamed whole to another place cargo reads, with no line changed,
@@ -864,9 +880,10 @@ def unpaired_const_changes(fd, const_re, renames=None):
 
 def abi_sources(path, text):
     """The places one manifest or lock takes `moho_abi` from, each a string: the lowercase commit
-    when it is our pin (`ABI_REPOSITORY` at a full commit), else `other: ` and the source. Any
-    other path, or a text that does not parse, gives the empty set (rule 2 fires on a manifest it
-    cannot parse)."""
+    when it is our pin (`ABI_REPOSITORY` at a full commit or a release tag), else `other: ` and the
+    source. A lock tag pin's commit is read, and a manifest tag pin adds no source because the
+    lock supplies its commit. Any other path, or a text that does not parse, gives the empty set
+    (rule 2 fires on a manifest it cannot parse)."""
     found = set()
     if _cargo_kind(path) == 'Cargo.lock':
         try:
@@ -878,21 +895,30 @@ def abi_sources(path, text):
             if not isinstance(package, dict) or package.get('name') != ABI_CRATE:
                 continue
             source = package.get('source')
-            m = LOCK_GIT_RE.fullmatch(source) if isinstance(source, str) else None
-            if (m and m.group(1).removesuffix('.git') == ABI_REPOSITORY
-                    and FULL_COMMIT_RE.fullmatch(m.group(2))
-                    and m.group(2).lower() == m.group(3).lower()):
-                found.add(m.group(2).lower())
-            else:
-                found.add(f"other: {_canonical([source, package.get('version')])}")
+            git = _lock_git(source)
+            if git and git[0] == ABI_REPOSITORY:
+                _url, kind, ref, commit = git
+                if (kind == 'rev' and FULL_COMMIT_RE.fullmatch(ref)
+                        and ref.lower() == commit.lower()):
+                    found.add(commit.lower())
+                    continue
+                if kind == 'tag' and is_release_tag(ref, ABI_CRATE):
+                    found.add(commit.lower())
+                    continue
+            found.add(f"other: {_canonical([source, package.get('version')])}")
     elif _cargo_kind(path) == 'Cargo.toml':
         for name, value in manifest_dependencies(text) or ():
             table = value if isinstance(value, dict) else {}
             if table.get('package', name) != ABI_CRATE or table.get('workspace') is True:
                 continue
-            pin = _pin_of(value)
+            pin = _pin_of(value, name)
             if pin and pin[0] == ABI_REPOSITORY:
-                found.add(pin[1].lower())
+                if FULL_COMMIT_RE.fullmatch(pin[1]):
+                    found.add(pin[1].lower())
+                elif is_release_tag(pin[1], ABI_CRATE):
+                    pass  # a manifest tag pin names no commit; the lock supplies it
+                else:
+                    found.add(f'other: {_canonical(value)}')
             else:
                 found.add(f'other: {_canonical(value)}')
     return found
@@ -1011,7 +1037,8 @@ def rule_abi_surface(fd, out, ctx):
     for source in sorted(abi_sources(fd['path'], '\n'.join(head_lines(fd))) - ctx.abi.sources):
         if source.startswith('other: '):
             # The head's text is not repeated: it is whatever the pull request wrote.
-            detail = f'{ABI_CRATE} from a source that is not nifeos/moho_abi at a full commit'
+            detail = (f'{ABI_CRATE} from a source that is not nifeos/moho_abi at a full commit '
+                      'or release tag')
         elif not pins:
             detail = f'{ABI_CRATE} enters at {source[:12]}, with no pin at the base to compare'
         else:
@@ -1029,27 +1056,53 @@ DEP_KEY_RE = re.compile(r'^([A-Za-z0-9_.-]+)\s*=\s*(.*)$')
 
 GIT_URL_RE = re.compile(r'\bgit\s*=\s*"([^"]*)"')
 REV_RE = re.compile(r'\brev\s*=\s*"([^"]*)"')
+TAG_RE = re.compile(r'\btag\s*=\s*"([^"]*)"')
+PACKAGE_RE = re.compile(r'\bpackage\s*=\s*"([^"]*)"')
 # The crate repositories moved to partsfoundry (2026-11-24 UTC); nife and basalt stay in nifeos.
 FIRST_PARTY_GIT_RE = re.compile(r'https://github\.com/(?:partsfoundry|nifeos)/[A-Za-z0-9_.-]+')
 FULL_COMMIT_RE = re.compile(r'[0-9a-fA-F]{40}')
+RELEASE_TAG_VERSION_RE = re.compile(r'\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?')
 
 
-def is_pinned_first_party_git(rest):
-    """True for a git dependency on a crate of our own organizations at a full commit.
+def is_release_tag(tag, package=None):
+    """True when `tag` is a release tag: `v<version>` or, given a non-empty `package`,
+    `<package>-v<version>`, where `<version>` is a Cargo version. Read by its shape alone; the
+    rule does not check that the tag exists or was made by the release app (see BUGS)."""
+    if not isinstance(tag, str):
+        return False
+    if tag.startswith('v') and RELEASE_TAG_VERSION_RE.fullmatch(tag[1:]):
+        return True
+    if isinstance(package, str) and package:
+        prefix = f'{package}-v'
+        if tag.startswith(prefix) and RELEASE_TAG_VERSION_RE.fullmatch(tag[len(prefix):]):
+            return True
+    return False
+
+
+def is_pinned_first_party_git(rest, name=None):
+    """True for a git dependency on a crate of our own organizations at a full commit or a release
+    tag.
 
     The URL must be `https://github.com/partsfoundry/<repository>` or
-    `https://github.com/nifeos/<repository>` (optionally ending `.git`) and `rev`
-    must be 40 hexadecimal digits. A `branch`, a `tag`, a short or missing `rev` is not pinned, so
-    it is not exempt. Whether the commit is on that repository's main is NOT checked here (see the
-    module docstring's follow-up note).
+    `https://github.com/nifeos/<repository>` (optionally ending `.git`) and either `rev`
+    must be 40 hexadecimal digits or `tag` must be a release tag (`v<version>` or
+    `<package>-v<version>`). A `branch`, a short or missing `rev`, a non-release `tag`, or both
+    `rev` and `tag` is not pinned, so it is not exempt. Whether the commit is on that repository's
+    main is NOT checked here (see the module docstring's follow-up note).
     """
-    gm, rm = GIT_URL_RE.search(rest), REV_RE.search(rest)
-    if not gm or not rm or re.search(r'\b(branch|tag)\s*=', rest):
+    gm, rm, tm = GIT_URL_RE.search(rest), REV_RE.search(rest), TAG_RE.search(rest)
+    if not gm or re.search(r'\bbranch\s*=', rest) or (rm and tm) or not (rm or tm):
         return False
     url = gm.group(1)
     if url.endswith('.git'):
         url = url[:-4]
-    return bool(FIRST_PARTY_GIT_RE.fullmatch(url) and FULL_COMMIT_RE.fullmatch(rm.group(1)))
+    if not FIRST_PARTY_GIT_RE.fullmatch(url):
+        return False
+    if rm:
+        return bool(FULL_COMMIT_RE.fullmatch(rm.group(1)))
+    pm = PACKAGE_RE.search(rest)
+    package = pm.group(1) if pm else name
+    return is_release_tag(tm.group(1), package)
 
 
 VERSION_RE = re.compile(r'\bversion\s*=\s*"([^"]*)"')
@@ -1088,17 +1141,28 @@ def _dependency_entries(doc):
     return found
 
 
-def _pin_of(value):
-    """(url, rev) for a dependency table naming our own repository at a full commit, else None:
-    the table form of `is_pinned_first_party_git`."""
-    if not isinstance(value, dict) or 'branch' in value or 'tag' in value:
+def _pin_of(value, name=None):
+    """(url, revision) for a dependency table naming our own repository at a full commit or a
+    release tag, else None: the table form of `is_pinned_first_party_git`."""
+    if not isinstance(value, dict) or 'branch' in value:
         return None
-    url, rev = value.get('git'), value.get('rev')
-    if not isinstance(url, str) or not isinstance(rev, str):
+    url = value.get('git')
+    if not isinstance(url, str):
         return None
     url = url[:-4] if url.endswith('.git') else url
-    if FIRST_PARTY_GIT_RE.fullmatch(url) and FULL_COMMIT_RE.fullmatch(rev):
-        return url, rev
+    if not FIRST_PARTY_GIT_RE.fullmatch(url):
+        return None
+    has_rev, has_tag = 'rev' in value, 'tag' in value
+    if has_rev == has_tag:
+        return None
+    if has_rev:
+        rev = value['rev']
+        if isinstance(rev, str) and FULL_COMMIT_RE.fullmatch(rev):
+            return url, rev
+        return None
+    tag = value['tag']
+    if isinstance(tag, str) and is_release_tag(tag, value.get('package', name)):
+        return url, tag
     return None
 
 
@@ -1112,8 +1176,10 @@ REGISTRY_RELEASE_DOUBT = ("which reads as a move to that crate's own registry re
 MOVE_AWAY = 'which reads as a move away from our crate, not to its registry release'
 # Where a dependency comes from, when nothing in it names a source or when the source is one this
 # rule approves by itself: crates.io under its own name, one of our own crates pinned at a full
-# commit (its rev may move), and a path inside the tree (its code is in the diff).
-CRATES_IO, OUR_PIN, IN_TREE = 'crates.io', 'our crate pinned at a full commit', 'a path inside the tree'
+# commit or a release tag (its rev or tag may move), and a path inside the tree (its code is in
+# the diff).
+CRATES_IO, OUR_PIN, IN_TREE = ('crates.io', 'our crate pinned at a full commit or release tag',
+                               'a path inside the tree')
 # `workspace = true`: the source is the workspace's own entry, which this rule judges where it is
 # written but does not follow, so a move onto it fires (no `[workspace.dependencies]` exists today).
 WORKSPACE = 'the workspace entry'
@@ -1221,7 +1287,7 @@ def _dependency_source(name, value, manifest_path, links=None):
         return CRATES_IO
     if value.get('workspace') is True:
         return WORKSPACE
-    if _pin_of(value) and not any(k in value for k in ('path', 'registry', 'registry-index')):
+    if _pin_of(value, name) and not any(k in value for k in ('path', 'registry', 'registry-index')):
         return OUR_PIN  # a `package =` beside it names a crate of that same repository
     if 'path' in value:
         where = value['path']
@@ -1288,8 +1354,9 @@ FIRST_PARTY_LOCK_SOURCE_RE = re.compile(
 
 def is_first_party_git_source(source):
     """Is `source`, one reading of where a manifest or lock fetches a dependency, a git dependency
-    on a repository of `partsfoundry` or `nifeos` (a pin at a full commit, or the same URL with a
-    short rev, a branch or a tag)? Nothing else: no `registry`, `package` or `path` beside it."""
+    on a repository of `partsfoundry` or `nifeos` (a pin at a full commit or a release tag, or the
+    same URL with a short rev, a branch or a non-release tag)? Nothing else: no `registry`,
+    `package` or `path` beside it."""
     return (source == OUR_PIN or bool(FIRST_PARTY_GIT_SOURCE_RE.fullmatch(source))
             or bool(FIRST_PARTY_LOCK_SOURCE_RE.fullmatch(source)))
 
@@ -1378,9 +1445,9 @@ def parse_publish_allowlist(text):
 
 def toml_external_deps(lines, allowed=frozenset()):
     """{(dep_name, requirement)} in a manifest's dependency tables, less in-tree `path`
-    dependencies and our own crates pinned at a full commit, and less a plain crates.io
-    requirement for a crate in `allowed` (the publish allowlist: our own published crates,
-    approved 2026-12-07 UTC).
+    dependencies and our own crates pinned at a full commit or a release tag, and less a plain
+    crates.io requirement for a crate in `allowed` (the publish allowlist: our own published
+    crates, approved 2026-12-07 UTC).
 
     The requirement is the `version` string (or the bare `name = "..."` string); a dep with
     neither (a git or `workspace = true` entry) uses its whole table, keys sorted, so a changed rev
@@ -1396,8 +1463,8 @@ def toml_external_deps(lines, allowed=frozenset()):
                 isinstance(value, dict) and set(value) <= PLAIN_REQUIREMENT_KEYS)):
             continue  # our own published crate from crates.io (approved 2026-12-07 UTC)
         if isinstance(value, dict):
-            if 'path' in value or _pin_of(value):
-                continue  # in-tree, or our own crate at a full commit (approved 2026-11-09 UTC)
+            if 'path' in value or _pin_of(value, name):
+                continue  # in-tree, or our own crate at a full commit or release tag (approved 2026-11-09 UTC)
             req = value.get('version')
             external.add((name, req if isinstance(req, str) else
                           repr(sorted((k, repr(v)) for k, v in value.items()))))
@@ -1425,8 +1492,8 @@ def _toml_external_deps_by_line(lines, allowed=frozenset()):
         name, rest = km.group(1), km.group(2)
         if 'path' in rest:
             continue  # `path = "../crates/x"` somewhere in the value: an in-tree dependency
-        if is_pinned_first_party_git(rest):
-            continue  # our own crate at a full commit: approved in advance (2026-11-09 UTC)
+        if is_pinned_first_party_git(rest, name):
+            continue  # our own crate at a full commit or release tag: approved in advance (2026-11-09 UTC)
         if name in allowed and (BARE_REQ_RE.match(rest) or not re.search(
                 r'\b(git|registry|registry-index|package|path)\s*=', rest)):
             continue  # our own published crate from crates.io (approved 2026-12-07 UTC)
@@ -1452,22 +1519,36 @@ def lock_versions(text):
 
 CRATES_IO_INDEXES = ('registry+https://github.com/rust-lang/crates.io-index',
                      'sparse+https://index.crates.io/')
-LOCK_GIT_RE = re.compile(r'git\+([^?#]+)\?rev=([^#&]+)#([0-9a-fA-F]{40})')
+LOCK_GIT_RE = re.compile(r'git\+([^?#]+)\?(rev|tag)=([^#&]+)#([0-9a-fA-F]{40})')
 
 
-def _lock_source(source):
+def _lock_git(source):
+    """(url, kind, ref, commit) for a git Cargo.lock source `git+<url>?<kind>=<ref>#<commit>`, the
+    URL's trailing `.git` dropped, or None when `source` is not such a source."""
+    m = LOCK_GIT_RE.fullmatch(source) if isinstance(source, str) else None
+    if not m:
+        return None
+    url = m.group(1)
+    if url.endswith('.git'):
+        url = url[:-4]
+    return url, m.group(2), m.group(3), m.group(4)
+
+
+def _lock_source(source, name=None):
     """One `source =` value of a Cargo.lock, read as rule 2 reads a manifest's: `CRATES_IO`,
-    `OUR_PIN` (our own repository, its rev and its locked commit the same full commit), or the
-    text itself."""
+    `OUR_PIN` (our own repository at a full commit, its rev and its locked commit the same, or at
+    a release tag), or the text itself."""
     if source in CRATES_IO_INDEXES:
         return CRATES_IO
-    m = LOCK_GIT_RE.fullmatch(source)
-    if m:
-        url = m.group(1)[:-4] if m.group(1).endswith('.git') else m.group(1)
-        # The commit after `#` is the one cargo builds, whatever the rev says, so both must name
-        # the same full commit (a rev naming a tag object fires: the safe direction).
-        if (FIRST_PARTY_GIT_RE.fullmatch(url) and FULL_COMMIT_RE.fullmatch(m.group(2))
-                and m.group(2).lower() == m.group(3).lower()):
+    git = _lock_git(source)
+    if git and FIRST_PARTY_GIT_RE.fullmatch(git[0]):
+        _url, kind, ref, commit = git
+        # The commit after `#` is the one cargo builds, whatever the rev says, so for a rev both
+        # must name the same full commit (a rev naming a tag object fires: the safe direction).
+        if (kind == 'rev' and FULL_COMMIT_RE.fullmatch(ref)
+                and ref.lower() == commit.lower()):
+            return OUR_PIN
+        if kind == 'tag' and is_release_tag(ref, name):
             return OUR_PIN
     return source
 
@@ -1491,8 +1572,35 @@ def lock_sources(text):
         if not isinstance(name, str) or not (source is None or isinstance(source, str)):
             out.setdefault(_canonical(package), set()).add(_canonical(package))
             continue
-        out.setdefault(name, set()).add(IN_TREE if source is None else _lock_source(source))
+        out.setdefault(name, set()).add(
+            IN_TREE if source is None else _lock_source(source, name))
     return out
+
+
+def lock_tag_pins(text):
+    """{(name, url, tag): {commit}} for every package one Cargo.lock takes at a release tag on one
+    of our own repositories. `{}` when the text does not parse; an entry with a non-string name or
+    source is skipped."""
+    try:
+        doc = tomllib.loads(text.removeprefix('\ufeff'))
+    except tomllib.TOMLDecodeError:
+        return {}
+    pins = {}
+    packages = doc.get('package', [])
+    for package in packages if isinstance(packages, list) else [packages]:
+        if not isinstance(package, dict):
+            continue
+        name, source = package.get('name'), package.get('source')
+        if not isinstance(name, str) or not isinstance(source, str):
+            continue
+        if _lock_source(source, name) != OUR_PIN:
+            continue
+        git = _lock_git(source)
+        if not git or git[1] != 'tag':
+            continue
+        url, _kind, tag, commit = git
+        pins.setdefault((name, url, tag), set()).add(commit.lower())
+    return pins
 
 
 def lock_checksums(text):
@@ -1572,6 +1680,11 @@ def lock_source_changes(head_text, base_text, known_lock_sources=frozenset(),
                 out.append(f'{name} from {source}, in the lock, {MOVE_AWAY}')
                 continue
             out.append(f'{name} from {source}, in the lock')
+    head_pins, base_pins = lock_tag_pins(head_text), lock_tag_pins(base_text)
+    for key in sorted(head_pins.keys() & base_pins.keys()):
+        if head_pins[key] - base_pins[key]:
+            name, _url, tag = key
+            out.append(f'{name} at the release tag {tag} on another commit, in the lock')
     return out
 
 
@@ -1843,10 +1956,13 @@ def rule_dependency(fd, out, known, links, releases=frozenset()):
     if fd['path'].endswith('Cargo.lock'):
         if fd.get('deleted'):
             # cargo resolves afresh without its lock: a git source with no commit pinned in the
-            # manifest may move, so a lock that held any source but crates.io and our own pins
-            # going away fires.
-            held = {source for found in (lock_sources('\n'.join(base_lines(fd))) or {}).values()
+            # manifest, a tag pin included, may move, so a lock that held any source but crates.io
+            # and our own pins going away fires.
+            base_text = '\n'.join(base_lines(fd))
+            held = {source for found in (lock_sources(base_text) or {}).values()
                     for source in found} - QUIET_SOURCES - {CRATES_IO}
+            held |= {f'{name} at the release tag {tag}'
+                     for name, _url, tag in lock_tag_pins(base_text)}
             if held:
                 out.append(('dependency', fd['path'], 'the lock removed, which held '
                             + ', '.join(sorted(held))))
@@ -2156,13 +2272,13 @@ def _new_crate_constants(files, crate):
 
 
 def pinned_dependencies(manifests):
-    """{crate: [(url, rev), ...]} for every first-party git dependency at a full commit, inline or
-    in a table of its own. A manifest that does not parse adds nothing, so its pin fetches nothing
-    and rule 3 fires: the safe direction."""
+    """{crate: [(url, rev), ...]} for every first-party git dependency at a full commit or a
+    release tag, inline or in a table of its own. A manifest that does not parse adds nothing, so
+    its pin fetches nothing and rule 3 fires: the safe direction."""
     found = {}
     for text in manifests:
         for name, value in manifest_dependencies(text) or ():
-            pin = _pin_of(value)
+            pin = _pin_of(value, name)
             if pin:
                 pins = found.setdefault(name, [])
                 if pin not in pins:
@@ -2871,8 +2987,9 @@ WHY_ONE_WAY = {
 }
 RELEASED_BY = {
     'abi-surface': "\"nothing moved\" (a rename), or approval of the new or changed value; a pin "
-                   "off moho_abi's main is fixed by pinning a commit on it, and a failed fetch by "
-                   "a new push once the fetch works",
+                   "off moho_abi's main is fixed by pinning a commit on it, or a release tag "
+                   "whose commit is on main, and a failed fetch by a new push once the fetch "
+                   "works",
     'dependency': "approval of the crate at that version and from that source (§46), or "
                   "\"already approved\" naming the ruling that covers it",
     'format-crate': "\"no bytes moved\"; or approval of the new layout, saying either "
@@ -3127,9 +3244,19 @@ def _abi_line(rev, repository=ABI_REPOSITORY, name=ABI_CRATE, extra=''):
     return f'{name} = {{ {extra}git = "{repository}", rev = "{rev}" }}'
 
 
+def _abi_tag_line(tag, repository=ABI_REPOSITORY, name=ABI_CRATE, extra=''):
+    return f'{name} = {{ {extra}git = "{repository}", tag = "{tag}" }}'
+
+
 def _abi_package(prefix, rev, repository=ABI_REPOSITORY, version='0.1.0'):
     lines = ('[[package]]', f'name = "{ABI_CRATE}"', f'version = "{version}"',
              f'source = "git+{repository}?rev={rev}#{rev}"')
+    return ''.join(f'{prefix}{line}\n' for line in lines)
+
+
+def _abi_tag_package(prefix, tag, commit, repository=ABI_REPOSITORY, version='0.1.0'):
+    lines = ('[[package]]', f'name = "{ABI_CRATE}"', f'version = "{version}"',
+             f'source = "git+{repository}?tag={tag}#{commit}"')
     return ''.join(f'{prefix}{line}\n' for line in lines)
 
 
@@ -3212,6 +3339,38 @@ FIXTURES = [
      'abi-surface', None, None, _stub_abi(ABI_TABLE_TEXT.replace('EXIT = 0', 'EXIT = 9'))),
 
     ("abi: a pin with no base to compare fires", _abi_manifest(_abi_line(ABI_NEW)),
+     'abi-surface'),
+
+    ("abi: a release-tag pin whose table changes a system call number fires",
+     _abi_manifest(_abi_tag_line('v0.1.0-pre.2'), _abi_tag_line('v0.1.0-pre.1'))
+     + _abi_lock(_abi_tag_package('-', 'v0.1.0-pre.1', ABI_OLD)
+                 + _abi_tag_package('+', 'v0.1.0-pre.2', ABI_NEW)),
+     'abi-surface', None, None,
+     _stub_abi(ABI_TABLE_TEXT.replace('EXIT = 0', 'EXIT = 9'))),
+
+    ("abi: a release-tag pin that moves no entry stays quiet",
+     _abi_manifest(_abi_tag_line('v0.1.0-pre.2'), _abi_tag_line('v0.1.0-pre.1'))
+     + _abi_lock(_abi_tag_package('-', 'v0.1.0-pre.1', ABI_OLD)
+                 + _abi_tag_package('+', 'v0.1.0-pre.2', ABI_NEW)),
+     None, None, None, _stub_abi()),
+
+    ("abi: moho_abi from another repository by release tag fires",
+     _abi_manifest(_abi_tag_line('v0.1.0-pre.1', repository=ABI_FORK),
+                   _abi_tag_line('v0.1.0-pre.1')),
+     'abi-surface', None, None, _stub_abi()),
+
+    ("abi: moho_abi from another repository by release tag fires, in a lock",
+     _abi_lock(_abi_tag_package('-', 'v0.1.0-pre.1', ABI_OLD)
+               + _abi_tag_package('+', 'v0.1.0-pre.1', ABI_OLD, repository=ABI_FORK)),
+     'abi-surface', None, None, _stub_abi()),
+
+    ("abi: moho_abi from a tag that is not a release tag fires",
+     _abi_manifest(_abi_tag_line('nightly'), _abi_tag_line('v0.1.0-pre.1')),
+     'abi-surface', None, None, _stub_abi()),
+
+    ("abi: a release-tag pin in a lock with no base to compare fires",
+     _abi_lock(_abi_tag_package('-', 'v0.1.0-pre.1', ABI_OLD)
+               + _abi_tag_package('+', 'v0.1.0-pre.2', ABI_NEW)),
      'abi-surface'),
 
     ("spawnproto: a rename with the same value stays quiet", """\
@@ -3334,13 +3493,79 @@ diff --git a/kernel/Cargo.toml b/kernel/Cargo.toml
 +e1000e = { git = "https://github.com/partsfoundry/e1000e", branch = "main" }
 """, 'dependency'),
 
-    ("dependency: a nifeos git dependency on a tag fires", """\
+    ("dependency: a nifeos git dependency on a tag that is not a release tag fires", """\
 diff --git a/kernel/Cargo.toml b/kernel/Cargo.toml
 --- a/kernel/Cargo.toml
 +++ b/kernel/Cargo.toml
 @@ -1,2 +1,3 @@
  [dependencies]
-+e1000e = { git = "https://github.com/partsfoundry/e1000e", tag = "v0.1.0" }
++e1000e = { git = "https://github.com/partsfoundry/e1000e", tag = "nightly" }
+""", 'dependency'),
+
+    ("dependency: a first-party git dependency on a release tag stays quiet", """\
+diff --git a/kernel/Cargo.toml b/kernel/Cargo.toml
+--- a/kernel/Cargo.toml
++++ b/kernel/Cargo.toml
+@@ -1,2 +1,3 @@
+ [dependencies]
++e1000e = { version = "0.1.0-pre.2", git = "https://github.com/partsfoundry/e1000e", tag = "v0.1.0-pre.2" }
+""", None),
+
+    ("dependency: a first-party git dependency on a release tag with a .git suffix stays quiet", """\
+diff --git a/kernel/Cargo.toml b/kernel/Cargo.toml
+--- a/kernel/Cargo.toml
++++ b/kernel/Cargo.toml
+@@ -1,2 +1,3 @@
+ [dependencies]
++e1000e = { git = "https://github.com/nifeos/e1000e.git", tag = "v0.1.0-pre.2" }
+""", None),
+
+    ("dependency: a multi-crate release tag stays quiet", """\
+diff --git a/kernel/Cargo.toml b/kernel/Cargo.toml
+--- a/kernel/Cargo.toml
++++ b/kernel/Cargo.toml
+@@ -1,2 +1,3 @@
+ [dependencies]
++e1000e = { version = "0.1.0-pre.2", git = "https://github.com/partsfoundry/e1000e", tag = "e1000e-v0.1.0-pre.2" }
+""", None),
+
+    ("dependency: a tag prefixed with another package's name fires", """\
+diff --git a/kernel/Cargo.toml b/kernel/Cargo.toml
+--- a/kernel/Cargo.toml
++++ b/kernel/Cargo.toml
+@@ -1,2 +1,3 @@
+ [dependencies]
++e1000e = { git = "https://github.com/partsfoundry/e1000e", tag = "other-v0.1.0-pre.2" }
+""", 'dependency'),
+
+    ("dependency: a first-party git dependency on a release tag in a table of its own stays quiet", """\
+diff --git a/kernel/Cargo.toml b/kernel/Cargo.toml
+--- a/kernel/Cargo.toml
++++ b/kernel/Cargo.toml
+@@ -1,2 +1,5 @@
+ [dependencies]
++
++[dependencies.e1000e]
++git = "https://github.com/partsfoundry/e1000e"
++tag = "v0.1.0-pre.2"
+""", None),
+
+    ("dependency: a first-party git dependency on another organization's release tag fires", """\
+diff --git a/kernel/Cargo.toml b/kernel/Cargo.toml
+--- a/kernel/Cargo.toml
++++ b/kernel/Cargo.toml
+@@ -1,2 +1,3 @@
+ [dependencies]
++e1000e = { git = "https://github.com/example/e1000e", tag = "v0.1.0-pre.2" }
+""", 'dependency'),
+
+    ("dependency: a first-party git dependency with a release tag and a branch fires", """\
+diff --git a/kernel/Cargo.toml b/kernel/Cargo.toml
+--- a/kernel/Cargo.toml
++++ b/kernel/Cargo.toml
+@@ -1,2 +1,3 @@
+ [dependencies]
++e1000e = { git = "https://github.com/partsfoundry/e1000e", branch = "main", tag = "v0.1.0-pre.2" }
 """, 'dependency'),
 
     ("dependency: a nifeos git dependency with no rev fires", """\
@@ -4521,6 +4746,116 @@ deleted file mode 100644
 -version = "0.1.0"
 -source = "git+https://github.com/partsfoundry/bar?rev=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa#aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 """, None),
+
+    ("dependency source: a manifest and Cargo.lock moving a first-party release-tag pin to a newer release tag stay quiet", """\
+diff --git a/kernel/Cargo.toml b/kernel/Cargo.toml
+--- a/kernel/Cargo.toml
++++ b/kernel/Cargo.toml
+@@ -1,2 +1,2 @@
+ [dependencies]
+-e1000e = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/e1000e", tag = "v0.1.0-pre.1" }
++e1000e = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/e1000e", tag = "v0.1.0-pre.2" }
+diff --git a/Cargo.lock b/Cargo.lock
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -1,4 +1,4 @@
+ [[package]]
+ name = "e1000e"
+ version = "0.1.0-pre.1"
+-source = "git+https://github.com/partsfoundry/e1000e?tag=v0.1.0-pre.1#aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
++source = "git+https://github.com/partsfoundry/e1000e?tag=v0.1.0-pre.2#bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+""", None),
+
+    ("dependency source: a lock whose own release-tag pin moves to a newer tag stays quiet", """\
+diff --git a/Cargo.lock b/Cargo.lock
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -1,4 +1,4 @@
+ [[package]]
+ name = "bar"
+ version = "0.1.0"
+-source = "git+https://github.com/partsfoundry/bar?tag=v0.1.0-pre.1#aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
++source = "git+https://github.com/partsfoundry/bar?tag=v0.1.0-pre.2#bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+""", None),
+
+    ("dependency source: a lock moving from our release-tag pin to a branch fires", """\
+diff --git a/Cargo.lock b/Cargo.lock
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -1,4 +1,4 @@
+ [[package]]
+ name = "bar"
+ version = "0.1.0"
+-source = "git+https://github.com/partsfoundry/bar?tag=v0.1.0-pre.1#aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
++source = "git+https://github.com/partsfoundry/bar?branch=main#bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+""", 'dependency'),
+
+    ("dependency source: a lock moving from our release-tag pin to a short rev fires", """\
+diff --git a/Cargo.lock b/Cargo.lock
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -1,4 +1,4 @@
+ [[package]]
+ name = "bar"
+ version = "0.1.0"
+-source = "git+https://github.com/partsfoundry/bar?tag=v0.1.0-pre.1#aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
++source = "git+https://github.com/partsfoundry/bar?rev=bbbbbbbb#bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+""", 'dependency'),
+
+    ("dependency source: a lock moving from our release-tag pin to a foreign repository's release tag fires", """\
+diff --git a/Cargo.lock b/Cargo.lock
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -1,4 +1,4 @@
+ [[package]]
+ name = "bar"
+ version = "0.1.0"
+-source = "git+https://github.com/partsfoundry/bar?tag=v0.1.0-pre.1#aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
++source = "git+https://github.com/example/bar?tag=v0.1.0#bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+""", 'dependency'),
+
+    ("dependency source: a lock whose release-tag pin changes its commit under the same tag fires", """\
+diff --git a/Cargo.lock b/Cargo.lock
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -1,4 +1,4 @@
+ [[package]]
+ name = "bar"
+ version = "0.1.0"
+-source = "git+https://github.com/partsfoundry/bar?tag=v0.1.0-pre.1#aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
++source = "git+https://github.com/partsfoundry/bar?tag=v0.1.0-pre.1#bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+""", 'dependency'),
+
+    ("dependency source: a deleted lock that held a release-tag pin fires", """\
+diff --git a/Cargo.lock b/Cargo.lock
+deleted file mode 100644
+--- a/Cargo.lock
++++ /dev/null
+@@ -1,4 +0,0 @@
+-[[package]]
+-name = "e1000e"
+-version = "0.1.0-pre.1"
+-source = "git+https://github.com/partsfoundry/e1000e?tag=v0.1.0-pre.1#aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+""", 'dependency'),
+
+    ("dependency source: a moho_abi release-tag move with the lock deleted fires", """\
+diff --git a/c_library/Cargo.toml b/c_library/Cargo.toml
+--- a/c_library/Cargo.toml
++++ b/c_library/Cargo.toml
+@@ -1,2 +1,2 @@
+ [dependencies]
+-moho_abi = { git = "https://github.com/nifeos/moho_abi", tag = "v0.1.0-pre.1" }
++moho_abi = { git = "https://github.com/nifeos/moho_abi", tag = "v0.1.0-pre.2" }
+diff --git a/Cargo.lock b/Cargo.lock
+deleted file mode 100644
+--- a/Cargo.lock
++++ /dev/null
+@@ -1,4 +0,0 @@
+-[[package]]
+-name = "moho_abi"
+-version = "0.1.0"
+-source = "git+https://github.com/nifeos/moho_abi?tag=v0.1.0-pre.1#aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+""", 'dependency'),
 
     ("dependency source: a path into a submodule fires", """\
 diff --git a/Cargo.toml b/Cargo.toml
@@ -6718,7 +7053,7 @@ ASK_FIXTURES = [
      "this move of §88 (needs architect as a check) (renamed to notes/a.md)?"),
     ("system-call-error: kernel/src/system_call.rs: return Err(Error::BadPointer);", "which error"),
     ("unexamined: no base to diff against, so no rule read this pull request", "could not read"),
-    ("dependency: kernel/Cargo.toml: bar no longer from our crate pinned at a full commit, " + REGISTRY_RELEASE_DOUBT,
+    ("dependency: kernel/Cargo.toml: bar no longer from " + OUR_PIN + ", " + REGISTRY_RELEASE_DOUBT,
      "move to that crate's own registry release"),
     ("dependency: kernel/Cargo.toml: bar from git \"https://example.com/bar\", " + MOVE_AWAY,
      "move away from our crate"),
@@ -6739,14 +7074,18 @@ def selftest():
         print(f"  {'ok  ' if ok else 'FAIL'}  ask: {line.split(':')[0]} states its question")
         if not ok:
             bad.append(f"ask {line!r}: wanted {want!r} in {got!r}")
-    # pinned_dependencies: a full-commit first-party pin counts; a branch pin or a third party does not.
+    # pinned_dependencies: a full-commit or release-tag first-party pin counts; a branch pin, a
+    # non-release tag or a third party does not.
     got = pinned_dependencies([
         '[dependencies]\n'
         'a = { version = "0.1.0", git = "https://github.com/partsfoundry/a", rev = "' + 'a' * 40 + '" }\n'
         'b = { git = "https://github.com/partsfoundry/b", branch = "main" }\n'
-        'c = { git = "https://github.com/other/c", rev = "' + 'c' * 40 + '" }\n'])
-    ok = got == {'a': [('https://github.com/partsfoundry/a', 'a' * 40)]}
-    print(f"  {'ok  ' if ok else 'FAIL'}  pins: only a first-party git dependency at a full commit is read")
+        'c = { git = "https://github.com/other/c", rev = "' + 'c' * 40 + '" }\n'
+        'd = { version = "0.2.0", git = "https://github.com/partsfoundry/d", tag = "v0.2.0" }\n'
+        'e = { git = "https://github.com/partsfoundry/e", tag = "nightly" }\n'])
+    ok = got == {'a': [('https://github.com/partsfoundry/a', 'a' * 40)],
+                 'd': [('https://github.com/partsfoundry/d', 'v0.2.0')]}
+    print(f"  {'ok  ' if ok else 'FAIL'}  pins: only a first-party git dependency at a full commit or release tag is read")
     if not ok:
         bad.append(f"pinned_dependencies: {got!r}")
     # pinned_dependencies reads a pin written as a table of its own, as cargo does.
