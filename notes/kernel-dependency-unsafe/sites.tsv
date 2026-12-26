@@ -8,13 +8,13 @@
 # whose body holds the site, or for an expansion the macro invoked; - for neither. test: yes for a
 # site inside a `#[cfg(test)]` module, which no kernel build compiles.
 crate	version	targets	path	line	kind	function	macro	test
-designware_ethernet_quality_of_service	0.1.0-pre.7	aarch64,riscv64imac,x86_64	src/data_plane.rs	48	trait	-	-	-
-designware_ethernet_quality_of_service	0.1.0-pre.7	aarch64,riscv64imac,x86_64	src/data_plane.rs	80	trait	write_bytes	-	-
-designware_ethernet_quality_of_service	0.1.0-pre.7	aarch64,riscv64imac,x86_64	src/simulator.rs	195	impl-trait	device_write	-	yes
-designware_ethernet_quality_of_service	0.1.0-pre.7	aarch64,riscv64imac,x86_64	src/simulator.rs	690	block	release_leaked_handles	-	yes
-designware_ethernet_quality_of_service	0.1.0-pre.7	aarch64,riscv64imac,x86_64	src/simulator.rs	1080	impl-trait	delay_microseconds	-	yes
-designware_ethernet_quality_of_service	0.1.0-pre.7	aarch64,riscv64imac,x86_64	src/simulator.rs	1090	impl-trait	delay_microseconds	-	yes
-designware_ethernet_quality_of_service	0.1.0-pre.7	aarch64,riscv64imac,x86_64	src/tests.rs	160	impl-trait	write_back_error_frame	-	yes
+designware_ethernet_quality_of_service	0.1.0-pre.8	aarch64,riscv64imac,x86_64	src/data_plane.rs	48	trait	-	-	-
+designware_ethernet_quality_of_service	0.1.0-pre.8	aarch64,riscv64imac,x86_64	src/data_plane.rs	80	trait	write_bytes	-	-
+designware_ethernet_quality_of_service	0.1.0-pre.8	aarch64,riscv64imac,x86_64	src/simulator.rs	195	impl-trait	device_write	-	yes
+designware_ethernet_quality_of_service	0.1.0-pre.8	aarch64,riscv64imac,x86_64	src/simulator.rs	690	block	release_leaked_handles	-	yes
+designware_ethernet_quality_of_service	0.1.0-pre.8	aarch64,riscv64imac,x86_64	src/simulator.rs	1080	impl-trait	delay_microseconds	-	yes
+designware_ethernet_quality_of_service	0.1.0-pre.8	aarch64,riscv64imac,x86_64	src/simulator.rs	1090	impl-trait	delay_microseconds	-	yes
+designware_ethernet_quality_of_service	0.1.0-pre.8	aarch64,riscv64imac,x86_64	src/tests.rs	160	impl-trait	write_back_error_frame	-	yes
 designware_mobile_storage	0.1.0-pre.10	aarch64,riscv64imac,x86_64	src/exported_simulator.rs	158	impl-trait	now_microseconds	-	-
 designware_mobile_storage	0.1.0-pre.10	aarch64,riscv64imac,x86_64	src/internal_direct_memory_access.rs	90	trait	-	-	-
 designware_mobile_storage	0.1.0-pre.10	aarch64,riscv64imac,x86_64	src/internal_direct_memory_access.rs	123	impl-trait	barrier	-	-

@@ -1030,6 +1030,8 @@ fn net_demo(sock: UdpSocket) {
 
     // Assertions rather than printed status keep the transcript byte-stable: a failure faults (the
     // panic path), which the kernel test sees as a missing line and a timeout, not a wrong answer.
+    udp_names_the_sender(&sock);
+    udp_connected_peer_filter();
     assert!(udp_ok(&sock), "the UDP round trip through std::net failed");
     println!("udp ok");
 
@@ -1125,6 +1127,98 @@ fn serve_one_inbound(listener: &TcpListener, round: usize) {
 
     conn.write_all(fixture::OUTBOUND_MESSAGE)
         .unwrap_or_else(|e| panic!("round {round}: answering failed: {e:?}"));
+}
+
+/// **`recv_from` names the datagram's sender, not the last address sent to** (nifeos/nife#5374).
+///
+/// Asks slirp's TFTP server for the fixture, then sends one byte to [`DECOY`] before reading, so
+/// the last destination is not the address that answers. The socket is not connected yet, so no
+/// peer can stand in for the sender either: this runs before [`udp_ok`].
+fn udp_names_the_sender(sock: &UdpSocket) {
+    let server: SocketAddr = "10.0.2.2:69"
+        .parse()
+        .expect("the TFTP server is an address");
+
+    // RRQ: { u16 opcode = 1 } "nife" 0 "octet" 0
+    sock.send_to(b"\x00\x01nife\x00octet\x00", server)
+        .expect("sending the read request failed");
+    sock.send_to(&[0], DECOY)
+        .expect("sending to the decoy failed");
+
+    let mut buf = [0u8; 512];
+    let (n, from) = sock.recv_from(&mut buf).expect("no datagram arrived");
+    assert_eq!(
+        from, server,
+        "recv_from named {from}, not the sender {server}"
+    );
+    assert_eq!(&buf[..n], b"\x00\x03\x00\x01nife-tftp!");
+
+    // ACK block 1, which ends the transfer.
+    let _ = sock.send_to(&[0x00, 0x04, 0x00, 0x01], from);
+}
+
+/// **An address that never answers a datagram**: slirp's DNS address at a port it does not serve,
+/// which slirp refuses itself.
+const DECOY: &str = "10.0.2.3:9";
+
+/// **A connected `UdpSocket` returns no datagram from a peer it is not connected to**
+/// (nifeos/nife#5404).
+///
+/// Connects a socket to [`DECOY`], then has the TFTP server at `10.0.2.2:69` send it a read
+/// request's reply. `recv` must drop that stranger's datagram and wait out the read timeout,
+/// returning `TimedOut`.
+///
+/// The read request is queued behind a datagram to `SLOW_NEIGHBOR`, an address slirp answers ARP
+/// for (the echo peer's host address) that this boot has not reached yet. smoltcp sends at most
+/// one ARP request a second. [`udp_names_the_sender`] has just used one for the TFTP server, and
+/// the datagram to [`DECOY`] that it leaves queued uses the next, so the TFTP reply reaches this
+/// socket about two seconds into the wait. A `recv` that restarted the whole timeout after
+/// dropping the stranger would end about two seconds late, and the upper bound below catches
+/// that. Keep this test immediately after [`udp_names_the_sender`] in [`net_demo`].
+fn udp_connected_peer_filter() {
+    const CONNECTED: &str = DECOY;
+    const SLOW_NEIGHBOR: &str = "10.0.2.9:9";
+    const TFTP_SERVER: &str = "10.0.2.2:69";
+    const READ_TIMEOUT: Duration = Duration::from_secs(4);
+    const SLACK: Duration = Duration::from_millis(1000);
+
+    let sock = UdpSocket::bind("0.0.0.0:0").expect("binding a UDP socket failed");
+    let peer: SocketAddr = CONNECTED.parse().expect("the connected peer is an address");
+    let slow: SocketAddr = SLOW_NEIGHBOR
+        .parse()
+        .expect("the slow neighbor is an address");
+    let server: SocketAddr = TFTP_SERVER.parse().expect("the TFTP server is an address");
+
+    sock.connect(peer)
+        .expect("connecting the UDP socket failed");
+    sock.set_read_timeout(Some(READ_TIMEOUT))
+        .expect("set_read_timeout failed");
+    sock.send_to(&[0], slow)
+        .expect("sending to the slow neighbor failed");
+    // RRQ: { u16 opcode = 1 } "nife" 0 "octet" 0
+    sock.send_to(b"\x00\x01nife\x00octet\x00", server)
+        .expect("sending the read request failed");
+
+    let mut buf = [0u8; 512];
+    let started = Instant::now();
+    match sock.recv(&mut buf) {
+        Err(e) => assert_eq!(
+            e.kind(),
+            ErrorKind::TimedOut,
+            "the connected recv failed with {:?}, not TimedOut",
+            e.kind()
+        ),
+        Ok(n) => panic!("a connected recv returned {n} bytes from a peer it is not connected to"),
+    }
+    let waited = started.elapsed();
+    assert!(
+        waited >= READ_TIMEOUT,
+        "the connected recv ended after {waited:?}, before its {READ_TIMEOUT:?} timeout"
+    );
+    assert!(
+        waited < READ_TIMEOUT + SLACK,
+        "the connected recv ended after {waited:?}: dropping a stranger's datagram extended its {READ_TIMEOUT:?} timeout"
+    );
 }
 
 /// **The gating UDP round trip: slirp's own TFTP server**, the `std::net` twin of

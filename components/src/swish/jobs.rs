@@ -8,10 +8,9 @@
 //! # BUGS
 //!
 //! - `&` runs a supervised job, or an ordinary program this shell holds the region and exit of
-//!   (milestone 933 (every job is built the way a supervised job is)). It refuses a pipeline, a
-//!   redirection, a program that answers in a word, and a program the progenitor builds from the
-//!   image pool (a file run by its path, an installer holder); those stay on the progenitor's pool
-//!   and `job_undertaker` until the milestone's later pieces move them.
+//!   (milestone 933 (every job is built the way a supervised job is)). It refuses a chain, a
+//!   pipeline, a redirection, a program that answers in a word, and a file run by its path. The
+//!   shell holds pipeline and redirected stages in the foreground only.
 //! - `kill %N` without `-9` has nothing to ask of a held job, which has no frame to raise a request
 //!   in: the cooperative tier for a `std` program (its `SIGINT`) is left unbuilt, and `kill -9 %N`
 //!   or `^C` under `fg` tears it down.

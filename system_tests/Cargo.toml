@@ -24,6 +24,10 @@ bench = false
 # The kernel's tick sampler, which the confined fuzzer prints at a budget expiry. An instrument, off
 # by default. Name provisional.
 tick_sampler = ["kernel/tick_sampler"]
+# Arms the kernel's counters and the semihosting dump for the system-test image, which
+# `cargo xtask coverage` builds instrumented and boots under QEMU (milestone 781 (measure kernel and
+# service coverage under QEMU)).
+coverage = ["kernel/coverage"]
 
 [dependencies]
 # The kernel, as a library, with the feature that makes its boot a test boot and hands over to the

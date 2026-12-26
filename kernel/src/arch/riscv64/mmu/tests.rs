@@ -123,6 +123,20 @@ fn the_direct_map_reaches_physical_memory() {
     crate::memory::free(frame);
 }
 
+/// The direct-map check accepts a range inside the device window, where `phys_to_virt` names it
+/// through `DEVICE_WINDOW_VA`. Asked of the check itself, not through `adopt`, so nothing is
+/// mapped.
+///
+/// Falsification: replayable `kernel/falsifications/arch.riscv64.mmu.tests.the_direct_map_check_accepts_the_device_window.patch`
+#[test_case]
+fn the_direct_map_check_accepts_the_device_window() {
+    let start = super::DEVICE_WINDOW_PA;
+    assert!(
+        super::direct_map_address_is_own(start, start + 0x1000),
+        "a range inside the device window was refused"
+    );
+}
+
 /// The guard page is unmapped and the pages either side of it are mapped, so a linker-script edit
 /// that moved `__stack_guard` fails here.
 #[test_case]

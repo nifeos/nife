@@ -322,6 +322,11 @@ echo "==> an issue claim refuses a held issue, and a stale one is released"
 # holds an issue, that a second claim never steals, that a pasted marker is ignored, the outsider
 # limit and the stale rule, on fixture comments with no `gh` and no network.
 python3 helpers/issue_claim.py --selftest >/dev/null
+echo "==> error-path records keep repository-relative paths"
+# lint-scope: code
+# A coverage report can hold out-of-tree `.cargo/git` pages, and in-tree pages must still keep
+# repository-relative paths with no `projects` row.
+python3 helpers/error_paths.py --selftest >/dev/null
 echo "==> script/crate-move stages a move as the runbook says"
 # lint-scope: code
 # nifeos/record:notes/crate-move.md: the dry run deletes Name: blocks, regenerates falsification patches over the stripped source and
@@ -337,6 +342,12 @@ python3 -I tools/jh7110_entropy_board_check/results.py --selftest >/dev/null
 python3 -I helpers/crate_hardware_run.py --selftest >/dev/null
 # helpers/verify-parallel-selftest.sh proves the shards, the join and the one slot; the heavy-job
 # slots section above runs it, so it is not run twice.
+
+echo "==> script/cadence-check reads each scheduled workflow's own run history"
+# lint-scope: code
+# Stub gh and a scratch tree: one workflow's recent runs must not hide another's last success
+# (#5359), and a workflow that succeeded within 15 days reads live even with 100 failures since.
+helpers/cadence-check-selftest.sh >/dev/null
 
 echo "==> script/push believes origin's ref, not git's exit status"
 # lint-scope: code
@@ -1642,6 +1653,9 @@ echo "==> crate reviews keep one closed set of finding states"
 # `c_library_errno` (milestone 835 (a C library, stage 1: files, clock and memory), 2026-10-10) is
 # the sixth, for `walk_pricing`'s reason: it maps `std::io::ErrorKind` to `errno`, so it is `std` by
 # nature, and its nife build is `c_library`'s.
+# Milestone 980 measured the four invocations and kept them. Only the first two share a target and a
+# workspace, and `--document-private-items` applies to every package in an invocation: joined on
+# 2026-12-26, they failed on broken links in private items of other crates, which no pass reads.
 echo "==> rustdoc (broken intra-doc links)"
 # lint-scope: code
 # lint-lane: doc
@@ -3878,6 +3892,7 @@ echo "==> the ratchet (counts that only fall: passives, spelling outside Markdow
 # target branch's tip. When it is empty or is HEAD itself, the section skips both the rule that no
 # row is added or raised and the base counts.
 python3 helpers/lint_index.py --selftest
+python3 helpers/lint_time_ratchet.py --selftest
 ratchet_counts="$(mktemp "${TMPDIR:-/tmp}/lint-ratchet.XXXXXX")"
 base_counts="$(mktemp "${TMPDIR:-/tmp}/lint-ratchet-base.XXXXXX")"
 ratchet_all="$(mktemp "${TMPDIR:-/tmp}/lint-ratchet-all.XXXXXX")"
