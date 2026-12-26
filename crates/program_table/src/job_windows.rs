@@ -129,10 +129,11 @@ impl Windows {
 /// Name: ratified 2026-10-27 (#2797).
 pub const MAXIMUM_DUE: usize = 8;
 
-/// **The finished jobs whose reap is on its way** (milestone 685). No normal job records a due reap
-/// now that every job is held and its shell releases its label between requests, so this table
-/// stays empty outside tests; the shell's release and `job_undertaker`'s reap both clear an entry.
-/// See `nifeos/record:notes/bound-grants-in-the-progenitor.md`.
+/// **The finished jobs whose reap is on its way** (milestone 685 (a job is finished when its memory
+/// is back)). No normal job records a due reap now that every job is held and its shell releases
+/// its label between requests, so this table stays empty outside tests; the shell's release and
+/// `job_undertaker`'s reap both clear an entry. See
+/// `nifeos/record:notes/bound-grants-in-the-progenitor.md`.
 ///
 /// Name: provisional.
 pub struct ReapsDue {
