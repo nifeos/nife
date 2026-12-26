@@ -30,14 +30,15 @@ use super::*;
 /// Falsification: replayable `xtask/falsifications/swish_check.boot.swish_check_leg.patch`
 pub(super) fn swish_check_leg(arch: &str) -> bool {
     // **Where the graphical launch rides** (2026-10-03 UTC, the ruling folding the
-    // `swish-check-graphical` job in; milestone 632 (graphics on demand)). `graphical_terminal` is a
-    // plain spawn the shell waits on, so the launches are the last lines a boot is typed. The first boot
-    // therefore stays GPU-less, which is what lets its `graphical_terminal` line require the
-    // refusal sentence on every ISA at no extra boot. The second boot (after the reboot) attaches a
-    // gpu and no keyboard and launches at the end of its short script: the keystrokes are the
-    // guest's UART, the configuration all three target boards have. A third, scriptless boot
-    // attaches a gpu and a keyboard for the other arm. aarch64 and riscv64 only: x86_64 has no
-    // virtio-gpu in its runner (`nifeos/record:design/roadmap/0632-*.md`'s BUGS has what it would take).
+    // `swish-check-graphical` job in; milestone 632 (graphics on demand)). `graphical_terminal` is
+    // a plain spawn the shell waits on, so the launches are the last lines a boot is typed. The
+    // first boot therefore stays GPU-less, which is what lets its `graphical_terminal` line require
+    // the refusal sentence on every ISA at no extra boot. The second boot (after the reboot)
+    // attaches a gpu and no keyboard and launches at the end of its short script: the keystrokes
+    // are the guest's UART, the configuration all three target boards have. A third boot, whose
+    // script is one line, attaches a gpu and a keyboard for the other arm. aarch64 and riscv64
+    // only: x86_64 has no virtio-gpu in its runner (`nifeos/record:design/roadmap/0632-*.md`'s BUGS
+    // has what it would take).
     let graphical = arch != "x86_64";
     // The panic probe halts the kernel, and the input-race and restart probes prove
     // themselves on the first boot, so none boots again.
@@ -575,8 +576,8 @@ fn transcript_failures(leg: &Leg, console: &Console, failed: &mut Vec<String>) -
         failed.extend(rg_walk_failure(arch, &transcript));
     }
     // Under a restart probe a kernel-reported kill is the point; what is checked instead is that
-    // the tree saw it and rebuilt the program; under the fault-relay probe one kill is the point,
-    // and the verdict counts it.
+    // the tree saw it and rebuilt the program; under the fault-relay probe two kills are the
+    // point, and the verdict counts them.
     failed.extend(match probe() {
         Probe::FileServiceRestart => restart_failure(&transcript, CRASHING_LINE),
         Probe::BlockDriverRestart => restart_failure(&transcript, DRIVER_CRASHING_LINE),
@@ -1682,7 +1683,7 @@ fn resolver_refusal_failure(transcript: &str) -> Option<String> {
 /// boot is also what can shuffle a console line. A deliberate trap was measured against this
 /// check (milestone 230 (`script/shell-check` is red on `main`) named it); nifeos/record:notes/swish-check-boot.md
 /// records the measurement that made this check. A deliberate trap now runs only in the
-/// `--fault-relay` boot, whose verdict ([`fault_relay_failure`]) wants exactly one kill. The
+/// `--fault-relay` boot, whose verdict ([`fault_relay_failure`]) wants exactly two kills. The
 /// self-test's named subjects are already out of `transcript` ([`after_hand_over`]).
 pub(super) fn kernel_fault_failure(transcript: &str) -> Option<String> {
     let at = transcript.find(KERNEL_FAULT_TOKENS[0])?;
@@ -1891,8 +1892,8 @@ fn report_leg_passed(leg: &Leg) {
          rendered one of those pages straight at the prompt with no `| wc` in front of it, ran \
          a && past a command that succeeded and not past one it refused, {network}stopped a \
          supervised job with ^C and tore down one that ignored it, and ran \
-         {jobs} jobs through bounded budgets, the console session's arena, the job pool and the \
-         child slices, after the progenitor gave its construction budget away{std_ran}"
+         {jobs} jobs through bounded budgets, the console session's arena, the shell's held \
+         regions and the child slices, after the progenitor gave its construction budget away{std_ran}"
     );
 }
 

@@ -1,6 +1,5 @@
-use core::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 
-use compositor::proto::wlist;
 use compositor::{Rect, SCENE, status};
 use compositor_service::{
     ROLE_CAPTURE, ROLE_FORGE_CTL, ROLE_INPUT, ROLE_LIE_DAMAGE, ROLE_PROBE_INPUT,
@@ -8,7 +7,11 @@ use compositor_service::{
     Wiring,
 };
 use driver_process_contract::display;
+use moho_abi::compositor::{
+    self as interface, Operation, bare, control_page, refusal, window_list,
+};
 use moho_abi::graphics::{self, Dimensions, Rectangle, Request};
+use moho_abi::served_versions::ServedVersions;
 use moho_abi::service_error::Code;
 
 use super::*;
@@ -20,6 +23,9 @@ use crate::sched;
 /// parked in `RECEIVE` and flush nothing, so this is not shared state in any live sense.
 static LAST_FLUSH: AtomicU64 = AtomicU64::new(u64::MAX);
 static FLUSH_COUNT: AtomicUsize = AtomicUsize::new(0);
+/// Set by a test to have the display stand-in refuse one flush and not count it. Cleared by
+/// [`kernel_display`].
+static REFUSE_FLUSH: AtomicBool = AtomicBool::new(false);
 
 /// **A display the kernel serves itself**: the rung-one contract (`DIMENSIONS`, `FLUSH`) over frames
 /// the kernel allocated, with no device behind it. Returns `(display endpoint, screen frames,
@@ -39,6 +45,7 @@ pub(super) fn kernel_display() -> (sched::RendezvousId, u64, u64) {
         crate::memory_region::retype_run(region, frames).expect("no screen run in its region");
     LAST_FLUSH.store(u64::MAX, Ordering::SeqCst);
     FLUSH_COUNT.store(0, Ordering::SeqCst);
+    REFUSE_FLUSH.store(false, Ordering::SeqCst);
 
     let ep = sched::create_rendezvous_from(region).expect("no display rendezvous");
     sched::spawn(move || {
@@ -55,6 +62,9 @@ pub(super) fn kernel_display() -> (sched::RendezvousId, u64, u64) {
                 panic!("the display stand-in was sent something that was not a CALL");
             };
             let reply: (u64, u64) = match Request::decode(m[0], m[2]) {
+                Ok(Request::Flush { .. }) if REFUSE_FLUSH.swap(false, Ordering::SeqCst) => {
+                    graphics::refusal(Code::InputOutputError)
+                }
                 Ok(Request::Flush { rectangle, .. }) => {
                     LAST_FLUSH.store(rectangle.bits(), Ordering::SeqCst);
                     FLUSH_COUNT.fetch_add(1, Ordering::SeqCst);
@@ -438,7 +448,13 @@ fn a_client_cannot_read_any_page_of_its_neighbors_it_can_name() {
 /// and control page as the kernel saw them **before** the liar ran, and the kernel display's region
 /// for the test to retire. Panics, naming the compositor, if the liar's commits stop being
 /// answered.
-fn lie_to_the_compositor() -> (Wiring, u64, u64, [u32; 12], u64) {
+fn lie_to_the_compositor() -> (
+    Wiring,
+    u64,
+    u64,
+    [u32; compositor_service::CONTROL_WORDS],
+    u64,
+) {
     const LIAR: usize = 0;
     const VICTIM: usize = 1;
 
@@ -476,7 +492,7 @@ fn lie_to_the_compositor() -> (Wiring, u64, u64, [u32; 12], u64) {
 /// A client's damage rectangle, the one untrusted input the compositor reads, is set to nine lies,
 /// with no fault to wait behind, and the **victim's surface and whole control page** are compared
 /// before and after, by the kernel and by the victim. The compositor writes every client's control
-/// page (`STATUS`, `ACKED`), so the claim is that the *address* it writes never depends on what a
+/// page (the outcome and the acknowledged word), so the claim is that the *address* it writes never depends on what a
 /// client said; the control page is where a confused deputy would aim.
 ///
 /// Falsification: replayable `system_tests/falsifications/user.compositor_tests.a_lying_damage_rectangle_changes_nothing_of_its_neighbors.patch`
@@ -656,6 +672,69 @@ fn a_one_window_redraw_costs_one_rectangle_and_not_the_screen() {
     retire_kernel_display(display_region);
 }
 
+/// **A flush the display refuses is a refused `COMMIT`, and the next `COMMIT` shows the frame.**
+///
+/// The acknowledged word tells a client that its pixels are on the screen, so a refused flush must
+/// leave it and the outcome as they were. The kernel plays client 0, whose program would exit on a
+/// refusal, and publishes a rectangle one pixel too wide, so that the outcome the second `COMMIT`
+/// writes differs from the one the compositor published.
+///
+/// Falsification: replayable `system_tests/falsifications/user.compositor_tests.a_refused_flush_acknowledges_nothing_and_the_next_commit_shows_it.patch`
+#[test_case]
+fn a_refused_flush_acknowledges_nothing_and_the_next_commit_shows_it() {
+    let (display, screen, display_region) = kernel_display();
+    let w = compositor_service::start(1, 0, display, screen);
+    wait_for_compositor(&w);
+
+    let commit = bare(Operation::COMMIT).expect("an operation that takes no operand");
+    let answered = || {
+        let words = w.client_control_words(0);
+        (
+            words[control_page::ACKNOWLEDGED_OFFSET_BYTES / 4],
+            words[control_page::OUTCOME_OFFSET_BYTES / 4],
+        )
+    };
+    w.publish_commit(0, 1, (0, 0, SCENE[0].w + 1, SCENE[0].h));
+    let flushes = FLUSH_COUNT.load(Ordering::SeqCst);
+    REFUSE_FLUSH.store(true, Ordering::SeqCst);
+
+    assert_eq!(
+        w.ring_doorbell(commit, 0),
+        refusal(Code::InputOutputError),
+        "the reply to a commit whose flush the display refused",
+    );
+    assert_eq!(
+        answered(),
+        (0, control_page::DAMAGE_WHOLE),
+        "a refused flush changed the client's acknowledged or outcome word",
+    );
+
+    assert_eq!(
+        w.ring_doorbell(commit, 0),
+        (0, 0),
+        "the reply to the commit after a refused flush",
+    );
+    assert_eq!(
+        answered(),
+        (1, control_page::DAMAGE_CLIPPED),
+        "the frame the display had refused was not acknowledged by the next commit",
+    );
+    assert_eq!(
+        FLUSH_COUNT.load(Ordering::SeqCst),
+        flushes + 1,
+        "the commit after a refused flush must be exactly one flush more",
+    );
+    let flushed = Rectangle::from_bits(LAST_FLUSH.load(Ordering::SeqCst))
+        .expect("the last flush was not a rectangle");
+    let want = SCENE[0].rect();
+    assert_eq!(
+        (flushed.x(), flushed.y(), flushed.width(), flushed.height()),
+        (want.x as u32, want.y as u32, want.w, want.h),
+        "the flush was not the window's rectangle",
+    );
+    retire_kernel_display(display_region);
+}
+
 /// **Input reaches the focused client because that client holds a capability, and focus is the
 /// compositor's decision.**
 ///
@@ -692,13 +771,13 @@ fn input_reaches_only_the_focused_client_and_focus_is_the_compositors_call() {
     assert_eq!(count, 1);
 
     // Focus moves, and we read the compositor's decision out of the page it publishes.
-    w.type_bytes(&[compositor::proto::FOCUS_NEXT]);
+    w.type_bytes(&[compositor::FOCUS_NEXT]);
     assert_eq!(
         w.focused(),
         1,
         "the compositor did not move focus, or did not publish that it had",
     );
-    let record = mmu::phys_to_virt(w.wlist) + wlist::COUNT;
+    let record = mmu::phys_to_virt(w.wlist) + window_list::COUNT_OFFSET_BYTES as u64;
     // SAFETY: the window-list frame this kernel allocated, through the direct map.
     assert_eq!(unsafe { core::ptr::read_volatile(record as *const u32) }, 2);
 
@@ -801,7 +880,7 @@ fn focus_routes_a_keystroke_to_one_terminals_grid_and_not_its_neighbors() {
     w.type_bytes(video_terminal::script::WINDOW_TYPED[0]);
     wait_until_input_is_taken(&w, 0);
     assert_eq!(w.focused(), 0, "typing must not move focus");
-    w.type_bytes(&[compositor::proto::FOCUS_NEXT]);
+    w.type_bytes(&[compositor::FOCUS_NEXT]);
     assert_eq!(
         w.focused(),
         1,
@@ -939,6 +1018,38 @@ fn a_client_that_never_takes_its_input_does_not_stop_the_compositor() {
     retire_kernel_display(display_region);
 }
 
+/// **The doorbell answers its version and refuses what it does not define** (#5220).
+///
+/// The kernel rings with words no client's code builds, so each refusal is the compositor's own.
+///
+/// Falsification: replayable `system_tests/falsifications/user.compositor_tests.the_doorbell_answers_its_version_and_refuses_what_it_does_not_define.patch`
+#[test_case]
+fn the_doorbell_answers_its_version_and_refuses_what_it_does_not_define() {
+    let (display, screen, display_region) = kernel_display();
+    let w = compositor_service::start(1, 1, display, screen);
+    wait_for_compositor(&w);
+
+    let word =
+        |operation| bare(operation).expect("an operation of the interface that takes no operand");
+    let commit = word(Operation::COMMIT);
+    let served = ServedVersions::current_only(interface::VERSION).word();
+    for (word_0, word_1, want) in [
+        (word(Operation::VERSION_QUERY), 0, (served, 0)),
+        (word(Operation::HELLO), 0, (0, 0)),
+        (3 << 56, 0, refusal(Code::UnknownOperation)),
+        (commit | 5, 0, refusal(Code::InvalidInput)),
+        (commit, 5, refusal(Code::InvalidInput)),
+        (commit, 0, (0, 0)),
+    ] {
+        assert_eq!(
+            w.ring_doorbell(word_0, word_1),
+            want,
+            "the reply to ({word_0:#x}, {word_1:#x})",
+        );
+    }
+    retire_kernel_display(display_region);
+}
+
 /// **Three clients' surfaces become one screen, and the host confirms it.**
 ///
 /// A real virtio-gpu under rung one's unchanged driver, and four witnesses, because one digest of a
@@ -1061,8 +1172,8 @@ fn three_clients_compose_into_one_scanout_and_the_host_sees_it() {
 /// **A client that forges its whole control page changes nothing but its own window, and the
 /// compositor answers every commit** (an eighth outsider pass at the confinement claim, claim 25).
 ///
-/// The forger rewrites `ID`, `WIDTH`, `HEIGHT`, `STRIDE`, `STATUS`, `ACKED` and `SEQ`, committing
-/// after each forge; the compositor trusting any of it back would be the escape. It reports
+/// The forger rewrites the magic, the window, the width, the height, the outcome, the acknowledged
+/// word and the sequence, committing after each forge; the compositor trusting any of it back would be the escape. It reports
 /// `WIN_FORGED` only if all three commits were answered, and the victim and the screen must be
 /// unchanged. See nifeos/record:notes/system-test-modules/compositor-tests.md.
 ///

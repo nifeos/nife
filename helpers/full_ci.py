@@ -11,12 +11,14 @@ Name: provisional, minted by lane/heavy-gates-only-in-queue on 2026-11-03 UTC. A
 # THE RULE
 
 The heavy gates run only in the merge queue (provisional, ruled 2026-11-03 UTC). A pull request
-runs the cheap set: rustfmt, the full script/lint with its clippy and per-target builds, the
-host tests, the mutation gate and the short build checks. The kernel suites under QEMU, the Kani proofs and
-re-falsification, fuzzing and the icount bench run in the merge group, and on a push to `main` that
-no merge group tested. The crate probes are not behind this flag: they run on a pull request and in
-a merge group whenever `std`'s inputs change (ruled 2026-11-30 UTC; ci.yml's `crate-probes` job). nifeos/record:notes/merge-queue.md lists each job and its side. The
-Kani jobs also run on a pull request that adds or changes a harness (ruled 2026-11-16 UTC), which
+runs the cheap set: rustfmt, the full script/lint with its clippy and per-target builds, the host
+tests, the mutation gate and the short build checks. The kernel suites under QEMU, the Kani proofs
+and re-falsification, fuzzing and the icount bench run in the merge group, and on a push to `main`
+that no merge group tested. The weekly scheduled run of ci.yml on `main` takes ci.yml's heavy jobs
+too; verify.yml has no schedule. The crate probes are not behind this flag: they run on a pull
+request and in a merge group whenever `std`'s inputs change (ruled 2026-11-30 UTC; ci.yml's
+`crate-probes` job). nifeos/record:notes/merge-queue.md lists each job and its side. The Kani jobs
+also run on a pull request that adds or changes a harness (ruled 2026-11-16 UTC), which
 `helpers/harness_change.py` decides beside this script.
 
 `heavy` is false in exactly two cases, and true in every other:
@@ -97,6 +99,7 @@ def selftest():
     cases = [
         ("a merge group runs the heavy set", decide("merge_group", "", None) is True),
         ("a push runs the heavy set", decide("push", "", None) is True),
+        ("the weekly run takes the heavy set", decide("schedule", "", None) is True),
         ("a pull request without the label skips it", decide("pull_request", "", ["debt-paydown"]) is False),
         ("a pull request with no labels skips it", decide("pull_request", "", []) is False),
         ("the full-ci label runs it", decide("pull_request", "", ["debt-paydown", LABEL]) is True),

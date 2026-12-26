@@ -108,7 +108,7 @@ fn the_direct_map_reaches_physical_memory() {
     );
 
     let (pa, flags) = crate::arch::mmu::translate(va).expect("frame is NOT in the direct map");
-    assert_eq!(pa, frame.physical_address().get());
+    assert_eq!(pa, frame.physical_address());
     assert!(flags.is_writable());
 
     // SAFETY: the allocator just gave us this frame exclusively.
@@ -121,6 +121,63 @@ fn the_direct_map_reaches_physical_memory() {
     }
 
     crate::memory::free(frame);
+}
+
+/// The direct-map check accepts a range inside the device window, where `phys_to_virt` names it
+/// through `DEVICE_WINDOW_VA`. Asked of the check itself, not through `adopt`, so nothing is
+/// mapped.
+///
+/// Falsification: replayable `kernel/falsifications/arch.riscv64.mmu.tests.the_direct_map_check_accepts_the_device_window.patch`
+#[test_case]
+fn the_direct_map_check_accepts_the_device_window() {
+    let start = super::DEVICE_WINDOW_PA;
+    assert!(
+        super::direct_map_address_is_own(start, start + 0x1000),
+        "a range inside the device window was refused"
+    );
+}
+
+/// The test covers RAM at 1 GiB for 66 GiB crossing physical 64 GiB, and that the thread-stack
+/// area is the gigabyte below the device window, where the direct map ends. It covers the constants
+/// and predicates only and not the call in `initialize`.
+///
+/// Falsification: replayable `kernel/falsifications/arch.riscv64.mmu.tests.ram_crossing_64_gibibytes_does_not_collide_with_the_thread_stack_area.patch`
+#[test_case]
+fn ram_crossing_64_gibibytes_does_not_collide_with_the_thread_stack_area() {
+    assert_ne!(
+        super::THREAD_STACK_AREA,
+        super::phys_to_virt(64 << 30),
+        "the thread-stack area is the direct-map name of physical 64 GiB"
+    );
+    let start = 1 << 30;
+    let size = 66 << 30;
+    assert!(
+        super::direct_map_address_is_own(start, start + size),
+        "RAM crossing physical 64 GiB has no direct-map address of its own"
+    );
+    assert!(
+        super::is_nameable(start, start + size),
+        "RAM crossing physical 64 GiB is outside the direct map"
+    );
+    assert_eq!(
+        super::DIRECT_MAP_LIMIT,
+        254 << 30,
+        "the direct map limit is not 254 GiB"
+    );
+    assert_eq!(
+        super::DIRECT_MAP_LIMIT,
+        super::THREAD_STACK_AREA - super::KERNEL_VA_BASE,
+        "the direct map does not end at the thread-stack area"
+    );
+    assert_eq!(
+        super::phys_to_virt(super::DIRECT_MAP_LIMIT),
+        super::THREAD_STACK_AREA,
+        "the first physical address past the direct map does not name the thread-stack area"
+    );
+    assert!(
+        !super::is_nameable(super::DIRECT_MAP_LIMIT, super::DIRECT_MAP_LIMIT + 0x1000),
+        "the physical range whose direct-map name is the thread-stack area is nameable"
+    );
 }
 
 /// The guard page is unmapped and the pages either side of it are mapped, so a linker-script edit
@@ -155,7 +212,7 @@ fn kernel_text_is_executable_and_not_writable() {
     let (pa, flags) = mmu::translate(mmu::text_start()).expect(".text is not mapped");
     assert_eq!(
         pa,
-        mmu::virt_to_phys(mmu::text_start()),
+        memory_address_kinds::PhysicalMemoryAddress::new(mmu::virt_to_phys(mmu::text_start())),
         ".text maps to the wrong frame"
     );
 
@@ -214,7 +271,7 @@ fn an_allocated_frame_is_reachable_through_the_mmu() {
     let va = mmu::phys_to_virt(frame.physical_address().get());
     let (pa, flags) = mmu::translate(va).expect("allocated frame is NOT MAPPED");
 
-    assert_eq!(pa, frame.physical_address().get());
+    assert_eq!(pa, frame.physical_address());
     assert!(flags.is_writable());
     assert!(!flags.is_kernel_executable(), "RAM is executable");
 
@@ -256,21 +313,32 @@ fn unmap_invalidates_the_tlb() {
         );
     }
 
-    mmu::map_page(test_va, a.physical_address().get(), Flags::kernel_data()).expect("map A");
+    mmu::map_page(
+        memory_address_kinds::VirtualCpuAddress::new(test_va),
+        a.physical_address(),
+        Flags::kernel_data(),
+    )
+    .expect("map A");
 
     // SAFETY: just mapped, writable.
     let seen = unsafe { core::ptr::read_volatile(test_va as *const u64) };
     assert_eq!(seen, PATTERN_A, "the mapping didn't take");
     // That read pulls the translation into the TLB.
 
-    let returned = mmu::unmap_page(test_va).expect("unmap");
+    let returned =
+        mmu::unmap_page(memory_address_kinds::VirtualCpuAddress::new(test_va)).expect("unmap");
     assert_eq!(
         returned,
-        a.physical_address().get(),
+        a.physical_address(),
         "unmap returned the wrong frame"
     );
 
-    mmu::map_page(test_va, b.physical_address().get(), Flags::kernel_data()).expect("map B");
+    mmu::map_page(
+        memory_address_kinds::VirtualCpuAddress::new(test_va),
+        b.physical_address(),
+        Flags::kernel_data(),
+    )
+    .expect("map B");
 
     // SAFETY: mapped again, to a different frame.
     let seen = unsafe { core::ptr::read_volatile(test_va as *const u64) };
@@ -281,7 +349,7 @@ fn unmap_invalidates_the_tlb() {
          This is the bug that reads back another process's memory."
     );
 
-    mmu::unmap_page(test_va).expect("cleanup");
+    mmu::unmap_page(memory_address_kinds::VirtualCpuAddress::new(test_va)).expect("cleanup");
     crate::memory::free(a);
     crate::memory::free(b);
 }
@@ -297,14 +365,23 @@ fn the_kernel_mapper_refuses_to_overwrite() {
     let va = mmu::phys_to_virt(a_physical_address_outside_every_ram_region());
     let f = crate::memory::alloc().unwrap();
 
-    mmu::map_page(va, f.physical_address().get(), Flags::kernel_data()).unwrap();
+    mmu::map_page(
+        memory_address_kinds::VirtualCpuAddress::new(va),
+        f.physical_address(),
+        Flags::kernel_data(),
+    )
+    .unwrap();
 
     assert_eq!(
-        mmu::map_page(va, f.physical_address().get(), Flags::kernel_data()),
+        mmu::map_page(
+            memory_address_kinds::VirtualCpuAddress::new(va),
+            f.physical_address(),
+            Flags::kernel_data()
+        ),
         Err(MapError::AlreadyMapped)
     );
 
-    mmu::unmap_page(va).unwrap();
+    mmu::unmap_page(memory_address_kinds::VirtualCpuAddress::new(va)).unwrap();
     crate::memory::free(f);
 }
 
@@ -327,14 +404,20 @@ fn a_kernel_map_flushes_the_page_it_made_valid() {
     };
     let flushes = || super::WATCHED_PAGE_FLUSHES.load(Ordering::Relaxed);
     let sweeps = || super::WATCHED_PAGE_SWEEPS.load(Ordering::Relaxed);
-    let map = || mmu::map_page(va, f.physical_address().get(), Flags::kernel_data());
+    let map = || {
+        mmu::map_page(
+            memory_address_kinds::VirtualCpuAddress::new(va),
+            f.physical_address(),
+            Flags::kernel_data(),
+        )
+    };
 
     super::WATCHED_PAGE.store(va, Ordering::Relaxed);
     zero();
     map().unwrap();
     assert_eq!(flushes() + sweeps(), 1, "the map did not flush its page");
 
-    mmu::unmap_page(va).unwrap();
+    mmu::unmap_page(memory_address_kinds::VirtualCpuAddress::new(va)).unwrap();
     zero();
     map().unwrap();
     assert_eq!((flushes(), sweeps()), (1, 0), "the tables already exist");
@@ -342,7 +425,7 @@ fn a_kernel_map_flushes_the_page_it_made_valid() {
     assert_eq!(map(), Err(MapError::AlreadyMapped));
     assert_eq!((flushes(), sweeps()), (1, 0), "a refused map flushed");
 
-    mmu::unmap_page(va).unwrap();
+    mmu::unmap_page(memory_address_kinds::VirtualCpuAddress::new(va)).unwrap();
     assert_eq!(flushes(), 2, "the unmap did not flush");
 
     super::flush_new_leaf(memory_address_kinds::VirtualCpuAddress::new(va), true);

@@ -1,0 +1,22 @@
+Falsifies `kernel::pci::tests::the_census_counts_only_bars_the_kernel_cannot_take`.
+
+Architecture: x86_64
+
+The defect: a bridge reads six BAR registers instead of two, so registers 2 and 3, the bridge's
+bus numbers, read as a 64-bit memory BAR and the census counts the bridge as stranded.
+
+Expected to fail: "a bridge".
+
+diff --git a/kernel/src/pci.rs b/kernel/src/pci.rs
+index 91d694e7cb..dfa6cf9b44 100644
+--- a/kernel/src/pci.rs
++++ b/kernel/src/pci.rs
+@@ -906,7 +906,7 @@ pub(crate) fn bar_census() -> (usize, usize) {
+ fn has_stranded_bar(header_type: u8, registers: &[u32; 6], window: &core::ops::Range<u64>) -> bool {
+     let slots = match header_type {
+         0 => 6,
+-        HEADER_TYPE_BRIDGE => 2,
++        HEADER_TYPE_BRIDGE => 6,
+         _ => 0,
+     };
+     let mut registers = registers[..slots].iter();

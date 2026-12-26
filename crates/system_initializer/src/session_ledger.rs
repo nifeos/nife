@@ -5,8 +5,10 @@
 //! What a session has charged is its arena's watermark (`moho_abi::usage::COMMITTED`), which the
 //! kernel counts: every region the session holds is split from its arena, so the service keeps no
 //! copy of a region it grants and reads the watermark at each request ([`SessionLedger::admit`]).
-//! The console's arena is the shell's budget. An isolated child is a session too, and its ceiling
-//! is its slice, charged whole to the parent's ledger, so this table holds only the root sessions.
+//! The console's arena is the shell's budget, and the graphical terminal session's arena is the
+//! remainder pool, whose `COMMITTED` watermark `admit` reads. An isolated child is a session too,
+//! and its ceiling is its slice, charged whole to the parent's ledger, so this table holds only the
+//! root sessions.
 //!
 //! Rulings (2026-12-12 UTC): fork 1 A, provisional, maintainer: a build-time table in this crate,
 //! one row for each kind of session, whose sum the boot checks against the pool, with today's

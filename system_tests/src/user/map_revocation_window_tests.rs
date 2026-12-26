@@ -156,7 +156,7 @@ fn a_sweep_inside_a_page_frame_map_leaves_no_mapping() {
         let mapper = sched::spawn(move || {
             sched::adopt_address_space(crate::user::AddressSpace::new(2).expect("no space"));
             let frame_slot = sched::grant(page_frame_run_capability(
-                phys,
+                phys.get(),
                 page_frame_run_len(1),
                 Rights::ALL,
             ))
@@ -193,7 +193,7 @@ fn a_sweep_inside_a_page_frame_map_leaves_no_mapping() {
         })
         .expect("no mapper thread");
 
-        let premise = round(sweep, frames, phys, &REPORT);
+        let premise = round(sweep, frames, phys.get(), &REPORT);
 
         assert!(
             premise,
@@ -249,7 +249,7 @@ fn a_sweep_inside_a_map_into_leaves_no_mapping() {
             ))
             .expect("grant the space");
             let frame_slot = sched::grant(page_frame_run_capability(
-                phys,
+                phys.get(),
                 page_frame_run_len(1),
                 Rights::ALL,
             ))
@@ -283,7 +283,7 @@ fn a_sweep_inside_a_map_into_leaves_no_mapping() {
         })
         .expect("no builder thread");
 
-        let premise = round(sweep, frames, phys, &REPORT);
+        let premise = round(sweep, frames, phys.get(), &REPORT);
 
         assert!(
             premise,

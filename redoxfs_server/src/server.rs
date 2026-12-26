@@ -81,9 +81,9 @@ impl<D: Disk> Server<D> {
     /// out, whatever `cleanup` is: that scan is the crash recovery. `cleanup: true` only releases
     /// the nodes nothing points at and commits, so a mount does not leak.
     /// `tests/crash_consistency.rs` measures the recovery; see [`crate::crash`], DECISIONS §34
-    /// (RedoxFS is the primary filesystem, on three conditions) and
-    /// nifeos/record:notes/fs-server/crash-consistency.md. The server never uses the creation APIs, which are
-    /// std-gated and stay host-side.
+    /// (ext4 is the primary filesystem and the launch store) and
+    /// nifeos/record:notes/fs-server/crash-consistency.md. The server never uses the creation APIs,
+    /// which are std-gated and stay host-side.
     pub fn open(disk: D) -> Result<Self> {
         let fs = FileSystem::open(disk, None, None, true)?;
         Ok(Self {

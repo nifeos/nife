@@ -322,7 +322,8 @@ pub(super) fn launch_graphical_terminal(
     while refused < RELAUNCHES {
         match session.launch()? {
             // Only the live-driver refusal counts while the session lingers: any other would pass
-            // with the guard gone, because the lent region refuses the split too.
+            // with the guard gone, because the ledger's `admit` against the graphical session's
+            // ceiling refuses first.
             Launched::Refused if lingers => {
                 return Err(
                     "a launch while the last session was still running was refused, but not \

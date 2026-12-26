@@ -39,7 +39,7 @@ fn run_hackbench(line: &str, out: &mut [u8]) -> usize {
         // SAFETY: a frame just retyped for this page alone, direct-mapped, which nothing else
         // holds until the program is given it read-only.
         let page = unsafe {
-            &mut *(crate::arch::mmu::phys_to_virt(args) as *mut [u8; FRAME_BYTES as usize])
+            &mut *(crate::arch::mmu::phys_to_virt(args.get()) as *mut [u8; FRAME_BYTES as usize])
         };
         page.fill(0);
         grant_plan::write_argument_page(line.as_bytes(), page)
@@ -52,11 +52,11 @@ fn run_hackbench(line: &str, out: &mut [u8]) -> usize {
         out,
         &super::std_threads_tests::Setup {
             maps: &[
-                (std_runtime_contract::ARGS_PAGE, args, false),
+                (std_runtime_contract::ARGS_PAGE, args.get(), false),
                 (std_runtime_contract::CLOCK_PAGE, clock_page, false),
             ],
             read_pages: &[
-                (std_runtime_contract::ARGS_SLOT, args),
+                (std_runtime_contract::ARGS_SLOT, args.get()),
                 (std_runtime_contract::CLOCK_SLOT, clock_page),
             ],
             heap_pages: HEAP_PAGES,
@@ -75,7 +75,7 @@ fn run_hackbench(line: &str, out: &mut [u8]) -> usize {
     len
 }
 
-/// **Run the C program `name` as a process holding `c-library` with every right and a clock**,
+/// **Run the C program `name` as a process holding `c-library` with `rights` and a clock**,
 /// told `line`, with a heap of `heap_pages`, and return what it printed. It is
 /// [`run_hackbench`]'s process with what a program that keeps files adds, as
 /// `ripgrep_threads_tests` adds it for `rg`: the caretaker's endpoint at the filesystem slot and
@@ -87,6 +87,7 @@ fn run_hackbench(line: &str, out: &mut [u8]) -> usize {
 pub(super) fn run_in_grant(
     name: &str,
     line: &str,
+    rights: u64,
     heap_pages: u64,
     out: &mut [u8],
 ) -> Option<usize> {
@@ -96,7 +97,7 @@ pub(super) fn run_in_grant(
         fs_service::fs_server_image()?,
         program("fs_subtree_caretaker")?,
         c_program_fixture::ROOT,
-        moho_abi::file_system::directory::rights::ALL,
+        rights,
     )?;
     let region =
         crate::memory_region::create(clock_service::REGION_PAGES).expect("no region for a clock");
@@ -113,7 +114,7 @@ pub(super) fn run_in_grant(
         // SAFETY: a frame just retyped for this page alone, direct-mapped, which nothing else
         // holds until the program is given it read-only.
         let page = unsafe {
-            &mut *(crate::arch::mmu::phys_to_virt(args) as *mut [u8; FRAME_BYTES as usize])
+            &mut *(crate::arch::mmu::phys_to_virt(args.get()) as *mut [u8; FRAME_BYTES as usize])
         };
         page.fill(0);
         grant_plan::write_argument_page(line.as_bytes(), page)
@@ -126,12 +127,12 @@ pub(super) fn run_in_grant(
         &super::std_threads_tests::Setup {
             maps: &[
                 (std_runtime_contract::FS_PAGE, file_page, true),
-                (std_runtime_contract::ARGS_PAGE, args, false),
+                (std_runtime_contract::ARGS_PAGE, args.get(), false),
                 (std_runtime_contract::CLOCK_PAGE, clock.page_phys, false),
             ],
             endpoints: &[(std_runtime_contract::FS_DIR_SLOT, dir_ep)],
             read_pages: &[
-                (std_runtime_contract::ARGS_SLOT, args),
+                (std_runtime_contract::ARGS_SLOT, args.get()),
                 (std_runtime_contract::CLOCK_SLOT, clock.page_phys),
             ],
             report: Some(report),
@@ -272,7 +273,11 @@ fn unmodified_hackbench_threads_over_socket_pairs() {
 /// on nife and Linux, by porting real fio)): `fixtures/c/c_library_contract.c` checks `basename`,
 /// `dirname`, `getrusage`, `getpriority`, `select` (timeout, readiness, a wake from another
 /// thread), an `O_SYNC` write read back, the names `uname` gives, and refusals from `dlopen`,
-/// `shmget` and `getaddrinfo`. It also checks what `sscanf` and `fscanf` do where their input ends.
+/// `shmget`, `getaddrinfo`, a `mkdir` without `DESCEND` and a `..` escape. It also checks what
+/// `sscanf` and `fscanf` do where their input ends, seek and stat through a grant, the wall
+/// clock, `malloc` and `calloc`, and a `double` through `printf`'s varargs. The grant withholds
+/// `DESCEND` so a refused right reaches C as `EACCES`; a `..` component is refused before the
+/// wire as `ENAMETOOLONG`.
 ///
 /// Falsification: attested 2026-10-12. On patagonia, aarch64 under HVF, with `select`'s
 /// timeout rounded down to whole milliseconds as `ppoll`'s was: `FAIL select times out` (a 500 us
@@ -301,7 +306,15 @@ fn the_c_library_keeps_the_pieces_fio_needed() {
         crate::testing::skip!(clock_service::NO_RTC);
     }
     let mut got = [0u8; 4096];
-    let Some(len) = run_in_grant("c_library_contract", "c_library_contract", 0, &mut got) else {
+    let rights = moho_abi::file_system::directory::rights::ALL
+        & !moho_abi::file_system::directory::rights::DESCEND;
+    let Some(len) = run_in_grant(
+        "c_library_contract",
+        "c_library_contract",
+        rights,
+        0,
+        &mut got,
+    ) else {
         assert!(
             !disk_owed,
             "no RedoxFS disk attached, or no server for it in this archive; this leg has both"

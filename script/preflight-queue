@@ -440,6 +440,12 @@ def lint(label):
         rc = 124
     del lint_group[:]
     open(log, "w").write(out)
+    # Only the pre-push hook holds the CPU ceiling: CI and the merge queue do not. A run whose
+    # sections all passed exits 1 with this line last when its total is over the ceiling, so for the
+    # queue that run is green. The exact line must be last, because a failing section may print it.
+    if rc == 1 and out.splitlines()[-1:] == [
+            "lint: every section passed and the --no-cargo total is over its ceiling"]:
+        rc = 0
     failed = set(re.findall(r"^  (.+) \(exit \d+\)$", out.split("sections failed")[-1], re.M)) \
         if "sections failed" in out else set()
     # The record's lint names the failed section ids on one line: `lint: these sections failed: a b`.

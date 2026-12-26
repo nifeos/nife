@@ -158,7 +158,7 @@ fn map_physical_maps_a_shared_frame_and_a_device_page() {
     space
         .map_physical(
             DATA_VA,
-            frame,
+            memory_address_kinds::PhysicalMemoryAddress::new(frame),
             Flags::user_data(),
             crate::revoke::PageMapSource::NoCapability,
         )
@@ -166,7 +166,7 @@ fn map_physical_maps_a_shared_frame_and_a_device_page() {
     space
         .map_physical(
             DEV_VA,
-            device_phys,
+            memory_address_kinds::PhysicalMemoryAddress::new(device_phys),
             Flags::user_device(),
             crate::revoke::PageMapSource::NoCapability,
         )
@@ -174,13 +174,18 @@ fn map_physical_maps_a_shared_frame_and_a_device_page() {
 
     space.while_installed(|| {
         let (data_pa, data_f) = mmu::translate_user(DATA_VA).expect("shared page not mapped");
-        assert_eq!(data_pa, frame, "shared page maps the wrong frame");
+        assert_eq!(
+            data_pa,
+            memory_address_kinds::PhysicalMemoryAddress::new(frame),
+            "shared page maps the wrong frame"
+        );
         assert!(data_f.is_user_accessible() && data_f.is_writable());
         assert!(!data_f.is_user_executable());
 
         let (dev_pa, dev_f) = mmu::translate_user(DEV_VA).expect("device page not mapped");
         assert_eq!(
-            dev_pa, device_phys,
+            dev_pa,
+            memory_address_kinds::PhysicalMemoryAddress::new(device_phys),
             "device page maps the wrong physical address"
         );
         assert!(dev_f.is_user_accessible() && dev_f.is_writable());
@@ -233,7 +238,10 @@ fn every_way_to_file_a_capability_raises_the_high_water_mark() {
     let mut mark_after = |table: &CapabilityTable| {
         let mark = take_highest_len();
         highest = highest.max(mark);
-        (table.highest_len(), mark >= table.highest_len())
+        (
+            table.peak_occupied_slots(),
+            mark >= table.peak_occupied_slots(),
+        )
     };
     let first = table.insert(capability()).is_ok();
     let after_insert = mark_after(&table);

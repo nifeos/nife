@@ -2,8 +2,8 @@
 //! after every frame (proposal #1592 part a, rank 5).
 //!
 //! It runs the decode the compositor binary's `serve_frame` runs for each client whose sequence
-//! moved (`compositor::commit_damage`: four untrusted control-page words in, screen damage and a
-//! status word out), the union of those, and `compositor::composite` into a host screen. In each
+//! moved (`compositor::commit_damage`: four untrusted control-page words in, screen damage and
+//! whether the rectangle was whole out), the union of those, and `compositor::composite` into a host screen. In each
 //! frame of a session any client may scribble on its own surface, write any four words as its
 //! damage rectangle, and ring or not. nifeos/record:notes/fuzzing-the-services.md covers the session targets.
 
@@ -11,7 +11,8 @@
 //!
 //! 1. *A lie re-copies only the liar.* A client's damage, whatever four words it wrote, lands inside
 //!    its own window on the screen.
-//! 2. *An honest status.* `STATUS_OK` only when the rectangle was inside the client's surface.
+//! 2. *An honest outcome.* The rectangle is whole exactly when a side is zero or it is inside the
+//!    client's surface.
 //! 3. *Only damage changes.* Every screen pixel outside the frame's damage is what it was.
 //! 4. *The damage is right.* Every pixel inside it is what the scene says: the topmost committed
 //!    window's own pixel there, or the background. No client's pixel reaches another's window.
@@ -21,7 +22,6 @@
 
 #![no_main]
 
-use compositor::proto::ctl;
 use compositor::{
     EMPTY, Rect, SCENE, SCREEN_PIXELS, SCREEN_W, background_pixel, commit_damage, composite,
 };
@@ -114,7 +114,7 @@ fn session(u: &mut Unstructured) -> ArbResult<()> {
                 continue; // this client did not ring this frame
             }
             let (x, y, w, h) = (word(u)?, word(u)?, word(u)?, word(u)?);
-            let (seen, status) = commit_damage(&SCENE[i], x, y, w, h);
+            let (seen, whole) = commit_damage(&SCENE[i], x, y, w, h);
             committed[i] = true;
 
             // Rule 1.
@@ -124,14 +124,13 @@ fn session(u: &mut Unstructured) -> ArbResult<()> {
                 "client {i}'s damage {seen:?} from ({x}, {y}, {w}, {h}) leaves its window {own:?}"
             );
             // Rule 2.
-            let asked = Rect::new(x as i32, y as i32, w, h);
-            if status == ctl::STATUS_OK {
-                assert_eq!(
-                    asked.intersect(&SCENE[i].bounds()),
-                    asked,
-                    "client {i}: STATUS_OK for {asked:?}, outside its surface"
-                );
-            }
+            let inside = x.checked_add(w).is_some_and(|r| r <= SCENE[i].w)
+                && y.checked_add(h).is_some_and(|b| b <= SCENE[i].h);
+            assert_eq!(
+                whole,
+                w == 0 || h == 0 || inside,
+                "client {i}: wrong outcome for ({x}, {y}, {w}, {h})"
+            );
             damage = damage.union(&seen);
         }
         if damage.is_empty() {

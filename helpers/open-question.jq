@@ -40,10 +40,11 @@
 # BUGS
 #   - A hand-written `## Ruling on Fork 1` closes the forks still unruled beside it (#1785 ruled two
 #     forks in two comments). Use `script/record-ruling --partial` for all but the last.
-#   - A `Ruling:` line or a ruling heading is counted from any author: neither the drain's nor
-#     script/architect-queue's query asks for `authorAssociation`, so an untrusted `Ruling:` line can
-#     close an ask and make the item show `[no open question]`, though it removes no label. The trust
-#     gate for rulings lives in the repository owner's `ruling.py` in nifeos/agent_workflow.
+#   - A `Ruling:` line or a ruling heading is counted from any author: the drain's query now fetches
+#     `authorAssociation` for its release check, but `open-question.jq` still reads no author, and
+#     script/architect-queue's query asks for it neither, so an untrusted `Ruling:` line can close an
+#     ask and make the item show `[no open question]`, though it removes no label. The trust gate
+#     for rulings lives in the repository owner's `ruling.py` in nifeos/agent_workflow.
 #   - An `Ask:` at the start of a pull request body is not read: the ask is a comment.
 #   - Only the newest 30 comments and 20 label events are read (the query's window). An ask older
 #     than that on a busy pull request is missed.

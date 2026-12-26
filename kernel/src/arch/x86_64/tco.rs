@@ -353,7 +353,11 @@ fn map(phys: u64) -> Result<(), Absent> {
     if page >= mmu::DIRECT_MAP_BYTES {
         return Err(Absent::Unmappable { phys });
     }
-    match mmu::map_page(mmu::phys_to_virt(page), page, page_tables::Flags::device()) {
+    match mmu::map_page(
+        memory_address_kinds::VirtualCpuAddress::new(mmu::phys_to_virt(page)),
+        memory_address_kinds::PhysicalMemoryAddress::new(page),
+        page_tables::Flags::device(),
+    ) {
         Ok(()) | Err(page_tables::MapError::AlreadyMapped) => Ok(()),
         Err(_) => Err(Absent::Unmappable { phys }),
     }

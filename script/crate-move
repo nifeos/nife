@@ -54,12 +54,12 @@
 #    a hunk that has lost a context line, which `patch` accepts.
 # 5c. Stages the crate's fuzz targets in cargo-fuzz's layout, under `fuzz/`: a manifest that depends
 #    on the crate by `path = ".."`, each target that links this crate and no other crate of the tree,
-#    its seeds and the crate's fixture directories that `script/fuzz` adds, in `fuzz/corpus/<target>`,
+#    its seeds and the crate's fixture directories that `script/fuzz` adds, in `fuzz/seeds/<target>`,
 #    the seed scripts, and a `fuzz/README.md` made of the targets' sections of the notes. The weekly
 #    fuzz caller sets `public-crash-inputs: true` only when the crate has no `unsafe` code (weekly fuzz is opt-in,
 #    ruled for crates without it); otherwise it stays `false` and the run says why. Unless
 #    `--no-build`, it then builds the targets with `cargo +nightly fuzz build` and runs each once
-#    over its corpus (`-runs=0`). The output of a run is withheld on failure, since it holds the
+#    over its staged seeds (`-runs=0`). The output of a run is withheld on failure, since it holds the
 #    input. Each seed script is run in a scratch copy and must rebuild its staged input byte for
 #    byte.
 # 6. `git init` and `git add --all` in the staged tree, so the checks that read `git ls-files` see

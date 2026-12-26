@@ -91,7 +91,7 @@ if [ -n "$NIFE_DISK" ]; then
     # and the kernel finds block devices by ascending slot, so the nifefs disk must be the LAST
     # mmio device to keep slot 0 (find_block_device -> nifefs, the phase-1 tests), leaving the file
     # disk at slot 1 (find_block_device_n(1), the file server's). Soft: present only when the test
-    # flow built it. Created host-side by `ext4_from_tree` (crates/rsext4_volume).
+    # flow built it. Created host-side by `ext4_from_tree` (ext4/rsext4_volume in nifeos/ext4).
     FILE_DISK="${NIFE_DISK%.img}-file.img"
     FILE_MMIO=""
     if [ -f "$FILE_DISK" ]; then

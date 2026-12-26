@@ -1,8 +1,8 @@
 #!/bin/sh
 # Regenerate nife's C library headers (`vendor/relibc/include`) from the seeded relibc modules
-# (milestone 835 (a C library, stage 1: files, clock and memory)). Not run by any gate: the headers
-# are committed, and this is how they were made and how a change to a seeded module's exported types
-# reaches them.
+# (milestone 835 (a C library, stage 1: files, clock and memory)). CI's `lint` job installs
+# cbindgen 0.29.0, runs this script through `script/ci-build c-library-headers`, and fails on any
+# difference under `vendor/relibc/include/`; a developer runs it by hand to regenerate the headers.
 #
 # relibc generates each header from its module's Rust with cbindgen, one `cbindgen.toml` per
 # module plus `cbindgen.globdefs.toml` (relibc's Makefile, `headers` target). This is that loop,
@@ -11,9 +11,8 @@
 # this leaves them all alone.
 #
 # It needs cbindgen 0.29.0 on PATH (`cargo install cbindgen --version 0.29.0 --locked`), the version
-# the committed headers came from. cbindgen is a tool run by hand, not a build dependency: no build
-# of nife invokes it, which is why a §46 (thin primitives or whole subsystems; we write everything
-# in between) ruling on it is asked for rather than assumed.
+# the committed headers came from. The headers are committed, and CI checks them (ruling on #1896,
+# 2026-10-10 UTC, Q2 option B).
 #
 # Usage: helpers/c-library-headers.sh            every seeded module with a cbindgen.toml
 #        helpers/c-library-headers.sh math stdio  just these

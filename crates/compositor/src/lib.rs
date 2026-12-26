@@ -1,9 +1,10 @@
 //! The compositor contract's arithmetic: one screen, several mutually distrusting clients, a
 //! surface each.
 //!
-//! It holds the scene ([`SCENE`]), the clipping and damage math, the composition and the protocol
-//! ([`proto`]), checked on the host and shared by `components/src/compositor.rs`, its clients
-//! (`fixtures/src/window.rs`), the kernel-side test and the host scanout check, so none can drift.
+//! It holds the scene ([`SCENE`]), the clipping and damage math, the composition and the byte that
+//! moves focus ([`FOCUS_NEXT`]), checked on the host and shared by `components/src/compositor.rs`,
+//! its clients (`fixtures/src/window.rs`), the kernel-side test and the host scanout check, so none
+//! can drift. The requests and the shared pages are `moho_abi::compositor`'s.
 //! It holds no authorization code: every per-client fact lives in per-client memory and the reply
 //! words carry status only. No GPU acceleration, fonts, window management or alpha blending. See
 //! `nifeos/record:notes/compositor.md`, and nifeos/record:notes/compositor/arithmetic.md for the scene and the clips.
@@ -219,12 +220,6 @@ impl Window {
     /// The surface's own bounds, in surface coordinates.
     pub const fn bounds(&self) -> Rect {
         Rect::new(0, 0, self.w, self.h)
-    }
-
-    /// Bytes per row of this surface. Tightly packed, like the scanout: no padding, so a stride bug
-    /// is a wrong picture rather than a hidden slack byte.
-    pub const fn stride(&self) -> u32 {
-        self.w * 4
     }
 
     pub const fn pixels(&self) -> usize {
@@ -450,23 +445,23 @@ pub fn damage_to_screen(win: &Window, damage: Rect) -> Rect {
 
 /// **One client's commit, as the compositor reads it**: the damage rectangle exactly as the client
 /// wrote it into its control page (four untrusted words), mapped to what the screen must redraw, and
-/// the status word the compositor writes back into the same page.
+/// whether the rectangle was whole: empty, or wholly inside the client's surface.
 ///
-/// The rectangle is clipped to the client's surface, and the status says so
-/// ([`proto::ctl::STATUS_CLIPPED`]). The worst a lie can do is make the compositor re-copy the
-/// liar's own pixels: the returned damage is always inside `win` on the screen.
+/// A rectangle that is not whole is clipped to the client's surface. The worst a lie can do is make
+/// the compositor re-copy the liar's own pixels: the returned damage is always inside `win` on the
+/// screen.
 ///
 /// The host fuzz target `compositor_session` runs this, the decode the compositor binary runs.
 /// Name: provisional.
-pub fn commit_damage(win: &Window, x: u32, y: u32, w: u32, h: u32) -> (Rect, u32) {
-    let asked = Rect::new(x as i32, y as i32, w, h);
-    let inside = asked.intersect(&win.bounds());
-    let status = if inside == asked {
-        proto::ctl::STATUS_OK
-    } else {
-        proto::ctl::STATUS_CLIPPED
-    };
-    (damage_to_screen(win, asked), status)
+pub fn commit_damage(win: &Window, x: u32, y: u32, w: u32, h: u32) -> (Rect, bool) {
+    // A position past `i32::MAX` is clamped there. Every surface ends far below it, so this moves
+    // no pixel.
+    let maximum = i32::MAX as u32;
+    let asked = Rect::new(x.min(maximum) as i32, y.min(maximum) as i32, w, h);
+    let whole = asked.is_empty()
+        || (u64::from(x) + u64::from(w) <= u64::from(win.w)
+            && u64::from(y) + u64::from(h) <= u64::from(win.h));
+    (damage_to_screen(win, asked), whole)
 }
 
 /// **Composite the first `n` windows into `screen`, touching only `damage`.**
@@ -512,160 +507,12 @@ pub fn composite(screen: &mut [u32], sources: &[&[u32]], n: usize, damage: Rect)
 }
 
 // ================================================================================================
-// The protocol.
+// Focus.
 // ================================================================================================
 
-/// The IPC the compositor serves, and the shared-memory layouts that carry everything the IPC
-/// deliberately does not.
-///
-/// A request word has its opcode in bits 63:56, as `moho_abi::terminal` packs its own.
-pub mod proto {
-    const OPERATION_SHIFT: u32 = 56;
-
-    /// Build a request's first word from an opcode and a 56-bit operand.
-    ///
-    /// Name: provisional.
-    pub const fn req(operation: u64, operand: u64) -> u64 {
-        (operation << OPERATION_SHIFT) | (operand & ((1 << OPERATION_SHIFT) - 1))
-    }
-
-    /// The opcode of a request word.
-    ///
-    /// Name: provisional.
-    pub const fn operation(w0: u64) -> u64 {
-        w0 >> OPERATION_SHIFT
-    }
-
-    /// The operand of a request word.
-    ///
-    /// Name: provisional.
-    pub const fn operand(w0: u64) -> u64 {
-        w0 & ((1 << OPERATION_SHIFT) - 1)
-    }
-
-    /// `CALL(req(HELLO, 0), 0)` -> `(0, 0)`. "I have started." Carries nothing, and its reply
-    /// carries nothing: the client's geometry is in its own control page, which the compositor has
-    /// published by the time it can answer this at all. The rendezvous *is* the synchronization, so
-    /// no client has to poll for a valid control page.
-    pub const HELLO: u64 = 1;
-
-    /// `CALL(req(COMMIT, 0), 0)` -> `(0, 0)`. "Look at the surfaces." The compositor reads every
-    /// client's control page, composites whatever changed, flushes the damage to the display, and
-    /// replies. Content-free on purpose: a shared endpoint has no sender identity, so a request that
-    /// named a surface would let any client speak for any other (see the crate note).
-    ///
-    /// Because the caller is blocked in `CALL` for the whole of composition, a client cannot race the
-    /// compositor's read of its own pixels. That is flow control by rendezvous, not by trust.
-    pub const COMMIT: u64 = 2;
-
-    // **There is no capture verb, and no enumerate verb**, and their absence is the design rather
-    // than a gap. A `CAPTURE` opcode was drafted and dropped: it would have been safe (the pixels
-    // would land in a mapping the caller may not hold, so a forging client would learn nothing), but
-    // it would also have been a verb that does nothing for anyone who does not already hold the
-    // mapping that *is* the authority. Reading the screen is a read-only mapping; enumerating windows
-    // is a read-only page. A client holding neither has nothing to call and nowhere to look, which is
-    // a stronger statement than a guarded verb and a smaller protocol. The one thing it costs is a
-    // consistent snapshot (a live mapping can be read mid-composite); `nifeos/record:notes/compositor.md` records that
-    // as a limit and the served-copy path as what would fix it.
-
-    /// The reply to a word whose opcode the compositor does not implement. Negative-is-an-error, the
-    /// convention `moho_abi::file_system` set.
-    pub const EBADOP: i64 = -22;
-
-    /// **A client's control page**: the per-client channel that carries everything the shared
-    /// doorbell cannot. Byte offsets into the one 4 KiB frame the compositor shares with exactly one
-    /// client, in the *client's* address space at `CTL_VA` and in the compositor's at its own.
-    ///
-    /// Direction matters and is stated per field, because the trust flows one way in each: what the
-    /// compositor writes is authoritative (it published the surface), and what the client writes is
-    /// untrusted input to be clipped.
-    pub mod ctl {
-        /// u32, compositor -> client. [`MAGIC_VALUE`] once the page is valid.
-        pub const MAGIC: u64 = 0x00;
-        /// u32, compositor -> client: which window this client is. **A label, not a name**: no
-        /// request anywhere in this protocol takes a window id from a client, so a client that lies
-        /// about its id can only paint the wrong pattern into its own surface.
-        pub const ID: u64 = 0x04;
-        /// u32, compositor -> client: the surface's width in pixels. A client is *told* its geometry
-        /// rather than assuming it, which is the runtime half of the contract rung one added `DIMENSIONS`
-        /// for; at rung two the compositor really does choose it.
-        pub const WIDTH: u64 = 0x08;
-        /// u32, compositor -> client: the surface's height in pixels.
-        pub const HEIGHT: u64 = 0x0c;
-        /// u32, compositor -> client: bytes per row.
-        pub const STRIDE: u64 = 0x10;
-        /// u32, compositor -> client: [`STATUS_OK`] or [`STATUS_CLIPPED`] for the last commit.
-        pub const STATUS: u64 = 0x14;
-        /// u32, client -> compositor: bumped when the client has painted something new. The
-        /// compositor composites a surface only when this changes, so an idle client costs nothing.
-        pub const SEQ: u64 = 0x18;
-        /// u32, compositor -> client: the [`SEQ`] value the compositor has composited.
-        pub const ACKED: u64 = 0x1c;
-        /// i32 x u32 x u32 x u32, client -> compositor: the damaged rectangle in **surface**
-        /// coordinates. Untrusted: clipped to the surface, never believed.
-        pub const DAMAGE_X: u64 = 0x20;
-        pub const DAMAGE_Y: u64 = 0x24;
-        pub const DAMAGE_W: u64 = 0x28;
-        pub const DAMAGE_H: u64 = 0x2c;
-
-        /// "CMP1". A client that reads anything else has not been published yet, which cannot happen
-        /// through the `HELLO` rendezvous but is checked anyway: the alternative to a magic number is
-        /// painting into a surface whose size you guessed.
-        pub const MAGIC_VALUE: u32 = 0x434d_5031;
-        pub const STATUS_OK: u32 = 0;
-        /// The last commit's damage rectangle was not wholly inside the surface, so it was clipped.
-        ///
-        /// Rung one **refuses** an out-of-surface rectangle rather than clamping it, because there the
-        /// caller is the only party who can tell a coordinate bug from intent. Here the compositor
-        /// scans every surface on one identity-free doorbell, so it cannot attribute a bad rectangle
-        /// to a caller in order to refuse *it*; and the worst a lie can do is make the compositor
-        /// re-copy the liar's own pixels. So it clips, and says so **in the liar's own control page**,
-        /// which is per-client feedback through the only channel that can carry it.
-        pub const STATUS_CLIPPED: u32 = 1;
-    }
-
-    /// **The window list**: one page the compositor publishes and maps *read-only* into whoever was
-    /// granted the enumeration authority.
-    ///
-    /// There is deliberately **no enumerate verb**. Window enumeration is a page, holding it is the
-    /// grant, and a client that was not granted it has no mapping there at all: its attempt to look
-    /// is a fault at an unmapped address, which is "you hold no such capability" in the address
-    /// space's dialect rather than a permission error from a server that checked a list. Screen
-    /// sharing is the same act with the screen's own frames, mapped read-only into a third party.
-    pub mod wlist {
-        /// u32: how many windows the list holds.
-        pub const COUNT: u64 = 0x00;
-        /// u32: which window currently has input focus. Live: it changes when the compositor moves
-        /// focus, which is what lets a holder (and the kernel test) witness a focus decision it did
-        /// not make.
-        pub const FOCUSED: u64 = 0x04;
-        /// The first record. Each is four `i32`/`u32` (x, y, w, h) in stacking order, bottom first.
-        pub const RECORDS: u64 = 0x10;
-        /// Bytes per record.
-        pub const RECORD_STRIDE: u64 = 0x10;
-    }
-
-    /// **The input ring**: one page the input source shares with the compositor, and nobody else.
-    ///
-    /// Keystrokes arrive here rather than in message words because the doorbell is shared, so a
-    /// keystroke in a message would be forgeable. The compositor puts them in the focused
-    /// client's own ring, `moho_abi::compositor::input_ring`, and signals that client's
-    /// notification.
-    pub mod ring {
-        /// u32, compositor: bytes consumed.
-        pub const HEAD: u64 = 0x00;
-        /// u32, source: bytes produced. The source writes bytes, then this, then rings the doorbell.
-        pub const TAIL: u64 = 0x04;
-        /// The byte buffer.
-        pub const BYTES: u64 = 0x08;
-        /// How many bytes the ring holds. Small: this is a keyboard, not a pipe.
-        pub const CAPACITY: u32 = 256;
-    }
-
-    /// The byte that moves focus to the next window: ASCII TAB. A policy decision, made in
-    /// userspace, in the compositor, where window policy belongs; the kernel never sees it.
-    pub const FOCUS_NEXT: u8 = 0x09;
-}
+/// The byte that moves focus to the next window: ASCII TAB. A policy decision, made in
+/// userspace, in the compositor, where window policy belongs; the kernel never sees it.
+pub const FOCUS_NEXT: u8 = 0x09;
 
 /// What each process reports to whoever spawned it. Status, not contract: a client cannot ask for any
 /// of this, and the kernel-side test is the only party that compares the accounts.

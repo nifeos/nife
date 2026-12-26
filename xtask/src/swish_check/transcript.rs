@@ -43,8 +43,9 @@ pub(super) const SHELL_STATIC_KIBIBYTES: u64 = 80;
 /// the console's own static pages, and two job regions (`program_table::JOB_REGION_PAGES`, 60 pages
 /// of 4 KiB). One is `free`'s own, which its BUGS says it counts. The other is slack for a job the
 /// console has not yet collected. A reading above is a region the console's arena gave out and did
-/// not get back. The row describes the console session's arena, not the progenitor's job pool, and
-/// each `swish -c` asks the service for its slice and charges it to that ceiling. Name: provisional.
+/// not get back. The row describes the console session's arena, where the shell's held regions
+/// are charged, and each `swish -c` asks the service for its slice and charges it to that ceiling.
+/// Name: provisional.
 pub(super) const YOURS_CEILING_KIBIBYTES: u64 = SHELL_STATIC_KIBIBYTES + 2 * 60 * 4;
 
 /// The used figure of the first `Yours:` row in `transcript`, in KiB, or `None` when there is none

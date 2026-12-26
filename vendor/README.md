@@ -303,6 +303,7 @@ that compiles it, and nife's own half (the platform layer, `malloc`, the start o
   `getopt_long_only`, which relibc lacks, was added.
 - **The headers** in `relibc/include/` are generated from the modules by cbindgen 0.29.0, as relibc
   generates them, and committed. `helpers/c-library-headers.sh` regenerates them; no build runs it.
+  CI's `lint` job runs it and fails on any difference under `vendor/relibc/include/`.
 - **Gates: a dated exception (2026-10-10, UTC).** Like everything under `vendor/`, the seed is
   outside `script/lint`'s unsafe census, its `unsafe fn` contract check, its citation and
   house-style checks and `cargo fmt`, and about 580 of its `unsafe fn`s carry no `# Safety`

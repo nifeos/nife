@@ -9,12 +9,12 @@ The defect is `read_bound` returning 0 instead of the slot's read timeout, so ev
 for the net server's own bound and `set_read_timeout` changes nothing on the wire. The read in
 `std_exerciser`'s `timeouts_hold` then waits the stack's own 15 s.
 
-Expected to fail: the exerciser's "under 15 s" assertion at `std_exerciser/src/main.rs:1233`, "the
-silent read ended after 15.014741808s: the net server waited its own 15 s bound, not the read timeout". The
-exerciser panics, so its output never ends, and the test fails at `system_tests/src/user/std_tests.rs:165`,
+Expected to fail: the exerciser's "under 15 s" assertion in `timeouts_hold`, "the silent read ended
+after 15.014741808s: the net server waited its own 15 s bound, not the read timeout". The exerciser
+panics, so its output never ends, and the test fails at `system_tests/src/user/std_tests.rs:165`,
 "the program writing this stream ... died before ending it". Confirmed red on 2026-12-13 (UTC) with
-`script/test --arch riscv64 --no-host --test std_net_runs_over_the_socket_contract`; green with the patch
-reverted in 2.4 s.
+`script/test --arch riscv64 --no-host --test std_net_runs_over_the_socket_contract`; green with the
+patch reverted in 2.4 s.
 
 diff --git a/patches/std-nife/overlay/std/src/sys/net/connection/nife.rs b/patches/std-nife/overlay/std/src/sys/net/connection/nife.rs
 index dd65a26300..269d209fa0 100644

@@ -4,7 +4,7 @@
 
 use core::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 
-use memory_address_kinds::VirtualCpuAddress;
+use memory_address_kinds::{PhysicalMemoryAddress, VirtualCpuAddress};
 use page_frames::FRAME_BYTES;
 use page_tables::Flags;
 
@@ -21,8 +21,8 @@ pub type ThreadId = u64;
 pub(crate) const STACK_PAGES: usize = 6;
 
 /// Where kernel thread stacks live, virtually: the architecture's answer, because the address is
-/// the architecture's (rule 1). It must lie outside the direct map, so a stack address never
-/// collides with the virtual name of a physical page. See each `arch::mmu::THREAD_STACK_AREA`.
+/// the architecture's (rule 1). No physical page in use may have its direct-map name here. See
+/// each `arch::mmu::THREAD_STACK_AREA`.
 const STACK_AREA: u64 = mmu::THREAD_STACK_AREA;
 
 /// One thread's slot in [`STACK_AREA`]: the guard page, then [`STACK_PAGES`] of stack. Every slot
@@ -150,7 +150,13 @@ impl KernelStack {
             };
             let va = bottom + i as u64 * FRAME_BYTES;
 
-            if mmu::map_page(va, phys, Flags::kernel_data()).is_err() {
+            if mmu::map_page(
+                VirtualCpuAddress::new(va),
+                PhysicalMemoryAddress::new(phys),
+                Flags::kernel_data(),
+            )
+            .is_err()
+            {
                 crate::kmem::recycle(phys); // never mapped: straight back to the budget
                 return None; // Drop handles the earlier, mapped pages
             }
@@ -208,7 +214,7 @@ impl Drop for KernelStack {
             // `unmap_page` must invalidate the translation: this address goes to a different
             // thread's stack next, and a stale entry would expose the dead thread's saved registers
             // (nifeos/record:notes/page-tables.md).
-            if mmu::unmap_page(va).is_ok() {
+            if mmu::unmap_page(VirtualCpuAddress::new(va)).is_ok() {
                 crate::kmem::recycle(phys); // home to the kernel budget, not the frame allocator
             }
         }

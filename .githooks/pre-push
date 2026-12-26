@@ -19,10 +19,13 @@
 #   2. `script/lint --no-cargo`: every lint check that does not invoke cargo. Clippy stays in CI.
 #      Skipped when helpers/pre-push-lint-cache.sh holds this machine's marker that the same
 #      checks already passed on the same tree: the marker is keyed on every input the checks read
-#      (the working tree with its untracked files, the index, the committed tip, the merge base,
-#      the lint tools' binaries), so a skipped hook passes exactly when the run it skips would
-#      have, and any failure to key or record lands on a run, never on a skip. CI reruns
-#      everything and stays the authority either way.
+#      except elapsed CPU seconds (the working tree with its untracked files, the index, the
+#      committed tip, the merge base, the lint tools' binaries), so a skipped hook passes for
+#      every section exactly when the run it skips would have; elapsed CPU seconds are not keyed,
+#      and a marker from an `all` run skips the ceiling check in helpers/lint_time_ratchet.py, so a
+#      skipped hook does not imply that the skipped run would have passed the CPU ceiling. Any
+#      failure to key or record lands on a run, never on a skip. CI reruns every section and does
+#      not check the CPU ceiling, because its `lint` job runs `script/lint` in mode `all`.
 #   3. On a checkout with `git config nife.fleet true` only: the queued-branch refusal, the fleet
 #      tooling's own lint and the ready-status check, all in helpers/pre-push-fleet.sh.
 #   4. All but the queued-branch refusal are skipped for a push whose commits change no files, which is a claim (an empty
@@ -182,7 +185,7 @@ else
     lint_pid=$!
     if ! wait "$lint_pid"; then
         lint_pid=
-        echo "pre-push: script/lint --no-cargo failed; CI runs these checks too and will fail the same way." >&2
+        echo "pre-push: script/lint --no-cargo failed; CI runs these checks too and will fail the same way, except for the CPU ceiling, which CI does not check." >&2
         awk '
             { line[NR] = $0 }
             END {
@@ -226,6 +229,7 @@ else
         exit 1
     fi
     lint_pid=
+    grep -E '^(lint-time:|warning: the --no-cargo total is near its ceiling$)' "$out" >&2 || true
     # Keyed after the run, so the marker names the tree the checks just judged rather than the one
     # they started on.
     lint_key="$("$root/helpers/pre-push-lint-cache.sh" key 2>/dev/null)" || lint_key=

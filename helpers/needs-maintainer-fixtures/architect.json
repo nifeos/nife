@@ -1180,6 +1180,72 @@
          }
         ]
        }
+      },
+      {
+       "number": 230,
+       "isDraft": true,
+       "baseRefName": "main",
+       "isCrossRepository": false,
+       "headRefName": "lane/case-230",
+       "headRefOid": "0000000000000000000000000000000000000230",
+       "createdAt": "2026-10-03T19:00:00Z",
+       "mergeable": "MERGEABLE",
+       "body": "",
+       "url": "https://github.com/o/r/pull/230",
+       "labels": {
+        "nodes": []
+       },
+       "autoMergeRequest": null,
+       "comments": {
+        "nodes": [
+         {
+          "createdAt": "2026-10-03T20:00:00Z",
+          "url": "https://github.com/o/r/pull/230#issuecomment-230",
+          "body": "Hold released under a ruling: `needs-architect` comes off at 0000000000000000000000000000000000000230.\nThe final review https://github.com/o/r/pull/230#pullrequestreview-230 read this head.",
+          "authorAssociation": "MEMBER",
+          "lastEditedAt": null,
+          "author": {
+           "__typename": "User",
+           "login": "calef"
+          },
+          "editor": null
+         }
+        ]
+       },
+       "reviews": {
+        "nodes": [
+         {
+          "url": "https://github.com/o/r/pull/230#pullrequestreview-230",
+          "state": "COMMENTED",
+          "body": "# Review of #230\n\n**Verdict:** merge as is\n",
+          "commit": {
+           "oid": "0000000000000000000000000000000000000230"
+          },
+          "authorAssociation": "MEMBER",
+          "lastEditedAt": null,
+          "author": {
+           "__typename": "User",
+           "login": "calef"
+          },
+          "editor": null
+         }
+        ]
+       },
+       "labelEvents": {
+        "nodes": []
+       },
+       "commits": {
+        "nodes": [
+         {
+          "commit": {
+           "committedDate": "2026-10-03T21:00:00Z"
+          }
+         }
+        ]
+       },
+       "architectSurface": [
+        "system-call-error: kernel/src/system_call.rs: return Err(Error::BadPointer);"
+       ]
       }
      ]
    },

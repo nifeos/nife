@@ -9,8 +9,12 @@ const DONE: &[u8] = b"== redirections done\n";
 /// The script's transcript, run **once** and shared by every assertion below, for
 /// [`pipeline_tests`]'s reason: the assertions are about one run of one script, and re-running
 /// it per test would be the same measurement four times rather than four measurements.
-static TRANSCRIPT: test_and_set_lock::SpinLock<Option<([u8; TRANSCRIPT_MAXIMUM], usize)>> =
-    test_and_set_lock::SpinLock::new(None);
+///
+/// [`transcript`] fills the bytes in place, because a local of this size in its frame would sit on
+/// the boot stack under everything it calls. In a filtered run that includes the one-time wiring of
+/// the FS service, and the two together pass the limit in `kernel::stack::report_high_water`.
+static TRANSCRIPT: test_and_set_lock::SpinLock<([u8; TRANSCRIPT_MAXIMUM], Option<usize>)> =
+    test_and_set_lock::SpinLock::new(([0u8; TRANSCRIPT_MAXIMUM], None));
 
 /// How much of the script's transcript the assertions read. Level with
 /// `pipeline_service::TRANSCRIPT`, because a smaller number here would truncate the answers that
@@ -24,7 +28,7 @@ pub(super) const TRANSCRIPT_MAXIMUM: usize = 8192;
 /// coverage.
 pub(super) fn transcript(out: &mut [u8; TRANSCRIPT_MAXIMUM]) -> Option<usize> {
     let mut cache = TRANSCRIPT.lock();
-    if cache.is_none() {
+    if cache.1.is_none() {
         let dir = fs_service::narrow_dir(
             dir_capability_tests::blk_server_image(),
             crate::user::fs_service::fs_server_image()?,
@@ -36,13 +40,12 @@ pub(super) fn transcript(out: &mut [u8; TRANSCRIPT_MAXIMUM]) -> Option<usize> {
         let Some(w) = pipeline_service::start_redirecting(dir, directory::rights::ALL) else {
             panic!("no swish program in the initial ramdisk, or no memory to wire one");
         };
-        let mut buf = [0u8; TRANSCRIPT_MAXIMUM];
-        let n = pipeline_service::transcript(&w, DONE, &mut buf);
-        *cache = Some((buf, n));
+        let n = pipeline_service::transcript(&w, DONE, &mut cache.0);
+        cache.1 = Some(n);
     }
-    let (buf, n) = cache.as_ref().expect("just filled");
-    out.copy_from_slice(buf);
-    Some(*n)
+    let n = cache.1.expect("just filled");
+    out.copy_from_slice(&cache.0);
+    Some(n)
 }
 
 /// What `wc` should report for a listing the shell **printed**, which is the same listing it

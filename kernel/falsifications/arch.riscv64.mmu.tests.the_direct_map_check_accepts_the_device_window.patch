@@ -1,0 +1,22 @@
+Falsifies `kernel::arch::riscv64::mmu::tests::the_direct_map_check_accepts_the_device_window`.
+
+Architecture: riscv64
+
+The defect limits the check to the direct map below `DIRECT_MAP_LIMIT`, so the device window is
+refused.
+
+Expected to fail: "a range inside the device window was refused"
+
+diff --git a/kernel/src/arch/riscv64/mmu.rs b/kernel/src/arch/riscv64/mmu.rs
+index c7c6ad69ad..f5d2b36e9b 100644
+--- a/kernel/src/arch/riscv64/mmu.rs
++++ b/kernel/src/arch/riscv64/mmu.rs
+@@ -271,7 +271,7 @@ const fn is_nameable(pa_start: u64, pa_end: u64) -> bool {
+ /// Name: provisional, minted by lane nifeos/nife#5401 (2026-12-26 UTC). The same name on all
+ /// three architectures.
+ pub(crate) const fn direct_map_address_is_own(physical_start: u64, physical_end: u64) -> bool {
+-    is_nameable(physical_start, physical_end)
++    physical_end <= DIRECT_MAP_LIMIT
+ }
+ 
+ /// Panic if any RAM region reaches [`DIRECT_MAP_LIMIT`], where [`phys_to_virt`] would give it a

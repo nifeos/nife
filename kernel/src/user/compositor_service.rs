@@ -1,5 +1,8 @@
+use core::sync::atomic::{Ordering, fence};
+
 use compositor::SCENE;
 use driver_process_contract::display;
+use moho_abi::compositor::{Operation, bare, control_page, input_ring, window_list};
 
 use super::*;
 use crate::capability_object::{
@@ -89,6 +92,12 @@ pub const ROLE_PROBE_READ: u64 = 1 << 7;
 pub const ROLE_LIE_DAMAGE: u64 = 1 << 8;
 pub const ROLE_FORGE_CTL: u64 = 1 << 9;
 
+/// The words of a control page up to and including the damage height, which is everything the
+/// interface defines on it.
+///
+/// Name: provisional, minted 2026-12-25 (UTC) by `lane/5220-compositor-pages`.
+pub const CONTROL_WORDS: usize = control_page::DAMAGE_HEIGHT_OFFSET_BYTES / 4 + 1;
+
 /// The screen's frames, in the scanout's own geometry. The same run of frames rung one's driver
 /// scans out, because the screen *is* rung one's surface.
 const SCREEN_PAGE_FRAMES: core::num::NonZeroU64 =
@@ -133,7 +142,7 @@ pub struct Wiring {
     image: &'static [u8],
     /// The display terminal's image, so a scene can hold window clients, terminals, or both.
     term_image: &'static [u8],
-    ring_tail: u32,
+    typed: u32,
 }
 
 /// Wire a scene of `n` windows, the first `focusable` of them taking input, and start the
@@ -247,7 +256,7 @@ pub fn start(n: usize, focusable: usize, display: RendezvousId, screen: u64) -> 
         focusable,
         image: client_image,
         term_image,
-        ring_tail: 0,
+        typed: 0,
     }
 }
 
@@ -437,12 +446,12 @@ impl Wiring {
         })
     }
 
-    /// The first twelve words of client `i`'s control page (everything the contract defines), read by
-    /// the kernel through the direct map: a witness of what the compositor and the client did to
+    /// The first [`CONTROL_WORDS`] words of client `i`'s control page (everything the interface
+    /// defines), read by the kernel through the direct map: a witness of what the compositor and the client did to
     /// that page, taken by a party neither of them controls.
-    pub fn client_control_words(&self, i: usize) -> [u32; 12] {
+    pub fn client_control_words(&self, i: usize) -> [u32; CONTROL_WORDS] {
         let base = mmu::phys_to_virt(self.client[i]);
-        let mut out = [0u32; 12];
+        let mut out = [0u32; CONTROL_WORDS];
         for (k, w) in out.iter_mut().enumerate() {
             // SAFETY: inside the control frame this kernel allocated for client `i`.
             *w = unsafe { core::ptr::read_volatile((base + (k * 4) as u64) as *const u32) };
@@ -469,7 +478,7 @@ impl Wiring {
     /// Which window the compositor says has focus, read out of the page it publishes. The
     /// compositor's decision, witnessed rather than asked for.
     pub fn focused(&self) -> u32 {
-        let at = mmu::phys_to_virt(self.wlist) + compositor::proto::wlist::FOCUSED;
+        let at = mmu::phys_to_virt(self.wlist) + window_list::FOCUSED_OFFSET_BYTES as u64;
         // SAFETY: inside the window-list frame this kernel allocated.
         unsafe { core::ptr::read_volatile(at as *const u32) }
     }
@@ -481,38 +490,66 @@ impl Wiring {
     /// focused client's input ring, not yet on the screen.
     pub fn type_bytes(&mut self, bytes: &[u8]) {
         self.put_typed(bytes);
-        let w0 = compositor::proto::req(compositor::proto::COMMIT, 0);
-        crate::sched::ipc_call(self.doorbell, [w0, 0]);
+        let word_0 = bare(Operation::COMMIT).expect("an operation that takes no operand");
+        self.ring_doorbell(word_0, 0);
     }
 
     /// Put `bytes` in the source ring and its count, and ring nothing. The compositor takes them
-    /// at its next frame, whoever rings for it.
+    /// at its next frame, whoever rings for it. By the writer's rule of
+    /// `moho_abi::compositor::input_ring`, the first byte that finds the ring full is dropped, and
+    /// so is every byte after it.
     ///
     /// Name: provisional, minted 2026-12-24 (UTC) by lane/5233-compositor-input-ring.
     pub fn put_typed(&mut self, bytes: &[u8]) {
         let base = mmu::phys_to_virt(self.ring);
+        // SAFETY: inside the ring frame this kernel allocated and shares with the compositor.
+        let consumed = unsafe {
+            core::ptr::read_volatile(
+                (base + input_ring::CONSUMED_OFFSET_BYTES as u64) as *const u32,
+            )
+        };
+        // PAIR: the release fence in `drain_input` in components/src/compositor.rs.
+        fence(Ordering::Acquire);
         for &b in bytes {
-            let at = base
-                + compositor::proto::ring::BYTES
-                + (self.ring_tail % compositor::proto::ring::CAPACITY) as u64;
-            // SAFETY: inside the ring frame this kernel allocated and shares with the compositor.
+            if self.typed.wrapping_sub(consumed) >= input_ring::CAPACITY_BYTES as u32 {
+                break;
+            }
+            let at = base + input_ring::byte_offset_bytes(self.typed) as u64;
+            // SAFETY: inside the ring frame.
             unsafe { core::ptr::write_volatile(at as *mut u8, b) };
-            self.ring_tail = self.ring_tail.wrapping_add(1);
+            self.typed = self.typed.wrapping_add(1);
         }
-        // The bytes must be visible before the tail that advertises them.
-        //
-        // PAIR: `drain_input` in components/src/compositor.rs, which reads `TAIL` and then the
-        // bytes, the single reader of every writer of the ring. The `ipc_call` in `type_bytes`
-        // also orders that producer (the compositor is blocked in `receive_capability` on the
-        // doorbell); see nifeos/record:notes/memory-ordering.md.
-        core::sync::atomic::fence(core::sync::atomic::Ordering::SeqCst);
+        // PAIR: the acquire fence in `drain_input` in components/src/compositor.rs. The `CALL` in
+        // `type_bytes` orders its own frame only; any client's commit drains this ring.
+        fence(Ordering::Release);
         // SAFETY: inside the ring frame.
         unsafe {
             core::ptr::write_volatile(
-                (base + compositor::proto::ring::TAIL) as *mut u32,
-                self.ring_tail,
+                (base + input_ring::PRODUCED_OFFSET_BYTES as u64) as *mut u32,
+                self.typed,
             );
         };
+    }
+
+    /// Play client `i`'s half of a commit, through the direct map: write `damage`, which is
+    /// `(x, y, width, height)`, in its control page, then a release fence, then `sequence`. Rings
+    /// nothing.
+    ///
+    /// Name: provisional, minted 2026-12-25 (UTC) by lane/5220-compositor-refused-flush.
+    pub fn publish_commit(&self, i: usize, sequence: u32, damage: (u32, u32, u32, u32)) {
+        let base = mmu::phys_to_virt(self.client[i]);
+        let store = |offset: usize, value: u32| {
+            // SAFETY: inside the control frame this kernel allocated for client `i`.
+            unsafe { core::ptr::write_volatile((base + offset as u64) as *mut u32, value) };
+        };
+        let (x, y, width, height) = damage;
+        store(control_page::DAMAGE_X_OFFSET_BYTES, x);
+        store(control_page::DAMAGE_Y_OFFSET_BYTES, y);
+        store(control_page::DAMAGE_WIDTH_OFFSET_BYTES, width);
+        store(control_page::DAMAGE_HEIGHT_OFFSET_BYTES, height);
+        // PAIR: the acquire fence in `serve_frame` in components/src/compositor.rs.
+        fence(Ordering::Release);
+        store(control_page::SEQUENCE_OFFSET_BYTES, sequence);
     }
 
     /// Client `i`'s input ring counts, `(consumed, produced)`, read by the kernel through the
@@ -520,24 +557,25 @@ impl Wiring {
     ///
     /// Name: provisional, minted 2026-12-24 (UTC) by lane/5233-compositor-input-ring.
     pub fn input_counts(&self, i: usize) -> (u32, u32) {
-        use moho_abi::compositor::input_ring as layout;
         let base = mmu::phys_to_virt(self.input_ring[i]);
         let count = |offset: usize| {
             // SAFETY: inside the ring frame this kernel allocated for client `i`.
             unsafe { core::ptr::read_volatile((base + offset as u64) as *const u32) }
         };
         (
-            count(layout::CONSUMED_OFFSET_BYTES),
-            count(layout::PRODUCED_OFFSET_BYTES),
+            count(input_ring::CONSUMED_OFFSET_BYTES),
+            count(input_ring::PRODUCED_OFFSET_BYTES),
         )
     }
 
-    /// Ring the doorbell without typing anything: "look at the surfaces". Returns the reply's `r0`.
+    /// Send the doorbell any two words and return the reply's `r0` and `r1`, which are words 0
+    /// and 1 of what `ipc_call` returns. Any two, so that a test can send what no client's code can
+    /// build.
     ///
-    /// The milestone tour uses it; the compositor tests all type something first.
-    #[cfg_attr(any(test, feature = "system_tests"), allow(dead_code))]
-    pub(crate) fn ring_doorbell(&self, operation: u64) -> u64 {
-        crate::sched::ipc_call(self.doorbell, [compositor::proto::req(operation, 0), 0])[0]
+    /// Name: provisional, minted 2026-12-25 (UTC) by lane/5220-compositor-doorbell.
+    pub fn ring_doorbell(&self, word_0: u64, word_1: u64) -> (u64, u64) {
+        let reply = crate::sched::ipc_call(self.doorbell, [word_0, word_1]);
+        (reply[0], reply[1])
     }
 
     /// Spawn a display terminal as window `i`, with exactly a window client's authority plus an

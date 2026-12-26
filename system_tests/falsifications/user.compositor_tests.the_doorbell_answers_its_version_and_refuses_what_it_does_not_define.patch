@@ -1,0 +1,23 @@
+Falsifies `system_tests::user::compositor_tests::the_doorbell_answers_its_version_and_refuses_what_it_does_not_define`.
+
+Architecture: aarch64
+
+The defect: the compositor decodes 0 in place of a request's second word, so it accepts a request
+that sets bits there.
+
+Expected to fail: "the reply to (0x200000000000000, 0x5)", with `left: (0, 0)`. Measured
+2026-12-25 (UTC): red at that assertion.
+
+diff --git a/components/src/compositor.rs b/components/src/compositor.rs
+index 89873d624a..68dc202d97 100644
+--- a/components/src/compositor.rs
++++ b/components/src/compositor.rs
+@@ -406,7 +406,7 @@ fn start(windows: u64, focusable: u64, _arg2: u64) -> ! {
+         // than answered into.
+         let req = receive_request(DOORBELL);
+         // Both words, read before the reply capability is taken.
+-        let request = Request::decode(req.w0, req.w1);
++        let request = Request::decode(req.w0, 0);
+         let reply_slot = req.delivered.into_reply();
+         let (r0, r1) = match request {
+             Ok(Request::VersionQuery) => {

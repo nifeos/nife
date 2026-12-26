@@ -1,0 +1,23 @@
+Falsifies `system_tests::user::display_tests::a_keystroke_from_a_virtual_io_keyboard_becomes_a_terminal_byte`.
+
+Architecture: aarch64
+
+The defect: the keyboard driver lets twice the ring's capacity go unread before it drops a byte, so
+it overwrites bytes the compositor has not taken.
+
+Expected to fail: "the driver put a byte in a full ring". Measured 2026-12-25 (UTC): red at that
+assertion.
+
+diff --git a/components/src/keyboard_driver.rs b/components/src/keyboard_driver.rs
+index e1bf558851..41a25e987a 100644
+--- a/components/src/keyboard_driver.rs
++++ b/components/src/keyboard_driver.rs
+@@ -203,7 +203,7 @@ fn ring_push(produced: &mut u32, byte: u8) {
+     // PAIR: the release fence in `drain_input` in components/src/compositor.rs, before it writes
+     // its consumed count.
+     fence(Ordering::Acquire);
+-    if produced.wrapping_sub(consumed) >= input_ring::CAPACITY_BYTES as u32 {
++    if produced.wrapping_sub(consumed) >= 2 * input_ring::CAPACITY_BYTES as u32 {
+         return;
+     }
+     RING.write_volatile::<u8>(input_ring::byte_offset_bytes(*produced) as u64, byte);

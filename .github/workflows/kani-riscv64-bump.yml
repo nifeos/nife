@@ -19,9 +19,9 @@
 #
 # **Loud when the pin breaks**, the pattern `toolchain-bump.yml`'s `propose` uses for a nightly whose
 # std overlay does not build. Before moving anything it reads the open pull request's `prove the
-# kernel on riscv64` check. If it failed and upstream has nothing newer, the pull request becomes a
-# draft titled for the breakage and this run goes red. A newer head is proposed as usual, ready,
-# since it may be the fix.
+# kernel on riscv64` check and the pin that pull request already proposes. If the check failed and
+# the fork head is still that proposed pin, the pull request becomes a draft titled for the breakage
+# and this run goes red. A newer head is proposed as usual, ready, since it may be the fix.
 #
 # Name: provisional (milestone 1230: the workflow, its job and the branch `toolchain/kani-riscv64-bump`).
 
@@ -93,11 +93,19 @@ jobs:
 
           existing="$(gh pr list --head "$branch" --state open --json number --jq '.[].number')"
           broken=""
+          proposed=""
           if [ -n "$existing" ]; then
             head="$(gh pr view "$existing" --json headRefOid --jq .headRefOid)"
             verdict="$(gh api "repos/${GITHUB_REPOSITORY}/commits/$head/check-runs" -X GET -f check_name="$check" \
-              --jq '[.check_runs[].conclusion] | map(select(. == "failure" or . == "timed_out")) | length')"
-            [ "$verdict" = 0 ] || broken="$head"
+              --jq '[.check_runs[] | select(.conclusion != "skipped")] | sort_by(.started_at) | last | .conclusion | if . == "failure" or . == "timed_out" then 1 else 0 end')"
+            # The pin is read only when the check failed, so that a pull request whose check has not
+            # failed is still pushed again, retitled, readied and armed on each run.
+            if [ "$verdict" != 0 ]; then
+              broken="$head"
+              raw="$(gh api "repos/${GITHUB_REPOSITORY}/contents/.kani-riscv64?ref=$head" \
+                -H 'Accept: application/vnd.github.raw')"
+              proposed="$(printf '%s\n' "$raw" | grep -v '^#' | tr -d '[:space:]')"
+            fi
           fi
 
           # The merge commit script/kani-riscv64-bump makes needs an identity, and this job's own
@@ -105,7 +113,7 @@ jobs:
           git config user.name  "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-          result="$(script/kani-riscv64-bump)"
+          result="$(KANI_PROPOSED_PIN="$proposed" script/kani-riscv64-bump)"
           if [ "$result" = unchanged ]; then
             if [ -n "$broken" ]; then
               gh pr ready "$existing" --undo || true
@@ -143,7 +151,7 @@ jobs:
           in \`.kani-version\` (helpers/kani-pin-check.sh). If that check fails, the next run of this
           workflow makes this pull request a draft titled for the breakage.
 
-          This branch is force-pushed on each run, so it always proposes the newest head."
+          This branch is force-pushed on each run, except when that check has failed and there is no newer head to propose."
           git push --force origin "$branch"
           if [ -z "$existing" ]; then
             gh pr create --head "$branch" --base main --title "$title" --body "$body"

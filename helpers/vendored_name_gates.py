@@ -89,10 +89,14 @@ BUGS:
   `PROSE_ONLY_WORDS`.
 """
 
+import contextlib
+import functools
+import io
 import os
 import re
 import subprocess
 import sys
+import tempfile
 
 sys.dont_write_bytecode = True
 
@@ -108,7 +112,11 @@ import spelled_out  # noqa: E402  (vendored; the spelled-out check)
 import unit_symbols as template_units  # noqa: E402  (vendored; the unit-symbol check)
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+import lint_index  # noqa: E402  (the shared index of derived facts)
 import record_root  # noqa: E402  (where the record is, so NAMING is read there)
+
+RUST_IDENTIFIERS = lint_index.deriver('rust-identifiers', os.path.abspath(__file__),
+                                       rust_names.__file__)
 
 WORDS = rust_names.load_words(os.path.join(TEMPLATE_HELPERS, 'naming_words.toml'))
 SPELLED_OUT = WORDS['spelled_out']
@@ -139,6 +147,11 @@ def identifiers(text):
     """[(line, identifier)] for every identifier in Rust source, comments and strings skipped. A
     lifetime or a label (`'a`, `'outer`) is an identifier after its quote."""
     return [(t.line, t.text) for t in rust_names.tokens(text) if t.kind in ('ident', 'lifetime')]
+
+
+def cached_identifiers(text):
+    """`identifiers(text)` through the shared index, with tuples from stored and computed alike."""
+    return [tuple(pair) for pair in RUST_IDENTIFIERS.lookup(text, lambda: identifiers(text))]
 
 
 def components(identifier):
@@ -194,9 +207,9 @@ CAP_KEPT_NAMES = {
 }
 
 
-def cap_hits(text, path=''):
+def cap_hits(text, path='', read_identifiers=identifiers):
     kept = CAP_KEPT.get(path, (set(), ''))[0] | set(CAP_KEPT_NAMES)
-    return [(line, word) for line, word in identifiers(text)
+    return [(line, word) for line, word in read_identifiers(text)
             if abbreviates(word) and word not in kept]
 
 
@@ -345,9 +358,9 @@ def counts_as_hit(identifier, path=''):
     return not kept_reason(identifier, path)
 
 
-def unit_hits(text, path=''):
+def unit_hits(text, path='', read_identifiers=identifiers):
     out = []
-    for line, word in identifiers(text):
+    for line, word in read_identifiers(text):
         fams = family_of(word)
         if fams and counts_as_hit(word, path):
             out.append((line, fams[0], word))
@@ -440,10 +453,10 @@ def growth(base, file_hits):
     return sum(where.values()), where
 
 
-def check(file_hits, ceiling, over):
+def check(file_hits, ceiling, over, census_hits=None):
     """(the count now, the failures): over the ceiling, or a branch that adds any net."""
     bad = []
-    now = total(census(tracked(), file_hits))
+    now = total(census(tracked(), census_hits or file_hits))
     if now > ceiling:
         bad.append(over.format(now=now, ceiling=ceiling))
     base = merge_base()
@@ -467,6 +480,7 @@ def bank(file_hits, constant, ceiling):
 # --- the cap ratchet --------------------------------------------------------------------------
 
 def cap_selftest():
+    global RUST_IDENTIFIERS
     cases = [
         # (Rust source, the identifiers that must count)
         ('fn f(cap: u64, caps: &[Cap]) -> CAP {}', ['cap', 'caps', 'Cap', 'CAP']),
@@ -504,9 +518,42 @@ def cap_selftest():
     if lines != [5]:
         failed += 1
         print(f'cap selftest: line numbers {lines}, wanted [5]', file=sys.stderr)
+    saved_env = os.environ.get('NIFE_LINT_INDEX')
+    saved_deriver = RUST_IDENTIFIERS
+    try:
+        with tempfile.TemporaryDirectory(prefix='cap-index-') as store:
+            os.environ['NIFE_LINT_INDEX'] = store
+            src = 'let cap = 1; let capacity = 2;\n'
+            want = cap_hits(src)
+            for stage in ('cold', 'warm'):
+                RUST_IDENTIFIERS = lint_index.deriver(
+                    'rust-identifiers', os.path.abspath(__file__), rust_names.__file__)
+                got = cap_hits(src, read_identifiers=cached_identifiers)
+                if got != want:
+                    failed += 1
+                    print(f'cap selftest: {stage} cached cap_hits counted {got}, wanted {want}',
+                          file=sys.stderr)
+                if stage == 'cold':
+                    RUST_IDENTIFIERS.commit()
+                else:
+                    out = io.StringIO()
+                    with contextlib.redirect_stdout(out):
+                        RUST_IDENTIFIERS.report()
+                    reported = out.getvalue().strip()
+                    expected = 'lint-index: rust-identifiers: 1 hit, 0 computed'
+                    if reported != expected:
+                        failed += 1
+                        print(f'cap selftest: warm report {reported!r}, wanted {expected!r}',
+                              file=sys.stderr)
+    finally:
+        RUST_IDENTIFIERS = saved_deriver
+        if saved_env is None:
+            os.environ.pop('NIFE_LINT_INDEX', None)
+        else:
+            os.environ['NIFE_LINT_INDEX'] = saved_env
     if failed:
         return 1
-    print(f'cap selftest: {len(cases) + 2} fixtures')
+    print(f'cap selftest: {len(cases) + 3} fixtures')
     return 0
 
 
@@ -514,10 +561,14 @@ def cap_main(argv):
     if argv and argv[0] == '--selftest':
         return cap_selftest()
     if not argv or argv[0] == '--check':
-        now, bad = check(cap_hits, CAP_CEILING,
-                         '{now:,} identifiers abbreviate capability as cap, over the ceiling of '
-                         f'{{ceiling:,}} in {SELF}. If this branch adds none, main moved past it: '
-                         'rebase, and set the ceiling to the merged count in this change, saying why')
+        now, bad = check(
+            cap_hits, CAP_CEILING,
+            '{now:,} identifiers abbreviate capability as cap, over the ceiling of '
+            f'{{ceiling:,}} in {SELF}. If this branch adds none, main moved past it: '
+            'rebase, and set the ceiling to the merged count in this change, saying why',
+            census_hits=functools.partial(cap_hits, read_identifiers=cached_identifiers))
+        RUST_IDENTIFIERS.commit()
+        RUST_IDENTIFIERS.report()
         if bad:
             print('cap: the tree gained identifiers that abbreviate capability as cap '
                   '(ruled 2026-10-06: capability is not abbreviated as cap):',
@@ -641,11 +692,15 @@ def unit_main(argv):
     if argv and argv[0] == '--selftest':
         return unit_selftest()
     if not argv or argv[0] == '--check':
-        now, bad = check(unit_hits, UNIT_CEILING,
-                         '{now:,} identifiers use a unit symbol the naming ruling does not allow, '
-                         f'over the ceiling of {{ceiling:,}} in {SELF}. If this branch adds none, '
-                         'main moved past it: merge main, and set the ceiling to the merged count '
-                         'in this change, saying why')
+        now, bad = check(
+            unit_hits, UNIT_CEILING,
+            '{now:,} identifiers use a unit symbol the naming ruling does not allow, '
+            f'over the ceiling of {{ceiling:,}} in {SELF}. If this branch adds none, '
+            'main moved past it: merge main, and set the ceiling to the merged count '
+            'in this change, saying why',
+            census_hits=functools.partial(unit_hits, read_identifiers=cached_identifiers))
+        RUST_IDENTIFIERS.commit()
+        RUST_IDENTIFIERS.report()
         if bad:
             print('unit: the tree gained identifiers with a unit symbol the ruling does not allow '
                   '(2026-10-27 UTC):', file=sys.stderr)

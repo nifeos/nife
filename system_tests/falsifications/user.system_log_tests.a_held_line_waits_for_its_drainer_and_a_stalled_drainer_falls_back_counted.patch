@@ -1,0 +1,22 @@
+Falsifies `system_tests::user::system_log_tests::a_held_line_waits_for_its_drainer_and_a_stalled_drainer_falls_back_counted`.
+
+Architecture: aarch64, riscv64, x86_64
+
+The defect: `kernel_log::route` treats a line as direct while the drainer is keeping up, so the
+held line reaches the UART at once instead of waiting for the drainer.
+
+Expected to fail: "a line held for a live drainer reached the UART anyway", on all three
+architectures (confirmed 2026-12-26 UTC).
+
+diff --git a/kernel/src/kernel_log.rs b/kernel/src/kernel_log.rs
+--- a/kernel/src/kernel_log.rs
++++ b/kernel/src/kernel_log.rs
+@@ -216,7 +216,7 @@ pub(crate) fn route(line: &mut Line, s: &str, mut out: impl FnMut(&str)) {
+     };
+     for piece in s.split_inclusive('\n') {
+         if line.len == 0 {
+-            line.direct = !draining(&r);
++            line.direct = true;
+             // A drainer is attached but has stopped: what it had not printed goes out first, so
+             // the reader sees the lines in the order they were written.
+             line.fallback = line.direct && stalled_attached();

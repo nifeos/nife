@@ -215,7 +215,7 @@ pub fn user_address_space_create(region: u64) -> Result<u64, moho_abi::Error> {
 pub fn user_address_space_map(
     name: u64,
     va: u64,
-    phys: u64,
+    phys: PhysicalMemoryAddress,
     flags: Flags,
     under: crate::revoke::PageMapSource,
 ) -> Result<(), MapError> {
@@ -230,7 +230,7 @@ pub fn user_address_space_map(
     // data writes is synced through its direct-map VA (caches are PIPT to the point of
     // unification), or the child fetches the frame's old contents.
     if flags.is_user_executable() {
-        sync_icache(mmu::phys_to_virt(phys), FRAME_BYTES as usize);
+        sync_icache(mmu::phys_to_virt(phys.get()), FRAME_BYTES as usize);
     }
     Ok(())
 }
@@ -322,7 +322,7 @@ pub(crate) fn take_thread_page(name: u64) -> Option<(u8, u64, u64)> {
         if space
             .map_physical(
                 va.get(),
-                frame.physical_address().get(),
+                frame.physical_address(),
                 Flags::user_read_only_data(),
                 crate::revoke::PageMapSource::NoCapability,
             )

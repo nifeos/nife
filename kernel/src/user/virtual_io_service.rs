@@ -381,7 +381,7 @@ fn spawn_net_server(
             crate::memory_region::retype_page(stack_region).expect("no frame for the net stack");
         maps[granted.len() + k] = Mapping {
             va: USER_STACK_VA - (k as u64 + 1) * FRAME_BYTES,
-            phys,
+            phys: phys.get(),
             flags: Flags::user_data(),
         };
     }
@@ -693,7 +693,7 @@ pub(super) fn spawn_stack_client(
         let phys = crate::memory_region::retype_page(cli_stack_region)
             .expect("no frame for the net client");
         m.va = USER_STACK_VA - (k as u64 + 1) * FRAME_BYTES;
-        m.phys = phys;
+        m.phys = phys.get();
     }
     let mut n_maps = NET_CLIENT_STACK_PAGES as usize;
     if let Some(bytes) = blob {
@@ -705,13 +705,13 @@ pub(super) fn spawn_stack_client(
             unsafe {
                 core::ptr::copy_nonoverlapping(
                     chunk.as_ptr(),
-                    crate::arch::mmu::phys_to_virt(phys) as *mut u8,
+                    crate::arch::mmu::phys_to_virt(phys.get()) as *mut u8,
                     chunk.len(),
                 );
             }
             maps[n_maps] = Mapping {
                 va: NET_CLIENT_CATALOG_VA + k as u64 * FRAME_BYTES,
-                phys,
+                phys: phys.get(),
                 flags: Flags::user_read_only_data(),
             };
             n_maps += 1;
@@ -808,7 +808,7 @@ fn spawn_std_net_client(
         let phys = crate::memory_region::retype_page(std_stack_region)
             .expect("no frame for the std net stack");
         m.va = USER_STACK_VA - (k as u64 + 1) * FRAME_BYTES;
-        m.phys = phys;
+        m.phys = phys.get();
     }
 
     let tid = crate::sched::spawn(move || {

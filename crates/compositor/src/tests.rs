@@ -62,19 +62,43 @@ fn an_extent_past_i32_max_clamps_rather_than_wraps() {
     assert_eq!(Rect::new(0, 0, 1, i32::MAX as u32 + 1).bottom(), i32::MAX);
 }
 
-/// **A commit inside the surface is acknowledged plainly, and one past it is reported clipped**,
-/// the per-client feedback the status word exists to carry.
+/// **A commit is whole exactly when its rectangle is empty or inside the surface**, the per-client
+/// feedback the outcome word exists to carry, and what the screen redraws for each.
 #[test]
 fn a_commit_says_whether_its_damage_was_clipped() {
     let win = &SCENE[0];
-    assert_eq!(
-        commit_damage(win, 0, 0, win.w, win.h).1,
-        proto::ctl::STATUS_OK
-    );
-    assert_eq!(
-        commit_damage(win, 0, 0, win.w + 1, win.h).1,
-        proto::ctl::STATUS_CLIPPED
-    );
+    let (w, h) = (win.w, win.h);
+    let all = win.rect();
+    let past_i32 = i32::MAX as u32 + 1;
+    let minus_4 = -4i32 as u32;
+    let rows = [
+        ((0, 0, w, h), (all, true)),
+        ((0, 0, w + 1, h), (all, false)),
+        ((0, 0, w, h + 1), (all, false)),
+        (
+            (1, 0, u32::MAX, h),
+            (Rect::new(win.origin_x + 1, win.origin_y, w - 1, h), false),
+        ),
+        (
+            (0, 1, w, u32::MAX),
+            (Rect::new(win.origin_x, win.origin_y + 1, w, h - 1), false),
+        ),
+        ((minus_4, 0, 8, 8), (EMPTY, false)),
+        ((0, minus_4, 8, 8), (EMPTY, false)),
+        ((past_i32, 0, 8, 8), (EMPTY, false)),
+        ((0, past_i32, 8, 8), (EMPTY, false)),
+        ((w, 0, 8, 8), (EMPTY, false)),
+        ((0, h, 8, 8), (EMPTY, false)),
+        ((u32::MAX, 0, 0, 8), (EMPTY, true)),
+        ((0, u32::MAX, 8, 0), (EMPTY, true)),
+    ];
+    for ((x, y, width, height), expected) in rows {
+        assert_eq!(
+            commit_damage(win, x, y, width, height),
+            expected,
+            "({x}, {y}, {width}, {height})"
+        );
+    }
 }
 
 /// `area` on a rectangle that is neither square nor 2 by 2. Every fixture here was square, and
@@ -536,68 +560,6 @@ fn only_an_on_screen_rectangle_becomes_a_flush() {
     );
 }
 
-/// The control page and the window list fit in one frame each, with no field overlapping another.
-/// Two processes read these offsets from different address spaces; an overlap would be a silent
-/// corruption rather than a compile error.
-#[test]
-fn the_shared_page_layouts_are_consistent() {
-    use proto::{ctl, ring, wlist};
-    let fields = [
-        ctl::MAGIC,
-        ctl::ID,
-        ctl::WIDTH,
-        ctl::HEIGHT,
-        ctl::STRIDE,
-        ctl::STATUS,
-        ctl::SEQ,
-        ctl::ACKED,
-        ctl::DAMAGE_X,
-        ctl::DAMAGE_Y,
-        ctl::DAMAGE_W,
-        ctl::DAMAGE_H,
-    ];
-    for (i, &a) in fields.iter().enumerate() {
-        assert_eq!(a % 4, 0, "field {i} is not 4-byte aligned");
-        for &b in &fields[i + 1..] {
-            assert_ne!(a, b, "two control fields share an offset");
-        }
-        assert!(a + 4 <= 4096, "a control field runs off its page");
-    }
-    assert!(
-        wlist::RECORDS + wlist::RECORD_STRIDE * MAXIMUM_WINDOWS as u64 <= 4096,
-        "the window list does not fit in a page",
-    );
-    assert!(
-        ring::BYTES + ring::CAPACITY as u64 <= 4096,
-        "the input ring does not fit in a page",
-    );
-    assert_eq!(ctl::MAGIC_VALUE, 0x434d_5031);
-}
-
-/// A request word round-trips, and an unknown opcode has a defined answer. The compositor's whole
-/// message vocabulary is three content-free words, which is the point; this pins them.
-#[test]
-fn the_request_words_round_trip() {
-    for operation in [proto::HELLO, proto::COMMIT] {
-        let w = proto::req(operation, 0);
-        assert_eq!(proto::operation(w), operation);
-        assert_eq!(proto::operand(w), 0, "these verbs carry no operand at all");
-    }
-    assert_ne!(proto::HELLO, proto::COMMIT);
-    assert_eq!(proto::EBADOP, -22);
-    // Two verbs, both content-free, is the whole vocabulary. If a third ever arrives, the question
-    // to ask first is whether it needs to know who is calling, because this endpoint cannot say.
-    assert_eq!(
-        proto::COMMIT,
-        2,
-        "the protocol grew a verb without a decision"
-    );
-    // The operand is masked, so it cannot reach the opcode.
-    assert_eq!(proto::req(proto::COMMIT, 5), 0x0200_0000_0000_0005);
-    assert_eq!(proto::operand(proto::req(proto::COMMIT, 5)), 5);
-    assert_eq!(proto::req(proto::COMMIT, u64::MAX), 0x02ff_ffff_ffff_ffff);
-}
-
 /// The scene's coordinates assume this screen.
 #[test]
 fn the_screen_is_the_size_the_scene_was_laid_out_for() {
@@ -635,18 +597,11 @@ fn a_degenerate_rectangle_is_empty() {
     assert_eq!(Rect::new(3, 4, 0, 5).as_flush_rect(), None);
 }
 
-/// The geometry the compositor publishes is exact: stride is width times four with no
-/// padding, and [`MAXIMUM_SURFACE_BYTES`] is the scene's largest surface, byte for byte. These
-/// numbers cross a control page into another process, which paints by them; an
-/// off-by-anything here is a fault in the client's own address space.
+/// [`MAXIMUM_SURFACE_BYTES`] is the scene's largest surface, byte for byte. A client bounds the
+/// geometry it is told by this number; an off-by-anything here is a fault in the client's own
+/// address space.
 #[test]
-fn stride_and_maximum_surface_bytes_are_exact() {
-    assert_eq!(Window::new(8, 8, 64, 32).stride(), 256);
-    assert_eq!(
-        Window::new(0, 0, 1, 1).stride(),
-        4,
-        "one pixel is four bytes"
-    );
+fn maximum_surface_bytes_is_exact() {
     // 72*52*4 = 14,976, 71*56*4 = 15,904, 30*80*4 = 9,600: the second window is the largest.
     assert_eq!(MAXIMUM_SURFACE_BYTES, 15_904);
     assert_eq!(

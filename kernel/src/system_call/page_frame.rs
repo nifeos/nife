@@ -3,7 +3,7 @@
 //! Name: provisional (lane maintainer/near-ceiling-splits, 2026-10-12 UTC), for the module and the
 //! file.
 
-use memory_address_kinds::VirtualCpuAddress;
+use memory_address_kinds::{PhysicalMemoryAddress, VirtualCpuAddress};
 
 use super::address_space::{
     map_refusal, run_end_virtual_address, run_page_virtual_address, unmap_run_prefix,
@@ -83,7 +83,7 @@ pub(super) fn page_frame_map(
         // reclamation)). The source is `phys`, the run's base, which a `REVOKE` scopes by
         // (DECISIONS §132 (what `PageFrame::REVOKE` owes an overlapping run)).
         let recorded = match hold.record_mapping(
-            page_phys,
+            PhysicalMemoryAddress::new(page_phys),
             root,
             page_va,
             flags,
@@ -91,18 +91,21 @@ pub(super) fn page_frame_map(
         ) {
             Ok(recorded) => recorded,
             Err(e) => {
-                unmap_run_prefix(&mut hold, root, phys, va, k);
+                unmap_run_prefix(&mut hold, root, PhysicalMemoryAddress::new(phys), va, k);
                 return Err(map_refusal(e));
             }
         };
         // Each table is recorded as it is retyped: its region need not be this space's, and its
         // `DESTROY` must find the table to cut it out of this walk (`revoke::revoke_region`).
-        if let Err(e) = batch.map(page_va, page_phys, flags, || {
-            hold.retype_table(region, root, page_va)
-        }) {
+        if let Err(e) = batch.map(
+            page_va,
+            PhysicalMemoryAddress::new(page_phys),
+            flags,
+            || hold.retype_table(region, root, page_va),
+        ) {
             // All or nothing, as `MAP_INTO`.
             hold.forget_recorded(root, recorded);
-            unmap_run_prefix(&mut hold, root, phys, va, k);
+            unmap_run_prefix(&mut hold, root, PhysicalMemoryAddress::new(phys), va, k);
             return Err(map_refusal(e));
         }
     }

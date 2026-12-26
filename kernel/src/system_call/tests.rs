@@ -1,4 +1,4 @@
-use memory_address_kinds::VirtualCpuAddress;
+use memory_address_kinds::{PhysicalMemoryAddress, VirtualCpuAddress};
 
 use super::*;
 use crate::arch::mmu;
@@ -27,17 +27,17 @@ fn a_partly_mapped_run_is_rolled_all_the_way_back() {
     let second = crate::memory_region::retype_page(frame_region).expect("retype 1");
     let third = crate::memory_region::retype_page(frame_region).expect("retype 2");
     assert_eq!(
-        second,
-        base + page_tables::PAGE_SIZE,
+        second.get(),
+        base.get() + page_tables::PAGE_SIZE,
         "run must be contiguous"
     );
     assert_eq!(
-        third,
-        second + page_tables::PAGE_SIZE,
+        third.get(),
+        second.get() + page_tables::PAGE_SIZE,
         "run must be contiguous"
     );
     let frame_slot = sched::grant(crate::capability_object::page_frame_run_capability(
-        base,
+        base.get(),
         crate::capability_object::page_frame_run_len(3),
         crate::capability_object::INTERFACE_RIGHTS,
     ))
@@ -147,7 +147,9 @@ fn a_slice_maps_only_its_window() {
     .expect("the slice maps");
     assert_eq!(
         mmu::translate_at(root, va).map(|(phys, _)| phys),
-        Some(base + 2 * page_tables::PAGE_SIZE),
+        Some(PhysicalMemoryAddress::new(
+            base + 2 * page_tables::PAGE_SIZE
+        )),
         "the slice mapped its own page",
     );
     for off in [va - page_tables::PAGE_SIZE, va + page_tables::PAGE_SIZE] {
@@ -450,11 +452,13 @@ fn unmap_answers_0_when_only_one_half_finds_something() {
     let (va, next) = (0x40_0000u64, 0x40_0000u64 + page_tables::PAGE_SIZE);
     let mut pages = [0; 2];
     for (page, at) in pages.iter_mut().zip([va, next]) {
-        *page = crate::memory_region::retype_page(frame_region).expect("no frame");
+        *page = crate::memory_region::retype_page(frame_region)
+            .expect("no frame")
+            .get();
         crate::user::user_address_space_map(
             name,
             at,
-            *page,
+            PhysicalMemoryAddress::new(*page),
             page_tables::Flags::user_data(),
             crate::revoke::PageMapSource::NoCapability,
         )
@@ -466,7 +470,11 @@ fn unmap_answers_0_when_only_one_half_finds_something() {
     }
 
     // A page with no record.
-    crate::revoke::hold().forget_mapping(pages[0], root, VirtualCpuAddress::new(va));
+    crate::revoke::hold().forget_mapping(
+        PhysicalMemoryAddress::new(pages[0]),
+        root,
+        VirtualCpuAddress::new(va),
+    );
     assert!(
         !listed(root, VirtualCpuAddress::new(va)),
         "premise: the record of va is gone"
@@ -536,7 +544,7 @@ fn map_into_a_space_whose_region_is_spent_is_out_of_memory() {
     let frame_region = crate::memory_region::create(1).expect("no frame region");
     let page = crate::memory_region::retype_page(frame_region).expect("no frame");
     let frame_slot = sched::grant(crate::capability_object::page_frame_capability(
-        page,
+        page.get(),
         crate::capability_object::INTERFACE_RIGHTS,
     ))
     .expect("grant the frame");
@@ -587,15 +595,15 @@ fn a_rolled_back_run_leaves_no_record_past_its_first_page() {
     let second = crate::memory_region::retype_page(frame_region).expect("retype 1");
     let third = crate::memory_region::retype_page(frame_region).expect("retype 2");
     assert_eq!(
-        (second, third),
+        (second.get(), third.get()),
         (
-            base + page_tables::PAGE_SIZE,
-            base + 2 * page_tables::PAGE_SIZE
+            base.get() + page_tables::PAGE_SIZE,
+            base.get() + 2 * page_tables::PAGE_SIZE
         ),
         "run must be contiguous"
     );
     let frame_slot = sched::grant(crate::capability_object::page_frame_run_capability(
-        base,
+        base.get(),
         crate::capability_object::page_frame_run_len(3),
         crate::capability_object::INTERFACE_RIGHTS,
     ))
@@ -640,7 +648,7 @@ fn a_rolled_back_run_leaves_no_record_past_its_first_page() {
         crate::revoke::PageMapSource::NoCapability,
     )
     .expect("the other page maps");
-    crate::revoke::revoke_page_frame_run(base, 3, None).expect("an unchecked revoke refused");
+    crate::revoke::revoke_page_frame_run(base.get(), 3, None).expect("an unchecked revoke refused");
     assert_eq!(
         mmu::translate_at(root, va + page_tables::PAGE_SIZE).map(|(phys, _)| phys),
         Some(other),
@@ -666,12 +674,12 @@ fn page_frame_map_refuses_a_run_that_ends_past_the_user_half() {
     let base = crate::memory_region::retype_page(frame_region).expect("retype 0");
     let second = crate::memory_region::retype_page(frame_region).expect("retype 1");
     assert_eq!(
-        second,
-        base + page_tables::PAGE_SIZE,
+        second.get(),
+        base.get() + page_tables::PAGE_SIZE,
         "run must be contiguous"
     );
     let frame_slot = sched::grant(crate::capability_object::page_frame_run_capability(
-        base,
+        base.get(),
         crate::capability_object::page_frame_run_len(2),
         crate::capability_object::INTERFACE_RIGHTS,
     ))

@@ -375,11 +375,15 @@ def load(root):
                           "--exclude-standard"], capture_output=True, text=True, check=True).stdout
     files = [p for p in out.split("\0") if p and os.path.isfile(os.path.join(root, p))]
 
+    cached = {}
+
     def read(rel):
-        try:
-            return open(os.path.join(root, rel), errors="replace").read()
-        except (FileNotFoundError, IsADirectoryError):
-            return None
+        if rel not in cached:
+            try:
+                cached[rel] = open(os.path.join(root, rel), errors="replace").read()
+            except (FileNotFoundError, IsADirectoryError):
+                cached[rel] = None
+        return cached[rel]
     read = name_census.rules_at_pin(read, root)
     records, _problems, _missing, unblocked = name_census.census(files, read)
     manifests = {os.path.dirname(p): read(p) for p in files
@@ -419,7 +423,7 @@ def _boundary_of(path, boundary):
     return None
 
 
-def virtio_problems(paths, sources, boundary=None):
+def virtio_problems(paths, sources, boundary=None, stripper=name_crossings.strip):
     """Each place a name says `virtio`, as `path: why` strings; empty when there is none.
 
     `paths` is every tracked path, `sources` maps a Rust path to its text. A boundary entry that
@@ -443,7 +447,7 @@ def virtio_problems(paths, sources, boundary=None):
             used.add(key)
             continue
         allowed = entry[1] if entry else frozenset()
-        stripped = name_crossings.strip(sources[path] or "")
+        stripped = stripper(sources[path] or "")
         for number, line in enumerate(stripped.split("\n"), 1):
             for m in _IDENTIFIER.finditer(line):
                 word = m.group(0)
@@ -461,7 +465,7 @@ def virtio_problems(paths, sources, boundary=None):
     return bad
 
 
-def run_virtio_check(root):
+def run_virtio_check(root, stripper=name_crossings.strip):
     out = subprocess.run(["git", "-C", root, "ls-files", "-z"], capture_output=True, text=True,
                          check=True).stdout
     paths = [p for p in out.split("\0") if p]
@@ -469,7 +473,7 @@ def run_virtio_check(root):
     for p in paths:
         if p.endswith(".rs") and os.path.isfile(os.path.join(root, p)):
             sources[p] = open(os.path.join(root, p), errors="replace").read()
-    bad = virtio_problems(paths, sources)
+    bad = virtio_problems(paths, sources, stripper=stripper)
     if bad:
         print("names: `virtio` is spelled `virtual_io` (design/naming/acronyms-and-abbreviations.md):",
               file=sys.stderr)
@@ -928,14 +932,18 @@ def main(argv):
     from_kept, from_ruled = block_exemptions(records)
     KEPT.update(from_kept)
     RULED.update(from_ruled)
-    reach = name_crossings.Reach(manifests, sources)
+    stripper = name_crossings.cached_strip if mode == "--check" else name_crossings.strip
+    reach = name_crossings.Reach(manifests, sources, stripper=stripper)
     cands = candidates(records, unblocked, sources)
     kept = candidates(records, unblocked, sources, ratified=True)
     british = british_of(c[1] for c in cands + kept)
     rows = survey(cands, sources, manifests, british, reach)
     if mode == "--check":
         status = run_check(root, rows_of(rows), {f"{c[2]}::{c[1]}" for c in cands})
-        return run_virtio_check(root) or status
+        status = run_virtio_check(root, stripper=stripper) or status
+        name_crossings.RUST_STRIP.commit()
+        name_crossings.RUST_STRIP.report()
+        return status
     if mode in ("--bank", "--init"):
         path = os.path.join(root, BASELINE)
         if mode == "--init" and os.path.exists(path):

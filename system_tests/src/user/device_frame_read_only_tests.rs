@@ -52,7 +52,7 @@ fn assert_read_only_device(root: PhysicalMemoryAddress, page: u64, after: &str) 
     let mapped = mmu::translate_at(root, VA);
     assert!(
         matches!(mapped, Some((phys, flags))
-            if phys == page && flags.is_device() && !flags.is_writable()),
+            if phys == PhysicalMemoryAddress::new(page) && flags.is_device() && !flags.is_writable()),
         "{after}, the page is not mapped device-typed and read-only to its frame: {mapped:?}",
     );
 }
@@ -71,9 +71,9 @@ fn a_read_only_device_frame_maps_read_only_and_refuses_more() {
     let root = crate::user::user_address_space_root(name).expect("no root");
     let space = sched::grant(address_space_capability(name, INTERFACE_RIGHTS)).expect("grant");
     let page = crate::memory_region::retype_page(region).expect("no frame");
-    let reader = sched::grant(device_frame_capability(page, Rights::READ)).expect("grant");
-    let neither = sched::grant(device_frame_capability(page, Rights::GRANT)).expect("grant");
-    let writer = sched::grant(device_frame_capability(page, Rights::ALL)).expect("grant");
+    let reader = sched::grant(device_frame_capability(page.get(), Rights::READ)).expect("grant");
+    let neither = sched::grant(device_frame_capability(page.get(), Rights::GRANT)).expect("grant");
+    let writer = sched::grant(device_frame_capability(page.get(), Rights::ALL)).expect("grant");
 
     for (slot, how, what) in [
         (
@@ -111,13 +111,13 @@ fn a_read_only_device_frame_maps_read_only_and_refuses_more() {
         reader,
     )
     .expect("MAP_INTO refused a device frame with READ");
-    assert_read_only_device(root, page, "after MAP_INTO with READ");
+    assert_read_only_device(root, page.get(), "after MAP_INTO with READ");
     assert_eq!(
         call(space, address_space::MAP_INTO, VA, 0, writer),
         Err(Error::BadPointer),
         "a WRITE capability remapped the read-only device page in place",
     );
-    assert_read_only_device(root, page, "after the refused remap");
+    assert_read_only_device(root, page.get(), "after the refused remap");
 
     for s in [writer, neither, reader, space] {
         let _ = sched::delete_current_capability(s);
@@ -138,10 +138,10 @@ fn a_write_through_a_read_only_device_page_faults() {
     lay_out(region, name, READER_STUB, false);
     let page = crate::memory_region::retype_page(region).expect("no frame");
     // SAFETY: as `word`; nothing maps the frame yet.
-    unsafe { core::ptr::write_volatile(mmu::phys_to_virt(page) as *mut u64, SENTINEL) };
+    unsafe { core::ptr::write_volatile(mmu::phys_to_virt(page.get()) as *mut u64, SENTINEL) };
     let space = sched::grant(address_space_capability(name, INTERFACE_RIGHTS)).expect("grant");
     let given = sched::grant(address_space_capability(name, Rights::WRITE)).expect("grant");
-    let reader = sched::grant(device_frame_capability(page, Rights::READ)).expect("grant");
+    let reader = sched::grant(device_frame_capability(page.get(), Rights::READ)).expect("grant");
     call(
         space,
         address_space::MAP_INTO,
@@ -166,7 +166,7 @@ fn a_write_through_a_read_only_device_page_faults() {
         wait_for(2, || !sched::is_thread_present(tid)),
         "the reader kept running: its store through the read-only device page went through, \
          and the frame now holds {:#x}",
-        word(page),
+        word(page.get()),
     );
     assert_eq!(
         fault_since(faults),
@@ -179,7 +179,7 @@ fn a_write_through_a_read_only_device_page_faults() {
         "the reader faulted at VA, but not as a refused write to a page it could read",
     );
     assert_eq!(
-        word(page),
+        word(page.get()),
         SENTINEL,
         "the refused write still changed the frame"
     );

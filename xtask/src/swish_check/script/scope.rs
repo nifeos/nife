@@ -246,10 +246,10 @@ pub(super) const LINES: &[Line] = &[
     line(0, "swish -c 'wc < scopes/count.txt'", &["1 2 12"]),
     // **A slice of its own, named by `memory=<pages>`** (nifeos/nife#4784, J7): the parent asks the
     // spawn service for it, which admits it against the console's ceiling. The 200/600
-    // `std_exerciser` pair is one job the child holds itself, with no redirection (a redirection's
-    // stages come from the service's job pool and never meet the child's room check): at 200 the
-    // child refuses it for room, 200 less its 46 fixed pages leaving 154, and at 600 it runs. The
-    // `wc` line shows the service accepts a slice other than 448; a slice past the ceiling is
+    // `std_exerciser` pair is one job the child holds itself; a redirection's or pipeline's
+    // stages are held from the child's budget too, and meet its line room check (below): at 200
+    // the child refuses it for room, 200 less its 46 fixed pages leaving 154, and at 600 it runs.
+    // The `wc` line shows the service accepts a slice other than 448; a slice past the ceiling is
     // refused before the request is sent; and one below the least slice is malformed at the prompt.
     line(
         0,
@@ -306,10 +306,51 @@ pub(super) const LINES: &[Line] = &[
     // **The other session still runs** after the child refused at its own ceiling.
     line(0, "echo console-runs", &["console-runs"]),
     // **A `std` program inside a child** (nifeos/nife#4824, J9): the child shell opens `README.md`
-    // from its caretaker and pipes it through `mdr`, a `std` program from the service's job pool,
+    // from its caretaker and pipes it through `mdr`, a `std` program held from the child's budget,
     // to `wc`. The seed holds `hello world\nhello world\n`; `mdr` reflows it to one line of four
-    // words in 26 bytes, its two bytes of indent included, the same rendering `gate.txt` has.
-    line(0, "swish -c 'mdr README.md | wc'", &["1 4 26"]),
+    // words in 26 bytes, its two bytes of indent included, the same rendering `gate.txt` has. At
+    // the default 448-page slice the line's held stages need 452 pages (8 pipe, 384 `mdr`, 60 `wc`)
+    // and the child has 402 for a line, so it is refused before a file opens; `--pass memory=600`
+    // gives it 554 for a line and runs it.
+    line(
+        0,
+        "swish -c 'mdr README.md | wc' || echo refused",
+        &[
+            "refused: this line's stages need 452 pages and an isolated child has 402 for a line; nothing was run",
+            "refused",
+        ],
+    ),
+    line(
+        0,
+        "swish -c --pass memory=600 'mdr README.md | wc'",
+        &["1 4 26"],
+    ),
+    // **A `2>` pipeline line's regions come back** (nifeos/nife#5393, #5394): the first command goes
+    // through `run_pipeline` (a line with a `2>` is not plain), carves 68 pages (8 for the pipe
+    // region, 60 for `date`) and retypes one page for the diagnostics endpoint; `mdr`'s 384-page
+    // region fits only if the 68 came back.
+    line(
+        0,
+        "swish -c --pass clock 'date 2> scopes/e ; mdr README.md'",
+        &["UTC", "hello world hello world"],
+    ),
+    // **A refused stage ends its `2>` stream and gives its region back**: the stage is refused
+    // before it is built, so the prompt answers and `mdr`'s region fits.
+    line(
+        0,
+        "swish -c 'date 2> scopes/f ; mdr README.md'",
+        &[
+            "could not spawn (clock not passed to this child)",
+            "hello world hello world",
+        ],
+    ),
+    // **Three refused held jobs return their regions**: this child has 154 pages for jobs, so three
+    // stranded 60-page regions leave no room for `free` (`finish_held`, nifeos/nife#5394).
+    line(
+        0,
+        "swish -c --pass memory=200 'date ; date ; date ; free'",
+        &["could not spawn (clock not passed to this child)", "Yours:"],
+    ),
     // **A `^C` inside a child leaves the parent's ledger as it was** (nifeos/nife#4824, J9): the
     // console's `free` row before the child and after its `^C` are compared whole by the
     // `interrupted_child_ledger_failure` verdict, so the ceiling, the charge and the free figure

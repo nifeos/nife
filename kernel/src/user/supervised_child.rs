@@ -17,7 +17,7 @@
 //!
 //! Name: provisional, minted 2026-10-24 (UTC) by milestone/944-self-test-supervision-and-teardown.
 
-use memory_address_kinds::VirtualCpuAddress;
+use memory_address_kinds::{PhysicalMemoryAddress, VirtualCpuAddress};
 
 use super::*;
 use crate::capability_object::Capability;
@@ -140,7 +140,7 @@ pub fn code_page(region: u64, code: &[u32]) -> Option<u64> {
         return None;
     }
     let phys = crate::memory_region::retype_page(region)?;
-    let va = mmu::phys_to_virt(phys);
+    let va = mmu::phys_to_virt(phys.get());
     // SAFETY: `retype_page` hands back a whole frame carved from `region` for this caller alone,
     // and the direct map names every RAM page, so the slice is the frame and nothing aliases it.
     let page = unsafe {
@@ -148,7 +148,7 @@ pub fn code_page(region: u64, code: &[u32]) -> Option<u64> {
     };
     page[..code.len()].copy_from_slice(code);
     sync_icache(va, size_of_val(code));
-    Some(phys)
+    Some(phys.get())
 }
 
 /// **Build a child from `stub` with its whole world in `region`, and start it.** [`build`], then
@@ -191,7 +191,7 @@ pub fn build(
     user_address_space_map(
         aspace,
         CODE_ADDRESS,
-        code_phys,
+        PhysicalMemoryAddress::new(code_phys),
         Flags::user_code(),
         crate::revoke::PageMapSource::NoCapability,
     )

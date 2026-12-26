@@ -209,7 +209,9 @@ pub fn spawn_elf_child_builder(
             space
                 .map_physical(
                     INITIAL_RAMDISK_VIRTUAL_ADDRESS.get() + i * FRAME_BYTES,
-                    initial_ramdisk_start + i * FRAME_BYTES,
+                    memory_address_kinds::PhysicalMemoryAddress::new(
+                        initial_ramdisk_start + i * FRAME_BYTES,
+                    ),
                     Flags::user_read_only_data(),
                     crate::revoke::PageMapSource::NoCapability,
                 )
@@ -344,7 +346,7 @@ fn run_with(image: &[u8], spawn: Spawn, device: Option<DeviceRun>, own_space: Op
         space
             .map_physical(
                 m.va,
-                m.phys,
+                memory_address_kinds::PhysicalMemoryAddress::new(m.phys),
                 m.flags,
                 crate::revoke::PageMapSource::NoCapability,
             )
@@ -355,7 +357,7 @@ fn run_with(image: &[u8], spawn: Spawn, device: Option<DeviceRun>, own_space: Op
             space
                 .map_physical(
                     d.va + k * FRAME_BYTES,
-                    d.phys + k * FRAME_BYTES,
+                    memory_address_kinds::PhysicalMemoryAddress::new(d.phys + k * FRAME_BYTES),
                     d.flags,
                     crate::revoke::PageMapSource::NoCapability,
                 )

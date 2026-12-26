@@ -222,9 +222,6 @@ what it did, including the kernel's one wait point that made the first one hard,
 - A page's last line and the shell's next `$ ` prompt can interleave under contention: an
   accepted interim display race, not a confinement or correctness failure, tracked at milestone 151
   (notification objects). See nifeos/record:notes/tail-output-narrowing.md.
-- A screen-narrowed child is invisible to a concurrent `ps`/`pgrep` for its short life, though
-  nothing leaks. Both entries are in full in
-  [documentation/narrowing-bugs.md](https://github.com/nifeos/record/blob/main/notes/documentation/narrowing-bugs.md).
 - **No pager, and the reason is authority rather than effort.** Paging needs a keypress; a keypress
   needs `moho_abi::terminal::Operation::READ_LINE`; and that opcode rides on the terminal endpoint
   whose read side *is* the keyboard. The spawn protocol has no way to hand a child the right to read

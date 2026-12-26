@@ -144,7 +144,7 @@ fn address_space_layout_into(
             match space.map_physical_held(
                 &mut hold,
                 page_va,
-                page_phys,
+                PhysicalMemoryAddress::new(page_phys),
                 flags,
                 crate::revoke::PageMapSource::Capability(phys),
             ) {
@@ -161,7 +161,7 @@ fn address_space_layout_into(
                 }
                 // All or nothing: undo what this run mapped before it failed.
                 Err(e) => {
-                    unmap_run_prefix(&mut hold, root, phys, va, k);
+                    unmap_run_prefix(&mut hold, root, PhysicalMemoryAddress::new(phys), va, k);
                     return Err(map_refusal(e));
                 }
             }
@@ -265,13 +265,13 @@ pub(super) fn map_refusal(e: page_tables::MapError) -> Error {
 pub(super) fn unmap_run_prefix(
     hold: &mut crate::revoke::MappingHold,
     root: PhysicalMemoryAddress,
-    phys: u64,
+    phys: PhysicalMemoryAddress,
     va: VirtualCpuAddress,
     mapped: u64,
 ) {
     for k in 0..mapped {
         let (page_phys, page_va) = (
-            phys + k * page_tables::PAGE_SIZE,
+            PhysicalMemoryAddress::new(phys.get() + k * page_tables::PAGE_SIZE),
             run_page_virtual_address(va, k),
         );
         mmu::unmap_user_at(root, page_va);

@@ -97,13 +97,13 @@ fn a_suspended_user_thread_stands_still_and_resumes_with_its_registers() {
     let region = crate::memory_region::create(16).expect("no region");
     let name = user_address_space_create(region).expect("no address space");
     let none = crate::revoke::PageMapSource::NoCapability;
-    let code = code_page(region, SPINNER);
+    let code = memory_address_kinds::PhysicalMemoryAddress::new(code_page(region, SPINNER));
     user_address_space_map(name, CODE_VA, code, Flags::user_code(), none).expect("map code");
     let stack = crate::memory_region::retype_page(region).expect("no stack frame");
     user_address_space_map(name, STACK_VA, stack, Flags::user_data(), none).expect("map stack");
     let page = crate::memory_region::retype_page(region).expect("no data frame");
     // SAFETY: a frame retyped for this test alone, named through the direct map.
-    unsafe { core::ptr::write_bytes(mmu::phys_to_virt(page) as *mut u64, 0, 2) };
+    unsafe { core::ptr::write_bytes(mmu::phys_to_virt(page.get()) as *mut u64, 0, 2) };
     user_address_space_map(name, VA, page, Flags::user_data(), none).expect("map the data");
 
     let given = sched::grant(capability(Object::AddressSpace(name), Rights::WRITE)).expect("grant");
@@ -120,7 +120,7 @@ fn a_suspended_user_thread_stands_still_and_resumes_with_its_registers() {
     .expect("CONFIGURE");
     sched::start_thread_control_block(tid, [VA, 0, 0, 0]).expect("start");
     assert!(
-        wait_for(5, || word(page, 0) > 1000),
+        wait_for(5, || word(page.get(), 0) > 1000),
         "the spinner never ran"
     );
     // Long enough that a count restarted from zero would still be below the frozen value when the
@@ -142,25 +142,33 @@ fn a_suspended_user_thread_stands_still_and_resumes_with_its_registers() {
         call(tcb, moho_abi::thread_control_block::SUSPEND, [0; 3]),
         Ok(0)
     );
-    let frozen = word(page, 0);
+    let frozen = word(page.get(), 0);
     let_time_pass(20, || {});
-    assert_eq!(word(page, 0), frozen, "a suspended thread went on counting");
+    assert_eq!(
+        word(page.get(), 0),
+        frozen,
+        "a suspended thread went on counting"
+    );
 
     assert_eq!(
         call(tcb, moho_abi::thread_control_block::RESUME, [0; 3]),
         Ok(0)
     );
     let mut lowest = u64::MAX;
-    let_time_pass(50, || lowest = lowest.min(word(page, 0)));
+    let_time_pass(50, || lowest = lowest.min(word(page.get(), 0)));
     assert!(
         lowest >= frozen,
         "the count fell to {lowest} from {frozen}: RESUME lost the thread's registers",
     );
     assert!(
-        wait_for(5, || word(page, 0) > frozen + 1000),
+        wait_for(5, || word(page.get(), 0) > frozen + 1000),
         "a resumed thread did not run on"
     );
-    assert_eq!(word(page, 1), 1, "RESUME re-ran the thread from its entry");
+    assert_eq!(
+        word(page.get(), 1),
+        1,
+        "RESUME re-ran the thread from its entry"
+    );
 
     // `kill -9` on a stopped job: the region comes back with its thread suspended, not running.
     assert_eq!(
