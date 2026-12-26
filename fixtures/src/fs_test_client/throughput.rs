@@ -18,11 +18,10 @@ use crate::channel::{FILE, REPORT, STAGE_WRITE, WINDOW, fail, open, put_page, re
 /// It is `file_system::MAXIMUM_TRANSFER_BYTES`, a `usize`, so the narrowing loses nothing.
 const UNIT_LENGTH: usize = fixture::throughput::UNIT_BYTES as usize;
 
-/// The filesystem throughput benchmark (milestone 38, DECISIONS §34 (RedoxFS is the primary
-/// filesystem, on three conditions) condition 2): six self-timed
-/// phases over one file, each reported as `[ticks, transfers, phase]`, which the bench boot prints
-/// as `fs_seq_write`, `fs_seq_read`, `fs_rand_read`, `fs_record_read`, `fs_rand_write` and
-/// `fs_payload_fill`.
+/// The filesystem throughput benchmark (milestone 38, DECISIONS §34 (ext4 is the primary filesystem
+/// and the launch store) condition 2): six self-timed phases over one file, each reported as
+/// `[ticks, transfers, phase]`, which the bench boot prints as `fs_seq_write`, `fs_seq_read`,
+/// `fs_rand_read`, `fs_record_read`, `fs_rand_write` and `fs_payload_fill`.
 ///
 /// One request moves at most `file_system::MAXIMUM_TRANSFER_BYTES` bytes (`tp::UNIT_BYTES`), and each phase
 /// moves `tp::TOTAL_BYTES` whatever the unit is. The write phase runs first because it creates the file. Random

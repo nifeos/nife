@@ -22,13 +22,13 @@ under this patch too, at its first assertion: it takes the run's last page from 
 function, so a wrapped end lies below a page the run holds. Its second assertion stays
 green, because Kani assumes an assertion's condition for the code after it.
 
-Region: 1 src/system_call/address_space.rs run_end_virtual_address sha256:e1bcd5b23dd30f62ccdc7292ef71666be8c55189a85ebfab9dd42a0a32db0188
+Region: 1 src/system_call/address_space.rs run_end_virtual_address sha256:759c8eeedff5086a7eaeb6d3667d79be7dd7770ef9f5b68883b2791b2aca51d6
 
 diff --git a/src/system_call/address_space.rs b/src/system_call/address_space.rs
 index 5006d51eba..7eb9e4816c 100644
 --- a/src/system_call/address_space.rs
 +++ b/src/system_call/address_space.rs
-@@ -223,7 +223,7 @@
+@@ -230,7 +230,7 @@
      va: VirtualCpuAddress,
      count: u64,
  ) -> Option<VirtualCpuAddress> {
