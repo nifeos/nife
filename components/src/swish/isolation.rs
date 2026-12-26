@@ -201,7 +201,7 @@ struct ChildRegion {
 /// ([`spawn_protocol::is_shell_child_answer`]). `budget` is this shell's copy of the child's
 /// budget, destroyed here whatever happens, once the child is reaped or torn down.
 ///
-/// Every job inside a child is held now (milestone 933): a faulted job reports on the child
+/// Every job inside a child is held now (milestone 933 (every job is built the way a supervised job is)): a faulted job reports on the child
 /// shell's own exit endpoint, so no fault reaches this parent's result endpoint and there is no
 /// relay to keep. `script/swish-check --fault-relay` gates the held job's and held stage's faults
 /// on their own endpoint.

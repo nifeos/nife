@@ -3,7 +3,7 @@
 //! `>` and a `<`, which this shell serves itself. One of the modules §273 (the shell program
 //! becomes a directory of modules) lays out. See nifeos/record:notes/pipes/the-shell-side.md.
 //!
-//! Every stage of a pipeline is held the way a plain job is held (milestone 933): its region comes
+//! Every stage of a pipeline is held the way a plain job is held (milestone 933 (every job is built the way a supervised job is)): its region comes
 //! from this shell's budget, its output, fault and death arrive on the exit endpoint, and its
 //! pages go back when the shell collects it. There is no screen-narrowed tail any more, and the
 //! job pool no longer builds pipeline stages.
@@ -157,7 +157,7 @@ pub(super) fn run_pipeline(
         return;
     }
 
-    // **Every stage is held from this shell's budget** (milestone 933): its region, its `--mem`
+    // **Every stage is held from this shell's budget** (milestone 933 (every job is built the way a supervised job is)): its region, its `--mem`
     // grant and the pipe region all count against the line's room in an isolated child, and the
     // child refuses a line whose stages need more than its slice before opening any file.
     let mut region_pages = [0u64; line::MAXIMUM_STAGES];
