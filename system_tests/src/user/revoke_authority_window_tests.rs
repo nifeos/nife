@@ -109,11 +109,11 @@ fn a_device_revoke_whose_capability_was_taken_back_takes_nothing() {
     static REPORT: Report = Report::new();
     let region = crate::memory_region::create(2).expect("no region");
     let phys = crate::memory_region::retype_page(region).expect("no page to name as a device");
-    let device = crate::capability_object::device_frame_capability(phys, Rights::ALL);
+    let device = crate::capability_object::device_frame_capability(phys.get(), Rights::ALL);
     let mine = sched::grant(device).expect("this thread could not be granted the device");
 
     let (premise, answer, kept) = round(&REPORT, device, moho_abi::page_frame::REVOKE, || {
-        crate::revoke::revoke_device_from_others(phys, core::num::NonZeroU64::MIN, None)
+        crate::revoke::revoke_device_from_others(phys.get(), core::num::NonZeroU64::MIN, None)
             .expect("an unchecked take-back refused");
         mine
     });
@@ -151,13 +151,13 @@ fn a_frame_revoke_whose_capability_was_revoked_spares_a_later_holder() {
     let region = crate::memory_region::create(2).expect("no region");
     let phys = crate::memory_region::retype_page(region).expect("no page");
     let frame = crate::capability_object::page_frame_run_capability(
-        phys,
+        phys.get(),
         crate::capability_object::page_frame_run_len(1),
         Rights::ALL,
     );
 
     let (premise, answer, kept) = round(&REPORT, frame, moho_abi::page_frame::REVOKE, || {
-        crate::revoke::revoke_page_frame(phys);
+        crate::revoke::revoke_page_frame(phys.get());
         sched::grant(frame).expect("this thread could not be granted the frame afresh")
     });
 

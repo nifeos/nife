@@ -9,7 +9,8 @@
 //! and each client's control page and surface; it holds no device, interrupt, DMA authority or
 //! physical address. Nothing in a doorbell message is trusted. It makes no call to any client, so
 //! a client that never takes its input stalls nothing, and a client may ring the doorbell at any
-//! moment (`moho_abi::compositor`, "Input"). What can still stop it is its display driver. See
+//! moment (`moho_abi::compositor`, "Input"). What can still stop the compositor is a display driver
+//! that never answers. A flush the display refuses is a refused `COMMIT`. See
 //! nifeos/record:notes/compositor.md.
 //!
 //! Name: ratified 2026-07-30 (calef, DECISIONS §39, landed by milestone 46), replacing `compd`.
@@ -195,7 +196,7 @@ fn publish(n: usize, focus: u32) {
         wr32(r + window_list::RECORD_HEIGHT_OFFSET_BYTES as u64, win.h);
     }
     // PAIR: the acquire fence after the magic load in the capture role of fixtures/src/window.rs.
-    // No rendezvous covers this list.
+    // A holder of this list may have no doorbell, so only the fence orders it.
     fence(Ordering::Release);
     write_magic(
         WLIST_VA + window_list::MAGIC_OFFSET_BYTES as u64,
@@ -204,10 +205,11 @@ fn publish(n: usize, focus: u32) {
 }
 
 /// Put `damage` on the screen: `FLUSH`, the same request `painter` made, through the same
-/// endpoint. The driver copies those pixels into the device's resource and shows them.
-fn flush(damage: Rect) {
+/// endpoint. The driver copies those pixels into the device's resource and shows them. A refused or
+/// malformed reply is `Err(Code::InputOutputError)`.
+fn flush(damage: Rect) -> Result<(), Code> {
     let Some((x, y, w, h)) = damage.as_flush_rect() else {
-        return; // nothing on screen changed; asking the driver to flush nothing is a refused request
+        return Ok(()); // nothing on screen changed; asking the driver to flush nothing is a refused request
     };
     // The pixels must be visible to whoever reads them next: the GPU driver in another address
     // space, and through it a device. A release fence is the portable way to say that (it lowers to
@@ -223,11 +225,7 @@ fn flush(damage: Rect) {
         die(E_FLUSH)
     };
     let (r0, r1) = call(DISPLAY, graphics::flush(rectangle), 0);
-    if graphics::acknowledged(r0, r1).is_err() {
-        // The driver refuses a rectangle outside the surface rather than clamping it, so this is our
-        // arithmetic being wrong, not the driver being difficult. Fail loudly.
-        die(E_FLUSH);
-    }
+    graphics::acknowledged(r0, r1).map_err(|_| Code::InputOutputError)
 }
 
 /// What this process keeps about input from one frame to the next.
@@ -326,13 +324,15 @@ fn drain_input(focusable: usize, input: &mut Input) {
 /// The caller is blocked in `CALL` throughout, which is what makes reading a client's pixels safe
 /// without a lock: the client that rang cannot be writing while we read. A client that rang *for*
 /// another client's damage gains nothing, since it is still only its own control page it can write.
+///
+/// On an `Err` from [`paint`] no control page and no `last_seq` is written.
 fn serve_frame(
     n: usize,
     focusable: usize,
     input: &mut Input,
     last_seq: &mut [u32],
     committed: &mut [bool],
-) {
+) -> Result<(), Code> {
     drain_input(focusable, input);
 
     let mut damage = compositor::EMPTY;
@@ -350,8 +350,9 @@ fn serve_frame(
         // The acquire half of each client's release (nifeos/record:notes/shared-page-audit.md finding 7):
         // without it a fresh sequence can be read beside the previous frame's pixels.
         // PAIR: each client's release fence in fixtures/src/window.rs and components/src/display_terminal.rs
-        // (milestone 43 (a second security audit)), between the pixel/rectangle stores and the
-        // sequence store loaded above.
+        // (milestone 43 (a second security audit)), and `publish_commit`'s in
+        // kernel/src/user/compositor_service.rs, between the pixel/rectangle stores and the sequence
+        // store loaded above.
         fence(Ordering::Acquire);
 
         // The client's rectangle is **untrusted input**: `commit_damage` clips it to the surface the
@@ -374,7 +375,7 @@ fn serve_frame(
     }
 
     if !damage.is_empty() {
-        paint(n, damage, committed);
+        paint(n, damage, committed)?;
     }
 
     for (i, (seq, outcome)) in read
@@ -389,12 +390,13 @@ fn serve_frame(
         wr32(c + control_page::ACKNOWLEDGED_OFFSET_BYTES as u64, seq);
         last_seq[i] = seq;
     }
+    Ok(())
 }
 
 /// Composite `damage` and put it on the screen. A client that has never committed contributes an
 /// **empty** source, so it is not drawn: before anyone has painted, the screen is the background, not
 /// whatever the surfaces happened to hold.
-fn paint(n: usize, damage: Rect, committed: &[bool]) {
+fn paint(n: usize, damage: Rect, committed: &[bool]) -> Result<(), Code> {
     let mut srcs: [&[u32]; compositor::MAXIMUM_WINDOWS] = [&[]; compositor::MAXIMUM_WINDOWS];
     for (i, s) in srcs.iter_mut().enumerate().take(n) {
         if committed[i] {
@@ -402,7 +404,7 @@ fn paint(n: usize, damage: Rect, committed: &[bool]) {
         }
     }
     compositor::composite(screen(), &srcs[..n], n, damage);
-    flush(damage);
+    flush(damage)
 }
 
 user_mode_runtime::program_entry!(start);
@@ -436,7 +438,9 @@ fn start(windows: u64, focusable: u64, _arg2: u64) -> ! {
     // full-screen flush in the program's life. Nobody has committed, so no window is drawn: the screen
     // a spawner sees before its clients run is exactly the background, which is a picture a test can
     // predict rather than "whatever was in those frames".
-    paint(n, Rect::screen(), &committed);
+    if paint(n, Rect::screen(), &committed).is_err() {
+        die(E_FLUSH);
+    }
 
     send(
         REPORT,
@@ -462,8 +466,10 @@ fn start(windows: u64, focusable: u64, _arg2: u64) -> ! {
             }
             Ok(Request::Hello) => (0, 0),
             Ok(Request::Commit) => {
-                serve_frame(n, focusable, &mut input, &mut last_seq, &mut committed);
-                (0, 0)
+                match serve_frame(n, focusable, &mut input, &mut last_seq, &mut committed) {
+                    Ok(()) => (0, 0),
+                    Err(code) => refusal(code),
+                }
             }
             // `Request` is non-exhaustive: an operation a later `moho_abi` adds is one this
             // compositor does not serve.

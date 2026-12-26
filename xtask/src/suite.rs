@@ -1438,7 +1438,7 @@ fn hvf_machine_starts() -> bool {
 
 /// **Drive the scanout referee from its own thread** until the flag this returns is cleared; the
 /// join hands the referee back for its report.
-fn watch_the_scanout(
+pub(crate) fn watch_the_scanout(
     referee: Option<ScanoutReferee>,
 ) -> (
     std::sync::Arc<AtomicBool>,

@@ -247,11 +247,9 @@ pub(crate) fn flush_tlb(va: VirtualCpuAddress) {
 }
 
 /// Translate a kernel virtual address through the live kernel tables.
-pub fn translate(va: u64) -> Option<(u64, Flags)> {
+pub fn translate(va: u64) -> Option<(PhysicalMemoryAddress, Flags)> {
     let _guard = KERNEL_MMU.lock();
-    kernel_mapper()
-        .translate(VirtualCpuAddress::new(va))
-        .map(|(pa, flags)| (pa.get(), flags))
+    kernel_mapper().translate(VirtualCpuAddress::new(va))
 }
 
 /// **Is this kernel address mapped, asked without taking a lock?**

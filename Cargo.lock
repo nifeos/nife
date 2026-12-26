@@ -158,9 +158,8 @@ dependencies = [
 
 [[package]]
 name = "capability_table"
-version = "0.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "303edd76fff7178edb568c3eedfd6b1554de362c7b5e411cddf38cf963e5f1af"
+version = "0.2.0-pre.1"
+source = "git+https://github.com/partsfoundry/capability_table?tag=v0.2.0-pre.1#48d763bb488238a6433a5431317fea6a788e7bf3"
 
 [[package]]
 name = "capability_witness_contract"
@@ -377,8 +376,8 @@ dependencies = [
 
 [[package]]
 name = "designware_ethernet_quality_of_service"
-version = "0.1.0-pre.7"
-source = "git+https://github.com/partsfoundry/designware_ethernet_quality_of_service?rev=ad35f4df18ca91721244bbfa96a42ccd86895195#ad35f4df18ca91721244bbfa96a42ccd86895195"
+version = "0.1.0-pre.8"
+source = "git+https://github.com/partsfoundry/designware_ethernet_quality_of_service?tag=v0.1.0-pre.8#2554e852baa5fa62e7ff7626ba06470a98433d74"
 dependencies = [
  "ethernet_link_state",
  "ethernet_physical_layer_device",
@@ -794,8 +793,8 @@ dependencies = [
 
 [[package]]
 name = "jh7110_watchdog"
-version = "0.2.0"
-source = "git+https://github.com/partsfoundry/jh7110_watchdog?rev=495b30c0fdd041125279871f6744091d8ad07fb4#495b30c0fdd041125279871f6744091d8ad07fb4"
+version = "0.2.0-pre.1"
+source = "git+https://github.com/partsfoundry/jh7110_watchdog?rev=2cfa193fc20e1cf219e26072a775fd1fdc04f08e#2cfa193fc20e1cf219e26072a775fd1fdc04f08e"
 dependencies = [
  "device_tree_blob",
  "jh7110_clock_and_reset",

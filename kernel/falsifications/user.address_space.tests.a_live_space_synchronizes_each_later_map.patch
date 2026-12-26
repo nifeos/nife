@@ -7,13 +7,12 @@ The defect removes the step from `map_at`, so a map into a live space runs nothi
 Expected to fail: "a map into a live space ran no step".
 
 diff --git a/kernel/src/user/address_space.rs b/kernel/src/user/address_space.rs
-index ff64cff9cb..1fde0ec12a 100644
 --- a/kernel/src/user/address_space.rs
 +++ b/kernel/src/user/address_space.rs
-@@ -331,11 +331,6 @@ impl AddressSpace {
-             PhysicalMemoryAddress::new(phys),
-             flags,
-         );
+@@ -332,11 +332,6 @@ impl AddressSpace {
+         };
+ 
+         let result = mapper.map(VirtualCpuAddress::new(va), phys, flags);
 -        if self.live {
 -            mmu::synchronize_user_tables();
 -            #[cfg(test)]

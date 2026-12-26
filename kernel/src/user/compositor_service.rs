@@ -520,8 +520,7 @@ impl Wiring {
             self.typed = self.typed.wrapping_add(1);
         }
         // PAIR: the acquire fence in `drain_input` in components/src/compositor.rs. The `CALL` in
-        // `type_bytes` orders the bytes only for the frame it asks for; another client's commit
-        // drains this ring with no rendezvous. See nifeos/record:notes/memory-ordering.md.
+        // `type_bytes` orders its own frame only; any client's commit drains this ring.
         fence(Ordering::Release);
         // SAFETY: inside the ring frame.
         unsafe {
@@ -530,6 +529,27 @@ impl Wiring {
                 self.typed,
             );
         };
+    }
+
+    /// Play client `i`'s half of a commit, through the direct map: write `damage`, which is
+    /// `(x, y, width, height)`, in its control page, then a release fence, then `sequence`. Rings
+    /// nothing.
+    ///
+    /// Name: provisional, minted 2026-12-25 (UTC) by lane/5220-compositor-refused-flush.
+    pub fn publish_commit(&self, i: usize, sequence: u32, damage: (u32, u32, u32, u32)) {
+        let base = mmu::phys_to_virt(self.client[i]);
+        let store = |offset: usize, value: u32| {
+            // SAFETY: inside the control frame this kernel allocated for client `i`.
+            unsafe { core::ptr::write_volatile((base + offset as u64) as *mut u32, value) };
+        };
+        let (x, y, width, height) = damage;
+        store(control_page::DAMAGE_X_OFFSET_BYTES, x);
+        store(control_page::DAMAGE_Y_OFFSET_BYTES, y);
+        store(control_page::DAMAGE_WIDTH_OFFSET_BYTES, width);
+        store(control_page::DAMAGE_HEIGHT_OFFSET_BYTES, height);
+        // PAIR: the acquire fence in `serve_frame` in components/src/compositor.rs.
+        fence(Ordering::Release);
+        store(control_page::SEQUENCE_OFFSET_BYTES, sequence);
     }
 
     /// Client `i`'s input ring counts, `(consumed, produced)`, read by the kernel through the

@@ -94,15 +94,17 @@ pub const KERNEL_VA_BASE: u64 = 0xffff_0000_0000_0000;
 
 /// **Where kernel thread stacks live, virtually** (`thread.rs`'s `STACK_AREA`).
 ///
-/// Deliberately far above the direct map, so a stack address can never collide with the virtual
-/// *name* of a physical one. 64 GiB up: RAM will not reach there for a while.
+/// The top gigabyte of the high half, from `0xffff_ffff_c000_0000` to the end of the address space
+/// (2^64). The direct map would name physical `[THREAD_STACK_AREA_PHYSICAL_BASE,
+/// DIRECT_MAP_LIMIT)` here, so `direct_map_address_is_own` refuses that range and `initialize`
+/// refuses RAM in it; RAM crossing physical 64 GiB maps normally.
 ///
 /// Name: provisional (milestone 161 (the `x86_64` kernel port)): this was a portable expression in
 /// `thread.rs` (`KERNEL_VA_BASE | 0x10_0000_0000`) until `x86_64` arrived, where the expression is
 /// not merely wrong but a no-op -- `KERNEL_VA_BASE` there already has every bit of `0x10_0000_0000`
 /// set, so the OR yielded the kernel image's own base and every kernel thread stack would have been
 /// mapped over `.text`. Rule 1 says an architecture's addresses live under `arch/`; this is that.
-pub const THREAD_STACK_AREA: u64 = KERNEL_VA_BASE | 0x0000_0010_0000_0000;
+pub const THREAD_STACK_AREA: u64 = KERNEL_VA_BASE | 0x0000_ffff_c000_0000;
 
 /// A physical address, as the kernel names it.
 ///
@@ -113,6 +115,61 @@ pub const fn phys_to_virt(pa: u64) -> u64 {
 
 pub const fn virt_to_phys(va: u64) -> u64 {
     va & !KERNEL_VA_BASE
+}
+
+/// The first physical address the 48-bit kernel half cannot name: at or above it two physical
+/// addresses share a direct-map address.
+pub(crate) const DIRECT_MAP_LIMIT: u64 = 1 << 48;
+
+/// The span the thread-stack area occupies: one gigabyte.
+const THREAD_STACK_AREA_BYTES: u64 = 1 << 30;
+
+/// The physical base whose direct-map addresses overlap [`THREAD_STACK_AREA`].
+const THREAD_STACK_AREA_PHYSICAL_BASE: u64 = THREAD_STACK_AREA - KERNEL_VA_BASE;
+
+/// Whether the physical range `[physical_start, physical_end)` overlaps the physical range whose
+/// direct-map addresses are [`THREAD_STACK_AREA`].
+const fn overlaps_thread_stack_area(physical_start: u64, physical_end: u64) -> bool {
+    physical_start < THREAD_STACK_AREA_PHYSICAL_BASE + THREAD_STACK_AREA_BYTES
+        && physical_end > THREAD_STACK_AREA_PHYSICAL_BASE
+}
+
+// Thread stacks fit in the area the constant above bounds.
+const _: () = assert!(
+    crate::sched::MAXIMUM_THREADS as u64 * crate::thread::STACK_SLOT_SPAN
+        <= THREAD_STACK_AREA_BYTES
+);
+
+/// Whether the direct map gives the physical range `[physical_start, physical_end)` an address of
+/// its own: the range ends at or below [`DIRECT_MAP_LIMIT`], where [`phys_to_virt`] is exact, and
+/// its direct-map address does not overlap the thread-stack area ([`THREAD_STACK_AREA`] is the
+/// direct-map name of physical [`THREAD_STACK_AREA_PHYSICAL_BASE`] onward).
+///
+/// Name: provisional, minted by lane nifeos/nife#5401 (2026-12-26 UTC). The same name on all
+/// three architectures.
+pub(crate) const fn direct_map_address_is_own(physical_start: u64, physical_end: u64) -> bool {
+    physical_end <= DIRECT_MAP_LIMIT && !overlaps_thread_stack_area(physical_start, physical_end)
+}
+
+/// Whether the RAM region `[start, start + size)` overlaps the physical range whose direct-map
+/// addresses are [`THREAD_STACK_AREA`].
+fn ram_region_collides_with_the_thread_stack_area(start: u64, size: u64) -> bool {
+    overlaps_thread_stack_area(start, start.saturating_add(size))
+}
+
+/// Panic if any RAM region collides with the thread-stack area in the direct map.
+///
+/// Called first in [`initialize`], before any frame is mapped. See `THREAD_STACK_AREA`.
+fn refuse_ram_colliding_with_the_thread_stack_area() {
+    for (start, size) in memory::ram_regions() {
+        let end = start.saturating_add(size);
+        assert!(
+            !ram_region_collides_with_the_thread_stack_area(start, size),
+            "RAM {start:#x}..{end:#x} overlaps the physical range {:#x}..{:#x} whose direct-map addresses are the thread-stack area at {THREAD_STACK_AREA:#x}: thread-stack collision with the direct map (arch/aarch64/mmu.rs)",
+            THREAD_STACK_AREA_PHYSICAL_BASE,
+            THREAD_STACK_AREA_PHYSICAL_BASE + THREAD_STACK_AREA_BYTES,
+        );
+    }
 }
 
 /// The PL011. Mapped as **device** memory, and that word is load-bearing.
@@ -138,6 +195,7 @@ pub fn phys_to_ptr(pa: PhysicalMemoryAddress) -> *mut PageTable {
 /// Name: provisional. Spelled out under the `init` ruling of 2026-10-26 (UTC), in
 /// nifeos/record:design/naming/acronyms-and-abbreviations.md.
 pub fn initialize() {
+    refuse_ram_colliding_with_the_thread_stack_area();
     let root = memory::alloc()
         .expect("no frame for the root page table")
         .physical_address();
@@ -398,6 +456,10 @@ fn direct_map(
     if pa_end <= pa_start {
         return Ok(());
     }
+    assert!(
+        direct_map_address_is_own(pa_start, pa_end),
+        "{pa_start:#x}..{pa_end:#x} has no address of its own in the direct map"
+    );
     let len = (pa_end - pa_start).next_multiple_of(PAGE_SIZE);
     let largest = if flags.is_device() {
         PageSize::FourKibibytes
@@ -703,13 +765,16 @@ pub fn current_user_root() -> PhysicalMemoryAddress {
 ///
 /// Revocation (§13 (capability revocation)) calls it for every holder's space, so `root` is
 /// explicit; the registry forgets a root before its tables are freed, so it is always live.
-pub(crate) fn unmap_user_at(root: PhysicalMemoryAddress, va: VirtualCpuAddress) -> Option<u64> {
+pub(crate) fn unmap_user_at(
+    root: PhysicalMemoryAddress,
+    va: VirtualCpuAddress,
+) -> Option<PhysicalMemoryAddress> {
     // SAFETY: `root` is a live L0 table built with `Half::Low`; the direct map makes `phys_to_ptr`
     // valid; `unmap` allocates nothing.
     let mut mapper = unsafe { Mapper::<_, _, Aarch64>::new(root, Half::Low, || None, phys_to_ptr) };
     let (pa, flush) = mapper.unmap(va).ok()?;
     flush.flush(flush_tlb);
-    Some(pa.get())
+    Some(pa)
 }
 
 /// **Unmap many user pages of one space and invalidate once, by its tag**, for a caller that takes
@@ -765,11 +830,13 @@ pub(crate) fn cut_user_table(
 /// arbitrary root rather than the installed one, so revocation (and its tests) can inspect another
 /// address space, and, for milestone 126 (who else is running) and DECISIONS §114 (`pmap` gets its
 /// listing). Reads the tables in memory; touches no register.
-pub fn translate_at(root: PhysicalMemoryAddress, va: u64) -> Option<(u64, Flags)> {
+pub fn translate_at(
+    root: PhysicalMemoryAddress,
+    va: u64,
+) -> Option<(PhysicalMemoryAddress, Flags)> {
     // SAFETY: `root` is an L0 table; the direct map makes `phys_to_ptr` valid.
     let mapper = unsafe { Mapper::<_, _, Aarch64>::new(root, Half::Low, || None, phys_to_ptr) };
-    let (pa, flags) = mapper.translate(VirtualCpuAddress::new(va))?;
-    Some((pa.get(), flags))
+    mapper.translate(VirtualCpuAddress::new(va))
 }
 
 /// **The first page mapped at or above `cursor` in the user tables at `root`, reading at most
@@ -810,7 +877,7 @@ impl UserMapBatch {
     pub(crate) fn map(
         &mut self,
         va: VirtualCpuAddress,
-        phys: u64,
+        phys: PhysicalMemoryAddress,
         flags: Flags,
         mut alloc: impl FnMut() -> Option<u64>,
     ) -> Result<(), MapError> {
@@ -820,7 +887,7 @@ impl UserMapBatch {
         // SAFETY: as `map_current_user_page_frame`.
         let mut mapper =
             unsafe { Mapper::<_, _, Aarch64>::new(root, Half::Low, alloc, phys_to_ptr) };
-        mapper.map(va, PhysicalMemoryAddress::new(phys), flags)?;
+        mapper.map(va, phys, flags)?;
         self.lo = self.lo.min(va.get());
         self.hi = self.hi.max(va.get() + PAGE_SIZE);
         Ok(())
@@ -844,7 +911,7 @@ impl Drop for UserMapBatch {
 /// keep the kernel out of the allocation entirely.
 pub(crate) fn map_current_user_page_frame(
     va: VirtualCpuAddress,
-    phys: u64,
+    phys: PhysicalMemoryAddress,
     flags: Flags,
     mut alloc: impl FnMut() -> Option<u64>,
 ) -> Result<(), MapError> {
@@ -854,7 +921,7 @@ pub(crate) fn map_current_user_page_frame(
     // SAFETY: `root` is the live low-half table this thread owns; Half::Low refuses a high
     // address; the direct map makes `phys_to_ptr` valid for any page `alloc` returns.
     let mut mapper = unsafe { Mapper::<_, _, Aarch64>::new(root, Half::Low, alloc, phys_to_ptr) };
-    mapper.map(va, PhysicalMemoryAddress::new(phys), flags)?;
+    mapper.map(va, phys, flags)?;
 
     synchronize_new_leaf();
     Ok(())
@@ -1000,14 +1067,13 @@ pub(crate) fn is_enabled() -> bool {
 /// Ask the live **kernel** page tables what a high virtual address maps to.
 ///
 /// Reads `TTBR1_EL1` back out of the hardware, so tests check the tables the CPU walks.
-pub fn translate(va: u64) -> Option<(u64, Flags)> {
+pub fn translate(va: u64) -> Option<(PhysicalMemoryAddress, Flags)> {
     let root = ttbr1_root();
 
     // SAFETY: TTBR1_EL1 holds the root we installed, and the direct map makes `phys_to_ptr`
     // valid.
     let mapper = unsafe { Mapper::<_, _, Aarch64>::new(root, Half::High, || None, phys_to_ptr) };
-    let (pa, flags) = mapper.translate(VirtualCpuAddress::new(va))?;
-    Some((pa.get(), flags))
+    mapper.translate(VirtualCpuAddress::new(va))
 }
 
 /// **Is this kernel address mapped, asked without taking a lock?**
@@ -1027,13 +1093,12 @@ pub fn is_mapped(va: u64) -> bool {
 /// Reads `TTBR0_EL1`, so it answers for whichever address space is installed right now, which
 /// is either a process's or the empty reserved table.
 #[cfg_attr(not(any(test, feature = "system_tests")), allow(dead_code))] // the address-space tests are the only callers
-pub fn translate_user(va: u64) -> Option<(u64, Flags)> {
+pub fn translate_user(va: u64) -> Option<(PhysicalMemoryAddress, Flags)> {
     let root = ttbr0_root();
 
     // SAFETY: TTBR0_EL1 holds a root we installed, and the direct map makes `phys_to_ptr` valid.
     let mapper = unsafe { Mapper::<_, _, Aarch64>::new(root, Half::Low, || None, phys_to_ptr) };
-    let (pa, flags) = mapper.translate(VirtualCpuAddress::new(va))?;
-    Some((pa.get(), flags))
+    mapper.translate(VirtualCpuAddress::new(va))
 }
 
 /// The boot banner's MMU line. Its only caller is the banner in `main.rs`, which the test build and
@@ -1086,6 +1151,17 @@ mod tests {
     //!
     //! `translate` reads `TTBR1_EL1` back out of the hardware, so these inspect the tables the CPU
     //! is *actually walking*, not a copy of what we intended.
+
+    /// A physical address one gigabyte above the top of every RAM region this machine described,
+    /// for tests that need a spare page outside the direct map. Read from the machine, since a
+    /// fixed address that is not RAM on a small machine is RAM on a large one.
+    fn a_physical_address_outside_every_ram_region() -> u64 {
+        let top = crate::memory::ram_regions()
+            .map(|(start, size)| start + size)
+            .max()
+            .expect("a booted kernel has at least one RAM region");
+        top + (1 << 30)
+    }
 
     /// The MMU is on, and we are still alive to say so.
     #[test_case]
@@ -1156,7 +1232,7 @@ mod tests {
         );
 
         let (pa, flags) = crate::arch::mmu::translate(va).expect("frame is NOT in the direct map");
-        assert_eq!(pa, frame.physical_address().get());
+        assert_eq!(pa, frame.physical_address());
         assert!(flags.is_writable());
 
         // And it is real memory: write through the virtual name, read it back.
@@ -1206,7 +1282,7 @@ mod tests {
         let (pa, flags) = mmu::translate(mmu::text_start()).expect(".text is not mapped");
         assert_eq!(
             pa,
-            mmu::virt_to_phys(mmu::text_start()),
+            memory_address_kinds::PhysicalMemoryAddress::new(mmu::virt_to_phys(mmu::text_start())),
             ".text maps to the wrong frame"
         );
 
@@ -1266,7 +1342,7 @@ mod tests {
         let va = mmu::phys_to_virt(frame.physical_address().get());
         let (pa, flags) = mmu::translate(va).expect("allocated frame is NOT MAPPED");
 
-        assert_eq!(pa, frame.physical_address().get());
+        assert_eq!(pa, frame.physical_address());
         assert!(flags.is_writable());
         assert!(!flags.is_kernel_executable(), "RAM is executable");
 
@@ -1287,9 +1363,8 @@ mod tests {
         const PATTERN_A: u64 = 0xaaaa_aaaa_aaaa_aaaa;
         const PATTERN_B: u64 = 0xbbbb_bbbb_bbbb_bbbb;
 
-        // A high-half address well away from the direct map: physical 0xff00_0000 is not RAM
-        // (RAM is 0x4000_0000..0x5000_0000), so nothing is mapped here.
-        let test_va = mmu::KERNEL_VA_BASE | 0xff00_0000;
+        // A direct-map name one gigabyte above the top of RAM, so nothing is mapped here.
+        let test_va = mmu::phys_to_virt(a_physical_address_outside_every_ram_region());
         assert_eq!(
             mmu::translate(test_va),
             None,
@@ -1352,6 +1427,53 @@ mod tests {
         crate::memory::free(b);
     }
 
+    /// The test covers RAM at 1 GiB for 66 GiB crossing physical 64 GiB, and that the thread-stack
+    /// area is the top gigabyte of the high half. It covers the constants and predicates only and
+    /// not the call in `initialize`.
+    ///
+    /// Falsification: replayable `kernel/falsifications/arch.aarch64.mmu.tests.ram_crossing_64_gibibytes_does_not_collide_with_the_thread_stack_area.patch`
+    #[test_case]
+    fn ram_crossing_64_gibibytes_does_not_collide_with_the_thread_stack_area() {
+        assert_ne!(
+            super::THREAD_STACK_AREA,
+            super::phys_to_virt(64 << 30),
+            "the thread-stack area is the direct-map name of physical 64 GiB"
+        );
+        let start = 1 << 30;
+        let size = 66 << 30;
+        assert!(
+            super::direct_map_address_is_own(start, start + size),
+            "RAM crossing physical 64 GiB has no direct-map address of its own"
+        );
+        assert!(
+            !super::ram_region_collides_with_the_thread_stack_area(start, size),
+            "RAM crossing physical 64 GiB was refused"
+        );
+        let base = super::THREAD_STACK_AREA_PHYSICAL_BASE;
+        let bytes = super::THREAD_STACK_AREA_BYTES;
+        assert!(
+            super::ram_region_collides_with_the_thread_stack_area(base - bytes, 2 * bytes),
+            "RAM reaching the reserved top gigabyte was not refused"
+        );
+        assert_eq!(
+            base + bytes,
+            super::DIRECT_MAP_LIMIT,
+            "the thread-stack area is not the top gigabyte of the direct map's range"
+        );
+        assert!(
+            !super::overlaps_thread_stack_area(0, base),
+            "a region ending at the thread-stack area was refused"
+        );
+        assert!(
+            super::overlaps_thread_stack_area(base, base + 0x1000),
+            "a region starting at the thread-stack area was not refused"
+        );
+        assert!(
+            !super::overlaps_thread_stack_area(base + bytes, base + bytes + 0x1000),
+            "a region starting just past the thread-stack area was refused"
+        );
+    }
+
     /// Changing a mapping is forced through break-before-make.
     #[test_case]
     fn the_kernel_mapper_refuses_to_overwrite() {
@@ -1360,7 +1482,7 @@ mod tests {
 
         use crate::arch::mmu;
 
-        let va = mmu::KERNEL_VA_BASE | 0xfe00_0000;
+        let va = mmu::phys_to_virt(a_physical_address_outside_every_ram_region());
         let f = crate::memory::alloc().unwrap();
 
         mmu::map_page(

@@ -9,7 +9,8 @@
 
 /// **One line this gate types, what it must answer, and how many jobs it runs.**
 ///
-/// `jobs` counts the children the progenitor builds from its job pool, one per program stage, so
+/// `jobs` counts the program stages the shell runs, one per program stage (the shell holds each
+/// stage's region from its budget, rather than the progenitor building it from a job pool), so
 /// `wc gate.txt | wc` is two and `builtin | program` one. It is zero for a builtin, a `caps`
 /// preview, a refusal at the prompt, an image the installed-programs table refuses, and a
 /// supervised job (`interrupt_heeder`, `interrupt_ignorer`). It has no default, and the summary's

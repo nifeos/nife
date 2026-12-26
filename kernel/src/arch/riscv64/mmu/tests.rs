@@ -108,7 +108,7 @@ fn the_direct_map_reaches_physical_memory() {
     );
 
     let (pa, flags) = crate::arch::mmu::translate(va).expect("frame is NOT in the direct map");
-    assert_eq!(pa, frame.physical_address().get());
+    assert_eq!(pa, frame.physical_address());
     assert!(flags.is_writable());
 
     // SAFETY: the allocator just gave us this frame exclusively.
@@ -121,6 +121,63 @@ fn the_direct_map_reaches_physical_memory() {
     }
 
     crate::memory::free(frame);
+}
+
+/// The direct-map check accepts a range inside the device window, where `phys_to_virt` names it
+/// through `DEVICE_WINDOW_VA`. Asked of the check itself, not through `adopt`, so nothing is
+/// mapped.
+///
+/// Falsification: replayable `kernel/falsifications/arch.riscv64.mmu.tests.the_direct_map_check_accepts_the_device_window.patch`
+#[test_case]
+fn the_direct_map_check_accepts_the_device_window() {
+    let start = super::DEVICE_WINDOW_PA;
+    assert!(
+        super::direct_map_address_is_own(start, start + 0x1000),
+        "a range inside the device window was refused"
+    );
+}
+
+/// The test covers RAM at 1 GiB for 66 GiB crossing physical 64 GiB, and that the thread-stack
+/// area is the gigabyte below the device window, where the direct map ends. It covers the constants
+/// and predicates only and not the call in `initialize`.
+///
+/// Falsification: replayable `kernel/falsifications/arch.riscv64.mmu.tests.ram_crossing_64_gibibytes_does_not_collide_with_the_thread_stack_area.patch`
+#[test_case]
+fn ram_crossing_64_gibibytes_does_not_collide_with_the_thread_stack_area() {
+    assert_ne!(
+        super::THREAD_STACK_AREA,
+        super::phys_to_virt(64 << 30),
+        "the thread-stack area is the direct-map name of physical 64 GiB"
+    );
+    let start = 1 << 30;
+    let size = 66 << 30;
+    assert!(
+        super::direct_map_address_is_own(start, start + size),
+        "RAM crossing physical 64 GiB has no direct-map address of its own"
+    );
+    assert!(
+        super::is_nameable(start, start + size),
+        "RAM crossing physical 64 GiB is outside the direct map"
+    );
+    assert_eq!(
+        super::DIRECT_MAP_LIMIT,
+        254 << 30,
+        "the direct map limit is not 254 GiB"
+    );
+    assert_eq!(
+        super::DIRECT_MAP_LIMIT,
+        super::THREAD_STACK_AREA - super::KERNEL_VA_BASE,
+        "the direct map does not end at the thread-stack area"
+    );
+    assert_eq!(
+        super::phys_to_virt(super::DIRECT_MAP_LIMIT),
+        super::THREAD_STACK_AREA,
+        "the first physical address past the direct map does not name the thread-stack area"
+    );
+    assert!(
+        !super::is_nameable(super::DIRECT_MAP_LIMIT, super::DIRECT_MAP_LIMIT + 0x1000),
+        "the physical range whose direct-map name is the thread-stack area is nameable"
+    );
 }
 
 /// The guard page is unmapped and the pages either side of it are mapped, so a linker-script edit
@@ -155,7 +212,7 @@ fn kernel_text_is_executable_and_not_writable() {
     let (pa, flags) = mmu::translate(mmu::text_start()).expect(".text is not mapped");
     assert_eq!(
         pa,
-        mmu::virt_to_phys(mmu::text_start()),
+        memory_address_kinds::PhysicalMemoryAddress::new(mmu::virt_to_phys(mmu::text_start())),
         ".text maps to the wrong frame"
     );
 
@@ -214,7 +271,7 @@ fn an_allocated_frame_is_reachable_through_the_mmu() {
     let va = mmu::phys_to_virt(frame.physical_address().get());
     let (pa, flags) = mmu::translate(va).expect("allocated frame is NOT MAPPED");
 
-    assert_eq!(pa, frame.physical_address().get());
+    assert_eq!(pa, frame.physical_address());
     assert!(flags.is_writable());
     assert!(!flags.is_kernel_executable(), "RAM is executable");
 

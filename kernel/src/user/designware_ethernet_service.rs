@@ -586,8 +586,9 @@ fn spawn_server(image: &'static [u8], listen_grant: u64, found: Found) -> Wiring
     let dma_page = found.dma_page;
     let mut stack_frames = [0u64; NET_SERVER_STACK_PAGES as usize];
     for frame in &mut stack_frames {
-        *frame =
-            crate::memory_region::retype_page(stack_region).expect("no frame for the net stack");
+        *frame = crate::memory_region::retype_page(stack_region)
+            .expect("no frame for the net stack")
+            .get();
     }
 
     let tid = crate::sched::spawn(move || {

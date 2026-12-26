@@ -126,9 +126,9 @@
 <text class="mut" x="582.4" y="342" font-size="10" text-anchor="middle">2026W51</text>
 <text class="fg val" x="582.4" y="90.6" font-size="10" text-anchor="middle">1288</text>
 <rect class="seg s0" x="612.6" y="308.9" width="29.8" height="15.1"><title>2026W52, Closed (removed, superseded or refused): 85</title></rect>
-<rect class="seg s1" x="612.6" y="203.9" width="29.8" height="105.0"><title>2026W52, Built: 592</title></rect>
-<rect class="seg s2" x="612.6" y="184.4" width="29.8" height="19.5"><title>2026W52, Partial: 110</title></rect>
-<rect class="seg s3" x="612.6" y="95.9" width="29.8" height="88.5"><title>2026W52, Not started: 499</title></rect>
+<rect class="seg s1" x="612.6" y="203.2" width="29.8" height="105.7"><title>2026W52, Built: 596</title></rect>
+<rect class="seg s2" x="612.6" y="184.3" width="29.8" height="19.0"><title>2026W52, Partial: 107</title></rect>
+<rect class="seg s3" x="612.6" y="95.9" width="29.8" height="88.3"><title>2026W52, Not started: 498</title></rect>
 <rect class="seg s4" x="612.6" y="95.6" width="29.8" height="0.4"><title>2026W52, Optional: 2</title></rect>
 <path class="seg s6" d="M612.6,95.6 V94.9 Q612.6,94.2 613.3,94.2 H641.6 Q642.3,94.2 642.3,94.9 V95.6 Z"><title>2026W52, Proposal, no number yet: 8</title></path>
 <text class="mut" x="627.5" y="342" font-size="10" text-anchor="middle">2026W52</text>

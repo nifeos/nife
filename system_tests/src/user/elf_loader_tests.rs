@@ -277,8 +277,9 @@ fn the_loader_writes_the_startup_page_read_only() {
             mmu::translate_user(PAGE_VIRTUAL_ADDRESS).expect("the startup page is not mapped");
         // SAFETY: the frame belongs to `space`, alive for this closure, and the direct map reaches
         // it; nothing writes it after the loader did.
-        let bytes =
-            unsafe { core::slice::from_raw_parts(mmu::phys_to_virt(phys) as *const u8, 4096) };
+        let bytes = unsafe {
+            core::slice::from_raw_parts(mmu::phys_to_virt(phys.get()) as *const u8, 4096)
+        };
         let page = StartupPage::parse(bytes).expect("the frame is not a startup page");
         (
             flags.is_writable(),

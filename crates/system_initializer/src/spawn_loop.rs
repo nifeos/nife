@@ -69,12 +69,11 @@ pub(super) struct Channels {
     pub(super) spawn_ep: u64,
     /// WRITE: a child's answer channel, and our own spawn-failed sentinel.
     pub(super) result_ep: u64,
-    /// GRANT: placed `READ` in every job's reserved fault slot, so `job_undertaker` collects it.
+    /// GRANT: the supervision of an isolated child shell, and the fallback domain in
+    /// `child_endowment.rs` for a request that is not held.
     pub(super) deaths: u64,
     /// Our own scratch budget: page tables for the loader's scratch window, and nothing else.
     pub(super) own_ut: u64,
-    /// The job pool. One region per job, split off here and returned here when the job is reaped.
-    pub(super) jobs_ut: u64,
     /// The installed-programs table's two generations, [`TABLE_GENERATIONS_PAGES`].
     pub(super) table_generations: u64,
     /// **The remainder pool**: every page of the boot's root region that the shell's share and the
@@ -218,10 +217,10 @@ pub(super) struct Fs {
 
 /// The spawn service loop: serve the shell's `run` requests forever, as the ELF loader the shell
 /// directs. A spawned program holds only what the shell endowed, so it reaches nothing its command
-/// line did not name. A normal job is built in a region of the job pool and supervised on `deaths`;
-/// an interruptible one is built from the shell's own job untyped and is not supervised here
-/// (§24 (interrupting the foreground process)). See `nifeos/record:notes/system-initializer.md`, "The spawn
-/// service".
+/// line did not name. A normal job is built in the held region the shell delegated and supervised
+/// on the shell's exit endpoint; an interruptible one is built from the shell's own job untyped
+/// and is not supervised here (§24 (interrupting the foreground process)). See
+/// `nifeos/record:notes/system-initializer.md`, "The spawn service".
 ///
 /// `spawnable.progs` is indexed by [`Program::id`], so it is [`program_table::PROGRAM_COUNT`] long: a
 /// variant added to `grant_plan` without a slot here would be an out-of-bounds read.
@@ -636,8 +635,8 @@ impl Service<'_> {
 
         // The image's frames, after the data and before every other capability (option D of §219
         // (how the shell names an installed program to the spawner)): mapped now, copied only once
-        // the request is read to its end, since a carve may wait for a reap ([`take_frames`]).
-        // Any shape but a plain line is drained and refused.
+        // the request is read to its end ([`take_frames`]). Any shape but a plain line is drained
+        // and refused.
         let frames = wiring
             .image
             .then(|| take_frames(spawn, spawn_protocol::image_len(w0), own_ut));

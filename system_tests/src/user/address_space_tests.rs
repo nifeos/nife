@@ -397,7 +397,7 @@ fn an_installed_space_stays_installed_across_a_timer_tick() {
     space
         .map_physical(
             VA,
-            frame,
+            PhysicalMemoryAddress::new(frame),
             Flags::user_data(),
             crate::revoke::PageMapSource::NoCapability,
         )
@@ -458,7 +458,7 @@ fn an_installed_space_stays_installed_across_a_timer_tick() {
     };
     assert_eq!(
         seen,
-        Some(frame),
+        Some(PhysicalMemoryAddress::new(frame)),
         "the space was uninstalled under the body: a tick switched away and back, and the switch \
          back put the kernel's reserved root in its place",
     );
@@ -627,7 +627,7 @@ fn a_user_built_aspace_maps_translates_and_revokes() {
     );
 
     // The reach of §13: revoking the frame unmaps it from the space nobody exec'd.
-    crate::revoke::revoke_page_frame(phys);
+    crate::revoke::revoke_page_frame(phys.get());
     assert!(
         mmu::translate_at(root, va).is_none(),
         "revocation does not reach a user-built address space",

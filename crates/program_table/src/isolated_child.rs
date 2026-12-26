@@ -18,16 +18,17 @@ use crate::STD_REGION_PAGES;
 /// `script/swish-check --arch x86_64`, reading the budget's usage at each step: 9 for the shell's
 /// heap and that heap's tables, 34 for the image window's page tables (`IMAGE_TABLE_PAGES` in the
 /// shell, split once a shell and never given back), 1 for the page a job's arguments travel on, 1
-/// for the exit endpoint a held job reports on, and 1 for the session ledger page the spawn service
-/// retypes from the budget (nifeos/nife#4824, fork 9a).
+/// for the exit endpoint every held job reports on, and 1 for the session ledger page the spawn
+/// service retypes from the budget (nifeos/nife#4824, fork 9a).
 ///
 /// Name: provisional.
 pub const SHELL_CHILD_FIXED_PAGES: u64 = 9 + 34 + 1 + 1 + 1;
 
 /// **What an isolated child's budget holds beyond its fixed cost and one `std` region**, in pages:
-/// room for a redirection's or a pipeline's rendezvous region, a words grant's page or a small
-/// `--mem` grant beside the one job. Small on purpose: a reservation larger than the child needs is
-/// memory its parent cannot use while the child runs.
+/// a line's held stage regions, its pipe region and any `--mem` grants all come from the slice, so
+/// this is room for the pipe region, a words grant's page or a small `--mem` grant beside the one
+/// job. Small on purpose: a reservation larger than the child needs is memory its parent cannot use
+/// while the child runs.
 ///
 /// Name: provisional.
 pub const SHELL_CHILD_HEADROOM_PAGES: u64 = 18;
@@ -45,12 +46,16 @@ pub const SHELL_CHILD_HEADROOM_PAGES: u64 = 18;
 /// - [`STD_REGION_PAGES`] (384), the largest job region a child is meant to hold, a `std` program
 ///   named from the table ([`crate::job_region_pages`]); every native region, 98 at most, fits in
 ///   it;
-/// - [`SHELL_CHILD_HEADROOM_PAGES`] (18), for a redirection or a `--mem` grant beside that job.
+/// - [`SHELL_CHILD_HEADROOM_PAGES`] (18), for a redirection's pipe region or a `--mem` grant beside
+///   that job; a pipeline line's held stage regions, pipe region and `--mem` grants all come from
+///   the slice.
 ///
-/// 448 pages. What needs more is refused by the child before anything is split
-/// ([`fits_in_isolated_child`]): an installer verb, whose region adds two packages
-/// ([`crate::named_std_region_pages`]), and a file run by its path whose region and staging exceed
-/// [`SHELL_CHILD_JOB_PAGES`].
+/// 448 pages. A pipeline line whose stages need more than 402 pages (for example the 452 pages of
+/// the 384-page `std` stage, the 60-page `wc` stage and the 8-page pipe region) is refused before
+/// anything is split, while 448 pages remains the default slice and 402 its job room. What needs
+/// more is refused by the child before anything is split ([`fits_in_isolated_child`]): an installer
+/// verb, whose region adds two packages ([`crate::named_std_region_pages`]), and a file run by its
+/// path whose region and staging exceed [`SHELL_CHILD_JOB_PAGES`].
 ///
 /// The parent asks the spawn service for the slice, which charges it whole to the console's
 /// ceiling while the child runs; it is freed when the parent destroys it (fork 2 A of
@@ -62,7 +67,10 @@ pub const SHELL_CHILD_BUDGET_PAGES: u64 =
 
 /// **The most one job of an isolated child may take of the default slice**, in pages
 /// ([`SHELL_CHILD_BUDGET_PAGES`] less [`SHELL_CHILD_FIXED_PAGES`]). Its region, any `--mem` grant
-/// and, for a file run by its path, the staging frames it is sent through, all count.
+/// and, for a file run by its path, the staging frames it is sent through, all count. A pipeline
+/// line whose stages need more than 402 pages (for example the 452 pages of the 384-page `std`
+/// stage, the 60-page `wc` stage and the 8-page pipe region) is refused before anything is split,
+/// while 448 pages remains the default slice and 402 its job room.
 ///
 /// Name: provisional.
 pub const SHELL_CHILD_JOB_PAGES: u64 = SHELL_CHILD_BUDGET_PAGES - SHELL_CHILD_FIXED_PAGES;
@@ -323,10 +331,10 @@ pub const SPAWN_CHILD_BELOW_ROOT: u64 = u64::MAX - 12;
 
 /// **The child is running, and the capability with this word is its result endpoint** (milestone 52
 /// (subshells without `fork`)): the service sends it to the parent once the child starts, `WRITE`
-/// only, so the parent can pass on a fault the undertaker reported on the parent's own result
-/// endpoint ([`JOB_FAULTED`](crate::spawn_protocol::JOB_FAULTED)) to the child, whose job it most
-/// likely was. Never a status ([`is_shell_child_answer`]), so a parent that does not take the
-/// capability passes it over. Thirteen below `u64::MAX`, for
+/// only. The parent takes and deletes the capability so the service's protocol stays in step; it
+/// no longer relays undertaker faults because every job inside a child is held and reports its own
+/// death to its shell. Never a status ([`is_shell_child_answer`]), so a parent that does not take
+/// the capability passes it over. Thirteen below `u64::MAX`, for
 /// [`JOB_FAULTED`](crate::spawn_protocol::JOB_FAULTED)'s reason.
 ///
 /// Name: provisional.
@@ -604,9 +612,10 @@ fn slice_pages(digits: &[u8]) -> Option<u64> {
 pub const SHELL_CHILD_FAILED: u64 = 1;
 
 /// **Whether `w0` is an isolated child's answer to its parent** (milestone 52): a `swish::Status`
-/// code (`0` ran, `1` failed, `2` refused). The parent waits on the shared result endpoint, where a
-/// faulted job of the child's also lands ([`JOB_FAULTED`](crate::spawn_protocol::JOB_FAULTED)), so
-/// it takes only this shape as the child's word and keeps waiting past the rest.
+/// code (`0` ran, `1` failed, `2` refused). The parent waits on the shared result endpoint and takes
+/// only this shape as the child's word, passing over any other word. The parent no longer relays
+/// undertaker faults because every job inside a child is held and reports its own death to its
+/// shell.
 ///
 /// Name: provisional.
 #[must_use]

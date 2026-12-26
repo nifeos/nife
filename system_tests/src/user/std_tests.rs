@@ -184,7 +184,7 @@ fn printable(bytes: &[u8]) -> &str {
 }
 
 /// Kill the filesystem mid-transaction on a real device, then mount what is left of it (milestone
-/// 37, condition 1 of DECISIONS §34 (RedoxFS is the primary filesystem, on three conditions)),
+/// 37, condition 1 of DECISIONS §34 (ext4 is the primary filesystem and the launch store)),
 /// asserted identically on each ISA (rule 5, §19 (architectural parity is a tenet)).
 ///
 /// A block server brings up the crash test's own disk and an FS server mounts it. The driver writes

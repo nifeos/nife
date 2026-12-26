@@ -44,8 +44,8 @@ pub(super) fn fs_read() {
     println!("bench: fs_read {ticks} {iters}");
 }
 
-/// Filesystem throughput through the confined FS server, §34 (RedoxFS is the primary filesystem,
-/// on three conditions) condition 2.
+/// Filesystem throughput through the confined FS server, §34 (ext4 is the primary filesystem and
+/// the launch store) condition 2.
 ///
 /// Six phases over one file: sequential write, sequential read, random read, a record-aligned
 /// read, random write, and the cost of producing a page of payload, which the write phases pay.

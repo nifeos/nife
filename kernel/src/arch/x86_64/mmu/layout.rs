@@ -91,9 +91,9 @@ pub(crate) const DIRECT_MAP_WINDOW_FIRST_SLOT: u64 =
 /// first slot of the kernel half, where OpenBSD's kernel area begins (`L4_SLOT_KERN`,
 /// `VM_MIN_KERNEL_ADDRESS`).
 ///
-/// The other architectures' expression, `KERNEL_VA_BASE | 0x10_0000_0000`, is the identity here,
-/// because this `KERNEL_VA_BASE` already has those bits set, and would put every stack over
-/// `.text`.
+/// The expression this once shared with the other architectures, `KERNEL_VA_BASE | 0x10_0000_0000`,
+/// would be the identity here, because this `KERNEL_VA_BASE` already has every one of those bits
+/// set, and would put every stack over `.text`.
 ///
 /// Name: provisional (milestone 161, roadmap item 4).
 pub const THREAD_STACK_AREA: u64 = slot_address(THREAD_STACK_SLOT);
@@ -250,6 +250,16 @@ pub(crate) fn direct_map_reaches(what: &str, lo: u64, hi: u64) -> bool {
         DIRECT_MAP_BYTES >> 30,
     );
     false
+}
+
+/// Whether the direct map gives the physical range `[physical_start, physical_end)` an address of
+/// its own: the range ends at or below [`DIRECT_MAP_BYTES`]. The thread-stack area has a top-level
+/// slot of its own, so no stack address shares a direct-map address.
+///
+/// Name: provisional, minted by lane nifeos/nife#5401 (2026-12-26 UTC). The same name on all
+/// three architectures.
+pub(crate) const fn direct_map_address_is_own(_physical_start: u64, physical_end: u64) -> bool {
+    physical_end <= DIRECT_MAP_BYTES
 }
 
 /// The physical address behind kernel virtual address `va`.

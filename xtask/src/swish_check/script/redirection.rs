@@ -32,10 +32,10 @@ pub(super) const LINES: &[Line] = &[
     // `std_tests::EXPECTED`'s transcript with its `args []` line read as `args ["std_exerciser",
     // "redirected"]`: 15 lines, 42 words, 272 bytes.
     //
-    // **Not `std_exerciser | wc`**, which was this line until CI said otherwise on 2026-09-27. The
-    // job pool returns a region only when it is the most recent carve, and a pipeline's head is
-    // carved first and reaped first, so a `std` head strands its whole region and no `std` job
-    // runs again until reboot. See 205's BUGS.
+    // **Not `std_exerciser | wc`**, which was this line until CI said otherwise on 2026-09-27.
+    // Pipeline stages are held from the shell's budget now, so the job-pool order that stranded a
+    // `std` head no longer applies; this line stays because it is the argv route this row checks.
+    // See 205's BUGS.
     line(1, "std_exerciser redirected > args.txt", &[]),
     line(1, "wc < args.txt", &["15 42 272"]),
     // And the visibility surface, which is what a person meets before anything is spawned. On

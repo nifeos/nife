@@ -201,7 +201,7 @@ mod chain {
         pub(super) fn grow(&mut self, region: u64, entry: LogEntry) -> Option<u64> {
             let fresh = crate::memory_region::retype_page(region)?;
             let older = self.head;
-            self.head = fresh;
+            self.head = fresh.get();
             // Retyped zeroed, so `used` and `next` start at 0 and the walk stops at the fresh page.
             let Some((_, page)) = self.pages_mut().next() else {
                 unreachable!("the head was set to a nonzero frame one line up");
@@ -209,7 +209,7 @@ mod chain {
             page.next = older;
             page.entries[0] = entry;
             page.used = 1;
-            Some(fresh)
+            Some(fresh.get())
         }
     }
 
@@ -407,12 +407,13 @@ impl MappingHold {
     /// Runs with `SPACES` held; may take `MEMORY_REGION` to retype a log page.
     pub(crate) fn record_mapping(
         &mut self,
-        phys: u64,
+        phys: PhysicalMemoryAddress,
         root: PhysicalMemoryAddress,
         va: VirtualCpuAddress,
         flags: page_tables::Flags,
         under: PageMapSource,
     ) -> Result<Recorded, page_tables::MapError> {
+        let phys = phys.get();
         let object = under.object(phys);
         // The enum stops a caller swapping the two arguments; this catches a wrongly computed base,
         // which would scope the record to a family it does not belong to.
@@ -454,7 +455,7 @@ impl MappingHold {
                     continue;
                 }
                 if let Some((leaf_phys, leaf_flags)) = mmu::translate_at(root, e.va.get())
-                    && leaf_phys == phys
+                    && leaf_phys.get() == phys
                     && leaf_flags.makes_writable_executable_pair(flags)
                 {
                     return true;
@@ -501,12 +502,12 @@ impl MappingHold {
         self.file(
             root,
             LogEntry {
-                phys: table,
+                phys: table.get(),
                 va,
                 object: TABLE,
             },
         )
-        .map(|_| table)
+        .map(|_| table.get())
     }
 
     /// File `entry` in `root`'s log, paid for by that space's own region: an existing free slot, or
@@ -548,10 +549,11 @@ impl MappingHold {
     /// Runs with `SPACES` held.
     pub(crate) fn forget_mapping(
         &mut self,
-        phys: u64,
+        phys: PhysicalMemoryAddress,
         root: PhysicalMemoryAddress,
         va: VirtualCpuAddress,
     ) {
+        let phys = phys.get();
         let Some(space) = self.spaces.live_mut().find(|s| s.root == root) else {
             return;
         };
@@ -577,14 +579,14 @@ impl MappingHold {
         &mut self,
         root: PhysicalMemoryAddress,
         va: VirtualCpuAddress,
-    ) -> Option<u64> {
+    ) -> Option<PhysicalMemoryAddress> {
         let space = self.spaces.live_mut().find(|s| s.root == root)?;
         for (_, page) in space.log.pages_mut() {
             for e in page.used_mut() {
                 if e.is_mapping() && e.va == va {
                     let phys = e.phys;
                     e.phys = 0; // tombstone, exactly as a revoke leaves it
-                    return Some(phys);
+                    return Some(PhysicalMemoryAddress::new(phys));
                 }
             }
         }
@@ -922,7 +924,8 @@ mod tests {
         let mut pages = [0u64; N];
         for (k, page) in pages.iter_mut().enumerate() {
             *page = crate::memory_region::retype_page(region)
-                .unwrap_or_else(|| panic!("region ran out at page {k} of {N}"));
+                .unwrap_or_else(|| panic!("region ran out at page {k} of {N}"))
+                .get();
         }
         for k in 1..N {
             assert_eq!(
@@ -950,7 +953,7 @@ mod tests {
             let va = va_a + k as u64 * page_frames::FRAME_BYTES;
             a.map_physical(
                 va,
-                *phys,
+                PhysicalMemoryAddress::new(*phys),
                 Flags::user_data(),
                 PageMapSource::Capability(run[0]),
             )
@@ -958,7 +961,7 @@ mod tests {
         }
         b.map_physical(
             va_b,
-            run[2],
+            PhysicalMemoryAddress::new(run[2]),
             Flags::user_read_only_data(),
             PageMapSource::Capability(run[0]),
         )
@@ -1022,7 +1025,7 @@ mod tests {
         driver
             .map_physical(
                 va_driver,
-                run[1],
+                PhysicalMemoryAddress::new(run[1]),
                 Flags::user_data(),
                 PageMapSource::Capability(run[0]),
             )
@@ -1030,7 +1033,7 @@ mod tests {
         client
             .map_physical(
                 va_client,
-                run[1],
+                PhysicalMemoryAddress::new(run[1]),
                 Flags::user_data(),
                 PageMapSource::Capability(run[1]),
             )
@@ -1077,7 +1080,7 @@ mod tests {
         keeper
             .map_physical(
                 va_keeper,
-                shared,
+                PhysicalMemoryAddress::new(shared),
                 Flags::user_data(),
                 PageMapSource::Capability(run[0]),
             )
@@ -1085,7 +1088,7 @@ mod tests {
         loser
             .map_physical(
                 va_loser,
-                shared,
+                PhysicalMemoryAddress::new(shared),
                 Flags::user_data(),
                 PageMapSource::Capability(shared),
             )
@@ -1120,7 +1123,7 @@ mod tests {
         space
             .map_physical(
                 va,
-                run[0],
+                PhysicalMemoryAddress::new(run[0]),
                 Flags::user_data(),
                 PageMapSource::Capability(run[0]),
             )
@@ -1133,7 +1136,7 @@ mod tests {
         ))
         .expect("grant the run");
         let lone_slot = crate::sched::grant(crate::capability_object::page_frame_capability(
-            unmapped,
+            unmapped.get(),
             INTERFACE_RIGHTS,
         ))
         .expect("grant the unmapped page");
@@ -1168,14 +1171,14 @@ mod tests {
 
         a.map_physical(
             va_a,
-            shared,
+            PhysicalMemoryAddress::new(shared),
             Flags::user_data(),
             PageMapSource::NoCapability,
         )
         .expect("map A");
         b.map_physical(
             va_b,
-            shared,
+            PhysicalMemoryAddress::new(shared),
             Flags::user_read_only_data(),
             PageMapSource::NoCapability,
         )
@@ -1256,11 +1259,20 @@ mod tests {
         let (kept, forgotten) = (0x40_0000u64, 0x80_0000u64);
         for va in [kept, forgotten] {
             space
-                .map_physical(va, page, Flags::user_data(), PageMapSource::NoCapability)
+                .map_physical(
+                    va,
+                    PhysicalMemoryAddress::new(page),
+                    Flags::user_data(),
+                    PageMapSource::NoCapability,
+                )
                 .expect("map the page");
         }
 
-        hold().forget_mapping(page, space.root(), VirtualCpuAddress::new(forgotten));
+        hold().forget_mapping(
+            PhysicalMemoryAddress::new(page),
+            space.root(),
+            VirtualCpuAddress::new(forgotten),
+        );
         revoke_page_frame(page);
 
         assert!(
@@ -1292,7 +1304,7 @@ mod tests {
         space
             .map_physical(
                 writable,
-                page,
+                PhysicalMemoryAddress::new(page),
                 Flags::user_data(),
                 PageMapSource::NoCapability,
             )
@@ -1300,7 +1312,7 @@ mod tests {
         assert_eq!(
             space.map_physical(
                 alias,
-                page,
+                PhysicalMemoryAddress::new(page),
                 Flags::kernel_code(),
                 PageMapSource::NoCapability
             ),
@@ -1368,7 +1380,7 @@ mod tests {
             if space
                 .map_physical(
                     va,
-                    shared,
+                    PhysicalMemoryAddress::new(shared),
                     Flags::user_read_only_data(),
                     PageMapSource::NoCapability,
                 )
@@ -1466,7 +1478,7 @@ mod tests {
             space
                 .map_physical(
                     0x40_0000 + i * page_frames::FRAME_BYTES,
-                    shared,
+                    PhysicalMemoryAddress::new(shared),
                     Flags::user_read_only_data(),
                     PageMapSource::NoCapability,
                 )

@@ -44,7 +44,7 @@ pub(crate) fn print_usage(other: &str) {
         "       cargo xtask test [--arch aarch64|riscv64|x86_64[,...]] [--no-host] [--cpu <qemu-cpu-model>] [--hvf] [--test <substring>] [--image kernel|system] [--x86-machines pvh|amd-vi|firmware-tour|firmware-suite[,...]]"
     );
     eprintln!(
-        "       cargo xtask coverage   (the aarch64 kernel test image, instrumented; target/kernel-coverage)"
+        "       cargo xtask coverage   (the aarch64 kernel and whole-system test images, instrumented; target/kernel-coverage/aarch64)"
     );
     eprintln!("       cargo xtask icount [--arch aarch64|riscv64]");
     eprintln!(

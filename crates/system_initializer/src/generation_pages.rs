@@ -1,7 +1,7 @@
 //! **The pages a generation of the installed-programs table is read into and written in**
 //! (milestone 1009 (a generation of the installed-programs table grows past one page)): as many
 //! pages as the generation holds, up to `installed_programs::GENERATION_MAXIMUM_PAGES`, carved
-//! from the image pool for one use and given back when it ends.
+//! from the progenitor's table reserve for one use and given back when it ends.
 //!
 //! Name: provisional, minted 2026-12-02 (UTC) by lane
 //! milestone/1009-a-generation-grows-past-one-page.

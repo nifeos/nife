@@ -1,4 +1,4 @@
-use memory_address_kinds::VirtualCpuAddress;
+use memory_address_kinds::{PhysicalMemoryAddress, VirtualCpuAddress};
 
 use super::*;
 use crate::capability_object::{
@@ -341,7 +341,7 @@ fn build_login_space(elf: &Elf<'_>, blobs: &LoginBlobs, verify_page_frame: u64) 
     space
         .map_physical(
             CRED_VA,
-            cred_page,
+            PhysicalMemoryAddress::new(cred_page),
             Flags::user_data(),
             crate::revoke::PageMapSource::NoCapability,
         )

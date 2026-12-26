@@ -182,7 +182,9 @@ fn grants_of_decoded<'b>(
 /// zones), which is the order a check and a confirmation walk.
 ///
 /// Nothing for a program whose note cannot be read ([`checked_asked_grants_of`] says why); a
-/// caller that must tell that from "asks for nothing" calls that.
+/// caller that must tell that from "asks for nothing" calls that. It reads only a program built
+/// for the machine this code is compiled for; [`checked_asked_grants_of`] reads one built for any
+/// machine.
 ///
 /// Name: provisional, minted 2026-10-29 (UTC) by lane
 /// milestone/909-item-3-composition-checks-the-approval. calef names public items.

@@ -13,6 +13,7 @@
 # script/lint-fleet, holds the fleet half, and proves the same stub sees a call when one is made.
 #
 # No network, and the real repository is never touched: every git command names the throwaway one.
+# A passing push shows the run's `lint-time:` line and the ceiling warning on stderr.
 
 set -eu
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -71,6 +72,32 @@ if [ -s "$calls" ]; then
 	sed 's/^/  | /' "$calls" >&2
 	exit 1
 fi
+
+# A passing push shows the run's lint-time line and the ceiling warning.
+cat >"$repo/script/lint" <<'STUB'
+#!/bin/sh
+echo "lint-time: 1 s CPU against a ceiling of 2 s (50%)"
+echo "warning: the --no-cargo total is near its ceiling" >&2
+exit 0
+STUB
+chmod +x "$repo/script/lint"
+mkdir -p "$tmp/lint-cache"
+export NIFE_PRE_PUSH_LINT_CACHE="$tmp/lint-cache"
+if ! push >"$tmp/out" 2>&1; then
+	echo "$me: the hook refused a passing push whose lint printed its time line:" >&2
+	sed 's/^/  | /' "$tmp/out" >&2
+	unset NIFE_PRE_PUSH_LINT_CACHE
+	exit 1
+fi
+unset NIFE_PRE_PUSH_LINT_CACHE
+for line in 'lint-time: 1 s CPU against a ceiling of 2 s (50%)' \
+	'warning: the --no-cargo total is near its ceiling'; do
+	if ! grep -qF -- "$line" "$tmp/out"; then
+		echo "$me: a passing push did not show '$line':" >&2
+		sed 's/^/  | /' "$tmp/out" >&2
+		exit 1
+	fi
+done
 
 # The opt-in reaches the fleet half. Without its helper here the hook must say so rather than pass
 # in silence, which is what a stranger's tree with the fleet tooling moved out would see.

@@ -104,7 +104,7 @@ impl AddressSpace {
     /// own. The region's pages are retyped zeroed, so the root needs no separate scrub.
     pub fn new(content_pages: u64) -> Option<Self> {
         let region = crate::memory_region::create(content_pages + AS_OVERHEAD)?;
-        let root = PhysicalMemoryAddress::new(crate::memory_region::retype_page(region)?);
+        let root = crate::memory_region::retype_page(region)?;
 
         // Share the kernel into this root. On RISC-V a process runs on a single `satp` that must map
         // both the process (low half) and the kernel (high half), so the root gets copies of the
@@ -180,7 +180,7 @@ impl AddressSpace {
         if self
             .map_physical(
                 moho_abi::current_cpu::PAGE_VIRTUAL_ADDRESS.get(),
-                frame.physical_address().get(),
+                frame.physical_address(),
                 Flags::user_read_only_data(),
                 crate::revoke::PageMapSource::NoCapability,
             )
@@ -251,7 +251,7 @@ impl AddressSpace {
         // use of this slice, because the region is freed only at `Drop`.
         let page = unsafe {
             core::slice::from_raw_parts_mut(
-                mmu::phys_to_virt(frame) as *mut u8,
+                mmu::phys_to_virt(frame.get()) as *mut u8,
                 FRAME_BYTES as usize,
             )
         };
@@ -273,7 +273,7 @@ impl AddressSpace {
     pub fn map_physical(
         &mut self,
         va: u64,
-        phys: u64,
+        phys: PhysicalMemoryAddress,
         flags: Flags,
         under: crate::revoke::PageMapSource,
     ) -> Result<(), MapError> {
@@ -295,7 +295,7 @@ impl AddressSpace {
         &mut self,
         hold: &mut crate::revoke::MappingHold,
         va: VirtualCpuAddress,
-        phys: u64,
+        phys: PhysicalMemoryAddress,
         flags: Flags,
         under: crate::revoke::PageMapSource,
     ) -> Result<(), MapError> {
@@ -310,7 +310,12 @@ impl AddressSpace {
 
     /// Map `phys` at `va`. Intermediate tables come from this address space's own region, so
     /// they are covered by the one teardown call; the target page is whoever's it was.
-    fn map_at(&mut self, va: u64, phys: u64, flags: Flags) -> Result<(), MapError> {
+    fn map_at(
+        &mut self,
+        va: u64,
+        phys: PhysicalMemoryAddress,
+        flags: Flags,
+    ) -> Result<(), MapError> {
         let root = self.root.physical_address();
         let region = self.backing.region();
 
@@ -321,16 +326,12 @@ impl AddressSpace {
             Mapper::<_, _, crate::arch::mmu::Format>::new(
                 root,
                 Half::Low,
-                || crate::memory_region::retype_page(region).map(PhysicalMemoryAddress::new),
+                || crate::memory_region::retype_page(region),
                 phys_to_ptr,
             )
         };
 
-        let result = mapper.map(
-            VirtualCpuAddress::new(va),
-            PhysicalMemoryAddress::new(phys),
-            flags,
-        );
+        let result = mapper.map(VirtualCpuAddress::new(va), phys, flags);
         if self.live {
             mmu::synchronize_user_tables();
             #[cfg(test)]

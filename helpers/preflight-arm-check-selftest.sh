@@ -122,6 +122,38 @@ got=$?
 if [ "$got" != 2 ] || ! printf '%s' "$out" | grep -qF "cannot be read to compare"; then
 	echo "$me: an id-style red: exit $got (want 2): $out" >&2; fail=1
 fi
+# A --no-cargo run of this tree's own lint exits 1 with the CPU-ceiling line last when every
+# section passed and the total is over the ceiling; only the pre-push hook holds the ceiling, so the
+# queue sees that run as green. The exact line elsewhere is not enough: a failing section may print
+# it, and the stack without the pull request is red in the same way (exit 3).
+cat >"$tmp/lint-ceiling-green" <<'CEILGREEN'
+#!/bin/sh
+echo "lint: every section passed and the --no-cargo total is over its ceiling"
+exit 1
+CEILGREEN
+chmod +x "$tmp/lint-ceiling-green"
+printf '[]' >"$tmp/none-entries.json"
+out="$(PREFLIGHT_REPO_DIR="$fx/work" PREFLIGHT_REMOTE="$fx/origin.git" PREFLIGHT_ENTRIES_JSON="$tmp/none-entries.json" \
+	PREFLIGHT_HEAD="$mine" PREFLIGHT_LINT="$tmp/lint-ceiling-green" "$root/script/preflight-queue" --arm-check 42 2>&1)"
+got=$?
+if [ "$got" != 0 ] || ! printf '%s' "$out" | grep -qF "lint is green"; then
+	echo "$me: a run over the ceiling with every section passed: exit $got (want 0, green): $out" >&2; fail=1
+fi
+cat >"$tmp/lint-ceiling-section" <<'CEILSECT'
+#!/bin/sh
+echo "==> the word cap"
+echo "lint: every section passed and the --no-cargo total is over its ceiling"
+echo "lint: some of 2 sections failed. Each one's own output is above its name's ==> line:"
+echo "  the word cap (exit 1)"
+exit 1
+CEILSECT
+chmod +x "$tmp/lint-ceiling-section"
+out="$(PREFLIGHT_REPO_DIR="$fx/work" PREFLIGHT_REMOTE="$fx/origin.git" PREFLIGHT_ENTRIES_JSON="$tmp/none-entries.json" \
+	PREFLIGHT_HEAD="$mine" PREFLIGHT_LINT="$tmp/lint-ceiling-section" "$root/script/preflight-queue" --arm-check 42 2>&1)"
+got=$?
+if [ "$got" != 3 ] || ! printf '%s' "$out" | grep -qF "red on the stack without #42 too"; then
+	echo "$me: a failing section that prints the ceiling line: exit $got (want 3, red on the stack without #42 too): $out" >&2; fail=1
+fi
 # A lint whose section was killed by a signal tells nothing about the pull request: exit 4, naming the
 # signal, never the red of exit 1. A section that really fails (exit 1) is still red (the cases above).
 cat >"$tmp/lint-killed" <<'KLINT'

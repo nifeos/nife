@@ -2,29 +2,75 @@
 
 use super::*;
 
-/// **The third clip path**: `adopt` refuses a BAR that ends past the direct map, so the
-/// caller moves it into the kernel's window. Both cases return at the bound's check, before
-/// anything maps or reads configuration space; the test log shows the two refusal lines.
-#[cfg(target_arch = "x86_64")]
+/// **The third clip path**: `adopt` refuses a BAR whose direct-map address is not its own, so the
+/// caller moves it into the kernel's window. Every case returns at the address check, before
+/// anything maps or reads configuration space; the test log shows the refusal lines.
+///
+/// Falsification: attested 2026-12-26. With the call to `direct_map_address_is_own` removed from
+/// `adopt`, every case was adopted; with only the thread-stack condition removed, the aarch64
+/// stack cases were adopted and the others still refused; on riscv64 the direct-map limit refuses
+/// the stack area's gigabyte.
 #[test_case]
 fn a_bar_past_the_direct_map_is_refused() {
     let nowhere = BusDeviceFunction::new(0xff, 0x1f, 7).expect("the last function");
-    let past = PlacedBar {
-        base_physical_address: mmu::DIRECT_MAP_BYTES,
-        size_bytes: 0x1000,
-    };
-    assert!(
-        !adopt(nowhere, 0, &past),
-        "a BAR wholly past the map was adopted"
-    );
-    let straddling = PlacedBar {
-        base_physical_address: mmu::DIRECT_MAP_BYTES - 0x1000,
-        size_bytes: 0x2000,
-    };
-    assert!(
-        !adopt(nowhere, 0, &straddling),
-        "a BAR across the map's end was adopted"
-    );
+    #[cfg(target_arch = "x86_64")]
+    let cases: &[(u64, u64, &str)] = &[
+        (mmu::DIRECT_MAP_BYTES, 0x1000, "wholly past the direct map"),
+        (
+            mmu::DIRECT_MAP_BYTES - 0x1000,
+            0x2000,
+            "across the direct map's end",
+        ),
+    ];
+    #[cfg(target_arch = "riscv64")]
+    let stack = mmu::THREAD_STACK_AREA - mmu::KERNEL_VA_BASE;
+    #[cfg(target_arch = "riscv64")]
+    let cases: &[(u64, u64, &str)] = &[
+        (
+            0x40_8000_0000,
+            0x1000,
+            "outside the direct map and the device window",
+        ),
+        (
+            mmu::DIRECT_MAP_LIMIT - 0x1000,
+            0x2000,
+            "across the direct map's end",
+        ),
+        (stack, 0x1000, "at the first page of the thread-stack area"),
+    ];
+    #[cfg(target_arch = "aarch64")]
+    let stack = mmu::THREAD_STACK_AREA - mmu::KERNEL_VA_BASE;
+    #[cfg(target_arch = "aarch64")]
+    let cases: &[(u64, u64, &str)] = &[
+        (
+            mmu::DIRECT_MAP_LIMIT,
+            0x1000,
+            "at the direct map's 2^48 bound",
+        ),
+        (
+            mmu::DIRECT_MAP_LIMIT - 0x1000,
+            0x2000,
+            "across the direct map's 2^48 bound",
+        ),
+        (stack, 0x1000, "at the first page of the thread-stack area"),
+        (
+            stack - 0x1000,
+            0x2000,
+            "ending just inside the thread-stack area",
+        ),
+    ];
+    let mut adopted = 0;
+    for &(base, size, what) in cases {
+        let bar = PlacedBar {
+            base_physical_address: base,
+            size_bytes: size,
+        };
+        if adopt(nowhere, 0, &bar) {
+            crate::println!("    a BAR {what} was adopted");
+            adopted += 1;
+        }
+    }
+    assert_eq!(adopted, 0, "a BAR with no address of its own was adopted");
 }
 
 /// **A spent MSI band refuses the function** rather than binding it to the INTx swizzle, which
@@ -294,6 +340,37 @@ fn only_the_vl805_is_held_to_thirty_six_dma_bits() {
         direct_memory_access_address_bits((0x1b36, 0x000d)),
         64,
         "QEMU's xHCI"
+    );
+}
+
+/// The census joins the halves of a 64-bit BAR, counts a BAR with no direct-map address of its own,
+/// and reads no bridge register past BAR 1 as a BAR: the bridge here has primary bus 4, whose low
+/// bits read as a 64-bit BAR's.
+///
+/// Falsification: replayable `kernel/falsifications/pci.tests.the_census_counts_only_bars_the_kernel_cannot_take.patch`
+#[test_case]
+fn the_census_counts_only_bars_the_kernel_cannot_take() {
+    let ram = crate::memory::ram_regions()
+        .map(|(start, _)| start.next_multiple_of(PAGE_SIZE))
+        .find(|&start| start != 0 && start < 1 << 32)
+        .expect("RAM below 4 GiB") as u32;
+    let none = 0..0;
+    let on_ram = [ram, 0, 0, 0, 0, 0];
+    assert!(has_stranded_bar(0, &on_ram, &none));
+    let window = u64::from(ram)..u64::from(ram) + PAGE_SIZE;
+    assert!(!has_stranded_bar(0, &on_ram, &window), "inside the window");
+    let top = crate::memory::ram_regions()
+        .map(|(start, size)| start + size)
+        .max()
+        .expect("a booted kernel has at least one RAM region");
+    let above_ram = [ram | 0b100, top.div_ceil(1 << 32) as u32, 0, 0, 0, 0];
+    assert!(!has_stranded_bar(0, &above_ram, &none), "a half read alone");
+    let past_the_map = [0b100, 1 << 16, 0, 0, 0, 0];
+    assert!(has_stranded_bar(0, &past_the_map, &none), "at 2^48");
+    let bridge = [0, 0, 0x0005_0504, 0x2000_f0f1, 0, 0];
+    assert!(
+        !has_stranded_bar(HEADER_TYPE_BRIDGE, &bridge, &none),
+        "a bridge"
     );
 }
 

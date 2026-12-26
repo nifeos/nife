@@ -17,7 +17,7 @@ pub(super) use after_reboot::{
 };
 pub(super) use block_driver_restart::{BLOCK_DRIVER_RESTART_SCRIPT, DRIVER_CRASHING_LINE};
 pub(super) use cycles::{CHILD_CYCLE_LINE, CYCLES_AFTER, CYCLES_BEFORE};
-pub(super) use fault_relay::{FAULT_RELAY_LINE, FAULT_RELAY_SCRIPT};
+pub(super) use fault_relay::{FAULT_RELAY_LINE, FAULT_RELAY_SCRIPT, FAULTING_STAGE_LINE};
 pub(super) use file_service_restart::{CRASHING_LINE, FILE_SERVICE_RESTART_SCRIPT};
 pub(super) use interrupts::{INTERRUPTED_LATE, SWISH_CHECK_INTERRUPTED};
 pub(super) use line::{JOB_DID_NOT_RUN, Line, asked, interrupted_at_prompt, keys, line};

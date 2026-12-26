@@ -2,8 +2,8 @@
 //! 1094 (an outside review of `grant_plan`), its first decision). The planner in `grant_plan` knows
 //! only manifests; this crate is nife's side of it. [`Program`] is the 28-program catalog and what
 //! each row declares, [`spawn_protocol`] the spawn protocol's word layout, [`job_windows`] the shell's
-//! window pool, and [`budgets`] the region sizes the shell splits and the progenitor counts, and [`root_growth`] what
-//! the processes built in the progenitor's root can still cost it.
+//! window pool, and [`budgets`] the region budgets the shell sizes its jobs with and its job mix,
+//! and [`root_growth`] what the processes built in the progenitor's root can still cost it.
 //! [`plan`] and [`plan_stage`] resolve a typed name against the catalog and plan the line against
 //! its manifest, returning the row beside the endowment, because the shell and the progenitor speak
 //! about a program by its row. See `nifeos/record:notes/grant-expression.md` and `nifeos/record:notes/program-manifest.md`.
@@ -32,8 +32,8 @@ mod tests;
 
 pub use budgets::{
     DIRECTORY_JOB_REGION_PAGES, JOB_POOL_PAGES, JOB_REGION_PAGES, PACKAGE_MANAGER_PACKAGE_PAGES,
-    STD_REGION_PAGES, first_std_stage_past_job_pool, image_region_pages,
-    isolated_child_region_pages, job_region_pages, named_std_region_pages,
+    STD_REGION_PAGES, image_region_pages, isolated_child_region_pages, job_region_pages,
+    named_std_region_pages,
 };
 pub use delegated_identity::delegated_identity;
 pub(crate) use grant_plan::{

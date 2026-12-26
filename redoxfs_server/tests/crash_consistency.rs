@@ -1,6 +1,6 @@
 //! **Is RedoxFS actually crash consistent?** (milestone 37, DECISIONS §34 condition 1)
 //!
-//! §34 (RedoxFS is the primary filesystem, on three conditions) set three conditions, and the first
+//! §34 (ext4 is the primary filesystem and the launch store) set three conditions, and the first
 //! was that crash consistency stop being a claim taken from the upstream design description. See
 //! nifeos/record:notes/fs-server/crash-consistency.md.
 

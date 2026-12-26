@@ -158,7 +158,7 @@ test|local|script/test
 # by hand. It rides in the lint job as its own step, so it gates every ready pull request as
 # `lint`. Name: provisional, lane milestone/869-c-library-headers-and-contract, 2026-12-25
 # (UTC), for the row.
-c-library-headers|ci|helpers/c-library-headers.sh && git diff --exit-code -- vendor/relibc/include/ && test -z "$(git ls-files --others --exclude-standard -- vendor/relibc/include/)"
+c-library-headers|ci|helpers/c-library-headers.sh && git diff --exit-code -- vendor/relibc/include/ && new="$(git ls-files --others --exclude-standard -- vendor/relibc/include/)" && if test -n "$new"; then echo "c-library-headers: new header, not committed: $new" >&2; false; fi
 test-aarch64|ci|script/test --arch aarch64
 test-riscv64|ci|script/test --arch riscv64 --no-host
 test-x86_64-pvh-tour|ci|script/test --arch x86_64 --no-host --x86-machines pvh,firmware-tour

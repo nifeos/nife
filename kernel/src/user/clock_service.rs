@@ -76,7 +76,7 @@ pub fn start_in(image: &'static [u8], region: u64) -> (Wiring, crate::thread::Th
     let page_phys = crate::memory_region::retype_page(region).expect("no clock page in the region");
     let report = crate::sched::create_rendezvous_from(region).expect("no report endpoint");
     let propose = crate::sched::create_rendezvous_from(region).expect("no propose endpoint");
-    spawn_with(image, page_phys, report, propose)
+    spawn_with(image, page_phys.get(), report, propose)
 }
 
 fn spawn_with(

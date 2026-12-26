@@ -8,7 +8,7 @@
 //!
 //! Name: provisional (milestone 593's lane, 2026-10-20 UTC), for the module and [`Jh7110Watchdog`].
 
-use jh7110_watchdog::{Access, CONTROL, CONTROL_ENABLE, REMAINING_COUNT};
+use jh7110_watchdog::{Access, CONTROL_ENABLE, CONTROL_REGISTER, REMAINING_COUNT_REGISTER};
 
 /// An armed or armable JH7110 watchdog: the window it lives in and the count each pet reloads.
 ///
@@ -32,9 +32,9 @@ impl Jh7110Watchdog {
         Self { base, load: 0 }
     }
 
-    fn read(&self, offset: usize) -> u32 {
+    fn read(&self, offset: u32) -> u32 {
         // SAFETY: `new`'s contract; every offset the crate names is inside `WINDOW_USED_BYTES`.
-        unsafe { core::ptr::read_volatile((self.base + offset) as *const u32) }
+        unsafe { core::ptr::read_volatile((self.base + offset as usize) as *const u32) }
     }
 
     fn walk(&self, sequence: &[Access]) {
@@ -46,7 +46,7 @@ impl Jh7110Watchdog {
             };
             // SAFETY: as `read`. The sequences unlock first and lock last, so a store between them
             // reaches the register and nothing outside them can.
-            unsafe { core::ptr::write_volatile((self.base + offset) as *mut u32, value) };
+            unsafe { core::ptr::write_volatile((self.base + offset as usize) as *mut u32, value) };
         }
     }
 
@@ -70,7 +70,7 @@ impl Jh7110Watchdog {
     ///
     /// Name: provisional, minted 2026-10-20 (UTC) by milestone/593-radon-watchdog.
     pub fn ticks_left(&self) -> u32 {
-        self.read(REMAINING_COUNT)
+        self.read(REMAINING_COUNT_REGISTER)
     }
 
     /// The count each pet reloads.
@@ -91,6 +91,6 @@ impl Jh7110Watchdog {
     ///
     /// Name: provisional, minted 2026-10-20 (UTC) by milestone/593-radon-watchdog.
     pub fn is_counting(&self) -> bool {
-        self.read(CONTROL) & CONTROL_ENABLE != 0
+        self.read(CONTROL_REGISTER) & CONTROL_ENABLE != 0
     }
 }

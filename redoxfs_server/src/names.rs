@@ -129,9 +129,9 @@ impl NameCopy {
 /// Reject anything that is not a single path component, with `EINVAL`.
 ///
 /// Our contract's rule, enforced here rather than in the vendored engine, whose `check_name` passes
-/// `/`, `.` and `..` (nifeos/record:notes/fs-server.md). It also refuses `\`, `:` and the attribute store's
-/// directory name, in every directory, so attributes are never reachable as ordinary bytes
-/// (DECISIONS §34 (RedoxFS is the primary filesystem, on three conditions)'s amendment);
+/// `/`, `.` and `..` (nifeos/record:notes/fs-server.md). It also refuses `\`, `:` and the attribute
+/// store's directory name, in every directory, so attributes are never reachable as ordinary bytes
+/// (DECISIONS §34 (ext4 is the primary filesystem and the launch store)'s amendment);
 /// [`Server::read_dir`] does not list it either. `EINVAL` because such a name is not expressible
 /// here. See nifeos/record:notes/fs-server/the-core.md.
 pub(crate) fn check_component(name: &str) -> Result<()> {

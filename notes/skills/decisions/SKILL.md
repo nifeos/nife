@@ -89,7 +89,8 @@ any other provisionally. The same section holds the test, its categories, the fo
 what the ask's author and the repository owner do with it. The decision-maker replies on the item
 with a line that starts `Ruling:`. The repository owner's `ruling.py apply`, or
 `script/record-ruling` for a ruling given outside GitHub, swaps `needs-architect` for
-`architect-ruled`; without that label the drain adds the hold to a moved surface again.
+`architect-ruled`; without that label the drain adds the hold again, except for the head a release
+names.
 
 The `needs-architect` label is the architect's queue, so `gh pr list --label needs-architect` and
 `script/architect-queue` show the items ready to rule. It names the role, not the person. A thing
@@ -100,7 +101,11 @@ the merge drain (`surface-no-hold`). When a label is already on, the author post
 and leaves the labels alone; the repository owner reviews the ask with the label on. While a rule
 still fires, only the architect's ruling releases a hold that one of these bots added: the owner
 posts its reading as a recommendation, and does not rule it provisionally or remove the label (ruled
-2026-12-24 UTC, #5240). The labeler takes back a label a bot added when no rule fires any longer and
+2026-12-24 UTC, #5240). When a ruling names each covered change, the final review at the current
+head lists each with its ruling. `agents/repo-owner/scripts/ruling.py release` in
+nifeos/agent_workflow posts a release and removes `needs-architect`. The merge drain leaves that
+head alone and adds the label back on any later commit; a change that no ruling names still holds.
+The labeler takes back a label a bot added when no rule fires any longer and
 the pull request holds no ask or ruling (`helpers/architect-label-unflag.sh`). An edit to a
 decision is the architect's to approve unless it is bookkeeping: a link retargeted, a backticked
 path moved, a paragraph rewrapped (calef, 2026-10-11 UTC; §88 (`needs-architect` as a required

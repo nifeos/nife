@@ -255,8 +255,8 @@ pub fn has_children(region: u64) -> bool {
 /// Zeroed because the caller may make this page a page table, where a stale descriptor is a
 /// pointer to nowhere followed at speed, and because a process should not see the previous
 /// contents of its own untyped.
-pub fn retype_page(region: u64) -> Option<u64> {
-    retype_run(region, 1).map(|(phys, _)| phys)
+pub fn retype_page(region: u64) -> Option<PhysicalMemoryAddress> {
+    retype_run(region, 1).map(|(phys, _)| PhysicalMemoryAddress::new(phys))
 }
 
 /// **Retype a run of pages out of the region** (`MemoryRegion::RETYPE`'s count), zeroed, returning

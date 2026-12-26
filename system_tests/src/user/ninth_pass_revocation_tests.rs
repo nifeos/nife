@@ -45,7 +45,7 @@ fn a_device_frame_revoked_while_in_flight_does_not_reach_the_receiver() {
     let phys = crate::memory_region::retype_page(region).expect("no page to name as a device");
 
     sched::spawn(move || {
-        let slot = sched::grant(device_frame_capability(phys, Rights::ALL))
+        let slot = sched::grant(device_frame_capability(phys.get(), Rights::ALL))
             .expect("the sender could not be granted the device frame it is about to delegate");
         let capability = sched::current_capability(slot).expect("the grant did not land");
         PARKED.store(true, Ordering::SeqCst);
@@ -62,7 +62,7 @@ fn a_device_frame_revoked_while_in_flight_does_not_reach_the_receiver() {
         "the sender never parked on the rendezvous, so nothing was ever in flight to revoke",
     );
 
-    crate::revoke::revoke_device_from_others(phys, core::num::NonZeroU64::MIN, None)
+    crate::revoke::revoke_device_from_others(phys.get(), core::num::NonZeroU64::MIN, None)
         .expect("an unchecked take-back refused");
 
     let [_word, slot, _second, _badge, ..] = inter_process_communication_receive_capability(ep);
@@ -83,7 +83,7 @@ fn a_device_frame_revoked_while_in_flight_does_not_reach_the_receiver() {
     );
 
     assert!(
-        !matches!(delivered, Some(c) if *c.object() == Object::DeviceFrame(phys, core::num::NonZeroU64::MIN)),
+        !matches!(delivered, Some(c) if *c.object() == Object::DeviceFrame(phys.get(), core::num::NonZeroU64::MIN)),
         "a revoked DeviceFrame capability was delivered out of the hand-off slot: the device-frame \
          sweep read every capability table and not `outgoing_cap`, so the receiver now names an \
          MMIO page the revoker took back and the device has two owners",
