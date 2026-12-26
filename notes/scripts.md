@@ -26,7 +26,7 @@ Full rows: [build-test-and-gate.md](https://github.com/nifeos/record/blob/main/n
 | `script/icount` | Boot a `--features icount` kernel and assert the two timing claims a wall clock cannot make. |
 | `script/fmt` | Format with the pinned rustfmt; `--check` is the CI gate. |
 | `script/lint` | Clippy on every ISA and feature build, plus non-clippy checks sharing its job, naming each failing section. `--quick` runs the cheap ones first. |
-| `script/coverage` | Host-crate coverage, gated at 80% per file. |
+| `script/coverage` | Host-crate coverage, gated at 80% per file; `--kernel`, the aarch64 kernel and whole-system test images merged into one report. |
 | `script/ci-build` | The one list of checks a pull request must pass. CI runs its rows. |
 | `script/qemu-check` | Is the QEMU on PATH exactly the pinned one, with the devices the suite needs? |
 | `script/ci-qemu` | Build the pinned QEMU when PATH lacks it. |
@@ -125,8 +125,10 @@ set; they make the CI format, clippy, coverage, supply-chain, fuzz, miri, and we
 jobs one-liners. `coverage` measures only the pure-logic host crates (`moho_abi`, `capability`,
 `device_tree_blob`, `static_elf`, `frames`, `page_tables`, `pci`, ...). The kernel and user crates run
 under QEMU, out of reach of host instrumentation, which is why DECISIONS
-§7 (Testing: QEMU harness + host-testable crates) keeps the testable logic in host crates. It installs its own tool rather than
-leaning on `bootstrap`, so the CI test job compiles no coverage tool.
+§7 (Testing: QEMU harness + host-testable crates) keeps the testable logic in host crates.
+`coverage --kernel` is the exception: it runs the aarch64 kernel test image and the whole-system
+test image instrumented under QEMU and merges both profiles into one report. `coverage` installs
+its own tool rather than leaning on `bootstrap`, so the CI test job compiles no coverage tool.
 
 ### Running the agent fleet
 
@@ -197,7 +199,10 @@ covers every worktree at once, the case that motivated the first hook.
   a file, because CI's `rustfmt` is a required check and a runner ten minutes later is the slowest
   way to learn about a wrapped line. `.githooks/pre-push`'s header says when `--no-verify` is fair.
 - It then runs `script/lint --no-cargo` (every check that does not invoke cargo; clippy stays in
-  CI). A push that changes no files, a claim, skips both. See
+  CI). On `CEILING_HOST` (`anvil`), a `--no-cargo` run of this tree's own `script/lint` also fails
+  when its CPU total is over the ceiling in `helpers/lint_time_ratchet.py`, or when the branch
+  raises that ceiling over its merge base with `origin/main`. A push that changes no files, a
+  claim, skips both. See
   [queue-ejection.md](https://github.com/nifeos/record/blob/main/notes/queue-ejection.md).
 - With `nife.fleet` set (by `script/claim`) it runs `helpers/pre-push-fleet.sh`. Without it, no
   `gh` or network.
@@ -215,6 +220,8 @@ An existing clone installs it by rerunning `script/setup`, or by hand with the c
   nothing detects that; CI stays the authority.
 - It checks the whole tree, not the pushed range. A tree unformatted anywhere fails CI anyway.
 - Clippy and the checks that call cargo wait for CI (`script/lint --no-cargo --list` names them).
+- CI's `lint` job runs `script/lint` in mode `all`, which does not check the CPU ceiling, and a
+  marker from an `all` run skips the check.
 
 ## Two test images per architecture, and where a new test goes
 

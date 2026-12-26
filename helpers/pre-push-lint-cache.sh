@@ -11,10 +11,13 @@
 #     helpers/pre-push-lint-cache.sh write <key>  # record that these checks passed on this tree
 #
 # The hook asks for the key, skips the run when a marker for it exists, and otherwise runs
-# `script/lint --no-cargo` and writes the marker. The verdict cannot move: the key names every
-# input the checks read, so a skipped hook passes exactly when the run it skips would have. CI
-# reruns everything and stays the authority; this marker only decides whether this machine repeats
-# work it just did.
+# `script/lint --no-cargo` and writes the marker. The key names every input the checks read except
+# elapsed CPU seconds, which measure the run and are not an input. A skipped hook passes for every
+# section exactly when the run it skips would have; it no longer implies that the skipped run would
+# have passed the CPU ceiling. A `--no-cargo` run of this tree's own `script/lint` fails over the
+# ceiling in `helpers/lint_time_ratchet.py`, an `all` run does not check the ceiling, and a marker
+# from an `all` run skips the ceiling check. CI's `lint` job runs mode `all`, so CI does not hold
+# the ceiling. The marker only decides whether this machine repeats work it just did.
 #
 # # What the key covers
 #
@@ -38,11 +41,14 @@
 #   python3, typos, shellcheck, git. A typos dictionary update rides inside the binary and can flip
 #   the spelling verdict on an unchanged tree, so a version string alone would not hold.
 #
-# One thing the gates read and the key does not name: four gates read `target/lint-index`
+# Two things the gates read and the key does not name. Four gates read `target/lint-index`
 # (`helpers/lint_index.py`'s shared index of derived facts), and `NIFE_LINT_INDEX` moves it. Neither
 # the directory nor the variable is in the key, because a record is a function of the text and the
 # deriving code, which `tree` covers; the index stores facts, never a verdict, so a stale or missing
-# record cannot change a gate's answer.
+# record cannot change a gate's answer. The `--no-cargo` run also reads elapsed CPU seconds, which
+# measure the run and are not an input: two runs on the same tree differ with host load, and the
+# marker for an earlier run does not promise the next run passes the ceiling in
+# `helpers/lint_time_ratchet.py`.
 #
 # Everything else the checks read was judged not to be an input, and the pull request that added
 # this file says why for each: origin/main beyond its merge base with HEAD (no kept check reads it

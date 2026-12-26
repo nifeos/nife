@@ -185,19 +185,78 @@ falsify 'select($last == null or (nm_parked([$last.labels.nodes[]?.name]) | not)
 #     draft waiting on its ask is not stale. 227 a ready pull request with `blocked` and an open
 #     ask yields ask-not-draft, so the drain tells the maintainer to make it a draft, and `unarmed`
 #     skips it; 228 the same, armed, yields ask-not-draft, the flag an armed pull request with an
-#     open ask carries since `blocked` holds nothing. Issues 301 (held, no ask) and 302 (an old body
-#     section, which yields nothing) take the first cause and nothing else.
+#     open ask carries since `blocked` holds nothing. 230 a draft whose diff fires with a valid
+#     release comment and its named final review at the head: nothing. 231 the release names an
+#     older head: surface-no-hold. 232 the release's author is untrusted; 233 another account
+#     edited the release; 234 the named review read an older head; 235 the named review's author
+#     is untrusted; 236 its verdict is `needs the architect`; 237 another account edited it; 238
+#     the release names a different review URL; 239 its state is `CHANGES_REQUESTED`; 240 its
+#     body has no `# Review of ` heading: surface-no-hold each. 241 a valid release and review
+#     from trusted bots: nothing. 242 a later final review at the same head says
+#     `needs the architect`: surface-no-hold. 243 its verdict is `merge after the should-fix
+#     items`: nothing. 244 its body has two `**Verdict:** merge as is` lines: surface-no-hold.
+#     245 the release comment was edited by its own author, matching login ignoring case: nothing.
+#     Issues 301 (held, no ask) and 302 (an old body section, which yields nothing) take the first
+#     cause and nothing else.
 #     The repair is asymmetric (calef, #1792, 2026-10-06 UTC): `+hold` marks the ADD of
 #     needs-architect the drain makes itself (surface-no-hold only), with no needs-maintainer;
 #     hold-no-ask only flags. Section 5b holds the other half: the drain never removes
 #     needs-architect.
-arch_want='["202:pr:label:hold-no-ask","203:pr:label:hold-no-ask","205:pr:label:hold-no-ask","212:pr:hold+hold:surface-no-hold","216:pr:clear","217:pr:clear","222:pr:label:hold-no-ask","224:pr:label:hold-no-ask","225:pr:label:hold-no-ask","227:pr:label:ask-not-draft","228:pr:label:ask-not-draft","301:issue:label:hold-no-ask"]'
+arch_want='["202:pr:label:hold-no-ask","203:pr:label:hold-no-ask","205:pr:label:hold-no-ask","212:pr:hold+hold:surface-no-hold","216:pr:clear","217:pr:clear","222:pr:label:hold-no-ask","224:pr:label:hold-no-ask","225:pr:label:hold-no-ask","227:pr:label:ask-not-draft","228:pr:label:ask-not-draft","231:pr:hold+hold:surface-no-hold","232:pr:hold+hold:surface-no-hold","233:pr:hold+hold:surface-no-hold","234:pr:hold+hold:surface-no-hold","235:pr:hold+hold:surface-no-hold","236:pr:hold+hold:surface-no-hold","237:pr:hold+hold:surface-no-hold","238:pr:hold+hold:surface-no-hold","239:pr:hold+hold:surface-no-hold","240:pr:hold+hold:surface-no-hold","242:pr:hold+hold:surface-no-hold","244:pr:hold+hold:surface-no-hold","301:issue:label:hold-no-ask"]'
+arch_fx="$(mktemp)"
+trap 'rm -f "$arch_fx"' EXIT
+jq '
+	(.data.repository.pullRequests.nodes[] | select(.number == 230)) as $b
+	| .data.repository.pullRequests.nodes += [
+		($b | .number = 231
+			| .headRefOid = "0000000000000000000000000000000000000231"
+			| .reviews.nodes[0].commit.oid = "0000000000000000000000000000000000000231"
+			| .comments.nodes[0].body = "Hold released under a ruling: `needs-architect` comes off at 0000000000000000000000000000000000000001.\nThe final review https://github.com/o/r/pull/230#pullrequestreview-230 read this head."),
+		($b | .number = 232
+			| .comments.nodes[0].authorAssociation = "NONE"
+			| .comments.nodes[0].author = {"__typename": "User", "login": "stranger"}),
+		($b | .number = 233
+			| .comments.nodes[0].lastEditedAt = "2026-10-03T20:05:00Z"
+			| .comments.nodes[0].editor = {"login": "stranger"}),
+		($b | .number = 234
+			| .reviews.nodes[0].commit.oid = "0000000000000000000000000000000000000001"),
+		($b | .number = 235
+			| .reviews.nodes[0].authorAssociation = "NONE"
+			| .reviews.nodes[0].author = {"__typename": "User", "login": "stranger"}),
+		($b | .number = 236
+			| .reviews.nodes[0].body = "# Review of #230\n\n**Verdict:** needs the architect\n"),
+		($b | .number = 237
+			| .reviews.nodes[0].lastEditedAt = "2026-10-03T20:05:00Z"
+			| .reviews.nodes[0].editor = {"login": "stranger"}),
+		($b | .number = 238
+			| .comments.nodes[0].body = "Hold released under a ruling: `needs-architect` comes off at 0000000000000000000000000000000000000230.\nThe final review https://github.com/o/r/pull/230#pullrequestreview-238 read this head."),
+		($b | .number = 239
+			| .reviews.nodes[0].state = "CHANGES_REQUESTED"),
+		($b | .number = 240
+			| .reviews.nodes[0].body = "**Verdict:** merge as is\n"),
+		($b | .number = 241
+			| .comments.nodes[0].authorAssociation = "NONE"
+			| .comments.nodes[0].author = {"__typename": "Bot", "login": "nife-smelter"}
+			| .reviews.nodes[0].authorAssociation = "NONE"
+			| .reviews.nodes[0].author = {"__typename": "Bot", "login": "nifeos-reviewer"}),
+		($b | .number = 242
+			| .reviews.nodes += [ ($b.reviews.nodes[0]
+				| .url = "https://github.com/o/r/pull/230#pullrequestreview-242"
+				| .body = "# Review of #230\n\n**Verdict:** needs the architect\n") ]),
+		($b | .number = 243
+			| .reviews.nodes[0].body = "# Review of #230\n\n**Verdict:** merge after the should-fix items\n"),
+		($b | .number = 244
+			| .reviews.nodes[0].body = "# Review of #230\n\n**Verdict:** merge as is\n**Verdict:** merge as is\n"),
+		($b | .number = 245
+			| .comments.nodes[0].lastEditedAt = "2026-10-03T20:05:00Z"
+			| .comments.nodes[0].editor = {"login": "Calef"})
+	]' "$fx/architect.json" > "$arch_fx"
 arch_decide() {
 	jq -c --arg l needs-maintainer --argjson now "$(jq -n '"2026-10-03T22:00:00Z" | fromdateiso8601')" \
 		"$1"'[ nm_decide($l; $now; 30; {})
 			| "\(.number):\(.kind):\(.action)" + (if .hold then "+hold" else "" end)
 				+ (if .action == "clear" then "" else ":" + (.causes | map(.cause) | join(",")) end) ]' \
-		"$fx/architect.json"
+		"$arch_fx"
 }
 expect "the architect causes decided wrong" "$(arch_decide "$program")" "$arch_want"
 # Each mutation removes one clause 2d depends on; the decision must move.
@@ -225,6 +284,23 @@ arch_falsify 'select($ask != null)' 'select($ask == null)' 'ask-not-draft seeing
 arch_falsify 'def nm_ask_not_draft:' 'def nm_ask_not_draft: select(.autoMergeRequest == null) |' 'ask-not-draft firing on an armed pull request'
 arch_falsify 'select(oq_open == null)' 'select(true)' 'unarmed skipping a pull request with an open ask'
 arch_falsify 'select(.isDraft == false and .isCrossRepository == false)' 'select(true)' 'the ready-pull-request predicate ask-not-draft shares with the other causes'
+arch_falsify 'and ($c | nm_release_unedited)' 'and true' 'the comment edit record'
+arch_falsify 'and ($c | nm_release_comment_trusted)' 'and true' 'the comment author trust'
+arch_falsify 'and (($c | nm_release_head) == $head)' 'and true' 'the head the release names'
+arch_falsify 'and (($c | nm_release_review) == $r.url)' 'and true' 'the named review'
+arch_falsify 'and ($r | nm_release_unedited)' 'and true' 'the review edit record'
+arch_falsify 'and (($r.commit.oid // "") == $head)' 'and true' 'the review reading the head'
+arch_falsify 'and (($r.state // "") == "COMMENTED" or ($r.state // "") == "APPROVED")' 'and true' 'the review state'
+arch_falsify 'and ($r | nm_release_merges)' 'and true' 'the review verdict'
+arch_falsify '| select(nm_release_heading)' '| select(true)' 'the final-review heading'
+arch_falsify '| select(nm_release_reviewer_trusted)' '| select(true)' 'the review author trust'
+arch_falsify '| last;' '| first;' 'the newest final review'
+arch_falsify 'or ((.author.__typename // "") == "Bot" and ((.author.login // "") == "github-actions" or (.author.login // "") == "nife-smelter"))' 'or false' 'the trusted comment bot'
+arch_falsify 'or ((.author.__typename // "") == "Bot" and (.author.login // "") == "nifeos-reviewer")' 'or false' 'the trusted review bot'
+arch_falsify '| select((nm_release_covers(.headRefOid)) | not)' '| select(true)' 'the call in nm_surface_no_hold'
+arch_falsify '($v[0] == "merge as is") or ($v[0] == "merge after the should-fix items")' '($v[0] == "merge as is")' 'the should-fix verdict'
+arch_falsify '($v | length) == 1' '($v | length) >= 1' 'the single verdict line'
+arch_falsify '($e | ascii_downcase) == ((.author.login // "") | ascii_downcase)' 'false' "an edit by the comment's own author"
 
 # 2e. The `missing-check` cause (lane/drain-missing-check, 2026-10-07 UTC; names provisional), from
 #     #1814: CI finished `failure` with every job it had green, and the required "cpu matrix" job was
@@ -395,7 +471,7 @@ for field in 'mergeQueue(branch: "main")' 'position enqueuedAt state' 'mergedAt 
 	headRefName headRefOid createdAt mergeable body autoMergeRequest REMOVED_FROM_MERGE_QUEUE_EVENT \
 	ADDED_TO_MERGE_QUEUE_EVENT READY_FOR_REVIEW_EVENT AUTO_MERGE_DISABLED_EVENT LABELED_EVENT committedDate statusCheckRollup completedAt beforeCommit \
 	'parents(first: 2)' 'search(query: $labelled' 'refs(refPrefix: "refs/heads/"' 'compare(headRef: "main") { behindBy }' \
-	associatedPullRequests 'comments(last: 30) { nodes { createdAt url body } }' 'issues(states: OPEN' \
+	associatedPullRequests 'comments(last: 30) { nodes { createdAt url body authorAssociation lastEditedAt author { __typename login } editor { login } } }' 'reviews(last: 30) { nodes { url state body commit { oid } authorAssociation lastEditedAt author { __typename login } editor { login } } }' 'issues(states: OPEN' \
 	'budget: search(query: $budget' '... on Issue { number state' __typename \
 	'headCommit { oid }' 'STUCK_JQ="$(dirname "$0")/stuck-head.jq"' 'architectSurface:' 'missingChecks:' 'RULES_PY="$(dirname "$0")/architect-label-rules.py"' 'OQ_JQ="$(dirname "$0")/open-question.jq"'; do
 	if ! grep -qF -- "$field" "$f"; then
