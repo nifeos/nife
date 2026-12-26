@@ -237,7 +237,7 @@ impl UserMapBatch {
     pub(crate) fn map(
         &mut self,
         va: VirtualCpuAddress,
-        phys: u64,
+        phys: PhysicalMemoryAddress,
         flags: Flags,
         mut alloc: impl FnMut() -> Option<u64>,
     ) -> Result<(), MapError> {
@@ -246,7 +246,7 @@ impl UserMapBatch {
         let alloc = || alloc().map(PhysicalMemoryAddress::new);
         // SAFETY: as `map_current_user_page_frame`.
         let mut mapper = unsafe { Mapper::<_, _, Ia32e>::new(root, Half::Low, alloc, phys_to_ptr) };
-        mapper.map(va, PhysicalMemoryAddress::new(phys), flags)?;
+        mapper.map(va, phys, flags)?;
         self.lo = self.lo.min(va.get());
         self.hi = self.hi.max(va.get() + PAGE_SIZE);
         Ok(())
@@ -272,7 +272,7 @@ impl Drop for UserMapBatch {
 #[allow(dead_code)]
 pub(crate) fn map_current_user_page_frame(
     va: VirtualCpuAddress,
-    phys: u64,
+    phys: PhysicalMemoryAddress,
     flags: page_tables::Flags,
     mut alloc: impl FnMut() -> Option<u64>,
 ) -> Result<(), page_tables::MapError> {
@@ -282,7 +282,7 @@ pub(crate) fn map_current_user_page_frame(
     // SAFETY: `root` is the live installed root; the direct map makes `phys_to_ptr` valid for every
     // table frame it reaches.
     let mut mapper = unsafe { Mapper::<_, _, Ia32e>::new(root, Half::Low, alloc, phys_to_ptr) };
-    mapper.map(va, PhysicalMemoryAddress::new(phys), flags)?;
+    mapper.map(va, phys, flags)?;
     flush_tlb(va);
     Ok(())
 }

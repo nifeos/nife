@@ -11,7 +11,7 @@
 //! Name: provisional, minted 2026-10-12 (UTC) by the lane for milestone 873 (the catch-all
 //! userspace test file is split by topic).
 
-use memory_address_kinds::VirtualCpuAddress;
+use memory_address_kinds::{PhysicalMemoryAddress, VirtualCpuAddress};
 
 use super::*;
 use crate::capability_object::{Capability, Rights};
@@ -181,7 +181,7 @@ pub(super) fn spawn_progenitor_shaped(
         space
             .map_physical(
                 INITIAL_RAMDISK_VIRTUAL_ADDRESS.get() + i * FRAME_BYTES,
-                initial_ramdisk_start + i * FRAME_BYTES,
+                PhysicalMemoryAddress::new(initial_ramdisk_start + i * FRAME_BYTES),
                 Flags::user_read_only_data(),
                 crate::revoke::PageMapSource::NoCapability,
             )

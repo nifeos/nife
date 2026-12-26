@@ -1,4 +1,4 @@
-use memory_address_kinds::VirtualCpuAddress;
+use memory_address_kinds::{PhysicalMemoryAddress, VirtualCpuAddress};
 
 use super::*;
 use crate::arch::mmu;
@@ -49,7 +49,7 @@ fn a_partly_mapped_run_is_rolled_all_the_way_back() {
     crate::user::user_address_space_map(
         name,
         va + page_tables::PAGE_SIZE,
-        squatter,
+        PhysicalMemoryAddress::new(squatter),
         page_tables::Flags::user_data(),
         crate::revoke::PageMapSource::NoCapability,
     )
@@ -454,7 +454,7 @@ fn unmap_answers_0_when_only_one_half_finds_something() {
         crate::user::user_address_space_map(
             name,
             at,
-            *page,
+            PhysicalMemoryAddress::new(*page),
             page_tables::Flags::user_data(),
             crate::revoke::PageMapSource::NoCapability,
         )
@@ -466,7 +466,11 @@ fn unmap_answers_0_when_only_one_half_finds_something() {
     }
 
     // A page with no record.
-    crate::revoke::hold().forget_mapping(pages[0], root, VirtualCpuAddress::new(va));
+    crate::revoke::hold().forget_mapping(
+        PhysicalMemoryAddress::new(pages[0]),
+        root,
+        VirtualCpuAddress::new(va),
+    );
     assert!(
         !listed(root, VirtualCpuAddress::new(va)),
         "premise: the record of va is gone"
@@ -606,7 +610,7 @@ fn a_rolled_back_run_leaves_no_record_past_its_first_page() {
     crate::user::user_address_space_map(
         name,
         va + 2 * page_tables::PAGE_SIZE,
-        squatter,
+        PhysicalMemoryAddress::new(squatter),
         page_tables::Flags::user_data(),
         crate::revoke::PageMapSource::NoCapability,
     )
@@ -635,7 +639,7 @@ fn a_rolled_back_run_leaves_no_record_past_its_first_page() {
     crate::user::user_address_space_map(
         name,
         va + page_tables::PAGE_SIZE,
-        other,
+        PhysicalMemoryAddress::new(other),
         page_tables::Flags::user_data(),
         crate::revoke::PageMapSource::NoCapability,
     )

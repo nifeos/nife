@@ -397,7 +397,7 @@ fn an_installed_space_stays_installed_across_a_timer_tick() {
     space
         .map_physical(
             VA,
-            frame,
+            PhysicalMemoryAddress::new(frame),
             Flags::user_data(),
             crate::revoke::PageMapSource::NoCapability,
         )
@@ -599,7 +599,7 @@ fn a_user_built_aspace_maps_translates_and_revokes() {
     user_address_space_map(
         name,
         va,
-        phys,
+        PhysicalMemoryAddress::new(phys),
         Flags::user_read_only_data(),
         crate::revoke::PageMapSource::NoCapability,
     )
@@ -618,7 +618,7 @@ fn a_user_built_aspace_maps_translates_and_revokes() {
         user_address_space_map(
             name,
             va,
-            phys,
+            PhysicalMemoryAddress::new(phys),
             Flags::user_read_only_data(),
             crate::revoke::PageMapSource::NoCapability
         )

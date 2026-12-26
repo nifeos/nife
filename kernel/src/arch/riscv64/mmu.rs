@@ -1046,7 +1046,7 @@ impl UserMapBatch {
     pub(crate) fn map(
         &mut self,
         va: VirtualCpuAddress,
-        phys: u64,
+        phys: PhysicalMemoryAddress,
         flags: Flags,
         mut alloc: impl FnMut() -> Option<u64>,
     ) -> Result<(), MapError> {
@@ -1060,7 +1060,7 @@ impl UserMapBatch {
         // SAFETY: as `map_current_user_page_frame`.
         let mut mapper =
             unsafe { Mapper::<_, _, Format>::new(root, Half::Low, alloc, phys_to_ptr) };
-        mapper.map(va, PhysicalMemoryAddress::new(phys), flags)?;
+        mapper.map(va, phys, flags)?;
         self.lo = self.lo.min(va.get());
         self.hi = self.hi.max(va.get() + PAGE_SIZE);
         Ok(())
@@ -1095,7 +1095,7 @@ impl Drop for UserMapBatch {
 /// sweeps too.
 pub(crate) fn map_current_user_page_frame(
     va: VirtualCpuAddress,
-    phys: u64,
+    phys: PhysicalMemoryAddress,
     flags: Flags,
     mut alloc: impl FnMut() -> Option<u64>,
 ) -> Result<(), MapError> {
@@ -1108,7 +1108,7 @@ pub(crate) fn map_current_user_page_frame(
     };
     // SAFETY: `root` is the live installed root; the direct map makes `phys_to_ptr` valid.
     let mut mapper = unsafe { Mapper::<_, _, Format>::new(root, Half::Low, alloc, phys_to_ptr) };
-    let result = mapper.map(va, PhysicalMemoryAddress::new(phys), flags);
+    let result = mapper.map(va, phys, flags);
     if result.is_ok() {
         flush_new_leaf(va, table_created);
     } else if table_created {

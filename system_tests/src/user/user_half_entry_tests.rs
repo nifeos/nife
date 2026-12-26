@@ -249,7 +249,7 @@ fn the_top_page_of_the_user_half_is_never_mapped() {
         user_address_space_map(
             space_name,
             top,
-            kernel_page,
+            memory_address_kinds::PhysicalMemoryAddress::new(kernel_page),
             Flags::user_code(),
             crate::revoke::PageMapSource::NoCapability,
         ),

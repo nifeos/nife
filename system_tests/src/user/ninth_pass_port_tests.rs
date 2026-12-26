@@ -13,7 +13,7 @@
 //! architectures.
 #![cfg(target_arch = "x86_64")]
 
-use memory_address_kinds::VirtualCpuAddress;
+use memory_address_kinds::{PhysicalMemoryAddress, VirtualCpuAddress};
 use moho_abi::fault::{EVENT_EXIT, EVENT_FAULT, FAULT_RENDEZVOUS_SLOT};
 
 use super::*;
@@ -64,7 +64,7 @@ fn build_port_holder(
     user_address_space_map(
         aspace,
         CODE_VA,
-        code_phys,
+        PhysicalMemoryAddress::new(code_phys),
         Flags::user_code(),
         crate::revoke::PageMapSource::NoCapability,
     )
@@ -74,7 +74,7 @@ fn build_port_holder(
     user_address_space_map(
         aspace,
         STACK_VA,
-        stack_phys,
+        PhysicalMemoryAddress::new(stack_phys),
         Flags::user_data(),
         crate::revoke::PageMapSource::NoCapability,
     )

@@ -1,4 +1,4 @@
-use memory_address_kinds::VirtualCpuAddress;
+use memory_address_kinds::{PhysicalMemoryAddress, VirtualCpuAddress};
 
 use super::test_programs::{lay_out_program, segment_pages};
 use super::*;
@@ -327,7 +327,7 @@ fn map_a_clock_page(space: &mut AddressSpace) -> u64 {
     space
         .map_physical(
             timetable::contract::CLOCK_VA,
-            phys,
+            PhysicalMemoryAddress::new(phys),
             Flags::user_read_only_data(),
             crate::revoke::PageMapSource::Capability(phys),
         )

@@ -64,7 +64,7 @@ fn a_page_the_kernel_wired_is_unmapped_when_its_frame_is_revoked() {
     user_address_space_map(
         recorded,
         RECORDED_VA,
-        shared,
+        memory_address_kinds::PhysicalMemoryAddress::new(shared),
         Flags::user_data(),
         // The frame is named by no capability here, exactly as it is named by none at boot. The
         // record is filed under the page itself, which is what a single-page `REVOKE` looks for.
@@ -78,7 +78,7 @@ fn a_page_the_kernel_wired_is_unmapped_when_its_frame_is_revoked() {
     wired
         .map_physical(
             WIRED_VA,
-            shared,
+            memory_address_kinds::PhysicalMemoryAddress::new(shared),
             Flags::user_data(),
             PageMapSource::NoCapability,
         )

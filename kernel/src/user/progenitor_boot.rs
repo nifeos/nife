@@ -252,7 +252,7 @@ fn progenitor_address_space(
         space
             .map_physical(
                 INITIAL_RAMDISK_VIRTUAL_ADDRESS.get() + i * FRAME_BYTES,
-                ramdisk_start + i * FRAME_BYTES,
+                PhysicalMemoryAddress::new(ramdisk_start + i * FRAME_BYTES),
                 Flags::user_read_only_data(),
                 crate::revoke::PageMapSource::NoCapability,
             )

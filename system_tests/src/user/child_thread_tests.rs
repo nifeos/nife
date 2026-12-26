@@ -5,7 +5,7 @@
 //! Name: provisional, minted 2026-10-12 (UTC) by the lane for milestone 873 (the catch-all
 //! userspace test file is split by topic).
 
-use memory_address_kinds::VirtualCpuAddress;
+use memory_address_kinds::{PhysicalMemoryAddress, VirtualCpuAddress};
 
 use super::*;
 use crate::arch::timer;
@@ -38,7 +38,7 @@ fn a_process_can_build_start_and_run_a_child_thread() {
     user_address_space_map(
         aspace,
         CODE_VA,
-        code_phys,
+        PhysicalMemoryAddress::new(code_phys),
         Flags::user_code(),
         crate::revoke::PageMapSource::NoCapability,
     )
@@ -48,7 +48,7 @@ fn a_process_can_build_start_and_run_a_child_thread() {
     user_address_space_map(
         aspace,
         STACK_VA,
-        stack_phys,
+        PhysicalMemoryAddress::new(stack_phys),
         Flags::user_data(),
         crate::revoke::PageMapSource::NoCapability,
     )
@@ -134,7 +134,7 @@ fn reclaim_frees_a_started_then_exited_childs_regions() {
     user_address_space_map(
         aspace,
         CODE_VA,
-        code_phys,
+        PhysicalMemoryAddress::new(code_phys),
         Flags::user_code(),
         crate::revoke::PageMapSource::NoCapability,
     )
@@ -144,7 +144,7 @@ fn reclaim_frees_a_started_then_exited_childs_regions() {
     user_address_space_map(
         aspace,
         STACK_VA,
-        stack_phys,
+        PhysicalMemoryAddress::new(stack_phys),
         Flags::user_data(),
         crate::revoke::PageMapSource::NoCapability,
     )
@@ -227,7 +227,7 @@ fn spawn_to_reap_repeats_without_leaking() {
         user_address_space_map(
             aspace,
             CODE_VA,
-            code_phys,
+            PhysicalMemoryAddress::new(code_phys),
             Flags::user_code(),
             crate::revoke::PageMapSource::NoCapability,
         )
@@ -236,7 +236,7 @@ fn spawn_to_reap_repeats_without_leaking() {
         user_address_space_map(
             aspace,
             STACK_VA,
-            stack_phys,
+            PhysicalMemoryAddress::new(stack_phys),
             Flags::user_data(),
             crate::revoke::PageMapSource::NoCapability,
         )

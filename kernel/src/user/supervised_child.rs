@@ -17,7 +17,7 @@
 //!
 //! Name: provisional, minted 2026-10-24 (UTC) by milestone/944-self-test-supervision-and-teardown.
 
-use memory_address_kinds::VirtualCpuAddress;
+use memory_address_kinds::{PhysicalMemoryAddress, VirtualCpuAddress};
 
 use super::*;
 use crate::capability_object::Capability;
@@ -191,7 +191,7 @@ pub fn build(
     user_address_space_map(
         aspace,
         CODE_ADDRESS,
-        code_phys,
+        PhysicalMemoryAddress::new(code_phys),
         Flags::user_code(),
         crate::revoke::PageMapSource::NoCapability,
     )
@@ -201,7 +201,7 @@ pub fn build(
     user_address_space_map(
         aspace,
         STACK_ADDRESS,
-        stack_phys,
+        PhysicalMemoryAddress::new(stack_phys),
         Flags::user_data(),
         crate::revoke::PageMapSource::NoCapability,
     )

@@ -9,7 +9,7 @@
 //! its own first thread, its own space); its transcript is the verdict. The block's second check,
 //! `rayon`'s parallel sum, is `std_rayon`, run the same way.
 
-use memory_address_kinds::VirtualCpuAddress;
+use memory_address_kinds::{PhysicalMemoryAddress, VirtualCpuAddress};
 
 use super::*;
 use crate::capability_object::Rights;
@@ -160,7 +160,12 @@ pub(super) fn run_as_process_with(
 fn map_the_stack_and_setup_pages(space: &mut AddressSpace, setup: &Setup) -> u64 {
     let map = |space: &mut AddressSpace, va: u64, phys: u64, flags: Flags| {
         space
-            .map_physical(va, phys, flags, crate::revoke::PageMapSource::NoCapability)
+            .map_physical(
+                va,
+                PhysicalMemoryAddress::new(phys),
+                flags,
+                crate::revoke::PageMapSource::NoCapability,
+            )
             .expect("could not map a page into the program's space");
     };
 
