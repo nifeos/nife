@@ -156,11 +156,10 @@ pub(super) struct Login {
 }
 
 /// What the progenitor keeps past the giveaway: the run-unvouched endpoint it placed in the shell,
-/// three bounded budgets, and the remainder pool.
+/// its two bounded budgets, the console's arena and the remainder pool.
 pub(super) struct Kept {
     pub(super) run_unvouched: u64,
     pub(super) own_ut: u64,
-    pub(super) jobs_ut: u64,
     pub(super) table_generations: u64,
     /// **The console session's arena**: the progenitor's copy of the shell's budget (fork 3 A of
     /// nifeos/nife#4824), which the spawn service splits each console job's region from.
@@ -1636,9 +1635,9 @@ fn place_login_capabilities(w: &Wiring, login_tcb: u64, run_unvouched: &mut Opti
     capability_delete(durable_page);
 }
 
-/// Place the run-unvouched endpoint in the shell (`WRITE` alone), carve the progenitor's three
+/// Place the run-unvouched endpoint in the shell (`WRITE` alone), carve the progenitor's two
 /// bounded budgets and the remainder pool, give the root away and prove it is gone, aloud. Returns
-/// the endpoint, the three budgets and the pool. The shell's placement is what makes the boot
+/// the endpoint, the two budgets and the pool. The shell's placement is what makes the boot
 /// prompt the owner's console (§221 (the boot prompt is the owner's console)), and deleting it
 /// makes the prompt refuse every unvouched image. See
 /// `nifeos/record:notes/system-initializer/the-boot-order.md`, "The giveaway".
@@ -1672,10 +1671,9 @@ pub(super) fn give_away_budget(
         spawn_protocol::RUN_UNVOUCHED_SLOT,
     ));
 
-    // The job pool apart from our own budget, so its watermark moves for jobs only: the LIFO
+    // Our own budget apart from the rest, so its watermark moves for page tables only: the LIFO
     // return of §16 (object revocation: reclaim the objects a process built).
     let own_ut = must(memory_region_split(ut, PROGENITOR_RESERVED_PAGES));
-    let jobs_ut = must(memory_region_split(ut, JOBS_BUDGET_PAGES));
     let table_generations = must(memory_region_split(ut, TABLE_GENERATIONS_PAGES));
     // Given up with `UNMAP` before the shell starts: `PageFrame::REVOKE` would take it from the
     // shell too.
@@ -1715,7 +1713,6 @@ pub(super) fn give_away_budget(
     let kept = Kept {
         run_unvouched,
         own_ut,
-        jobs_ut,
         table_generations,
         console_arena,
         remainder_pool,

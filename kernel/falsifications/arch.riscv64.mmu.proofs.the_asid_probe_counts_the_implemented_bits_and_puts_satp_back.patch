@@ -12,10 +12,10 @@ Needs the patched Kani (built by `script/verify-riscv64 --build-only`) and a rep
 Architecture: riscv64
 
 diff --git a/src/arch/riscv64/mmu.rs b/src/arch/riscv64/mmu.rs
-index 429629330a..f175a6b60a 100644
+index aaef0bf1f7..46382bf9bc 100644
 --- a/src/arch/riscv64/mmu.rs
 +++ b/src/arch/riscv64/mmu.rs
-@@ -400,7 +400,7 @@ fn probe_asid_bits() -> usize {
+@@ -430,7 +430,7 @@ fn probe_asid_bits() -> usize {
      // SAFETY: `original` is the value the hardware was walking a moment ago.
      unsafe { instructions::write_satp(original) };
      instructions::sfence_vma_all();

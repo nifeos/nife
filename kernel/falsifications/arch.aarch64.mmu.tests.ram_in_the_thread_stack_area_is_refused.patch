@@ -1,0 +1,23 @@
+Falsifies `kernel::arch::aarch64::mmu::tests::ram_in_the_thread_stack_area_is_refused`.
+
+Architecture: aarch64
+
+The defect removes the thread-stack collision from the RAM refusal, so RAM reaching physical
+64 GiB is accepted and boot takes the thread-stack addresses for RAM.
+
+Expected to fail: "66 GiB of RAM reaching the thread-stack area was not refused"
+
+diff --git a/kernel/src/arch/aarch64/mmu.rs b/kernel/src/arch/aarch64/mmu.rs
+index 5861abe..2af8960 100644
+--- a/kernel/src/arch/aarch64/mmu.rs
++++ b/kernel/src/arch/aarch64/mmu.rs
+@@ -156,7 +156,8 @@ pub(crate) const fn direct_map_address_is_own(physical_start: u64, physical_end:
+ /// Whether the RAM region `[start, start + size)` overlaps the physical range whose direct-map
+ /// addresses are [`THREAD_STACK_AREA`].
+ fn ram_region_collides_with_the_thread_stack_area(start: u64, size: u64) -> bool {
+-    overlaps_thread_stack_area(start, start.saturating_add(size))
++    let _ = (start, size);
++    false
+ }
+ 
+ /// Panic if any RAM region collides with the thread-stack area in the direct map.

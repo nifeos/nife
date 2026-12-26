@@ -24,7 +24,7 @@ impl Service<'_> {
     /// 4. A split the kernel refuses is `SPAWN_FAILED`.
     ///
     /// On a grant the answer is `(SPAWN_OK, pages, 0)` and the region, with every right. The plain
-    /// split is used, not [`SpawnEndpoint::split`]: no reaped message frees arena pages.
+    /// split is used: no reaped message frees arena pages.
     pub(super) fn grant_region(&mut self, badge: u64, pages: u64) {
         let answer = self.spawn.answer_to(badge, self.c.result_ep);
         let failed = || (spawn_protocol::SPAWN_FAILED, 0, 0);
