@@ -166,7 +166,7 @@ pub(super) fn run_pipeline(
         if i == 0 && head_builtin {
             continue;
         }
-        let (Some(e), Some(program)) = (plans[i], rows[i]) else {
+        let (Some(e), Some(program)) = (plans[i].as_ref(), rows[i]) else {
             continue;
         };
         let Some(pages) = hold_pages(program, &e, l.stages()[i]) else {
@@ -201,7 +201,10 @@ pub(super) fn run_pipeline(
     let declarers = plans
         .iter()
         .take(n)
-        .filter(|p| p.is_some_and(|e| matches!(e.diagnostics, line::Diagnostics::File(..))))
+        .filter(|p| {
+            p.as_ref()
+                .is_some_and(|e| matches!(e.diagnostics, line::Diagnostics::File(..)))
+        })
         .count();
 
     // A builtin with a file on its output spawns nothing: both ends are this shell's.
@@ -242,7 +245,10 @@ pub(super) fn run_pipeline(
 
     // A pipeline tail with `writes_while_reading` and no `>` output is quiet: its held job writes
     // to the terminal's sink and reports its death on the exit endpoint.
-    let quiet_tail = sink.is_none() && plans[n - 1].is_some_and(|e| e.writes_while_reading);
+    let quiet_tail = sink.is_none()
+        && plans[n - 1]
+            .as_ref()
+            .is_some_and(|e| e.writes_while_reading);
 
     let Some((region, pipes, minted)) = mint_pipes(n, source.is_some()) else {
         close_line_files(&mut sink, &mut source, &mut diag_sink);
@@ -348,7 +354,10 @@ pub(super) fn run_pipeline(
             let mut count = plans
                 .iter()
                 .take(i)
-                .filter(|p| p.is_some_and(|e| matches!(e.diagnostics, line::Diagnostics::File(..))))
+                .filter(|p| {
+                    p.as_ref()
+                        .is_some_and(|e| matches!(e.diagnostics, line::Diagnostics::File(..)))
+                })
                 .count();
             // The service refuses with these words before it builds anything, and sends no end of
             // stream; a stage it did try to build owed one (nifeos/nife#5393).
@@ -356,7 +365,9 @@ pub(super) fn run_pipeline(
                 && !spawn_protocol::is_not_in_a_child(answer)
                 && !spawn_protocol::is_not_passed(answer);
             if built
-                && plans[i].is_some_and(|e| matches!(e.diagnostics, line::Diagnostics::File(..)))
+                && plans[i]
+                    .as_ref()
+                    .is_some_and(|e| matches!(e.diagnostics, line::Diagnostics::File(..)))
             {
                 count += 1;
             }
@@ -537,7 +548,7 @@ fn close_line_files(
 fn any_stage_hears_words(plans: &[Option<Endowment>], head_builtin: bool) -> bool {
     plans.iter().enumerate().any(|(i, e)| {
         !(i == 0 && head_builtin)
-            && e.is_some_and(|e| {
+            && e.as_ref().is_some_and(|e| {
                 matches!(
                     e.manifest.program_argument,
                     moho_abi::grant::ProgramArgumentDeclaration::Words(..)
