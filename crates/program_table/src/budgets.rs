@@ -65,7 +65,7 @@ pub const JOB_REGION_PAGES: u64 = 60;
 pub const DIRECTORY_JOB_REGION_PAGES: u64 = 98;
 
 /// **The shell's job mix**: six native regions and one `std` region. It is the mix
-/// [`spawn_protocol::SHELL_BUDGET_PAGES`] adds to the shell's least budget and that
+/// [`crate::spawn_protocol::SHELL_BUDGET_PAGES`] adds to the shell's least budget and that
 /// `system_initializer`'s `KEPT_POOL_PAGES` subtracts when it halves the root's free pages, so the
 /// shell's budget is unchanged by the pool's removal and the freed pages stay in the remainder
 /// pool. Small on purpose: `script/swish-check` runs more jobs through it than it could hold
