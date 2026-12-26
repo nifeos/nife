@@ -1653,6 +1653,9 @@ echo "==> crate reviews keep one closed set of finding states"
 # `c_library_errno` (milestone 835 (a C library, stage 1: files, clock and memory), 2026-10-10) is
 # the sixth, for `walk_pricing`'s reason: it maps `std::io::ErrorKind` to `errno`, so it is `std` by
 # nature, and its nife build is `c_library`'s.
+# Milestone 980 measured the four invocations and kept them. Only the first two share a target and a
+# workspace, and `--document-private-items` applies to every package in an invocation: joined on
+# 2026-12-26, they failed on broken links in private items of other crates, which no pass reads.
 echo "==> rustdoc (broken intra-doc links)"
 # lint-scope: code
 # lint-lane: doc
