@@ -312,10 +312,11 @@ nothing is counting across images for it.
   runs all three legs and fails on the two that do not have it. Failing is the honest outcome,
   because the alternative (skipping a leg with no matches) makes a typo indistinguishable from a
   green run; the message names the fix.
-- A filtered run proves nothing about the whole-suite instruments. The frame ledger's
-  kept-frames ceiling, the thread peak and the stack high-water are all totals over 312 tests, so a
-  one-test run's readings sit far under them and cannot fail. Read a green filtered run as "this
-  test passes", never as "the suite would".
+- A filtered run is not the suite, and a whole-suite ceiling can fail in it where the suite passes.
+  Work the suite did early, such as wiring the FS service on its first use, runs under the selected
+  test's frames, so the boot stack can measure deeper than the suite's own maximum. The frame
+  ledger's kept-frames ceiling, the thread peak and the stack high-water are readings over the tests
+  that ran. Read a green filtered run as "this test passes", never as "the suite would".
 - Tests are not independent, and running one alone can fail honestly. A test that only passes
   because an earlier one wired a service will fail on its own. That is a true finding about the
   test, not a defect in the flag.
