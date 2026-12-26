@@ -429,6 +429,11 @@ fn a_held_line_waits_for_its_drainer_and_a_stalled_drainer_falls_back_counted() 
 /// last one the kernel prints, so no later line would find the stall. The timer tick's poll
 /// (`kernel_log::stall_tick`) must print it within its period on its own.
 ///
+/// The test checks what reached the console through `testing::capture_console`: the capture
+/// around the held line holds no probe line, and the capture during the wait holds it once
+/// `stall_tick` prints it, so another line, such as an unrouted interrupt's (`[interrupt]
+/// unexpected interrupt <intid>, masked` on aarch64), does not fail it.
+///
 /// Falsification: attested 2026-10-20. On patagonia, riscv64 under QEMU (`script/test --arch riscv64
 /// --test` this name), with the `stall_tick` call removed from `sched::preemption`: red, "the held
 /// line never reached the UART without a later print". Green with it restored.
@@ -436,6 +441,8 @@ fn a_held_line_waits_for_its_drainer_and_a_stalled_drainer_falls_back_counted() 
 fn a_stalled_drainers_last_line_reaches_the_wire_with_no_line_after_it() {
     use system_log_contract::kernel_ring::DETACHED;
     use system_log_contract::record::flags;
+
+    use crate::testing::capture_console;
     // As the test above: publish, end the harness's line, and play a drainer that never reads.
     crate::kernel_log::publish();
     crate::println!();
@@ -443,25 +450,41 @@ fn a_stalled_drainers_last_line_reaches_the_wire_with_no_line_after_it() {
     let (next, _) = crate::kernel_log::test_read(0, &mut text);
     crate::kernel_log::test_set_cursor(next);
     let line = "  kernel log probe: the last line before the drainer stopped\n";
-    crate::print!("{line}");
-    let held_written = crate::console::bytes_written();
+    let fallbacks = crate::kernel_log::fallback_count();
+    let mut held_printed_early = false;
+    capture_console(
+        || crate::print!("{line}"),
+        |captured| held_printed_early = captured.contains(line),
+    );
+    let mut rescued = false;
     // The stall test needs `STALL_NANOSECONDS` and the poll runs once a second; three seconds bounds
-    // both with room for a loaded emulator. The poll may run on another core and writes the text
-    // and its newline separately, so the loop waits for the whole line, not the first byte.
-    let hertz = crate::arch::timer::frequency();
-    let until = crate::arch::timer::now() + 3 * hertz;
-    while crate::console::bytes_written() - held_written < line.len() as u64
-        && crate::arch::timer::now() < until
-    {
-        core::hint::spin_loop();
-    }
-    let rescued_written = crate::console::bytes_written();
+    // both with room for a loaded emulator. The wait is for the fallback count and not for bytes,
+    // because an interrupt's line adds bytes too.
+    capture_console(
+        || {
+            let hertz = crate::arch::timer::frequency();
+            let until = crate::arch::timer::now() + 3 * hertz;
+            while crate::kernel_log::fallback_count() == fallbacks
+                && crate::arch::timer::now() < until
+            {
+                core::hint::spin_loop();
+            }
+            // The poll may run on another core, and its count can be seen before the captured text.
+            // This empty print takes the console lock, which `catch_up` runs under, so the capture
+            // ends after the whole pass.
+            crate::print!("");
+        },
+        |captured| rescued = captured.matches(line).count() == 1,
+    );
     let rescued_flags = ring_flags(next);
     crate::kernel_log::test_set_cursor(DETACHED);
 
-    assert_eq!(
-        rescued_written - held_written,
-        line.len() as u64,
+    assert!(
+        !held_printed_early,
+        "a line held for a live drainer reached the UART anyway"
+    );
+    assert!(
+        rescued,
         "the held line never reached the UART without a later print"
     );
     assert_ne!(rescued_flags & flags::DIRECT, 0);
@@ -470,9 +493,16 @@ fn a_stalled_drainers_last_line_reaches_the_wire_with_no_line_after_it() {
 /// **A panic prints what the drainer had not, then everything directly** (§175's panic escape).
 /// `console::enter_panic` is what the panic handler calls after breaking the console lock; called
 /// here without dying, it must put the held line on the UART, and the line after it must not wait.
+///
+/// The test checks the console through `testing::capture_console`: the held line is absent while
+/// the drainer keeps up, present after `enter_panic`, and the line after the panic is present, so
+/// another line, such as an unrouted interrupt's (`[interrupt] unexpected interrupt <intid>,
+/// masked` on aarch64), does not fail it.
 #[test_case]
 fn a_panic_prints_the_held_lines_first_and_holds_nothing_after() {
     use system_log_contract::kernel_ring::DETACHED;
+
+    use crate::testing::capture_console;
     // The interactive boot publishes the ring as it builds the progenitor; the test kernel builds
     // none, so it publishes here. Idempotent, and every later line simply also lands in the ring.
     crate::kernel_log::publish();
@@ -482,25 +512,32 @@ fn a_panic_prints_the_held_lines_first_and_holds_nothing_after() {
     let mut text = [0u8; system_log_contract::record::TEXT_MAXIMUM];
     let (next, _) = crate::kernel_log::test_read(0, &mut text);
     crate::kernel_log::test_set_cursor(next);
-    let written = crate::console::bytes_written();
-    crate::println!("  kernel log probe: held when the panic came");
-    let held_written = crate::console::bytes_written();
-    crate::console::enter_panic();
-    let flushed_written = crate::console::bytes_written();
-    crate::println!("  kernel log probe: after the panic");
-    let after_written = crate::console::bytes_written();
+    let held_line = "  kernel log probe: held when the panic came";
+    let mut held_printed_early = false;
+    capture_console(
+        || crate::println!("{held_line}"),
+        |captured| held_printed_early = captured.contains(held_line),
+    );
+    let mut flushed = false;
+    capture_console(crate::console::enter_panic, |captured| {
+        flushed = captured.matches(held_line).count() == 1;
+    });
+    let after_line = "  kernel log probe: after the panic";
+    let mut after_direct = false;
+    capture_console(
+        || crate::println!("{after_line}"),
+        |captured| after_direct = captured.matches(after_line).count() == 1,
+    );
     crate::kernel_log::test_leave_panic();
     crate::kernel_log::test_set_cursor(DETACHED);
 
-    assert_eq!(held_written, written);
-    assert_eq!(
-        flushed_written - held_written,
-        "  kernel log probe: held when the panic came\n".len() as u64,
+    assert!(
+        !held_printed_early,
+        "a line held for a live drainer reached the UART anyway"
+    );
+    assert!(
+        flushed,
         "the panic path did not print the line the drainer had not"
     );
-    assert_eq!(
-        after_written - flushed_written,
-        "  kernel log probe: after the panic\n".len() as u64,
-        "a line printed after the panic was held"
-    );
+    assert!(after_direct, "a line printed after the panic was held");
 }
