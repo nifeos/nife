@@ -38,16 +38,23 @@
 #   python3, typos, shellcheck, git. A typos dictionary update rides inside the binary and can flip
 #   the spelling verdict on an unchanged tree, so a version string alone would not hold.
 #
+# One thing the gates read and the key does not name: four gates read `target/lint-index`
+# (`helpers/lint_index.py`'s shared index of derived facts), and `NIFE_LINT_INDEX` moves it. Neither
+# the directory nor the variable is in the key, because a record is a function of the text and the
+# deriving code, which `tree` covers; the index stores facts, never a verdict, so a stale or missing
+# record cannot change a gate's answer.
+#
 # Everything else the checks read was judged not to be an input, and the pull request that added
 # this file says why for each: origin/main beyond its merge base with HEAD (no kept check reads it
 # directly), the branch name (the moved-block lookup that names branches is lint-fleet's, which
 # still runs on every push), the contents of ignored files (target/, __pycache__/: no kept check's
-# verdict reads them; "tracked files the tree ignores" reads the ignore rules and the index, both
-# keyed), environment variables (the only ones the kept sections read are selftest hooks, unset in
-# a normal push), the OS-provided tools (/bin/sh, grep, sed, awk and the rest change only when the
-# OS does, which is a different machine as far as a machine-local marker is concerned), and the
-# network (the no-cargo sections run no `gh`; the fleet half of the hook is not covered by this
-# marker and still runs on every push).
+# verdict reads them except the lint index above, whose records are functions of the keyed text and
+# code; "tracked files the tree ignores" reads the ignore rules and the index, both keyed),
+# environment variables (the only ones the kept sections read are selftest hooks, unset in a normal
+# push, and `NIFE_LINT_INDEX` above), the OS-provided tools (/bin/sh, grep, sed, awk and the rest
+# change only when the OS does, which is a different machine as far as a machine-local marker is
+# concerned), and the network (the no-cargo sections run no `gh`; the fleet half of the hook is not
+# covered by this marker and still runs on every push).
 #
 # # Where the marker lives, and what failure means
 #
