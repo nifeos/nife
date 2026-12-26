@@ -1306,12 +1306,14 @@ def fuzz_selftest():
         record_root.path = lambda *a, **k: targets
         try:
             stage_fuzz(tmp, 'x', into, lambda *a: None)
+            bare = fuzz_readme(tmp, 'x', ['x_a', 'x_b'], True)
         finally:
             record_root.path = saved_path
         assert os.path.exists(os.path.join(into, 'fuzz', 'seeds', 'x_a', 's.bin'))
         assert os.path.exists(os.path.join(into, 'fuzz', 'seeds', 'x_a', 'f.bin'))
         assert os.path.exists(os.path.join(into, 'fuzz', 'fuzz_targets', 'x_a.rs'))
         assert not os.path.exists(os.path.join(into, 'fuzz', 'corpus'))
+        assert '`x_b` has no committed seeds' in bare and '`x_a` has no committed' not in bare, bare
         said = []
         seed_script_reproduces(into, ['x_a'], os.path.join(tmp, 'work'), lambda *a: said.append(a))
         assert said == [('ok', 'seed script', 'make-x.py rebuilds 1 staged input(s) byte for byte')], said
