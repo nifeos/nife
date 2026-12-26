@@ -91,9 +91,9 @@ pub(crate) const DIRECT_MAP_WINDOW_FIRST_SLOT: u64 =
 /// first slot of the kernel half, where OpenBSD's kernel area begins (`L4_SLOT_KERN`,
 /// `VM_MIN_KERNEL_ADDRESS`).
 ///
-/// The other architectures' expression, `KERNEL_VA_BASE | 0x10_0000_0000`, is the identity here,
-/// because this `KERNEL_VA_BASE` already has those bits set, and would put every stack over
-/// `.text`.
+/// The expression this once shared with the other architectures, `KERNEL_VA_BASE | 0x10_0000_0000`,
+/// would be the identity here, because this `KERNEL_VA_BASE` already has every one of those bits
+/// set, and would put every stack over `.text`.
 ///
 /// Name: provisional (milestone 161, roadmap item 4).
 pub const THREAD_STACK_AREA: u64 = slot_address(THREAD_STACK_SLOT);

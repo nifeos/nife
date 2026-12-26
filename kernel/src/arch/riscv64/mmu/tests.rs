@@ -137,35 +137,46 @@ fn the_direct_map_check_accepts_the_device_window() {
     );
 }
 
-/// The test covers 66 GiB of RAM reaching the thread-stack area and 60 GiB ending below it. It
-/// covers the overlap predicate only and not the call in `initialize`; attested 2026-12-26:
-/// booting with `NIFE_MEMORY=66G` panics with `thread-stack collision with the direct map`.
+/// The test covers RAM at 1 GiB for 66 GiB crossing physical 64 GiB, and that the thread-stack
+/// area is the gigabyte below the device window, where the direct map ends. It covers the constants
+/// and predicates only and not the call in `initialize`.
 ///
-/// Falsification: replayable `kernel/falsifications/arch.riscv64.mmu.tests.ram_in_the_thread_stack_area_is_refused.patch`
+/// Falsification: replayable `kernel/falsifications/arch.riscv64.mmu.tests.ram_crossing_64_gib_does_not_collide_with_the_thread_stack_area.patch`
 #[test_case]
-fn ram_in_the_thread_stack_area_is_refused() {
+fn ram_crossing_64_gib_does_not_collide_with_the_thread_stack_area() {
+    assert_ne!(
+        super::THREAD_STACK_AREA,
+        super::phys_to_virt(64 << 30),
+        "the thread-stack area is the direct-map name of physical 64 GiB"
+    );
     let start = 1 << 30;
+    let size = 66 << 30;
     assert!(
-        super::ram_region_collides_with_the_thread_stack_area(start, 66 << 30),
-        "66 GiB of RAM reaching the thread-stack area was not refused"
+        super::direct_map_address_is_own(start, start + size),
+        "RAM crossing physical 64 GiB has no direct-map address of its own"
     );
     assert!(
-        !super::ram_region_collides_with_the_thread_stack_area(start, 60 << 30),
-        "60 GiB of RAM ending below the thread-stack area was refused"
+        super::is_nameable(start, start + size),
+        "RAM crossing physical 64 GiB is outside the direct map"
     );
-    let base = super::THREAD_STACK_AREA_PHYSICAL_BASE;
-    let bytes = super::THREAD_STACK_AREA_BYTES;
-    assert!(
-        !super::overlaps_thread_stack_area(0, base),
-        "a region ending at the thread-stack area was refused"
+    assert_eq!(
+        super::DIRECT_MAP_LIMIT,
+        254 << 30,
+        "the direct map limit is not 254 GiB"
+    );
+    assert_eq!(
+        super::DIRECT_MAP_LIMIT,
+        super::THREAD_STACK_AREA - super::KERNEL_VA_BASE,
+        "the direct map does not end at the thread-stack area"
+    );
+    assert_eq!(
+        super::phys_to_virt(super::DIRECT_MAP_LIMIT),
+        super::THREAD_STACK_AREA,
+        "the first physical address past the direct map does not name the thread-stack area"
     );
     assert!(
-        super::overlaps_thread_stack_area(base, base + 0x1000),
-        "a region starting at the thread-stack area was not refused"
-    );
-    assert!(
-        !super::overlaps_thread_stack_area(base + bytes, base + bytes + 0x1000),
-        "a region starting just past the thread-stack area was refused"
+        !super::is_nameable(super::DIRECT_MAP_LIMIT, super::DIRECT_MAP_LIMIT + 0x1000),
+        "the physical range whose direct-map name is the thread-stack area is nameable"
     );
 }
 

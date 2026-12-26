@@ -501,7 +501,8 @@ fn every_thread_stack_has_a_guard_page() {
 ///
 /// `guard_page_at` is the slot arithmetic a guard-page fault report needs, so the machine names
 /// the stack rather than a reader doing it by hand. The three kinds are allocated three ways (a
-/// linker symbol, a `.bss` array, a slot in the virtual area 64 GiB up), so one of each is
+/// linker symbol, a `.bss` array, a slot in the thread-stack area at the top of the kernel's
+/// virtual space), so one of each is
 /// checked, and so are the negatives: a classifier answering `Thread(0)` everywhere would pass the
 /// positives. See nifeos/record:notes/stack/kernel-stack-freed-under-its-owner.md.
 #[test_case]
