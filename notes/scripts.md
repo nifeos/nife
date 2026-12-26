@@ -197,7 +197,9 @@ covers every worktree at once, the case that motivated the first hook.
   a file, because CI's `rustfmt` is a required check and a runner ten minutes later is the slowest
   way to learn about a wrapped line. `.githooks/pre-push`'s header says when `--no-verify` is fair.
 - It then runs `script/lint --no-cargo` (every check that does not invoke cargo; clippy stays in
-  CI). A push that changes no files, a claim, skips both. See
+  CI). On `CEILING_HOST` (`anvil`), a `--no-cargo` run of this tree's own `script/lint` also fails
+  over the CPU ceiling in `helpers/lint_time_ratchet.py`. A push that changes no files, a claim,
+  skips both. See
   [queue-ejection.md](https://github.com/nifeos/record/blob/main/notes/queue-ejection.md).
 - With `nife.fleet` set (by `script/claim`) it runs `helpers/pre-push-fleet.sh`. Without it, no
   `gh` or network.
@@ -215,6 +217,8 @@ An existing clone installs it by rerunning `script/setup`, or by hand with the c
   nothing detects that; CI stays the authority.
 - It checks the whole tree, not the pushed range. A tree unformatted anywhere fails CI anyway.
 - Clippy and the checks that call cargo wait for CI (`script/lint --no-cargo --list` names them).
+- CI's `lint` job runs `script/lint` in mode `all`, which does not check the CPU ceiling, and a
+  marker from an `all` run skips the check.
 
 ## Two test images per architecture, and where a new test goes
 

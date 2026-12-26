@@ -17,7 +17,10 @@
 #
 # **The verdict is the fail-fast verdict.** A run passes exactly when every section passes, which
 # is when the old single `set -e` script passed: a section that would have been skipped after an
-# earlier failure can only add failures to a run that already fails. Each section runs in order,
+# earlier failure can only add failures to a run that already fails. A `--no-cargo` run of this
+# tree's own `script/lint` also fails when its CPU total is over the ceiling in
+# `helpers/lint_time_ratchet.py`, after every section passed, while fixtures, `quick`, `section`,
+# `clippy` and `all` do not check it. Each section runs in order,
 # so a section that reads a file an earlier one wrote (the uefi_loader clippy passes read the
 # kernels the section before them builds) still finds it. A section cannot see an earlier one's
 # shell variables, so anything two sections share belongs in the preamble; a section that breaks
@@ -87,8 +90,9 @@
 # **A passing run leaves the pre-push hook's marker.** `all` and `no-cargo` runs of this tree's own
 # script/lint that pass whole, on a tree that did not move during the run, write the marker
 # helpers/pre-push-lint-cache.sh keys, so a push that follows skips the run it would repeat. The
-# `all` run's sections are a superset of the hook's, so the marker's claim is true. A fixture lint
-# script (the selftests') never writes one.
+# `all` run's sections include the hook's sections. An `all` run does not check the CPU ceiling, and
+# a marker from an `all` run skips the ceiling check; CI's `lint` job runs `script/lint` in mode
+# `all`, so CI does not hold the ceiling. A fixture lint script (the selftests') never writes one.
 #
 # **HUP, INT and TERM end the run** with 128 plus the signal's number: every process the run started
 # is ended, so the heavy-job slot and the ledger ticket they inherited are free when this exits, and
@@ -499,6 +503,21 @@ if [ -n "$failed" ]; then
     echo "lint: $count of $ran sections failed. Each one's own output is above its name's ==> line:" >&2
     printf '%s' "$failed" >&2
     exit 1
+fi
+if [ "$lint_self" = "$root/script/lint" ] && [ "$mode" = no-cargo ]; then
+    cpu_total="$(printf '%s' "$times" | awk -F"$tab" '{ c += $2 } END { printf "%.0f", c }')"
+    status=0
+    python3 "$root/helpers/lint_time_ratchet.py" --check "$cpu_total" 2>"$dir/ceiling.err" || status=$?
+    cat "$dir/ceiling.err" >&2
+    if [ "$status" -ne 0 ]; then
+        if [ "$status" -eq 1 ] && grep -q 'is over the ceiling of' "$dir/ceiling.err" &&
+            ! grep -q 'the ceiling only falls' "$dir/ceiling.err"; then
+            echo "lint: every section passed and the --no-cargo total is over its ceiling" >&2
+        else
+            echo "lint: every section passed and the ceiling check failed (above)" >&2
+        fi
+        exit 1
+    fi
 fi
 echo "lint: all $ran sections passed"
 # Reached only when every section passed. Any failure to key or to write skips the marker.

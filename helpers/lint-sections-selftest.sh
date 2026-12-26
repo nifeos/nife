@@ -21,6 +21,10 @@
 # Items 7 and 8 have their own fixtures: the job count and the per-section cargo width follow the
 # memory reported through NIFE_LINT_MEMORY_MIB, the caller's NIFE_LINT_JOBS and CARGO_BUILD_JOBS
 # still win, and a section the kernel kills with SIGKILL says so in the run's output (#4968).
+# Item 9 has its own fixture: on a `--no-cargo` run of this tree's own `script/lint`, after every
+# section passed, the ceiling helper `helpers/lint_time_ratchet.py` is called once, an over-ceiling
+# failure says so, another failure says the check failed (above), neither leaves the pre-push
+# marker, `quick` and `all` do not call the helper, and a passing `no-cargo` run leaves the marker.
 # No tree and no real cargo: it runs in milliseconds, and in `script/lint --no-cargo`.
 
 set -eu
@@ -437,5 +441,128 @@ printf '%s\n' "$out" | grep -q 'killed for memory (exit 137)' \
     || fail "the summary did not carry the SIGKILLed section's 137: $out"
 printf '%s\n' "$out" | grep -q '^==> a passing one' \
     || fail "the section before the SIGKILLed one did not run: $out"
+
+# 9. The CPU ceiling check on a --no-cargo run of this tree's own script/lint, its verdict words,
+#    the marker's absence on failure, and that quick and all never call the ratchet.
+root9="$work/root"
+mkdir -p "$root9/script" "$root9/helpers" "$root9/vendor/crate-workflows/helpers"
+cat >"$root9/script/lint" <<'FIXTURE'
+#!/bin/sh
+set -e
+if [ -z "${LINT_SECTION:-}" ]; then
+    lint_self="$(pwd)/script/lint"
+    if [ "${1:-}" = "--no-cargo" ]; then
+        exec sh helpers/lint-sections.sh "$lint_self" no-cargo
+    fi
+    if [ "${1:-}" = "--quick" ]; then
+        exec sh helpers/lint-sections.sh "$lint_self" quick
+    fi
+    exec sh helpers/lint-sections.sh "$lint_self" all
+fi
+echo "==> a"
+# lint-quick
+echo "a ran"
+echo "==> b"
+echo "b ran"
+FIXTURE
+cp helpers/lint-sections.sh "$root9/helpers/"
+cp helpers/lint-no-cargo.awk "$root9/helpers/"
+cp helpers/memory-available-mib.sh "$root9/helpers/"
+cp vendor/crate-workflows/helpers/end-descendants.sh "$root9/vendor/crate-workflows/helpers/"
+cat >"$root9/helpers/lint_time_ratchet.py" <<'RATCHET'
+import os
+import sys
+log = os.environ.get("SEC9_RATCHET_LOG", "")
+if log:
+    with open(log, "a") as f:
+        f.write(" ".join(sys.argv[1:]) + "\n")
+err = os.environ.get("SEC9_RATCHET_ERR", "")
+if err:
+    sys.stderr.write(err + "\n")
+sys.exit(int(os.environ.get("SEC9_RATCHET_EXIT", "0") or "0"))
+RATCHET
+cat >"$root9/helpers/pre-push-lint-cache.sh" <<'CACHE'
+#!/bin/sh
+case "${1:-}" in
+key) echo fixed-key ;;
+write) : >"$SEC9_MARKER" ;;
+esac
+exit 0
+CACHE
+chmod +x "$root9/helpers/pre-push-lint-cache.sh"
+fixture_root="$(cd "$work/root" && pwd)"
+
+run9() { # label mode ratchet-exit ratchet-stderr
+    r_label="$1"; r_mode="$2"; r_exit="$3"; r_err="$4"
+    r_out="$work/item9-out-$r_label"
+    r_log="$work/item9-ratchet-$r_label.log"
+    r_marker="$work/item9-marker-$r_label"
+    rm -rf "$r_out"; mkdir -p "$r_out"
+    : >"$r_log"
+    rm -f "$r_marker"
+    set +e
+    (
+        cd "$fixture_root" || exit 99
+        PATH="$work/bin:$PATH"
+        OUT="$r_out"
+        SEC9_RATCHET_LOG="$r_log"
+        SEC9_RATCHET_ERR="$r_err"
+        SEC9_RATCHET_EXIT="$r_exit"
+        SEC9_MARKER="$r_marker"
+        export PATH OUT SEC9_RATCHET_LOG SEC9_RATCHET_ERR SEC9_RATCHET_EXIT SEC9_MARKER
+        case "$r_mode" in
+        no-cargo) set -- "--no-cargo" ;;
+        quick) set -- "--quick" ;;
+        *) set -- ;;
+        esac
+        sh "$fixture_root/script/lint" "$@" \
+            >"$work/item9-$r_label.out" 2>"$work/item9-$r_label.err"
+    )
+    r_status=$?
+    set -e
+    r_stdout="$work/item9-$r_label.out"
+    r_stderr="$work/item9-$r_label.err"
+}
+
+run9 over-ceiling no-cargo 1 'lint-time: 842 s CPU is over the ceiling of 1330 s; cut the cost'
+[ "$r_status" -eq 1 ] || fail "item 9: an over-ceiling ratchet exit was $r_status, not 1: $(cat "$r_stderr")"
+grep -qF 'lint: every section passed and the --no-cargo total is over its ceiling' "$r_stderr" \
+    || fail "item 9: an over-ceiling run did not say the total is over its ceiling: $(cat "$r_stderr")"
+[ "$(grep -cE '^--check [0-9]+$' "$r_log")" -eq 1 ] \
+    || fail "item 9: the ratchet was not called once with --check <integer>: $(cat "$r_log")"
+[ ! -e "$r_marker" ] || fail "item 9: an over-ceiling run left the pre-push marker"
+
+err_both='lint-time: 842 s CPU is over the ceiling of 1330 s; cut the cost
+lint-time: the ceiling only falls: helpers/lint_time_ratchet.py at origin/main has CEILING_CPU_SECONDS = 1000'
+run9 both-failures no-cargo 1 "$err_both"
+[ "$r_status" -eq 1 ] || fail "item 9: a ratchet failing both ways exited $r_status, not 1: $(cat "$r_stderr")"
+grep -qF 'lint: every section passed and the ceiling check failed (above)' "$r_stderr" \
+    || fail "item 9: a ratchet failing both ways did not say the check failed: $(cat "$r_stderr")"
+if grep -qF 'lint: every section passed and the --no-cargo total is over its ceiling' "$r_stderr"; then
+    fail "item 9: a ratchet failing both ways said the total is over its ceiling"
+fi
+[ ! -e "$r_marker" ] || fail "item 9: a ratchet failing both ways left the pre-push marker"
+
+run9 other-failure no-cargo 1 'lint-time: the ceiling only falls: helpers/lint_time_ratchet.py at origin/main has CEILING_CPU_SECONDS = 1000'
+[ "$r_status" -eq 1 ] || fail "item 9: a merge-base refusal exited $r_status, not 1: $(cat "$r_stderr")"
+grep -qF 'lint: every section passed and the ceiling check failed (above)' "$r_stderr" \
+    || fail "item 9: a merge-base refusal did not say the check failed: $(cat "$r_stderr")"
+[ ! -e "$r_marker" ] || fail "item 9: a merge-base refusal left the pre-push marker"
+
+run9 quick quick 0 ''
+[ "$r_status" -eq 0 ] || fail "item 9: a quick run exited $r_status: $(cat "$r_stderr")"
+grep -q '^a ran$' "$r_stdout" || fail "item 9: a quick run did not run its marked section: $(cat "$r_stdout")"
+if grep -q '^b ran$' "$r_stdout"; then fail "item 9: a quick run ran the unmarked section"; fi
+[ ! -s "$r_log" ] || fail "item 9: a quick run called the ratchet: $(cat "$r_log")"
+
+run9 all all 0 ''
+[ "$r_status" -eq 0 ] || fail "item 9: an all run exited $r_status: $(cat "$r_stderr")"
+grep -q '^a ran$' "$r_stdout" && grep -q '^b ran$' "$r_stdout" \
+    || fail "item 9: an all run did not run both sections: $(cat "$r_stdout")"
+[ ! -s "$r_log" ] || fail "item 9: an all run called the ratchet: $(cat "$r_log")"
+
+run9 pass no-cargo 0 ''
+[ "$r_status" -eq 0 ] || fail "item 9: a passing no-cargo run exited $r_status: $(cat "$r_stderr")"
+[ -e "$r_marker" ] || fail "item 9: a passing no-cargo run left no pre-push marker"
 
 echo "lint-sections-selftest: ok"

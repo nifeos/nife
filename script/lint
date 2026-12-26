@@ -3884,6 +3884,7 @@ echo "==> the ratchet (counts that only fall: passives, spelling outside Markdow
 # target branch's tip. When it is empty or is HEAD itself, the section skips both the rule that no
 # row is added or raised and the base counts.
 python3 helpers/lint_index.py --selftest
+python3 helpers/lint_time_ratchet.py --selftest
 ratchet_counts="$(mktemp "${TMPDIR:-/tmp}/lint-ratchet.XXXXXX")"
 base_counts="$(mktemp "${TMPDIR:-/tmp}/lint-ratchet-base.XXXXXX")"
 ratchet_all="$(mktemp "${TMPDIR:-/tmp}/lint-ratchet-all.XXXXXX")"
