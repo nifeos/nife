@@ -97,7 +97,7 @@ jobs:
           if [ -n "$existing" ]; then
             head="$(gh pr view "$existing" --json headRefOid --jq .headRefOid)"
             verdict="$(gh api "repos/${GITHUB_REPOSITORY}/commits/$head/check-runs" -X GET -f check_name="$check" \
-              --jq '[.check_runs[].conclusion] | map(select(. == "failure" or . == "timed_out")) | length')"
+              --jq '[.check_runs[] | select(.conclusion != "skipped")] | sort_by(.started_at) | last | .conclusion | if . == "failure" or . == "timed_out" then 1 else 0 end')"
             # The pin is read only when the check failed, so that a pull request whose check has not
             # failed is still pushed again, retitled, readied and armed on each run.
             if [ "$verdict" != 0 ]; then

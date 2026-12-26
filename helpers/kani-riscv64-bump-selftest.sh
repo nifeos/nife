@@ -1,10 +1,10 @@
 #!/bin/sh
 #
 # helpers/kani-riscv64-bump-selftest.sh: prove script/kani-riscv64-bump merges upstream main into
-# the fork, moves the pin, says `unchanged` when there is nothing to move, also covers a fork head
-# that is the pin an open pull request already proposes, and on a rewritten fork branch or a
-# conflicting upstream main fails without pushing or touching the pin. Local repositories stand in
-# for model-checking/kani and calef/kani.
+# the fork, moves the pin, says `unchanged` when there is nothing to move or when the fork head is
+# the pin an open pull request already proposes, and on a rewritten fork branch or a conflicting
+# upstream main fails without pushing or touching the pin. Local repositories stand in for
+# model-checking/kani and calef/kani.
 #
 #     helpers/kani-riscv64-bump-selftest.sh
 
