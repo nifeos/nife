@@ -96,12 +96,12 @@ allow = [
     # **Approved by calef on 2026-09-20**, with the reasoning above put to him: permissive,
     # no copyleft, and strictly easier than the Apache half of the pair this tree publishes under.
     "ISC",
-    # **BSD-2-Clause.** BSD-3-Clause above minus the no-endorsement clause: permissive,
-    # attribution, no copyleft, and strictly easier than a license this list already holds. It
-    # joined for UFS2's FreeBSD half; UFS2 is not built (DECISIONS §34 (RedoxFS is the primary
-    # filesystem, on three conditions)), and the entry stays because a license this easy needs no
-    # second reading. `e1000e_ethernet` and `ethernet_physical_layer_device` both carry it in their
-    # license expression, so removing the entry would fail the license check.
+    # **BSD-2-Clause.** BSD-3-Clause above minus the no-endorsement clause: permissive, attribution,
+    # no copyleft, and strictly easier than a license this list already holds. It joined for UFS2's
+    # FreeBSD half; UFS2 is not built (DECISIONS §34 (ext4 is the primary filesystem and the launch
+    # store)), and the entry stays because a license this easy needs no second reading.
+    # `e1000e_ethernet` and `ethernet_physical_layer_device` both carry it in their license
+    # expression, so removing the entry would fail the license check.
     #
     # **Ruled 2026-10-31 (UTC)**, on #2899.
     "BSD-2-Clause",
@@ -192,7 +192,7 @@ deny = [
     { crate = "rayon", wrappers = ["std_exerciser"], reason = "ruled for std_exerciser only (#1892)" },
     { crate = "rayon-core", wrappers = ["rayon"], reason = "reached only through rayon (#1892)" },
     # `rsext4` is adopted as the ext4 server's implementation (record#420, ruled 2026-12-04 UTC),
-    # through one adapter: `rsext4_volume` (crates/rsext4_volume, in the `ext4` package), which
+    # through one adapter: `rsext4_volume` (ext4/rsext4_volume in nifeos/ext4), which
     # every shipped graph that serves ext4 links and whose `ext4_from_tree` writes base-image's
     # launch volume and the boot disks. Two test-only graphs take it directly: `ext4_oracle`, the oracle
     # of milestone 190 (ext4, read and write), and `rsext4-fuzz`, its own fuzz target bodies, in the

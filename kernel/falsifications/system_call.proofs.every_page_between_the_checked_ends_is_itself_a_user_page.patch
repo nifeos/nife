@@ -10,13 +10,13 @@ another, and it is the one in this crate, where the patch can reach it.
 Expected to fail: the harness's first assertion, "no page of the run is computed past the end the
 guard checked", at the last page `k = count - 1` the solver picks.
 
-Region: 1 src/system_call/address_space.rs run_end_virtual_address sha256:e1bcd5b23dd30f62ccdc7292ef71666be8c55189a85ebfab9dd42a0a32db0188
+Region: 1 src/system_call/address_space.rs run_end_virtual_address sha256:759c8eeedff5086a7eaeb6d3667d79be7dd7770ef9f5b68883b2791b2aca51d6
 
 diff --git a/src/system_call/address_space.rs b/src/system_call/address_space.rs
 index 5006d51eba..60cebb7f84 100644
 --- a/src/system_call/address_space.rs
 +++ b/src/system_call/address_space.rs
-@@ -223,7 +223,7 @@
+@@ -230,7 +230,7 @@
      va: VirtualCpuAddress,
      count: u64,
  ) -> Option<VirtualCpuAddress> {
