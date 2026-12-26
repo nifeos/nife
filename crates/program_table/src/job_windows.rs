@@ -176,8 +176,7 @@ impl ReapsDue {
         }
     }
 
-    /// Whether any reap is still due: the condition under which a short pool waits rather than
-    /// refuses.
+    /// Whether any reap is still due: whether `until_reaped` may wait for a reap.
     #[must_use]
     pub fn any(&self) -> bool {
         self.labels.iter().any(|&l| l != 0)

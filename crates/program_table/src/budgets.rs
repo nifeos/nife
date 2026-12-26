@@ -1,6 +1,6 @@
-//! **The region budgets the shell and the progenitor both count**, in pages: what a job, a `std`
-//! program and a file run by its path are built in, and the shell's job mix. The crate root
-//! re-exports every item.
+//! **The region budgets the shell sizes its jobs with**, in pages: what a job, a `std` program
+//! and a file run by its path are built in, and the shell's job mix. The crate root re-exports
+//! every item.
 //!
 //! Name: provisional.
 
@@ -48,10 +48,10 @@ pub const fn named_std_region_pages(m: &Manifest) -> u64 {
 
 /// **One native job's region**, in pages: everything a spawned program is made of, so a single
 /// reclaim frees all of it (milestone 933 (every job is built the way a supervised job is)). The
-/// shell splits it off its own budget for a job it holds, and both sides read the number here.
-/// Counted from the largest debug image the prompt spawns, its stack, a thread control block, an
-/// address-space root, the tables for the windows a child touches and the mapping records of §13
-/// (capability revocation and untyped reclamation); see
+/// shell splits it off its own budget for a job it holds, and the progenitor builds in what it is
+/// given. Counted from the largest debug image the prompt spawns, its stack, a thread control
+/// block, an address-space root, the tables for the windows a child touches and the mapping
+/// records of §13 (capability revocation and untyped reclamation); see
 /// `nifeos/record:notes/system-initializer/budgets.md`.
 ///
 /// Name: provisional, moved here from `system_initializer` by milestone 933's lane.
@@ -66,10 +66,9 @@ pub const DIRECTORY_JOB_REGION_PAGES: u64 = 98;
 
 /// **The shell's job mix**: six native regions and one `std` region. It is the mix
 /// [`crate::spawn_protocol::SHELL_BUDGET_PAGES`] adds to the shell's least budget and that
-/// `system_initializer`'s `KEPT_POOL_PAGES` subtracts when it halves the root's free pages, so the
-/// shell's budget is unchanged by the pool's removal and the freed pages stay in the remainder
-/// pool. Small on purpose: `script/swish-check` runs more jobs through it than it could hold
-/// without the regions coming back, so widening it silently retires that gate. See
+/// `system_initializer`'s `KEPT_POOL_PAGES` subtracts when it halves the root's free pages. Small
+/// on purpose: `script/swish-check` runs more jobs through it than it could hold without the
+/// regions coming back, so widening it silently retires that gate. See
 /// `nifeos/record:notes/system-initializer/budgets.md`.
 ///
 /// Name: provisional (milestone 933's lane).

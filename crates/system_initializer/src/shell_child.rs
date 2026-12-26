@@ -367,8 +367,8 @@ impl Service<'_> {
 
     /// **Say that a capability for a running child did not reach its parent**: `what` names it and
     /// `sent` is the send's answer, said with the error's number when it is negative. The child
-    /// runs either way, but the parent cannot read the child's own answers or end it on `^C` (the
-    /// region), and nothing else would say so (nifeos/nife#4780).
+    /// runs either way, but the parent does not learn that it started (the result endpoint) or
+    /// cannot end it on `^C` (the region), and nothing else would say so (nifeos/nife#4780).
     ///
     /// Name: provisional, minted 2026-12-12 (UTC) by lane/swish-c-interrupt.
     fn say_lost_send(&self, sent: i64, what: &[u8]) {

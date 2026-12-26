@@ -70,8 +70,7 @@ pub(super) struct Channels {
     /// WRITE: a child's answer channel, and our own spawn-failed sentinel.
     pub(super) result_ep: u64,
     /// GRANT: the supervision of an isolated child shell, and the fallback domain in
-    /// `child_endowment.rs` for a request that is not held. It no longer names every normal job's
-    /// fault slot.
+    /// `child_endowment.rs` for a request that is not held.
     pub(super) deaths: u64,
     /// Our own scratch budget: page tables for the loader's scratch window, and nothing else.
     pub(super) own_ut: u64,

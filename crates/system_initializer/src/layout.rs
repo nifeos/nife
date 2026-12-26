@@ -74,10 +74,9 @@ pub(super) const CHILD_JOB_PAGE_FRAME_VA: u64 = moho_abi::layout::PAIR_PAGES
 /// **The pages of untyped split off our own budget and handed the shell**, which builds every
 /// program it runs from them: the caller pays (the image-bound ruling of 2026-12-09 UTC). `free`
 /// is what the construction budget has left once every other boot server is built; the pools
-/// `give_away_budget` keeps ([`KEPT_POOL_PAGES`]) come off
-/// it, and the shell gets half the rest (maintainer provisional), so the machine's memory decides
-/// how large a program the shell can run. The job mix stays subtracted so this budget does not
-/// grow, and the freed 744 pages stay in the root and join the remainder pool. Never less than
+/// `give_away_budget` keeps ([`KEPT_POOL_PAGES`]) come off it, and the shell gets half the rest
+/// (maintainer provisional), so the machine's memory decides how large a program the shell can
+/// run. The job mix stays subtracted so this budget does not grow. Never less than
 /// [`spawn_protocol::SHELL_BUDGET_PAGES`], which a boot that cannot give stops at. A session
 /// budget, not a renewable one; the shell reads its size back from the region.
 ///
@@ -157,8 +156,7 @@ pub const TABLE_GENERATIONS_PAGES: u64 = 2 * installed_programs::GENERATION_MAXI
 /// **The pools the progenitor leaves out of the shell's budget**, at the giveaway: its own
 /// reserve, the table reserve and the shell's job mix ([`program_table::JOB_POOL_PAGES`]).
 /// [`shell_budget_pages`] leaves them out of what it halves, so the job mix stays subtracted and
-/// the shell's budget does not grow; the freed 744 pages stay in the root and join the remainder
-/// pool.
+/// the shell's budget does not grow.
 ///
 /// Name: provisional, minted 2026-12-09 (UTC) by lane/spawn-image-ceiling.
 pub(super) const KEPT_POOL_PAGES: u64 =

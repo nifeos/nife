@@ -20,11 +20,11 @@ use crate::spawn_protocol::{
 };
 use crate::*;
 
-/// **The region sizes the shell splits and the progenitor counts are exactly these pages**
-/// (milestone 933 (every job is built the way a supervised job is)): a native job, a
-/// directory-granted one, a `std` one, and the job mix of six native regions and one `std` region.
-/// A size that drifted on one side would make the progenitor refuse a region the shell split, or
-/// the shell split one the progenitor wasted.
+/// **The region sizes the shell splits are exactly these pages** (milestone 933 (every job is
+/// built the way a supervised job is)): a native job, a directory-granted one, a `std` one, and
+/// the job mix of six native regions and one `std` region. The shell alone sizes a job's region
+/// and the progenitor builds in what it is given, so a size that drifted would split a region a
+/// job could not be built in or waste the shell's budget.
 #[test]
 fn the_region_a_job_is_held_in_has_exactly_the_pages_both_sides_count() {
     assert_eq!(JOB_REGION_PAGES, 60);

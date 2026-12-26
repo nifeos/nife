@@ -5,8 +5,7 @@
 //!
 //! Every stage of a pipeline is held the way a plain job is held (milestone 933 (every job is built the way a supervised job is)): its region comes
 //! from this shell's budget, its output, fault and death arrive on the exit endpoint, and its
-//! pages go back when the shell collects it. Every stage is held from the shell's budget, and the
-//! progenitor's job pool is gone.
+//! pages go back when the shell collects it.
 //!
 //! # BUGS
 //!
