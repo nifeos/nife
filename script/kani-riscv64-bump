@@ -13,15 +13,19 @@
 # a stale one). It builds and proves nothing: the pin pull request's own `verify` run does that. The
 # `kani riscv64 bump` workflow runs it.
 #
-# Prints `unchanged` or `bumped OLD NEW` on stdout. Exit 1 on a conflict, a rewritten branch, a
-# failed fetch or a refused push, so none of them reads as "nothing to do".
+# Prints `unchanged` when the fork head is the pin in `.kani-riscv64` or the commit KANI_PROPOSED_PIN
+# names, and `bumped OLD NEW` otherwise, where OLD is the pin in `.kani-riscv64`. The `kani riscv64
+# bump` workflow sets KANI_PROPOSED_PIN when the open pull request's check has failed, and it is empty
+# otherwise, so unchanged means upstream has nothing newer for that pull request while `main` still
+# holds the older pin. Exit 1 on a conflict, a rewritten branch, a failed fetch or a refused push, so
+# none of them reads as "nothing to do".
 #
 # The URLs are overridable for helpers/kani-riscv64-bump-selftest.sh: KANI_UPSTREAM_URL
 # (model-checking/kani), KANI_FORK_URL (calef/kani, fetched and pushed) and KANI_STOCK_URL (the
 # stock release tag). Pushing needs write access to the fork, which the caller's git credentials
 # carry; this script holds none.
 #
-# Name: provisional (milestone 1230 (nife's patched riscv64 Kani is kept current)).
+# Name: provisional (milestone 1230 (nife's patched riscv64 Kani is kept current); KANI_PROPOSED_PIN).
 
 set -eu
 cd "$(dirname "$0")/.."
@@ -33,6 +37,7 @@ branch=riscv64-target
 upstream_branch=main
 
 old="$(grep -v '^#' .kani-riscv64 | tr -d '[:space:]')"
+proposed="${KANI_PROPOSED_PIN:-}"
 tag="kani-$(tr -d '[:space:]' <.kani-version)"
 
 work="$(mktemp -d "${TMPDIR:-/tmp}/kani-riscv64-bump.XXXXXX")"
@@ -82,7 +87,7 @@ if ! g merge-base --is-ancestor "$u" "$m"; then
 	echo "$me: merged $upstream $upstream_branch into $fork $branch: $m -> $new" >&2
 fi
 
-if [ "$new" = "$old" ]; then
+if [ "$new" = "$old" ] || { [ -n "$proposed" ] && [ "$new" = "$proposed" ]; }; then
 	echo unchanged
 	exit 0
 fi
