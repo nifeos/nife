@@ -31,8 +31,9 @@ strictly below the ceiling.
 **The host rule.** On every host `--check` prints
 `lint-time: <now> s CPU against a ceiling of <ceiling> s (<pct>%)` to stdout. Only on `CEILING_HOST`
 does it enforce the ceiling: a total above the ceiling prints
-`lint-time: <now> s CPU is over the ceiling of <ceiling> s; cut the cost, or lower the ceiling with
---bank as the total falls` to stderr and exits 1, and a total at or above
+`lint-time: <now> s CPU is over the ceiling of <ceiling> s; CPU seconds rise with host load, so run
+it again when the host is less loaded, and cut the cost if it is still over` to stderr and exits 1,
+and a total at or above
 `CEILING_CPU_SECONDS * WARN_FRACTION` prints `warning: the --no-cargo total is near its ceiling`
 to stderr and passes. A host with another name, or a renamed host, prints only its line and exits 0
 with nothing on stderr.
@@ -94,8 +95,9 @@ CEILING_REPLACE = re.compile(r'(?m)^CEILING_CPU_SECONDS = [0-9]+$')
 HOST_LINE = re.compile(r'(?m)^CEILING_HOST = .*$')
 SELF = 'helpers/lint_time_ratchet.py'
 USAGE = 'usage: lint_time_ratchet.py --check <seconds> | --bank <seconds> | --selftest'
-OVER_LINE = ('lint-time: {now:g} s CPU is over the ceiling of {ceiling} s; cut the cost, '
-             'or lower the ceiling with --bank as the total falls')
+OVER_LINE = ('lint-time: {now:g} s CPU is over the ceiling of {ceiling} s; CPU seconds rise with '
+             'host load, so run it again when the host is less loaded, and cut the cost if it is '
+             'still over')
 RAISE_LINE = ('lint-time: the ceiling only falls: {self} at origin/main has CEILING_CPU_SECONDS = '
               '{base}, lower than this tree\'s {ceiling}; a branch cannot raise it')
 
@@ -210,10 +212,15 @@ def selftest():
                  ['--check', '900'], 0, None,
                  'warning: the --no-cargo total is near its ceiling\n', case2_check)
 
-        # 3. over ceiling fails.
+        # 3. over ceiling fails, and the ceiling itself warns and passes.
         def case3_check(script, result):
+            at_ceiling = subprocess.run([sys.executable, script, '--check', '1000'],
+                                        cwd=os.path.dirname(script), capture_output=True, text=True,
+                                        env=clean_env())
             return ('1001' in result.stderr and '1000' in result.stderr
-                    and '--bank' in result.stderr)
+                    and 'host load' in result.stderr
+                    and at_ceiling.returncode == 0
+                    and at_ceiling.stderr == 'warning: the --no-cargo total is near its ceiling\n')
         run_case('over ceiling fails', with_constants(template, host, 1000),
                  ['--check', '1001'], 1, None, None, case3_check)
 

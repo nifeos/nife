@@ -198,8 +198,9 @@ covers every worktree at once, the case that motivated the first hook.
   way to learn about a wrapped line. `.githooks/pre-push`'s header says when `--no-verify` is fair.
 - It then runs `script/lint --no-cargo` (every check that does not invoke cargo; clippy stays in
   CI). On `CEILING_HOST` (`anvil`), a `--no-cargo` run of this tree's own `script/lint` also fails
-  over the CPU ceiling in `helpers/lint_time_ratchet.py`. A push that changes no files, a claim,
-  skips both. See
+  when its CPU total is over the ceiling in `helpers/lint_time_ratchet.py`, or when the branch
+  raises that ceiling over its merge base with `origin/main`. A push that changes no files, a
+  claim, skips both. See
   [queue-ejection.md](https://github.com/nifeos/record/blob/main/notes/queue-ejection.md).
 - With `nife.fleet` set (by `script/claim`) it runs `helpers/pre-push-fleet.sh`. Without it, no
   `gh` or network.

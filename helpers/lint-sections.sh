@@ -18,9 +18,10 @@
 # **The verdict is the fail-fast verdict.** A run passes exactly when every section passes, which
 # is when the old single `set -e` script passed: a section that would have been skipped after an
 # earlier failure can only add failures to a run that already fails. A `--no-cargo` run of this
-# tree's own `script/lint` also fails when its CPU total is over the ceiling in
-# `helpers/lint_time_ratchet.py`, after every section passed, while fixtures, `quick`, `section`,
-# `clippy` and `all` do not check it. Each section runs in order,
+# tree's own `script/lint` also fails, on `CEILING_HOST`, when its CPU total is over the ceiling in
+# `helpers/lint_time_ratchet.py` or when the branch raises that ceiling over its merge base with
+# `origin/main`, after every section passed, while fixtures, `quick`, `section`, `clippy` and `all`
+# do not check it. Each section runs in order,
 # so a section that reads a file an earlier one wrote (the uefi_loader clippy passes read the
 # kernels the section before them builds) still finds it. A section cannot see an earlier one's
 # shell variables, so anything two sections share belongs in the preamble; a section that breaks
