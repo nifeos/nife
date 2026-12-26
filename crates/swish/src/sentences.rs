@@ -297,8 +297,9 @@ pub const fn was_not_spawned(answer: u64) -> bool {
 /// image does not carry ([`spawn_protocol::SPAWN_NOT_IN_IMAGE`]) is named as that, an image larger
 /// than the progenitor builds ([`spawn_protocol::SPAWN_TOO_LARGE`]) and one whose pages the
 /// region the shell held could not hold ([`spawn_protocol::SPAWN_NO_MEMORY`]) as those, and
-/// anything else is the job pool. Every site that answers a failed spawn reads it here, so the two cannot drift
-/// apart one call site at a time.
+/// anything else is a build failure the progenitor did not name more precisely, which its sentence
+/// words as out of memory. Every site that answers a failed spawn reads it here, so the two cannot
+/// drift apart one call site at a time.
 ///
 /// Name: provisional, minted 2026-10-18 (UTC) by lane/image-needs-jig.
 #[must_use]
@@ -377,23 +378,6 @@ pub fn write_line_too_large_for_child(needs: u64, room: u64, out: &mut dyn FnMut
     out(b" pages and an isolated child has ");
     write_num(room, out);
     out(b" for a line; nothing was run\n");
-}
-
-/// **What the prompt says of a pipeline whose `std` stages the job pool cannot hold at once**
-/// (nifeos/nife#4773), before anything is spawned: `name` is the first stage that does not fit,
-/// `needs` its `std` region and `left` what the pool ([`program_table::JOB_POOL_PAGES`]) has after
-/// the line's earlier `std` stages. The pool holds one `std` region, so two `std` stages, or an
-/// installer verb in a pipeline, meet it.
-///
-/// Name: provisional.
-pub fn write_past_job_pool(name: &[u8], needs: u64, left: u64, out: &mut dyn FnMut(&[u8])) {
-    out(b"  refused: ");
-    out(name);
-    out(b" needs ");
-    write_num(needs, out);
-    out(b" pages for its std region and the job pool has ");
-    write_num(left, out);
-    out(b" left for this line; nothing was run\n");
 }
 
 /// **The sentence for a region the spawn service refused at the session's memory ceiling**
