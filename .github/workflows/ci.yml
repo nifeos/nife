@@ -2446,8 +2446,8 @@ jobs:
   # boots no guest. The corpus, `debugfs` and `e2fsck` run natively on every leg; only the code
   # under test changes architecture.
   #
-  # The adapter from `rsext4` to the server's volume is a crate of its own (crates/rsext4_volume),
-  # linted here on every leg.
+  # The adapter from `rsext4` to the server's volume is a crate of its own (ext4/rsext4_volume in
+  # nifeos/ext4), linted here on every leg.
   #
   # The ext4 fuzz targets (tools/ext4_oracle_fuzz) link the same adapter and `rsext4`, so their
   # clippy runs here too, once, on the x86_64 leg and for the host; `script/fuzz` runs the targets

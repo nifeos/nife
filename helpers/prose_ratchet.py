@@ -145,7 +145,7 @@ roadmap_block = record_root.helper("roadmap_block")
 # (found 2026-09-26 by the lane for milestone 23 (a capability-routed component OS with live
 # replacement), adding one harness). So digits on a line carrying a count marker are masked before
 # deciding whether a document was touched. Any other edit on that line, or anywhere else, still is.
-COUNT_MARKER = re.compile(r'<!--count:[a-z0-9-]+-->')
+COUNT_MARKER = re.compile(r'<!--count:[a-z0-9_-]+-->')
 
 
 def count_masked(text):
@@ -1489,6 +1489,11 @@ def selftest():
         failed.append('a counted claim\'s number moving reads as a touch')
     if count_masked(a) == count_masked(a.replace('today', 'now')):
         failed.append('a word moving on a counted-claim line reads as no touch')
+    # An underscore in a marker's name (`system_calls`) is part of the marker too; assemble it so
+    # `script/lint`'s counted-claims reader does not take selftest text for a claim.
+    u = 'We carry **188 widgets** <!-' + '-count:system_calls--> today.\nOther **bold** here.'
+    if count_masked(u) != count_masked(u.replace('188', '189')):
+        failed.append('a counted claim with an underscore moving reads as a touch')
     # A mechanical rename from RENAME_PAIRS is not a touch; the same line plus a new sentence is.
     old_line = "The gate is calef's, not a lane's, and the fork is still open."
     renamed_only = "The gate is an architect's, not a lane's, and the fork is still open."
