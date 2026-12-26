@@ -1502,6 +1502,14 @@ echo "==> no [patch] section reaches main"
 sh vendor/crate-workflows/helpers/patch-section-check-selftest.sh >/dev/null
 helpers/patch-section-check.sh
 
+echo "==> a release-tag pin locks the commit its tag names"
+# lint-scope: code
+# §305 (git dependencies on our own organizations only): a crate of ours is pinned by its release
+# tag, and Cargo builds the commit that Cargo.lock records without asking whether the tag still
+# names it. This asks, for each pin the branch moves. Not in --quick: it reads the producers' tags.
+python3 helpers/release_tag_pins.py --selftest >/dev/null
+python3 helpers/release_tag_pins.py check
+
 echo "==> the riscv64 Kani pin holds the stock Kani release"
 # lint-scope: code
 # DECISIONS §218 (Kani for riscv64): the riscv64 row builds the calef/kani commit in .kani-riscv64,
