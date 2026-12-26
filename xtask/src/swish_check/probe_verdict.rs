@@ -87,18 +87,21 @@ pub(super) fn restart_failure(transcript: &str, crashing_line: &str) -> Option<S
     })
 }
 
-/// **The fault-relay probe's verdict** (nifeos/nife#4772): exactly one kernel kill, and it after
-/// [`FAULT_RELAY_LINE`], the job `swish -c` runs that traps on purpose. Passes when the line ran and
-/// one line after it holds the kill report's first two tokens, in order, with none before it.
-/// Failures: the line never ran; no kill after it, so the relay was not exercised; a kill before
-/// it, or more than one kill in all. The child's fault sentence, its `failed` and the prompt's
+/// **The fault probe's verdict** (nifeos/nife#4772): exactly two kernel kills, one for each
+/// faulting line, both after [`FAULT_RELAY_LINE`]. Passes when both lines ran and each has one
+/// line holding the kill report's first two tokens, in order, with none before the first.
+/// Failures: a line never ran; a line with no kill after it; a kill before the first line, or a
+/// different number of kills in all. The child's fault sentence, its `failed` and the prompt's
 /// answer are the script's wanted phrases, read by `answer_failures`.
 ///
 /// Name: provisional, minted 2026-12-13 (UTC) by lane/swish-check-fault-relay.
 pub(super) fn fault_relay_failure(transcript: &str) -> Option<String> {
     let Some(at) = transcript.find(FAULT_RELAY_LINE) else {
+        return Some(format!("the fault probe never ran {FAULT_RELAY_LINE:?}"));
+    };
+    let Some(stage_at) = transcript.find(FAULTING_STAGE_LINE) else {
         return Some(format!(
-            "the fault-relay probe never ran {FAULT_RELAY_LINE:?}"
+            "the fault probe never ran the held head stage line {FAULTING_STAGE_LINE:?}"
         ));
     };
     let kills: Vec<(usize, &str)> = transcript
@@ -113,22 +116,44 @@ pub(super) fn fault_relay_failure(transcript: &str) -> Option<String> {
                 .is_some_and(|first| line[first..].contains(KERNEL_FAULT_TOKENS[1]))
         })
         .collect();
-    let after = kills.iter().filter(|(start, _)| *start >= at).count();
-    if after == 0 {
-        return Some(format!(
-            "the job inside `swish -c` did not fault: no kernel kill after \
-             {FAULT_RELAY_LINE:?}, so the relay was not exercised"
-        ));
+    let before = kills.iter().filter(|(start, _)| *start < at).count();
+    let first = kills
+        .iter()
+        .filter(|(start, _)| *start >= at && *start < stage_at)
+        .count();
+    let second = kills.iter().filter(|(start, _)| *start >= stage_at).count();
+    if first != 1 || second != 1 || before > 0 || kills.len() != 2 {
+        let extra = if before > 0 {
+            kills.first().map(|(_, line)| line.trim_end())
+        } else if first > 1 {
+            kills
+                .iter()
+                .filter(|(start, _)| *start >= at && *start < stage_at)
+                .nth(1)
+                .map(|(_, line)| line.trim_end())
+        } else if second > 1 {
+            kills
+                .iter()
+                .filter(|(start, _)| *start >= stage_at)
+                .nth(1)
+                .map(|(_, line)| line.trim_end())
+        } else {
+            None
+        };
+        let mut failure = format!(
+            "the fault probe's held job and held head stage did not both fault: the boot killed \
+             {} user threads ({} after the redirected job, {} after the held head stage); the \
+             fault probe expects exactly two, one for each faulting line",
+            kills.len(),
+            first,
+            second
+        );
+        if let Some(extra) = extra {
+            failure.push_str(&format!(": {extra:?}"));
+        }
+        return Some(failure);
     }
-    if kills.len() == 1 && after == 1 {
-        return None;
-    }
-    let extra = kills[1].1.trim_end();
-    Some(format!(
-        "the boot killed {} user threads; the fault-relay probe expects exactly one, the job it \
-         faults on purpose: {extra:?}",
-        kills.len()
-    ))
+    None
 }
 
 /// **Milestone 342's flood verdict** (milestone 342 (the kernel and the `console` server drive one
