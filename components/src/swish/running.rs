@@ -1143,8 +1143,8 @@ pub(super) struct Minted {
 /// terminal (the spawn service builds it from its own copies). An installer holder is held like any
 /// other, its region sized for a package at the build ceiling (ruled 2026-12-09 UTC, maintainer
 /// provisional). `line` is the typed line, whose verb narrows a manifest as it does at the
-/// progenitor, so both sides count the same region (`program_table::job_region_pages`). `program`
-/// is the row `e` was planned as.
+/// progenitor, so the shell sizes the job's region with `program_table::job_region_pages`.
+/// `program` is the row `e` was planned as.
 pub(super) fn hold_pages(program: Program, e: &Endowment, line: &[u8]) -> Option<u64> {
     if e.interruptible || e.file.is_some() || program == Program::GraphicalTerminal {
         return None;

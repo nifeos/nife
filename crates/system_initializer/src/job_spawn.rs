@@ -86,7 +86,7 @@ impl Service<'_> {
         let std_layout =
             manifest.is_some_and(|m| m.startup == moho_abi::grant::StartupContract::Std);
         let wants_installer = manifest.is_some_and(|m| m.installer);
-        let (region, held_misfit) = self.job_region(req, manifest, (std_layout, wants_installer));
+        let (region, held_misfit) = self.job_region(req);
         // The index store (milestone 801, ruling I2) takes the `std` layout's one directory slot:
         // only a line that named none, on the owner's console; `answer` refuses a child's first.
         let store = manifest
@@ -112,9 +112,9 @@ impl Service<'_> {
             (std_layout, wants_installer),
             dir.label,
         );
-        // Resolver badges only under `job_undertaker`, whose reap forgets the grants; a
-        // screen-narrowed job is reaped by the shell (milestone 892's BUGS).
-        let eligible = std_layout && wants.network && req.delegated.screen.is_none();
+        // Every held job's release runs `release_job_resources`, which calls `forget_resolver`, so
+        // a held network `std` job may hold a resolver badge like any other.
+        let eligible = std_layout && wants.network;
         let (resolvers, resolver_failed) = if eligible {
             self.resolvers_for(req, job, program, dir.label)
         } else {
@@ -142,7 +142,7 @@ impl Service<'_> {
             }
             _ => None,
         };
-        let fault = req.delegated.screen.or(labeled);
+        let fault = labeled;
         let program = program.filter(|_| {
             !dir.dir_failed
                 && !dir.sync_failed
@@ -159,12 +159,9 @@ impl Service<'_> {
             (program, region),
             (std_layout, std_parts.as_ref()),
             &native,
-            (fault, req.wiring.held),
+            fault,
         );
-        let tcb = built
-            .as_ref()
-            .map(|child| child.tcb)
-            .filter(|_| req.wiring.held);
+        let tcb = built.as_ref().map(|child| child.tcb);
         let ok = start_job(built, req, std_layout);
         let leftovers = JobLeftovers {
             tcb,
@@ -181,38 +178,31 @@ impl Service<'_> {
         self.finish_job(req, ok, job.failure, leftovers);
     }
 
-    /// **A job's region, and whether the request asked for what a held job cannot have.** A held
-    /// job is built from the shell's region (milestone 933 (every job is built the way a supervised
-    /// job is)), which the progenitor neither carves nor reclaims once the job runs; an image and an
-    /// installer holder are held too, the caller paying for both (ruled 2026-12-09 UTC). A quiet
-    /// job's output goes to a sink this boot may not have; the honest shell does not ask for one
-    /// then, and the build refuses it, with the shell's region given back. So does a held job from
-    /// a badge that can hold none ([`SpawnEndpoint::has_held_room`]).
-    fn job_region(
-        &mut self,
-        req: &Request,
-        manifest: Option<moho_abi::grant::Manifest>,
-        (std_layout, wants_installer): (bool, bool),
-    ) -> (Option<u64>, bool) {
+    /// **A job's region, and whether the request misfits what a held job can have.** Every normal
+    /// job is held (milestone 933 (every job is built the way a supervised job is)), and its
+    /// region is the held region the shell delegated, which the progenitor neither carves nor
+    /// reclaims once the job runs; an image and an installer holder are held too, the caller
+    /// paying for both (ruled 2026-12-09 UTC). A quiet job's output goes to a sink this boot may
+    /// not have; the honest shell does not ask for one then, and the build refuses it. So does a
+    /// request without `wiring.held` or without a delegated held region, and a held job from a
+    /// badge that can hold none ([`SpawnEndpoint::has_held_room`]): no child is built and
+    /// [`finish_job`](Service::finish_job) answers the failure sentinel.
+    fn job_region(&mut self, req: &Request) -> (Option<u64>, bool) {
         let held_region = req.delegated.held.map(|(region, _)| region);
-        let misfit = req.wiring.held
-            && (held_region.is_none()
-                || (req.wiring.screen && self.c.term_sink.is_none())
-                || !self.spawn.has_held_room(req.badge));
-        let region = match (held_region, req.wiring.held) {
-            (Some(held), _) => Some(held),
-            (None, true) => None,
-            (None, false) => self.split_job_region(req, manifest, (std_layout, wants_installer)),
-        };
-        (region, misfit)
+        let misfit = !req.wiring.held
+            || held_region.is_none()
+            || (req.wiring.screen && self.c.term_sink.is_none())
+            || !self.spawn.has_held_room(req.badge);
+        (held_region.filter(|_| req.wiring.held), misfit)
     }
 
     /// **The console input of a `std` job that declares it, and whether it went without.** A
-    /// quiet job's keystrokes are its session's, so it gets none. A job an isolated child asked for
+    /// quiet job's keystrokes are its session's, so it gets none: a held job's `SCREEN_BIT` picks
+    /// quiet output to the terminal sink and delegates no endpoint. A job an isolated child asked for
     /// is never given it (milestone 52): `answer` refuses that request first, and this fails the
     /// spawn rather than grant the keyboard should a later path reach here.
     fn console_input(&self, req: &Request, wants: &Wants, std_layout: bool) -> (Option<u64>, bool) {
-        let quiet = req.delegated.screen.is_some() || (req.wiring.held && req.wiring.screen);
+        let quiet = req.wiring.screen;
         let wants_stdin = std_layout && wants.console_input && !quiet;
         let owner = spawn_protocol::shell_request_label(req.badge).is_none();
         let badge = u64::from(moho_abi::terminal::Badge::STDIN);
@@ -222,43 +212,14 @@ impl Service<'_> {
         (stdin, wants_stdin && stdin.is_none())
     }
 
-    /// **The job's supervision capability: `deaths` badged with its label** (§148 (resolves by
-    /// asking the kernel)). No label, no build: a job not recognized at its reap would hold its
-    /// window for the rest of the boot. A held job is supervised on the shell's endpoint, with the
-    /// same label. `None` for a screen-narrowed job, whose supervisor is the shell's own.
+    /// **The job's supervision capability, badged with its label** (§148 (resolves by asking the
+    /// kernel)). No label, no build: a job not recognized at its reap would hold its window for
+    /// the rest of the boot. A held job is supervised on its shell's exit endpoint, with the same
+    /// label, and an isolated child shell on `deaths`. A normal request that is not held is
+    /// refused by [`job_region`](Service::job_region)'s misfit.
     pub(super) fn supervision(&self, req: &Request, label: u64) -> Option<u64> {
-        if req.delegated.screen.is_some() {
-            return None;
-        }
         let supervisor = req.delegated.held.map_or(self.c.deaths, |(_, exit)| exit);
         badged(supervisor, label).ok()
-    }
-
-    /// Split a normal job's region from the job pool, sized by its layout (an installer holder's
-    /// with room for the packages it stages, `program_table::named_std_region_pages`). An image
-    /// gets none: its region is the shell's, held ([`Service::lay_image`]).
-    fn split_job_region(
-        &mut self,
-        req: &Request,
-        manifest: Option<moho_abi::grant::Manifest>,
-        (std_layout, _wants_installer): (bool, bool),
-    ) -> Option<u64> {
-        let jobs_ut = self.c.jobs_ut;
-        if req.wiring.image {
-            None
-        } else if let (true, Some(m)) = (std_layout, manifest) {
-            self.spawn
-                .split(jobs_ut, program_table::named_std_region_pages(&m))
-        } else {
-            self.spawn.split(
-                jobs_ut,
-                if req.wiring.directory_grant {
-                    DIR_JOB_REGION_PAGES
-                } else {
-                    JOB_REGION_PAGES
-                },
-            )
-        }
     }
 
     /// **The argv copy a `std` job gets**, carved from the job's own region so its reclaim frees
@@ -282,16 +243,16 @@ impl Service<'_> {
     }
 
     /// Choose a normal job's output and its rights: the delegated sink, the terminal's sink for a
-    /// screen-narrowed tail (§106 (an unredirected tail stage's output goes to the screen)), or the
-    /// shared result endpoint. The child cannot tell which it holds. See
+    /// held job's quiet output (`SCREEN_BIT` in `program_table::spawn_protocol`), or the shared
+    /// result endpoint. The child cannot tell which it holds. See
     /// `nifeos/record:notes/system-initializer/the-child-layouts.md`.
     fn output(&self, req: &Request, labeled: Option<u64>) -> (u64, u64) {
-        let quiet = req.delegated.screen.is_some() || (req.wiring.held && req.wiring.screen);
+        let quiet = req.wiring.screen;
         let default_screen = self.c.term_sink.filter(|_| quiet);
         // A held job that is not quiet answers on the shell's own endpoint, through the copy that
         // carries its label, so its output and its death arrive in order on one endpoint
         // (milestone 933).
-        let held_output = labeled.filter(|_| req.wiring.held && !quiet);
+        let held_output = labeled.filter(|_| !quiet);
         (
             req.delegated
                 .sink
@@ -393,16 +354,11 @@ impl Service<'_> {
         if !ok {
             self.spawn.forget_resolver(label);
         }
-        // A window whose job never started is free now. A job answering on `result_ep` under
-        // `job_undertaker` may be waited for: the shell reads it out before its next request
-        // ([`ReapsDue`]).
+        // A window whose job never started is free now.
         match (ok, dir.window, dir.mounted) {
             (false, Some(w), false) => self.spawn.release(w),
             (false, Some(w), true) => self.spawn.disk_windows.release(w),
             _ => {}
-        }
-        if ok && labeled.is_some() && req.delegated.sink.is_none() && !req.wiring.held {
-            self.spawn.due.expect(label);
         }
         for endpoint in [dir.narrowed, dir.sync_ep, stdin]
             .into_iter()
@@ -423,18 +379,14 @@ impl Service<'_> {
             capability_delete(page);
         }
         // Nothing holds a capability to a live job's memory: since §32 (a supervisor may collect a
-        // corpse) the reap is a supervision-endpoint method. A failed job is reclaimed now.
-        if let Some(r) = region {
-            if !ok {
-                reclaim(r);
-            }
-            // A held region is the shell's, in `Delegated::release`'s list already.
-            if !req.wiring.held {
-                capability_delete(r);
-            }
+        // corpse) the reap is a supervision-endpoint method. A failed job is reclaimed now. A held
+        // region is in `Delegated::release`'s list, which deletes the progenitor's copy after a
+        // failure and leaves it when `hold_label` kept it.
+        if !ok && let Some(r) = region {
+            reclaim(r);
         }
-        // A redirected or screen-narrowed child answers elsewhere, so the shell gets one ack here;
-        // an unredirected child's own message is the shell's read, and a failure is the sentinel.
+        // A non-held normal request never builds, so it answers the failure sentinel here; a held
+        // job gets its answer and label, and its `ThreadControlBlock` when it built.
         if req.wiring.held {
             // One answer, the label with it, then the job's `ThreadControlBlock` as the one message
             // after a good one, which the shell takes first (§309), so this `SEND` cannot strand.
@@ -455,14 +407,7 @@ impl Service<'_> {
                 Some(tcb) => forget_thread_control_block(tcb),
                 None => {}
             }
-        } else if req.wiring.sink || req.wiring.screen {
-            let (w0, w1, w2) = if ok {
-                (spawn_protocol::SPAWN_OK, 0, 0)
-            } else {
-                failure
-            };
-            send(result_ep, w0, w1, w2);
-        } else if !ok {
+        } else {
             let (w0, w1, w2) = failure;
             send(result_ep, w0, w1, w2);
         }
@@ -494,26 +439,15 @@ fn start_job(built: Option<supervision_contract::Child>, req: &Request, std_layo
 
 /// Build a normal job's child in its region, in the `std` layout when it has one and the native
 /// layout otherwise, born supervised on `fault`. `None` when there is no program or region, or the
-/// build failed. A screen-narrowed child's `fault` is the shell's own endpoint (§106), which keeps
-/// it out of `deaths`'s domain; see `nifeos/record:notes/system-initializer.md`'s BUGS.
+/// build failed. A `std` or native job that builds is held, and its `ThreadControlBlock` goes to
+/// the shell.
 fn build_job(
     own_ut: u64,
     (program, region): (Option<Buildable>, Option<u64>),
     (std_layout, std_parts): (bool, Option<&StdLayout>),
     native: &NativeEndowment,
-    (fault, held): (Option<u64>, bool),
+    fault: Option<u64>,
 ) -> Option<supervision_contract::Child> {
-    // A held job's `ThreadControlBlock` goes to the shell that asked for it (§309), as a supervised
-    // job's does (milestone 933).
-    let retention = || {
-        if held {
-            Retention::Requester {
-                reason: "the shell suspends a job it holds on ^Z (milestone 933)",
-            }
-        } else {
-            Retention::Nothing
-        }
-    };
     let placed: &[(u64, u64, u64)] = &native.placed_buf[..native.placed_n];
     let maps: &[(u64, u64, u64)] = &native.map_buf[..native.map_n];
     match (program, region) {
@@ -527,7 +461,9 @@ fn build_job(
                     maps: l.maps(),
                     fault,
                     stack_pages: std_runtime_contract::STACK_PAGES,
-                    ..ChildEndowment::new(retention())
+                    ..ChildEndowment::new(Retention::Requester {
+                        reason: "the shell suspends a job it holds on ^Z (milestone 933)",
+                    })
                 },
             )
         }),
@@ -542,7 +478,9 @@ fn build_job(
                     maps,
                     fault,
                     stack_pages: CHILD_STACK_PAGES,
-                    ..ChildEndowment::new(retention())
+                    ..ChildEndowment::new(Retention::Requester {
+                        reason: "the shell suspends a job it holds on ^Z (milestone 933)",
+                    })
                 },
             )
         }

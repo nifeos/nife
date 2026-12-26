@@ -8,15 +8,15 @@ refused.
 Expected to fail: "a range inside the device window was refused"
 
 diff --git a/kernel/src/arch/riscv64/mmu.rs b/kernel/src/arch/riscv64/mmu.rs
-index 429629330a..86495f68dc 100644
+index aaef0bf..9ff2e43 100644
 --- a/kernel/src/arch/riscv64/mmu.rs
 +++ b/kernel/src/arch/riscv64/mmu.rs
-@@ -272,7 +272,7 @@ const fn is_nameable(pa_start: u64, pa_end: u64) -> bool {
+@@ -281,7 +281,7 @@ const fn is_nameable(pa_start: u64, pa_end: u64) -> bool {
  /// Name: provisional, minted by lane nifeos/nife#5401 (2026-12-26 UTC). The same name on all
  /// three architectures.
  pub(crate) const fn direct_map_address_is_own(physical_start: u64, physical_end: u64) -> bool {
 -    is_nameable(physical_start, physical_end)
 +    physical_end <= DIRECT_MAP_LIMIT
-         && (physical_end <= THREAD_STACK_AREA_PHYSICAL_BASE
-             || physical_start >= THREAD_STACK_AREA_PHYSICAL_BASE + THREAD_STACK_AREA_BYTES)
+         && !overlaps_thread_stack_area(physical_start, physical_end)
  }
+ 
