@@ -762,7 +762,8 @@ Any of these takes the label off."
 		ruled=$(printf '%s' "$c" | jq -r 'if .ruled then "A ruling was recorded at \(.ruled) and nothing has asked since." else "Nothing on it is an `Ask:` comment." end')
 		what="IN CALEF'S QUEUE WITH NOTHING TO ANSWER: \`needs-architect\` has been on since $since, and there is no open \`Ask:\` comment. $ruled The label is his work queue, so this costs him a look for nothing (#1783). The maintainer session owns the next step, one of:
 
-- if calef has ruled, record it: \`script/record-ruling $1 --text '<his words>'\` (add \`--held-by-lane\` if the lane owes a change); it swaps the labels
+- if calef has ruled on this pull request, record it: \`script/record-ruling $1 --text '<his words>'\` (add \`--held-by-lane\` if the lane owes a change); it swaps the labels
+- if a ruling given elsewhere names each covered change, link it in the body and get the final review; then \`ruling.py release\` in nifeos/agent_workflow takes the label off
 - if there is a question, post one \`Ask:\` comment in the fixed form (nifeos/agent_workflow \`skills/writing/SKILL.md\`, \"Asking for a ruling\"); the label is already on, so leave it
 - if no rule in \`helpers/architect-label-rules.py\` fires on the diff and nothing was ever owed to an architect, remove \`needs-architect\`
 
@@ -911,11 +912,11 @@ needs_maintainer() {
 		blockers=$(printf '%s' "$blockers" | jq -c --arg n "$num" --argjson s "$states" '. + {($n): $s}')
 	done
 
-	# The architect-label rules on each head with no hold or ruling label and no valid release for
-	# that head, spliced into its node as
-	# `architectSurface` (the `surface-no-hold` cause). A head this checkout lacks (a fork's), or a
-	# diff the rules cannot read, is skipped here: architect-label.yml labels the unexamined case on
-	# push, and this pass is its backstop, not its replacement.
+	# The architect-label rules on each head with no hold or ruling label, spliced into its node
+	# as `architectSurface`; `nm_surface_no_hold` then leaves out a head with a valid release. A
+	# head this checkout lacks (a fork's), or a diff the rules cannot read, is skipped here:
+	# architect-label.yml labels the unexamined case on push, and this pass is its backstop, not
+	# its replacement.
 	#
 	# **`origin/main` is fetched here, after the query, never trusted from the checkout.** In the
 	# workflow it is GITHUB_SHA, main as of the trigger: actions/checkout fetches every branch, then

@@ -193,13 +193,16 @@ falsify 'select($last == null or (nm_parked([$last.labels.nodes[]?.name]) | not)
 #     the release names a different review URL; 239 its state is `CHANGES_REQUESTED`; 240 its
 #     body has no `# Review of ` heading: surface-no-hold each. 241 a valid release and review
 #     from trusted bots: nothing. 242 a later final review at the same head says
-#     `needs the architect`: surface-no-hold. Issues 301 (held, no ask) and 302 (an old body
-#     section, which yields nothing) take the first cause and nothing else.
+#     `needs the architect`: surface-no-hold. 243 its verdict is `merge after the should-fix
+#     items`: nothing. 244 its body has two `**Verdict:** merge as is` lines: surface-no-hold.
+#     245 the release comment was edited by its own author, matching login ignoring case: nothing.
+#     Issues 301 (held, no ask) and 302 (an old body section, which yields nothing) take the first
+#     cause and nothing else.
 #     The repair is asymmetric (calef, #1792, 2026-10-06 UTC): `+hold` marks the ADD of
 #     needs-architect the drain makes itself (surface-no-hold only), with no needs-maintainer;
 #     hold-no-ask only flags. Section 5b holds the other half: the drain never removes
 #     needs-architect.
-arch_want='["202:pr:label:hold-no-ask","203:pr:label:hold-no-ask","205:pr:label:hold-no-ask","212:pr:hold+hold:surface-no-hold","216:pr:clear","217:pr:clear","222:pr:label:hold-no-ask","224:pr:label:hold-no-ask","225:pr:label:hold-no-ask","227:pr:label:ask-not-draft","228:pr:label:ask-not-draft","231:pr:hold+hold:surface-no-hold","232:pr:hold+hold:surface-no-hold","233:pr:hold+hold:surface-no-hold","234:pr:hold+hold:surface-no-hold","235:pr:hold+hold:surface-no-hold","236:pr:hold+hold:surface-no-hold","237:pr:hold+hold:surface-no-hold","238:pr:hold+hold:surface-no-hold","239:pr:hold+hold:surface-no-hold","240:pr:hold+hold:surface-no-hold","242:pr:hold+hold:surface-no-hold","301:issue:label:hold-no-ask"]'
+arch_want='["202:pr:label:hold-no-ask","203:pr:label:hold-no-ask","205:pr:label:hold-no-ask","212:pr:hold+hold:surface-no-hold","216:pr:clear","217:pr:clear","222:pr:label:hold-no-ask","224:pr:label:hold-no-ask","225:pr:label:hold-no-ask","227:pr:label:ask-not-draft","228:pr:label:ask-not-draft","231:pr:hold+hold:surface-no-hold","232:pr:hold+hold:surface-no-hold","233:pr:hold+hold:surface-no-hold","234:pr:hold+hold:surface-no-hold","235:pr:hold+hold:surface-no-hold","236:pr:hold+hold:surface-no-hold","237:pr:hold+hold:surface-no-hold","238:pr:hold+hold:surface-no-hold","239:pr:hold+hold:surface-no-hold","240:pr:hold+hold:surface-no-hold","242:pr:hold+hold:surface-no-hold","244:pr:hold+hold:surface-no-hold","301:issue:label:hold-no-ask"]'
 arch_fx="$(mktemp)"
 trap 'rm -f "$arch_fx"' EXIT
 jq '
@@ -239,7 +242,14 @@ jq '
 		($b | .number = 242
 			| .reviews.nodes += [ ($b.reviews.nodes[0]
 				| .url = "https://github.com/o/r/pull/230#pullrequestreview-242"
-				| .body = "# Review of #230\n\n**Verdict:** needs the architect\n") ])
+				| .body = "# Review of #230\n\n**Verdict:** needs the architect\n") ]),
+		($b | .number = 243
+			| .reviews.nodes[0].body = "# Review of #230\n\n**Verdict:** merge after the should-fix items\n"),
+		($b | .number = 244
+			| .reviews.nodes[0].body = "# Review of #230\n\n**Verdict:** merge as is\n**Verdict:** merge as is\n"),
+		($b | .number = 245
+			| .comments.nodes[0].lastEditedAt = "2026-10-03T20:05:00Z"
+			| .comments.nodes[0].editor = {"login": "Calef"})
 	]' "$fx/architect.json" > "$arch_fx"
 arch_decide() {
 	jq -c --arg l needs-maintainer --argjson now "$(jq -n '"2026-10-03T22:00:00Z" | fromdateiso8601')" \
@@ -288,6 +298,9 @@ arch_falsify '| last;' '| first;' 'the newest final review'
 arch_falsify 'or ((.author.__typename // "") == "Bot" and ((.author.login // "") == "github-actions" or (.author.login // "") == "nife-smelter"))' 'or false' 'the trusted comment bot'
 arch_falsify 'or ((.author.__typename // "") == "Bot" and (.author.login // "") == "nifeos-reviewer")' 'or false' 'the trusted review bot'
 arch_falsify '| select((nm_release_covers(.headRefOid)) | not)' '| select(true)' 'the call in nm_surface_no_hold'
+arch_falsify '($v[0] == "merge as is") or ($v[0] == "merge after the should-fix items")' '($v[0] == "merge as is")' 'the should-fix verdict'
+arch_falsify '($v | length) == 1' '($v | length) >= 1' 'the single verdict line'
+arch_falsify '($e | ascii_downcase) == ((.author.login // "") | ascii_downcase)' 'false' "an edit by the comment's own author"
 
 # 2e. The `missing-check` cause (lane/drain-missing-check, 2026-10-07 UTC; names provisional), from
 #     #1814: CI finished `failure` with every job it had green, and the required "cpu matrix" job was

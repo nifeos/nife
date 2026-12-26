@@ -404,15 +404,14 @@ def nm_release_covers($head):
       and (($r.state // "") == "COMMENTED" or ($r.state // "") == "APPROVED")
       and ($r | nm_release_merges));
 
-# A diff helpers/architect-label-rules.py fires on, and no hold or ruling label, for a head no valid
-# release covers: the labeler did not run or did not finish. A valid release for the head leaves the
-# cause quiet; only the newest 30 comments
-# and 30 reviews are read (a release beyond them is missed, which adds the label, the safe
-# direction), and the drain does not re-read the review's ruling lines or the linked rulings, which
-# `ruling.py release` checked. #1745 conflicted with `main`, and GitHub runs no `pull_request`
-# workflow on a conflicting pull request, so its system call change was never read.
-# `architectSurface` is not a GraphQL field: the shell runs the rules on each head and splices their
-# lines into the node.
+# A diff helpers/architect-label-rules.py fires on, and no hold or ruling label, that
+# `nm_surface_no_hold` leaves out when the head has a valid release: the labeler did not run or did
+# not finish. Only the newest 30 comments and 30 reviews are read (a release beyond them is missed,
+# which adds the label, the safe direction), and the drain does not re-read the review's ruling lines
+# or the linked rulings, which `ruling.py release` checked. #1745 conflicted with `main`, and GitHub
+# runs no `pull_request` workflow on a conflicting pull request, so its system call change was never
+# read. `architectSurface` is not a GraphQL field: the shell runs the rules on each head and splices
+# their lines into the node.
 def nm_surface_no_hold:
   select(((.architectSurface // []) | length) > 0)
   | select((oq_has_label("needs-architect") or oq_has_label("architect-ruled") or oq_has_label("held-by-lane")) | not)
