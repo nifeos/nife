@@ -228,6 +228,10 @@ def rev_source(repo, commit, org="partsfoundry"):
 
 
 def selftest():
+    for name in [n for n in os.environ if n.startswith("GIT_")]:
+        del os.environ[name]
+    os.environ["GIT_CONFIG_GLOBAL"] = os.devnull
+    os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
     with tempfile.TemporaryDirectory(prefix="release_tag_pins.") as tmp:
         remotes = os.path.join(tmp, "remotes")
         os.makedirs(remotes)
