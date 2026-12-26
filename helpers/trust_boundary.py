@@ -29,8 +29,8 @@ through the copy of its `src/lib.rs`, and the module's own dependencies do not c
 
 `system_tests` is not a root. It is a test image that links the kernel, its own source is outside
 this split (`rust_source.trust_bucket`'s BUGS), and a crate only it reaches is `host` here. A
-`crates/` directory that is a workspace of its own (`crates/rsext4_volume`) is `host` for the same
-reason: only host tools and test images build it.
+`crates/` directory that is a workspace of its own is `host` for the same reason: only host tools
+and test images build it. None is today.
 
 Name: provisional (this file and the table), minted 2026-10-20 UTC by the lane
 maintainer/unsafe-trust-unclassified.

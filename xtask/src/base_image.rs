@@ -1091,9 +1091,10 @@ fn write_recipe_packages(dir: &Path, out: &Path, stems: &[String]) -> Result<(),
 }
 
 /// **The first generation of the programs [`compose`] took**: `blobs` and `rows` in one order, and how
-/// the approval answered. Each program's note is read again from the
-/// bytes the archive carries, with the reading the approval check used; [`refuse_unanswered_asks`]
-/// refuses an ask no approval file answered, and [`first_generation`] writes the table.
+/// the approval answered. Each program's asks are read again from the bytes the archive carries,
+/// with [`asks_of_carried`], the reading the approval check uses; a note that cannot be read
+/// refuses the composition and names the program; [`refuse_unanswered_asks`] refuses an ask no
+/// approval file answered, and [`first_generation`] writes the table.
 fn first_generation_of(
     blobs: &[(String, Vec<u8>)],
     rows: &[(String, installed_programs::Digest, usize)],
@@ -1111,12 +1112,13 @@ fn first_generation_of(
             },
         )
         .collect();
-    refuse_unanswered_asks(
-        carried
-            .iter()
-            .flat_map(|p| program_asks::asked_grants_of(p).map(move |ask| (p.name, ask))),
-        answered.as_ref(),
-    )?;
+    let mut asked = Vec::new();
+    for program in &carried {
+        for ask in asks_of_carried(program)? {
+            asked.push((program.name, ask));
+        }
+    }
+    refuse_unanswered_asks(asked.into_iter(), answered.as_ref())?;
     let entries: Vec<installed_programs::Entry<'_>> = carried
         .iter()
         .zip(rows)
@@ -1205,7 +1207,8 @@ fn first_generation(
 ///
 /// - **Every machine started from one image has the same filesystem UUID.** The identity is the
 ///   image's, not the machine's, so a host that mounts two such machines' disks by UUID confuses
-///   them. Two images that differ only in the kernel share it too ([`launch_volume_seed`]).
+///   them. Two images of one architecture that hold the same packages and approvals share it too,
+///   whatever their kernel or package index sources ([`launch_volume_seed`]).
 ///
 /// Name: provisional, minted 2026-11-01 (UTC) by lane
 /// milestone/990-the-base-images-first-installed-programs-table.
@@ -1349,12 +1352,12 @@ fn asks_of_carried<'b>(
 }
 
 /// **The grants one program asks for that its package's entry in the image's approval file does
-/// not allow**, spelled the way a refusal reads them. `asks` is
-/// [`program_asks::asked_grants_of`]'s reading of the program's note, the same reading the
-/// progenitor's install checks at boot, so the composition and the install cannot disagree on what
-/// a program asks (milestone 911 (scripted installs grant only what the owner's approval file
-/// allows)'s subset test; milestone 909 (basalt composes the bootable image from its packages) item
-/// 3). Errs only when the file cannot answer for `package`.
+/// not allow**, spelled the way a refusal reads them. `asks` is [`asks_of_carried`]'s reading of
+/// the program's note. The progenitor's install reads the note at boot with
+/// [`program_asks::asked_grants_of`], which shares the decoding but takes a note it cannot read
+/// for no asks, where [`asks_of_carried`] refuses it (milestone 911 (scripted installs grant only
+/// what the owner's approval file allows)'s subset test; milestone 909 (basalt composes the
+/// bootable image from its packages) item 3). Errs only when the file cannot answer for `package`.
 fn extra_asks(
     path: &Path,
     approval: &approval_file::File<'_>,
