@@ -573,6 +573,8 @@ def fuzz_readme(root, crate, names, weekly):
         if copied:
             head += (f'`fuzz/seeds/{name}` also holds copies of the inputs in '
                      + ', '.join(f'`{d}`' for d in copied) + '.\n\n')
+        if not corpus_files(root, crate, name):
+            head += f'`{name}` has no committed seeds, so leave out `fuzz/seeds/{name}` when you run it.\n\n'
     sections = readme_sections(record_root.path('notes', 'fuzzing', 'targets.md', top=root),
                                [f'`{n}`' for n in names])
     sections += readme_sections(os.path.join(root, 'fuzz', 'seeds', 'README.md'),
