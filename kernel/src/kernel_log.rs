@@ -300,7 +300,9 @@ pub fn flush(line: &mut Line, mut out: impl FnMut(&str)) {
 /// stopped) holds the last lines the kernel printed until it prints again, and the line that says
 /// what went wrong is usually the last one. A console killed for a stuck transmitter is the case
 /// that needed it (milestone 890 (riscv64 and `x86_64` join the shared boot path)).
-const STALL_POLL_TICKS: u64 = 100;
+///
+/// Name: provisional, minted 2026-10-20 (UTC) by milestone 890's lane.
+pub const STALL_POLL_TICKS: u64 = 100;
 
 /// **Put a stalled drainer's unread lines on the wire, from the timer tick.** Core 0 only, once
 /// every [`STALL_POLL_TICKS`], and only from a context holding no lock, [`signal_if_safe`]'s

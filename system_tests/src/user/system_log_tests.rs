@@ -463,6 +463,11 @@ fn a_held_line_waits_for_its_drainer_and_a_stalled_drainer_falls_back_counted() 
     );
 }
 
+/// The counter's bound on the wait for `stall_tick`'s poll, in seconds. The wait is three poll
+/// periods of delivered ticks, which a loaded emulator stretches in counter time; this ends it only
+/// on a machine whose ticks stop, and before the harness's own per-test backstop does.
+const STALL_WAIT_BACKSTOP_SECONDS: u64 = 60;
+
 /// **A stalled drainer's last line reaches the wire with nothing printed after it** (milestone
 /// 890). The case is a drainer blocked behind a console that died: the line saying why is the
 /// last one the kernel prints, so no later line would find the stall. The timer tick's poll
@@ -473,15 +478,13 @@ fn a_held_line_waits_for_its_drainer_and_a_stalled_drainer_falls_back_counted() 
 /// `stall_tick` prints it, so another line, such as an unrouted interrupt's (`[interrupt]
 /// unexpected interrupt <intid>, masked` on aarch64), does not fail it.
 ///
-/// Falsification: attested 2026-10-20. On patagonia, riscv64 under QEMU (`script/test --arch riscv64
-/// --test` this name), with the `stall_tick` call removed from `sched::preemption`: red, "the held
-/// line never reached the UART without a later print". Green with it restored.
+/// Falsification: replayable `system_tests/falsifications/user.system_log_tests.a_stalled_drainers_last_line_reaches_the_wire_with_no_line_after_it.patch`
 #[test_case]
 fn a_stalled_drainers_last_line_reaches_the_wire_with_no_line_after_it() {
     use system_log_contract::kernel_ring::DETACHED;
     use system_log_contract::record::flags;
 
-    use crate::testing::capture_console;
+    use crate::testing::{EveryCoreTickBudget, capture_console};
     // As the test above: publish, end the harness's line, and play a drainer that never reads.
     crate::kernel_log::publish();
     crate::println!();
@@ -495,17 +498,18 @@ fn a_stalled_drainers_last_line_reaches_the_wire_with_no_line_after_it() {
         || crate::print!("{line}"),
         |captured| held_printed_early = captured.contains(line),
     );
+    let mut budget = EveryCoreTickBudget::new(
+        (3 * crate::kernel_log::STALL_POLL_TICKS) as u32,
+        STALL_WAIT_BACKSTOP_SECONDS,
+    );
     let mut rescued = false;
-    // The stall test needs `STALL_NANOSECONDS` and the poll runs once a second; three seconds bounds
-    // both with room for a loaded emulator. The wait is for the fallback count and not for bytes,
-    // because an interrupt's line adds bytes too.
+    // `stall_tick` polls on core 0 once every `STALL_POLL_TICKS` ticks, and the line is not stale
+    // until `STALL_NANOSECONDS` of the counter have passed, so the wait is budgeted in ticks taken
+    // on every online core and not in counter time. The wait is for the fallback count and not for
+    // bytes, because an interrupt's line adds bytes too.
     capture_console(
         || {
-            let hertz = crate::arch::timer::frequency();
-            let until = crate::arch::timer::now() + 3 * hertz;
-            while crate::kernel_log::fallback_count() == fallbacks
-                && crate::arch::timer::now() < until
-            {
+            while crate::kernel_log::fallback_count() == fallbacks && !budget.is_expired() {
                 core::hint::spin_loop();
             }
             // The poll may run on another core, and its count can be seen before the captured text.
@@ -524,7 +528,7 @@ fn a_stalled_drainers_last_line_reaches_the_wire_with_no_line_after_it() {
     );
     assert!(
         rescued,
-        "the held line never reached the UART without a later print"
+        "the held line never reached the UART without a later print; {budget}"
     );
     assert_ne!(rescued_flags & flags::DIRECT, 0);
 }
