@@ -5,8 +5,8 @@
 //!
 //! Every stage of a pipeline is held the way a plain job is held (milestone 933 (every job is built the way a supervised job is)): its region comes
 //! from this shell's budget, its output, fault and death arrive on the exit endpoint, and its
-//! pages go back when the shell collects it. There is no screen-narrowed tail any more, and the
-//! job pool no longer builds pipeline stages.
+//! pages go back when the shell collects it. Every stage is held from the shell's budget, and the
+//! progenitor's job pool is gone.
 //!
 //! # BUGS
 //!
@@ -167,14 +167,6 @@ pub(super) fn run_pipeline(
         return;
     };
     if line_too_large_for_child(needs) {
-        return;
-    }
-
-    // The old limit of the spawn service's job pool still applies until nifeos/nife#5365 removes
-    // it (nifeos/nife#4773): a line whose `std` stages would not fit that pool together is
-    // refused here, before a file is opened or a stage spawned, although no stage is built from
-    // it now.
-    if std_stages_past_job_pool(l, &plans[..n], &rows[..n], head_builtin) {
         return;
     }
 
@@ -670,38 +662,6 @@ fn any_stage_hears_words(plans: &[Option<Endowment>], head_builtin: bool) -> boo
                 )
             })
     })
-}
-
-/// **Whether the job pool cannot hold the `std` stages of `plans` at once**, having said which
-/// stage does not fit ([`program_table::first_std_stage_past_job_pool`]). Each stage's region is
-/// counted from its manifest as its own verb narrows it, as the spawn service counts it.
-fn std_stages_past_job_pool(
-    l: Line<'_>,
-    plans: &[Option<Endowment>],
-    rows: &[Option<Program>],
-    head_builtin: bool,
-) -> bool {
-    let mut std_pages = [0u64; line::MAXIMUM_STAGES];
-    for i in 0..plans.len() {
-        let (Some(e), Some(program)) = (plans[i].filter(|_| !(i == 0 && head_builtin)), rows[i])
-        else {
-            continue;
-        };
-        let mut verb = [0u8; moho_abi::grant::MAXIMUM_VERB_BYTES];
-        let verb = grant_plan::line_verb(l.stages()[i], &mut verb);
-        let m = program.narrowed_by_verb(&e.manifest, verb);
-        if matches!(m.startup, moho_abi::grant::StartupContract::Std) {
-            std_pages[i] = program_table::named_std_region_pages(&m);
-        }
-    }
-    let Some((i, left)) = program_table::first_std_stage_past_job_pool(&std_pages[..plans.len()])
-    else {
-        return false;
-    };
-    refused();
-    let name = rows[i].map_or(&b""[..], |p| p.name().as_bytes());
-    swish::write_past_job_pool(name, std_pages[i], left, &mut print);
-    true
 }
 
 /// Say why `check_chain` refused the line, naming the first stage of `plans` that answers while it

@@ -23,8 +23,10 @@
 pub const MAXIMUM_WINDOWS: usize = 16;
 
 /// **A job's label**: the badge the progenitor puts on the job's supervision capability, which the
-/// kernel hands back beside the job's death message (DECISIONS §148 (resolves by asking the kernel), milestone 105 (the two forks)) and
-/// `job_undertaker` forwards in its "reaped" message. Never `0`, which is "unlabeled".
+/// kernel stamps and hands back beside the job's death message (DECISIONS §148 (resolves by asking
+/// the kernel), milestone 105 (the two forks)). A held job's label reaches the shell on its exit
+/// endpoint, and `job_undertaker` still forwards the labels of the jobs it collects in its "reaped"
+/// message. Never `0`, which is "unlabeled".
 pub type Label = u64;
 
 /// **Which window the next directory-granted job gets, and who holds each one.**
@@ -127,12 +129,10 @@ impl Windows {
 /// Name: ratified 2026-10-27 (#2797).
 pub const MAXIMUM_DUE: usize = 8;
 
-/// **The finished jobs whose reap is on its way** (milestone 685): jobs whose whole answer went to
-/// the shell's result endpoint, supervised by `job_undertaker`, not yet reaped.
-///
-/// Waiting for such a reap waits for an event that will come; a job whose output went elsewhere
-/// may be waiting on a stage not yet built, so it is not recorded. See
-/// `nifeos/record:notes/bound-grants-in-the-progenitor.md`.
+/// **The finished jobs whose reap is on its way** (milestone 685). No normal job records a due reap
+/// now that every job is held and its shell releases its label between requests, so this table
+/// stays empty outside tests; the shell's release and `job_undertaker`'s reap both clear an entry.
+/// See `nifeos/record:notes/bound-grants-in-the-progenitor.md`.
 ///
 /// Name: provisional.
 pub struct ReapsDue {

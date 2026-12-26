@@ -135,9 +135,12 @@ impl Service<'_> {
             return;
         }
         // **The child's result endpoint, to its parent** (milestone 52 (subshells without `fork`)):
-        // `WRITE` alone, with `SHELL_CHILD_STARTED`, so the parent can relay a fault the undertaker
-        // reports on the parent's endpoint. The parent is parked on that endpoint, having sent the
-        // whole request, and the copy is a derivation of ours, gone with the child's region.
+        // `WRITE` alone, with `SHELL_CHILD_STARTED` so the parent's wait stays in step and takes
+        // and deletes the copy; the child's status reaches the parent from the service at the
+        // child's reap, and every job inside the child is held and reports on the child's own exit
+        // endpoint, so there is no fault to relay. The parent is parked on that endpoint, having
+        // sent the whole request, and the copy is a derivation of ours, gone with the child's
+        // region.
         let sent = user_mode_runtime::send_capability(
             request.answer,
             inner,
@@ -168,8 +171,8 @@ impl Service<'_> {
     /// arena after it is charged to the console's ceiling (fork 2 A of nifeos/nife#4784), or `None`
     /// with the reason said and the route `label` forgotten.
     ///
-    /// The plain split is the one [`grant_region`](Service::grant_region) uses on the same arena,
-    /// not [`SpawnEndpoint::split`], which waits for reaps that never free arena pages.
+    /// The plain split is the one [`grant_region`](Service::grant_region) uses on the same arena:
+    /// no reaped message frees arena pages.
     fn child_region_from_arena(
         &mut self,
         program: &static_elf::Elf<'_>,
@@ -364,8 +367,8 @@ impl Service<'_> {
 
     /// **Say that a capability for a running child did not reach its parent**: `what` names it and
     /// `sent` is the send's answer, said with the error's number when it is negative. The child
-    /// runs either way, but its parent cannot relay a fault to it (the result endpoint) or end it on
-    /// `^C` (the region), and nothing else would say so (nifeos/nife#4780).
+    /// runs either way, but the parent cannot read the child's own answers or end it on `^C` (the
+    /// region), and nothing else would say so (nifeos/nife#4780).
     ///
     /// Name: provisional, minted 2026-12-12 (UTC) by lane/swish-c-interrupt.
     fn say_lost_send(&self, sent: i64, what: &[u8]) {

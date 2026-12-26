@@ -21,8 +21,8 @@
 //!   cannot end it.
 //! - A kernel that grants no slot 28 leaves every scratch window mapped.
 //! - Exhausting the capability table inside `build_child` halts in silence.
-//! - A screen-narrowed child or a `graphical_terminal` session is outside `deaths`'s domain, so a
-//!   concurrent `ps` does not show it.
+//! - A `graphical_terminal` session is outside `deaths`'s domain, so a concurrent `ps` does not
+//!   show it.
 //! - Native slot 1 is the source or the `--mem` budget, safe only while no manifest has both.
 //! - No boot shows a base digest refusal's UART line: the kernel halts first; host tests cover it.
 //! - `refusal_console` copies `console`'s polled transmit per architecture rather than sharing it.
@@ -92,8 +92,8 @@ use image_loader::*;
 use image_request::*;
 use layout::*;
 pub use layout::{
-    CHILD_STACK_PAGES, GRANT_MACHINE_PAGE, IMAGE_BUILD_CEILING_PAGES, JOBS_BUDGET_PAGES,
-    PROGENITOR_RESERVED_PAGES, SHELL_STACK_PAGES, TABLE_GENERATIONS_PAGES,
+    CHILD_STACK_PAGES, GRANT_MACHINE_PAGE, IMAGE_BUILD_CEILING_PAGES, PROGENITOR_RESERVED_PAGES,
+    SHELL_STACK_PAGES, TABLE_GENERATIONS_PAGES,
 };
 use ledger_page_source::LedgerSource;
 use measurement::*;

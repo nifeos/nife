@@ -93,8 +93,8 @@ fn a_spawn_that_failed_says_so_whatever_the_program_was() {
     }
 }
 
-/// A program the image was built without is named as that, not as the job pool running dry: the
-/// sentence an image without `jig` answered `jig` with sent a person after the wrong cause.
+/// A program the image was built without is named as that: the sentence an image without `jig`
+/// answered `jig` with sent a person after the wrong cause.
 #[test]
 fn a_program_missing_from_the_image_is_not_reported_as_out_of_memory() {
     let s = shown(|o| {
@@ -213,8 +213,8 @@ fn the_child_refusals_are_spawns_not_built() {
     assert!(!was_not_spawned(spawn_protocol::SHELL_CHILD_STARTED));
 }
 
-/// **A job too large for an isolated child, and a pipeline the job pool cannot hold, are refused
-/// with the program named and the two numbers** (nifeos/nife#4773).
+/// **A job too large for an isolated child is refused with the program named and the two numbers**
+/// (nifeos/nife#4773).
 #[test]
 fn a_job_that_does_not_fit_is_refused_by_name() {
     assert_eq!(
@@ -224,10 +224,6 @@ fn a_job_that_does_not_fit_is_refused_by_name() {
     assert_eq!(
         shown(|o| write_too_large_for_child(b"jig", 2432, 554, o)),
         "  refused: jig needs 2432 pages and an isolated child has 554 for a job; nothing was run\n"
-    );
-    assert_eq!(
-        shown(|o| write_past_job_pool(b"mdr", 384, 360, o)),
-        "  refused: mdr needs 384 pages for its std region and the job pool has 360 left for this line; nothing was run\n"
     );
 }
 

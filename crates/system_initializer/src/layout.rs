@@ -76,7 +76,8 @@ pub(super) const CHILD_JOB_PAGE_FRAME_VA: u64 = moho_abi::layout::PAIR_PAGES
 /// is what the construction budget has left once every other boot server is built; the pools
 /// `give_away_budget` keeps ([`KEPT_POOL_PAGES`]) come off
 /// it, and the shell gets half the rest (maintainer provisional), so the machine's memory decides
-/// how large a program the shell can run. Never less than
+/// how large a program the shell can run. The job mix stays subtracted so this budget does not
+/// grow, and the freed 744 pages stay in the root and join the remainder pool. Never less than
 /// [`spawn_protocol::SHELL_BUDGET_PAGES`], which a boot that cannot give stops at. A session
 /// budget, not a renewable one; the shell reads its size back from the region.
 ///
@@ -105,21 +106,6 @@ const _: () = assert!(
         >= 2 * (process_builder::SCRATCH_TABLE_PAGES + 1) + STAGING_TABLE_PAGES
 );
 
-/// **One job's region**: everything a spawned program is made of, so a single reclaim frees all of
-/// it. Spent per live job, not per job ever run. Counted from the largest debug image the prompt
-/// spawns, [`CHILD_STACK_PAGES`], a TCB, an address-space root, the tables for the windows a child
-/// touches and the mapping records of §13 (capability revocation and untyped reclamation); see
-/// `nifeos/record:notes/system-initializer/budgets.md`.
-pub(super) const JOB_REGION_PAGES: u64 = program_table::JOB_REGION_PAGES;
-
-/// **One directory-granted job's region**: the program *and* the `fs_subtree_caretaker` that carries
-/// its grant, plus the two endpoints between them, all out of one carve, so the client's one reap
-/// ends both (DECISIONS §92 (a caretaker is supervised by the client it serves), §40 (a
-/// supervisor's death is its subtree's death)). The endpoints must come from this region: the reap
-/// sweeps them, and that is what wakes a caretaker parked in `RECEIVE`. See
-/// `nifeos/record:notes/system-initializer/children.md` and `nifeos/record:notes/system-initializer/budgets.md`.
-pub(super) const DIR_JOB_REGION_PAGES: u64 = program_table::DIRECTORY_JOB_REGION_PAGES;
-
 /// The stack a `fs_subtree_caretaker` gets, beyond the one page `build_child` maps for it: it has
 /// no allocator, no recursion, and one sizable frame (a sixteen-entry handle table, and in a
 /// `fs_nameset_caretaker` up to two `grant::MAXIMUM_NAME_BYTES` name buffers for a rename).
@@ -143,12 +129,6 @@ pub(super) const GRANT_PAGE_VA: u64 = moho_abi::layout::PAIR_PAGES
     ))
     .start()
     .get();
-
-/// **The job pool**: six live native jobs and one `std` program's region
-/// ([`program_table::STD_REGION_PAGES`]). Small on purpose: `script/swish-check` runs more jobs
-/// through it than it could hold without the regions coming back, so widening it silently retires
-/// that gate. See `nifeos/record:notes/system-initializer/budgets.md`.
-pub const JOBS_BUDGET_PAGES: u64 = program_table::JOB_POOL_PAGES;
 
 /// **The largest image the progenitor builds, in pages** (64 MiB; the image-bound ruling of
 /// 2026-12-09 UTC). The progenitor's own build ceiling, kept out of every contract, so a caller
@@ -174,21 +154,20 @@ pub const IMAGE_BUILD_CEILING_PAGES: u64 = program_table::image_build::IMAGE_BUI
 /// Name: provisional, minted 2026-12-09 (UTC) by lane/spawn-image-ceiling.
 pub const TABLE_GENERATIONS_PAGES: u64 = 2 * installed_programs::GENERATION_MAXIMUM_PAGES as u64;
 
-/// **The pools the progenitor splits off its construction budget after the shell's**, at the
-/// giveaway: its own reserve, the job pool and the table reserve.
-/// [`shell_budget_pages`] leaves them out of what it halves.
+/// **The pools the progenitor leaves out of the shell's budget**, at the giveaway: its own
+/// reserve, the table reserve and the shell's job mix ([`program_table::JOB_POOL_PAGES`]).
+/// [`shell_budget_pages`] leaves them out of what it halves, so the job mix stays subtracted and
+/// the shell's budget does not grow; the freed 744 pages stay in the root and join the remainder
+/// pool.
 ///
 /// Name: provisional, minted 2026-12-09 (UTC) by lane/spawn-image-ceiling.
 pub(super) const KEPT_POOL_PAGES: u64 =
-    PROGENITOR_RESERVED_PAGES + JOBS_BUDGET_PAGES + TABLE_GENERATIONS_PAGES;
+    PROGENITOR_RESERVED_PAGES + program_table::JOB_POOL_PAGES + TABLE_GENERATIONS_PAGES;
 
-/// **The job pool built at once and the largest image's views fit in three quarters of the
-/// loader's scratch window**: an image's frames stay mapped there while it is laid, one view each,
-/// and a job's pages while it is built. The last quarter is the boot servers', unmeasured; see
-/// `nifeos/record:notes/system-initializer/budgets.md`.
-const _: () = assert!(
-    JOBS_BUDGET_PAGES + IMAGE_BUILD_CEILING_PAGES <= process_builder::SCRATCH_WINDOW_PAGES * 3 / 4
-);
+/// **The largest image's views fit in three quarters of the loader's scratch window**: an image's
+/// frames stay mapped there while it is laid, one view each. The last quarter is the boot servers',
+/// unmeasured; see `nifeos/record:notes/system-initializer/budgets.md`.
+const _: () = assert!(IMAGE_BUILD_CEILING_PAGES <= process_builder::SCRATCH_WINDOW_PAGES * 3 / 4);
 
 /// Where the progenitor maps the shell's output frame in **its own** address space, to print the one line it
 /// ever prints (the dropped-authority negative control). Well clear of the progenitor's segments, its stack,

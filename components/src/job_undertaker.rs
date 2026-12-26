@@ -86,12 +86,12 @@ fn start(_a0: u64, _a1: u64, _a2: u64) -> ! {
     }
 }
 
-/// **Tell the progenitor job `label` (thread `tid`) is reaped** (milestone 685): its region is back
-/// in the pool, and its file-service window, if it held one, is free.
+/// **Tell the progenitor job `label` (thread `tid`) is reaped** (milestone 685): its region is
+/// back, and its file-service window, if it held one, is free.
 ///
-/// **After [`collect`], always**: the message means the memory is back, and a progenitor that read
-/// it before the reap would hand out a window or wait for a pool that has not changed. The return
-/// value is dropped for [`report`]'s reason.
+/// **After [`collect`], always**: the message means the memory is back, and a progenitor reading
+/// it before the reap would hand out a window for memory that is not back yet. The return value is
+/// dropped for [`report`]'s reason.
 fn announce(label: u64, tid: u64) {
     let (w0, w1, w2) = spawn_protocol::reaped(label, tid);
     let _ = send(SPAWN, w0, w1, w2);

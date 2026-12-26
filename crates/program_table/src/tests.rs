@@ -22,9 +22,9 @@ use crate::*;
 
 /// **The region sizes the shell splits and the progenitor counts are exactly these pages**
 /// (milestone 933 (every job is built the way a supervised job is)): a native job, a
-/// directory-granted one, a `std` one, and the pool of six native regions and one `std` region. A
-/// size that drifted on one side would make the progenitor refuse a region the shell split, or the
-/// shell split one the progenitor wasted.
+/// directory-granted one, a `std` one, and the job mix of six native regions and one `std` region.
+/// A size that drifted on one side would make the progenitor refuse a region the shell split, or
+/// the shell split one the progenitor wasted.
 #[test]
 fn the_region_a_job_is_held_in_has_exactly_the_pages_both_sides_count() {
     assert_eq!(JOB_REGION_PAGES, 60);
@@ -618,35 +618,6 @@ fn the_pass_ceiling_is_read_from_the_badge() {
     assert_eq!(
         pass_ceiling(shell_request_badge(3), Some(u64::MAX)),
         ALL_PASSABLE
-    );
-}
-
-/// **The job pool holds one `std` stage of a pipeline** (nifeos/nife#4773): two `std` regions, or
-/// an installer's, are past it, and the answer names the first stage that does not fit and what the
-/// pool had left for it. Native stages count 0 here. A stage that takes exactly what the pool has
-/// left fits.
-#[test]
-fn a_pipeline_holds_one_std_stage() {
-    let std = STD_REGION_PAGES;
-    assert_eq!(first_std_stage_past_job_pool(&[]), None);
-    assert_eq!(first_std_stage_past_job_pool(&[0, std, 0]), None);
-    assert_eq!(
-        first_std_stage_past_job_pool(&[std, 0, std]),
-        Some((2, JOB_POOL_PAGES - std))
-    );
-    let install_region = named_std_region_pages(&Program::Jig.manifest());
-    assert_eq!(
-        first_std_stage_past_job_pool(&[0, install_region]),
-        Some((1, JOB_POOL_PAGES))
-    );
-    assert_eq!(
-        first_std_stage_past_job_pool(&[JOB_POOL_PAGES - std, std]),
-        None
-    );
-    assert_eq!(first_std_stage_past_job_pool(&[JOB_POOL_PAGES]), None);
-    assert_eq!(
-        first_std_stage_past_job_pool(&[JOB_POOL_PAGES - std, std + 1]),
-        Some((1, std))
     );
 }
 
