@@ -78,7 +78,7 @@ fn a_revoke_inside_a_send_capability_leaves_the_receiver_no_copy() {
         ))
         .expect("grant ep");
         let frame_slot = sched::grant(page_frame_run_capability(
-            phys,
+            phys.get(),
             page_frame_run_len(1),
             Rights::ALL,
         ))
@@ -103,9 +103,9 @@ fn a_revoke_inside_a_send_capability_leaves_the_receiver_no_copy() {
         wait_for(delegation_pause::is_parked),
         "the sender never reached the delegation seam, so no revoke landed inside its SEND_CAPABILITY",
     );
-    crate::revoke::revoke_page_frame(phys);
+    crate::revoke::revoke_page_frame(phys.get());
     let sender = SENDER.load(Ordering::SeqCst);
-    let premise = holds_frame_in(sender, phys, 1);
+    let premise = holds_frame_in(sender, phys.get(), 1);
     delegation_pause::release();
 
     // Post-fix the send fails and returns; pre-fix it parks the copy. Either way it settles.
@@ -135,7 +135,7 @@ fn a_revoke_inside_a_send_capability_leaves_the_receiver_no_copy() {
         "the revoke did not reach the sender's own table, so this test's premise is false",
     );
     assert!(
-        !matches!(delivered, Some(c) if *c.object() == Object::PageFrame(phys, page_frame_run_len(1))),
+        !matches!(delivered, Some(c) if *c.object() == Object::PageFrame(phys.get(), page_frame_run_len(1))),
         "a PageFrame revoked while its SEND_CAPABILITY was in progress reached the receiver: the send read \
          its source before the sweep and filed the copy after it (answer {:#x})",
         ANSWER.load(Ordering::SeqCst),
@@ -169,7 +169,7 @@ fn a_revoke_inside_a_capability_insert_leaves_the_embryo_no_copy() {
         ))
         .expect("grant the tcb");
         let frame_slot = sched::grant(page_frame_run_capability(
-            phys,
+            phys.get(),
             page_frame_run_len(1),
             Rights::ALL,
         ))
@@ -194,8 +194,8 @@ fn a_revoke_inside_a_capability_insert_leaves_the_embryo_no_copy() {
         wait_for(delegation_pause::is_parked),
         "the spawner never reached the delegation seam, so no revoke landed inside its CAPABILITY_INSERT",
     );
-    crate::revoke::revoke_page_frame(phys);
-    let premise = holds_frame_in(SPAWNER.load(Ordering::SeqCst), phys, 1);
+    crate::revoke::revoke_page_frame(phys.get());
+    let premise = holds_frame_in(SPAWNER.load(Ordering::SeqCst), phys.get(), 1);
     delegation_pause::release();
     assert!(
         wait_for(|| RETURNED.load(Ordering::SeqCst)),
@@ -207,7 +207,7 @@ fn a_revoke_inside_a_capability_insert_leaves_the_embryo_no_copy() {
         "the revoke did not reach the spawner's own table, so this test's premise is false",
     );
     assert!(
-        !holds_frame_in(embryo, phys, 1),
+        !holds_frame_in(embryo, phys.get(), 1),
         "a PageFrame revoked while its CAPABILITY_INSERT was in progress was filed in the embryo's table: \
          the insert read its source before the sweep and filed the copy after it (answer {:#x})",
         ANSWER.load(Ordering::SeqCst),

@@ -197,9 +197,9 @@ impl CapabilityTable {
             &mut <Self as core::ops::Deref>::Target,
         ) -> Result<capability_table::Key, Error>,
     ) -> Result<capability_table::Key, Error> {
-        let before = self.0.highest_len();
+        let before = self.0.peak_occupied_slots();
         let key = fill(&mut self.0);
-        let after = self.0.highest_len();
+        let after = self.0.peak_occupied_slots();
         if after != before {
             raise_highest_len(after);
         }

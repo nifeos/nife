@@ -82,23 +82,14 @@ pub(super) fn lay_out(region: u64, name: u64, stub: &[u32], counter: bool) -> u6
     let code = PhysicalMemoryAddress::new(code_page(region, stub));
     let none = crate::revoke::PageMapSource::NoCapability;
     user_address_space_map(name, CODE_VA, code, Flags::user_code(), none).expect("map code");
-    let stack = PhysicalMemoryAddress::new(
-        crate::memory_region::retype_page(region).expect("no stack frame"),
-    );
+    let stack = crate::memory_region::retype_page(region).expect("no stack frame");
     user_address_space_map(name, STACK_VA, stack, Flags::user_data(), none).expect("map stack");
     if !counter {
         return 0;
     }
     let page = crate::memory_region::retype_page(region).expect("no counter frame");
-    user_address_space_map(
-        name,
-        VA,
-        PhysicalMemoryAddress::new(page),
-        Flags::user_data(),
-        none,
-    )
-    .expect("map the page");
-    page
+    user_address_space_map(name, VA, page, Flags::user_data(), none).expect("map the page");
+    page.get()
 }
 
 /// What the reader has counted so far, read through the direct map.

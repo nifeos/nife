@@ -50,7 +50,7 @@ fn a_revocation_landing_inside_the_delegation_window_is_still_seen() {
 
     sched::spawn(move || {
         let frame_slot = sched::grant(page_frame_run_capability(
-            phys,
+            phys.get(),
             page_frame_run_len(1),
             Rights::ALL,
         ))
@@ -83,7 +83,7 @@ fn a_revocation_landing_inside_the_delegation_window_is_still_seen() {
         "the sender parked on the rendezvous before the seam, so this is not the window under test",
     );
 
-    crate::revoke::revoke_page_frame(phys);
+    crate::revoke::revoke_page_frame(phys.get());
 
     crate::delegation_pause::release();
     assert!(
@@ -122,7 +122,7 @@ fn the_same_seam_without_a_revoke_delivers(region: u64, ep: sched::RendezvousId)
     let phys_b = crate::memory_region::retype_page(region).expect("no control page");
     sched::spawn(move || {
         let frame_slot = sched::grant(page_frame_run_capability(
-            phys_b,
+            phys_b.get(),
             page_frame_run_len(1),
             Rights::ALL,
         ))
@@ -161,7 +161,7 @@ fn the_same_seam_without_a_revoke_delivers(region: u64, ep: sched::RendezvousId)
     let delivered = sched::current_capability(slot).expect("the delivered slot is empty");
     assert_eq!(
         *delivered.object(),
-        Object::PageFrame(phys_b, page_frame_run_len(1)),
+        Object::PageFrame(phys_b.get(), page_frame_run_len(1)),
         "the control delivery was not the delegated frame",
     );
     let _ = sched::delete_current_capability(slot);
@@ -175,7 +175,7 @@ fn the_same_seam_without_a_revoke_delivers(region: u64, ep: sched::RendezvousId)
         "the control delegation, unrevoked, did not succeed",
     );
 
-    crate::revoke::revoke_page_frame(phys_b);
+    crate::revoke::revoke_page_frame(phys_b.get());
 }
 
 /// **A port capability revoked while it sits in the hand-off slot must not reach the receiver**

@@ -110,7 +110,7 @@ fn the_direct_map_reaches_physical_memory() {
     );
 
     let (pa, flags) = crate::arch::mmu::translate(va).expect("frame is NOT in the direct map");
-    assert_eq!(pa, frame.physical_address().get());
+    assert_eq!(pa, frame.physical_address());
     assert!(flags.is_writable());
 
     // SAFETY: the allocator just gave us this frame exclusively.
@@ -205,7 +205,7 @@ fn kernel_text_is_executable_and_not_writable() {
     let (pa, flags) = mmu::translate(mmu::text_start()).expect(".text is not mapped");
     assert_eq!(
         pa,
-        mmu::virt_to_phys(VirtualCpuAddress::new(mmu::text_start())).get(),
+        mmu::virt_to_phys(VirtualCpuAddress::new(mmu::text_start())),
         ".text maps to the wrong frame"
     );
 
@@ -264,7 +264,7 @@ fn an_allocated_frame_is_reachable_through_the_mmu() {
     let va = mmu::phys_to_virt(frame.physical_address().get());
     let (pa, flags) = mmu::translate(va).expect("allocated frame is NOT MAPPED");
 
-    assert_eq!(pa, frame.physical_address().get());
+    assert_eq!(pa, frame.physical_address());
     assert!(flags.is_writable());
     assert!(!flags.is_kernel_executable(), "RAM is executable");
 

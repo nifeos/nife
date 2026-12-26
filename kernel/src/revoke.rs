@@ -201,7 +201,7 @@ mod chain {
         pub(super) fn grow(&mut self, region: u64, entry: LogEntry) -> Option<u64> {
             let fresh = crate::memory_region::retype_page(region)?;
             let older = self.head;
-            self.head = fresh;
+            self.head = fresh.get();
             // Retyped zeroed, so `used` and `next` start at 0 and the walk stops at the fresh page.
             let Some((_, page)) = self.pages_mut().next() else {
                 unreachable!("the head was set to a nonzero frame one line up");
@@ -209,7 +209,7 @@ mod chain {
             page.next = older;
             page.entries[0] = entry;
             page.used = 1;
-            Some(fresh)
+            Some(fresh.get())
         }
     }
 
@@ -455,7 +455,7 @@ impl MappingHold {
                     continue;
                 }
                 if let Some((leaf_phys, leaf_flags)) = mmu::translate_at(root, e.va.get())
-                    && leaf_phys == phys
+                    && leaf_phys.get() == phys
                     && leaf_flags.makes_writable_executable_pair(flags)
                 {
                     return true;
@@ -502,12 +502,12 @@ impl MappingHold {
         self.file(
             root,
             LogEntry {
-                phys: table,
+                phys: table.get(),
                 va,
                 object: TABLE,
             },
         )
-        .map(|_| table)
+        .map(|_| table.get())
     }
 
     /// File `entry` in `root`'s log, paid for by that space's own region: an existing free slot, or
@@ -579,14 +579,14 @@ impl MappingHold {
         &mut self,
         root: PhysicalMemoryAddress,
         va: VirtualCpuAddress,
-    ) -> Option<u64> {
+    ) -> Option<PhysicalMemoryAddress> {
         let space = self.spaces.live_mut().find(|s| s.root == root)?;
         for (_, page) in space.log.pages_mut() {
             for e in page.used_mut() {
                 if e.is_mapping() && e.va == va {
                     let phys = e.phys;
                     e.phys = 0; // tombstone, exactly as a revoke leaves it
-                    return Some(phys);
+                    return Some(PhysicalMemoryAddress::new(phys));
                 }
             }
         }
@@ -924,7 +924,8 @@ mod tests {
         let mut pages = [0u64; N];
         for (k, page) in pages.iter_mut().enumerate() {
             *page = crate::memory_region::retype_page(region)
-                .unwrap_or_else(|| panic!("region ran out at page {k} of {N}"));
+                .unwrap_or_else(|| panic!("region ran out at page {k} of {N}"))
+                .get();
         }
         for k in 1..N {
             assert_eq!(
@@ -1135,7 +1136,7 @@ mod tests {
         ))
         .expect("grant the run");
         let lone_slot = crate::sched::grant(crate::capability_object::page_frame_capability(
-            unmapped,
+            unmapped.get(),
             INTERFACE_RIGHTS,
         ))
         .expect("grant the unmapped page");
@@ -1337,12 +1338,7 @@ mod tests {
         let phys = crate::memory_region::retype_page(region).expect("retype");
         let va = 0x40_0000u64;
         space
-            .map_physical(
-                va,
-                PhysicalMemoryAddress::new(phys),
-                Flags::user_data(),
-                PageMapSource::NoCapability,
-            )
+            .map_physical(va, phys, Flags::user_data(), PageMapSource::NoCapability)
             .expect("map");
         assert!(
             mmu::translate_at(space.root(), va).is_some(),

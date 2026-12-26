@@ -181,25 +181,18 @@ pub(super) fn lay_out(region: u64, programs: &[&[u32]]) -> (u64, u64) {
         user_address_space_map(name, va, code, Flags::user_code(), none).expect("map code");
     }
     for va in [STACK_VA, STACK_B_VA] {
-        let stack = PhysicalMemoryAddress::new(
-            crate::memory_region::retype_page(region).expect("no stack frame"),
-        );
+        let stack = crate::memory_region::retype_page(region).expect("no stack frame");
         user_address_space_map(name, va, stack, Flags::user_data(), none).expect("map stack");
     }
     let page = crate::memory_region::retype_page(region).expect("no data frame");
     for offset in (0..32).step_by(8) {
         // SAFETY: a frame retyped for this test alone, through the direct map.
-        unsafe { core::ptr::write_volatile((mmu::phys_to_virt(page) + offset) as *mut u64, 0) };
+        unsafe {
+            core::ptr::write_volatile((mmu::phys_to_virt(page.get()) + offset) as *mut u64, 0);
+        }
     }
-    user_address_space_map(
-        name,
-        VA,
-        PhysicalMemoryAddress::new(page),
-        Flags::user_data(),
-        none,
-    )
-    .expect("map the page");
-    (name, page)
+    user_address_space_map(name, VA, page, Flags::user_data(), none).expect("map the page");
+    (name, page.get())
 }
 
 /// **A process around `space`, through the real `RETYPE_OBJECT`.** Returns `(capability slot, id)`.
@@ -542,9 +535,10 @@ fn page_of(space: u64, va: u64) -> (u64, moho_abi::current_cpu::CurrentCpuPage) 
     let (phys, _) = crate::arch::mmu::translate_at(root, va).expect("no current-CPU page mapped");
     // SAFETY: a frame the space maps read-only for its thread, read here through the direct map;
     // the kernel is its only writer.
-    let page =
-        unsafe { moho_abi::current_cpu::CurrentCpuPage::new(mmu::phys_to_virt(phys) as *const _) };
-    (phys, page)
+    let page = unsafe {
+        moho_abi::current_cpu::CurrentCpuPage::new(mmu::phys_to_virt(phys.get()) as *const _)
+    };
+    (phys.get(), page)
 }
 
 /// **Each member of a process has its own current-CPU page, carrying its own core and the

@@ -1037,12 +1037,12 @@ impl Conductor {
             let known = self.fuzzers[x].baseline[..self.fuzzers[x].baseline_n].contains(&va);
             if !known
                 && let Some((phys, _)) = crate::arch::mmu::translate_at(root, va)
-                && !self.in_any_bound(phys)
-                && !self.world.gifts.contains(&phys)
+                && !(self.in_any_bound(phys.get()) || self.world.gifts.contains(&phys.get()))
             {
                 escape!(
                     self,
-                    "fuzzer {x} maps {va:#x} onto frame {phys:#x} it was never granted"
+                    "fuzzer {x} maps {va:#x} onto frame {:#x} it was never granted",
+                    phys.get()
                 );
             }
         });
