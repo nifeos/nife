@@ -1,6 +1,5 @@
 use core::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 
-use compositor::proto::wlist;
 use compositor::{Rect, SCENE, status};
 use compositor_service::{
     ROLE_CAPTURE, ROLE_FORGE_CTL, ROLE_INPUT, ROLE_LIE_DAMAGE, ROLE_PROBE_INPUT,
@@ -8,7 +7,7 @@ use compositor_service::{
     Wiring,
 };
 use driver_process_contract::display;
-use moho_abi::compositor::{self as interface, Operation, bare, refusal};
+use moho_abi::compositor::{self as interface, Operation, bare, refusal, window_list};
 use moho_abi::graphics::{self, Dimensions, Rectangle, Request};
 use moho_abi::served_versions::ServedVersions;
 use moho_abi::service_error::Code;
@@ -440,7 +439,13 @@ fn a_client_cannot_read_any_page_of_its_neighbors_it_can_name() {
 /// and control page as the kernel saw them **before** the liar ran, and the kernel display's region
 /// for the test to retire. Panics, naming the compositor, if the liar's commits stop being
 /// answered.
-fn lie_to_the_compositor() -> (Wiring, u64, u64, [u32; 12], u64) {
+fn lie_to_the_compositor() -> (
+    Wiring,
+    u64,
+    u64,
+    [u32; compositor_service::CONTROL_WORDS],
+    u64,
+) {
     const LIAR: usize = 0;
     const VICTIM: usize = 1;
 
@@ -478,7 +483,7 @@ fn lie_to_the_compositor() -> (Wiring, u64, u64, [u32; 12], u64) {
 /// A client's damage rectangle, the one untrusted input the compositor reads, is set to nine lies,
 /// with no fault to wait behind, and the **victim's surface and whole control page** are compared
 /// before and after, by the kernel and by the victim. The compositor writes every client's control
-/// page (`STATUS`, `ACKED`), so the claim is that the *address* it writes never depends on what a
+/// page (the outcome and the acknowledged word), so the claim is that the *address* it writes never depends on what a
 /// client said; the control page is where a confused deputy would aim.
 ///
 /// Falsification: replayable `system_tests/falsifications/user.compositor_tests.a_lying_damage_rectangle_changes_nothing_of_its_neighbors.patch`
@@ -694,13 +699,13 @@ fn input_reaches_only_the_focused_client_and_focus_is_the_compositors_call() {
     assert_eq!(count, 1);
 
     // Focus moves, and we read the compositor's decision out of the page it publishes.
-    w.type_bytes(&[compositor::proto::FOCUS_NEXT]);
+    w.type_bytes(&[compositor::FOCUS_NEXT]);
     assert_eq!(
         w.focused(),
         1,
         "the compositor did not move focus, or did not publish that it had",
     );
-    let record = mmu::phys_to_virt(w.wlist) + wlist::COUNT;
+    let record = mmu::phys_to_virt(w.wlist) + window_list::COUNT_OFFSET_BYTES as u64;
     // SAFETY: the window-list frame this kernel allocated, through the direct map.
     assert_eq!(unsafe { core::ptr::read_volatile(record as *const u32) }, 2);
 
@@ -803,7 +808,7 @@ fn focus_routes_a_keystroke_to_one_terminals_grid_and_not_its_neighbors() {
     w.type_bytes(video_terminal::script::WINDOW_TYPED[0]);
     wait_until_input_is_taken(&w, 0);
     assert_eq!(w.focused(), 0, "typing must not move focus");
-    w.type_bytes(&[compositor::proto::FOCUS_NEXT]);
+    w.type_bytes(&[compositor::FOCUS_NEXT]);
     assert_eq!(
         w.focused(),
         1,
@@ -1095,8 +1100,8 @@ fn three_clients_compose_into_one_scanout_and_the_host_sees_it() {
 /// **A client that forges its whole control page changes nothing but its own window, and the
 /// compositor answers every commit** (an eighth outsider pass at the confinement claim, claim 25).
 ///
-/// The forger rewrites `ID`, `WIDTH`, `HEIGHT`, `STRIDE`, `STATUS`, `ACKED` and `SEQ`, committing
-/// after each forge; the compositor trusting any of it back would be the escape. It reports
+/// The forger rewrites the magic, the window, the width, the height, the outcome, the acknowledged
+/// word and the sequence, committing after each forge; the compositor trusting any of it back would be the escape. It reports
 /// `WIN_FORGED` only if all three commits were answered, and the victim and the screen must be
 /// unchanged. See nifeos/record:notes/system-test-modules/compositor-tests.md.
 ///

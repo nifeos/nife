@@ -3882,6 +3882,7 @@ echo "==> the ratchet (counts that only fall: passives, spelling outside Markdow
 # to lower its row. The base is `git merge-base HEAD origin/main`, which in a merge group is the
 # target branch's tip. When it is empty or is HEAD itself, the section skips both the rule that no
 # row is added or raised and the base counts.
+python3 helpers/lint_index.py --selftest
 ratchet_counts="$(mktemp "${TMPDIR:-/tmp}/lint-ratchet.XXXXXX")"
 base_counts="$(mktemp "${TMPDIR:-/tmp}/lint-ratchet-base.XXXXXX")"
 ratchet_all="$(mktemp "${TMPDIR:-/tmp}/lint-ratchet-all.XXXXXX")"

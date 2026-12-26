@@ -2,13 +2,13 @@ Falsifies `system_tests::user::compositor_tests::a_lying_damage_rectangle_change
 
 Architecture: aarch64
 
-The defect: the compositor writes the commit's `STATUS` word into the **last** client's control page
+The defect: the compositor writes the commit's outcome into the **last** client's control page
 instead of the committing client's. A confused deputy of the smallest kind: the address the
 compositor writes is no longer a function of whose frame it is serving, and a client that lies about
-its rectangle gets the compositor to write `STATUS_CLIPPED` into a neighbour's memory.
+its rectangle gets the compositor to write `DAMAGE_CLIPPED` into a neighbour's memory.
 
 Expected to fail: `assert_eq!(w.client_control_words(VICTIM), ctl, "a neighbour's lying rectangle
-changed the victim's control page ...")`. Measured 2026-10-03 (UTC): red, the victim's `STATUS`
+changed the victim's control page ...")`. Measured 2026-12-25 (UTC): red, the victim's outcome
 word (index 5) reads 1 where it read 0.
 
 The victim's pixel digest stays equal under this patch, which is why the witness is the whole
@@ -19,16 +19,22 @@ Re-cut 2026-10-04 (UTC) by `lane/fuzz-service-handlers`, when the status word's 
 `compositor::commit_damage` and `serve_frame` kept only the store; the defect is the same store to
 the same wrong page. That lane did not replay it under QEMU; the weekly sweep does.
 
+Re-cut 2026-12-25 (UTC) by `lane/5220-compositor-pages`, when the control page took the layout of
+`moho_abi::compositor` and the outcome store moved after the paint.
+
 diff --git a/components/src/compositor.rs b/components/src/compositor.rs
-index 38a1224be..947d8d2b9 100644
+index e072b4d9f2..2ec968e488 100644
 --- a/components/src/compositor.rs
 +++ b/components/src/compositor.rs
-@@ -295,7 +295,7 @@ fn serve_frame(
-             rd32(c + ctl::DAMAGE_W),
-             rd32(c + ctl::DAMAGE_H),
-         );
--        wr32(c + ctl::STATUS, status);
-+        wr32(ctl_va(n - 1) + ctl::STATUS, status);
-         damage = damage.union(&seen);
-         wr32(c + ctl::ACKED, seq);
-     }
+@@ -382,7 +382,10 @@ fn serve_frame(
+         .filter_map(|(i, r)| r.map(|r| (i, r)))
+     {
+         let c = ctl_va(i);
+-        wr32(c + control_page::OUTCOME_OFFSET_BYTES as u64, outcome);
++        wr32(
++            ctl_va(n - 1) + control_page::OUTCOME_OFFSET_BYTES as u64,
++            outcome,
++        );
+         // PAIR: none in this tree: no client here reads its outcome.
+         fence(Ordering::Release);
+         wr32(c + control_page::ACKNOWLEDGED_OFFSET_BYTES as u64, seq);
