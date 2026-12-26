@@ -12,7 +12,7 @@
 //!
 //! Name: provisional.
 
-use device_tree_blob::{DeviceTreeBlob, Region};
+use device_tree_blob::DeviceTreeBlob;
 use jh7110_clock_and_reset::{
     CLOCK_ENABLE, ClockId, ClockSourceRates, ClockWord, ClockWords, DISPLAY_CONTROLLER_BRING_UP,
     DISPLAY_CONTROLLER_TEAR_DOWN, Domain, Error, GMAC0_BRING_UP, GMAC0_TEAR_DOWN, Gmac0Step,
@@ -59,9 +59,6 @@ const ALWAYS_ON_CLOCKS: usize = 14;
 const IMAGE_SIGNAL_PROCESSOR_CLOCKS: usize = 14;
 const VIDEO_OUTPUT_CLOCKS: usize = 18;
 
-/// A region that holds nothing, the starting value of each lookup buffer.
-const EMPTY_REGION: Region = Region::new(0, 0);
-
 /// Runs every check, from hart `hart`, on the board the device tree at `device_tree` describes.
 pub(crate) fn run(hart: u64, device_tree: u64) {
     // SAFETY: `booti` hands the payload the device tree's physical address in `a1`, and the hart
@@ -71,13 +68,13 @@ pub(crate) fn run(hart: u64, device_tree: u64) {
     let mut hertz_from_tree = 0;
     let mut hertz = 4_000_000;
     if let Some(tree) = &tree {
-        let mut regions = [EMPTY_REGION; 1];
-        if let Ok(1) = tree.node_register_regions(b"serial@10000000", &mut regions) {
+        let mut regions = tree.node_register_regions(b"serial@10000000");
+        if let (Some(Ok(region)), None) = (regions.next(), regions.next()) {
             let shift = match tree.node_property(b"serial@10000000", b"reg-shift") {
                 Ok(Some(&[a, b, c, d])) => u32::from_be_bytes([a, b, c, d]),
                 _ => 0,
             };
-            crate::console::configure(regions[0].start(), shift);
+            crate::console::configure(region.start().untranslated(), shift);
         }
         match tree.node_property(b"cpus", b"timebase-frequency") {
             Ok(Some(&[a, b, c, d])) => {

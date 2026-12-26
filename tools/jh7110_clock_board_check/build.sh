@@ -1,7 +1,7 @@
 #!/bin/sh
 # build.sh: build the jh7110_clock board-check payload and stage it for script/board-netboot.
 #
-#   tools/jh7110_clock_board_check/build.sh                         # the crate commit Cargo.toml pins
+#   tools/jh7110_clock_board_check/build.sh                         # the release Cargo.lock names
 #   tools/jh7110_clock_board_check/build.sh --crate-commit <sha>    # another commit, for one build
 #   tools/jh7110_clock_board_check/build.sh --model                 # the QEMU rehearsal build
 #   tools/jh7110_clock_board_check/build.sh --model --rehearse      # ...and run it under QEMU virt
@@ -62,9 +62,15 @@ if [ -n "$COMMIT" ]; then
     git clone --quiet https://github.com/partsfoundry/jh7110_clock_and_reset "$CLONE"
     git -C "$CLONE" checkout --quiet --detach "$COMMIT"
     RESOLVED="$(git -C "$CLONE" rev-parse HEAD)"
-    set -- --config "patch.'https://github.com/partsfoundry/jh7110_clock_and_reset'.jh7110_clock_and_reset.path=\"$CLONE\""
+    set -- --config "patch.crates-io.jh7110_clock_and_reset.path=\"$CLONE\""
 else
-    RESOLVED="$(sed -n 's/^jh7110_clock_and_reset = .*rev = "\([0-9a-f]*\)".*/\1/p' "$TOOL/Cargo.toml")"
+    RESOLVED="$(cargo metadata --locked --format-version 1 --manifest-path "$TOOL/Cargo.toml" | python3 -I -c '
+import json, os, sys
+for package in json.load(sys.stdin)["packages"]:
+    if package["name"] == "jh7110_clock_and_reset":
+        record = os.path.join(os.path.dirname(package["manifest_path"]), ".cargo_vcs_info.json")
+        print(json.load(open(record))["git"]["sha1"])
+')"
 fi
 [ -n "$RESOLVED" ] || { echo "build.sh: could not tell which crate commit this build uses" >&2; exit 1; }
 GIT_COMMIT="$(git rev-parse HEAD)"
