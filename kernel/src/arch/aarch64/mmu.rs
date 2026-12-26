@@ -763,13 +763,16 @@ pub fn current_user_root() -> PhysicalMemoryAddress {
 ///
 /// Revocation (§13 (capability revocation)) calls it for every holder's space, so `root` is
 /// explicit; the registry forgets a root before its tables are freed, so it is always live.
-pub(crate) fn unmap_user_at(root: PhysicalMemoryAddress, va: VirtualCpuAddress) -> Option<u64> {
+pub(crate) fn unmap_user_at(
+    root: PhysicalMemoryAddress,
+    va: VirtualCpuAddress,
+) -> Option<PhysicalMemoryAddress> {
     // SAFETY: `root` is a live L0 table built with `Half::Low`; the direct map makes `phys_to_ptr`
     // valid; `unmap` allocates nothing.
     let mut mapper = unsafe { Mapper::<_, _, Aarch64>::new(root, Half::Low, || None, phys_to_ptr) };
     let (pa, flush) = mapper.unmap(va).ok()?;
     flush.flush(flush_tlb);
-    Some(pa.get())
+    Some(pa)
 }
 
 /// **Unmap many user pages of one space and invalidate once, by its tag**, for a caller that takes
@@ -825,11 +828,13 @@ pub(crate) fn cut_user_table(
 /// arbitrary root rather than the installed one, so revocation (and its tests) can inspect another
 /// address space, and, for milestone 126 (who else is running) and DECISIONS §114 (`pmap` gets its
 /// listing). Reads the tables in memory; touches no register.
-pub fn translate_at(root: PhysicalMemoryAddress, va: u64) -> Option<(u64, Flags)> {
+pub fn translate_at(
+    root: PhysicalMemoryAddress,
+    va: u64,
+) -> Option<(PhysicalMemoryAddress, Flags)> {
     // SAFETY: `root` is an L0 table; the direct map makes `phys_to_ptr` valid.
     let mapper = unsafe { Mapper::<_, _, Aarch64>::new(root, Half::Low, || None, phys_to_ptr) };
-    let (pa, flags) = mapper.translate(VirtualCpuAddress::new(va))?;
-    Some((pa.get(), flags))
+    mapper.translate(VirtualCpuAddress::new(va))
 }
 
 /// **The first page mapped at or above `cursor` in the user tables at `root`, reading at most
@@ -1060,14 +1065,13 @@ pub(crate) fn is_enabled() -> bool {
 /// Ask the live **kernel** page tables what a high virtual address maps to.
 ///
 /// Reads `TTBR1_EL1` back out of the hardware, so tests check the tables the CPU walks.
-pub fn translate(va: u64) -> Option<(u64, Flags)> {
+pub fn translate(va: u64) -> Option<(PhysicalMemoryAddress, Flags)> {
     let root = ttbr1_root();
 
     // SAFETY: TTBR1_EL1 holds the root we installed, and the direct map makes `phys_to_ptr`
     // valid.
     let mapper = unsafe { Mapper::<_, _, Aarch64>::new(root, Half::High, || None, phys_to_ptr) };
-    let (pa, flags) = mapper.translate(VirtualCpuAddress::new(va))?;
-    Some((pa.get(), flags))
+    mapper.translate(VirtualCpuAddress::new(va))
 }
 
 /// **Is this kernel address mapped, asked without taking a lock?**
@@ -1087,13 +1091,12 @@ pub fn is_mapped(va: u64) -> bool {
 /// Reads `TTBR0_EL1`, so it answers for whichever address space is installed right now, which
 /// is either a process's or the empty reserved table.
 #[cfg_attr(not(any(test, feature = "system_tests")), allow(dead_code))] // the address-space tests are the only callers
-pub fn translate_user(va: u64) -> Option<(u64, Flags)> {
+pub fn translate_user(va: u64) -> Option<(PhysicalMemoryAddress, Flags)> {
     let root = ttbr0_root();
 
     // SAFETY: TTBR0_EL1 holds a root we installed, and the direct map makes `phys_to_ptr` valid.
     let mapper = unsafe { Mapper::<_, _, Aarch64>::new(root, Half::Low, || None, phys_to_ptr) };
-    let (pa, flags) = mapper.translate(VirtualCpuAddress::new(va))?;
-    Some((pa.get(), flags))
+    mapper.translate(VirtualCpuAddress::new(va))
 }
 
 /// The boot banner's MMU line. Its only caller is the banner in `main.rs`, which the test build and
@@ -1216,7 +1219,7 @@ mod tests {
         );
 
         let (pa, flags) = crate::arch::mmu::translate(va).expect("frame is NOT in the direct map");
-        assert_eq!(pa, frame.physical_address().get());
+        assert_eq!(pa, frame.physical_address());
         assert!(flags.is_writable());
 
         // And it is real memory: write through the virtual name, read it back.
@@ -1266,7 +1269,7 @@ mod tests {
         let (pa, flags) = mmu::translate(mmu::text_start()).expect(".text is not mapped");
         assert_eq!(
             pa,
-            mmu::virt_to_phys(mmu::text_start()),
+            memory_address_kinds::PhysicalMemoryAddress::new(mmu::virt_to_phys(mmu::text_start())),
             ".text maps to the wrong frame"
         );
 
@@ -1326,7 +1329,7 @@ mod tests {
         let va = mmu::phys_to_virt(frame.physical_address().get());
         let (pa, flags) = mmu::translate(va).expect("allocated frame is NOT MAPPED");
 
-        assert_eq!(pa, frame.physical_address().get());
+        assert_eq!(pa, frame.physical_address());
         assert!(flags.is_writable());
         assert!(!flags.is_kernel_executable(), "RAM is executable");
 

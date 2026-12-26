@@ -153,7 +153,11 @@ impl Terminal {
         // suite.
         let frames =
             crate::memory_region::create(MAXIMUM_WINDOWS as u64 + 3).expect("no frame region");
-        let alloc = || crate::memory_region::retype_page(frames).expect("frame region exhausted");
+        let alloc = || {
+            crate::memory_region::retype_page(frames)
+                .expect("frame region exhausted")
+                .get()
+        };
         let (console_page, app_out, app_in) = (alloc(), alloc(), alloc());
 
         let (maps_ro, windows) = copy_the_images_into_frames(editor_image, supervisor_image, alloc);

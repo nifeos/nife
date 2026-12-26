@@ -48,7 +48,7 @@ fn a_process_can_build_start_and_run_a_child_thread() {
     user_address_space_map(
         aspace,
         STACK_VA,
-        PhysicalMemoryAddress::new(stack_phys),
+        stack_phys,
         Flags::user_data(),
         crate::revoke::PageMapSource::NoCapability,
     )
@@ -144,7 +144,7 @@ fn reclaim_frees_a_started_then_exited_childs_regions() {
     user_address_space_map(
         aspace,
         STACK_VA,
-        PhysicalMemoryAddress::new(stack_phys),
+        stack_phys,
         Flags::user_data(),
         crate::revoke::PageMapSource::NoCapability,
     )
@@ -236,7 +236,7 @@ fn spawn_to_reap_repeats_without_leaking() {
         user_address_space_map(
             aspace,
             STACK_VA,
-            PhysicalMemoryAddress::new(stack_phys),
+            stack_phys,
             Flags::user_data(),
             crate::revoke::PageMapSource::NoCapability,
         )

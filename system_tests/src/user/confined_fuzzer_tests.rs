@@ -1036,7 +1036,8 @@ impl Conductor {
             }
             let known = self.fuzzers[x].baseline[..self.fuzzers[x].baseline_n].contains(&va);
             if !known
-                && let Some((phys, _)) = crate::arch::mmu::translate_at(root, va)
+                && let Some(phys) =
+                    crate::arch::mmu::translate_at(root, va).map(|(phys, _)| phys.get())
                 && !self.in_any_bound(phys)
                 && !self.world.gifts.contains(&phys)
             {

@@ -975,13 +975,16 @@ pub fn current_user_root() -> PhysicalMemoryAddress {
 
 /// Unmap one user page at `va` in the space rooted at `root`, invalidate the TLB, and return the
 /// frame it named.
-pub(crate) fn unmap_user_at(root: PhysicalMemoryAddress, va: VirtualCpuAddress) -> Option<u64> {
+pub(crate) fn unmap_user_at(
+    root: PhysicalMemoryAddress,
+    va: VirtualCpuAddress,
+) -> Option<PhysicalMemoryAddress> {
     // SAFETY: `root` is a live low-half-owning root; `unmap` allocates nothing; the direct map makes
     // `phys_to_ptr` valid.
     let mut mapper = unsafe { Mapper::<_, _, Format>::new(root, Half::Low, || None, phys_to_ptr) };
     let (pa, flush) = mapper.unmap(va).ok()?;
     flush.flush(flush_tlb);
-    Some(pa.get())
+    Some(pa)
 }
 
 /// Unmap many user pages of the space at `root` and invalidate once, by `asid`, for
@@ -1028,11 +1031,13 @@ pub(crate) fn cut_user_table(
 }
 
 /// Translate `va` in the space rooted at physical `root`.
-pub fn translate_at(root: PhysicalMemoryAddress, va: u64) -> Option<(u64, Flags)> {
+pub fn translate_at(
+    root: PhysicalMemoryAddress,
+    va: u64,
+) -> Option<(PhysicalMemoryAddress, Flags)> {
     // SAFETY: `root` is a page table; the direct map makes `phys_to_ptr` valid; no allocation.
     let mapper = unsafe { Mapper::<_, _, Format>::new(root, Half::Low, || None, phys_to_ptr) };
-    let (pa, flags) = mapper.translate(VirtualCpuAddress::new(va))?;
-    Some((pa.get(), flags))
+    mapper.translate(VirtualCpuAddress::new(va))
 }
 
 /// **The first page mapped at or above `cursor` in the user tables at `root`, reading at most
@@ -1298,15 +1303,13 @@ pub(crate) fn is_enabled() -> bool {
 /// Translate a kernel virtual address through the live kernel tables.
 ///
 /// Takes [`KERNEL_MMU`].
-pub fn translate(va: u64) -> Option<(u64, Flags)> {
+pub fn translate(va: u64) -> Option<(PhysicalMemoryAddress, Flags)> {
     let _guard = KERNEL_MMU.lock();
-    kernel_mapper(table_frame)
-        .translate(VirtualCpuAddress::new(va))
-        .map(|(pa, flags)| (pa.get(), flags))
+    kernel_mapper(table_frame).translate(VirtualCpuAddress::new(va))
 }
 
 /// Translate a user virtual address through the currently installed address space.
-pub fn translate_user(va: u64) -> Option<(u64, Flags)> {
+pub fn translate_user(va: u64) -> Option<(PhysicalMemoryAddress, Flags)> {
     translate_at(current_root_pa(), va)
 }
 

@@ -177,7 +177,7 @@ fn map_the_stack_and_setup_pages(space: &mut AddressSpace, setup: &Setup) -> u64
         map(
             space,
             USER_STACK_VA - k * FRAME_BYTES,
-            frame,
+            frame.get(),
             Flags::user_data(),
         );
     }

@@ -325,7 +325,11 @@ impl Rig {
             .sum();
         let frames = crate::memory_region::create((image_pages + EXTRA_STACK_PAGES + 3) as u64)
             .expect("no frame region");
-        let alloc = || crate::memory_region::retype_page(frames).expect("frame region exhausted");
+        let alloc = || {
+            crate::memory_region::retype_page(frames)
+                .expect("frame region exhausted")
+                .get()
+        };
         let (sink_page, app_out, app_in) = (alloc(), alloc(), alloc());
         let windows = copy_the_images_into_frames(
             [

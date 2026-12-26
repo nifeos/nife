@@ -290,13 +290,16 @@ pub(crate) fn map_current_user_page_frame(
 /// Unmap one user page at `va` in the space rooted at `root`, invalidate the TLB, and return the
 /// frame it named (the caller's to free; the mapper never owned it).
 #[allow(dead_code)]
-pub(crate) fn unmap_user_at(root: PhysicalMemoryAddress, va: VirtualCpuAddress) -> Option<u64> {
+pub(crate) fn unmap_user_at(
+    root: PhysicalMemoryAddress,
+    va: VirtualCpuAddress,
+) -> Option<PhysicalMemoryAddress> {
     // SAFETY: `root` is a low-half-owning root; `unmap` allocates nothing, so the `|| None`
     // allocator is never called; the direct map makes `phys_to_ptr` valid.
     let mut mapper = unsafe { Mapper::<_, _, Ia32e>::new(root, Half::Low, || None, phys_to_ptr) };
     let (pa, flush) = mapper.unmap(va).ok()?;
     flush.flush(flush_tlb);
-    Some(pa.get())
+    Some(pa)
 }
 
 /// **Unmap many user pages of one space and invalidate once, by its tag**, for a caller that takes
@@ -353,12 +356,14 @@ pub(crate) fn cut_user_table(
 
 /// Translate `va` in the space rooted at physical `root`.
 #[allow(dead_code)]
-pub fn translate_at(root: PhysicalMemoryAddress, va: u64) -> Option<(u64, page_tables::Flags)> {
+pub fn translate_at(
+    root: PhysicalMemoryAddress,
+    va: u64,
+) -> Option<(PhysicalMemoryAddress, page_tables::Flags)> {
     // SAFETY: `root` is a page table; the direct map makes `phys_to_ptr` valid; a translate
     // allocates nothing, so the `|| None` allocator is never called.
     let mapper = unsafe { Mapper::<_, _, Ia32e>::new(root, Half::Low, || None, phys_to_ptr) };
-    let (pa, flags) = mapper.translate(VirtualCpuAddress::new(va))?;
-    Some((pa.get(), flags))
+    mapper.translate(VirtualCpuAddress::new(va))
 }
 
 /// **The first page mapped at or above `cursor` in the user tables at `root`, reading at most
@@ -379,6 +384,6 @@ pub(crate) fn next_mapped_at(
 
 /// Translate `va` as a user address in the currently installed space.
 #[allow(dead_code)]
-pub fn translate_user(va: u64) -> Option<(u64, page_tables::Flags)> {
+pub fn translate_user(va: u64) -> Option<(PhysicalMemoryAddress, page_tables::Flags)> {
     translate_at(current_root(), va)
 }

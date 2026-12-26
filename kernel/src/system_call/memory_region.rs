@@ -5,7 +5,7 @@
 //! Name: provisional (lane maintainer/near-ceiling-splits, 2026-10-12 UTC), for the module and the
 //! file.
 
-use memory_address_kinds::{PhysicalMemoryAddress, VirtualCpuAddress};
+use memory_address_kinds::VirtualCpuAddress;
 
 use super::*;
 use crate::arch::mmu;
@@ -100,16 +100,15 @@ pub(super) fn memory_region_map(region: u64, va: VirtualCpuAddress) -> Result<i6
     let flags = page_tables::Flags::user_data();
     let recorded = hold
         .record_mapping(
-            PhysicalMemoryAddress::new(phys),
+            phys,
             root,
             va,
             flags,
             crate::revoke::PageMapSource::NoCapability,
         )
         .map_err(|_| Error::OutOfMemory)?;
-    match mmu::map_current_user_page_frame(va, PhysicalMemoryAddress::new(phys), flags, || {
-        hold.retype_table(region, root, va)
-    }) {
+    match mmu::map_current_user_page_frame(va, phys, flags, || hold.retype_table(region, root, va))
+    {
         Ok(()) => Ok(0),
         Err(e) => {
             hold.forget_recorded(root, recorded);

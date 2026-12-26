@@ -315,8 +315,9 @@ fn spawn_server(image: &'static [u8], listen_grant: u64, found: crate::e1000e::F
     let bar0 = found.bar0;
     let mut stack_frames = [0u64; NET_SERVER_STACK_PAGES as usize];
     for frame in &mut stack_frames {
-        *frame =
-            crate::memory_region::retype_page(stack_region).expect("no frame for the net stack");
+        *frame = crate::memory_region::retype_page(stack_region)
+            .expect("no frame for the net stack")
+            .get();
     }
     let windows_held = match interrupt {
         Some(_) => SERVER_WINDOWS.len(),

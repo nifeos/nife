@@ -12,11 +12,11 @@ from the word the test set.
 diff --git a/kernel/src/sched/address_wait.rs b/kernel/src/sched/address_wait.rs
 --- a/kernel/src/sched/address_wait.rs
 +++ b/kernel/src/sched/address_wait.rs
-@@ -65,7 +65,6 @@
+@@ -65,7 +65,6 @@ fn user_word(
      debug_assert!(va.is_multiple_of(4), "a user word at a misaligned address");
      let (phys, flags) = crate::arch::mmu::translate_user(va.get())?;
      if !flags.is_user_accessible()
 -        || flags.is_device()
          || (access == WordAccess::Write && !flags.is_writable())
-         || crate::memory::frame_is_allocated(phys) != Some(true)
+         || crate::memory::frame_is_allocated(phys.get()) != Some(true)
      {
