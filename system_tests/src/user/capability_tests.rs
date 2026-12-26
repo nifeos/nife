@@ -233,7 +233,10 @@ fn every_way_to_file_a_capability_raises_the_high_water_mark() {
     let mut mark_after = |table: &CapabilityTable| {
         let mark = take_highest_len();
         highest = highest.max(mark);
-        (table.highest_len(), mark >= table.highest_len())
+        (
+            table.peak_occupied_slots(),
+            mark >= table.peak_occupied_slots(),
+        )
     };
     let first = table.insert(capability()).is_ok();
     let after_insert = mark_after(&table);
