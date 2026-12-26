@@ -58,11 +58,12 @@
 //!   locked, a design from before std threads. Two threads on one socket can collide: two writers
 //!   overwrite each other's payload, a read and a write trample the frame, two readers can each
 //!   take one `RECEIVE` reply and read back the other's segment, and two UDP `send_to` calls share
-//!   the destination header, so a datagram can go to the other thread's address, and a `send_to` can
-//!   overwrite the source before a `recv_from` on another thread reads it, so `recv_from` names the
-//!   wrong sender. Only a program
-//!   holding the process capability (to spawn) and sharing one socket by `Arc` or `&` is exposed:
-//!   `try_clone` refuses with `Unsupported`. notes/std/net.md has the account.
+//!   the destination header, so a datagram can go to the other thread's address, and a `send_to`
+//!   can overwrite the source before a `recv_from` on another thread reads it, so `recv_from`
+//!   names the wrong sender. On a connected socket the same overwrite can drop the peer's datagram
+//!   or let a stranger's through. Only a program holding the process capability (to spawn) and
+//!   sharing one socket by `Arc` or `&` is exposed: `try_clone` refuses with `Unsupported`.
+//!   notes/std/net.md has the account.
 //! - **A connected UDP socket's peer filter runs in the PAL.** The socket contract delivers every
 //!   datagram for a bound port to the socket and smoltcp queues it, so `receive_datagram` reads a
 //!   stranger's datagram and drops it; a burst of strangers can fill the socket's receive buffer
