@@ -179,7 +179,7 @@ fn grant_page(own_ut: u64, region: u64, name: &[u8]) -> Option<u64> {
 const OWN_UT_PAGES: u64 = 128;
 
 /// One caretaker's whole construction: its address space, TCB, and stack.
-/// `crates/system_initializer::DIR_JOB_REGION_PAGES` (96) covers a caretaker **and** the program
+/// `program_table::DIRECTORY_JOB_REGION_PAGES` covers a caretaker **and** the program
 /// behind it; this process builds only the caretaker, so a smaller region should hold it, with
 /// margin rather than a tight fit (a region too small fails as `Err(())` mid-login, which this
 /// process can only answer with `login_contract::DENIED`).

@@ -190,12 +190,12 @@ fn start_supervised(program: Program, e: Endowment, foreground: bool) -> Option<
             // would be a contradiction the manifest can already refuse.
             diagnostics: false,
             // Neither demonstrator declares a directory either, and a supervised job is built out of
-            // *this shell's* untyped rather than the progenitor's pool, so there is no region a caretaker
+            // this shell's untyped rather than a held job's region, so there is no region a caretaker
             // could share with it (DECISIONS §92).
             directory_grant: false,
             second_directory_grant: false,
-            // A supervised job's completion signal is already the shared job frame's `DONE` flag,
-            // not `result_ep`, so there is nothing here for DECISIONS §106's narrowing to replace.
+            // A supervised job reports through the shared job frame, not a stream, so its primary
+            // output is not the terminal sink's and `screen` stays false.
             screen: false,
             image: false,
             run_unvouched: false,

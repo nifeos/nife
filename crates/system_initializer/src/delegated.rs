@@ -23,7 +23,6 @@ pub(super) struct Delegated {
     pub(super) sink: Option<u64>,
     pub(super) source: Option<u64>,
     pub(super) diagnostics: Option<u64>,
-    pub(super) screen: Option<u64>,
     pub(super) budget: Option<u64>,
     pub(super) machine_page: Option<u64>,
     /// The session ledger page the shell passed (`spawn_protocol::Wiring::ledger`, nifeos/nife#4824,
@@ -50,7 +49,6 @@ impl Delegated {
             self.sink,
             self.source,
             self.diagnostics,
-            self.screen,
             self.budget,
             self.machine_page,
             self.ledger_page,
@@ -75,8 +73,9 @@ impl Delegated {
 }
 
 /// Receive the capabilities a request delegated, in protocol order (the interrupt pair, sink,
-/// source, diagnostics, the screen-narrowed tail's completion endpoint of §106, the `--mem` budget,
-/// the machine page, the ledger page), each only if it was promised, so both sides stay in lockstep.
+/// source, diagnostics, the `--mem` budget, the machine page, the ledger page), each only if it was
+/// promised, so both sides stay in lockstep. A held job's `SCREEN_BIT` only picks its output, and no
+/// capability follows it.
 pub(super) fn receive_delegated(
     spawn: &mut SpawnEndpoint,
     wiring: spawn_protocol::Wiring,
@@ -124,12 +123,6 @@ pub(super) fn receive_delegated(
     } else {
         None
     };
-    // A held job's `SCREEN_BIT` only picks its output; its exit endpoint is the held one.
-    let screen = if wiring.screen && !wiring.held {
-        opt_capability(spawn.receive_capability().1)
-    } else {
-        None
-    };
     let budget = if mem_pages > 0 {
         opt_capability(spawn.receive_capability().1)
     } else {
@@ -152,7 +145,6 @@ pub(super) fn receive_delegated(
         sink,
         source,
         diagnostics,
-        screen,
         budget,
         machine_page,
         ledger_page,

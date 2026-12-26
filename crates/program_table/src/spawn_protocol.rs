@@ -73,12 +73,9 @@ const SOURCE_BIT: u64 = 1 << 34;
 /// wire says is only "expect one more capability", which is what keeps the two sides in lockstep.
 const DIAG_BIT: u64 = 1 << 35;
 
-/// **A capability for a narrowed tail stage's completion signal follows** (DECISIONS §106). Set
-/// when the shell decided this stage both writes and reads, and the line named neither `>` nor `|`
-/// for its output: its primary output defaults to `terminal_sink_caretaker`, and what follows is a
-/// fresh endpoint the shell minted and kept a copy of. The progenitor installs it as the child's
-/// fault target under DECISIONS §26 (the fault endpoint), so the shell `RECEIVE`s the child's exit
-/// there as its completion signal instead of draining bytes it no longer sees.
+/// **A held job's primary output defaults to `terminal_sink_caretaker`, and its output is quiet**.
+/// Set for a background job, and for a pipeline tail that both writes and reads when the line
+/// names no `>`. No capability follows the bit: its exit endpoint is the held one.
 const SCREEN_BIT: u64 = 1 << 37;
 
 /// **A directory grant follows, and the progenitor is to build a caretaker for it** (milestone 31
@@ -900,10 +897,12 @@ pub struct Wiring {
     /// `SECOND_DIRECTORY_GRANT_BIT`. Meaningless unless `directory_grant` is also set, which
     /// nothing here enforces: a caller that set it alone sent a request wrong before it left.
     pub second_directory_grant: bool,
-    /// **This stage's primary output defaults to `terminal_sink_caretaker`, and a fresh completion
-    /// endpoint follows** (DECISIONS §106). See `SCREEN_BIT`. Mutually exclusive with `sink` in
-    /// practice (a stage the shell delegated an explicit sink for has somewhere else to write), but
-    /// nothing here enforces that; the two ride independent bits because both sides read one word.
+    /// **A held job's primary output defaults to `terminal_sink_caretaker`, and its output is
+    /// quiet**. Set for a background job, and for a pipeline tail that both writes and reads when
+    /// the line names no `>`. See `SCREEN_BIT`. No capability follows the bit: its exit endpoint is
+    /// the held one. Mutually exclusive with `sink` in practice (a stage the shell delegated an
+    /// explicit sink for has somewhere else to write), but nothing here enforces that; the two ride
+    /// independent bits because both sides read one word.
     pub screen: bool,
     /// **The executable's bytes follow as frames, and word 0 is their length** (DECISIONS §219
     /// option D). See `IMAGE_BIT`.
@@ -1283,7 +1282,8 @@ pub const SPAWN_NO_DISPLAY: u64 = u64::MAX - 4;
 /// **The progenitor's word for a program this image does not carry**: the initial ramdisk has no
 /// entry under the program's name, so there was nothing to build. Distinct from [`SPAWN_FAILED`]
 /// for [`SPAWN_UNVOUCHED`]'s reason: an image built without `jig` answered `jig` with "out of
-/// memory", which sent a person looking at the job pool for a fault in how the image was built.
+/// memory", which sent a person looking for an out-of-memory fault when the image had been built
+/// without the program.
 /// Five below `u64::MAX`, for [`JOB_FAULTED`]'s reason.
 ///
 /// Name: provisional, minted 2026-10-18 (UTC) by lane/image-needs-jig.

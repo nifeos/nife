@@ -370,7 +370,6 @@ fn spawn_channels(
         result_ep: chan.result_ep,
         deaths: chan.deaths,
         own_ut: kept.own_ut,
-        jobs_ut: kept.jobs_ut,
         table_generations: kept.table_generations,
         console_arena: kept.console_arena,
         remainder_pool: kept.remainder_pool,

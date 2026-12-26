@@ -357,8 +357,8 @@ programs! {
         /// refused.
         ///
         /// Name: ratified 2026-10-03 (calef, #1493). Refused `screen` (clashes with `SCREEN_BIT`,
-        /// the screen-narrowed tail of §106 (an unredirected tail stage's output goes to the
-        /// screen, not the shell), and with GNU screen), `gate` (the tree's word for a check that
+        /// the spawn protocol's quiet-output flag for a held job, and with GNU screen), `gate` (the
+        /// tree's word for a check that
         /// fails loudly, about 3,700 uses, and the x86 IDT's interrupt gate), `display_session` and
         /// `display_console` (`console` is the UART server). It names the whole stack
         /// (`gpu_driver`, `display_terminal` and the keyboard), so it survives any later change of

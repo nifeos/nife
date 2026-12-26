@@ -118,12 +118,11 @@ pub(super) fn copy_args(
 /// **The spawn endpoint, as the spawn loop reads it**: shell requests, `job_undertaker`'s reaps
 /// ([`spawn_protocol::UNDERTAKER_BADGE`]), `net_stack`'s lease ([`spawn_protocol::LEASE_BADGE`])
 /// and installer holders ([`spawn_protocol::installer_badge`]). Every receive takes reaps and the
-/// lease out of the way and keeps another sender's first message, and a short pool waits for owed
-/// reaps ([`SpawnEndpoint::split`]). See `nifeos/record:notes/system-initializer/children.md`.
+/// lease out of the way and keeps another sender's first message. See
+/// `nifeos/record:notes/system-initializer/children.md`.
 ///
 /// # BUGS
 ///
-/// - A job that answers and then does not exit holds that wait, and `^C` cannot reach it.
 /// - [`STASHED`] first messages at once; one more is dropped and its sender's follow-ups refused.
 ///   Only a pipeline of that many installer holders reaches it.
 /// - The lease's lines reach the console sixteen bytes a message, as the kernel's do, and a kernel
@@ -159,7 +158,10 @@ pub(super) struct SpawnEndpoint {
     pub(super) windows: Windows,
     /// The second mounted tree's client windows (milestone 834), held the same way.
     pub(super) disk_windows: Windows,
-    /// The finished jobs whose reap a short pool may wait for.
+    /// The finished jobs whose reap an attempt may wait for. No normal job records a due reap,
+    /// because every job is held and its shell releases its label between requests, so
+    /// [`until_reaped`](Self::until_reaped) makes one attempt and returns `None` when a window or
+    /// resolver badge is held by a live job.
     pub(super) due: ReapsDue,
     /// First messages, with their badges, from senders this loop was not serving when they arrived;
     /// the next requests, oldest first.
@@ -1095,8 +1097,10 @@ impl SpawnEndpoint {
         }
     }
 
-    /// **`attempt`, again after each reap, while a finished job's reap is due.** `None` once
-    /// nothing is due and the attempt still fails: the pool is genuinely short.
+    /// **`attempt`, again after each reap, while a finished job's reap is due.** No normal job
+    /// records a due reap, because every job is held and its shell releases its label between
+    /// requests, so this makes one attempt and returns `None` when a window or resolver badge is
+    /// held by a live job.
     pub(super) fn until_reaped<T>(
         &mut self,
         mut attempt: impl FnMut(&mut Self) -> Option<T>,
@@ -1109,19 +1113,6 @@ impl SpawnEndpoint {
                 return None;
             }
         }
-    }
-
-    /// **Carve `pages` from `pool`, waiting for the reaps that are due if it is short.** Called
-    /// only after the request in hand has been read to its end ([`await_reap`]'s condition).
-    ///
-    /// This replaces a retry that yielded up to 1,024 times (#1402's stopgap), a timing guess:
-    /// whether that many yields covered one reap depended on what else was runnable, and CI found
-    /// it short on 2026-09-27 (`/installed/std-grep needle` typed right after
-    /// `/installed/std-grep needle docs`, aarch64, "could not spawn").
-    ///
-    /// [`await_reap`]: SpawnEndpoint::await_reap
-    pub(super) fn split(&mut self, pool: u64, pages: u64) -> Option<u64> {
-        self.until_reaped(|_| memory_region_split(pool, pages).ok())
     }
 }
 
@@ -1154,9 +1145,9 @@ pub(super) fn scratch_page(i: u16) -> u64 {
 /// loader's scratch window and deleting its capability before the next is taken.
 ///
 /// Every frame is received whatever happens, so the grants sent next land in the `RECEIVE_CAPABILITY`s
-/// that expect them. Nothing is carved here: [`stage_frames`] copies later, because a carve may
-/// wait for a reap, which is sound only once the request has been read to its end. The views stay
-/// valid until the caller reclaims its frames, after its answer.
+/// that expect them. Nothing is carved here: [`stage_frames`] copies later, once the request has
+/// been read to its end. The views stay valid until the caller reclaims its frames, after its
+/// answer.
 pub(super) fn take_frames(spawn: &mut SpawnEndpoint, len: u64, own_ut: u64) -> Frames {
     let pages = spawn_protocol::image_pages(len);
     let mut f = Frames {
