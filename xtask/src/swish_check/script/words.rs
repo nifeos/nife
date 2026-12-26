@@ -1,6 +1,6 @@
 //! **The words a line is made of**: quoted names (milestone 67 (`swish` the language: quoting,
-//! sequencing, and exit status)), `&&`, `||` and `$?`, and the six-job run that walks the
-//! progenitor's job pool (milestone 22 (trusted init), the interactive increment).
+//! sequencing, and exit status)), `&&`, `||` and `$?`, and the six-job run over the shell's held
+//! budget (milestone 22 (trusted init), the interactive increment).
 //!
 //! Cut from the table in `script.rs` verbatim by milestone 900 (the swish-check script
 //! splits by topic before it crosses the ceiling).
@@ -60,12 +60,13 @@ pub(super) const LINES: &[Line] = &[
     // and this shell's.
     line(0, "least_authority_demo", &["needs an integer argument"]),
     line(0, "echo $?", &["2"]),
-    // **The progenitor's job budget is bounded and comes back** (milestone 22, the interactive
-    // increment): a six-job pool, each job in a region `job_undertaker` returns when it ends. Every
-    // job so far plus these six go through it several times over, so a boot that collected nothing
-    // answers "could not spawn" here. The `rm` above is the first job whose region holds two
-    // processes (the program and its `fs_subtree_caretaker`), the first to fail if the retry missed
-    // one. Six distinct arguments, because a moving cursor would let a missed line pass as its twin.
+    // **The shell's job budget is bounded and comes back** (milestone 22, the interactive
+    // increment): six jobs held from the shell's budget, each in a region the shell splits, keeps
+    // until the job ends, and returns when it collects it. Every job so far plus these six go
+    // through it several times over, so a boot that collected nothing answers "could not spawn"
+    // here. The `rm` above is the first job whose region holds two processes (the program and its
+    // `fs_subtree_caretaker`), the first to fail if the retry missed one. Six distinct arguments,
+    // because a moving cursor would let a missed line pass as its twin.
     line(1, "least_authority_demo 3", &["3*3 = 9"]),
     line(1, "least_authority_demo 4", &["4*4 = 16"]),
     line(1, "least_authority_demo 5", &["5*5 = 25"]),

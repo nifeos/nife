@@ -231,6 +231,24 @@ fn a_job_that_does_not_fit_is_refused_by_name() {
     );
 }
 
+/// **A pipeline line too large for an isolated child is refused by its page counts, and names no
+/// program; a job too large for one keeps its own sentence** (nifeos/nife#4773).
+#[test]
+fn a_line_that_does_not_fit_is_refused_by_its_page_counts() {
+    assert_eq!(
+        shown(|o| write_line_too_large_for_child(452, 402, o)),
+        "  refused: this line's stages need 452 pages and an isolated child has 402 for a line; nothing was run\n"
+    );
+    assert_eq!(
+        shown(|o| write_line_too_large_for_child(554, 402, o)),
+        "  refused: this line's stages need 554 pages and an isolated child has 402 for a line; nothing was run\n"
+    );
+    assert_eq!(
+        shown(|o| write_too_large_for_child(b"jig", 2432, 402, o)),
+        "  refused: jig needs 2432 pages and an isolated child has 402 for a job; nothing was run\n"
+    );
+}
+
 /// **A region refused at the ceiling names the ceiling, the pages left and the pages asked**
 /// (fork 6 A). `script/swish-check` shows it on a real transcript.
 #[test]

@@ -380,7 +380,7 @@ pub(super) fn run_image(nav: &mut Nav, spec: ParsedInvocation) {
         // The progenitor has reclaimed the region; this shell's slot for it is stale.
         capability_delete(held.region);
         if m.output.is_byte_stream() {
-            drain_text_with(&mut || Some((answer, 0, 0)));
+            let _ = drain_text_with(&mut || Some((answer, 0, 0)));
         } else {
             image_answer(e, answer, label, w2);
         }
@@ -1122,8 +1122,8 @@ pub(super) fn dir_grant(g: &GrantDir, flags: u64) -> Result<(DirWords, &[u8]), &
 /// **What this shell holds of a job it starts** (milestone 933 (every job is built the way a
 /// supervised job is)): the pages of the region the progenitor builds it from, which this shell
 /// splits off its own budget so that it can tear the job down, and where the job goes if it runs
-/// in the background. No `Hold` is the progenitor's pool and `job_undertaker`, which the pipeline
-/// and image paths still use.
+/// in the background. No `Hold` is the graphical terminal, which the spawn service builds from
+/// its own copies, or an interruptible job, which takes the supervised path.
 ///
 /// Name: provisional (milestone 933's lane, 2026-10-27 UTC).
 pub(super) struct Hold<'a> {
@@ -1133,9 +1133,9 @@ pub(super) struct Hold<'a> {
 
 /// The region and exit endpoint this shell minted for one held job, before the request.
 #[derive(Clone, Copy)]
-struct Minted {
-    region: u64,
-    exit: u64,
+pub(super) struct Minted {
+    pub(super) region: u64,
+    pub(super) exit: u64,
 }
 
 /// **The pages of the region a job is held in, or `None` when the progenitor builds it elsewhere**:
@@ -1217,8 +1217,33 @@ pub(super) fn child_cannot_hold(name: &[u8], needs: u64) -> bool {
     true
 }
 
+/// **Whether this shell is an isolated child whose budget cannot hold a pipeline line taking
+/// `needs` pages**, having said so: the line's held stage regions, its pipe region and its `--mem`
+/// grants all come from the slice. Mirrors [`child_cannot_hold`] for a line, naming no program.
+pub(super) fn line_too_large_for_child(needs: u64) -> bool {
+    if !super::entry::IS_CHILD.load(core::sync::atomic::Ordering::Relaxed) {
+        return false;
+    }
+    // A negative answer reads as 0, so every line is refused, with a sentence that says 0 pages.
+    let slice = u64::try_from(user_mode_runtime::memory_region_usage(
+        spawn_protocol::SHELL_CHILD_SLOTS.budget,
+        moho_abi::usage::SIZE_PAGES,
+    ))
+    .unwrap_or(0);
+    if spawn_protocol::fits_in_isolated_child(slice, needs) {
+        return false;
+    }
+    refused();
+    swish::write_line_too_large_for_child(
+        needs,
+        spawn_protocol::isolated_child_job_pages(slice),
+        &mut print,
+    );
+    true
+}
+
 /// Split the region and make sure the exit endpoint exists, or say the budget is spent.
-fn mint_held(pages: u64) -> Option<Minted> {
+pub(super) fn mint_held(pages: u64) -> Option<Minted> {
     // The endpoint first: it is a page retyped from the budget itself, and one retyped after the
     // region is split would leave the region short of being the budget's most recent carve, so its
     // pages would not come back when it is destroyed.
@@ -1461,11 +1486,10 @@ fn plain_request(
             // nothing here constructs a two-directory grant for a spawned program; see
             // `spawn_protocol::SECOND_DIRECTORY_GRANT_BIT`'s own doc and nifeos/record:notes/two-trees.md's BUGS.
             second_directory_grant: false,
-            // Always false (DECISIONS §106 (an unredirected tail stage's output goes to the
-            // screen)): every `writes_while_reading` program also declares
-            // `InputDeclaration::Required`, which takes [`run`]'s `Source::File` arm instead.
-            // A held job's `screen` is "quiet": its output defaults to the terminal's sink, which
-            // is a background job's, and no endpoint follows (`spawn_protocol::HELD_BIT`).
+            // A background held job (`held == Some(true)` from `spawn`) is quiet: its output
+            // defaults to the terminal's sink, and no endpoint follows (`spawn_protocol::HELD_BIT`).
+            // A foreground held job (`Some(false)`) answers on the exit endpoint. A pipeline tail
+            // may also request `held` with `screen` true for quiet output (see `pipeline.rs`).
             screen: held == Some(true),
             image: false,
             run_unvouched: false,
@@ -1493,17 +1517,17 @@ fn plain_request(
 /// It drains until `Operation::END_OF_STREAM` (milestone 50 (pipes and redirection)). Stopping earlier would
 /// leave a message queued that the next command's single `receive` takes as its answer.
 pub(super) fn drain_text() {
-    drain_text_with(&mut || Some(receive(RESULT)));
+    let _ = drain_text_with(&mut || Some(receive(RESULT)));
 }
 
 /// [`drain_text`] over any reader of the job's messages: `None` is a job that ended without saying
 /// it was finished, which ends the drain without a complaint (a held job's clean exit, milestone
-/// 933).
-pub(super) fn drain_text_with(read: &mut dyn FnMut() -> Option<(u64, u64, u64)>) {
+/// 933). Returns true only when [`MAXIMUM_OUTPUT_CHUNKS`] ended the drain before end of stream.
+pub(super) fn drain_text_with(read: &mut dyn FnMut() -> Option<(u64, u64, u64)>) -> bool {
     print(b"  ");
     for _ in 0..MAXIMUM_OUTPUT_CHUNKS {
         let Some((w0, w1, w2)) = read() else {
-            return;
+            return false;
         };
         // Checked before decoding: the progenitor's sentinel is `u64::MAX`, whose top byte is an opcode this
         // contract does not define, so it would otherwise read as a malformed message rather than as
@@ -1512,41 +1536,41 @@ pub(super) fn drain_text_with(read: &mut dyn FnMut() -> Option<(u64, u64, u64)>)
             record_answer(w0);
             // Past the sentence's own indent: this function printed one before the first read.
             print(&swish::spawn_failure_sentence(w0)[2..]);
-            return;
+            return false;
         }
         // **Refused as unvouched** (DECISIONS §219), which nothing but an image request earns.
         // Printed the way the faulted sentence below is, indent and all.
         if w0 == spawn_protocol::SPAWN_UNVOUCHED {
             refused();
             print(swish::UNVOUCHED_SENTENCE);
-            return;
+            return false;
         }
         // **Refused by the bytes' own manifest** (milestone 597, provisional), which nothing but an
         // image request earns either.
         if w0 == spawn_protocol::SPAWN_REFUSED_BY_MANIFEST {
             refused();
             print(swish::REFUSED_BY_MANIFEST_SENTENCE);
-            return;
+            return false;
         }
         // **Built for a version of an interface this system does not serve** (ruled 2026-11-30
         // UTC), an image request's too, with the interface and the two versions in the other words.
         if w0 == spawn_protocol::SPAWN_INTERFACE_NOT_SERVED {
             refused();
             swish::write_interface_not_served(w1, w2, &mut print);
-            return;
+            return false;
         }
         // **Built for an interface this system does not serve at all** (ruled 2026-12-09 UTC),
         // with the interface and the bytes' version of it in the other words.
         if w0 == spawn_protocol::SPAWN_INTERFACE_UNKNOWN {
             refused();
             swish::write_interface_unknown(w1, w2, &mut print);
-            return;
+            return false;
         }
         // **Declares no interface** (ruled 2026-12-01 UTC), with the kernel's version in word 1.
         if w0 == spawn_protocol::SPAWN_INTERFACE_UNDECLARED {
             refused();
             swish::write_interface_undeclared(w1, &mut print);
-            return;
+            return false;
         }
         // **The stream stops here because its writer is dead** (milestone 235), and this is the
         // one place that difference is visible: without the word, this loop would run to
@@ -1554,7 +1578,7 @@ pub(super) fn drain_text_with(read: &mut dyn FnMut() -> Option<(u64, u64, u64)>)
         if w0 == spawn_protocol::JOB_FAULTED {
             failed();
             print(swish::FAULTED_SENTENCE);
-            return;
+            return false;
         }
         let mut buf = [0u8; moho_abi::byte_sink::MAXIMUM_INLINE_BYTES];
         match moho_abi::byte_sink::Message::decode(
@@ -1562,14 +1586,15 @@ pub(super) fn drain_text_with(read: &mut dyn FnMut() -> Option<(u64, u64, u64)>)
             &mut buf,
         ) {
             Ok(moho_abi::byte_sink::Message::Bytes(n)) => print(&buf[..n]),
-            Ok(moho_abi::byte_sink::Message::EndOfStream) => return,
+            Ok(moho_abi::byte_sink::Message::EndOfStream) => return false,
             Err(_) => {
                 print(b"\n  (that program sent something this shell cannot read as bytes)\n");
-                return;
+                return false;
             }
         }
     }
     print(b"\n  (output truncated: that program never said it was finished)\n");
+    true
 }
 
 // ---- the declared second stream, and where its bytes go (`2>`, DECISIONS §67) ----
@@ -1597,60 +1622,6 @@ pub(super) fn diag_rendezvous() -> Option<u64> {
     DIAG_EP.store(ep, core::sync::atomic::Ordering::Relaxed);
     Some(ep)
 }
-
-// ---- the screen-narrowed tail's completion signal (DECISIONS §106) ----
-
-/// **This shell's fault rendezvous for a screen-narrowed tail stage**, [`DIAG_EP`]'s shape reused for
-/// a second purpose: minted once, kept for the session. At most one line is ever narrowed at a time
-/// (a plan has one tail), so one rendezvous suffices and there is no `SPLIT`/`DESTROY` pair to pay per
-/// invocation.
-static SCREEN_EP: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(u64::MAX);
-
-/// The rendezvous a screen-narrowed tail's exit is delivered to, minting it if this session has not
-/// needed one yet. `None` when the budget cannot back it, and the caller then falls back to the
-/// pre-§106 path: an unredirected `writes_while_reading` stage with nowhere for its completion
-/// signal to arrive is refused by `check_chain` exactly as it always was, rather than spawned with
-/// no way to know when it is done.
-pub(super) fn screen_rendezvous() -> Option<u64> {
-    let held = SCREEN_EP.load(core::sync::atomic::Ordering::Relaxed);
-    if held != u64::MAX {
-        return Some(held);
-    }
-    let ep = retype_rendezvous(BUDGET)?;
-    SCREEN_EP.store(ep, core::sync::atomic::Ordering::Relaxed);
-    Some(ep)
-}
-
-/// **Wait for a screen-narrowed tail to finish, then free its region.**
-///
-/// The completion signal is the child's death on `ep` (DECISIONS §26 (the fault endpoint)), and the
-/// reap retries with a yield, as `job_undertaker::collect` does. See
-/// `nifeos/record:notes/swish-language/running.md`, "The screen-narrowed tail".
-///
-/// # BUGS
-///
-/// - The next `$ ` can interleave with `terminal_sink_caretaker`'s trailing `CALL`, the display race
-///   DECISIONS §106 (an unredirected tail stage's output goes to the screen) accepts.
-pub(super) fn await_screen(ep: u64) {
-    let Message { w1: tid, .. } = receive_message(ep).into_message();
-    for _ in 0..SCREEN_REAP_ATTEMPTS {
-        if reap_thread(ep, tid) == 0 {
-            return;
-        }
-        yield_now();
-    }
-    // Not fatal to this shell the way a stuck reap is to `job_undertaker`: worst case this leaks
-    // one job's worth of the progenitor's pool, and the next `could not spawn (the progenitor is out of memory)` is the
-    // visible symptom, exactly as it would be for job_undertaker's own exhaustion.
-    failed();
-    print(b"  that page's process would not collect; the progenitor's job budget may be short one job\n");
-}
-
-/// `job_undertaker::MAXIMUM_ATTEMPTS`'s reasoning, held here rather than shared: this shell reaps
-/// at most one screen-narrowed corpse at a time and only ever the one it just watched for, where
-/// `job_undertaker` reaps every ordinary job on the machine, so the two have no data to share and a
-/// shared constant would imply a coupling that is not there.
-const SCREEN_REAP_ATTEMPTS: usize = 1024;
 
 /// **Drain every declaring stage's second stream into `dest`, then hand it back.**
 ///
@@ -1701,14 +1672,16 @@ fn finish_held(
 ) {
     let (answer, label, _) = receive(RESULT);
     if answer != spawn_protocol::SPAWN_OK {
-        // The progenitor has reclaimed the region; this shell's slot for it is stale. The budget
-        // it was to spend is still this shell's, and goes back above the region's pages.
-        capability_delete(held.region);
+        // A request refused before the build leaves the region live, and this returns its pages;
+        // after a failed build the progenitor has reclaimed it and the `DESTROY` is refused
+        // harmlessly (nifeos/nife#5394). The budget it was to spend is still this shell's, and
+        // goes back above the region's pages.
+        release_region(held.region);
         if let Some(slot) = budget {
             jobs::release_budget(slot, program);
         }
         if e.manifest.output.is_byte_stream() {
-            drain_text_with(&mut || Some((answer, 0, 0)));
+            let _ = drain_text_with(&mut || Some((answer, 0, 0)));
         } else {
             outcome(program, *e, answer);
         }
@@ -1740,7 +1713,7 @@ fn foreground_held(
     // `Some(fault)` once the job's death has been heard.
     let mut fate: Option<bool> = None;
     if e.manifest.output.is_byte_stream() {
-        drain_text_with(&mut || match held::read_job(label) {
+        let _ = drain_text_with(&mut || match held::read_job(label) {
             Ok(message) => Some(message),
             Err(fault) => {
                 fate = Some(fault);

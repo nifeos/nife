@@ -13,8 +13,6 @@
 //!
 //! - It can say one word: a refused reap of a dead thread traps, shown as "could not spawn".
 //! - A reaped message can park behind one request on the spawn endpoint, after its collect.
-//! - A fault report parks this loop when nobody reads the result endpoint, as after a faulting
-//!   non-tail stage of a screen-narrowed line (nifeos/record:notes/supervision.md).
 //! - A refused reclaim is retried, since a job behind a directory grant shares its region with its
 //!   caretaker ([`MAXIMUM_ATTEMPTS`]).
 //! - It cannot reap a hung job (§32 refuses a live thread); `^C` twice covers what a person sees.

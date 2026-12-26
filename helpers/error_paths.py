@@ -3,12 +3,15 @@
 
     script/coverage                                    # or download a CI run's coverage-report
     python3 helpers/error_paths.py target/llvm-cov/html
+    python3 helpers/error_paths.py --selftest
 
 Run from the repository root. Prints a per-crate table for the host crates in the llvm-cov report,
 with each error path marked reached or not, then a count of the error paths in code no coverage run
 reaches (the kernel, the services, the boot-time crates; a report from `script/coverage --kernel`
 moves the kernel into the first table). Writes one JSON record per path to
-target/error-paths/. Milestone 745 (count the error paths no test reaches), provisional number;
+target/error-paths/. Records under .cargo/ (dependencies) are written there and left out of the
+printed table and the cleanup count; a dependency is recognized by a `.cargo` directory in its
+path. Milestone 745 (count the error paths no test reaches), provisional number;
 nifeos/record:notes/untested-error-paths.md is what the numbers mean.
 
 Name: provisional, minted by milestone 745's lane on 2026-10-04 (UTC). A helper under `helpers/`,
@@ -39,7 +42,9 @@ import html as htmlmod
 import json
 import os
 import re
+import subprocess
 import sys
+import tempfile
 
 RELEASE = re.compile(
     r"\b[a-z_]*(free|dealloc|release|revoke|delete|destroy|unmap|undo|rollback|unwind|reclaim|"
@@ -536,15 +541,37 @@ def measured(report):
     pages = []
     for dirpath, _, files in os.walk(report):
         pages += [os.path.join(dirpath, f) for f in files if f.endswith(".rs.html")]
-    # The report nests each page under the absolute path it was built at (a runner's, or a
-    # worktree's); the common prefix of them all is that build's repository root.
-    root = os.path.commonpath([os.path.dirname(p) for p in pages])
-    while not os.path.basename(root) in ("",) and any(
-        os.path.relpath(p, root).split("/")[0] == "src" for p in pages
-    ):
-        root = os.path.dirname(root)
+    if not pages:
+        sys.exit(f"error_paths: no .rs.html page under {report}")
+    # A coverage report can hold out-of-tree .cargo/git pages, so a common prefix of every page
+    # directory is not the repository root. Each page resolves from the longest suffix that exists
+    # in the repository, which keeps an in-tree page repository-relative; a page outside the
+    # repository resolves from the longest suffix whose first component is a top-level entry, which
+    # keeps .cargo/... Only a page neither rule finds falls back to the common prefix.
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    top = set(os.listdir(repo))
     for p in sorted(pages):
-        src = os.path.relpath(p, root)[: -len(".html")]
+        parts = os.path.relpath(p, report).split(os.sep)
+        if parts[0] == "coverage":
+            parts = parts[1:]
+        parts[-1] = parts[-1][: -len(".html")]
+        src = None
+        for j in range(len(parts)):
+            if os.path.exists(os.path.join(repo, *parts[j:])):
+                src = "/".join(parts[j:])
+                break
+        if src is None:
+            for j in range(len(parts)):
+                if parts[j] in top:
+                    src = "/".join(parts[j:])
+                    break
+        if src is None:
+            root = os.path.commonpath([os.path.dirname(p) for p in pages])
+            while not os.path.basename(root) in ("",) and any(
+                os.path.relpath(p, root).split("/")[0] == "src" for p in pages
+            ):
+                root = os.path.dirname(root)
+            src = os.path.relpath(p, root)[: -len(".html")]
         lines, states, reds = parse_html(p)
         yield from analyse(src, lines, states, reds)
 
@@ -617,7 +644,7 @@ def main():
             for r in rows:
                 f.write(json.dumps(r) + "\n")
     print("## Measured: the host crates in the coverage report\n")
-    printed = [r for r in m if not r["file"].startswith("system_tests/")]
+    printed = [r for r in m if not r["file"].startswith(("system_tests/", ".cargo/"))]
     table(printed, True)
     print("## Unmeasured: code no coverage run reaches\n")
     table(u, False)
@@ -628,5 +655,58 @@ def main():
     print(f"per-path records: {out}/measured.jsonl, {out}/unmeasured.jsonl")
 
 
+def selftest():
+    pairs = [
+        ("home/runner/work/nife/nife/kernel/src/thread.rs", "kernel/src/thread.rs"),
+        ("home/runner/work/nife/nife/kernel/src/bench/thread_scaling.rs",
+         "kernel/src/bench/thread_scaling.rs"),
+        ("home/runner/work/nife/nife/system_tests/src/main.rs", "system_tests/src/main.rs"),
+        ("home/runner/work/nife/nife/crates/timetable/src/lib.rs", "crates/timetable/src/lib.rs"),
+        ("home/runner/.cargo/git/checkouts/byte_glob-5e58078/5e58078/src/lib.rs",
+         ".cargo/git/checkouts/byte_glob-5e58078/5e58078/src/lib.rs"),
+        ("srv/kernel/nife/crates/machine_discovery/src/lib.rs",
+         "crates/machine_discovery/src/lib.rs"),
+    ]
+    row = ("<tr><td class='line-number'><a name='L1'><pre>1</pre></a></td>"
+           "<td class='covered-line'></td>"
+           "<td class='code'><pre>return Err(());</pre></td></tr>")
+    with tempfile.TemporaryDirectory() as tmp:
+        html = os.path.join(tmp, "html")
+        for source, _ in pairs:
+            p = os.path.join(html, "coverage", source + ".html")
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            with open(p, "w", encoding="utf-8") as f:
+                f.write(row)
+        got = {r["file"] for r in measured(html)}
+        want = {dst for _, dst in pairs}
+        if got != want:
+            print(f"error_paths selftest: got {sorted(got)}, want {sorted(want)}", file=sys.stderr)
+            sys.exit(1)
+        run = subprocess.run([sys.executable, os.path.abspath(__file__), html], cwd=tmp,
+                             capture_output=True, text=True)
+        rows = {line.split("|")[1].strip() for line in run.stdout.split("## Unmeasured")[0]
+                .split("| kind |")[0].splitlines() if line.startswith("| ")} - {"crate"}
+        want = {"TOTAL", "kernel", "machine_discovery", "timetable"}
+        if run.returncode != 0 or rows != want:
+            print(f"error_paths selftest: printed rows {sorted(rows)}, want {sorted(want)}",
+                  file=sys.stderr)
+            sys.exit(1)
+        empty = os.path.join(tmp, "empty")
+        os.mkdir(empty)
+        try:
+            list(measured(empty))
+        except SystemExit as e:
+            if str(e) != f"error_paths: no .rs.html page under {empty}":
+                print("error_paths selftest: an empty report was not refused", file=sys.stderr)
+                sys.exit(1)
+        else:
+            print("error_paths selftest: an empty report was not refused", file=sys.stderr)
+            sys.exit(1)
+    print("error_paths selftest ok")
+    sys.exit(0)
+
+
 if __name__ == "__main__":
+    if sys.argv[1:] == ["--selftest"]:
+        selftest()
     main()
