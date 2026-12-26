@@ -482,8 +482,8 @@ fn overlaps_ram(lo: u64, hi: u64) -> bool {
 ///
 /// Refuses three kinds of BAR: one whose direct-map address is not its own, which
 /// [`mmu::direct_map_address_is_own`] answers (on x86_64, one that ends past `DIRECT_MAP_BYTES`;
-/// on riscv64, one outside the direct map and the device window or overlapping the thread-stack
-/// area; on aarch64, one that ends above 2^48 or overlapping the thread-stack area); one that
+/// on riscv64, one outside the direct map and the device window; on aarch64, one that ends
+/// above 2^48 or overlapping the thread-stack area); one that
 /// overlaps RAM; and one with a page that fails to map for any reason other than `AlreadyMapped`,
 /// which is success here and nowhere else in this tree. Unreachable on the device-tree
 /// architectures, where every BAR arrives zero. See nifeos/record:notes/pcie.md, "Placing BARs,

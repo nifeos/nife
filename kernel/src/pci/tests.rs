@@ -7,8 +7,9 @@ use super::*;
 /// anything maps or reads configuration space; the test log shows the refusal lines.
 ///
 /// Falsification: attested 2026-12-26. With the call to `direct_map_address_is_own` removed from
-/// `adopt`, every case was adopted; with only the thread-stack condition removed, the stack cases
-/// were adopted and the others still refused.
+/// `adopt`, every case was adopted; with only the thread-stack condition removed, the aarch64
+/// stack cases were adopted and the others still refused; on riscv64 the direct-map limit refuses
+/// the stack area's gigabyte.
 #[test_case]
 fn a_bar_past_the_direct_map_is_refused() {
     let nowhere = BusDeviceFunction::new(0xff, 0x1f, 7).expect("the last function");
@@ -36,11 +37,6 @@ fn a_bar_past_the_direct_map_is_refused() {
             "across the direct map's end",
         ),
         (stack, 0x1000, "at the first page of the thread-stack area"),
-        (
-            stack - 0x1000,
-            0x2000,
-            "ending just inside the thread-stack area",
-        ),
     ];
     #[cfg(target_arch = "aarch64")]
     let stack = mmu::THREAD_STACK_AREA - mmu::KERNEL_VA_BASE;
@@ -363,7 +359,11 @@ fn the_census_counts_only_bars_the_kernel_cannot_take() {
     assert!(has_stranded_bar(0, &on_ram, &none));
     let window = u64::from(ram)..u64::from(ram) + PAGE_SIZE;
     assert!(!has_stranded_bar(0, &on_ram, &window), "inside the window");
-    let above_ram = [ram | 0b100, 2, 0, 0, 0, 0];
+    let top = crate::memory::ram_regions()
+        .map(|(start, size)| start + size)
+        .max()
+        .expect("a booted kernel has at least one RAM region");
+    let above_ram = [ram | 0b100, top.div_ceil(1 << 32) as u32, 0, 0, 0, 0];
     assert!(!has_stranded_bar(0, &above_ram, &none), "a half read alone");
     let past_the_map = [0b100, 1 << 16, 0, 0, 0, 0];
     assert!(has_stranded_bar(0, &past_the_map, &none), "at 2^48");
