@@ -24,11 +24,18 @@
 //! `connect_timeout` and `set_read_timeout` ride the wait bound of `CONNECT` and `RECEIVE`
 //! (`moho_abi::socket::wait_bound`), rounded up to whole milliseconds, and the net server waits
 //! exactly that long: a timeout longer than 15 s is never cut short. A read whose bound runs out
-//! reports `TimedOut`. A connect whose bound runs out reports `TimedOut`, and a peer that resets
+//! reports `TimedOut`. A connected UDP socket whose receive drops a datagram from another source asks again with only the time left in the caller's timeout, so the wait still ends at the timeout the caller set. A connect whose bound runs out reports `TimedOut`, and a peer that resets
 //! reports `ConnectionRefused`; the wire carries one answer for both (`ConnectOutcome::REFUSED`),
 //! so this PAL tells them apart by whether the wait ran out, which is only sound because the stack
 //! keeps the whole bound asked for. A plain `connect` asks for [`STACK_WAIT`] so that its expiry is
 //! told apart the same way. A zero timeout is `InvalidInput`.
+
+//! ## A connected UDP socket filters on its peer
+//!
+//! `UdpSocket::connect` stores the peer in the socket's slot; the contract has no connect verb for
+//! UDP. `receive_datagram` compares each reply's source endpoint with that peer and drops any
+//! datagram from another source, waiting for the next within the caller's read timeout, so both
+//! `recv` and `recv_from` filter. `peek` and `peek_from` still refuse with `Unsupported`.
 
 //! ## What is Unsupported, and why
 //!
@@ -53,6 +60,11 @@
 //!   wrong sender. Only a program
 //!   holding the process capability (to spawn) and sharing one socket by `Arc` or `&` is exposed:
 //!   `try_clone` refuses with `Unsupported`. notes/std/net.md has the account.
+//! - **A connected UDP socket's peer filter runs in the PAL.** The socket contract delivers every
+//!   datagram for a bound port to the socket and smoltcp queues it, so `receive_datagram` reads a
+//!   stranger's datagram and drops it; a burst of strangers can fill the socket's receive buffer
+//!   and drop a peer's datagram before the PAL reads it. Filtering in the stack needs a contract
+//!   change.
 //! - **An expired connect and a refused one are one answer on the wire**
 //!   (`ConnectOutcome::REFUSED`). `connect_timeout` tells them apart by the time it waited, so a
 //!   refusal that arrives after the timeout has run reads as `TimedOut`. nifeos/nife#4870 tracks
@@ -118,8 +130,7 @@ struct Slot {
     res: [u8; MAXIMUM_PAYLOAD_BYTES],
     // UDP: the connected peer set by `connect`.
     peer: Option<(Ipv4Addr, u16)>,
-    /// `set_read_timeout`'s duration, sent as each `RECEIVE`'s wait bound; `None` waits the net
-    /// server's own bound.
+    /// set_read_timeout's duration, sent as a RECEIVE's wait bound (a UDP read that dropped a datagram sends only the time left); None waits the net server's own bound.
     read_timeout: Option<Duration>,
 }
 
@@ -898,26 +909,54 @@ impl fmt::Debug for TcpListener {
 
 /// One UDP `RECEIVE` exchange on socket `id`: copy up to `buf.len()` bytes of the datagram into
 /// `buf` (a short buffer truncates it, as UDP does) and return the source endpoint `net_stack`
-/// wrote into the frame's destination fields. The payload and the source are read before this
-/// returns, so one exchange supplies both. This assumes one operation per socket at a time (see
-/// BUGS in the module docs).
+/// wrote into the frame's destination fields. For the returned datagram, the payload and the
+/// source are read under the same exchange.
+///
+/// A connected socket's peer is enforced here: when `connect` has stored a peer, a datagram from
+/// any other source is dropped and the wait continues for the next one. A read timeout bounds the
+/// whole call, so each retry asks the net server for only the time left, and a wait that ends with
+/// none left reports `TimedOut`. This assumes one operation per socket at a time (see BUGS in the
+/// module docs).
 fn receive_datagram(id: u64, buf: &mut [u8]) -> io::Result<(usize, SocketAddr)> {
-    let bound = read_bound(id);
-    let (r0, _) = rt::call(socket_of(id), request(Operation::RECEIVE), bound);
-    if is_system_call_err(r0) {
-        return Err(io::Error::UNSUPPORTED_PLATFORM);
+    let (peer, timeout) = {
+        let mut g = lock();
+        let s = &g.slots()[id as usize];
+        (s.peer, s.read_timeout)
+    };
+    let started = Instant::now();
+    loop {
+        let bound = match timeout {
+            Some(t) => {
+                let remaining = t.saturating_sub(started.elapsed());
+                if remaining.is_zero() {
+                    return Err(io::const_error!(
+                        io::ErrorKind::TimedOut,
+                        "the read timeout expired waiting for a datagram"
+                    ));
+                }
+                wait_bound_of(remaining)
+            }
+            None => 0,
+        };
+        let (r0, _) = rt::call(socket_of(id), request(Operation::RECEIVE), bound);
+        if is_system_call_err(r0) {
+            return Err(io::Error::UNSUPPORTED_PLATFORM);
+        }
+        if r0 == REPLY_ERROR {
+            return Err(io::const_error!(
+                io::ErrorKind::TimedOut,
+                "the net server timed out waiting for a datagram"
+            ));
+        }
+        let total = (r0 as usize).min(MAXIMUM_PAYLOAD_BYTES);
+        let (ip, port) = read_dst(id);
+        if peer.is_some_and(|p| p != (ip, port)) {
+            continue;
+        }
+        let n = total.min(buf.len());
+        read_payload(id, 0, &mut buf[..n]);
+        return Ok((n, SocketAddr::V4(SocketAddrV4::new(ip, port))));
     }
-    if r0 == REPLY_ERROR {
-        return Err(io::const_error!(
-            io::ErrorKind::TimedOut,
-            "the net server timed out waiting for a datagram"
-        ));
-    }
-    let total = (r0 as usize).min(MAXIMUM_PAYLOAD_BYTES);
-    let (ip, port) = read_dst(id);
-    let n = total.min(buf.len());
-    read_payload(id, 0, &mut buf[..n]);
-    Ok((n, SocketAddr::V4(SocketAddrV4::new(ip, port))))
 }
 
 // --- UdpSocket (outbound) --------------------------------------------------------------------
@@ -1010,7 +1049,7 @@ impl UdpSocket {
     }
 
     pub fn connect<A: ToSocketAddrs>(&self, addr: A) -> io::Result<()> {
-        // A UDP "connect" only fixes a default peer; there is no handshake and no contract call.
+        // A UDP "connect" fixes the default peer and the only source receive_datagram returns; there is no handshake and no contract call.
         for a in addr.to_socket_addrs()? {
             if let Ok((ip, port)) = v4(&a) {
                 lock().slots()[self.id as usize].peer = Some((ip, port));
