@@ -1,4 +1,4 @@
-use core::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 
 use compositor::{Rect, SCENE, status};
 use compositor_service::{
@@ -7,7 +7,9 @@ use compositor_service::{
     Wiring,
 };
 use driver_process_contract::display;
-use moho_abi::compositor::{self as interface, Operation, bare, refusal, window_list};
+use moho_abi::compositor::{
+    self as interface, Operation, bare, control_page, refusal, window_list,
+};
 use moho_abi::graphics::{self, Dimensions, Rectangle, Request};
 use moho_abi::served_versions::ServedVersions;
 use moho_abi::service_error::Code;
@@ -21,6 +23,9 @@ use crate::sched;
 /// parked in `RECEIVE` and flush nothing, so this is not shared state in any live sense.
 static LAST_FLUSH: AtomicU64 = AtomicU64::new(u64::MAX);
 static FLUSH_COUNT: AtomicUsize = AtomicUsize::new(0);
+/// Set by a test to have the display stand-in refuse one flush and not count it. Cleared by
+/// [`kernel_display`].
+static REFUSE_FLUSH: AtomicBool = AtomicBool::new(false);
 
 /// **A display the kernel serves itself**: the rung-one contract (`DIMENSIONS`, `FLUSH`) over frames
 /// the kernel allocated, with no device behind it. Returns `(display endpoint, screen frames,
@@ -40,6 +45,7 @@ pub(super) fn kernel_display() -> (sched::RendezvousId, u64, u64) {
         crate::memory_region::retype_run(region, frames).expect("no screen run in its region");
     LAST_FLUSH.store(u64::MAX, Ordering::SeqCst);
     FLUSH_COUNT.store(0, Ordering::SeqCst);
+    REFUSE_FLUSH.store(false, Ordering::SeqCst);
 
     let ep = sched::create_rendezvous_from(region).expect("no display rendezvous");
     sched::spawn(move || {
@@ -56,6 +62,9 @@ pub(super) fn kernel_display() -> (sched::RendezvousId, u64, u64) {
                 panic!("the display stand-in was sent something that was not a CALL");
             };
             let reply: (u64, u64) = match Request::decode(m[0], m[2]) {
+                Ok(Request::Flush { .. }) if REFUSE_FLUSH.swap(false, Ordering::SeqCst) => {
+                    graphics::refusal(Code::InputOutputError)
+                }
                 Ok(Request::Flush { rectangle, .. }) => {
                     LAST_FLUSH.store(rectangle.bits(), Ordering::SeqCst);
                     FLUSH_COUNT.fetch_add(1, Ordering::SeqCst);
@@ -660,6 +669,69 @@ fn a_one_window_redraw_costs_one_rectangle_and_not_the_screen() {
             }
         }
     }
+    retire_kernel_display(display_region);
+}
+
+/// **A flush the display refuses is a refused `COMMIT`, and the next `COMMIT` shows the frame.**
+///
+/// The acknowledged word tells a client that its pixels are on the screen, so a refused flush must
+/// leave it and the outcome as they were. The kernel plays client 0, whose program would exit on a
+/// refusal, and publishes a rectangle one pixel too wide, so that the outcome the second `COMMIT`
+/// writes differs from the one the compositor published.
+///
+/// Falsification: replayable `system_tests/falsifications/user.compositor_tests.a_refused_flush_acknowledges_nothing_and_the_next_commit_shows_it.patch`.
+#[test_case]
+fn a_refused_flush_acknowledges_nothing_and_the_next_commit_shows_it() {
+    let (display, screen, display_region) = kernel_display();
+    let w = compositor_service::start(1, 0, display, screen);
+    wait_for_compositor(&w);
+
+    let commit = bare(Operation::COMMIT).expect("an operation that takes no operand");
+    let answered = || {
+        let words = w.client_control_words(0);
+        (
+            words[control_page::ACKNOWLEDGED_OFFSET_BYTES / 4],
+            words[control_page::OUTCOME_OFFSET_BYTES / 4],
+        )
+    };
+    w.publish_commit(0, 1, (0, 0, SCENE[0].w + 1, SCENE[0].h));
+    let flushes = FLUSH_COUNT.load(Ordering::SeqCst);
+    REFUSE_FLUSH.store(true, Ordering::SeqCst);
+
+    assert_eq!(
+        w.ring_doorbell(commit, 0),
+        refusal(Code::InputOutputError),
+        "the reply to a commit whose flush the display refused",
+    );
+    assert_eq!(
+        answered(),
+        (0, control_page::DAMAGE_WHOLE),
+        "a refused flush changed the client's acknowledged or outcome word",
+    );
+
+    assert_eq!(
+        w.ring_doorbell(commit, 0),
+        (0, 0),
+        "the reply to the commit after a refused flush",
+    );
+    assert_eq!(
+        answered(),
+        (1, control_page::DAMAGE_CLIPPED),
+        "the frame the display had refused was not acknowledged by the next commit",
+    );
+    assert_eq!(
+        FLUSH_COUNT.load(Ordering::SeqCst),
+        flushes + 1,
+        "the commit after a refused flush must be exactly one flush more",
+    );
+    let flushed = Rectangle::from_bits(LAST_FLUSH.load(Ordering::SeqCst))
+        .expect("the last flush was not a rectangle");
+    let want = SCENE[0].rect();
+    assert_eq!(
+        (flushed.x(), flushed.y(), flushed.width(), flushed.height()),
+        (want.x as u32, want.y as u32, want.w, want.h),
+        "the flush was not the window's rectangle",
+    );
     retire_kernel_display(display_region);
 }
 
