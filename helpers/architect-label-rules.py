@@ -97,7 +97,7 @@ request holds no ask or ruling (`helpers/architect-label-unflag.sh`).
    because no other reliable list exists (the organization's repositories include non-crates and
    `packages/homes.toml` names homes rather than crates); (b) the rule cannot tell that the commit is
    on that repository's main, nor that a tag exists, was made by the release app, or names the
-   stated version, which a reviewer checks. Reviewers check it until a lint does.
+   stated version, which a reviewer checks until a lint does.
    The ruling of 2026-11-25 (UTC) extends that approval to the same crates in the `partsfoundry`
    organization, where the crate repositories are moving, so both organizations count as our own.
    The ruling of 2026-12-07 (UTC, option A, nife#4577) extends it again to our own crates taken from
@@ -336,7 +336,8 @@ by design: #2416's handoff crosses a live swap and #2512's page is read by publi
   source, so a lock that first pairs a new tag with a commit the tag does not name stays quiet in
   rule 2 (a later commit under the same tag fires). A manifest `moho_abi` tag pin names no commit,
   so rule 1 reads the commit from the lock's `?tag=...#<commit>` source and a manifest tag pin
-  alone contributes no source to compare.
+  alone contributes no source to compare. A manifest that moves the `moho_abi` tag while its lock
+  stays stale is quiet, and a reviewer checks that the lock moved with it.
 - **Rule 2 reads a dependency that changes table as a new entry.** One moved from an in-tree path
   in `[dependencies]` to crates.io in `[dev-dependencies]` is judged by the version test alone. A
   manifest or cargo configuration renamed whole to another place cargo reads, with no line changed,
