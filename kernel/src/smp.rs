@@ -447,8 +447,8 @@ pub(crate) extern "C" fn secondary_main(cpu_id: usize) -> ! {
     arch::initialize();
 
     // 3. Adopt the kernel's fine map. The coarse boot map reaches only the first 2 GiB of the high
-    //    half, not the thread-stack area 64 GiB up, so without this the core could not run a spawned
-    //    thread. See arch::mmu::initialize_secondary.
+    //    half, not the thread-stack area at the top of the high half, so without this the core could
+    //    not run a spawned thread. See arch::mmu::initialize_secondary.
     arch::mmu::initialize_secondary();
 
     // 4. Become a scheduler participant: adopt the context we are on as this core's idle thread,

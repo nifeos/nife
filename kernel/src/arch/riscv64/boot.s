@@ -70,7 +70,9 @@ _start_kernel:
     # nothing behind it would leave what a speculative read reaches to physical memory attributes
     # this kernel cannot see. Two at most, because the tree is taken to be at most 2 MiB.
     #
-    # A tree at or above 255 GiB (DIRECT_MAP_LIMIT) has no name in the direct map and is left out.
+    # A tree at or above 255 GiB is left out: the boot table's next entry is the device window. This
+    # bound is one gigabyte above DIRECT_MAP_LIMIT on purpose. The boot table maps no thread stacks,
+    # so a tree in that gigabyte is still readable here, and boot can refuse its RAM with a message.
     # board_th1520's leaves carry a memory type these do not, and it already maps all its RAM.
     lla     t0, BOOT_PAGE_TABLE
     li      t1, 256 * 8

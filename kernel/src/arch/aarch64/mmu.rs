@@ -94,19 +94,17 @@ pub const KERNEL_VA_BASE: u64 = 0xffff_0000_0000_0000;
 
 /// **Where kernel thread stacks live, virtually** (`thread.rs`'s `STACK_AREA`).
 ///
-/// 64 GiB up, which is inside the direct map's range: the physical range from
-/// `THREAD_STACK_AREA_PHYSICAL_BASE` has these addresses as its names, so
-/// `direct_map_address_is_own` refuses it.
-///
-/// A RAM region overlapping the physical range whose direct-map addresses are the thread-stack
-/// area is refused at boot in `initialize`.
+/// The top gigabyte of the high half, from `0xffff_ffff_c000_0000` to the end of the address space
+/// (2^64). The direct map would name physical `[THREAD_STACK_AREA_PHYSICAL_BASE,
+/// DIRECT_MAP_LIMIT)` here, so `direct_map_address_is_own` refuses that range and `initialize`
+/// refuses RAM in it; RAM crossing physical 64 GiB maps normally.
 ///
 /// Name: provisional (milestone 161 (the `x86_64` kernel port)): this was a portable expression in
 /// `thread.rs` (`KERNEL_VA_BASE | 0x10_0000_0000`) until `x86_64` arrived, where the expression is
 /// not merely wrong but a no-op -- `KERNEL_VA_BASE` there already has every bit of `0x10_0000_0000`
 /// set, so the OR yielded the kernel image's own base and every kernel thread stack would have been
 /// mapped over `.text`. Rule 1 says an architecture's addresses live under `arch/`; this is that.
-pub const THREAD_STACK_AREA: u64 = KERNEL_VA_BASE | 0x0000_0010_0000_0000;
+pub const THREAD_STACK_AREA: u64 = KERNEL_VA_BASE | 0x0000_ffff_c000_0000;
 
 /// A physical address, as the kernel names it.
 ///
@@ -458,6 +456,10 @@ fn direct_map(
     if pa_end <= pa_start {
         return Ok(());
     }
+    assert!(
+        direct_map_address_is_own(pa_start, pa_end),
+        "{pa_start:#x}..{pa_end:#x} has no address of its own in the direct map"
+    );
     let len = (pa_end - pa_start).next_multiple_of(PAGE_SIZE);
     let largest = if flags.is_device() {
         PageSize::FourKibibytes
@@ -1158,6 +1160,17 @@ mod tests {
     //! `translate` reads `TTBR1_EL1` back out of the hardware, so these inspect the tables the CPU
     //! is *actually walking*, not a copy of what we intended.
 
+    /// A physical address one gigabyte above the top of every RAM region this machine described,
+    /// for tests that need a spare page outside the direct map. Read from the machine, since a
+    /// fixed address that is not RAM on a small machine is RAM on a large one.
+    fn a_physical_address_outside_every_ram_region() -> u64 {
+        let top = crate::memory::ram_regions()
+            .map(|(start, size)| start + size)
+            .max()
+            .expect("a booted kernel has at least one RAM region");
+        top + (1 << 30)
+    }
+
     /// The MMU is on, and we are still alive to say so.
     #[test_case]
     fn mmu_is_enabled() {
@@ -1362,9 +1375,8 @@ mod tests {
         const PATTERN_A: u64 = 0xaaaa_aaaa_aaaa_aaaa;
         const PATTERN_B: u64 = 0xbbbb_bbbb_bbbb_bbbb;
 
-        // A high-half address well away from the direct map: physical 0xff00_0000 is not RAM
-        // (RAM is 0x4000_0000..0x5000_0000), so nothing is mapped here.
-        let test_va = mmu::KERNEL_VA_BASE | 0xff00_0000;
+        // A direct-map name one gigabyte above the top of RAM, so nothing is mapped here.
+        let test_va = mmu::phys_to_virt(a_physical_address_outside_every_ram_region());
         assert_eq!(
             mmu::translate(test_va),
             None,
@@ -1427,24 +1439,39 @@ mod tests {
         crate::memory::free(b);
     }
 
-    /// The test covers 66 GiB of RAM reaching the thread-stack area and 60 GiB ending below it. It
-    /// covers the overlap predicate only and not the call in `initialize`; attested 2026-12-26:
-    /// booting with `NIFE_MEMORY=66G` panics with `thread-stack collision with the direct map`.
+    /// The test covers RAM at 1 GiB for 66 GiB crossing physical 64 GiB, and that the thread-stack
+    /// area is the top gigabyte of the high half. It covers the constants and predicates only and
+    /// not the call in `initialize`.
     ///
-    /// Falsification: replayable `kernel/falsifications/arch.aarch64.mmu.tests.ram_in_the_thread_stack_area_is_refused.patch`
+    /// Falsification: replayable `kernel/falsifications/arch.aarch64.mmu.tests.ram_crossing_64_gibibytes_does_not_collide_with_the_thread_stack_area.patch`
     #[test_case]
-    fn ram_in_the_thread_stack_area_is_refused() {
+    fn ram_crossing_64_gibibytes_does_not_collide_with_the_thread_stack_area() {
+        assert_ne!(
+            super::THREAD_STACK_AREA,
+            super::phys_to_virt(64 << 30),
+            "the thread-stack area is the direct-map name of physical 64 GiB"
+        );
         let start = 1 << 30;
+        let size = 66 << 30;
         assert!(
-            super::ram_region_collides_with_the_thread_stack_area(start, 66 << 30),
-            "66 GiB of RAM reaching the thread-stack area was not refused"
+            super::direct_map_address_is_own(start, start + size),
+            "RAM crossing physical 64 GiB has no direct-map address of its own"
         );
         assert!(
-            !super::ram_region_collides_with_the_thread_stack_area(start, 60 << 30),
-            "60 GiB of RAM ending below the thread-stack area was refused"
+            !super::ram_region_collides_with_the_thread_stack_area(start, size),
+            "RAM crossing physical 64 GiB was refused"
         );
         let base = super::THREAD_STACK_AREA_PHYSICAL_BASE;
         let bytes = super::THREAD_STACK_AREA_BYTES;
+        assert!(
+            super::ram_region_collides_with_the_thread_stack_area(base - bytes, 2 * bytes),
+            "RAM reaching the reserved top gigabyte was not refused"
+        );
+        assert_eq!(
+            base + bytes,
+            super::DIRECT_MAP_LIMIT,
+            "the thread-stack area is not the top gigabyte of the direct map's range"
+        );
         assert!(
             !super::overlaps_thread_stack_area(0, base),
             "a region ending at the thread-stack area was refused"
@@ -1467,7 +1494,7 @@ mod tests {
 
         use crate::arch::mmu;
 
-        let va = mmu::KERNEL_VA_BASE | 0xfe00_0000;
+        let va = mmu::phys_to_virt(a_physical_address_outside_every_ram_region());
         let f = crate::memory::alloc().unwrap();
 
         mmu::map_page(

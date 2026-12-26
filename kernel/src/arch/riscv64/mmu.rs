@@ -75,31 +75,32 @@ fn current_root_pa() -> PhysicalMemoryAddress {
 /// match `KERNEL_VA_BASE` in link-riscv64.ld.
 pub const KERNEL_VA_BASE: u64 = 0xffff_ffc0_0000_0000;
 
-/// Where kernel thread stacks live, virtually (`thread.rs`'s `STACK_AREA`): 64 GiB up, which is
-/// inside the direct map's range: the physical range from `THREAD_STACK_AREA_PHYSICAL_BASE` has
-/// these addresses as its names, so `direct_map_address_is_own` refuses it. A RAM region
-/// overlapping the physical range whose direct-map addresses are the thread-stack area is refused
-/// at boot in `initialize`.
+/// The device window's physical base: the top gigabyte of a 40-bit physical space, named at the
+/// top gigabyte of the Sv39 high half ([`DEVICE_WINDOW_VA`], root index 511).
+///
+/// It names devices above the direct map's 254 GiB, such as the TH1520's at `0xff_d800_0000`. See
+/// nifeos/record:notes/riscv-port/memory.md.
+pub(crate) const DEVICE_WINDOW_PA: u64 = 0xff_c000_0000;
+/// One gigabyte: one root entry.
+pub(crate) const DEVICE_WINDOW_SIZE: u64 = 1 << 30;
+/// Root index 511, the last gigabyte of the high half.
+pub(crate) const DEVICE_WINDOW_VA: u64 = 0xffff_ffff_c000_0000;
+
+/// Where kernel thread stacks live, virtually (`thread.rs`'s `STACK_AREA`): root index 510,
+/// `0xffff_ffff_8000_0000..0xffff_ffff_c000_0000`. The direct map ends at [`DIRECT_MAP_LIMIT`],
+/// whose name would be this area, so no direct-map address overlaps the stacks and RAM crossing
+/// physical 64 GiB maps normally; boot refuses RAM past [`DIRECT_MAP_LIMIT`] in
+/// [`refuse_unnameable_ram`].
 ///
 /// Name: provisional (milestone 161 (the `x86_64` kernel port)): this was a portable expression in
 /// `thread.rs` (`KERNEL_VA_BASE | 0x10_0000_0000`) until `x86_64` arrived, where the expression is
 /// not merely wrong but a no-op -- `KERNEL_VA_BASE` there already has every bit of `0x10_0000_0000`
 /// set, so the OR yielded the kernel image's own base and every kernel thread stack would have been
 /// mapped over `.text`. Rule 1 says an architecture's addresses live under `arch/`; this is that.
-pub const THREAD_STACK_AREA: u64 = KERNEL_VA_BASE | 0x0000_0010_0000_0000;
+pub const THREAD_STACK_AREA: u64 = DEVICE_WINDOW_VA - THREAD_STACK_AREA_BYTES;
 
 /// The span the thread-stack area occupies: one gigabyte, the top-level entry the stacks share.
 const THREAD_STACK_AREA_BYTES: u64 = 1 << 30;
-
-/// The physical base whose direct-map addresses overlap [`THREAD_STACK_AREA`].
-const THREAD_STACK_AREA_PHYSICAL_BASE: u64 = THREAD_STACK_AREA - KERNEL_VA_BASE;
-
-/// Whether the physical range `[physical_start, physical_end)` overlaps the physical range whose
-/// direct-map addresses are [`THREAD_STACK_AREA`].
-const fn overlaps_thread_stack_area(physical_start: u64, physical_end: u64) -> bool {
-    physical_start < THREAD_STACK_AREA_PHYSICAL_BASE + THREAD_STACK_AREA_BYTES
-        && physical_end > THREAD_STACK_AREA_PHYSICAL_BASE
-}
 
 // Thread stacks fit in one top-level entry, which every process root copies (`share_kernel_half`).
 const _: () = assert!(
@@ -107,24 +108,15 @@ const _: () = assert!(
         <= THREAD_STACK_AREA_BYTES
 );
 
-/// The device window's physical base: the top gigabyte of a 40-bit physical space, named at the
-/// top gigabyte of the Sv39 high half ([`DEVICE_WINDOW_VA`], root index 511).
-///
-/// It names devices above the direct map's 255 GiB, such as the TH1520's at `0xff_d800_0000`. See
-/// nifeos/record:notes/riscv-port/memory.md.
-pub(crate) const DEVICE_WINDOW_PA: u64 = 0xff_c000_0000;
-/// One gigabyte: one root entry.
-pub(crate) const DEVICE_WINDOW_SIZE: u64 = 1 << 30;
-/// Root index 511, the last gigabyte of the high half.
-pub(crate) const DEVICE_WINDOW_VA: u64 = 0xffff_ffff_c000_0000;
-/// The first physical address the direct map does not reach: 255 GiB, so that `pa +
-/// KERNEL_VA_BASE` stops one gigabyte short of [`DEVICE_WINDOW_VA`].
-pub(crate) const DIRECT_MAP_LIMIT: u64 = DEVICE_WINDOW_VA - KERNEL_VA_BASE;
+/// The first physical address the direct map does not reach: 254 GiB, one gigabyte below the device
+/// window and at the start of the thread-stack area. `pa + KERNEL_VA_BASE` for it is
+/// [`THREAD_STACK_AREA`], so the direct map stops one gigabyte short of [`DEVICE_WINDOW_VA`].
+pub(crate) const DIRECT_MAP_LIMIT: u64 = THREAD_STACK_AREA - KERNEL_VA_BASE;
 
 // The arithmetic the two translations rest on, checked by the compiler rather than by a reader.
 const _: () = {
     assert!(DEVICE_WINDOW_VA == KERNEL_VA_BASE + 255 * (1 << 30));
-    assert!(DIRECT_MAP_LIMIT == 255 << 30);
+    assert!(THREAD_STACK_AREA + THREAD_STACK_AREA_BYTES <= DEVICE_WINDOW_VA);
     assert!(DEVICE_WINDOW_PA + DEVICE_WINDOW_SIZE == 1 << 40);
     assert!(DEVICE_WINDOW_PA >= DIRECT_MAP_LIMIT);
     // The window round-trips at both edges, and the direct map at its last page.
@@ -264,58 +256,35 @@ pub(crate) const PCI_INTERRUPT_NUMBER_BASE: u32 = 32;
 /// Physical to kernel-virtual: `pa + KERNEL_VA_BASE`, or [`DEVICE_WINDOW_VA`] onward inside the
 /// device window, by one branchless mask.
 ///
-/// `pa` must be below [`DIRECT_MAP_LIMIT`] or inside the window; any other address aliases another
-/// frame. [`refuse_unnameable_ram`] and `direct_map` check that at boot. See
-/// nifeos/record:notes/riscv-port/memory.md.
+/// `pa` must be below [`DIRECT_MAP_LIMIT`] or inside the window; any other address is a
+/// thread-stack address or aliases another frame. [`refuse_unnameable_ram`] and `direct_map` check
+/// that at boot. See nifeos/record:notes/riscv-port/memory.md.
 pub const fn phys_to_virt(pa: u64) -> u64 {
     (pa & ((1 << 38) - 1)) | KERNEL_VA_BASE
 }
 
 /// Whether [`phys_to_virt`] names `[pa_start, pa_end)` truthfully: the range lies wholly in the
-/// direct map (below [`DIRECT_MAP_LIMIT`]) or wholly in the device window. Anywhere else the mask
-/// aliases it onto some other physical address. Checked when mappings are built, never per call.
+/// direct map (below [`DIRECT_MAP_LIMIT`]) or wholly in the device window. Anywhere else the result
+/// is a thread-stack address or the mask aliases it onto some other physical address. Checked when
+/// mappings are built, never per call.
 const fn is_nameable(pa_start: u64, pa_end: u64) -> bool {
     pa_end <= DIRECT_MAP_LIMIT
         || (pa_start >= DEVICE_WINDOW_PA && pa_end <= DEVICE_WINDOW_PA + DEVICE_WINDOW_SIZE)
 }
 
 /// Whether the direct map gives the physical range `[physical_start, physical_end)` an address of
-/// its own: [`is_nameable`] says `phys_to_virt` names it, and its direct-map address does not
-/// overlap the thread-stack area ([`THREAD_STACK_AREA`] is the direct-map name of physical
-/// [`THREAD_STACK_AREA_PHYSICAL_BASE`] onward).
-///
-/// The stack area is a condition here and not in [`is_nameable`], so [`direct_map`]'s boot-time
-/// assertion keeps its meaning.
+/// its own: [`is_nameable`] names the direct map below [`DIRECT_MAP_LIMIT`] and the device window;
+/// the thread-stack area is `THREAD_STACK_AREA = KERNEL_VA_BASE + DIRECT_MAP_LIMIT`, so a physical
+/// range whose direct-map name is a stack address is not nameable.
 ///
 /// Name: provisional, minted by lane nifeos/nife#5401 (2026-12-26 UTC). The same name on all
 /// three architectures.
 pub(crate) const fn direct_map_address_is_own(physical_start: u64, physical_end: u64) -> bool {
     is_nameable(physical_start, physical_end)
-        && !overlaps_thread_stack_area(physical_start, physical_end)
 }
 
-/// Whether the RAM region `[start, start + size)` overlaps the physical range whose direct-map
-/// addresses are [`THREAD_STACK_AREA`].
-fn ram_region_collides_with_the_thread_stack_area(start: u64, size: u64) -> bool {
-    overlaps_thread_stack_area(start, start.saturating_add(size))
-}
-
-/// Panic if any RAM region collides with the thread-stack area in the direct map.
-///
-/// Called in [`initialize`], after [`refuse_unnameable_ram`], before any frame is mapped.
-fn refuse_ram_colliding_with_the_thread_stack_area() {
-    for (start, size) in memory::ram_regions() {
-        let end = start.saturating_add(size);
-        assert!(
-            !ram_region_collides_with_the_thread_stack_area(start, size),
-            "RAM {start:#x}..{end:#x} overlaps the physical range {:#x}..{:#x} whose direct-map addresses are the thread-stack area at {THREAD_STACK_AREA:#x}: thread-stack collision with the direct map (arch/riscv64/mmu.rs)",
-            THREAD_STACK_AREA_PHYSICAL_BASE,
-            THREAD_STACK_AREA_PHYSICAL_BASE + THREAD_STACK_AREA_BYTES,
-        );
-    }
-}
-
-/// Panic if any RAM region reaches [`DIRECT_MAP_LIMIT`], where [`phys_to_virt`] would alias it.
+/// Panic if any RAM region reaches [`DIRECT_MAP_LIMIT`], where [`phys_to_virt`] would give it a
+/// thread-stack address or alias it.
 ///
 /// Called first in [`initialize`], before any frame is named through the direct map. A machine with
 /// that much RAM needs a second window or Sv48.
@@ -324,8 +293,8 @@ fn refuse_unnameable_ram() {
         let end = start.saturating_add(size);
         assert!(
             end <= DIRECT_MAP_LIMIT,
-            "RAM {start:#x}..{end:#x} reaches past the 255 GiB the Sv39 direct map can name; \
-             phys_to_virt would alias it (arch/riscv64/mmu.rs, DIRECT_MAP_LIMIT)"
+            "RAM {start:#x}..{end:#x} reaches past the 254 GiB the Sv39 direct map can name; \
+             phys_to_virt would give it a thread-stack address or alias it (arch/riscv64/mmu.rs, DIRECT_MAP_LIMIT)"
         );
     }
 }
@@ -354,7 +323,6 @@ pub fn phys_to_ptr(pa: PhysicalMemoryAddress) -> *mut PageTable {
 /// nifeos/record:design/naming/acronyms-and-abbreviations.md.
 pub fn initialize() {
     refuse_unnameable_ram();
-    refuse_ram_colliding_with_the_thread_stack_area();
     let root = memory::alloc()
         .expect("no frame for the root page table")
         .physical_address();
