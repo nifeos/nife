@@ -1,9 +1,8 @@
 //! **`cargo xtask base-image`**: compose an architecture's bootable image from packages.
 //!
 //! Milestone 909 (basalt composes the bootable image from its packages). The image is the kernel
-//! plus the initial ramdisk the kernel hands the progenitor. nife's own build packs that ramdisk
-//! from the tree; this composes it instead from `.nifepkg` archives, each checked against the
-//! catalog that vouches for it, so a binary no package carries cannot reach the image.
+//! plus the initial ramdisk it hands the progenitor, composed from `.nifepkg` archives checked
+//! against the catalog that vouches for each; a binary no package carries cannot reach it.
 //!
 //! `packages/base-image.toml` lists the programs the image carries (milestone 611 (every program
 //! and crate belongs to a package) owns the other direction: which package a program belongs to).
@@ -24,13 +23,14 @@
 //!       --catalog /tmp/basalt/rolling/metadata/stand-in-index --out /tmp/image-riscv
 //! ```
 //!
-//! Without `--from`, the base packages are built from this tree first ([`build_packages`]), which
-//! keeps nife's own image testable before basalt pins the commit.
+//! Without `--from`, [`build_packages`] builds the base from this tree first, for nife to test.
 //!
 //! # BUGS
 //!
-//! - **The profile of a `kernel` package is not recorded**, so `base-image --from --release` trusts that the packages were built with `base-packages --release`; a debug package passed to a release image carries a debug kernel and, on x86_64, a debug boot file.
-//! - **The `kernel` package and the image must be built with the same `NIFE_INDEX_SOURCES`**, because the archive's index sources are measured into the measurement table the kernel carries; `base-packages` and `base-image --from` given different values refuse with an unsealed kernel.
+//! - **A `kernel` package does not record its profile**, so `--from --release` trusts that it was
+//!   packed with `base-packages --release`.
+//! - **The package and the image need the same `NIFE_INDEX_SOURCES`**, which the kernel's table
+//!   measures; with different values `base-image --from` refuses the kernel as unsealed.
 //! - **The base image names no approval file** until a base program's note asks (909's `BUGS`).
 //! - **The catalog lists only the packages the image used**, and under `--test` the test recipes'
 //!   too; `jig` needs the fetched index for anything else, which is what `SOURCES_ENTRY` is for.

@@ -131,8 +131,8 @@ pub(crate) fn uefi_kernel(features: Option<&str>) -> Option<String> {
 }
 
 /// **Write `built` to `stripped` without its DWARF or symbol table**, or say why not. Shared by the tree's own
-/// image and `base-packages`, which strips and checks the kernel when it builds the package, and
-/// `base-image` checks the kernel member it takes from the package.
+/// image and `base-packages`. `base-image` does not strip: it checks the
+/// kernel member it takes from the package.
 pub(crate) fn strip_kernel(built: &std::path::Path, stripped: &std::path::Path) -> Option<()> {
     let bytes = match crate::inspect::read_stripped(&built.display().to_string()) {
         Ok(b) => b,
