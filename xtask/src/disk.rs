@@ -247,6 +247,8 @@ pub(crate) fn ext4_program_elf(triple: &str, name: &str) -> Result<String, Strin
         .to_string())
 }
 
+/// **The root of the pinned `nifeos/display` checkout.**
+///
 /// **The contract pins stay in step with nife.** In `compositor_program`, the `moho_abi` and
 /// `user_mode_runtime` revisions must equal the revisions nife pins for the same crates, and
 /// `startup_page_contract` and `driver_process_contract` come from nife at the nife revision

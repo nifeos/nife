@@ -11,6 +11,9 @@ Expected to fail: `assert_eq!(((flushed.x(), flushed.y(), flushed.width(), flush
 (want.x as u32, want.y as u32, want.w, want.h), "the flush was not the window's rectangle")`, with
 `(16, 26, 52, 52)` on the left against `(16, 26, 72, 52)`.
 
+**What it does not reach:** the patch goes red only at the final rectangle; it does not show a
+refused flush answering success, which the replaced patch made and which is the test's subject.
+
 diff --git a/kernel/src/user/compositor_service.rs b/kernel/src/user/compositor_service.rs
 --- a/kernel/src/user/compositor_service.rs
 +++ b/kernel/src/user/compositor_service.rs

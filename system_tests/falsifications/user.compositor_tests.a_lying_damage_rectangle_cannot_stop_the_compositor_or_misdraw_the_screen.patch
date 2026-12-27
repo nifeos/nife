@@ -8,6 +8,10 @@ each window's frame, so the composed screen is not the contract's picture.
 
 Expected to fail: `assert_screen_is`, "the composed screen is wrong at ...".
 
+**What it does not reach:** the fixture transposes width and height in every commit, honest ones
+included; the patch shows only that the screen comparison can fail, not that the test notices a
+compositor that stops on a lie, which the replaced patch (an unchecked `Rect::right`) did.
+
 diff --git a/fixtures/src/window.rs b/fixtures/src/window.rs
 --- a/fixtures/src/window.rs
 +++ b/fixtures/src/window.rs

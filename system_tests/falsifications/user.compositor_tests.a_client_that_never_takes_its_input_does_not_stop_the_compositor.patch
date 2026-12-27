@@ -10,6 +10,9 @@ the first 256 bytes.
 Expected to fail: `assert_eq!(w.input_counts(0), (0, 256), "(consumed, produced): a full ring must
 drop the new byte, not overwrite an unread one")`, with `(0, 0)` on the left.
 
+**What it does not reach:** the ring stays empty, `(0, 0)`; the patch does not show the overfilled
+ring `(0, 300)` that the replaced patch made, which is the defect the assertion's message describes.
+
 diff --git a/kernel/src/user/compositor_service.rs b/kernel/src/user/compositor_service.rs
 --- a/kernel/src/user/compositor_service.rs
 +++ b/kernel/src/user/compositor_service.rs
