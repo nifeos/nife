@@ -566,20 +566,16 @@ fn sys_tear_down(
     readbacks_tear_down(windows, WindowId::System, &SYSTEM, name, plan.steps());
 }
 
-/// The ISP SYS teardown without its network-on-chip reset and clock, which stay as found:
-/// asserting that reset stalled a VisionFive 2 (the write to SYS offset `0x2f8`).
+/// The ISP SYS teardown without its network-on-chip reset, which stays released: asserting it
+/// stalled a VisionFive 2 (the write to SYS offset `0x2f8`). The port's clock is gated.
 fn isp_system_tear_down(windows: &mut Windows) {
     let mut kept = [TearDownStep::AssertReset(ResetId::new(0)); 8];
     let mut count = 0;
     for &step in IMAGE_SIGNAL_PROCESSOR_SYSTEM_TEAR_DOWN.steps() {
-        let network_on_chip = match step {
-            TearDownStep::AssertReset(reset) => reset.index() == NETWORK_ON_CHIP_RESETS[0],
-            TearDownStep::DisableClock(clock) => clock.index() == NETWORK_ON_CHIP_CLOCKS[0],
-            _ => false,
-        };
-        if network_on_chip {
+        if matches!(step, TearDownStep::AssertReset(reset) if reset.index() == NETWORK_ON_CHIP_RESETS[0])
+        {
             record(format_args!(
-                "gate_skip plan=isp_system_tear_down reason=network_on_chip_as_found"
+                "gate_skip plan=isp_system_tear_down reason=network_on_chip_reset_left_released"
             ));
         } else {
             kept[count] = step;

@@ -266,7 +266,7 @@ def verdict(row, value, allow_model):
         "I3": lambda: need(steps=11, was_already_up=0, readbacks=11, ok=1),
         "I4": lambda: need(steps=8, was_already_up=0, readbacks=8, ok=1),
         "I5": lambda: need(steps=11, was_already_down=0, readbacks=11, ok=1),
-        "I6": lambda: need(steps=4, was_already_down=0, readbacks=4, ok=1),
+        "I6": lambda: need(steps=5, was_already_down=0, readbacks=5, ok=1),
         "I7": lambda: need(steps=8, was_already_down=0, readbacks=8, ok=1),
         "I8": lambda: need(steps=7, was_already_down=0, readbacks=7, ok=1),
         "I9": lambda: need(steps=6, was_already_up=0, readbacks=6, ok=1),
@@ -432,7 +432,7 @@ def synthetic_log(model=0, steps_taken=8):
         bring(plan, steps, clocks, resets)
     for plan, steps, clocks, resets in [
         ("csi_receiver_tear_down", 11, [6, 8, 9, 10, 11], [0, 1, 2, 3, 4, 5]),
-        ("isp_system_tear_down", 4, [31, 32], [41, 42]),
+        ("isp_system_tear_down", 5, [30, 31, 32], [41, 42]),
         ("display_controller_tear_down", 8, [4, 5, 6, 7, 8], [8, 10, 11]),
         ("vout_system_tear_down", 7, [33, 34, 35, 36, 37], [43, 44]),
     ]:
