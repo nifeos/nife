@@ -139,7 +139,7 @@ pub fn run() -> ! {
         println!("storage-bench: THIS BUILD RESETS THE BOARD now that it is done.");
         let refused = crate::reboot::cold_reset("storage-bench:");
         println!(
-            "storage-bench: every reset route was refused ({}); the watchdog, if armed, resets",
+            "storage-bench: every reset route was refused ({}); the watchdog resets only when it was not disarmed for the read matrix",
             crate::reboot::reason_name(refused)
         );
     }
@@ -1231,20 +1231,30 @@ mod self_reset {
         let (found, sys) = crate::memory::jh7110_watchdog()?;
         // SAFETY: `memory::initialize` recorded this window from a tree naming the watchdog, and
         // `mmu` mapped it device-typed; the plan's identifiers were bounded when it was built.
-        unsafe {
+        let report = unsafe {
             crate::drivers::jh7110_clock_and_reset::bring_up(
                 &sys,
                 &jh7110_clock_and_reset::SYSTEM,
                 found.clocks_and_resets().plan(),
             )
         };
+        if report.rejected != 0
+            || !report.has_clocks_running()
+            || !report.all_resets_are_released()
+        {
+            return None;
+        }
         let load =
             jh7110_watchdog::load_for(HANG_SECONDS, jh7110_watchdog::CORE_CLOCK_HERTZ).ok()?;
         let base = crate::arch::mmu::phys_to_virt(found.base_physical_address()) as usize;
         // SAFETY: as above, and `bring_up` has just started its clocks and released its resets.
         let mut dog = unsafe { Jh7110Watchdog::new(base) };
         dog.arm(load);
-        dog.is_counting().then_some(dog)
+        let before = dog.ticks_left();
+        let start = crate::arch::timer::now();
+        while crate::arch::timer::now() - start < crate::arch::timer::frequency() / 10 {}
+        let after = dog.ticks_left();
+        (after < before).then_some(dog)
     }
 
     pub(super) fn pet(dog: Option<&Jh7110Watchdog>) {

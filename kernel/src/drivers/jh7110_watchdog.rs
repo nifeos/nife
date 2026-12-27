@@ -69,7 +69,6 @@ impl Jh7110Watchdog {
     /// The count as the timer holds it now, in core-clock ticks.
     ///
     /// Name: provisional, minted 2026-10-20 (UTC) by milestone/593-radon-watchdog.
-    #[cfg_attr(not(soak_watchdog), allow(dead_code))]
     pub fn ticks_left(&self) -> u32 {
         self.read(REMAINING_COUNT_REGISTER)
     }
