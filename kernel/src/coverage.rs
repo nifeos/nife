@@ -15,7 +15,7 @@
 //! only unique id that program has), forming `programs/<image>/<name>-<id>.profraw`.
 //!
 //! Name: provisional, minted 2026-10-27 (UTC) by the lane for milestone 781.
-//!
+
 //! # BUGS
 //!
 //! - EL0-built `process_builder` programs are unmarked and are not measured.

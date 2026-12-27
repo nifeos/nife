@@ -568,6 +568,7 @@ pub(super) fn reap_corpse(guard: super::InterProcessCommunicationTablesGuard<'_>
 
 /// [`reap_corpse`], calling `between` after `prev` has left its process and `IPC_TABLES` has been
 /// released, and before `prev` leaves the thread table: where a test stages another core's work.
+/// A coverage dump thread borrows its program's space and leaves the registry entry alone.
 fn reap_corpse_around(
     mut guard: super::InterProcessCommunicationTablesGuard<'_>,
     prev: ThreadId,
@@ -589,7 +590,6 @@ fn reap_corpse_around(
         None => return,
     };
     // A member of a process does not hold its space; the process gives it up with its last member.
-    // A coverage dump thread borrows its program's space and leaves the registry entry alone.
     let space = if sched.threads.get(prev).is_some_and(|t| t.process.is_some()) {
         leave(sched, prev)
     } else if releases_space {

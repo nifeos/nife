@@ -1,5 +1,5 @@
-//! **The values the kernel, `xtask` and an instrumented EL0 program agree on for a coverage
-//! dump.** The kernel marks a loaded address space by finding [`MARKER`] in its segments and
+//! **The values the kernel, `xtask` and an instrumented EL0 (exception level 0) program agree on
+//! for a coverage dump.** The kernel marks a loaded address space by finding [`MARKER`] in its segments and
 //! starts a dump thread with start word 0 [`DUMP_MAGIC`]; the program writes its counters to a
 //! host path built by [`path_for`] and [`profile_name`]; `xtask` reads the program name back out
 //! of that file name with [`program_name_from_profile`].
@@ -43,8 +43,8 @@ pub fn contains_marker(bytes: &[u8]) -> bool {
     bytes.windows(MARKER.len()).any(|window| window == MARKER)
 }
 
-/// Join `directory` and `name` with exactly one `/`, NUL-terminated in `buffer`, and return the
-/// path without its terminator.
+/// Join `directory` and `name` with exactly one `/`, null (NUL)-terminated in `buffer`, and
+/// return the path without its terminator.
 ///
 /// Refuses an empty `directory` or `name`, and returns `None` when the path and its terminator do
 /// not fit. The byte after the returned slice is 0.

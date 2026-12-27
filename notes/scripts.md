@@ -127,9 +127,9 @@ jobs one-liners. `coverage` measures only the pure-logic host crates (`moho_abi`
 under QEMU, out of reach of host instrumentation, which is why DECISIONS
 §7 (Testing: QEMU harness + host-testable crates) keeps the testable logic in host crates.
 `coverage --kernel` is the exception: it runs the aarch64 kernel test image and the whole-system
-test image instrumented under QEMU, with the whole-system image's EL0 programs instrumented too,
-and merges the images' and the programs' own `programs/<image>/<name>-<pid>.profraw` profiles into
-one report. It fails when fewer program profiles arrive than the kernel counted as live. `coverage`
+test image instrumented under QEMU, with the whole-system image's EL0 programs instrumented too.
+It merges the images' and the programs' own `programs/<image>/<name>-<pid>.profraw` profiles into
+one report, and fails when fewer program profiles arrive than the kernel counted as live. `coverage`
 installs its own tool rather than leaning on `bootstrap`, so the CI test job compiles no coverage
 tool.
 

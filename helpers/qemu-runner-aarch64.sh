@@ -696,7 +696,7 @@ if [ -n "$NIFE_SPLIT_TREE" ]; then
         -device "loader,file=$STUB,addr=0xbfffe000,cpu-num=0,force-raw=on"
 fi
 
-# **EL0 semihosting only under coverage** (milestone 781, part 2). The kernel's own dump needs
+# **EL0 semihosting only under coverage** (milestone 781 (measure kernel and service coverage under QEMU), part 2). The kernel's own dump needs
 # `-semihosting`, which is unchanged for every ordinary boot. A coverage boot also lets an EL0
 # program open host files and run host commands with QEMU's privileges, so `userspace=on` is
 # limited to `NIFE_COVERAGE_PROFILE`, and `cargo xtask coverage` runs only trees you would run on

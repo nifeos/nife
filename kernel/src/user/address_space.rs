@@ -59,7 +59,7 @@ pub struct AddressSpace {
     /// Whether a hart may have walked these tables.
     pub(super) live: bool,
 
-    /// **Whether this space's image carries the coverage marker** (milestone 781, part 2): set by
+    /// **Whether this space's image carries the coverage marker** (milestone 781 (measure kernel and service coverage under QEMU), part 2): set by
     /// `map_segments_in_band` when a segment holds `coverage_wire::MARKER`, and read by the dump at
     /// the end of the boot. Provisional field name.
     #[cfg_attr(not(feature = "coverage"), allow(dead_code))]

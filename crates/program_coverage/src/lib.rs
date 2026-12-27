@@ -1,9 +1,9 @@
 //! **The entry point wrapper every `components` and `fixtures` program enters through, and the
-//! EL0 half of the coverage dump** (milestone 781, part 2). Under the `coverage` feature an
+//! EL0 (exception level 0) half of the coverage dump** (milestone 781 (measure kernel and service coverage under QEMU), part 2). Under the `coverage` feature an
 //! instrumented program carries a marker the kernel finds at load time, and when the kernel
-//! starts it again with the dump magic in start word 0 it writes its LLVM counters to a host file
-//! through ARM EL0 semihosting and exits. Without the feature this is the same entry macro the
-//! runtime provides, with nothing added.
+//! starts it again with the dump magic in start word 0 it writes its LLVM (Low Level Virtual
+//! Machine) counters to a host file through aarch64 EL0 semihosting and exits. Without the feature
+//! this is the same entry macro the runtime provides, with nothing added.
 //!
 //! Name: provisional, minted 2026-12-27 (UTC) by lane/5360-el0-program-coverage.
 //!
@@ -36,13 +36,13 @@ use core::sync::atomic::{AtomicPtr, AtomicUsize, Ordering};
 pub use user_mode_runtime::ProgramEntry;
 
 #[cfg(feature = "coverage")]
-static DIRECTORY_PTR: AtomicPtr<u8> = AtomicPtr::new(core::ptr::null_mut());
+static DIRECTORY_POINTER: AtomicPtr<u8> = AtomicPtr::new(core::ptr::null_mut());
 #[cfg(feature = "coverage")]
-static DIRECTORY_LEN: AtomicUsize = AtomicUsize::new(0);
+static DIRECTORY_LENGTH_BYTES: AtomicUsize = AtomicUsize::new(0);
 #[cfg(feature = "coverage")]
-static NAME_PTR: AtomicPtr<u8> = AtomicPtr::new(core::ptr::null_mut());
+static NAME_POINTER: AtomicPtr<u8> = AtomicPtr::new(core::ptr::null_mut());
 #[cfg(feature = "coverage")]
-static NAME_LEN: AtomicUsize = AtomicUsize::new(0);
+static NAME_LENGTH_BYTES: AtomicUsize = AtomicUsize::new(0);
 
 /// **Remember the host directory and this program's name for a later dump.**
 ///
@@ -59,11 +59,11 @@ static NAME_LEN: AtomicUsize = AtomicUsize::new(0);
 pub fn install(directory: &'static str, name: &'static str) {
     #[cfg(feature = "coverage")]
     {
-        DIRECTORY_PTR.store(directory.as_ptr().cast_mut(), Ordering::Relaxed);
-        DIRECTORY_LEN.store(directory.len(), Ordering::Relaxed);
-        NAME_PTR.store(name.as_ptr().cast_mut(), Ordering::Relaxed);
-        NAME_LEN.store(name.len(), Ordering::Relaxed);
-        core::hint::black_box(&NIFE_PROGRAM_COVERAGE_MARKER);
+        DIRECTORY_POINTER.store(directory.as_ptr().cast_mut(), Ordering::Relaxed);
+        DIRECTORY_LENGTH_BYTES.store(directory.len(), Ordering::Relaxed);
+        NAME_POINTER.store(name.as_ptr().cast_mut(), Ordering::Relaxed);
+        NAME_LENGTH_BYTES.store(name.len(), Ordering::Relaxed);
+        core::hint::black_box(&PROGRAM_COVERAGE_MARKER);
     }
     #[cfg(not(feature = "coverage"))]
     {
@@ -74,7 +74,7 @@ pub fn install(directory: &'static str, name: &'static str) {
 /// Whether start word 0 asks this program to dump its coverage instead of running.
 ///
 /// Name: provisional, minted 2026-12-27 (UTC) by lane/5360-el0-program-coverage.
-pub fn dump_requested(word0: u64) -> bool {
+pub fn is_dump_requested(word0: u64) -> bool {
     #[cfg(feature = "coverage")]
     {
         word0 == coverage_wire::DUMP_MAGIC
@@ -126,25 +126,30 @@ pub fn dump_and_exit(id: u64) -> ! {
 #[cfg(feature = "coverage")]
 #[used]
 #[unsafe(no_mangle)]
-pub static NIFE_PROGRAM_COVERAGE_MARKER: [u8; 32] = coverage_wire::MARKER;
+pub static PROGRAM_COVERAGE_MARKER: [u8; 32] = coverage_wire::MARKER;
 
 #[cfg(all(feature = "coverage", target_arch = "aarch64"))]
 fn stored_strings() -> Option<(&'static str, &'static str)> {
-    let directory_ptr = DIRECTORY_PTR.load(Ordering::Relaxed);
-    let directory_len = DIRECTORY_LEN.load(Ordering::Relaxed);
-    let name_ptr = NAME_PTR.load(Ordering::Relaxed);
-    let name_len = NAME_LEN.load(Ordering::Relaxed);
-    if directory_ptr.is_null() || directory_len == 0 || name_ptr.is_null() || name_len == 0 {
+    let directory_pointer = DIRECTORY_POINTER.load(Ordering::Relaxed);
+    let directory_len = DIRECTORY_LENGTH_BYTES.load(Ordering::Relaxed);
+    let name_pointer = NAME_POINTER.load(Ordering::Relaxed);
+    let name_len = NAME_LENGTH_BYTES.load(Ordering::Relaxed);
+    if directory_pointer.is_null() || directory_len == 0 || name_pointer.is_null() || name_len == 0
+    {
         return None;
     }
     // SAFETY: `install` stored pointers to `'static` string literals with their matching lengths,
     // before any program entry ran, and the dump thread is the only reader.
     let directory = unsafe {
-        core::str::from_utf8(core::slice::from_raw_parts(directory_ptr, directory_len)).ok()?
+        core::str::from_utf8(core::slice::from_raw_parts(
+            directory_pointer,
+            directory_len,
+        ))
+        .ok()?
     };
     // SAFETY: as above for the program's name.
     let name =
-        unsafe { core::str::from_utf8(core::slice::from_raw_parts(name_ptr, name_len)).ok()? };
+        unsafe { core::str::from_utf8(core::slice::from_raw_parts(name_pointer, name_len)).ok()? };
     Some((directory, name))
 }
 
@@ -178,6 +183,8 @@ macro_rules! program_entry {
     ($entry:path) => {
         /// The process entry point `program_entry!` writes, the symbol the link script's
         /// `ENTRY(_start)` reads.
+        ///
+        /// Name: provisional, minted 2026-12-27 (UTC) by lane/5360-el0-program-coverage.
         #[cfg(any(not(target_arch = "x86_64"), kani))]
         #[unsafe(no_mangle)]
         pub extern "C" fn _start(arg0: u64, arg1: u64, arg2: u64, arg3: u64) -> ! {
@@ -185,7 +192,7 @@ macro_rules! program_entry {
                 option_env!("NIFE_PROGRAM_COVERAGE_DIRECTORY").unwrap_or(""),
                 env!("CARGO_BIN_NAME"),
             );
-            if $crate::dump_requested(arg0) {
+            if $crate::is_dump_requested(arg0) {
                 $crate::dump_and_exit(arg1)
             }
             $crate::ProgramEntry::enter($entry, [arg0, arg1, arg2, arg3])
@@ -197,7 +204,7 @@ macro_rules! program_entry {
                 option_env!("NIFE_PROGRAM_COVERAGE_DIRECTORY").unwrap_or(""),
                 env!("CARGO_BIN_NAME"),
             );
-            if $crate::dump_requested(arg0) {
+            if $crate::is_dump_requested(arg0) {
                 $crate::dump_and_exit(arg1)
             }
             $crate::ProgramEntry::enter($entry, [arg0, arg1, arg2, arg3])
@@ -218,19 +225,19 @@ macro_rules! program_entry {
 
 #[cfg(all(feature = "coverage", target_arch = "aarch64"))]
 mod channel {
-    //! A file on the host, opened and written through ARM EL0 semihosting.
+    //! A file on the host, opened and written through aarch64 EL0 semihosting.
 
-    const SYS_OPEN: u64 = 0x01;
-    const SYS_CLOSE: u64 = 0x02;
-    const SYS_WRITE: u64 = 0x05;
+    const OPEN_OPERATION: u64 = 0x01;
+    const WRITE_OPERATION: u64 = 0x05;
+    const CLOSE_OPERATION: u64 = 0x02;
     const OPEN_WRITE_BINARY: u64 = 5;
 
-    /// A host file handle from `SYS_OPEN`, closed when dropped.
+    /// A host file handle from `OPEN_OPERATION`, closed when dropped.
     pub(super) struct HostFile(u64);
 
     impl HostFile {
-        /// Create `path` on the host for writing binary, truncating it. The copy is NUL-terminated
-        /// and the host is given the length without the NUL.
+        /// Create `path` on the host for writing binary, truncating it. The copy is null
+        /// (NUL)-terminated and the host is given the length without the NUL.
         pub(super) fn create(path: &str) -> Option<Self> {
             let bytes = path.as_bytes();
             if bytes.len() >= 513 {
@@ -244,21 +251,21 @@ mod channel {
                 OPEN_WRITE_BINARY,
                 bytes.len() as u64,
             ];
-            let handle = call(SYS_OPEN, block.as_ptr() as u64);
+            let handle = call(OPEN_OPERATION, block.as_ptr() as u64);
             (handle as i64 != -1).then_some(Self(handle))
         }
 
         /// Write all of `bytes`, true only when the host reports zero bytes unwritten.
         pub(super) fn write(&mut self, bytes: &[u8]) -> bool {
             let block = [self.0, bytes.as_ptr() as u64, bytes.len() as u64];
-            call(SYS_WRITE, block.as_ptr() as u64) == 0
+            call(WRITE_OPERATION, block.as_ptr() as u64) == 0
         }
     }
 
     impl Drop for HostFile {
         fn drop(&mut self) {
             let block = [self.0];
-            call(SYS_CLOSE, block.as_ptr() as u64);
+            call(CLOSE_OPERATION, block.as_ptr() as u64);
         }
     }
 
