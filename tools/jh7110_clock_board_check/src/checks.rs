@@ -114,7 +114,16 @@ pub(crate) fn run(hart: u64, device_tree: u64) {
         ));
     }
 
-    // Issue 49, first: power the two domains on, and show each window then answers.
+    // Issues 32 and 33: gmac0 answers a bring-up, a teardown and a second bring-up.
+    gmac0_cycle(&mut windows);
+    // Issue 32: the SD/MMC slots and the PCIe system plan.
+    sys_plan(&mut windows, "sd0", SD_IO_BRING_UP[0]);
+    sys_plan(&mut windows, "sd1", SD_IO_BRING_UP[1]);
+    sys_plan(&mut windows, "pcie", PCI_EXPRESS_SYSTEM_BRING_UP);
+    // The SYS rates as firmware and the plans above left them, before anything can stall.
+    rates(&mut windows, Rates::System);
+
+    // Issue 49, last because a stall here costs everything after it: power the two domains on, and show each window then answers.
     pmu_power(&mut windows, "isp", PD_ISP_MASK, hertz);
     // Each window hangs the bus on a read until its SYS parents are up.
     sys_plan(
@@ -127,18 +136,12 @@ pub(crate) fn run(hart: u64, device_tree: u64) {
     sys_plan(&mut windows, "vout_system_1", VIDEO_OUTPUT_SYSTEM_BRING_UP);
     window_probe(&mut windows, WindowId::VideoOutput, "vout", 18);
 
-    // Issues 32 and 33: gmac0 answers a bring-up, a teardown and a second bring-up.
-    gmac0_cycle(&mut windows);
-    // Issue 32: the SD/MMC slots and the PCIe system plan.
-    sys_plan(&mut windows, "sd0", SD_IO_BRING_UP[0]);
-    sys_plan(&mut windows, "sd1", SD_IO_BRING_UP[1]);
-    sys_plan(&mut windows, "pcie", PCI_EXPRESS_SYSTEM_BRING_UP);
     // Issues 49 and 33: the ISP and VOUT pipelines, up, down and up again.
     isp_vout_pipelines(&mut windows);
 
     ungated_readings(&mut windows);
     device_ids(&mut windows);
-    rates(&mut windows);
+    rates(&mut windows, Rates::IspVout);
 
     record(format_args!("end complete=1"));
 }
@@ -330,6 +333,9 @@ fn gate_start<D>(
             Step::EnableClock(clock) | Step::SelectParent { clock, .. } => {
                 if let Some(offset) = domain.clock_offset(*clock) {
                     let word = windows.read(id, offset);
+                    record(format_args!(
+                        "gate_step plan={plan} clock_offset={offset:#x} word={word:#010x}"
+                    ));
                     windows.write(id, offset, word & !CLOCK_ENABLE);
                     done += 1;
                 }
@@ -337,6 +343,10 @@ fn gate_start<D>(
             Step::DeassertReset(reset) => {
                 if let Some(bit) = domain.reset_bit(*reset) {
                     let word = windows.read(id, bit.assert_offset);
+                    record(format_args!(
+                        "gate_step plan={plan} assert_offset={:#x} mask={:#010x} word={word:#010x}",
+                        bit.assert_offset, bit.mask
+                    ));
                     windows.write(id, bit.assert_offset, word | bit.mask);
                     done += 1;
                 }
@@ -763,12 +773,19 @@ fn device_ids(windows: &mut Windows) {
     ));
 }
 
+/// Which half of [`rates`] to read: the ISP and VOUT words hang the bus before their domains are up.
+#[derive(Clone, Copy, PartialEq)]
+enum Rates {
+    System,
+    IspVout,
+}
+
 /// Issue 36's board half: the SYS, STG, always-on, ISP and VOUT clock words as firmware left
 /// them, PLL2's rate from its syscon words, and `clock_hertz` for the oscillator and PLL2
 /// rooted SYS chain (`bus_root`, `nocstg_bus`, `axi_cfg0`, `stg_axiahb`, `ahb0`, `apb_bus`)
 /// and for ISP and VOUT clocks through their SYS parents. Each candidate prints its raw word,
 /// divider and multiplexer beside the rate, or the refusal kind.
-fn rates(windows: &mut Windows) {
+fn rates(windows: &mut Windows, which: Rates) {
     let mut system_words = [0u32; SYSTEM_CLOCKS];
     for (index, word) in system_words.iter_mut().enumerate() {
         *word = windows.read(WindowId::System, (index as u32) * 4);
@@ -782,12 +799,16 @@ fn rates(windows: &mut Windows) {
         *word = windows.read(WindowId::AlwaysOn, (index as u32) * 4);
     }
     let mut isp_words = [0u32; IMAGE_SIGNAL_PROCESSOR_CLOCKS];
-    for (index, word) in isp_words.iter_mut().enumerate() {
-        *word = windows.read(WindowId::ImageSignalProcessor, (index as u32) * 4);
+    if which == Rates::IspVout {
+        for (index, word) in isp_words.iter_mut().enumerate() {
+            *word = windows.read(WindowId::ImageSignalProcessor, (index as u32) * 4);
+        }
     }
     let mut vout_words = [0u32; VIDEO_OUTPUT_CLOCKS];
-    for (index, word) in vout_words.iter_mut().enumerate() {
-        *word = windows.read(WindowId::VideoOutput, (index as u32) * 4);
+    if which == Rates::IspVout {
+        for (index, word) in vout_words.iter_mut().enumerate() {
+            *word = windows.read(WindowId::VideoOutput, (index as u32) * 4);
+        }
     }
 
     let syscon_2c = windows.read(WindowId::SystemController, 0x2c);
@@ -819,15 +840,18 @@ fn rates(windows: &mut Windows) {
     let mut source_rates = ClockSourceRates::new(OSCILLATOR_HERTZ);
     source_rates.phase_locked_loop_2_hertz = pll2_hertz;
 
-    for index in [5u32, 6, 7, 8, 9, 11] {
-        price_clock(
-            "sys",
-            index,
-            system_words[index as usize],
-            RateClock::System(index),
-            &words,
-            &source_rates,
-        );
+    if which == Rates::System {
+        for index in [5u32, 6, 7, 8, 9, 11] {
+            price_clock(
+                "sys",
+                index,
+                system_words[index as usize],
+                RateClock::System(index),
+                &words,
+                &source_rates,
+            );
+        }
+        return;
     }
     for index in [0u32, 1, 6, 8] {
         price_clock(

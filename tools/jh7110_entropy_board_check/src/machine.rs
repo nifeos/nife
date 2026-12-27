@@ -71,8 +71,9 @@ hart_lottery:
 extern "C" fn board_check_main(hart: u64, device_tree: u64) -> ! {
     #[cfg(all(feature = "self_reset", not(feature = "model")))]
     {
-        let armed = u32::from(crate::watchdog::arm(device_tree));
-        crate::console::record(format_args!("watchdog armed={armed}"));
+        let source = crate::watchdog::arm(device_tree);
+        let armed = u32::from(source != "none");
+        crate::console::record(format_args!("watchdog armed={armed} source={source}"));
     }
     crate::checks::run(hart, device_tree);
     park()

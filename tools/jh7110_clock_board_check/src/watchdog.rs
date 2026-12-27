@@ -10,12 +10,22 @@
 use core::sync::atomic::{AtomicUsize, Ordering};
 
 use jh7110_watchdog::{Access, CORE_CLOCK_HERTZ};
-use watchdog_clocks::{CLOCK_ENABLE, SYSTEM, SYSTEM_WINDOW, Step};
+use watchdog_clocks::{CLOCK_ENABLE, ClockId, ResetId, SYSTEM, SYSTEM_WINDOW, Step, System};
 
 /// Silence this long resets the board.
 const HANG_SECONDS: u64 = 300;
 /// The wait after the last record, long enough for the UART to drain.
 const END_SECONDS: u64 = 2;
+
+/// The block's window on a JH7110, and the SYS clocks and resets its mainline tree node names, for
+/// a tree the watchdog crate does not accept.
+const FALLBACK_BASE: u64 = 0x1307_0000;
+const FALLBACK_STEPS: [Step<System>; 4] = [
+    Step::EnableClock(ClockId::new(122)),
+    Step::EnableClock(ClockId::new(123)),
+    Step::DeassertReset(ResetId::new(109)),
+    Step::DeassertReset(ResetId::new(110)),
+];
 
 /// The watchdog's physical base once it is armed, zero before. Paging is off, so it is the address.
 static BASE: AtomicUsize = AtomicUsize::new(0);
@@ -47,21 +57,29 @@ fn arm_for(base: usize, seconds: u64) -> bool {
     true
 }
 
-/// Start the watchdog's clocks and arm it, from the tree `booti` passed. `false` leaves the run
-/// unguarded, and the payload parks at its end as it does without the feature.
-pub(crate) fn arm(device_tree: u64) -> bool {
+/// Start the watchdog's clocks and arm it. Answers where the description came from, `tree` or
+/// `fallback`, or `none` if the counter is not running, which leaves the run unguarded.
+pub(crate) fn arm(device_tree: u64) -> &'static str {
     // SAFETY: `booti` passes the blob's physical address and paging is off; `from_pointer` checks
     // the magic before it trusts the length.
     let tree = unsafe { watchdog_tree::DeviceTreeBlob::from_pointer(device_tree as *const u8) };
-    let Ok(Some(found)) = tree.map(|t| jh7110_watchdog::discover(&t).ok().flatten()) else {
-        return false;
+    let found = tree
+        .ok()
+        .and_then(|t| jh7110_watchdog::discover(&t).ok().flatten());
+    let (source, base, plan) = match &found {
+        Some(f) => (
+            "tree",
+            f.base_physical_address(),
+            f.clocks_and_resets().plan().steps(),
+        ),
+        None => ("fallback", FALLBACK_BASE, &FALLBACK_STEPS[..]),
     };
     let location = SYSTEM_WINDOW.fallback();
-    for step in found.clocks_and_resets().plan().steps() {
+    for step in plan {
         match *step {
             Step::EnableClock(clock) => {
                 let Some(address) = SYSTEM.clock_physical_address(&location, clock) else {
-                    return false;
+                    return "none";
                 };
                 let word = address as *mut u32;
                 // SAFETY: a word the SYS domain dedicates to this one clock, inside its window.
@@ -69,21 +87,33 @@ pub(crate) fn arm(device_tree: u64) -> bool {
             }
             Step::DeassertReset(reset) => {
                 let Some(line) = SYSTEM.reset_bit_physical_addresses(&location, reset) else {
-                    return false;
+                    return "none";
                 };
                 let word = line.assert_physical_address as *mut u32;
                 // SAFETY: as above; only this line's bit of the assert word changes.
                 unsafe { word.write_volatile(word.read_volatile() & !line.mask) };
             }
-            _ => return false,
+            _ => return "none",
         }
     }
-    let base = found.base_physical_address() as usize;
-    let armed = arm_for(base, HANG_SECONDS);
-    if armed {
-        BASE.store(base, Ordering::Relaxed);
+    let base = base as usize;
+    if !arm_for(base, HANG_SECONDS) || !counting(base) {
+        return "none";
     }
-    armed
+    BASE.store(base, Ordering::Relaxed);
+    source
+}
+
+/// Whether the count goes down, read twice about a thousand ticks of the `time` CSR apart.
+fn counting(base: usize) -> bool {
+    let count = (base + jh7110_watchdog::REMAINING_COUNT_REGISTER as usize) as *const u32;
+    // SAFETY: as `walk`: the armed watchdog's window.
+    let first = unsafe { count.read_volatile() };
+    let start = crate::machine::ticks();
+    while crate::machine::ticks() - start < 1_000 {}
+    // SAFETY: as above.
+    let second = unsafe { count.read_volatile() };
+    second < first
 }
 
 /// Restart the count. Nothing before `arm` succeeds.
