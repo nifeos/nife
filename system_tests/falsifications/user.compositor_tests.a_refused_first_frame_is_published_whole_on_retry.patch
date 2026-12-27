@@ -6,7 +6,8 @@ The defect: the published rectangle is selected by `self.seq == 0` again instead
 control page's `ACKNOWLEDGED` word being 0.
 
 Expected to fail: the `assert_eq!` that the last flush equals `SCENE[0].rect()`, against the 70 by
-52 grid flush.
+52 grid flush. Measured 2026-12-27 (UTC): red, exit 1, with `left: 228717209485328` against
+`right: 228717746356240`.
 
 diff --git a/components/src/display_terminal.rs b/components/src/display_terminal.rs
 --- a/components/src/display_terminal.rs

@@ -6,7 +6,8 @@ The defect: on a refused `COMMIT`, the `refused_commits == 0` branch sets `self.
 well as setting `self.refused_commits = 1`, so the next `COMMIT` carries only the new glyph row.
 
 Expected to fail: the last-flush `assert_eq!` on `flushed.y()` against `SCENE[0].rect().y as u32`
-and on `flushed.height()` against `2 * video_terminal::CELL_H`.
+and on `flushed.height()` against `2 * video_terminal::CELL_H`. Measured 2026-12-27 (UTC): red,
+exit 1, at `flushed.y()` with `left: 52` against `right: 26`; the height assertion is not reached.
 
 diff --git a/components/src/display_terminal.rs b/components/src/display_terminal.rs
 --- a/components/src/display_terminal.rs

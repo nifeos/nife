@@ -5,7 +5,8 @@ Architecture: aarch64
 The defect: the second consecutive refused `COMMIT` calls `die(E_MODE)` instead of `die(E_PRESENT)`.
 
 Expected to fail: the `assert_eq!` on the report word, which reports `E_MODE` instead of
-`E_PRESENT`.
+`E_PRESENT`. Measured 2026-12-27 (UTC): red, exit 1, the terminal reported
+`0xdead000000000006` where `E_PRESENT` is expected.
 
 diff --git a/components/src/display_terminal.rs b/components/src/display_terminal.rs
 --- a/components/src/display_terminal.rs
