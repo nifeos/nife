@@ -340,8 +340,9 @@ impl Wiring {
             None => cells,
         };
         self.pending = Some(d);
-        // The whole surface is published until a frame has been acknowledged, so the first frame's
-        // strip outside the grid is repainted; afterwards the published rectangle is the damage.
+        // The whole surface is published until a frame has been acknowledged, so a refused first
+        // frame's strip outside the grid is published again; afterwards the published rectangle is
+        // the damage.
         let (x, y, w, h) = if rd32(CTL_VA + control_page::ACKNOWLEDGED_OFFSET_BYTES as u64) == 0 {
             (0, 0, self.surface.0, self.surface.1)
         } else {
