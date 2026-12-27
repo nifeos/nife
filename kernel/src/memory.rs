@@ -11,7 +11,7 @@
 use device_tree_blob::Region;
 #[cfg(not(target_arch = "x86_64"))] // the device-tree front end
 use machine_discovery::root_register_regions;
-use memory_address_kinds::PhysicalMemoryAddress;
+use memory_address_kinds::{PhysicalMemoryAddress, VirtualCpuAddress};
 use page_frames::{FRAME_BYTES, PageFrame, PageFrameAllocator, Stats};
 
 use crate::arch::mmu::{phys_to_virt, virt_to_phys};
@@ -1574,14 +1574,14 @@ pub(crate) fn image_start() -> u64 {
     unsafe extern "C" {
         static __image_start: core::ffi::c_void;
     }
-    virt_to_phys((&raw const __image_start) as u64)
+    virt_to_phys(VirtualCpuAddress::new((&raw const __image_start) as u64)).get()
 }
 
 pub(crate) fn image_end() -> u64 {
     unsafe extern "C" {
         static __image_end: core::ffi::c_void;
     }
-    virt_to_phys((&raw const __image_end) as u64)
+    virt_to_phys(VirtualCpuAddress::new((&raw const __image_end) as u64)).get()
 }
 
 fn align_up(value: u64, to: u64) -> u64 {

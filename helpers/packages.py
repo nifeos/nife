@@ -248,7 +248,7 @@ def cargo_crates(texts, tracked):
                         target = os.path.normpath(os.path.join(directory, spec['path']))
                         links.append((dep, spec.get('package', dep), target, kind))
                     elif isinstance(spec, dict) and 'git' in spec:
-                        # A crate that left the tree, pinned by rev. It has no directory and no
+                        # A crate that left the tree, pinned by tag or rev. It has no directory and no
                         # package here, so the boundary checks pass over it, but a server still
                         # links it, which the subtree-grants check below reads.
                         links.append((dep, spec.get('package', dep), None, kind))

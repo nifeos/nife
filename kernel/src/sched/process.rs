@@ -10,6 +10,8 @@
 //!
 //! Name: provisional (milestone 812's lane, 2026-10-10 UTC).
 
+use memory_address_kinds::VirtualCpuAddress;
+
 use super::{
     Binder, IPC_TABLES, IpcTables, ProcessPageAddress, RendezvousId, State, Thread, ThreadId,
     deliver_death, finish_blocked_resident, process_entry, strand_callers_in,
@@ -728,8 +730,9 @@ fn member_of_doomed(processes: &ProcessTable, t: &Thread, base: u64, end_: u64) 
 
 /// [`member_of_doomed`], for a thread whose own page is outside `[base, end)`.
 fn elsewhere(processes: &ProcessTable, t: &Thread, base: u64, end_: u64) -> bool {
-    !(base..end_).contains(&crate::arch::mmu::virt_to_phys(t as *const Thread as u64))
-        && member_of_doomed(processes, t, base, end_)
+    !(base..end_).contains(
+        &crate::arch::mmu::virt_to_phys(VirtualCpuAddress::new(t as *const Thread as u64)).get(),
+    ) && member_of_doomed(processes, t, base, end_)
 }
 
 /// Can `t` never run again, with no core standing on it and no reaper holding it?

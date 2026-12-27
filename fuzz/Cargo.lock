@@ -77,7 +77,7 @@ dependencies = [
 [[package]]
 name = "byte_glob"
 version = "0.1.0-pre.3"
-source = "git+https://github.com/partsfoundry/byte_glob?rev=5e580786338eaab536f8c1aadaef17df7dcff3cc#5e580786338eaab536f8c1aadaef17df7dcff3cc"
+source = "git+https://github.com/partsfoundry/byte_glob?tag=v0.1.0-pre.3#5e580786338eaab536f8c1aadaef17df7dcff3cc"
 
 [[package]]
 name = "byteorder"
@@ -340,7 +340,7 @@ checksum = "85fe30b1643321789bf8fc693e9a903a0984bf695b8f44c9e45fb387739f2077"
 [[package]]
 name = "jh7110_entropy"
 version = "0.3.0-pre.4"
-source = "git+https://github.com/partsfoundry/jh7110_entropy?rev=d7ec947cdb0634fbf09bb00be4f3af71eed19246#d7ec947cdb0634fbf09bb00be4f3af71eed19246"
+source = "git+https://github.com/partsfoundry/jh7110_entropy?tag=v0.3.0-pre.4#d7ec947cdb0634fbf09bb00be4f3af71eed19246"
 
 [[package]]
 name = "jh7110_pci_express"
