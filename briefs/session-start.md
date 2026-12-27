@@ -66,13 +66,13 @@ work loses it, and nothing watches for that, so commit and push before every pau
 [`notes/merge-queue.md`](https://github.com/nifeos/record/blob/main/notes/merge-queue.md) has the workflows, the plist, the tested premise they rest on, the cadence
 costs calef accepted, and a `BUGS` section honest that nothing reports a watcher's death.
 
-## 2. Read what they already found, the `needs-maintainer` label first
+## 2. Read what they already found, the `needs-orchestrator` label first
 
 A running watcher is not the same as a watcher that has been read, and this is the half that gets
 skipped. A watcher that reported at 03:00 and a session that opens at 09:00 never meet unless
 somebody goes looking. So the drain leaves its findings where one command finds them:
 
-    gh api --paginate 'repos/nifeos/nife/issues?labels=needs-maintainer&state=all' \
+    gh api --paginate 'repos/nifeos/nife/issues?labels=needs-orchestrator&state=all' \
         --jq '.[] | [.number, (if .pull_request then "pr" else "issue" end), .state, .title] | @tsv'
 
 Every item in that list is yours before any lane is briefed. It holds pull requests and issues
@@ -183,7 +183,7 @@ watched in its own repository). Then start, or leave running:
     python3 helpers/runwatch.py &   # per-lane run watcher: exits when a lane's runs all finish
     python3 helpers/nanny.py &      # merge-queue watcher: exits on the first event needing you
 
-`nanny.py` also exits when a pull request newly carries `needs-maintainer`, so a running session
+`nanny.py` also exits when a pull request newly carries `needs-orchestrator`, so a running session
 is woken by the label rather than finding it at the next start. Before ending a turn that leaves no
 watcher running, read the label list once more; a labeled pull request is left for the next
 session only on purpose, and said so.
@@ -233,7 +233,7 @@ leave it because it looks harmless.
   that is not a red trunk. Report it with the number or the run link. Do not reload the job or
   re-run the workflow repeatedly hoping it takes; something is failing and that status is the only
   evidence you have of what.
-- Anything the survey reports that is not a rebase, a failing check, a `needs-maintainer` cause, or
+- Anything the survey reports that is not a rebase, a failing check, a `needs-orchestrator` cause, or
   a `needs-architect` hold.
   Say what you saw and stop.
 
@@ -252,7 +252,7 @@ leave it because it looks harmless.
 - Nothing measures whether a session actually runs this. There is no gate, no log, and no record
   that a session started; the honest position is that this is rung three of the constitution's
   ladder, a written record for whoever opens it.
-- The `needs-maintainer` label waits for a session. With none running, an ejected or conflicting
+- The `needs-orchestrator` label waits for a session. With none running, an ejected or conflicting
   pull request waits too, which is slower than the drain's old re-arm and is not calef's job. The
   label is rung two (the drain sets it without being remembered); reading it is rung three.
 - Steps 2 and 3 are the same instruction split across two files, deliberately, and that split

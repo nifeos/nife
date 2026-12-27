@@ -86,7 +86,7 @@ check() { # <expected status> <expected posts> <what>  (runs call, sets out)
 	fi
 }
 comments() { # <epoch> <group> <user type> -> one comment
-	printf '{"body":"x\\n<!-- needs-maintainer:no-runs-seen %s %s -->","user":{"type":"%s"}}' "$2" "$1" "$3"
+	printf '{"body":"x\\n<!-- needs-orchestrator:no-runs-seen %s %s -->","user":{"type":"%s"}}' "$2" "$1" "$3"
 }
 extract no_runs_since "$here/merge-drain.sh" "$tmp/fn.sh"
 

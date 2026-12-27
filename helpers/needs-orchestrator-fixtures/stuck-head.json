@@ -278,7 +278,7 @@
                 {
                   "createdAt": "2026-10-07T17:30:00Z",
                   "url": "c",
-                  "body": "stuck earlier\n\n<!-- needs-maintainer:stuck-head-requeue:G1860A -->"
+                  "body": "stuck earlier\n\n<!-- needs-orchestrator:stuck-head-requeue:G1860A -->"
                 }
               ]
             },
@@ -324,7 +324,7 @@
           "labels": {
             "nodes": [
               {
-                "name": "needs-maintainer"
+                "name": "needs-orchestrator"
               }
             ]
           }

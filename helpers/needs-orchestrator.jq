@@ -1,11 +1,11 @@
-# helpers/needs-maintainer.jq: which pull requests a maintainer session must pick up, and why.
+# helpers/needs-orchestrator.jq: which pull requests the orchestrator session must pick up, and why.
 #
 # Milestone 727 (a queue eviction goes to a maintainer session), number provisional. calef's ruling
 # on #1564, 2026-10-03 UTC: "I don't want the job of watching the queue." That day he was the
 # queue's only working detector, while the drain re-armed and re-queued on his behalf and commented
 # where nobody looked. So the drain stopped acting on the queue, and this decides the one thing it
-# still owes: a label, `needs-maintainer` (name provisional), on a pull request a maintainer
-# session must pick up, so the session finds it in the `needs-maintainer` listing
+# still owes: a label, `needs-orchestrator` (name provisional), on a pull request the orchestrator
+# session must pick up, so the session finds it in the `needs-orchestrator` listing
 # (briefs/session-start.md) and not by watching. Nothing here arms, enqueues or re-queues; it only names.
 #
 # Sixteen causes, each a fact nothing else reports to anyone:
@@ -33,7 +33,7 @@
 #             `blocked` and makes it a draft, and `blocked` holds nothing, so an armed pull request
 #             merges unruled once its checks pass. Held labels (`needs-architect`, `held-by-lane`,
 #             `held-for-red-trunk`) fail the required `architect hold` check, so this skips them. It
-#             only flags and adds no `needs-architect`, so a maintainer must make it a draft before
+#             only flags and adds no `needs-architect`, so the orchestrator must make it a draft before
 #             its checks pass.
 #   off-main  ready, not armed, and based on a branch other than `main`, for `$minutes` since it
 #             was opened or marked ready. The merge queue drains `main` only, so nothing will ever
@@ -95,13 +95,13 @@
 #             further back). calef, #1833, 2026-12-02 UTC, option C. #1824 sat at the head of the queue from 16:38 to 19:42 UTC on 2026-10-07: its
 #             runs were done by 17:01, CI and verify `failure` with every listed job green, so a
 #             required check never posted and GitHub neither merged nor ejected it, and everything
-#             behind it waited until the maintainer dequeued it by hand. The shell splices each
+#             behind it waited until the orchestrator dequeued it by hand. The shell splices each
 #             `AWAITING_CHECKS` entry's verdict (helpers/stuck-head.jq) into the entry as
 #             `stuckHead`. **The one cause the drain acts on.** calef ruled on #1833 (2026-10-07 UTC)
 #             that the drain recovers a stuck head itself, a narrow exception to #1564: the FIRST
 #             stall of a pull request is `stuck-head-requeue`, which carries no label and makes the
 #             shell dequeue the entry and enqueue it again at the back. A SECOND stall (the drain's
-#             own earlier `needs-maintainer:stuck-head-requeue` comment is on the pull request) is plain
+#             own earlier `needs-orchestrator:stuck-head-requeue` comment is on the pull request) is plain
 #             `stuck-head`: label and comment, no re-queue. Keyed on the group's head commit, so
 #             every stall gets its own comment. Do not extend this to another cause.
 #   hold-no-ask, surface-no-hold   the architect queue's invariant broken
@@ -151,14 +151,14 @@
 # and one per orphan branch that never had a pull request, for the shell to open a draft for:
 #   { number: null, branch, action: "adopt", causes: [ { cause: "orphan", ... } ] }
 #
-# helpers/needs-maintainer-selftest.sh feeds recorded responses through this; script/lint-fleet runs it.
+# helpers/needs-orchestrator-selftest.sh feeds recorded responses through this; script/lint-fleet runs it.
 
 # The label `helpers/ci_job_times.py sync` puts on a job's tracking issue (milestone 808). The name
 # is provisional; that script holds the same string and the selftest checks they agree.
 def nm_budget_label: "near-budget";
 
 # An open tracking issue for a job near its budget. Closed ones carry no cause, so a closed issue
-# still wearing `needs-maintainer` (found by the search for labeled, closed items) is cleared.
+# still wearing `needs-orchestrator` (found by the search for labeled, closed items) is cleared.
 def nm_budget:
   select(([.labels.nodes[]?.name] | index(nm_budget_label)) != null and (.state // "OPEN") == "OPEN")
   | { cause: "budget", key: "\(.number)@\(.createdAt)", opened: .createdAt, url: (.url // null),
@@ -203,7 +203,7 @@ def nm_orphan_hours: 2;
 
 # The line the shell writes into a draft it opened for an orphan branch, followed by the head it
 # adopted and ` -->`. The draft keeps the `orphan` cause only while its head is still that one.
-def nm_orphan_marker: "<!-- needs-maintainer:orphan adopted ";
+def nm_orphan_marker: "<!-- needs-orchestrator:orphan adopted ";
 
 def nm_parked($labels): ($labels | index(nm_parked_label)) != null;
 
@@ -230,7 +230,7 @@ def nm_orphan_adopted:
   | select(.isDraft == true and .isCrossRepository == false)
   | nm_unheld
   | select(nm_parked([.labels.nodes[].name]) | not)
-  | ((.body // "") | capture("<!-- needs-maintainer:orphan adopted (?<oid>[0-9a-f]{40}) -->").oid) as $oid
+  | ((.body // "") | capture("<!-- needs-orchestrator:orphan adopted (?<oid>[0-9a-f]{40}) -->").oid) as $oid
   | select($oid == $pr.headRefOid)
   | { cause: "orphan", key: $oid, branch: .headRefName, head: $oid,
       since: (.commits.nodes[-1].commit.committedDate // null), shape: "adopted" };
@@ -301,7 +301,7 @@ def nm_off_main($now; $minutes; $blockers):
 # `blocked` holds nothing, so an armed pull request merges unruled once its checks pass. Held
 # labels (`needs-architect`, `held-by-lane`, `held-for-red-trunk`) fail the required
 # `architect hold` check, so this skips them. It only flags: the drain adds `needs-architect`
-# only for `surface-no-hold`, so an armed pull request still merges if the maintainer does not
+# only for `surface-no-hold`, so an armed pull request still merges if the orchestrator does not
 # make it a draft before its checks pass.
 def nm_ask_not_draft:
   oq_open as $ask
@@ -340,10 +340,10 @@ def nm_stale_draft($now; $blockers):
 # lane that labels and then asks, or asks and then labels, is not caught between the two.
 #
 # The repair is asymmetric, by the ruling on #1792, 2026-10-06 (UTC): `surface-no-hold` sets `hold`,
-# and the shell ADDS `needs-architect` itself, without `needs-maintainer`: a wrong add costs calef a
+# and the shell ADDS `needs-architect` itself, without `needs-orchestrator`: a wrong add costs calef a
 # glance. `hold-no-ask` only flags: a wrong removal could let a pull request merge without his
-# ruling, which cannot be undone, so a maintainer checks before the label comes off. Nothing here
-# ever removes `needs-architect`; helpers/needs-maintainer-selftest.sh fails if the drain learns to.
+# ruling, which cannot be undone, so the orchestrator checks before the label comes off. Nothing here
+# ever removes `needs-architect`; helpers/needs-orchestrator-selftest.sh fails if the drain learns to.
 #
 # There is no ask-without-label cause, because the drain does not add `needs-architect` to an ask:
 # the repository owner reviews the ask and adds the label, or a surface rule does
@@ -449,7 +449,7 @@ def nm_stuck_head($now; $prs):
            and (.stuckHead.completedAt | nm_ts) <= $now - nm_stuck_head_minutes * 60)
   | select((.stuckHead.noRuns // false | not) or .position == 1)
   | ([ $prs[] | select(.number == $e.pullRequest.number) | .comments.nodes[]?
-       | select(.body | contains("needs-maintainer:stuck-head-requeue")) ] | length) as $prior
+       | select(.body | contains("needs-orchestrator:stuck-head-requeue")) ] | length) as $prior
   | { number: .pullRequest.number, labeled: false,
       causes: [ { cause: (if $prior == 0 then "stuck-head-requeue" else "stuck-head" end),
                   key: .headCommit.oid, head: .pullRequest.headRefOid,
@@ -494,8 +494,8 @@ def nm_decide($label; $now; $minutes; $blockers):
   | map({ number: .[0].number, kind: (map(.kind // "pr") | first), labeled: (map(.labeled) | any),
            causes: (map(.causes[]) | unique_by(.cause)) })
   | map(select(.labeled or (.causes | length) > 0))
-  # `hold`: the drain adds `needs-architect` itself. Those causes need no maintainer, so they do not
-  # count toward `needs-maintainer`; an item with only them and no label gets action "hold".
+  # `hold`: the drain adds `needs-architect` itself. Those causes need no orchestrator session, so they do not
+  # count toward `needs-orchestrator`; an item with only them and no label gets action "hold".
   | map(. + { hold: (.causes | any(.cause as $c | nm_hold_causes | index($c) != null)),
               requeue: (.causes | any(.cause as $c | nm_requeue_causes | index($c) != null)),
               flags: (.causes | map(select(.cause as $c | (nm_hold_causes + nm_requeue_causes) | index($c) | not))) })

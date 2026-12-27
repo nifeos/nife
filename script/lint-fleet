@@ -144,11 +144,11 @@ echo "==> the merge queue's admission predicate"
 for t in dead-groups no-runs-since; do
     "$(dirname "$0")/../helpers/under-each-sh.sh" "$(dirname "$0")/../helpers/$t-selftest.sh"
 done
-#     And the needs-maintainer detector (milestone 727 (a queue eviction goes to a maintainer session), provisional): an ejected, conflicting,
-#     stale or unarmed pull request is labelled for a maintainer session and cleared when its cause
+#     And the needs-orchestrator detector (milestone 727 (a queue eviction goes to a maintainer session), provisional): an ejected, conflicting,
+#     stale or unarmed pull request is labelled for the orchestrator session and cleared when its cause
 #     goes, fed a recorded GraphQL response and one fixture per case, no `gh`. It also fails if the
 #     drain arms or enqueues again, which calef ruled out on #1564.
-"$(dirname "$0")/../helpers/needs-maintainer-selftest.sh"
+"$(dirname "$0")/../helpers/needs-orchestrator-selftest.sh"
 #     And the failing-CI flag (provisional name, with helpers/ci-failing.sh): a ready pull request
 #     whose newest run of a required check failed is labelled and commented once per head, and a
 #     failure a later run superseded is not reported. A recorded commit and synthetic cases, no `gh`.
