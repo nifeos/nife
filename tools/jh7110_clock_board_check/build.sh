@@ -4,6 +4,7 @@
 #   tools/jh7110_clock_board_check/build.sh                         # the release Cargo.lock names
 #   tools/jh7110_clock_board_check/build.sh --crate-commit <sha>    # another commit, for one build
 #   tools/jh7110_clock_board_check/build.sh --self-reset            # resets the board when done or hung
+#   tools/jh7110_clock_board_check/build.sh --clock-rate-probe      # measured rates, the UART3 divider and the identification words
 #   tools/jh7110_clock_board_check/build.sh --model                 # the QEMU rehearsal build
 #   tools/jh7110_clock_board_check/build.sh --model --rehearse      # ...and run it under QEMU virt
 #

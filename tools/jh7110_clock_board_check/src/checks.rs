@@ -95,7 +95,8 @@ pub(crate) fn run(hart: u64, device_tree: u64) {
     }
     let model = u32::from(cfg!(feature = "model"));
     record(format_args!(
-        "begin format={FORMAT} model={model} crate_commit={CRATE_COMMIT} git_commit={GIT_COMMIT} hart={hart} device_tree={device_tree:#x} tree_parsed={} timebase_hertz={hertz} timebase_from_tree={hertz_from_tree}",
+        "begin format={FORMAT} model={model} clock_rate_probe={} crate_commit={CRATE_COMMIT} git_commit={GIT_COMMIT} hart={hart} device_tree={device_tree:#x} tree_parsed={} timebase_hertz={hertz} timebase_from_tree={hertz_from_tree}",
+        u32::from(cfg!(feature = "clock_rate_probe")),
         u32::from(tree.is_some()),
     ));
 
