@@ -790,7 +790,8 @@ fn direct_map(
     // Boot time only, never on the IPC path.
     assert!(
         is_nameable(pa_start, pa_end),
-        "{pa_start:#x}..{pa_end:#x} is outside the direct map and the device window; phys_to_virt would alias it"
+        "{pa_start:#x}..{pa_end:#x} is outside the direct map and the device window; \
+         phys_to_virt would give it a thread-stack address or alias it (arch/riscv64/mmu.rs, DIRECT_MAP_LIMIT)"
     );
     let len = (pa_end - pa_start).next_multiple_of(PAGE_SIZE);
     let largest = if flags.is_device() {

@@ -21,6 +21,10 @@
 //! - At most [`STASHED`] deaths wait for their job to be asked about, and the table holds the eight
 //!   background jobs, the foreground one, a pipeline line's four stages and its relay (at most
 //!   fourteen of sixteen, counting a fed line's relay); a ninth background job is not started.
+//! - [`read_stage_line`] ignores a message's badge, so it reads second-stream chunks that the
+//!   diagnostics drain left after `MAXIMUM_OUTPUT_CHUNKS` as the line's output. They count against
+//!   the output ceiling, so a tail stage that never ends its second stream is still cut off. A
+//!   quiet tail's drain has no ceiling; no shipped program makes a quiet tail.
 //!
 //! Name: provisional (milestone 933's lane, 2026-10-27 UTC).
 

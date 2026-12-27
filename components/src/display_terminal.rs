@@ -221,7 +221,8 @@ struct Wiring {
     /// second update before the compositor's next scan does not lose the first.
     pending: Option<video_terminal::CellRect>,
     /// Counts consecutive refused `COMMIT`s in [`MODE_WINDOW`], and resets when a `COMMIT` is
-    /// acknowledged.
+    /// acknowledged. The first refusal keeps the process running with its damage in `pending`; a
+    /// second in a row exits with `E_PRESENT`.
     refused_commits: u8,
     seq: u32,
     /// The surface's size in pixels, which is **not** always a whole number of character cells.
@@ -269,6 +270,9 @@ impl Wiring {
     /// the rectangle into its control page, bumps its sequence, and rings `COMMIT`. A scroll moves
     /// pixels with [`scroll_surface`] and renders only the reported rectangle, then hands onward
     /// the whole surface, because every row on the screen moved.
+    ///
+    /// In [`MODE_WINDOW`], a refused `COMMIT` keeps the process running with its damage in
+    /// `pending`; a second in a row exits with `E_PRESENT`.
     fn present(&mut self) {
         let Some(damage) = term().take_damage() else {
             return;
@@ -340,8 +344,9 @@ impl Wiring {
             None => cells,
         };
         self.pending = Some(d);
-        // The whole surface is published until a frame has been acknowledged, so the first frame's
-        // strip outside the grid is repainted; afterwards the published rectangle is the damage.
+        // The whole surface is published until a frame has been acknowledged, so a refused first
+        // frame's strip outside the grid is published again; afterwards the published rectangle is
+        // the damage.
         let (x, y, w, h) = if rd32(CTL_VA + control_page::ACKNOWLEDGED_OFFSET_BYTES as u64) == 0 {
             (0, 0, self.surface.0, self.surface.1)
         } else {

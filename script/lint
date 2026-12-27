@@ -1633,9 +1633,9 @@ echo "==> crate reviews keep one closed set of finding states"
 # there were TEN, including a whole crate's worth in `moho_abi` where nested modules linked crate-root
 # items without a path, plus `name[24]` in a comment that markdown read as a link.
 #
-# Split three ways because the workspace is not one target: the bare crates document for aarch64
-# (riscv64 would refuse `xtask`, which needs std), `xtask` is a host tool, and redoxfs_server is its
-# own workspace.
+# Split four ways because the workspace is not one target: the bare crates document for aarch64
+# (riscv64 would refuse `xtask`, which needs std), `xtask` is a host tool, redoxfs_server is its own
+# workspace, and the kernel documents its private items on a pass of its own (below).
 #
 # `serial_console` (milestone 216 (nothing in this tree can read a board)) is the second host-only
 # member and joins `xtask` on the host line. It opens a serial port and spawns `stty`, so it is
