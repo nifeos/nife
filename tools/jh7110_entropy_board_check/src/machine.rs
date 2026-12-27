@@ -71,7 +71,9 @@ hart_lottery:
 extern "C" fn board_check_main(hart: u64, device_tree: u64) -> ! {
     #[cfg(all(feature = "self_reset", not(feature = "model")))]
     {
-        let source = board_check_watchdog::arm(device_tree, crate::machine::ticks);
+        // SAFETY: `booti` passes the device tree's physical address in `a1` and the hart runs with
+        // paging off.
+        let source = unsafe { board_check_watchdog::arm(device_tree, crate::machine::ticks) };
         let armed = u32::from(source != "none");
         crate::console::record(format_args!("watchdog armed={armed} source={source}"));
     }

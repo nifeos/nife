@@ -68,8 +68,15 @@ fn arm_for(base: usize, seconds: u64) -> bool {
 /// Start the watchdog's clocks and arm it. Answers where the description came from, `tree` or
 /// `fallback`, or `none` if the counter is not running, which leaves the run unguarded.
 ///
+/// # Safety
+///
+/// `device_tree` must be the physical address of a valid device tree blob that `booti` passed in
+/// `a1`, the hart must run with paging off, and the machine must be a JH7110 (or its tree name the
+/// watchdog). This dereferences that address and writes the fixed SYS clock and reset registers
+/// and the watchdog window its discovery answers.
+///
 /// Name: provisional.
-pub fn arm(device_tree: u64, ticks: fn() -> u64) -> &'static str {
+pub unsafe fn arm(device_tree: u64, ticks: fn() -> u64) -> &'static str {
     // SAFETY: `booti` passes the blob's physical address and paging is off; `from_pointer` checks
     // the magic before it trusts the length.
     let tree = unsafe { device_tree_blob::DeviceTreeBlob::from_pointer(device_tree as *const u8) };
