@@ -64,7 +64,7 @@ pub(super) fn kernel_display() -> (sched::RendezvousId, u64, u64) {
             let reply: (u64, u64) = match Request::decode(m[0], m[2]) {
                 Ok(Request::Flush { rectangle, .. }) => {
                     if REFUSE_FLUSHES
-                        .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1))
+                        .try_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1))
                         .is_ok()
                     {
                         graphics::refusal(Code::InputOutputError)
@@ -147,8 +147,8 @@ fn type_into_terminal(w: &Wiring, i: usize, byte: u8) {
         core::ptr::write_volatile(
             (base + interface::input_ring::PRODUCED_OFFSET_BYTES as u64) as *mut u32,
             consumed.wrapping_add(1),
-        )
-    };
+        );
+    }
     assert_eq!(
         sched::notification_signal(w.input_wake[i], interface::input_ring::BYTES_WAITING),
         Ok(()),
