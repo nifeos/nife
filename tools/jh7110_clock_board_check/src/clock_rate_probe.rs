@@ -229,11 +229,11 @@ pub(crate) fn id_words(windows: &mut Windows) {
             "id_word device=dc8200 register={name} offset={offset:#x} value={value:#010x}"
         ));
     }
-    let config = windows.read(WindowId::CameraReceiver, 0);
+    let configuration = windows.read(WindowId::CameraReceiver, 0);
     record(format_args!(
-        "id_word device=csi2rx register=device_config value={config:#010x} lanes={} streams={} internal_dphy={}",
-        config & 7,
-        (config >> 4) & 7,
-        (config >> 3) & 1
+        "id_word device=csi2rx register=device_configuration value={configuration:#010x} lanes={} streams={} internal_dphy={}",
+        configuration & 7,
+        (configuration >> 4) & 7,
+        (configuration >> 3) & 1
     ));
 }
