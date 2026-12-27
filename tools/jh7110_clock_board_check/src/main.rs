@@ -19,10 +19,10 @@
 #![no_main]
 
 mod checks;
+#[cfg(all(feature = "clock_rate_probe", not(feature = "model")))]
+mod clock_rate_probe;
 mod console;
 mod device;
 mod machine;
-#[cfg(all(feature = "clock_rate_probe", not(feature = "model")))]
-mod clock_rate_probe;
 #[cfg(feature = "model")]
 mod model;

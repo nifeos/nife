@@ -1238,7 +1238,8 @@ mod self_reset {
                 found.clocks_and_resets().plan(),
             )
         };
-        if report.rejected != 0 || !report.has_clocks_running() || !report.all_resets_are_released() {
+        if report.rejected != 0 || !report.has_clocks_running() || !report.all_resets_are_released()
+        {
             return None;
         }
         let load =
