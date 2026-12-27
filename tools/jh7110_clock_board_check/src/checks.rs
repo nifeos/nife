@@ -14,18 +14,19 @@
 
 use device_tree_blob::DeviceTreeBlob;
 use jh7110_clock_and_reset::{
-    SYSTEM_CLOCK_NETWORK_ON_CHIP_BUS_DISPLAY_ADVANCED_EXTENSIBLE_INTERFACE,
-    SYSTEM_CLOCK_NETWORK_ON_CHIP_BUS_IMAGE_SIGNAL_PROCESSOR_ADVANCED_EXTENSIBLE_INTERFACE,
-    SYSTEM_RESET_NETWORK_ON_CHIP_BUS_DISPLAY_ADVANCED_EXTENSIBLE_INTERFACE,
-    SYSTEM_RESET_NETWORK_ON_CHIP_BUS_IMAGE_SIGNAL_PROCESSOR_ADVANCED_EXTENSIBLE_INTERFACE,
     CLOCK_ENABLE, ClockId, ClockSourceRates, ClockWord, ClockWords, DISPLAY_CONTROLLER_BRING_UP,
     DISPLAY_CONTROLLER_TEAR_DOWN, Domain, Error, GMAC0_BRING_UP, GMAC0_TEAR_DOWN, Gmac0Step,
     IMAGE_SIGNAL_PROCESSOR, IMAGE_SIGNAL_PROCESSOR_SYSTEM_BRING_UP,
     IMAGE_SIGNAL_PROCESSOR_SYSTEM_TEAR_DOWN, InterIntegratedCircuitClockWords,
     MIPI_CAMERA_SERIAL_INTERFACE_RECEIVER_BRING_UP,
     MIPI_CAMERA_SERIAL_INTERFACE_RECEIVER_TEAR_DOWN, PCI_EXPRESS_SYSTEM_BRING_UP, Plan, RateClock,
-    RateError, RegisterAccess, SD_IO_BRING_UP, SYSTEM, SYSTEM_CONTROLLER_BASE_PHYSICAL_ADDRESS,
-    Step, TearDownPlan, TearDownStep, VIDEO_OUTPUT, VIDEO_OUTPUT_SYSTEM_BRING_UP,
+    RateError, RegisterAccess, SD_IO_BRING_UP, SYSTEM,
+    SYSTEM_CLOCK_NETWORK_ON_CHIP_BUS_DISPLAY_ADVANCED_EXTENSIBLE_INTERFACE,
+    SYSTEM_CLOCK_NETWORK_ON_CHIP_BUS_IMAGE_SIGNAL_PROCESSOR_ADVANCED_EXTENSIBLE_INTERFACE,
+    SYSTEM_CONTROLLER_BASE_PHYSICAL_ADDRESS,
+    SYSTEM_RESET_NETWORK_ON_CHIP_BUS_DISPLAY_ADVANCED_EXTENSIBLE_INTERFACE,
+    SYSTEM_RESET_NETWORK_ON_CHIP_BUS_IMAGE_SIGNAL_PROCESSOR_ADVANCED_EXTENSIBLE_INTERFACE, Step,
+    TearDownPlan, TearDownStep, VIDEO_OUTPUT, VIDEO_OUTPUT_SYSTEM_BRING_UP,
     VIDEO_OUTPUT_SYSTEM_TEAR_DOWN, advanced_extensible_interface_configuration_0_hertz, bring_up,
     bring_up_gmac0, clock_hertz, is_deasserted, tear_down, tear_down_gmac0,
 };
@@ -352,7 +353,9 @@ fn gate_start<D>(
             _ => false,
         };
         if network_on_chip && id == WindowId::System {
-            record(format_args!("gate_skip plan={plan} reason=network_on_chip_as_found"));
+            record(format_args!(
+                "gate_skip plan={plan} reason=network_on_chip_as_found"
+            ));
             kept += 1;
             continue;
         }
