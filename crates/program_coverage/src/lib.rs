@@ -1,0 +1,280 @@
+//! **The entry point wrapper every `components` and `fixtures` program enters through, and the
+//! EL0 half of the coverage dump** (milestone 781, part 2). Under the `coverage` feature an
+//! instrumented program carries a marker the kernel finds at load time, and when the kernel
+//! starts it again with the dump magic in start word 0 it writes its LLVM counters to a host file
+//! through ARM EL0 semihosting and exits. Without the feature this is the same entry macro the
+//! runtime provides, with nothing added.
+//!
+//! Name: provisional, minted 2026-12-27 (UTC) by lane/5360-el0-program-coverage.
+//!
+//! # EXAMPLES
+//!
+//! ```ignore
+//! program_coverage::program_entry!(start);
+//!
+//! fn start(_arg0: u64, _arg1: u64, _arg2: u64) -> ! {
+//!     user_mode_runtime::exit()
+//! }
+//! ```
+//!
+//! # BUGS
+//!
+//! - Programs built at EL0 through `process_builder` do not enter through `program_entry!` and
+//!   are not measured.
+//! - A program that exits, traps or panics before the end of the suite dumps nothing: the dump is
+//!   requested only at the end of the boot.
+//! - The std programs, `redoxfs_server` and `ext4_server` are built without instrumentation and
+//!   are not measured.
+//! - C and other foreign programs do not use `program_entry!` and are not measured.
+//! - The coverage feature supports aarch64 only so far; riscv64 and x86_64 wait for part 3.
+
+#![no_std]
+
+pub use user_mode_runtime::ProgramEntry;
+
+#[cfg(feature = "coverage")]
+use core::sync::atomic::{AtomicPtr, AtomicUsize, Ordering};
+
+#[cfg(feature = "coverage")]
+static DIRECTORY_PTR: AtomicPtr<u8> = AtomicPtr::new(core::ptr::null_mut());
+#[cfg(feature = "coverage")]
+static DIRECTORY_LEN: AtomicUsize = AtomicUsize::new(0);
+#[cfg(feature = "coverage")]
+static NAME_PTR: AtomicPtr<u8> = AtomicPtr::new(core::ptr::null_mut());
+#[cfg(feature = "coverage")]
+static NAME_LEN: AtomicUsize = AtomicUsize::new(0);
+
+/// **Remember the host directory and this program's name for a later dump.**
+///
+/// Under the `coverage` feature, stores the two string pointers and lengths in private statics and
+/// touches the marker so the linker keeps it in the image. Without the feature it does nothing.
+///
+/// # Safety
+///
+/// The two strings come from `env!` and `option_env!` literals in this crate's macro, so both
+/// have static lifetime. They are stored before any program entry runs, and the dump thread reads
+/// them only after the suite's other threads are suspended.
+///
+/// Name: provisional, minted 2026-12-27 (UTC) by lane/5360-el0-program-coverage.
+pub fn install(directory: &'static str, name: &'static str) {
+    #[cfg(feature = "coverage")]
+    {
+        DIRECTORY_PTR.store(directory.as_ptr().cast_mut(), Ordering::Relaxed);
+        DIRECTORY_LEN.store(directory.len(), Ordering::Relaxed);
+        NAME_PTR.store(name.as_ptr().cast_mut(), Ordering::Relaxed);
+        NAME_LEN.store(name.len(), Ordering::Relaxed);
+        core::hint::black_box(&NIFE_PROGRAM_COVERAGE_MARKER);
+    }
+    #[cfg(not(feature = "coverage"))]
+    {
+        let _ = (directory, name);
+    }
+}
+
+/// Whether start word 0 asks this program to dump its coverage instead of running.
+///
+/// Name: provisional, minted 2026-12-27 (UTC) by lane/5360-el0-program-coverage.
+pub fn dump_requested(word0: u64) -> bool {
+    #[cfg(feature = "coverage")]
+    {
+        word0 == coverage_wire::DUMP_MAGIC
+    }
+    #[cfg(not(feature = "coverage"))]
+    {
+        let _ = word0;
+        false
+    }
+}
+
+/// **Write this program's coverage counters to the host and exit.**
+///
+/// Under the `coverage` feature on aarch64, builds `<name>-<id>.profraw` in the stored directory,
+/// creates it through the EL0 semihosting channel, captures coverage with `minicov`, closes the
+/// file and exits. Any refusal goes straight to `user_mode_runtime::exit()`. Without the feature
+/// it exits at once.
+///
+/// Name: provisional, minted 2026-12-27 (UTC) by lane/5360-el0-program-coverage.
+pub fn dump_and_exit(id: u64) -> ! {
+    #[cfg(all(feature = "coverage", target_arch = "aarch64"))]
+    {
+        if let Some((directory, name)) = stored_strings() {
+            let mut name_buffer = [0u8; 128];
+            let mut path_buffer = [0u8; 512];
+            if let Some(file_name) = coverage_wire::profile_name(name, id, &mut name_buffer)
+                && let Some(path) =
+                    coverage_wire::path_for(directory, file_name, &mut path_buffer)
+                && let Some(file) = channel::HostFile::create(path)
+            {
+                let mut writer = CoverageWriter(file);
+                // SAFETY: `capture_coverage` is not thread-safe. This runs on the dump thread
+                // while the program's other threads are suspended, and it reads counters whose
+                // values are plain integers.
+                let _ = unsafe { minicov::capture_coverage(&mut writer) };
+            }
+        }
+        user_mode_runtime::exit()
+    }
+    #[cfg(not(all(feature = "coverage", target_arch = "aarch64")))]
+    {
+        let _ = id;
+        user_mode_runtime::exit()
+    }
+}
+
+/// The program's marker, kept in `.rodata` so the kernel finds it in a loaded segment.
+///
+/// Name: provisional, minted 2026-12-27 (UTC) by lane/5360-el0-program-coverage.
+#[cfg(feature = "coverage")]
+#[used]
+#[unsafe(no_mangle)]
+pub static NIFE_PROGRAM_COVERAGE_MARKER: [u8; 32] = coverage_wire::MARKER;
+
+#[cfg(all(feature = "coverage", target_arch = "aarch64"))]
+fn stored_strings() -> Option<(&'static str, &'static str)> {
+    let directory_ptr = DIRECTORY_PTR.load(Ordering::Relaxed);
+    let directory_len = DIRECTORY_LEN.load(Ordering::Relaxed);
+    let name_ptr = NAME_PTR.load(Ordering::Relaxed);
+    let name_len = NAME_LEN.load(Ordering::Relaxed);
+    if directory_ptr.is_null() || directory_len == 0 || name_ptr.is_null() || name_len == 0 {
+        return None;
+    }
+    // SAFETY: `install` stored pointers to `'static` string literals with their matching lengths,
+    // before any program entry ran, and the dump thread is the only reader.
+    let directory = unsafe {
+        core::str::from_utf8(core::slice::from_raw_parts(directory_ptr, directory_len)).ok()?
+    };
+    // SAFETY: as above for the program's name.
+    let name =
+        unsafe { core::str::from_utf8(core::slice::from_raw_parts(name_ptr, name_len)).ok()? };
+    Some((directory, name))
+}
+
+#[cfg(all(feature = "coverage", target_arch = "aarch64"))]
+struct CoverageWriter(channel::HostFile);
+
+#[cfg(all(feature = "coverage", target_arch = "aarch64"))]
+impl minicov::CoverageWriter for CoverageWriter {
+    fn write(&mut self, data: &[u8]) -> Result<(), minicov::CoverageWriteError> {
+        if self.0.write(data) {
+            Ok(())
+        } else {
+            Err(minicov::CoverageWriteError)
+        }
+    }
+}
+
+#[cfg(all(feature = "coverage", not(target_arch = "aarch64")))]
+compile_error!(
+    "program_coverage's coverage feature is aarch64 only so far (provisional, lane/5360-el0-program-coverage)"
+);
+
+/// **The process entry point, wrapped so an instrumented program can dump its coverage.**
+///
+/// The same shape as `user_mode_runtime::program_entry!`: a `fn(u64, u64, u64) -> !` or
+/// `fn(u64, u64, u64, u64) -> !` entry, a `cfg(kani)` arm, and the x86_64 `_start` shim.
+///
+/// Name: provisional, minted 2026-12-27 (UTC) by lane/5360-el0-program-coverage.
+#[macro_export]
+macro_rules! program_entry {
+    ($entry:path) => {
+        /// The process entry point `program_entry!` writes, the symbol the link script's
+        /// `ENTRY(_start)` reads.
+        #[cfg(any(not(target_arch = "x86_64"), kani))]
+        #[unsafe(no_mangle)]
+        pub extern "C" fn _start(arg0: u64, arg1: u64, arg2: u64, arg3: u64) -> ! {
+            $crate::install(
+                option_env!("NIFE_PROGRAM_COVERAGE_DIRECTORY").unwrap_or(""),
+                env!("CARGO_BIN_NAME"),
+            );
+            if $crate::dump_requested(arg0) {
+                $crate::dump_and_exit(arg1)
+            }
+            $crate::ProgramEntry::enter($entry, [arg0, arg1, arg2, arg3])
+        }
+
+        #[cfg(all(target_arch = "x86_64", not(kani)))]
+        extern "C" fn __program_entry(arg0: u64, arg1: u64, arg2: u64, arg3: u64) -> ! {
+            $crate::install(
+                option_env!("NIFE_PROGRAM_COVERAGE_DIRECTORY").unwrap_or(""),
+                env!("CARGO_BIN_NAME"),
+            );
+            if $crate::dump_requested(arg0) {
+                $crate::dump_and_exit(arg1)
+            }
+            $crate::ProgramEntry::enter($entry, [arg0, arg1, arg2, arg3])
+        }
+
+        #[cfg(all(target_arch = "x86_64", not(kani)))]
+        ::core::arch::global_asm!(
+            ".pushsection .text._start, \"ax\", @progbits",
+            ".globl _start",
+            "_start:",
+            "call {entry}",
+            "ud2",
+            ".popsection",
+            entry = sym __program_entry,
+        );
+    };
+}
+
+#[cfg(all(feature = "coverage", target_arch = "aarch64"))]
+mod channel {
+    //! A file on the host, opened and written through ARM EL0 semihosting.
+
+    const SYS_OPEN: u64 = 0x01;
+    const SYS_CLOSE: u64 = 0x02;
+    const SYS_WRITE: u64 = 0x05;
+    const OPEN_WRITE_BINARY: u64 = 5;
+
+    /// A host file handle from `SYS_OPEN`, closed when dropped.
+    pub(super) struct HostFile(u64);
+
+    impl HostFile {
+        /// Create `path` on the host for writing binary, truncating it. The copy is NUL-terminated
+        /// and the host is given the length without the NUL.
+        pub(super) fn create(path: &str) -> Option<Self> {
+            let bytes = path.as_bytes();
+            if bytes.len() >= 513 {
+                return None;
+            }
+            let mut storage = [0u8; 513];
+            storage[..bytes.len()].copy_from_slice(bytes);
+            storage[bytes.len()] = 0;
+            let block = [
+                storage.as_ptr() as u64,
+                OPEN_WRITE_BINARY,
+                bytes.len() as u64,
+            ];
+            let handle = call(SYS_OPEN, block.as_ptr() as u64);
+            (handle as i64 != -1).then_some(Self(handle))
+        }
+
+        /// Write all of `bytes`, true only when the host reports zero bytes unwritten.
+        pub(super) fn write(&mut self, bytes: &[u8]) -> bool {
+            let block = [self.0, bytes.as_ptr() as u64, bytes.len() as u64];
+            call(SYS_WRITE, block.as_ptr() as u64) == 0
+        }
+    }
+
+    impl Drop for HostFile {
+        fn drop(&mut self) {
+            let block = [self.0];
+            call(SYS_CLOSE, block.as_ptr() as u64);
+        }
+    }
+
+    /// One semihosting call: operation in `x0`, parameter block in `x1`, result in `x0`.
+    fn call(operation: u64, block: u64) -> u64 {
+        let mut result = operation;
+        // SAFETY: `hlt #0xf000` is the aarch64 semihosting trap; the runner enables EL0
+        // semihosting only under coverage, and `block` names a live array the operation reads.
+        unsafe {
+            core::arch::asm!(
+                "hlt #0xf000",
+                inout("x0") result,
+                in("x1") block,
+            );
+        }
+        result
+    }
+}

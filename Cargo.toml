@@ -95,6 +95,8 @@ members = [
     "crates/vmstat",
     "crates/slabtop",
     "crates/number_writer",
+    "crates/coverage_wire",
+    "crates/program_coverage",
 ]
 
 # The vendored RedoxFS engine (vendor/redoxfs) and the host tool that wraps it (tools/redoxfs_host)

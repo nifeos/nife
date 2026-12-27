@@ -292,6 +292,10 @@ name = "coremark"
 version = "0.1.0"
 
 [[package]]
+name = "coverage_wire"
+version = "0.1.0"
+
+[[package]]
 name = "cpu_set"
 version = "0.1.0"
 
@@ -1266,6 +1270,15 @@ dependencies = [
  "package_archive",
  "program_table",
  "static_elf",
+]
+
+[[package]]
+name = "program_coverage"
+version = "0.1.0"
+dependencies = [
+ "coverage_wire",
+ "minicov",
+ "user_mode_runtime",
 ]
 
 [[package]]
