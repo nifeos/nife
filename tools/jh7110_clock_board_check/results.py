@@ -191,7 +191,7 @@ def values_for(got, dropped):
         "D2": got["device"].get("dc8200", {}).get("value", "missing"),
         "T1": got["pll2"].get("hertz", "missing"),
         "T2": f"ok={got['rates_ok']} of {got['rate_total']}",
-        "T3": f"records={got['rate_total']} raw={1 if got['rate_raw_all'] and got['rate_total'] else 0}",
+        "T3": f"records={got['rate_total']} raw={1 if got['rate_raw_all'] and got['rate_total'] else 0} clock_rate_probe={begin.get('clock_rate_probe', '0')}",
         "E1": f"plan_errors={got['plan_errors']}",
         "E2": f"refused={got['refused']} gated_short={got['gated_short']}",
         "A1": f"writes={got['access']} dropped={dropped}",
@@ -266,7 +266,7 @@ def verdict(row, value, allow_model):
         "I3": lambda: need(steps=11, was_already_up=0, readbacks=11, ok=1),
         "I4": lambda: need(steps=8, was_already_up=0, readbacks=8, ok=1),
         "I5": lambda: need(steps=11, was_already_down=0, readbacks=11, ok=1),
-        "I6": lambda: need(steps=6, was_already_down=0, readbacks=6, ok=1),
+        "I6": lambda: need(steps=5, was_already_down=0, readbacks=5, ok=1),
         "I7": lambda: need(steps=8, was_already_down=0, readbacks=8, ok=1),
         "I8": lambda: need(steps=7, was_already_down=0, readbacks=7, ok=1),
         "I9": lambda: need(steps=6, was_already_up=0, readbacks=6, ok=1),
@@ -281,7 +281,7 @@ def verdict(row, value, allow_model):
         "D2": lambda: device_word_ok(value),
         "T1": lambda: (int(value) > 0) if re.fullmatch(r"\d+", value or "") else False,
         "T2": lambda: at_least("ok", 3),
-        "T3": lambda: need(records=14, raw=1),
+        "T3": lambda: need(raw=1) and str(pairs.get("records")) == ("16" if pairs.get("clock_rate_probe") == "1" else "14"),
         "E1": lambda: need(plan_errors=0),
         "E2": lambda: need(refused=0, gated_short=0),
         "A1": lambda: at_least("writes", 1),
@@ -374,10 +374,10 @@ def record_line(payload):
     return f"board-check: {payload} *{zlib.crc32(payload.encode()) & 0xFFFFFFFF:08x}"
 
 
-def synthetic_log(model=0, steps_taken=8):
+def synthetic_log(model=0, steps_taken=8, clock_rate_probe=0):
     """A complete passing run, as payloads the checker accepts."""
     out = [
-        f"begin format={FORMAT} model={model} crate_commit={'a' * 40} git_commit={'b' * 40} "
+        f"begin format={FORMAT} model={model} clock_rate_probe={clock_rate_probe} crate_commit={'a' * 40} git_commit={'b' * 40} "
         "hart=0 device_tree=0x80000000 tree_parsed=1 timebase_hertz=10000000 timebase_from_tree=1",
         "board model=StarFive_VisionFive_2 compatible=starfive,visionfive-2-v1.3b",
         "firmware value=unknown",
@@ -432,7 +432,7 @@ def synthetic_log(model=0, steps_taken=8):
         bring(plan, steps, clocks, resets)
     for plan, steps, clocks, resets in [
         ("csi_receiver_tear_down", 11, [6, 8, 9, 10, 11], [0, 1, 2, 3, 4, 5]),
-        ("isp_system_tear_down", 6, [30, 31, 32], [40, 41, 42]),
+        ("isp_system_tear_down", 5, [30, 31, 32], [41, 42]),
         ("display_controller_tear_down", 8, [4, 5, 6, 7, 8], [8, 10, 11]),
         ("vout_system_tear_down", 7, [33, 34, 35, 36, 37], [43, 44]),
     ]:
@@ -481,6 +481,20 @@ def selftest():
     # A wrong step count fails its row.
     short = fill(fill(summarize(synthetic_log(steps_taken=7)), "R8", "synthetic"), "R9", "synthetic")
     assert any(f.startswith("G1") for f in check(short)), check(short)
+    # A clock_rate_probe build prices two more SYS clocks and prints the identification words;
+    # the checker requires the 16 records and ignores the id_word records.
+    unextended = fill(fill(summarize(synthetic_log(clock_rate_probe=1)), "R8", "synthetic"), "R9", "synthetic")
+    assert any(f.startswith("T3") for f in check(unextended)), check(unextended)
+    lines = synthetic_log(clock_rate_probe=1).split("\n")
+    extra = [
+        record_line("rate clock=sys4 index=4 word=0x80000001 divider=1 mux=0 enabled=1 hertz=594000000"),
+        record_line("rate clock=sys121 index=121 word=0x80000001 divider=1 mux=0 enabled=1 hertz=594000000"),
+        record_line("id_word device=dc8200 register=chip_model offset=0x20 value=0x00000000"),
+    ]
+    at = next(i for i, line in enumerate(lines) if "end complete=1" in line)
+    lines[at:at] = extra
+    measured = fill(fill(summarize("\n".join(lines)), "R8", "synthetic"), "R9", "synthetic")
+    assert not check(measured), check(measured)
     # The template file and this checker agree on the row ids.
     assert set(template_rows()) == {r for r in (
         "R1 R2 R3 R4 R5 R6 R7 R8 R9 W1 P1 P2 P3 P4 G1 G2 G3 G4 G5 S1 S2 S3 I1 I2 I3 I4 "

@@ -92,6 +92,8 @@ impl Write for Line {
 
 /// Prints one record: `board-check: ` then `args`, a space, `*` and the payload's CRC-32.
 pub(crate) fn record(args: core::fmt::Arguments) {
+    #[cfg(all(feature = "self_reset", not(feature = "model")))]
+    board_check_watchdog::pet();
     let mut line = Line {
         bytes: [0; 512],
         length: 0,

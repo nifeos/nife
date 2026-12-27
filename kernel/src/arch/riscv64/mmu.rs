@@ -570,8 +570,8 @@ fn map_everything(m: &mut KernelMapper) -> Result<(), MapError> {
     //     has mapped it already when it is there).
     map_jh7110_ethernet(m)?;
 
-    // 6e. The JH7110's watchdog, the registers the driver touches, in a soak that arms it.
-    #[cfg(soak_watchdog)]
+    // 6e. The JH7110's watchdog, the registers the driver touches, in a soak or storage bench self-reset that arms it.
+    #[cfg(jh7110_watchdog_built)]
     if let Some((w, _sys)) = memory::jh7110_watchdog() {
         let used = jh7110_watchdog::WINDOW_USED_BYTES.min(w.size_bytes());
         direct_map(

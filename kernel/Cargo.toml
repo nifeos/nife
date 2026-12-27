@@ -423,6 +423,10 @@ audio_bench = []
 # FIFO got on each, then cold-reset the board so a netbooted bench can fetch its next image.
 # Read-only. Name provisional.
 storage_read_matrix = ["storage_bench"]
+# The storage bench unattended (name provisional): the JH7110's watchdog is armed over the bench,
+# and the board is reset when the verdict is in, so a netbooted board fetches its next image.
+# riscv64 only, like the bench.
+storage_bench_self_reset = ["storage_bench"]
 # The rebooting soak (milestone 249 (the boot lottery is sampled by a person walking to the board)): after a fixed window the soak asks the firmware for a **cold
 # reboot** instead of beating forever, so the boot-time thread-placement lottery can be drawn fifty
 # times unattended rather than nine times by a person walking to the board. All three
@@ -607,10 +611,10 @@ single_hart = []
 
 [target.'cfg(target_arch = "riscv64")'.dependencies]
 # The JH7110's watchdog (milestone 593 (a wedged kernel resets itself), provisional): its sequences,
-# arithmetic and discovery, for `drivers::jh7110_watchdog` and `memory::initialize`. Pure logic; only a
-# riscv64 build whose soak arms the watchdog reaches it, and that is every riscv64 soak but an
-# `unwatched_soak_test` one. Not optional, because a cargo feature cannot add a dependency for one
-# target only, and the default is decided per target in `build.rs`.
+# arithmetic and discovery, for `drivers::jh7110_watchdog` and `memory::initialize`. Pure logic; a
+# riscv64 build that arms the watchdog reaches it: every riscv64 soak but an `unwatched_soak_test`
+# one, and the storage bench's self-reset. Not optional, because a cargo feature cannot add a
+# dependency for one target only, and the default is decided per target in `build.rs`.
 jh7110_watchdog = "0.2.0"
 
 [target.'cfg(target_arch = "x86_64")'.dependencies]
