@@ -726,11 +726,31 @@ fn map_jh7110_pci_express(m: &mut KernelMapper) -> Result<(), MapError> {
         for (start, size) in crate::drivers::jh7110_pci_express::regions(&p.port) {
             // A window the port does not use is `(0, 0)`.
             if size != 0 {
-                direct_map_device_window(m, start, size)?;
+                direct_map_shared_device_window(m, start, size)?;
             }
         }
         let bar = p.port.memory_32_bit;
         direct_map_device_window(m, bar.physical_address, PCI_BAR_MAPPED.min(bar.size_bytes))?;
+    }
+    Ok(())
+}
+
+/// [`direct_map_device_window`] for a window another owner may have mapped already: the two root
+/// ports share the STG syscon and GPIO pages, and the PMIC route maps the SYS syscon that port
+/// zero also uses. A page already in the direct map is left as it is.
+///
+/// Name: provisional, lane jh7110-pcie-shared-windows (2026-12-27 UTC).
+fn direct_map_shared_device_window(
+    m: &mut KernelMapper,
+    physical_base: u64,
+    size: u64,
+) -> Result<(), MapError> {
+    for page in (physical_base..physical_base + size).step_by(PAGE_SIZE as usize) {
+        if m.translate(VirtualCpuAddress::new(phys_to_virt(page)))
+            .is_none()
+        {
+            direct_map(m, page, page + PAGE_SIZE, Flags::device())?;
+        }
     }
     Ok(())
 }
