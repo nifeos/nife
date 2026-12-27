@@ -137,8 +137,9 @@ pub(crate) fn main() -> ExitCode {
         "ext4-crash" => suite::ext4_crash_passes(),
         "test" => test(),
         // Milestone 781 (measure kernel and service coverage under QEMU): the kernel's unit-test
-        // image built with `-C instrument-coverage`, its counters dumped through semihosting, and
-        // the report. Name provisional. See xtask/src/coverage.rs.
+        // and whole-system images and their EL0 programs built with `-C instrument-coverage`,
+        // their counters dumped through semihosting, and the report. Name provisional. See
+        // xtask/src/coverage.rs.
         "coverage" => coverage::coverage(),
         // Milestone 807 (the kernel suite reports what each test cost): the time record as markdown,
         // for a CI step summary. Name provisional. See xtask/src/time_record.rs.

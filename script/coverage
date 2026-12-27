@@ -9,14 +9,18 @@
 #
 #     script/coverage            the host crates, gated at the per-file floor (CI runs this)
 #     script/coverage --kernel   the kernel's unit-test image and the whole-system test image on
-#                                aarch64, instrumented and booted under QEMU and merged into one
+#                                aarch64, instrumented and booted under QEMU, together with the
+#                                whole-system image's EL0 programs, each with its own
+#                                programs/<image>/<name>-<pid>.profraw profile, merged into one
 #                                report (milestone 781 (measure kernel and service coverage under
 #                                QEMU)); a report, never a gate, and in no CI job
 #
-# `--kernel` is `cargo xtask coverage`: it builds both images with `-C instrument-coverage`, boots
-# each bounded, merges the counters the kernel wrote to the host through semihosting, and renders
-# one report. It needs QEMU and clang, not cargo-llvm-cov. nifeos/record:notes/kernel-coverage.md
-# has the method and the numbers.
+# `--kernel` is `cargo xtask coverage`: it builds both images and their EL0 programs with
+# `-C instrument-coverage`, boots each bounded, merges the counters the kernel and the programs
+# wrote to the host through semihosting into one report, and fails when fewer program profiles
+# arrive than the kernel counted. QEMU's EL0 semihosting is enabled only for that run. It needs
+# QEMU and clang, not cargo-llvm-cov. nifeos/record:notes/kernel-coverage.md has the method and
+# the numbers.
 #
 # Name: ratified 2026-08-03 (calef), retroactively and as a pattern rather than as a rename. When he
 # renamed `script/miri` and `script/mutants`, the argument was that `script/verify` runs Kani,

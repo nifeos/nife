@@ -2079,6 +2079,7 @@ dependencies = [
  "boot_slot",
  "c_program_fixture",
  "compositor",
+ "coverage_wire",
  "documentation",
  "driver_process_contract",
  "ext4_server",

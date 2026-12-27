@@ -26,7 +26,7 @@ Full rows: [build-test-and-gate.md](https://github.com/nifeos/record/blob/main/n
 | `script/icount` | Boot a `--features icount` kernel and assert the two timing claims a wall clock cannot make. |
 | `script/fmt` | Format with the pinned rustfmt; `--check` is the CI gate. |
 | `script/lint` | Clippy on every ISA and feature build, plus non-clippy checks sharing its job, naming each failing section. `--quick` runs the cheap ones first. |
-| `script/coverage` | Host-crate coverage, gated at 80% per file; `--kernel`, the aarch64 kernel and whole-system test images merged into one report. |
+| `script/coverage` | Host-crate coverage, gated at 80% per file; `--kernel`, the aarch64 kernel and whole-system test images and their EL0 programs' own profiles merged into one report, failing on a shortfall of program profiles. |
 | `script/ci-build` | The one list of checks a pull request must pass. CI runs its rows. |
 | `script/qemu-check` | Is the QEMU on PATH exactly the pinned one, with the devices the suite needs? |
 | `script/ci-qemu` | Build the pinned QEMU when PATH lacks it. |
@@ -127,8 +127,11 @@ jobs one-liners. `coverage` measures only the pure-logic host crates (`moho_abi`
 under QEMU, out of reach of host instrumentation, which is why DECISIONS
 §7 (Testing: QEMU harness + host-testable crates) keeps the testable logic in host crates.
 `coverage --kernel` is the exception: it runs the aarch64 kernel test image and the whole-system
-test image instrumented under QEMU and merges both profiles into one report. `coverage` installs
-its own tool rather than leaning on `bootstrap`, so the CI test job compiles no coverage tool.
+test image instrumented under QEMU, with the whole-system image's EL0 programs instrumented too,
+and merges the images' and the programs' own `programs/<image>/<name>-<pid>.profraw` profiles into
+one report. It fails when fewer program profiles arrive than the kernel counted as live. `coverage`
+installs its own tool rather than leaning on `bootstrap`, so the CI test job compiles no coverage
+tool.
 
 ### Running the agent fleet
 

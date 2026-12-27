@@ -41,6 +41,38 @@ pub(crate) fn build_programs(target: &str) -> bool {
     if XHCI_PORT_PROBE.load(std::sync::atomic::Ordering::Relaxed) {
         args.extend(["--features", "components/xhci_port_probe"]);
     }
+    if crate::PROGRAM_COVERAGE.load(std::sync::atomic::Ordering::Relaxed) {
+        args.extend(["--features", "components/coverage,fixtures/coverage"]);
+        let saved_rustflags = std::env::var_os("RUSTFLAGS");
+        let saved_incremental = std::env::var_os("CARGO_INCREMENTAL");
+        let rustflags = if target == X86_TARGET {
+            "-C instrument-coverage -Zno-profiler-runtime -C relocation-model=static --cfg aes_force_soft"
+        } else {
+            "-C instrument-coverage -Zno-profiler-runtime"
+        };
+        // SAFETY: `set_var` and `remove_var` race other threads in edition 2024. xtask is
+        // single-threaded here, before any child is spawned. `RUSTFLAGS` replaces the target's
+        // configured flags, so the x86_64 arm restates them (`.cargo/config.toml`).
+        // `CARGO_INCREMENTAL` is off because cargo splits a crate into objects the linker drops
+        // when nothing refers to them, taking their coverage records out of the report.
+        unsafe {
+            std::env::set_var("RUSTFLAGS", rustflags);
+            std::env::set_var("CARGO_INCREMENTAL", "0");
+        }
+        let built = crate::cargo_profiled(&args);
+        // SAFETY: as above; the child has finished, and xtask is single-threaded.
+        unsafe {
+            match saved_rustflags {
+                Some(value) => std::env::set_var("RUSTFLAGS", value),
+                None => std::env::remove_var("RUSTFLAGS"),
+            }
+            match saved_incremental {
+                Some(value) => std::env::set_var("CARGO_INCREMENTAL", value),
+                None => std::env::remove_var("CARGO_INCREMENTAL"),
+            }
+        }
+        return built;
+    }
     crate::cargo_profiled(&args)
 }
 

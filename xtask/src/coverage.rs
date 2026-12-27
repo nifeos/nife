@@ -1,5 +1,5 @@
-//! **`cargo xtask coverage`**: which of the kernel's and the system suite's lines and regions the
-//! aarch64 test images reach.
+//! **`cargo xtask coverage`**: which of the kernel's, the system suite's and their EL0 programs'
+//! lines and regions the aarch64 test images reach.
 //!
 //! Milestone 781 (measure kernel and service coverage under QEMU), ruled 2026-10-27 (UTC): build the
 //! test kernel and the crates it links with `-C instrument-coverage`, link `minicov` (the LLVM
@@ -9,14 +9,25 @@
 //! its own (so the ordinary build cache is not invalidated), boots each under
 //! `helpers/qemu-bounded.sh`, merges both profiles, and turns them into the report `script/coverage`
 //! writes for the host crates: an HTML report `helpers/error_paths.py` reads, and an lcov file.
+//! Under coverage the EL0 programs in `components` and `fixtures` are instrumented too: the kernel
+//! dumps each live program's counters at the end of its boot, and this command merges their
+//! profiles into the same report.
 //! See nifeos/record:notes/kernel-coverage.md.
 //!
 //! Name: provisional, minted 2026-10-27 (UTC) by the lane for milestone 781.
+//!
+//! # BUGS
+//!
+//! - Std programs, `redoxfs_server`, `ext4_server`, `process_builder` children, C and foreign
+//!   programs, programs that ended before the end of the suite, and the other two architectures
+//!   are not measured here.
+//! - During a coverage boot any EL0 program in the guest can open host files and run host commands
+//!   with QEMU's privileges, so `cargo xtask coverage` runs only trees you would run on the host.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use crate::host::{llvm_tool, run, runner_env, workspace_root};
+use crate::host::{bin_elf, llvm_tool, run, runner_env, workspace_root};
 use crate::inbound::InboundProber;
 use crate::scanout::ScanoutReferee;
 use crate::suite::{
@@ -29,13 +40,29 @@ use crate::{CONFINEMENT_ATTACKERS, TARGET};
 /// root. One target directory holds both images, and each profile lands beside the build.
 const OUT: &str = "target/kernel-coverage/aarch64";
 
+/// The directory under the target directory that holds each image's EL0 program profiles, laid out
+/// as `target/kernel-coverage/aarch64/programs/<image>/<name>-<id>.profraw` where `<image>` is
+/// `kernel-unit` or `system-tests`. Name provisional, minted 2026-12-27 (UTC) by
+/// lane/5360-el0-program-coverage.
+const PROGRAMS_DIRECTORY: &str = "programs";
+/// The directory created empty before each image's boot and renamed to the image's directory after
+/// it. Name provisional, minted 2026-12-27 (UTC) by lane/5360-el0-program-coverage.
+const CURRENT_PROFILE_DIRECTORY: &str = "current";
+/// The image directory name for the kernel's unit-test image. Name provisional, minted 2026-12-27
+/// (UTC) by lane/5360-el0-program-coverage.
+const KERNEL_UNIT_IMAGE_DIRECTORY: &str = "kernel-unit";
+/// The image directory name for the whole-system test image. Name provisional, minted 2026-12-27
+/// (UTC) by lane/5360-el0-program-coverage.
+const SYSTEM_TESTS_IMAGE_DIRECTORY: &str = "system-tests";
+
 /// One instrumented image: the cargo package to build, how the banner names it, the profile it
-/// writes, and the bound on its boot in seconds. The system suite boots every userspace program,
-/// so it gets the longer bound.
+/// writes, the directory its EL0 program profiles are renamed to, and the bound on its boot in
+/// seconds. The system suite boots every userspace program, so it gets the longer bound.
 struct Image {
     package: &'static str,
     label: &'static str,
     profile_name: &'static str,
+    programs_dir: &'static str,
     bound_seconds: &'static str,
 }
 
@@ -44,12 +71,14 @@ const IMAGES: [Image; 2] = [
         package: "kernel",
         label: "kernel unit tests",
         profile_name: "kernel-unit.profraw",
+        programs_dir: KERNEL_UNIT_IMAGE_DIRECTORY,
         bound_seconds: "2400",
     },
     Image {
         package: "system_tests",
         label: "whole-system tests",
         profile_name: "system-tests.profraw",
+        programs_dir: SYSTEM_TESTS_IMAGE_DIRECTORY,
         bound_seconds: "3600",
     },
 ];
@@ -72,6 +101,22 @@ pub(crate) fn coverage() -> bool {
         return false;
     }
     attach_test_leg_devices();
+
+    // Both boots carry the same compiled-in directory, so each image gets its own directory by
+    // creating this one empty before the boot and renaming it after.
+    crate::PROGRAM_COVERAGE.store(true, std::sync::atomic::Ordering::Relaxed);
+    let programs_root = out.join(PROGRAMS_DIRECTORY);
+    let programs_current = programs_root.join(CURRENT_PROFILE_DIRECTORY);
+    if programs_root.exists() {
+        let _ = std::fs::remove_dir_all(&programs_root);
+    }
+    let absolute_current =
+        std::path::absolute(&programs_current).unwrap_or_else(|_| programs_current.clone());
+    // SAFETY: as above. The host directory each instrumented program writes its profile into;
+    // `components/build.rs` and `fixtures/build.rs` forward it and re-run when it changes.
+    unsafe {
+        std::env::set_var("NIFE_PROGRAM_COVERAGE_DIRECTORY", &absolute_current);
+    }
     if !prepare_aarch64_images() {
         return false;
     }
@@ -92,6 +137,7 @@ pub(crate) fn coverage() -> bool {
     }
 
     let mut boots_passed = true;
+    let mut expected_programs = 0u64;
     let mut elfs: Vec<Option<String>> = Vec::new();
     let mut profiles: Vec<PathBuf> = Vec::new();
     for image in &IMAGES {
@@ -112,12 +158,49 @@ pub(crate) fn coverage() -> bool {
         );
         let mut booted = false;
         if let Some(elf) = &elf {
-            booted = boot_image(&root, image, elf);
-            if !booted {
-                eprintln!(
-                    "coverage: the instrumented {} image did not pass; reporting what it covered",
-                    image.label
-                );
+            let _ = std::fs::remove_dir_all(&programs_current);
+            let prepared = match std::fs::create_dir_all(&programs_current) {
+                Ok(()) => true,
+                Err(e) => {
+                    eprintln!(
+                        "coverage: cannot create {}: {e}",
+                        programs_current.display()
+                    );
+                    false
+                }
+            };
+            if prepared {
+                let (passed, dumped) = boot_image(&root, image, elf);
+                booted = passed;
+                if !passed {
+                    eprintln!(
+                        "coverage: the instrumented {} image did not pass; reporting what it covered",
+                        image.label
+                    );
+                }
+                match dumped {
+                    Some(count) => expected_programs += count,
+                    None => {
+                        eprintln!(
+                            "coverage: the instrumented {} image printed no coverage: <n> live programs dumped line",
+                            image.label
+                        );
+                        boots_passed = false;
+                    }
+                }
+                if programs_current.exists() {
+                    let destination = programs_root.join(image.programs_dir);
+                    if let Err(e) = std::fs::rename(&programs_current, &destination) {
+                        eprintln!(
+                            "coverage: cannot rename {} to {}: {e}",
+                            programs_current.display(),
+                            destination.display()
+                        );
+                        boots_passed = false;
+                    }
+                }
+            } else {
+                boots_passed = false;
             }
         }
         if !booted {
@@ -127,6 +210,37 @@ pub(crate) fn coverage() -> bool {
             profiles.push(profile);
         }
         elfs.push(elf);
+    }
+
+    let mut program_profiles: Vec<PathBuf> = Vec::new();
+    if let Ok(images) = std::fs::read_dir(&programs_root) {
+        for image_entry in images.flatten() {
+            let image_dir = image_entry.path();
+            if !image_dir.is_dir() {
+                continue;
+            }
+            if let Ok(files) = std::fs::read_dir(&image_dir) {
+                for file_entry in files.flatten() {
+                    let file_path = file_entry.path();
+                    if file_path.extension().and_then(|ext| ext.to_str()) != Some("profraw") {
+                        continue;
+                    }
+                    if file_entry.metadata().map(|m| m.len() > 0).unwrap_or(false) {
+                        program_profiles.push(file_path);
+                    }
+                }
+            }
+        }
+    }
+    program_profiles.sort();
+    let found = program_profiles.len() as u64;
+    let mut shortfall = false;
+    if found < expected_programs {
+        eprintln!(
+            "coverage: shortfall: the kernel counted {expected_programs} live programs dumped but {found} program profile file(s) arrived under {}",
+            programs_root.display()
+        );
+        shortfall = true;
     }
 
     let mut present_profiles: Vec<PathBuf> = Vec::new();
@@ -143,6 +257,35 @@ pub(crate) fn coverage() -> bool {
             missing.push(image.label);
         }
     }
+
+    let mut program_objects_seen: Vec<String> = Vec::new();
+    for program_profile in &program_profiles {
+        let Some(file_name) = program_profile.file_name().and_then(|name| name.to_str()) else {
+            eprintln!(
+                "coverage: cannot read the file name of {}",
+                program_profile.display()
+            );
+            return false;
+        };
+        let Some(name) = coverage_wire::program_name_from_profile(file_name) else {
+            eprintln!(
+                "coverage: cannot read a program name from {file_name}; expected <name>-<id>.profraw"
+            );
+            return false;
+        };
+        if program_objects_seen.iter().any(|seen| seen == name) {
+            continue;
+        }
+        let elf = bin_elf(name, TARGET);
+        if !Path::new(&elf).is_file() {
+            eprintln!("coverage: the ELF for program {name} is missing at {elf}");
+            return false;
+        }
+        program_objects_seen.push(name.to_string());
+        objects.push(PathBuf::from(elf));
+    }
+    present_profiles.extend(program_profiles);
+
     if present_profiles.is_empty() {
         eprintln!(
             "coverage: no profile in {}; the images exited without writing one",
@@ -159,29 +302,49 @@ pub(crate) fn coverage() -> bool {
             missing.join(" and ")
         );
     }
-    reported && boots_passed && missing.is_empty()
+    reported && boots_passed && missing.is_empty() && !shortfall
 }
 
 /// Boot one instrumented image under the bounded runner. The whole-system image starts the two
 /// host-side actors the unfiltered suite leg starts, because its tests wait on them: the referee
 /// sets `NIFE_GPU_MON` and presses the key the keyboard test waits for, and the prober sets
 /// `NIFE_HOSTFWD_PORT`. The kernel image starts neither and passes on the child's exit status.
-fn boot_image(root: &Path, image: &Image, elf: &str) -> bool {
+fn boot_image(root: &Path, image: &Image, elf: &str) -> (bool, Option<u64>) {
     let system_tests = image.package == "system_tests";
     // Both are constructed before the child and before any thread, because the runner reads their
     // environment.
     let referee = system_tests.then(|| ScanoutReferee::new("aarch64"));
     let mut prober = system_tests.then(|| InboundProber::new("aarch64"));
     let (running, watcher) = watch_the_scanout(referee);
-    let child_ok = Command::new(root.join("helpers/qemu-bounded.sh"))
+    let (child_ok, dumped) = match Command::new(root.join("helpers/qemu-bounded.sh"))
         .args([image.bound_seconds, "helpers/qemu-runner-aarch64.sh", elf])
         .current_dir(root)
-        .status()
-        .map(|s| s.success())
-        .unwrap_or_else(|e| {
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+    {
+        Ok(mut child) => {
+            let reader = child.stdout.take().map(|stdout| {
+                let lines = crate::soak::console_lines(stdout);
+                std::thread::spawn(move || {
+                    let mut last = None;
+                    while let Ok(line) = lines.recv() {
+                        println!("{line}");
+                        if let Some(count) = parsed_dumped_count(&line) {
+                            last = Some(count);
+                        }
+                    }
+                    last
+                })
+            });
+            let ok = child.wait().map(|status| status.success()).unwrap_or(false);
+            let dumped = reader.and_then(|handle| handle.join().ok()).flatten();
+            (ok, dumped)
+        }
+        Err(e) => {
             eprintln!("coverage: cannot start the bounded runner: {e}");
-            false
-        });
+            (false, None)
+        }
+    };
     // Stopped and collected on every image: a green run prints the prober's trace too.
     running.store(false, std::sync::atomic::Ordering::Relaxed);
     let scanout_ok = match watcher.join() {
@@ -193,7 +356,20 @@ fn boot_image(root: &Path, image: &Image, elf: &str) -> bool {
         }
     };
     let inbound_ok = prober.take().is_none_or(|prober| prober.report(false));
-    child_ok && scanout_ok && inbound_ok
+    (child_ok && scanout_ok && inbound_ok, dumped)
+}
+
+/// **The live-program count a kernel printed**, from a line of the form
+/// `coverage: <n> live programs dumped`, tolerating a trailing `\r`.
+fn parsed_dumped_count(line: &str) -> Option<u64> {
+    let line = line.strip_suffix('\r').unwrap_or(line);
+    let count = line
+        .strip_prefix("coverage: ")?
+        .strip_suffix(" live programs dumped")?;
+    if count.is_empty() || !count.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    count.parse().ok()
 }
 
 /// Merge the profiles, render the HTML and lcov reports, and run `helpers/error_paths.py` on the
@@ -287,4 +463,33 @@ fn run_in(root: &Path, program: &str, args: &[&str]) -> bool {
         .status()
         .map(|s| s.success())
         .unwrap_or(false)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parsed_dumped_count;
+
+    #[test]
+    fn parsed_dumped_count_reads_the_kernel_line() {
+        assert_eq!(
+            parsed_dumped_count("coverage: 12 live programs dumped"),
+            Some(12)
+        );
+        assert_eq!(
+            parsed_dumped_count("coverage: 12 live programs dumped\r"),
+            Some(12)
+        );
+        assert_eq!(
+            parsed_dumped_count("coverage: profile written"),
+            None
+        );
+        assert_eq!(
+            parsed_dumped_count("coverage: 12x live programs dumped"),
+            None
+        );
+        assert_eq!(
+            parsed_dumped_count("coverage: 0 live programs dumped"),
+            Some(0)
+        );
+    }
 }
