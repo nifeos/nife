@@ -152,9 +152,6 @@ pub(crate) fn run(hart: u64, device_tree: u64) {
     crate::clock_rate_probe::id_words(&mut windows);
     rates(&mut windows, Rates::IspVout);
 
-    // Last: every read of the ISP and camera windows above needs the parents this takes down.
-    isp_system_tear_down(&mut windows);
-
     record(format_args!("end complete=1"));
 }
 
@@ -185,6 +182,7 @@ fn isp_vout_pipelines(windows: &mut Windows) {
         "csi_receiver",
         MIPI_CAMERA_SERIAL_INTERFACE_RECEIVER_TEAR_DOWN,
     );
+    isp_system_tear_down(windows);
     domain_tear_down(
         windows,
         WindowId::VideoOutput,
