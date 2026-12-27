@@ -20,7 +20,7 @@ use jh7110_clock_and_reset::{
     IMAGE_SIGNAL_PROCESSOR_SYSTEM_TEAR_DOWN, InterIntegratedCircuitClockWords,
     MIPI_CAMERA_SERIAL_INTERFACE_RECEIVER_BRING_UP,
     MIPI_CAMERA_SERIAL_INTERFACE_RECEIVER_TEAR_DOWN, PCI_EXPRESS_SYSTEM_BRING_UP, Plan, RateClock,
-    RateError, RegisterAccess, SD_IO_BRING_UP, SYSTEM,
+    RateError, RegisterAccess, ResetId, SD_IO_BRING_UP, SYSTEM,
     SYSTEM_CLOCK_NETWORK_ON_CHIP_BUS_DISPLAY_ADVANCED_EXTENSIBLE_INTERFACE,
     SYSTEM_CLOCK_NETWORK_ON_CHIP_BUS_IMAGE_SIGNAL_PROCESSOR_ADVANCED_EXTENSIBLE_INTERFACE,
     SYSTEM_CONTROLLER_BASE_PHYSICAL_ADDRESS,
@@ -148,6 +148,9 @@ pub(crate) fn run(hart: u64, device_tree: u64) {
     device_ids(&mut windows);
     rates(&mut windows, Rates::IspVout);
 
+    // Last: every read of the ISP and camera windows above needs the parents this takes down.
+    isp_system_tear_down(&mut windows);
+
     record(format_args!("end complete=1"));
 }
 
@@ -192,12 +195,6 @@ fn isp_vout_pipelines(windows: &mut Windows) {
         IMAGE_SIGNAL_PROCESSOR_SYSTEM_BRING_UP,
     );
     sys_plan(windows, "vout_system_2", VIDEO_OUTPUT_SYSTEM_BRING_UP);
-    // Never run on a board and it asserts a network-on-chip reset, so it goes after VOUT.
-    sys_tear_down(
-        windows,
-        "isp_system",
-        IMAGE_SIGNAL_PROCESSOR_SYSTEM_TEAR_DOWN,
-    );
     domain_plan(
         windows,
         WindowId::ImageSignalProcessor,
@@ -543,7 +540,7 @@ fn sys_plan(
 fn sys_tear_down(
     windows: &mut Windows,
     stem: &str,
-    plan: TearDownPlan<'static, jh7110_clock_and_reset::System>,
+    plan: TearDownPlan<'_, jh7110_clock_and_reset::System>,
 ) {
     let name: &'static str = match stem {
         "isp_system" => "isp_system_tear_down",
@@ -567,6 +564,29 @@ fn sys_tear_down(
         )),
     }
     readbacks_tear_down(windows, WindowId::System, &SYSTEM, name, plan.steps());
+}
+
+/// The ISP SYS teardown without its network-on-chip reset and clock, which stay as found:
+/// asserting that reset stalled a VisionFive 2 (the write to SYS offset `0x2f8`).
+fn isp_system_tear_down(windows: &mut Windows) {
+    let mut kept = [TearDownStep::AssertReset(ResetId::new(0)); 8];
+    let mut count = 0;
+    for &step in IMAGE_SIGNAL_PROCESSOR_SYSTEM_TEAR_DOWN.steps() {
+        let network_on_chip = match step {
+            TearDownStep::AssertReset(reset) => reset.index() == NETWORK_ON_CHIP_RESETS[0],
+            TearDownStep::DisableClock(clock) => clock.index() == NETWORK_ON_CHIP_CLOCKS[0],
+            _ => false,
+        };
+        if network_on_chip {
+            record(format_args!(
+                "gate_skip plan=isp_system_tear_down reason=network_on_chip_as_found"
+            ));
+        } else {
+            kept[count] = step;
+            count += 1;
+        }
+    }
+    sys_tear_down(windows, "isp_system", TearDownPlan::new(&kept[..count]));
 }
 
 /// Runs one single-domain bring-up plan from a gated start, as `sys_plan` does for SYS.

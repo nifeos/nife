@@ -29,7 +29,7 @@
 | I3 | camera receiver bring-up 1 over the ISP window, from a gated start (issue 49) | _ | 11 steps taken, up readbacks | _ |
 | I4 | display controller bring-up 1 over the VOUT window, from a gated start (issue 49) | _ | 8 steps taken, up readbacks | _ |
 | I5 | camera receiver teardown over the ISP window (issue 33) | _ | 11 steps taken, down readbacks | _ |
-| I6 | ISP system teardown over SYS (issue 33) | _ | 6 steps taken, down readbacks | _ |
+| I6 | ISP system teardown over SYS (issue 33) | _ | 4 steps taken (network-on-chip port left up), down readbacks | _ |
 | I7 | display controller teardown over the VOUT window (issue 33) | _ | 8 steps taken, down readbacks | _ |
 | I8 | VOUT system teardown over SYS (issue 33) | _ | 7 steps taken, down readbacks | _ |
 | I9 | ISP system bring-up 2 over SYS, after the teardown (issue 33) | _ | 6 steps taken, up readbacks | _ |
