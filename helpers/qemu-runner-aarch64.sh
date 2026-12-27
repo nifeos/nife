@@ -696,7 +696,17 @@ if [ -n "$NIFE_SPLIT_TREE" ]; then
         -device "loader,file=$STUB,addr=0xbfffe000,cpu-num=0,force-raw=on"
 fi
 
-# shellcheck disable=SC2086  # $INITIAL_RAMDISK, $DISK, $NET, $GPU, $SCREEN, $KBD, $RNG and $NVME
+# **EL0 semihosting only under coverage** (milestone 781, part 2). The kernel's own dump needs
+# `-semihosting`, which is unchanged for every ordinary boot. A coverage boot also lets an EL0
+# program open host files and run host commands with QEMU's privileges, so `userspace=on` is
+# limited to `NIFE_COVERAGE_PROFILE`, and `cargo xtask coverage` runs only trees you would run on
+# the host.
+SEMIHOSTING="-semihosting"
+if [ -n "${NIFE_COVERAGE_PROFILE:-}" ]; then
+    SEMIHOSTING="-semihosting-config enable=on,target=native,userspace=on"
+fi
+
+# shellcheck disable=SC2086  # $SEMIHOSTING, $INITIAL_RAMDISK, $DISK, $NET, $GPU, $SCREEN, $KBD, $RNG and $NVME
 # are deliberately word-split or empty
 exec qemu-system-aarch64 \
     -machine "$MACHINE" \
@@ -705,7 +715,7 @@ exec qemu-system-aarch64 \
     -m "$MEMORY" \
     -display none \
     -serial stdio \
-    -semihosting \
+    $SEMIHOSTING \
     -kernel "$IMG" \
     $INITIAL_RAMDISK \
     ${KERNEL_WORDS:+-append "$KERNEL_WORDS"} \
