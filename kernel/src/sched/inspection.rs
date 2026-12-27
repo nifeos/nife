@@ -139,6 +139,144 @@ pub fn current() -> ThreadId {
     current_thread_id()
 }
 
+/// **Record the entry and stack pointer of the thread entering EL0**, for the coverage dump at the
+/// end of the boot. Name provisional.
+///
+/// Name: provisional, minted 2026-12-27 (UTC) by lane/5360-el0-program-coverage.
+#[cfg_attr(not(feature = "coverage"), allow(dead_code))]
+pub(crate) fn record_current_entry(entry: u64, user_sp: u64) {
+    let mut guard = IPC_TABLES.lock();
+    let Some(sched) = guard.as_mut() else {
+        return;
+    };
+    let Some(thread) = sched.threads.get_mut(current_thread_id()) else {
+        return;
+    };
+    thread.entry = (
+        memory_address_kinds::VirtualCpuAddress::new(entry),
+        memory_address_kinds::VirtualCpuAddress::new(user_sp),
+    );
+}
+
+/// **One live instrumented program to dump at the end of the boot.**
+///
+/// Name: provisional, minted 2026-12-27 (UTC) by lane/5360-el0-program-coverage.
+#[cfg_attr(not(feature = "coverage"), allow(dead_code))]
+pub(crate) struct ProgramDumpTarget {
+    /// The registry name of the space to enter.
+    pub space: u64,
+    /// The program's entry address.
+    pub entry: u64,
+    /// The program's user stack pointer.
+    pub stack: u64,
+    /// The process id for a process, or the thread id for a single-thread program.
+    pub id: u64,
+    /// The thread whose slot named this target.
+    pub thread: ThreadId,
+    /// The process this target is a member of, or `None` for a single-thread program.
+    pub process: Option<ProcessId>,
+}
+
+fn thread_is_active(thread: &Thread) -> bool {
+    matches!(
+        thread.handshake.state,
+        State::Ready | State::Running | State::Blocked
+    )
+}
+
+/// **The next live program target at slot `from` or later**, so the dump walks the thread table
+/// once. Name provisional.
+///
+/// Name: provisional, minted 2026-12-27 (UTC) by lane/5360-el0-program-coverage.
+#[cfg_attr(not(feature = "coverage"), allow(dead_code))]
+pub(crate) fn next_program_dump_target(from: usize) -> Option<(usize, ProgramDumpTarget)> {
+    let guard = IPC_TABLES.lock();
+    let sched = guard.as_ref()?;
+    for (slot, thread) in sched.threads.iter_from(from) {
+        if !thread_is_active(thread) {
+            continue;
+        }
+        let Some(bound) = thread.space else {
+            continue;
+        };
+        match thread.process {
+            None => {
+                if thread.entry.0.get() == 0 {
+                    continue;
+                }
+                return Some((
+                    slot,
+                    ProgramDumpTarget {
+                        space: bound.name(),
+                        entry: thread.entry.0.get(),
+                        stack: thread.entry.1.get(),
+                        id: thread.id,
+                        thread: thread.id,
+                        process: None,
+                    },
+                ));
+            }
+            Some(pid) => {
+                let Some((entry, stack)) = super::process::first_entry_of(sched, pid) else {
+                    continue;
+                };
+                let earlier_member = sched
+                    .threads
+                    .iter_from(0)
+                    .take_while(|(earlier, _)| *earlier < slot)
+                    .any(|(_, other)| other.process == Some(pid) && thread_is_active(other));
+                if earlier_member {
+                    continue;
+                }
+                return Some((
+                    slot,
+                    ProgramDumpTarget {
+                        space: bound.name(),
+                        entry,
+                        stack,
+                        id: pid,
+                        thread: thread.id,
+                        process: Some(pid),
+                    },
+                ));
+            }
+        }
+    }
+    None
+}
+
+/// **The next active member of `pid` at slot `from` or later.** Name provisional.
+///
+/// Name: provisional, minted 2026-12-27 (UTC) by lane/5360-el0-program-coverage.
+#[cfg_attr(not(feature = "coverage"), allow(dead_code))]
+pub(crate) fn next_process_member(pid: ProcessId, from: usize) -> Option<(usize, ThreadId)> {
+    let guard = IPC_TABLES.lock();
+    let sched = guard.as_ref()?;
+    sched
+        .threads
+        .iter_from(from)
+        .find(|(_, thread)| thread.process == Some(pid) && thread_is_active(thread))
+        .map(|(slot, thread)| (slot, thread.id))
+}
+
+/// **Whether thread `tid` is gone or has ended.** Name provisional.
+///
+/// Name: provisional, minted 2026-12-27 (UTC) by lane/5360-el0-program-coverage.
+#[cfg_attr(not(feature = "coverage"), allow(dead_code))]
+pub(crate) fn thread_has_finished(tid: ThreadId) -> bool {
+    let guard = IPC_TABLES.lock();
+    let Some(sched) = guard.as_ref() else {
+        return true;
+    };
+    match sched.threads.get(tid) {
+        None => true,
+        Some(thread) => matches!(
+            thread.handshake.state,
+            State::Finished | State::Dead
+        ),
+    }
+}
+
 /// The user PC recorded in `tid`'s trap frame, at the top of its kernel stack: [`dump_threads`]'s
 /// lookup, for a test (milestone 71 (the thread-start fault)). `None` if the name does not resolve
 /// or the thread has no kernel stack. A zero means nothing wrote a frame where the trap path will

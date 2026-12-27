@@ -260,6 +260,12 @@ pub fn map_segments(space: &mut AddressSpace, elf: &Elf) -> Result<(), LoadError
 /// thread chain on aarch64 runs through here, and with both frames on it the chain no longer fits
 /// the thread stack (`script/stack-depth-check`).
 fn map_segments_in_band(space: &mut AddressSpace, elf: &Elf) -> Result<(), LoadError> {
+    #[cfg(feature = "coverage")]
+    {
+        space.instrumented = elf
+            .segments()
+            .any(|seg| coverage_wire::contains_marker(seg.data()));
+    }
     for seg in elf.segments() {
         let flags = if seg.is_executable() {
             Flags::user_code()

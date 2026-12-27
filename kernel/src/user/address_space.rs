@@ -58,6 +58,12 @@ pub struct AddressSpace {
 
     /// Whether a hart may have walked these tables.
     pub(super) live: bool,
+
+    /// **Whether this space's image carries the coverage marker** (milestone 781, part 2): set by
+    /// `map_segments_in_band` when a segment holds `coverage_wire::MARKER`, and read by the dump at
+    /// the end of the boot. Provisional field name.
+    #[cfg_attr(not(feature = "coverage"), allow(dead_code))]
+    pub(super) instrumented: bool,
 }
 
 /// **Who returns the region an [`AddressSpace`] spends.**
@@ -136,6 +142,7 @@ impl AddressSpace {
             thread_pages_made: 0,
             thread_pages_in_use: 0,
             live: false,
+            instrumented: false,
         };
 
         // Here rather than at each hand-built spawn: every space this returns is one a thread will

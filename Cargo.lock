@@ -857,6 +857,7 @@ dependencies = [
  "caretaker_start_conventions",
  "compositor",
  "coremark",
+ "coverage_wire",
  "cpu_set",
  "credential_contract",
  "designware_inter_integrated_circuit",

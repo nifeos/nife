@@ -388,6 +388,12 @@ pub struct Thread {
     /// first.
     pub space: Option<crate::user::BoundSpace>, // [T]
 
+    /// **Whether the reaper takes this thread's space out of the registry on death** (milestone
+    /// 781, part 2). True for every ordinary thread, false for a coverage dump thread that borrows
+    /// a live program's space and must drop its copy without removing the owner's entry.
+    /// Provisional field name.
+    pub(crate) releases_space_on_reap: bool, // [T]
+
     // The capability table is not a field: it lives past this struct in the same page, behind its
     // own lock. See [`capability_table_of`].
     /// The IPC message this thread most recently sent or received: five words. A sender parks its
@@ -820,6 +826,7 @@ impl Thread {
             context: core::ptr::null_mut(),
             stack: None,
             space: None,
+            releases_space_on_reap: true,
             mailbox: [0; 5],
             call: CallId::FIRST,
             quota: None,
@@ -878,6 +885,7 @@ impl Thread {
                 context: core::ptr::null_mut(),
                 stack: None,
                 space: None,
+                releases_space_on_reap: true,
                 mailbox: [0; 5],
                 call: CallId::FIRST,
                 quota: None,
@@ -1005,6 +1013,7 @@ impl Thread {
                 context,
                 stack: Some(stack),
                 space: None, // a kernel thread until it calls `user::exec`
+                releases_space_on_reap: true,
                 mailbox: [0; 5],
                 call: CallId::FIRST,
                 quota: None,
@@ -1055,6 +1064,7 @@ impl Thread {
             context: core::ptr::null_mut(),
             stack: None,
             space: None,
+            releases_space_on_reap: true,
             mailbox: [0; 5],
             call: CallId::FIRST,
             quota: None,
