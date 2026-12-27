@@ -26,6 +26,7 @@
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::AtomicBool;
 
 use crate::host::{bin_elf, llvm_tool, run, runner_env, workspace_root};
 use crate::inbound::InboundProber;
@@ -83,13 +84,42 @@ const IMAGES: [Image; 2] = [
     },
 ];
 
-/// Build, boot and report both aarch64 images. True only when both boots passed, both profiles
-/// are non-empty, and the report rendered; a failing boot still leaves its report. When only one
-/// profile is present, the report covers it and the verdict is false, naming the missing image.
+/// Whether this run builds the EL0 programs and the kernel's EL0 dump instrumented
+/// (`components/coverage`, `fixtures/coverage`). Only `cargo xtask coverage` sets it, and
+/// `archive::build_programs` reads it. Name provisional, minted 2026-12-27 (UTC) by
+/// lane/5360-el0-program-coverage.
+pub(crate) static PROGRAM_COVERAGE: AtomicBool = AtomicBool::new(false);
+
+/// What one run of the instrumented images produced.
+struct ImageRuns {
+    boots_passed: bool,
+    expected_programs: u64,
+    elfs: Vec<Option<String>>,
+    profiles: Vec<PathBuf>,
+}
+
+/// Build, boot and report both aarch64 images, and return whether the run succeeded.
 pub(crate) fn coverage() -> bool {
     let root = workspace_root();
     let out = root.join(OUT);
+    let programs_root = out.join(PROGRAMS_DIRECTORY);
+    let programs_current = programs_root.join(CURRENT_PROFILE_DIRECTORY);
+    if prepare_coverage_environment(&root, &out, &programs_root, &programs_current).is_none() {
+        return false;
+    }
+    let runs = run_instrumented_images(&root, &out, &programs_root, &programs_current);
+    let program_profiles = collect_program_profiles(&programs_root);
+    report_coverage_succeeds(&root, &out, &programs_root, &program_profiles, &runs)
+}
 
+/// Prepare the coverage build's environment and directories, returning `None` when a step fails.
+fn prepare_coverage_environment(
+    root: &Path,
+    out: &Path,
+    programs_root: &Path,
+    programs_current: &Path,
+) -> Option<()> {
+    let _ = root;
     // The same userspace the suite packs, attackers included, so the images boot the tests they
     // would in `cargo xtask test`.
     CONFINEMENT_ATTACKERS.store(true, std::sync::atomic::Ordering::Relaxed);
@@ -98,33 +128,31 @@ pub(crate) fn coverage() -> bool {
     unsafe { std::env::remove_var("NIFE_ACCEL") };
     // Coverage boots only the aarch64 images.
     if !build_suite_programs(ArchLegs::AARCH64) {
-        return false;
+        return None;
     }
     attach_test_leg_devices();
 
     // Both boots carry the same compiled-in directory, so each image gets its own directory by
     // creating this one empty before the boot and renaming it after.
-    crate::PROGRAM_COVERAGE.store(true, std::sync::atomic::Ordering::Relaxed);
-    let programs_root = out.join(PROGRAMS_DIRECTORY);
-    let programs_current = programs_root.join(CURRENT_PROFILE_DIRECTORY);
+    PROGRAM_COVERAGE.store(true, std::sync::atomic::Ordering::Relaxed);
     if programs_root.exists() {
-        let _ = std::fs::remove_dir_all(&programs_root);
+        let _ = std::fs::remove_dir_all(programs_root);
     }
     let absolute_current =
-        std::path::absolute(&programs_current).unwrap_or_else(|_| programs_current.clone());
+        std::path::absolute(programs_current).unwrap_or_else(|_| programs_current.to_path_buf());
     // SAFETY: as above. The host directory each instrumented program writes its profile into;
     // `components/build.rs` and `fixtures/build.rs` forward it and re-run when it changes.
     unsafe {
         std::env::set_var("NIFE_PROGRAM_COVERAGE_DIRECTORY", &absolute_current);
     }
     if !prepare_aarch64_images() {
-        return false;
+        return None;
     }
     runner_env();
 
-    if let Err(e) = std::fs::create_dir_all(&out) {
+    if let Err(e) = std::fs::create_dir_all(out) {
         eprintln!("coverage: cannot create {}: {e}", out.display());
-        return false;
+        return None;
     }
     // SAFETY: as above. Instrument both images and every crate they link. Set only now, after the
     // userspace archive is built: nothing built before this line is instrumented. The explicit
@@ -135,11 +163,22 @@ pub(crate) fn coverage() -> bool {
         std::env::set_var("RUSTFLAGS", "-C instrument-coverage -Zno-profiler-runtime");
         std::env::set_var("CARGO_INCREMENTAL", "0");
     }
+    Some(())
+}
 
-    let mut boots_passed = true;
-    let mut expected_programs = 0u64;
-    let mut elfs: Vec<Option<String>> = Vec::new();
-    let mut profiles: Vec<PathBuf> = Vec::new();
+/// Build and boot every instrumented image, returning what each produced.
+fn run_instrumented_images(
+    root: &Path,
+    out: &Path,
+    programs_root: &Path,
+    programs_current: &Path,
+) -> ImageRuns {
+    let mut runs = ImageRuns {
+        boots_passed: true,
+        expected_programs: 0,
+        elfs: Vec::new(),
+        profiles: Vec::new(),
+    };
     for image in &IMAGES {
         let profile = out.join(image.profile_name);
         let _ = std::fs::remove_file(&profile);
@@ -158,8 +197,8 @@ pub(crate) fn coverage() -> bool {
         );
         let mut booted = false;
         if let Some(elf) = &elf {
-            let _ = std::fs::remove_dir_all(&programs_current);
-            let prepared = match std::fs::create_dir_all(&programs_current) {
+            let _ = std::fs::remove_dir_all(programs_current);
+            let prepared = match std::fs::create_dir_all(programs_current) {
                 Ok(()) => true,
                 Err(e) => {
                     eprintln!(
@@ -170,7 +209,7 @@ pub(crate) fn coverage() -> bool {
                 }
             };
             if prepared {
-                let (passed, dumped) = boot_image(&root, image, elf);
+                let (passed, dumped) = boot_image(root, image, elf);
                 booted = passed;
                 if !passed {
                     eprintln!(
@@ -179,41 +218,45 @@ pub(crate) fn coverage() -> bool {
                     );
                 }
                 match dumped {
-                    Some(count) => expected_programs += count,
+                    Some(count) => runs.expected_programs += count,
                     None => {
                         eprintln!(
                             "coverage: the instrumented {} image printed no coverage: <n> live programs dumped line",
                             image.label
                         );
-                        boots_passed = false;
+                        runs.boots_passed = false;
                     }
                 }
                 if programs_current.exists() {
                     let destination = programs_root.join(image.programs_dir);
-                    if let Err(e) = std::fs::rename(&programs_current, &destination) {
+                    if let Err(e) = std::fs::rename(programs_current, &destination) {
                         eprintln!(
                             "coverage: cannot rename {} to {}: {e}",
                             programs_current.display(),
                             destination.display()
                         );
-                        boots_passed = false;
+                        runs.boots_passed = false;
                     }
                 }
             } else {
-                boots_passed = false;
+                runs.boots_passed = false;
             }
         }
         if !booted {
-            boots_passed = false;
+            runs.boots_passed = false;
         }
         if profile.is_file() && profile.metadata().map(|m| m.len()).unwrap_or(0) > 0 {
-            profiles.push(profile);
+            runs.profiles.push(profile);
         }
-        elfs.push(elf);
+        runs.elfs.push(elf);
     }
+    runs
+}
 
+/// Collect every nonempty program profile file one directory below `programs_root`, sorted.
+fn collect_program_profiles(programs_root: &Path) -> Vec<PathBuf> {
     let mut program_profiles: Vec<PathBuf> = Vec::new();
-    if let Ok(images) = std::fs::read_dir(&programs_root) {
+    if let Ok(images) = std::fs::read_dir(programs_root) {
         for image_entry in images.flatten() {
             let image_dir = image_entry.path();
             if !image_dir.is_dir() {
@@ -233,11 +276,23 @@ pub(crate) fn coverage() -> bool {
         }
     }
     program_profiles.sort();
+    program_profiles
+}
+
+/// Check the shortfall and profiles, merge and report them, and return whether coverage succeeded.
+fn report_coverage_succeeds(
+    root: &Path,
+    out: &Path,
+    programs_root: &Path,
+    program_profiles: &[PathBuf],
+    runs: &ImageRuns,
+) -> bool {
     let found = program_profiles.len() as u64;
     let mut shortfall = false;
-    if found < expected_programs {
+    if found < runs.expected_programs {
         eprintln!(
-            "coverage: shortfall: the kernel counted {expected_programs} live programs dumped but {found} program profile file(s) arrived under {}",
+            "coverage: shortfall: the kernel counted {} live programs dumped but {found} program profile file(s) arrived under {}",
+            runs.expected_programs,
             programs_root.display()
         );
         shortfall = true;
@@ -246,9 +301,9 @@ pub(crate) fn coverage() -> bool {
     let mut present_profiles: Vec<PathBuf> = Vec::new();
     let mut objects: Vec<PathBuf> = Vec::new();
     let mut missing: Vec<&str> = Vec::new();
-    for (image, elf) in IMAGES.iter().zip(&elfs) {
+    for (image, elf) in IMAGES.iter().zip(&runs.elfs) {
         let profile = out.join(image.profile_name);
-        if profiles.iter().any(|p| p == &profile) {
+        if runs.profiles.iter().any(|p| p == &profile) {
             present_profiles.push(profile);
             if let Some(elf) = elf {
                 objects.push(PathBuf::from(elf));
@@ -259,7 +314,7 @@ pub(crate) fn coverage() -> bool {
     }
 
     let mut program_objects_seen: Vec<String> = Vec::new();
-    for program_profile in &program_profiles {
+    for program_profile in program_profiles {
         let Some(file_name) = program_profile.file_name().and_then(|name| name.to_str()) else {
             eprintln!(
                 "coverage: cannot read the file name of {}",
@@ -284,7 +339,7 @@ pub(crate) fn coverage() -> bool {
         program_objects_seen.push(name.to_string());
         objects.push(PathBuf::from(elf));
     }
-    present_profiles.extend(program_profiles);
+    present_profiles.extend(program_profiles.iter().cloned());
 
     if present_profiles.is_empty() {
         eprintln!(
@@ -295,14 +350,14 @@ pub(crate) fn coverage() -> bool {
     }
     let profile_refs: Vec<&Path> = present_profiles.iter().map(PathBuf::as_path).collect();
     let object_refs: Vec<&Path> = objects.iter().map(PathBuf::as_path).collect();
-    let reported = report(&root, &out, &profile_refs, &object_refs);
+    let reported = report(root, out, &profile_refs, &object_refs);
     if !missing.is_empty() {
         eprintln!(
             "coverage: no profile from the {} image; reported on the profile(s) present",
             missing.join(" and ")
         );
     }
-    reported && boots_passed && missing.is_empty() && !shortfall
+    reported && runs.boots_passed && missing.is_empty() && !shortfall
 }
 
 /// Boot one instrumented image under the bounded runner. The whole-system image starts the two

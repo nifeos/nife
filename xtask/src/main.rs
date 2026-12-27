@@ -125,12 +125,6 @@ static RELEASE: AtomicBool = AtomicBool::new(false);
 /// provisional.
 static CONFINEMENT_ATTACKERS: AtomicBool = AtomicBool::new(false);
 
-/// Whether this run builds the EL0 programs and the kernel's EL0 dump instrumented
-/// (`components/coverage`, `fixtures/coverage`). Only `cargo xtask coverage` sets it, and
-/// `archive::build_programs` reads it. Name provisional, minted 2026-12-27 (UTC) by
-/// lane/5360-el0-program-coverage.
-static PROGRAM_COVERAGE: AtomicBool = AtomicBool::new(false);
-
 fn build() -> bool {
     // The user program and the disk image first: the kernel boots with the program as an initial
     // ramdisk and reads the disk over virtio, so both have to exist before it runs.

@@ -41,7 +41,7 @@ pub(crate) fn build_programs(target: &str) -> bool {
     if XHCI_PORT_PROBE.load(std::sync::atomic::Ordering::Relaxed) {
         args.extend(["--features", "components/xhci_port_probe"]);
     }
-    if crate::PROGRAM_COVERAGE.load(std::sync::atomic::Ordering::Relaxed) {
+    if crate::coverage::PROGRAM_COVERAGE.load(std::sync::atomic::Ordering::Relaxed) {
         args.extend(["--features", "components/coverage,fixtures/coverage"]);
         let saved_rustflags = std::env::var_os("RUSTFLAGS");
         let saved_incremental = std::env::var_os("CARGO_INCREMENTAL");
