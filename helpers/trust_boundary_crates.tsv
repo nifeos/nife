@@ -42,7 +42,7 @@ clock_contract	shared	retired
 clock_proto	shared	retired
 clock_protocol	shared	retired
 component_plan	shared	retired
-compositor	shared	components,fixtures,kernel
+compositor	shared	retired
 confined_fuzz_protocol	userspace	retired
 confined_system_call_fuzzer_contract	userspace	fixtures
 coremark	shared	fixtures,kernel

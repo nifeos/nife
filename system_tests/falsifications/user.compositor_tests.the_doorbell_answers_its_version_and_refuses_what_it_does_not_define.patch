@@ -2,22 +2,22 @@ Falsifies `system_tests::user::compositor_tests::the_doorbell_answers_its_versio
 
 Architecture: aarch64
 
-The defect: the compositor decodes 0 in place of a request's second word, so it accepts a request
-that sets bits there.
+The defect: the kernel's doorbell caller sends 0 in place of a request's second word, so a request
+with bits set there reaches the compositor as its bare operation and is accepted instead of
+refused.
 
-Expected to fail: "the reply to (0x200000000000000, 0x5)", with `left: (0, 0)`. Measured
-2026-12-25 (UTC): red at that assertion.
+Expected to fail: `assert_eq!(w.ring_doorbell(word_0, word_1), want, "the reply to ({word_0:#x},
+{word_1:#x})")` for `(commit, 5)`, with `(0, 0)` on the left against `refusal(Code::InvalidInput)`.
 
-diff --git a/components/src/compositor.rs b/components/src/compositor.rs
-index 89873d624a..68dc202d97 100644
---- a/components/src/compositor.rs
-+++ b/components/src/compositor.rs
-@@ -406,7 +406,7 @@ fn start(windows: u64, focusable: u64, _arg2: u64) -> ! {
-         // than answered into.
-         let req = receive_request(DOORBELL);
-         // Both words, read before the reply capability is taken.
--        let request = Request::decode(req.w0, req.w1);
-+        let request = Request::decode(req.w0, 0);
-         let reply_slot = req.delivered.into_reply();
-         let (r0, r1) = match request {
-             Ok(Request::VersionQuery) => {
+diff --git a/kernel/src/user/compositor_service.rs b/kernel/src/user/compositor_service.rs
+--- a/kernel/src/user/compositor_service.rs
++++ b/kernel/src/user/compositor_service.rs
+@@ -574,7 +574,7 @@
+     ///
+     /// Name: provisional, minted 2026-12-25 (UTC) by lane/5220-compositor-doorbell.
+     pub fn ring_doorbell(&self, word_0: u64, word_1: u64) -> (u64, u64) {
+-        let reply = crate::sched::ipc_call(self.doorbell, [word_0, word_1]);
++        let reply = crate::sched::ipc_call(self.doorbell, [word_0, 0]);
+         (reply[0], reply[1])
+     }
+ 
