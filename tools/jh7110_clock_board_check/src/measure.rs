@@ -1,6 +1,8 @@
 //! Board measurements that need more than the crate's windows (feature `measure`): computed against
 //! measured rates (partsfoundry/jh7110_clock_and_reset issue 36), the zero divider and the UART3
 //! reset rate (issue 32), and the identification words issue 49 asks for.
+//!
+//! Name: provisional, minted 2026-12-27 (UTC) by lane/bench-payloads-self-reset.
 
 use core::ptr::{read_volatile, write_volatile};
 
