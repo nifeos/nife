@@ -211,6 +211,10 @@ jobs:
           name: restamp
           path: ${{ runner.temp }}/restamp/
 
+      # A bench leg that failed to build leaves its floor naming the old nightly too, so it
+      # reaches this step and prints the same line as a refused floor. The job summary says which
+      # leg failed. If the std overlay is what broke, `propose` also opens a draft PR titled for
+      # the overlay break (run 51805854308, 2026-12-25 UTC).
       - name: Fail if any floor still needs a person
         if: steps.measure.outputs.verdict == 'refused'
         run: |
