@@ -1599,21 +1599,22 @@ pub(super) fn drain_text_with(read: &mut dyn FnMut() -> Option<(u64, u64, u64)>)
 
 // ---- the declared second stream, and where its bytes go (`2>`, DECISIONS §67) ----
 //
-// There is no session diagnostic rendezvous. Each stage whose `2>` stream the shell backs gets its
-// own badged copy of the shell's exit endpoint, badged with `DIAGNOSTIC_BADGE_BASE | (i + 1)` in
-// `pipeline::RunningLine::carve`, so its diagnostics and its death both arrive on an endpoint the
-// shell already reads. The shell mints no diagnostic endpoint page.
+// Each stage whose `2>` stream the shell backs gets its own badged copy of the shell's exit
+// endpoint, badged with `DIAGNOSTIC_BADGE_BASE | (i + 1)` in `pipeline::RunningLine::carve`, so
+// its diagnostics and its death both arrive on an endpoint the shell already reads. The shell
+// mints no diagnostic endpoint page.
 
 /// **Drain every declaring stage's second stream into `dest`, then hand it back.**
 ///
 /// Each pair in `declarers` is `(label, badge)`: the stage's label and its copy's badge
 /// `(1 << 63) | (i as u64 + 1)` on the shell's exit endpoint. A stage's stream shares that endpoint
-/// with held output, so the rule that a `2>` program finishes its diagnostics before any output
-/// still holds: a message on any other badge is received and discarded, so any stage that writes
-/// output before every declarer has ended its diagnostics loses that output. A declarer's
-/// end of stream, a malformed message, or its death sets that declarer's finished flag once; no
-/// death is consumed here, since it is stashed for cleanup or the output drain to find later.
-/// Runs before the output is drained (notes/pipes.md's BUGS). See
+/// with held output, so a `2>` program must finish its diagnostics before any output: a message on
+/// any other badge is received and discarded, so any stage that writes output before every
+/// declarer has ended its diagnostics loses that output. `reboot 2> FILE` loses its
+/// `reboot: filesystem synced (...)` line, because `reboot` writes its report before it ends its
+/// diagnostics. A declarer's end of stream, a malformed message, or its death sets that
+/// declarer's finished flag once; no death is consumed here, since it is stashed for cleanup or
+/// the output drain to find later. Runs before the output is drained (notes/pipes.md's BUGS). See
 /// `nifeos/record:notes/swish-language/running.md`, "The second stream".
 pub(super) fn drain_diagnostics(exit: u64, dest: &mut dyn ByteOut, declarers: &[(u64, u64)]) {
     let mut finished = [false; line::MAXIMUM_STAGES];

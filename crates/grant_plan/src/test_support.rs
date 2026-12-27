@@ -260,8 +260,8 @@ pub(crate) fn plan_line(text: &[u8], shell_holdings: ShellHoldings) -> Planned {
         None => None,
     };
     // A `2>` target is designated exactly as a `>` target is, and it is one destination file for
-    // the whole line, backed by per-stage badged copies of the shell's exit endpoint, not one
-    // minted diagnostic endpoint, so every stage sees the same answer here.
+    // the whole line, backed by per-stage badged copies of the shell's exit endpoint, so every
+    // stage sees the same answer here.
     let diag = match l.diagnostics {
         Some(t) => Some((
             output_file_grant(t, &shell_holdings).map_err(|r| (l.stage_count() - 1, r))?,

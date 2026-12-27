@@ -63,9 +63,9 @@ pub(in crate::swish_check) const DIAGNOSTIC_FILE_CHECK_LINE: &str = "wc diag_pro
 pub(in crate::swish_check) const FAULT_PROBE_LINES: &[&str] =
     &[FAULT_RELAY_LINE, FAULTING_STAGE_LINE, DIAGNOSTIC_FAULT_LINE];
 
-/// The probe's script. Every line is tagged with zero jobs: `scope.rs` tags every `swish -c` line
-/// zero, and a line with jobs that answers "faulted" fails `answer_failures` by design. The check
-/// line spawns one `wc`.
+/// The probe's script. Every line but the check line is tagged with zero jobs: `scope.rs` tags
+/// every `swish -c` line zero, and a line with jobs that answers "faulted" fails `answer_failures`
+/// by design. The check line spawns one `wc`.
 ///
 /// Name: provisional, minted 2026-12-13 (UTC) by lane/swish-check-fault-relay.
 pub(in crate::swish_check) const FAULT_RELAY_SCRIPT: &[Line] = &[

@@ -144,8 +144,7 @@ pub struct Line<'a> {
     pub(crate) output: Option<&'a [u8]>,
     /// The name after `2>` or `2>>`, if the line has one. Like [`output`](Line::output) it is
     /// written at the tail, and unlike it what it names belongs to the **line**: one `2>`
-    /// destination file, backed by per-stage badged copies of the shell's exit endpoint, not one
-    /// minted diagnostic endpoint.
+    /// destination file, backed by per-stage badged copies of the shell's exit endpoint.
     pub(crate) diagnostics: Option<&'a [u8]>,
     /// Which of the two spellings named it. Private because it means nothing without
     /// [`output`](Line::output), and a caller that could set the two independently could describe a
@@ -173,8 +172,7 @@ impl<'a> Line<'a> {
     }
 
     /// The name after `2>` or `2>>`, if the line has one. It belongs to the line: one destination
-    /// file backed by per-stage badged copies of the shell's exit endpoint, not one minted
-    /// diagnostic endpoint.
+    /// file backed by per-stage badged copies of the shell's exit endpoint.
     ///
     /// Name: provisional.
     #[must_use]
@@ -536,8 +534,8 @@ fn check_placement(
         }
         // `2>` goes where `>` goes. What it names belongs to the line rather than to the stage it
         // is written on (one `2>` destination file backed by per-stage badged copies of the shell's
-        // exit endpoint, not one minted diagnostic endpoint), so putting it anywhere but the tail
-        // would suggest a per-stage choice this shell does not make.
+        // exit endpoint), so putting it anywhere but the tail would suggest a per-stage choice this
+        // shell does not make.
         if let Some(name) = r.diags[k]
             && k + 1 != n
         {

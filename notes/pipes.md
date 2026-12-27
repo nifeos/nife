@@ -333,11 +333,11 @@ One line each.
 - `2>` works only on a program that declares a second stream: `date`, `ps`, `pgrep`, `top`, `uuid`,
   `free`, `vmstat`, `slabtop` and `reboot` declare one, and the fixture `faulting_diagnostic` does
   so for tests.
-- Under a `2>`, a declaring program must still finish its diagnostics before any output; that is
-  now because its second stream and the shell's other held output share the shell's exit endpoint,
-  not because the line deadlocks. A message on any other badge is received and discarded, so any
-  stage that writes output before every declarer has ended its diagnostics loses that output. At
-  the default destination the rule does not apply.
+- Under a `2>`, a declaring program must finish its diagnostics before any output, because both
+  arrive on the shell's exit endpoint and the drain discards output it receives. `reboot 2> FILE`
+  therefore loses its `reboot: filesystem synced (...)` line, because `reboot` writes its report
+  before it ends its diagnostics; plain `reboot` prints it. At the default destination the rule
+  does not apply.
 - The prompt refuses a `2>` on a builtin as
   "declares no second output", an odd sentence about `ls`.
 - There is no here-document, and the grammar refuses `<<` as "a redirection needs a name".

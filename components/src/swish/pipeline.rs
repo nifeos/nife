@@ -246,10 +246,10 @@ struct RunningLine<'a> {
 impl<'a> RunningLine<'a> {
     /// **Everything the line retypes for the session is carved before any region the line
     /// returns**: the shared exit endpoint and the image window's page tables when a stage hears
-    /// words. No session diagnostic endpoint page is carved any more: each declaring stage gets a
-    /// badged copy of the exit endpoint in [`RunningLine::carve`]. A page retyped after the pipe
-    /// region would leave it above what the line destroys, and a child's first `2>` line would
-    /// strand every region it carved.
+    /// words. Each declaring stage gets a badged copy of the exit endpoint in
+    /// [`RunningLine::carve`], and the line carves no session diagnostic endpoint page. A page
+    /// retyped after the pipe region would leave it above what the line destroys, and a child's
+    /// first `2>` line would strand every region it carved.
     #[allow(clippy::too_many_arguments)]
     fn start(
         nav: &'a mut Nav,
@@ -357,9 +357,6 @@ impl<'a> RunningLine<'a> {
             &mut self.argvs,
             &mut self.sets,
         ) {
-            for slot in self.diags.iter().flatten() {
-                capability_delete(*slot);
-            }
             give_back_words(&self.argvs, &self.sets, true);
             release_pipeline(self.region, &self.pipes[..self.minted]);
             close_line_files(&mut self.sink, &mut self.source, &mut self.diag_sink);
@@ -367,9 +364,6 @@ impl<'a> RunningLine<'a> {
             return false;
         }
         if !request_stage_regions(self.plans, self.head_builtin, &mut self.mems) {
-            for slot in self.diags.iter().flatten() {
-                capability_delete(*slot);
-            }
             give_back_words(&self.argvs, &self.sets, true);
             release_pipeline(self.region, &self.pipes[..self.minted]);
             close_line_files(&mut self.sink, &mut self.source, &mut self.diag_sink);
@@ -393,9 +387,6 @@ impl<'a> RunningLine<'a> {
             }
         }
         if mint_failed {
-            for slot in self.diags.iter().flatten() {
-                capability_delete(*slot);
-            }
             for m in self.mints.iter().rev().flatten() {
                 release_region(m.region);
             }
@@ -451,6 +442,29 @@ impl<'a> RunningLine<'a> {
         true
     }
 
+    /// The `(label, badge)` pair of each declaring stage spawned before `limit`.
+    fn declarer_pairs(&self, limit: usize) -> ([(u64, u64); line::MAXIMUM_STAGES], usize) {
+        let mut pairs = [(0u64, 0u64); line::MAXIMUM_STAGES];
+        let mut count = 0usize;
+        for i in 0..limit {
+            if i == 0 && self.head_builtin {
+                continue;
+            }
+            if self.labels[i] == 0 {
+                continue;
+            }
+            let declaring = self.plans[i]
+                .as_ref()
+                .is_some_and(|e| matches!(e.diagnostics, line::Diagnostics::File(..)));
+            if !declaring {
+                continue;
+            }
+            pairs[count] = (self.labels[i], DIAGNOSTIC_BADGE_BASE | (i as u64 + 1));
+            count += 1;
+        }
+        (pairs, count)
+    }
+
     /// Spawn failure at stage `i`: drain or close diagnostics, close the line's files, give back
     /// the regions that were never delegated or were delegated to a refused or failed stage, then
     /// await and collect the stages already started.
@@ -464,24 +478,7 @@ impl<'a> RunningLine<'a> {
             capability_delete(*slot);
         }
         if let Some(f) = &mut self.diag_sink {
-            let mut pairs = [(0u64, 0u64); line::MAXIMUM_STAGES];
-            let mut count = 0usize;
-            for j in 0..i {
-                if j == 0 && self.head_builtin {
-                    continue;
-                }
-                if self.labels[j] == 0 {
-                    continue;
-                }
-                let declaring = self.plans[j]
-                    .as_ref()
-                    .is_some_and(|e| matches!(e.diagnostics, line::Diagnostics::File(..)));
-                if !declaring {
-                    continue;
-                }
-                pairs[count] = (self.labels[j], DIAGNOSTIC_BADGE_BASE | (j as u64 + 1));
-                count += 1;
-            }
+            let (mut pairs, mut count) = self.declarer_pairs(i);
             // The service refuses with these words before it builds anything, and sends no end of
             // stream; a stage it did try to build owed one (nifeos/nife#5393).
             let built = answer != spawn_protocol::SPAWN_CHILD_BELOW_ROOT
@@ -554,25 +551,7 @@ impl<'a> RunningLine<'a> {
     fn drain(&mut self) {
         // Diagnostics first: in `date | wc`, draining the output first waits on `wc`, which waits on
         // `date`, which is blocked sending on its badged copy of the exit endpoint.
-        // The declarers, by stage label and the badge on that stage's copy of the exit endpoint.
-        let mut pairs = [(0u64, 0u64); line::MAXIMUM_STAGES];
-        let mut count = 0usize;
-        for i in 0..self.n {
-            if i == 0 && self.head_builtin {
-                continue;
-            }
-            if self.labels[i] == 0 {
-                continue;
-            }
-            let declaring = self.plans[i]
-                .as_ref()
-                .is_some_and(|e| matches!(e.diagnostics, line::Diagnostics::File(..)));
-            if !declaring {
-                continue;
-            }
-            pairs[count] = (self.labels[i], DIAGNOSTIC_BADGE_BASE | (i as u64 + 1));
-            count += 1;
-        }
+        let (pairs, count) = self.declarer_pairs(self.n);
         if let Some(f) = &mut self.diag_sink {
             finish_diagnostics(self.exit, f, &pairs[..count]);
         }
