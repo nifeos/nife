@@ -1,7 +1,7 @@
 #!/bin/sh
 # build.sh: build the jh7110_entropy board-check payload and stage it for script/board-netboot.
 #
-#   tools/jh7110_entropy_board_check/build.sh                         # the crate commit Cargo.toml pins
+#   tools/jh7110_entropy_board_check/build.sh                         # the crate commit Cargo.lock pins
 #   tools/jh7110_entropy_board_check/build.sh --crate-commit <sha>    # another commit, for one build
 #   tools/jh7110_entropy_board_check/build.sh --model                 # the QEMU rehearsal build
 #   tools/jh7110_entropy_board_check/build.sh --model --rehearse      # ...and run it under QEMU virt
@@ -72,8 +72,13 @@ if [ -n "$COMMIT" ]; then
     git -C "$CLONE" checkout --quiet --detach "$COMMIT"
     RESOLVED="$(git -C "$CLONE" rev-parse HEAD)"
     set -- --config "patch.'https://github.com/partsfoundry/jh7110_entropy'.jh7110_entropy.path=\"$CLONE\""
+    cargo metadata --format-version 1 --manifest-path "$TOOL/Cargo.toml" "$@" | python3 -I -c '
+import json, sys
+if not any(p["name"] == "jh7110_entropy" and p["source"] is None for p in json.load(sys.stdin)["packages"]):
+    sys.exit("build.sh: cargo did not take the clone; its version does not meet the one Cargo.toml asks for")
+'
 else
-    RESOLVED="$(sed -n 's/^jh7110_entropy = .*rev = "\([0-9a-f]*\)".*/\1/p' "$TOOL/Cargo.toml")"
+    RESOLVED="$(sed -n 's|^source = "git+https://github.com/partsfoundry/jh7110_entropy?[^#]*#\([0-9a-f]*\)"$|\1|p' "$TOOL/Cargo.lock")"
 fi
 [ -n "$RESOLVED" ] || { echo "build.sh: could not tell which crate commit this build uses" >&2; exit 1; }
 

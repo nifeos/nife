@@ -59,6 +59,7 @@ stack-depth-symbols	1	-	-	1	-	code	the stack-depth symbol table: a zero-size lin
 -	1	-	-	0	-	code	the shell allocates only where it can fail
 -	1	-	-	1	-	both	conflict markers
 -	1	-	-	1	-	code	no [patch] section reaches main
+-	1	-	-	0	-	code	a release-tag pin locks the commit its tag names
 -	1	-	-	0	-	code	the riscv64 Kani pin holds the stock Kani release
 -	1	-	-	1	-	code	script/kani-riscv64-bump merges upstream main into calef/kani and moves the pin
 -	1	-	-	0	-	code	actions are pinned to a commit SHA

@@ -4,9 +4,11 @@
 #
 # Each entry that proposes version updates waits 7 days after a release before proposing it
 # (`cooldown`; the rule is partsfoundry/crate-workflows#205, part 4). A security update never waits:
-# `cooldown` applies to version updates alone. Our own workflows and actions (`partsfoundry/*`,
-# `nifeos/*`) are exempt. Cargo matches only a crate's name, which does not say where the crate
-# comes from, so every crate waits.
+# `cooldown` applies to version updates alone.
+# Our own workflows and actions (`partsfoundry/*`, `nifeos/*`) are exempt, and so are our own crates.
+# Cargo matches only a crate's name, so each entry's `exclude` lists by name those that its lockfiles
+# take by release tag or from crates.io. Add a crate when its pin moves to a tag; one left out only
+# waits the 7 days. List no name that someone else holds on crates.io, such as `ext4`.
 #
 # Never close one of these pull requests to block a version, since Dependabot then stops proposing
 # it without any trace in this file; label it `bump-blocked` beside a `BUGS` entry instead.
@@ -21,6 +23,25 @@ updates:
     open-pull-requests-limit: 5
     cooldown:
       default-days: 7
+      exclude:
+        - "byte_glob"
+        - "capability_table"
+        - "designware_ethernet_quality_of_service"
+        - "designware_mobile_storage"
+        - "device_tree_blob"
+        - "e1000e_ethernet"
+        - "file_allocation_table"
+        - "generational_table"
+        - "jh7110_audio_output"
+        - "jh7110_clock_and_reset"
+        - "jh7110_entropy"
+        - "jh7110_pci_express"
+        - "jh7110_watchdog"
+        - "line_editor"
+        - "non_volatile_memory_express"
+        - "pci_configuration_space"
+        - "static_elf"
+        - "universal_serial_bus_host"
     commit-message:
       prefix: "deps"
     # Fold routine minor/patch bumps into a single PR so the queue stays quiet; a major bump
@@ -95,6 +116,12 @@ updates:
     open-pull-requests-limit: 5
     cooldown:
       default-days: 7
+      exclude:
+        - "byte_glob"
+        - "device_tree_blob"
+        - "jh7110_clock_and_reset"
+        - "jh7110_entropy"
+        - "static_elf"
     commit-message:
       prefix: "deps"
     groups:
@@ -136,6 +163,15 @@ updates:
     open-pull-requests-limit: 5
     cooldown:
       default-days: 7
+      exclude:
+        - "byte_glob"
+        - "designware_ethernet_quality_of_service"
+        - "device_tree_blob"
+        - "jh7110_clock_and_reset"
+        - "jh7110_entropy"
+        - "jh7110_pci_express"
+        - "pci_configuration_space"
+        - "static_elf"
     commit-message:
       prefix: "deps"
     groups:
