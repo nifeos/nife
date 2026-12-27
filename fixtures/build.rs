@@ -18,7 +18,17 @@ fn main() {
     // Keep the ELF an ELF. The kernel's loader wants program headers, not a flat blob.
     println!("cargo::rustc-link-arg=--build-id=none");
 
+    forward_program_coverage_directory();
     compile_c_component(Path::new(&dir));
+}
+
+/// Forward `NIFE_PROGRAM_COVERAGE_DIRECTORY` to the programs as `option_env!` sees it, only when
+/// it is set: an unset variable must stay `None` so an ordinary build carries no host path.
+fn forward_program_coverage_directory() {
+    println!("cargo::rerun-if-env-changed=NIFE_PROGRAM_COVERAGE_DIRECTORY");
+    if let Ok(directory) = std::env::var("NIFE_PROGRAM_COVERAGE_DIRECTORY") {
+        println!("cargo::rustc-env=NIFE_PROGRAM_COVERAGE_DIRECTORY={directory}");
+    }
 }
 
 /// The C sources, and the one binary each is linked into (`(source, binary)`). One translation unit

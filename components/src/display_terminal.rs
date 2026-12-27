@@ -554,7 +554,7 @@ fn negotiate_geometry(mode: u64) -> Dimensions {
     }
 }
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 fn start(mode: u64, control: u64, start: u64) -> ! {
     // Under a supervisor it names the control endpoint's slot, which is fixed; a spawner that

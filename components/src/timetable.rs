@@ -117,7 +117,7 @@ enum Programs {
     Store,
 }
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 fn start(fires_wanted: u64, initial_ramdisk_len: u64, registration_page: u64) -> ! {
     PAGE.store(registration_page, core::sync::atomic::Ordering::Relaxed);

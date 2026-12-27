@@ -152,7 +152,7 @@ static mut ARRAY: [u8; ENTRY_ARRAY_BYTES] = [0; ENTRY_ARRAY_BYTES];
 /// blocks. Also `.bss`, for the same reason.
 static mut PRIMARY: [u8; 5 * block::BLOCK_BYTES] = [0; 5 * block::BLOCK_BYTES];
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 fn start(role: u64, a1: u64, _a2: u64) -> ! {
     // The page shared with the block server, mapped out of this program's own budget

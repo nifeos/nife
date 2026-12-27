@@ -243,7 +243,7 @@ pub const F_STORED: u64 = 1 << 19;
 /// 152, ruled 2026-09-27 on #1377, says a durable job holds none.
 pub const F_NO_REPORT: u64 = 1 << 20;
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 /// `a0` is the behavior, `a1` the identity and `a2` the secret; see the module docs. Three
 /// registers because that is what a process is born with (`kernel::user::Spawn`), and the two

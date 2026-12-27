@@ -1067,17 +1067,27 @@ fi
 rm -f "/tmp/nife-rule-1.$$"
 echo "rule 1: no asm outside kernel/src/arch/"
 
-# A program enters through `user_mode_runtime::program_entry!`, never a hand-written `_start`. On
-# x86_64 the kernel enters a thread with `rsp % 16 == 0` and the psABI promises `rsp % 16 == 8`, so
-# a plain `extern "C" fn _start` misplaces every 16-byte-aligned local; the macro's one-`call` shim
-# is the fix (the `user_mode_runtime` crate's design notes, "Entering a process"). `loaded_image_check` proves the
-# alignment at run time for one program; this holds every other one to the same entry. `$$` for
-# the reason rule 1 gives above.
+# A program in `components` or `fixtures` enters through `program_coverage::program_entry!`, which
+# wraps the runtime's macro so an instrumented program can dump its coverage; `redoxfs_server`
+# keeps `user_mode_runtime::program_entry!`. Neither may write its own `_start`. On x86_64 the
+# kernel enters a thread with `rsp % 16 == 0` and the psABI promises `rsp % 16 == 8`, so a plain
+# `extern "C" fn _start` misplaces every 16-byte-aligned local; the macro's one-`call` shim is the
+# fix (the `user_mode_runtime` crate's design notes, "Entering a process"). `loaded_image_check`
+# proves the alignment at run time for one program; this holds every other one to the same entry.
+# `$$` for the reason rule 1 gives above.
 echo "==> programs enter through program_entry!"
 # lint-scope: code
 if git grep -nE 'extern "C" fn _start' -- 'components/src' 'fixtures/src' 'redoxfs_server/src' \
     > "/tmp/nife-program-entry.$$" 2>/dev/null; then
-    echo "lint: a program writes its own _start; use user_mode_runtime::program_entry!(start):" >&2
+    echo "lint: a program writes its own _start; use program_coverage::program_entry!(start) in components and fixtures, and user_mode_runtime::program_entry!(start) in redoxfs_server:" >&2
+    cat "/tmp/nife-program-entry.$$" >&2
+    rm -f "/tmp/nife-program-entry.$$"
+    exit 1
+fi
+rm -f "/tmp/nife-program-entry.$$"
+if git grep -n 'user_mode_runtime::program_entry!' -- 'components/src' 'fixtures/src' \
+    > "/tmp/nife-program-entry.$$" 2>/dev/null; then
+    echo "lint: components and fixtures programs enter through program_coverage::program_entry!:" >&2
     cat "/tmp/nife-program-entry.$$" >&2
     rm -f "/tmp/nife-program-entry.$$"
     exit 1

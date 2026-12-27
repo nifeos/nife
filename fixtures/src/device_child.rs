@@ -24,7 +24,7 @@ const UART_VA: u64 = moho_abi::layout::PAIR_PAGES
     .start()
     .get();
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 fn start(_arg0: u64, _arg1: u64, _arg2: u64) -> ! {
     // The four PrimeCell ID bytes live at 0xFF0, 0xFF4, 0xFF8 and 0xFFC and read 0x0D, 0xF0, 0x05

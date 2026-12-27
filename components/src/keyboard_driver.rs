@@ -243,7 +243,7 @@ fn direct_send(buf: &[u8], n: &mut usize) {
     *n = 0;
 }
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 fn start(arg0: u64, _arg1: u64, _arg2: u64) -> ! {
     // A direct grant's device handoff record names the mode as its role.

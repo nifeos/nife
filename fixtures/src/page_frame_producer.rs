@@ -32,7 +32,7 @@ const PAGE_FRAME_VA: u64 = moho_abi::layout::PAIR_PAGES
     .start()
     .get();
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 fn start(_arg0: u64, _arg1: u64, _arg2: u64) -> ! {
     // Retype: a page out of our budget becomes a PageFrame capability we hold. Nothing is mapped

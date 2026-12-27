@@ -407,7 +407,7 @@ fn paint(n: usize, damage: Rect, committed: &[bool]) -> Result<(), Code> {
     flush(damage)
 }
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 fn start(windows: u64, focusable: u64, _arg2: u64) -> ! {
     let n = windows as usize;

@@ -60,6 +60,10 @@ graphical_session_reset_probe = []
 # never alone: a kernel without it takes the first record as the bring-up report. Off in every
 # shipped image. Name: provisional, minted 2026-12-01 (UTC) by lane/1060-xhci-bench-probe.
 xhci_port_probe = []
+# **Arms the coverage marker, the EL0 dump and the LLVM profiling runtime for every program in this
+# package.** Only `cargo xtask coverage` enables it (lane/5360-el0-program-coverage). Feature name
+# provisional.
+coverage = ["program_coverage/coverage"]
 
 # The console server (milestone 19f (run a real workload).3): the second program lifted out of
 # `hello`. `has_initial_ramdisk_aarch64` packs it under "console"; the progenitor loads it by name.
@@ -840,6 +844,9 @@ timetable = { version = "0.1.0", path = "../crates/timetable" }
 # names and the manifest format `login.rs` writes at a login and reads at start-up, which neither
 # `timetable` nor `moho_abi::file_system` already owns.
 timetable_store = { version = "0.1.0", path = "../crates/timetable_store" }
+# The entry wrapper and EL0 coverage dump every program in this package enters through
+# (milestone 781, part 2). Its `coverage` feature is off except under `cargo xtask coverage`.
+program_coverage = { version = "0.1.0", path = "../crates/program_coverage" }
 user_mode_runtime = { version = "0.1.0", git = "https://github.com/nifeos/user_mode_runtime", rev = "320b51ef48315adacb82cfd2443e8229566aaaf1" }
 # The heap, for the programs that name one (a program that names none links neither it nor `alloc`).
 memory_region_heap = { version = "0.1.0", git = "https://github.com/nifeos/memory_region_heap", rev = "4f64dcddd5e724ae1d0f744998b472d68b66d952" }
