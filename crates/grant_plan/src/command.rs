@@ -221,8 +221,10 @@ pub struct Endowment {
     /// file streamed out over the same contract. [`sink`](Endowment::sink)'s mirror.
     pub source: line::Source,
     /// **Where this program's declared second stream goes**, which is the whole of `2>`.
-    /// [`line::Diagnostics::None`] for the programs that declare none, which is all of them but
-    /// `date`; the shell mints and delegates a second endpoint only for the rest.
+    /// [`line::Diagnostics::None`] for the programs that declare none: `date`, `ps`, `pgrep`,
+    /// `top`, `uuid`, `free`, `vmstat`, `slabtop` and `reboot` declare one, and the fixture
+    /// `faulting_diagnostic` does so for tests. For the rest the shell delegates a badged copy of
+    /// its exit endpoint as the second stream.
     pub diagnostics: line::Diagnostics,
     /// Grant the shared result endpoint.
     pub reports: bool,

@@ -72,13 +72,16 @@ pub(super) enum Probe {
     ///
     /// Name: provisional, minted 2026-12-12 (UTC) by lane/boot-memory-not-stranded.
     WindowImage,
-    /// `--fault-relay`: a held job and a held head stage inside `swish -c` trap on purpose
-    /// (`job_sleeper` with a wait too long to count, the first output redirected to a file and the
-    /// second piped to `wc`, so the child shell holds both and reports their faults on its own exit
-    /// endpoint), and the boot must show exactly two kernel kills, the fault sentence printed by
-    /// the child, the lines' failure, and a prompt that answers the next line (milestone 52
-    /// (subshells without `fork`), nifeos/nife#4772). One boot, its own script. No kernel or
-    /// program feature: the trap is the fixture's own.
+    /// `--fault-relay`: a held job, a held head stage and a stage declaring a second stream inside
+    /// `swish -c` trap on purpose (`job_sleeper` with a wait too long to count for the first two,
+    /// the first output redirected to a file and the second piped to `wc`, and then
+    /// `faulting_diagnostic` piped to `wc` with its diagnostics redirected, so the child shell
+    /// holds all three and reports their faults on its own exit endpoint), and the boot must show
+    /// three kernel kills, one for each faulting line, the fault sentence printed by the child,
+    /// the lines' failure, `diag_probe` read back by the `diag_probe` check, and a prompt that
+    /// answers the next line (milestone 52 (subshells without `fork`), nifeos/nife#4772,
+    /// nifeos/nife#5383). One boot, its own script. No kernel or program feature: the trap is the
+    /// fixture's own.
     ///
     /// Name: provisional, minted 2026-12-13 (UTC) by lane/swish-check-fault-relay.
     FaultRelay,

@@ -171,16 +171,20 @@ fn a_job_count_names_a_program() {
 
 #[test]
 fn every_spawnable_program_has_a_swish_check_line() {
-    // Programs a transcript cannot drive, each with the reason. Empty: `SWISH_CHECK_INTERRUPTED`
-    // presses `^C` for the two supervised demonstrators.
-    const UNSCRIPTED: [&str; 0] = [];
+    // Programs a transcript cannot drive, each with the reason. `SWISH_CHECK_INTERRUPTED` presses
+    // `^C` for the two supervised demonstrators.
+    const UNSCRIPTED: [(&str, &str); 1] = [(
+        "faulting_diagnostic",
+        "faults on purpose; only the --fault-relay probe types it",
+    )];
     for p in program_table::Program::ALL {
         let name = p.name();
         let scripted = SWISH_CHECK_SCRIPT
             .iter()
             .any(|l| l.typed.split_whitespace().any(|w| w == name));
+        let unscripted = UNSCRIPTED.iter().any(|(unscripted, _)| *unscripted == name);
         assert!(
-            scripted != UNSCRIPTED.contains(&name),
+            scripted != unscripted,
             "`{name}`: {}",
             if scripted {
                 "scripted now, so take it off UNSCRIPTED"

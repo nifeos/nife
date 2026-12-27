@@ -447,5 +447,14 @@ programs! {
         ///
         /// Name: provisional.
         Swish { id: 28, name: "swish" },
+        /// **A fixture that declares a second stream, writes one diagnostic chunk and traps before
+        /// end of stream** (`fixtures/src/faulting_diagnostic.rs`), so `swish-check --fault-relay`
+        /// proves a declaring stage's fault ends the diagnostics drain (nifeos/nife#5383).
+        ///
+        /// It takes no argument, memory, file, directory, input or authority; its only output is
+        /// the diagnostic chunk on [`crate::DIAGNOSTICS_SLOT`].
+        ///
+        /// Name: provisional (minted 2026-12-27 (UTC) by lane/5383-5385-swish-faulting-stages).
+        FaultingDiagnostic { id: 29, name: "faulting_diagnostic" },
     }
 }

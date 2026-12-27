@@ -79,8 +79,9 @@ pub enum Mode {
 /// counted as output, which is exactly the conflation the second stream exists to end.
 ///
 /// [`None`](Diagnostics::None) is not "the program was silenced". It is **the program declares no
-/// second stream**, which is every program but `date` today: its diagnostics ride its one output
-/// in-band, as they always did.
+/// second stream**: `date`, `ps`, `pgrep`, `top`, `uuid`, `free`, `vmstat`, `slabtop` and `reboot`
+/// declare one, and the fixture `faulting_diagnostic` does so for tests. A program declaring none
+/// has its diagnostics ride its one output in-band, as they always did.
 ///
 /// The file variant is large because a file grant's name may be 252 bytes, and a `Box` is not an
 /// option: this crate is `no_std` with no `alloc`, so it stays host-testable. The size is paid where
@@ -142,8 +143,9 @@ pub struct Line<'a> {
     /// The name after `>` or `>>`, if the line has one. It belongs to the last stage.
     pub(crate) output: Option<&'a [u8]>,
     /// The name after `2>` or `2>>`, if the line has one. Like [`output`](Line::output) it is
-    /// written at the tail, and unlike it what it names belongs to the **line**: the shell mints one
-    /// diagnostic endpoint and every declaring stage writes to it.
+    /// written at the tail, and unlike it what it names belongs to the **line**: one `2>`
+    /// destination file, backed by per-stage badged copies of the shell's exit endpoint, not one
+    /// minted diagnostic endpoint.
     pub(crate) diagnostics: Option<&'a [u8]>,
     /// Which of the two spellings named it. Private because it means nothing without
     /// [`output`](Line::output), and a caller that could set the two independently could describe a
@@ -170,8 +172,9 @@ impl<'a> Line<'a> {
         self.output
     }
 
-    /// The name after `2>` or `2>>`, if the line has one. It belongs to the line: the shell mints
-    /// one diagnostic endpoint and every declaring stage writes to it.
+    /// The name after `2>` or `2>>`, if the line has one. It belongs to the line: one destination
+    /// file backed by per-stage badged copies of the shell's exit endpoint, not one minted
+    /// diagnostic endpoint.
     ///
     /// Name: provisional.
     #[must_use]
@@ -532,8 +535,9 @@ fn check_placement(
             return Err(misplaced(name));
         }
         // `2>` goes where `>` goes. What it names belongs to the line rather than to the stage it
-        // is written on (the shell mints one diagnostic endpoint for the whole line), so putting it
-        // anywhere but the tail would suggest a per-stage choice this shell does not make.
+        // is written on (one `2>` destination file backed by per-stage badged copies of the shell's
+        // exit endpoint, not one minted diagnostic endpoint), so putting it anywhere but the tail
+        // would suggest a per-stage choice this shell does not make.
         if let Some(name) = r.diags[k]
             && k + 1 != n
         {

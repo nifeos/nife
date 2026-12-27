@@ -8,7 +8,9 @@
 //! in the foreground answers on the same endpoint through a copy with the same label, so its output
 //! and its death arrive in order on one endpoint, and a job that faults before it answers ends the
 //! read instead of hanging it. The kernel stamps the label on a death message's sixth word and on
-//! nothing else, so a message with a label is a death and any other is the job's own.
+//! nothing else, so a message with a label is a death and any other is the job's own. A stage whose
+//! `2>` stream the shell backs writes it through a badged copy of [`exit_endpoint`], which the shell
+//! mints for that stage.
 //!
 //! # BUGS
 //!
@@ -17,8 +19,8 @@
 //!   program's `SIGINT`) is a question of its own, and milestone 933 leaves it unbuilt; `kill -9
 //!   %N` and `^C` under `fg` reach a job that went to the background.
 //! - At most [`STASHED`] deaths wait for their job to be asked about, and the table holds the eight
-//!   background jobs, the foreground one and a pipeline line's four stages (at most twelve); a
-//!   ninth background job is not started.
+//!   background jobs, the foreground one and a pipeline line's four stages (at most thirteen of
+//!   sixteen); a ninth background job is not started.
 //!
 //! Name: provisional (milestone 933's lane, 2026-10-27 UTC).
 
@@ -53,9 +55,9 @@ static STASH_LABEL: [AtomicU64; STASHED] = [const { AtomicU64::new(0) }; STASHED
 static STASH_FAULT: [AtomicBool; STASHED] = [const { AtomicBool::new(false) }; STASHED];
 
 /// Keep a death heard while asking after another job. Dropped when the table is full, which the
-/// shell's jobs cannot reach: the eight background jobs and a pipeline line's four stages are at
-/// most twelve of the sixteen entries, not only the eight-job table above it.
-fn stash(label: u64, fault: bool) {
+/// shell's jobs cannot reach: the eight background jobs, the foreground one and a pipeline line's
+/// four stages are at most thirteen of the sixteen entries, not only the eight-job table above it.
+pub(super) fn stash(label: u64, fault: bool) {
     for (l, f) in STASH_LABEL.iter().zip(&STASH_FAULT) {
         if l.load(Relaxed) == 0 {
             f.store(fault, Relaxed);
@@ -89,29 +91,37 @@ fn stashed() -> usize {
 }
 
 /// What one receive on the exit endpoint heard.
-enum Heard {
-    /// A job's own message: its three words.
-    Message(u64, u64, u64),
+pub(super) enum Heard {
+    /// A job's own message: its three words, and the badge on the endpoint it wrote through.
+    Message { words: (u64, u64, u64), badge: u64 },
     /// A death: the job's label, and whether it was a fault.
-    Died(u64, bool),
+    Died { label: u64, fault: bool },
 }
 
 /// Receive once on `exit`, and say which of the two it was. A death carries the label in its sixth
 /// word, which the kernel writes on a death alone, so a label is never a job's forgery.
-fn hear(exit: u64) -> Heard {
+pub(super) fn hear(exit: u64) -> Heard {
     let Message {
-        w0, w1, w2, label, ..
+        w0,
+        w1,
+        w2,
+        badge,
+        label,
+        ..
     } = receive_message(exit).into_message();
     if label != 0 {
-        Heard::Died(
+        Heard::Died {
             label,
-            matches!(
+            fault: matches!(
                 w0,
                 moho_abi::fault::EVENT_FAULT | moho_abi::fault::EVENT_ARGUMENT
             ),
-        )
+        }
     } else {
-        Heard::Message(w0, w1, w2)
+        Heard::Message {
+            words: (w0, w1, w2),
+            badge,
+        }
     }
 }
 
@@ -127,9 +137,9 @@ pub(super) fn read_job(label: u64) -> Result<(u64, u64, u64), bool> {
     };
     loop {
         match hear(exit) {
-            Heard::Message(a, b, c) => return Ok((a, b, c)),
-            Heard::Died(l, fault) if l == label => return Err(fault),
-            Heard::Died(l, fault) => stash(l, fault),
+            Heard::Message { words, .. } => return Ok(words),
+            Heard::Died { label: l, fault } if l == label => return Err(fault),
+            Heard::Died { label: l, fault } => stash(l, fault),
         }
     }
 }
@@ -160,8 +170,10 @@ pub(super) fn read_stage_line(exit: u64, labels: &[u64]) -> StageHeard {
             }
         }
         match hear(exit) {
-            Heard::Message(a, b, c) => return StageHeard::Message(a, b, c),
-            Heard::Died(label, fault) => {
+            Heard::Message {
+                words: (a, b, c), ..
+            } => return StageHeard::Message(a, b, c),
+            Heard::Died { label, fault } => {
                 if label != 0
                     && let Some(stage) = labels.iter().position(|&known| known == label)
                 {
@@ -216,7 +228,7 @@ pub(super) fn has_died(label: u64) -> Option<bool> {
         if dead_threads(exit) <= stashed() {
             return None;
         }
-        if let Heard::Died(l, fault) = hear(exit) {
+        if let Heard::Died { label: l, fault } = hear(exit) {
             stash(l, fault);
         }
     }

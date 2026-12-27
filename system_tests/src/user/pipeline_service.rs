@@ -482,12 +482,12 @@ fn spawn_service_stub(spawn_ep: RendezvousId, result: RendezvousId) -> ! {
         let held_exit = wiring.held.then(|| take_held(spawn_ep)).flatten();
         let label = NEXT_LABEL.fetch_add(1, Ordering::Relaxed);
         let sink = if wiring.sink {
-            take_rendezvous(spawn_ep)
+            take_rendezvous(spawn_ep).map(|(id, _)| id)
         } else {
             None
         };
         let source = if wiring.source {
-            take_rendezvous(spawn_ep)
+            take_rendezvous(spawn_ep).map(|(id, _)| id)
         } else {
             None
         };
@@ -500,10 +500,14 @@ fn spawn_service_stub(spawn_ep: RendezvousId, result: RendezvousId) -> ! {
         // runs on its own thread: the shell drains diagnostics only after every stage is spawned,
         // so a blocking send here would deadlock against the next stage's request.
         if wiring.diagnostics
-            && let Some(ep) = take_rendezvous(spawn_ep)
+            && let Some((ep, badge)) = take_rendezvous(spawn_ep)
         {
             crate::sched::spawn(move || {
-                crate::sched::ipc_send(ep, [moho_abi::byte_sink::end_of_stream(), 0, 0]);
+                crate::sched::ipc_send_badged(
+                    ep,
+                    [moho_abi::byte_sink::end_of_stream(), 0, 0],
+                    badge,
+                );
             });
         }
         // A `--mem` grant is received and dropped: no stage of the pipeline script asks for
@@ -593,7 +597,7 @@ fn spawn_service_stub(spawn_ep: RendezvousId, result: RendezvousId) -> ! {
 fn take_held(spawn_ep: RendezvousId) -> Option<RendezvousId> {
     let region = crate::sched::inter_process_communication_receive_capability(spawn_ep);
     let _ = crate::sched::delete_current_capability(region[1]);
-    take_rendezvous(spawn_ep)
+    take_rendezvous(spawn_ep).map(|(id, _)| id)
 }
 
 /// **A held job's one answer**: the label and then a capability standing in for the thread control
@@ -616,16 +620,17 @@ fn answer_held(result: RendezvousId, label: Option<u64>) {
 /// The label the next held job's death carries. Never `0`, which is "not a death".
 static NEXT_LABEL: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(1);
 
-/// Take one delegated capability and read the rendezvous out of it. The slot is dropped straight
-/// away: what the progenitor needs is the *name* of the rendezvous, and holding the capability
-/// afterwards would fill a capability table over a long session for nothing.
-fn take_rendezvous(ep: RendezvousId) -> Option<RendezvousId> {
+/// Take one delegated capability and read the rendezvous and its badge out of it. The slot is
+/// dropped straight away: what the progenitor needs is the *name* of the rendezvous and, for a
+/// diagnostics copy, its badge, and holding the capability afterwards would fill a capability table
+/// over a long session for nothing.
+fn take_rendezvous(ep: RendezvousId) -> Option<(RendezvousId, u64)> {
     let m = crate::sched::inter_process_communication_receive_capability(ep);
     let slot = m[1];
     let capability = crate::sched::current_capability(slot).ok()?;
     let _ = crate::sched::delete_current_capability(slot);
     match *capability.object() {
-        crate::capability_object::Object::Rendezvous(id, _) => Some(id),
+        crate::capability_object::Object::Rendezvous(id, badge) => Some((id, badge)),
         _ => None,
     }
 }

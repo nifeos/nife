@@ -143,6 +143,7 @@ impl Program {
             Program::SinkConsumer => wc_manifest(),
             Program::MapEl0 => map_el0_manifest(),
             Program::Swish => swish_manifest(),
+            Program::FaultingDiagnostic => faulting_diagnostic_manifest(),
         }
     }
 }
@@ -265,6 +266,36 @@ const fn swish_manifest() -> Manifest {
         directory: DirectoryGrantDeclaration::Forbidden,
         short_options: NO_SHORT_OPTIONS,
         output: OutputDeclaration::Bytes,
+        input: InputDeclaration::Forbidden,
+        reports: true,
+        interruptible: false,
+        clock: false,
+        domain: false,
+        configuration: false,
+        entropy: false,
+        network: false,
+        machine_statistics: false,
+        reboot: false,
+        sync: false,
+        installer: false,
+        catalog: false,
+        index_store: IndexStoreDeclaration::Forbidden,
+        activation_directory: false,
+        console_input: false,
+        startup: StartupContract::Native,
+    }
+}
+
+/// The manifest of `faulting_diagnostic`, [`Program::FaultingDiagnostic`]: a second stream at
+/// `DIAGNOSTICS_SLOT`, one diagnostic chunk, and a trap before end of stream.
+const fn faulting_diagnostic_manifest() -> Manifest {
+    Manifest {
+        program_argument: ProgramArgumentDeclaration::Forbidden,
+        memory_grant: MemoryGrantDeclaration::Forbidden,
+        file: FileGrantDeclaration::Forbidden,
+        directory: DirectoryGrantDeclaration::Forbidden,
+        short_options: NO_SHORT_OPTIONS,
+        output: OutputDeclaration::BytesAndDiagnostics,
         input: InputDeclaration::Forbidden,
         reports: true,
         interruptible: false,

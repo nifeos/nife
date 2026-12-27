@@ -298,6 +298,23 @@ fn date_declares_the_diagnostics_slot_and_single_stream_programs_none() {
     }
 }
 
+/// **`faulting_diagnostic` declares its second stream at [`DIAGNOSTICS_SLOT`]** and reads no
+/// input, so the `--fault-relay` probe can drive it as a declaring pipeline stage.
+#[test]
+fn faulting_diagnostic_declares_the_diagnostics_slot_and_no_input() {
+    assert_eq!(
+        Program::FaultingDiagnostic
+            .manifest()
+            .output
+            .diagnostics_slot(),
+        Some(DIAGNOSTICS_SLOT)
+    );
+    assert_eq!(
+        Program::FaultingDiagnostic.manifest().input,
+        InputDeclaration::Forbidden
+    );
+}
+
 /// **The fast demonstrations take no interrupt**: they finish in one step, so the shell waits
 /// for them with no `^C` tier.
 #[test]
