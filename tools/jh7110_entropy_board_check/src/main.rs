@@ -20,6 +20,8 @@
 mod checks;
 mod console;
 mod device;
+#[cfg(feature = "force_lockup")]
+mod lockup_probe;
 mod machine;
 #[cfg(feature = "model")]
 mod model;

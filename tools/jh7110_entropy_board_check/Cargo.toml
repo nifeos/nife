@@ -35,6 +35,9 @@ model = []
 # Arm the JH7110's watchdog, so the board resets when the run ends or hangs instead of parking
 # (src/watchdog.rs). Off for an attended run that wants the board to stay put.
 self_reset = ["dep:jh7110_watchdog"]
+# Try to set LFSR_LOCKUP with a host-written seed and see what clears it, instead of checks 4 to 9
+# (src/lockup_probe.rs).
+force_lockup = []
 
 [profile.dev]
 panic = "abort"
