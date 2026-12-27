@@ -51,8 +51,9 @@ pub const fn is_ready(words: (u64, u64, u64)) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use moho_abi::byte_sink::{DecodeError, MAXIMUM_INLINE_BYTES, Message, MessageWords};
+
+    use super::*;
 
     fn decode(words: (u64, u64, u64)) -> Result<Message, DecodeError> {
         let mut buf = [0u8; MAXIMUM_INLINE_BYTES];

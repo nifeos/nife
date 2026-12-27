@@ -43,12 +43,7 @@ fn one_kill_after_each_line_passes() {
 #[test]
 fn no_kill_fails_as_an_unexercised_probe() {
     let failure = fault_relay_failure(&boot(&[
-        "",
-        "failed\n",
-        "failed\n",
-        "failed\n",
-        "failed\n",
-        "1 3 15\n",
+        "", "failed\n", "failed\n", "failed\n", "failed\n", "1 3 15\n",
     ]))
     .expect("a failure");
     assert!(failure.contains("killed 0 user threads"), "{failure}");

@@ -539,8 +539,8 @@ fn spawn_service_stub(spawn_ep: RendezvousId, result: RendezvousId) -> ! {
                         }
                         (None, None) => rendezvous_capability(result, Rights::WRITE),
                     };
-                    let src = source
-                        .map(|(ep, badge)| endpoint_capability(ep, badge, Rights::READ));
+                    let src =
+                        source.map(|(ep, badge)| endpoint_capability(ep, badge, Rights::READ));
                     match src {
                         Some(src) => run(
                             image,

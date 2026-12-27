@@ -27,8 +27,9 @@
 //! Name: provisional 2026-10-11 (UTC), milestone 844's lane. calef deferred every module name
 //! in §273 to a name-ratification pass.
 
-use super::*;
 use program_table::relay;
+
+use super::*;
 
 // ---- the operators: `>`, `<` and `|` (milestone 50, notes/pipes.md) ----
 
@@ -1289,9 +1290,10 @@ impl RelayWriter {
     /// which is an empty stash entry.
     fn died(&self) -> bool {
         (self.relay_label != 0 && held::stashed_death(self.relay_label).is_some())
-            || self.labels.iter().any(|&label| {
-                label != 0 && held::stashed_death(label).is_some()
-            })
+            || self
+                .labels
+                .iter()
+                .any(|&label| label != 0 && held::stashed_death(label).is_some())
     }
 
     /// Wait for a READY from the relay, stashing any death heard on the way. A death of the relay
@@ -1756,12 +1758,8 @@ fn spawn_stage(
         shell_child: false,
         ledger: passes_ledger_page(program),
     };
-    let (w0, w1, w2) = spawn_protocol::request(
-        program.id(),
-        program_argument,
-        memory_grant_pages,
-        wiring,
-    );
+    let (w0, w1, w2) =
+        spawn_protocol::request(program.id(), program_argument, memory_grant_pages, wiring);
     send(SPAWN, w0, w1, w2);
     // The words grant's two data messages first, as `spawn` sends a directory grant's.
     if let Some(DirWords { caretaker, child }) = words.map(|w| w.words) {
