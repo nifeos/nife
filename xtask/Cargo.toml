@@ -84,10 +84,11 @@ boot_ladder = { version = "0.1.0", path = "../crates/boot_ladder" }
 # The per-test time record's grammar (milestone 807 (the kernel suite reports what each test cost), §254 (a gate prints what each item cost), Fork 1): the kernel's test runner prints
 # it and `time_record.rs` parses it, so rule 7 makes it a crate rather than a second copy.
 test_times = { version = "0.1.0", path = "../crates/test_times" }
-# The compositor contract (milestone 33): the same scanout check also verifies the screen the
-# compositor composed, against the same scene and the same per-pixel definition the guest used. A
-# compositor's output is the thing a guest-side digest cannot confirm on its own.
-compositor = { version = "0.1.0", path = "../crates/compositor" }
+# The compositor contract (milestone 33), pinned from nifeos/display: the same scanout check also
+# verifies the screen the compositor composed, against the same scene and the same per-pixel
+# definition the guest used. A compositor's output is the thing a guest-side digest cannot confirm
+# on its own.
+compositor = { version = "0.1.0", git = "https://github.com/nifeos/display", rev = "5da7aabea17546417572e4339a8705866884e5d3" }
 # The VT engine (milestone 29's text increment): the host-side scanout check runs the same engine
 # over the same script the guest's terminal was sent, so "readable text reached the device" is a
 # pixel-for-pixel claim rather than an impression. Text is the case where eyeballing is most

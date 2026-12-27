@@ -40,7 +40,6 @@ typos	components/src/system_installer.rs	1
 typos	crates/bitmap_font/src/tests.rs	5
 typos	crates/capability_plan/src/lib.rs	1
 typos	crates/capability_witness_contract/src/lib.rs	2
-typos	crates/compositor/src/lib.rs	2
 typos	crates/credential_contract/src/lib.rs	2
 typos	crates/credentialer/src/lib.rs	1
 typos	crates/device_tree_patch/src/lib.rs	1
@@ -116,7 +115,6 @@ typos	fixtures/src/soaker.rs	1
 typos	fixtures/src/swap_boundary_witness.rs	1
 typos	fixtures/src/window.rs	1
 typos	fuzz/dictionaries/elf_parse.dict	1
-typos	fuzz/fuzz_targets/compositor_session.rs	2
 typos	helpers/architect-label-rules.py	3
 typos	helpers/blocked-by-resolution-selftest.sh	4
 typos	helpers/blocked-by-resolution.jq	2

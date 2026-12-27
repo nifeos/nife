@@ -15,7 +15,7 @@ use crate::sched::{NotificationId, RendezvousId};
 /// sized as `display_service::MAP_BUDGET_PAGES` is: the 683-page screen spans two 2 MiB windows.
 const MAP_BUDGET_PAGES: u64 = 24;
 
-// The compositor's address space. Must match components/src/compositor.rs. The compositor maps the
+// The compositor's address space. Must match nifeos/display:compositor_program/src/main.rs. The compositor maps the
 // screen capability where it chooses, up to 4 MiB from its `SCREEN_VA`, and these sit clear of it.
 const WLIST_VA: u64 = moho_abi::layout::PAIR_PAGES
     .page(memory_address_kinds::VirtualCpuAddress::new(
@@ -508,7 +508,7 @@ impl Wiring {
                 (base + input_ring::CONSUMED_OFFSET_BYTES as u64) as *const u32,
             )
         };
-        // PAIR: the release fence in `drain_input` in components/src/compositor.rs.
+        // PAIR: the release fence in `drain_input` in nifeos/display:compositor_program/src/main.rs.
         fence(Ordering::Acquire);
         for &b in bytes {
             if self.typed.wrapping_sub(consumed) >= input_ring::CAPACITY_BYTES as u32 {
@@ -519,7 +519,7 @@ impl Wiring {
             unsafe { core::ptr::write_volatile(at as *mut u8, b) };
             self.typed = self.typed.wrapping_add(1);
         }
-        // PAIR: the acquire fence in `drain_input` in components/src/compositor.rs. The `CALL` in
+        // PAIR: the acquire fence in `drain_input` in nifeos/display:compositor_program/src/main.rs. The `CALL` in
         // `type_bytes` orders its own frame only; any client's commit drains this ring.
         fence(Ordering::Release);
         // SAFETY: inside the ring frame.
@@ -547,7 +547,7 @@ impl Wiring {
         store(control_page::DAMAGE_Y_OFFSET_BYTES, y);
         store(control_page::DAMAGE_WIDTH_OFFSET_BYTES, width);
         store(control_page::DAMAGE_HEIGHT_OFFSET_BYTES, height);
-        // PAIR: the acquire fence in `serve_frame` in components/src/compositor.rs.
+        // PAIR: the acquire fence in `serve_frame` in nifeos/display:compositor_program/src/main.rs.
         fence(Ordering::Release);
         store(control_page::SEQUENCE_OFFSET_BYTES, sequence);
     }
@@ -741,7 +741,7 @@ const MAXIMUM_CLIENT_MAPS: usize = 1 + MAXIMUM_SURFACE_PAGES + 2;
 /// per focusable client starting at [`COMP_INPUT_BASE`].
 const MAXIMUM_COMP_GRANTS: usize = COMP_INPUT_BASE as usize + compositor::MAXIMUM_WINDOWS;
 /// The first of the compositor's per-client input-notification grant slots. Must match
-/// `components/src/compositor.rs`'s own `INPUT` constant.
+/// `nifeos/display:compositor_program/src/main.rs`'s own `INPUT` constant.
 const COMP_INPUT_BASE: u64 = 5;
 
 /// A fresh zeroed frame, for a page the kernel hands two processes to share.

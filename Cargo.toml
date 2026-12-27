@@ -16,7 +16,6 @@ members = [
     "crates/memory_corruption_canary_gate",
     "crates/capability_plan",
     "crates/capability_witness_contract",
-    "crates/compositor",
     "crates/cpu_set",
     "crates/confined_system_call_fuzzer_contract",
     "crates/grant_plan",

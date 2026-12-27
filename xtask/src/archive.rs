@@ -576,6 +576,7 @@ fn listed_programs() -> Result<Vec<String>, String> {
     }
     if PACKS_TEST_PROGRAMS.load(std::sync::atomic::Ordering::Relaxed) {
         TEST_PROGRAMS.iter().for_each(|(name, _)| add(name));
+        add("compositor");
     }
     if is_basalt_packed() {
         BASALT_PROGRAMS.iter().for_each(|(name, _)| add(name));
@@ -679,6 +680,23 @@ fn blobs_built_elsewhere(
                 required_blob(label, name, &elf(triple), "its build above")?,
             ));
         }
+        // A test-only program from the pinned `nifeos/display` checkout: no release image carries
+        // the compositor.
+        if !crate::disk::compositor_program_build(target) {
+            eprintln!("{label}: the compositor program did not build for {target}");
+            return None;
+        }
+        let elf = match crate::disk::compositor_program_elf(target) {
+            Ok(path) => std::path::PathBuf::from(path),
+            Err(error) => {
+                eprintln!("{label}: {error}");
+                return None;
+            }
+        };
+        blobs.push((
+            "compositor",
+            required_blob(label, "compositor", &elf, "its build above")?,
+        ));
     }
     if is_basalt_packed() {
         for (name, elf) in BASALT_PROGRAMS {

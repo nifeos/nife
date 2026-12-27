@@ -102,7 +102,7 @@ fn wait_for_compositor(w: &Wiring) {
         tag,
         status::COMP_UP,
         "the compositor did not come up (it reported {tag:#x}; a 0xDEAD_.. word's low byte names \
-         the step, see components/src/compositor.rs)",
+         the step, see nifeos/display:compositor_program/src/main.rs)",
     );
     assert_eq!(windows, w.n as u64, "the compositor wired the wrong scene");
     assert_eq!(focus, 0, "focus should start on the bottom window");
