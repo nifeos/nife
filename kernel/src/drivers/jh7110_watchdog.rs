@@ -8,9 +8,6 @@
 //!
 //! Name: provisional (milestone 593's lane, 2026-10-20 UTC), for the module and [`Jh7110Watchdog`].
 
-// The soak and the storage bench each use part of this driver.
-#![cfg_attr(not(soak_watchdog), allow(dead_code))]
-
 use jh7110_watchdog::{Access, CONTROL_ENABLE, CONTROL_REGISTER, REMAINING_COUNT_REGISTER};
 
 /// An armed or armable JH7110 watchdog: the window it lives in and the count each pet reloads.
@@ -72,6 +69,7 @@ impl Jh7110Watchdog {
     /// The count as the timer holds it now, in core-clock ticks.
     ///
     /// Name: provisional, minted 2026-10-20 (UTC) by milestone/593-radon-watchdog.
+    #[cfg_attr(not(soak_watchdog), allow(dead_code))]
     pub fn ticks_left(&self) -> u32 {
         self.read(REMAINING_COUNT_REGISTER)
     }
@@ -79,6 +77,7 @@ impl Jh7110Watchdog {
     /// The count each pet reloads.
     ///
     /// Name: provisional, minted 2026-10-20 (UTC) by milestone/593-radon-watchdog.
+    #[cfg_attr(not(soak_watchdog), allow(dead_code))]
     pub fn reload(&self) -> u32 {
         self.load
     }
@@ -86,6 +85,7 @@ impl Jh7110Watchdog {
     /// Stop the timer. [`Self::is_counting`] says whether it took.
     ///
     /// Name: provisional, minted 2026-10-20 (UTC) by milestone/593-radon-watchdog.
+    #[cfg_attr(not(soak_watchdog), allow(dead_code))]
     pub fn disarm(&self) {
         self.walk(&jh7110_watchdog::disarm_sequence());
     }
@@ -93,6 +93,7 @@ impl Jh7110Watchdog {
     /// Whether the enable bit reads set, so the timer is still running toward a reset.
     ///
     /// Name: provisional, minted 2026-10-20 (UTC) by milestone/593-radon-watchdog.
+    #[cfg_attr(not(soak_watchdog), allow(dead_code))]
     pub fn is_counting(&self) -> bool {
         self.read(CONTROL_REGISTER) & CONTROL_ENABLE != 0
     }
