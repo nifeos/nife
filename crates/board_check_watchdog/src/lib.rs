@@ -67,14 +67,14 @@ fn walk<W: Words>(words: &mut W, base: u64, sequence: &[Access]) {
         match *access {
             Access::Write { offset, value } => words.write(base + u64::from(offset), value),
             Access::Set { offset, mask } => {
-                let address = base + u64::from(offset);
-                let word = words.read(address);
-                words.write(address, word | mask);
+                let physical_address = base + u64::from(offset);
+                let word = words.read(physical_address);
+                words.write(physical_address, word | mask);
             }
             Access::Clear { offset, mask } => {
-                let address = base + u64::from(offset);
-                let word = words.read(address);
-                words.write(address, word & !mask);
+                let physical_address = base + u64::from(offset);
+                let word = words.read(physical_address);
+                words.write(physical_address, word & !mask);
             }
         }
     }
@@ -334,7 +334,7 @@ mod tests {
         );
     }
 
-    fn falling_ticks(memory: &Memory, count_address: u64) -> impl Fn() -> u64 {
+    fn falling_ticks(memory: &Memory, count_physical_address: u64) -> impl Fn() -> u64 {
         let memory = Rc::clone(memory);
         let calls = Rc::new(Cell::new(0u32));
         move || {
@@ -343,7 +343,7 @@ mod tests {
             match call {
                 0 => 0,
                 1 => {
-                    memory.borrow_mut().insert(count_address, 5);
+                    memory.borrow_mut().insert(count_physical_address, 5);
                     1_000
                 }
                 _ => panic!("ticks called past its expected count"),
@@ -357,8 +357,10 @@ mod tests {
         let base = 0x1307_0000u64;
         let write_offset = 0x10u32;
         let word_offset = 0x20u32;
-        let word_address = base + u64::from(word_offset);
-        memory.borrow_mut().insert(word_address, 0xa5a5_00f0);
+        let word_physical_address = base + u64::from(word_offset);
+        memory
+            .borrow_mut()
+            .insert(word_physical_address, 0xa5a5_00f0);
         walk(
             &mut words,
             base,
@@ -383,7 +385,7 @@ mod tests {
             }],
         );
         assert_eq!(
-            memory.borrow().get(&word_address).copied(),
+            memory.borrow().get(&word_physical_address).copied(),
             Some(0xa5a5_00ff)
         );
         walk(
@@ -395,7 +397,7 @@ mod tests {
             }],
         );
         assert_eq!(
-            memory.borrow().get(&word_address).copied(),
+            memory.borrow().get(&word_physical_address).copied(),
             Some(0xa5a5_000c)
         );
     }
@@ -413,9 +415,9 @@ mod tests {
 
     fn run_counting(initial: u32, after: u32, script: &[u64]) -> (bool, u32) {
         let base = 0x1307_0000u64;
-        let count_address = base + u64::from(REMAINING_COUNT_REGISTER);
+        let count_physical_address = base + u64::from(REMAINING_COUNT_REGISTER);
         let (mut words, memory) = FakeWords::new();
-        memory.borrow_mut().insert(count_address, initial);
+        memory.borrow_mut().insert(count_physical_address, initial);
         let calls = Rc::new(Cell::new(0u32));
         let calls_in = Rc::clone(&calls);
         let memory_in = Rc::clone(&memory);
@@ -427,7 +429,7 @@ mod tests {
                 panic!("ticks called past its expected count");
             }
             if call + 1 == script.len() {
-                memory_in.borrow_mut().insert(count_address, after);
+                memory_in.borrow_mut().insert(count_physical_address, after);
             }
             script[call]
         };
@@ -467,7 +469,7 @@ mod tests {
     #[test]
     fn arm_with_reads_the_tree() {
         let base = FALLBACK_BASE;
-        let count_address = base + u64::from(REMAINING_COUNT_REGISTER);
+        let count_physical_address = base + u64::from(REMAINING_COUNT_REGISTER);
         let blob = tree_with_node(
             b"watchdog@13070000",
             &[
@@ -476,8 +478,8 @@ mod tests {
             ],
         );
         let (mut words, memory) = FakeWords::new();
-        memory.borrow_mut().insert(count_address, 10);
-        let ticks = falling_ticks(&memory, count_address);
+        memory.borrow_mut().insert(count_physical_address, 10);
+        let ticks = falling_ticks(&memory, count_physical_address);
         // SAFETY: the blob outlives the call and is well formed.
         let outcome = unsafe { arm_with(&mut words, blob.as_ptr() as u64, ticks) };
         assert_eq!(outcome, ("tree", base));
@@ -487,7 +489,7 @@ mod tests {
     #[test]
     fn arm_with_reads_the_fallback() {
         let base = FALLBACK_BASE;
-        let count_address = base + u64::from(REMAINING_COUNT_REGISTER);
+        let count_physical_address = base + u64::from(REMAINING_COUNT_REGISTER);
         let location = SYSTEM_WINDOW.fallback();
         let clocks = [
             SYSTEM_CLOCK_WATCHDOG_TIMER_ADVANCED_PERIPHERAL_BUS,
@@ -504,8 +506,11 @@ mod tests {
         ] {
             let (mut words, memory) = FakeWords::new();
             for clock in clocks {
-                let address = SYSTEM.clock_physical_address(&location, clock).unwrap();
-                memory.borrow_mut().insert(address, seeded_clock);
+                let clock_physical_address =
+                    SYSTEM.clock_physical_address(&location, clock).unwrap();
+                memory
+                    .borrow_mut()
+                    .insert(clock_physical_address, seeded_clock);
             }
             for reset in resets {
                 let line = SYSTEM
@@ -515,16 +520,20 @@ mod tests {
                     .borrow_mut()
                     .insert(line.assert_physical_address, line.mask | 0b10);
             }
-            memory.borrow_mut().insert(count_address, 10);
-            let ticks = falling_ticks(&memory, count_address);
+            memory.borrow_mut().insert(count_physical_address, 10);
+            let ticks = falling_ticks(&memory, count_physical_address);
             // SAFETY: the blob outlives the call and is well formed, or is eight zero bytes.
             let outcome = unsafe { arm_with(&mut words, blob.as_ptr() as u64, ticks) };
             assert_eq!(outcome, ("fallback", base));
             {
                 let memory = memory.borrow();
                 for clock in clocks {
-                    let address = SYSTEM.clock_physical_address(&location, clock).unwrap();
-                    assert_eq!(memory.get(&address).copied(), Some(seeded_clock));
+                    let clock_physical_address =
+                        SYSTEM.clock_physical_address(&location, clock).unwrap();
+                    assert_eq!(
+                        memory.get(&clock_physical_address).copied(),
+                        Some(seeded_clock)
+                    );
                 }
                 for reset in resets {
                     let line = SYSTEM
@@ -543,7 +552,7 @@ mod tests {
     #[test]
     fn arm_with_refuses_a_count_that_never_falls() {
         let base = FALLBACK_BASE;
-        let count_address = base + u64::from(REMAINING_COUNT_REGISTER);
+        let count_physical_address = base + u64::from(REMAINING_COUNT_REGISTER);
         let blob = tree_with_node(
             b"watchdog@13070000",
             &[
@@ -552,7 +561,7 @@ mod tests {
             ],
         );
         let (mut words, memory) = FakeWords::new();
-        memory.borrow_mut().insert(count_address, 10);
+        memory.borrow_mut().insert(count_physical_address, 10);
         let calls = Rc::new(Cell::new(0u32));
         let calls_in = Rc::clone(&calls);
         let ticks = move || {
@@ -568,7 +577,10 @@ mod tests {
         let outcome = unsafe { arm_with(&mut words, blob.as_ptr() as u64, ticks) };
         assert_eq!(outcome, ("none", 0));
         assert_eq!(calls.get(), 2);
-        assert_eq!(memory.borrow().get(&count_address).copied(), Some(10));
+        assert_eq!(
+            memory.borrow().get(&count_physical_address).copied(),
+            Some(10)
+        );
     }
 
     #[test]
