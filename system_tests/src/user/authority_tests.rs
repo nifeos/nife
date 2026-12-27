@@ -19,7 +19,14 @@ const FIRST_ATTEMPT_FINISHES: u64 = 10;
 /// Pages in `supervision_tree_parent`'s budget. It builds `root_supervisor` out of this and gives
 /// it its construction budget, which it splits each spawner's budget from and then deletes; the
 /// spawners' splits are the only memory the tree spends afterwards.
+#[cfg(not(feature = "coverage"))]
 const PARENT_BUDGET_PAGES: u64 = 1024;
+
+/// Pages in `supervision_tree_parent`'s budget under coverage: its splits of 384 instance pages
+/// and 1024 budget pages total 1408, where the root instance holds 226 instrumented leaf frames
+/// before address-space page tables, leaving 128 pages for its own scratch.
+#[cfg(feature = "coverage")]
+const PARENT_BUDGET_PAGES: u64 = 1536;
 
 /// **Spawn the tree's parent the way the kernel spawns the progenitor**, and return the report
 /// endpoint every process in the tree holds a WRITE view of.

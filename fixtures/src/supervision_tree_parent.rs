@@ -26,16 +26,38 @@ use user_mode_runtime::send;
 const UT: u64 = 0; // our budget: our own scratch, root_supervisor's instance and its budget
 const REPORT: u64 = 1; // WRITE|GRANT, which root_supervisor gets a copy of
 
-/// Pages `root_supervisor`'s own instance is built in: its segments, its stack, its tables, the
-/// plan page and every image the plan names.
+/// Pages `root_supervisor`'s own instance is built in on an ordinary build: its segments, its
+/// stack, its tables, the plan page and every image the plan names.
+#[cfg(not(feature = "coverage"))]
 const ROOT_INSTANCE_PAGES: u64 = 224;
 
-/// Pages of `root_supervisor`'s construction budget: two spawners with their images and budgets,
-/// `sub_server_supervisor`, and the endpoints between them.
+/// Pages `root_supervisor`'s own instance is built in under coverage: its 44 segment pages, 8-page
+/// stack, startup page, plan page, stripped images (spawner 65, `sub_server_supervisor` 44, two
+/// `first_attempt_crasher` blobs of 31 each) and TCB, which is 226 leaf frames before address-space
+/// page tables.
+#[cfg(feature = "coverage")]
+const ROOT_INSTANCE_PAGES: u64 = 384;
+
+/// Pages of `root_supervisor`'s construction budget on an ordinary build: two spawners with their
+/// images and budgets, `sub_server_supervisor`, and the endpoints between them.
+#[cfg(not(feature = "coverage"))]
 const ROOT_BUDGET_PAGES: u64 = 704;
 
-/// Each instance of the crasher: segments, stack, tables and thread.
+/// Pages of `root_supervisor`'s construction budget under coverage: the instrumented leaf frames
+/// for two spawners (49 segments, 4 stack, startup, plan and 31-page crasher blob, plus a TCB and
+/// 112-page budget each), `sub_server_supervisor` (28 segments, 4 stack, startup, plan and TCB),
+/// and six rendezvous pages, 439 leaf frames before address-space page tables.
+#[cfg(feature = "coverage")]
+const ROOT_BUDGET_PAGES: u64 = 1024;
+
+/// Each instance of the crasher on an ordinary build: segments, stack, tables and thread.
+#[cfg(not(feature = "coverage"))]
 const CRASHER_INSTANCE_PAGES: u64 = 48;
+
+/// Each instrumented instance of the crasher: 15 segment pages, 4 stack, startup and TCB, 21 leaf
+/// frames before address-space page tables.
+#[cfg(feature = "coverage")]
+const CRASHER_INSTANCE_PAGES: u64 = 80;
 
 /// Each crasher spawner's budget: one instance and the spawner's scratch tables. The spawner
 /// splits its scratch off first, so each reaped instance is the topmost child and gives all of its
