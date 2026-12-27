@@ -1,14 +1,16 @@
 //! The checks, in the order the runbook numbers them, and the records each one prints.
 //!
-//! One boot runs them all. The PMU powers the ISP and VOUT domains on first, since neither window
-//! answers until its domain is on. Each bring-up plan then runs from a gated, reset-held start the
-//! payload drives itself (every clock the plan enables gated off, every reset it releases
-//! asserted), so a walk that answers `was_already_up=0` did the work itself. `gmac0` and each of
-//! the ISP and VOUT pipelines answer a bring-up, a teardown and a second bring-up. After each
-//! walk the payload reads back every clock word and reset status word the plan names. The last
-//! section reads the SYS, STG, always-on, ISP and VOUT clock words as firmware left them and
-//! computes clocks in every domain with `clock_hertz` (issue 36).
-//! `results.py` lists every record and the pass criterion it applies.
+//! One boot runs them all. The run starts with `gmac0`, the SD/MMC and PCIe SYS plans and the SYS
+//! and `clock_rate_probe` rates. The PMU then powers the ISP and VOUT domains on, since neither
+//! window answers until its domain is on. Each bring-up plan runs from a gated, reset-held start
+//! the payload drives itself, except that the two network-on-chip clock and reset steps in the SYS
+//! window (`NETWORK_ON_CHIP_CLOCKS`, `NETWORK_ON_CHIP_RESETS`) are skipped so those ports stay as
+//! found; `was_already_up=0` therefore states the walk did the work for the steps it did not skip.
+//! `gmac0` and each of the ISP and VOUT pipelines answer a bring-up, a teardown and a second
+//! bring-up. After each walk the payload reads back every clock word and reset status word the
+//! plan names. The last section reads the SYS, STG, always-on, ISP and VOUT clock words as firmware
+//! left them and computes clocks in every domain with `clock_hertz` (issue 36). `results.py` lists
+//! every record and the pass criterion it applies.
 //!
 //! Name: provisional.
 
