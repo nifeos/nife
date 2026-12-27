@@ -19,8 +19,8 @@
 //!   program's `SIGINT`) is a question of its own, and milestone 933 leaves it unbuilt; `kill -9
 //!   %N` and `^C` under `fg` reach a job that went to the background.
 //! - At most [`STASHED`] deaths wait for their job to be asked about, and the table holds the eight
-//!   background jobs, the foreground one and a pipeline line's four stages (at most thirteen of
-//!   sixteen); a ninth background job is not started.
+//!   background jobs, the foreground one, a pipeline line's four stages and its relay (at most
+//!   fourteen of sixteen, counting a fed line's relay); a ninth background job is not started.
 //!
 //! Name: provisional (milestone 933's lane, 2026-10-27 UTC).
 
@@ -55,8 +55,9 @@ static STASH_LABEL: [AtomicU64; STASHED] = [const { AtomicU64::new(0) }; STASHED
 static STASH_FAULT: [AtomicBool; STASHED] = [const { AtomicBool::new(false) }; STASHED];
 
 /// Keep a death heard while asking after another job. Dropped when the table is full, which the
-/// shell's jobs cannot reach: the eight background jobs, the foreground one and a pipeline line's
-/// four stages are at most thirteen of the sixteen entries, not only the eight-job table above it.
+/// shell's jobs cannot reach: the eight background jobs, the foreground one, a pipeline line's four
+/// stages and its relay are at most fourteen of the sixteen entries, not only the eight-job table
+/// above it.
 pub(super) fn stash(label: u64, fault: bool) {
     for (l, f) in STASH_LABEL.iter().zip(&STASH_FAULT) {
         if l.load(Relaxed) == 0 {
@@ -68,7 +69,7 @@ pub(super) fn stash(label: u64, fault: bool) {
 }
 
 /// Whether `label` has a stashed death, and whether it was a fault.
-fn stashed_death(label: u64) -> Option<bool> {
+pub(super) fn stashed_death(label: u64) -> Option<bool> {
     STASH_LABEL
         .iter()
         .zip(&STASH_FAULT)
