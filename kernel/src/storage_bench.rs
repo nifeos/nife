@@ -10,7 +10,7 @@
 //! (`designware_mobile_storage`: the outside review's findings land before its first release):
 //! the recovery step (P1-1) on every slot where a card answered, which prints
 //! `storage-bench: recovery` lines, and in a write build the busy step (P1-2) on the microSD
-//! slot, which prints `storage-bench: busy` lines. Then it halts. See
+//! slot, which prints `storage-bench: busy` lines. Then it halts, unless the `storage_bench_self_reset` feature resets the board. See
 //! nifeos/record:notes/bench-boots.md and nifeos/record:notes/designware-mobile-storage.md.
 
 //! # BUGS

@@ -274,7 +274,7 @@ fn record_devices(dtb: &device_tree_blob::DeviceTreeBlob<'_>) {
     // The JH7110's SD/MMC controllers, under the same guard: `snps,dw-mshc` names no board.
     record_jh7110_storage(dtb);
     // The JH7110's watchdog (milestone 593 (a wedged kernel resets itself), provisional), only in
-    // a build whose soak arms it. Its own node is the guard, as the Ethernet port's is.
+    // a build that arms it: the soak or the storage bench's self-reset. Its own node is the guard.
     #[cfg(jh7110_watchdog_built)]
     record_jh7110_watchdog(dtb);
 
@@ -489,8 +489,8 @@ fn record_jh7110_ethernet(dtb: &device_tree_blob::DeviceTreeBlob<'_>) {
 /// **Record the JH7110's watchdog and the SYS window its clocks and resets live in** (milestone
 /// 593, provisional). The guard is the watchdog's own node: a tree naming `starfive,jh7110-wdt` or
 /// the vendor's `starfive,dskit-wdt` is a JH7110 by its own statement, so the SYS discovery's
-/// constant fallback is only read once that is established. QEMU's `virt` names neither. Its own
-/// frame for `record_jh7110`'s reason.
+/// constant fallback is only read once that is established. QEMU's `virt` names neither. The
+/// storage bench's self-reset reads it beside the soak. Its own frame for `record_jh7110`'s reason.
 #[inline(never)]
 #[cfg(jh7110_watchdog_built)]
 fn record_jh7110_watchdog(dtb: &device_tree_blob::DeviceTreeBlob<'_>) {

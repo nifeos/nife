@@ -1,6 +1,7 @@
 //! The JH7110's watchdog for an unattended board check (feature `self_reset`): armed on entry, pet
 //! on every record, and armed short when the run ends, so the board resets into its netboot script
-//! whether the checks finish or hang. Both JH7110 board-check payloads depend on this crate.
+//! whether the checks finish or hang. Both JH7110 board-check payloads depend on this crate, and the
+//! kernel's storage bench self-reset builds the same `jh7110_watchdog` crate.
 //!
 //! A reset this way is not a power cycle. Blocks a check reads "as found" may hold what the run
 //! before left, so a result that depends on reset state comes from a run after power-on.

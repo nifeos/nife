@@ -610,10 +610,10 @@ single_hart = []
 
 [target.'cfg(target_arch = "riscv64")'.dependencies]
 # The JH7110's watchdog (milestone 593 (a wedged kernel resets itself), provisional): its sequences,
-# arithmetic and discovery, for `drivers::jh7110_watchdog` and `memory::initialize`. Pure logic; only a
-# riscv64 build whose soak arms the watchdog reaches it, and that is every riscv64 soak but an
-# `unwatched_soak_test` one. Not optional, because a cargo feature cannot add a dependency for one
-# target only, and the default is decided per target in `build.rs`.
+# arithmetic and discovery, for `drivers::jh7110_watchdog` and `memory::initialize`. Pure logic; a
+# riscv64 build that arms the watchdog reaches it: every riscv64 soak but an `unwatched_soak_test`
+# one, and the storage bench's self-reset. Not optional, because a cargo feature cannot add a
+# dependency for one target only, and the default is decided per target in `build.rs`.
 jh7110_watchdog = { version = "0.2.0-pre.1", git = "https://github.com/partsfoundry/jh7110_watchdog", tag = "v0.2.0-pre.1" }
 
 [target.'cfg(target_arch = "x86_64")'.dependencies]

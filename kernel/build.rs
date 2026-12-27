@@ -70,14 +70,17 @@ fn main() {
     generate_trust_root(&manifest_dir, &arch);
 }
 
-/// Declare `cfg(initial_ramdisk)`, set where the target has user programs to pack, and
-/// `cfg(soak_watchdog)`, set where a soak arms the chipset's watchdog.
+/// Declare `cfg(initial_ramdisk)`, set where the target has user programs to pack,
+/// `cfg(soak_watchdog)`, set where a soak arms the chipset's watchdog, and
+/// `cfg(jh7110_watchdog_built)`, set where a riscv64 build arms the JH7110's watchdog for the soak
+/// or the storage bench's self-reset.
 ///
 /// `initial_ramdisk` names the reason a test needs (a fixture read out of the archive) rather than
 /// an architecture, so a new port gains those tests with one arm here. `soak_watchdog` is set for
 /// `watchdog_soak_test`, and for every x86_64 and riscv64 `soak_test` unless it names
 /// `unwatched_soak_test`; it is a cfg because cargo features cannot differ by target. See
-/// nifeos/record:notes/soak/supervisor.md. The name `soak_watchdog` is provisional.
+/// nifeos/record:notes/soak/supervisor.md. Both names, `soak_watchdog` and `jh7110_watchdog_built`,
+/// are provisional.
 ///
 /// Name: ratified 2026-10-12 (calef, #1998, milestone 139 (drive the unsafe count down) round 11),
 /// with the `cfg` it declares. His words: "B for #1998." Refused `declare_initrd_cfg` and

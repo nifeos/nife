@@ -32,8 +32,9 @@ board_check_watchdog = { path = "../../crates/board_check_watchdog", optional = 
 # be rehearsed under QEMU `virt`, which has no JH7110. A modeled run says so on its first line, and
 # the checker refuses it as a board result.
 model = []
-# Arm the JH7110's watchdog, so the board resets when the run ends or hangs instead of parking
-# (src/watchdog.rs). Off for an attended run that wants the board to stay put.
+# Arm the JH7110's watchdog through `board_check_watchdog` (the `jh7110_watchdog` crate the storage
+# bench's self-reset also builds), so the board resets when the run ends or hangs instead of parking.
+# Off for an attended run that wants the board to stay put.
 self_reset = ["dep:board_check_watchdog"]
 # Measured rates, the UART3 divider and the identification words (src/measure.rs). Board only.
 measure = []
