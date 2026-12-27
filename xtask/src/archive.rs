@@ -277,11 +277,13 @@ pub(crate) fn bin_names(manifest: &str) -> Result<Vec<String>, String> {
 
 /// **Whether `name` is an archive entry built outside `components/` and `fixtures/`**: a program
 /// `packages/base-image.toml` lists (`jig`, `mdr`, the file servers, `ext4_formatter` and `mkfs`),
-/// or one of [`TEST_PROGRAMS`] and [`BASALT_PROGRAMS`]. Each archive builds or requires exactly
-/// these ([`blobs_built_elsewhere`]). [`check_declared_programs`] and the lookup test both ask.
+/// one of [`TEST_PROGRAMS`] and [`BASALT_PROGRAMS`], or the compositor program from the pinned
+/// `nifeos/display` checkout. Each archive builds or requires exactly these
+/// ([`blobs_built_elsewhere`]). [`check_declared_programs`] and the lookup test both ask.
 fn is_built_elsewhere(name: &str) -> bool {
     TEST_PROGRAMS.iter().any(|(n, _)| *n == name)
         || BASALT_PROGRAMS.iter().any(|(n, _)| *n == name)
+        || name == "compositor"
         || crate::base_image::base_programs().is_ok_and(|base| base.iter().any(|b| b == name))
 }
 
