@@ -372,10 +372,7 @@ fn contract_revisions_from_lock(lock: &str) -> Result<[(&'static str, String); 2
     };
     Ok([
         ("moho_abi", revision("moho_abi")?),
-        (
-            "user_mode_runtime",
-            revision("user_mode_runtime")?,
-        ),
+        ("user_mode_runtime", revision("user_mode_runtime")?),
     ])
 }
 
