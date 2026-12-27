@@ -183,10 +183,29 @@ fn leave_nonce_mode(run: &mut Run) {
     );
 }
 
+enum Recovery {
+    Clears,
+    DoesNotClear,
+    NotForcedAgain,
+    ReseedTimedOut,
+    GenerationTimedOut,
+}
+
+impl Recovery {
+    fn result(self) -> &'static str {
+        match self {
+            Recovery::Clears => "FORCED_RESEED_CLEARS",
+            Recovery::DoesNotClear => "FORCED_RESEED_DOES_NOT_CLEAR",
+            Recovery::NotForcedAgain => "NOT_FORCED_AGAIN",
+            Recovery::ReseedTimedOut => "RESEED_TIMED_OUT",
+            Recovery::GenerationTimedOut => "GENERATION_TIMED_OUT",
+        }
+    }
+}
+
 /// The flag is set: force it afresh three times and try a reseed alone, an acknowledgement alone,
-/// and the driver's order (acknowledge, reseed, check). Answers whether the driver's order left it
-/// clear through a generation.
-fn recovery(run: &mut Run, line: &ResetLine, v: &Variant) -> bool {
+/// and the driver's order (acknowledge, reseed, check). Answers which outcome followed.
+fn recovery(run: &mut Run, line: &ResetLine, v: &Variant) -> Recovery {
     leave_nonce_mode(run);
     let done = issue(run, CONTROL_COMMAND_RESEED, SEED_DONE);
     let kept = flag(run);
@@ -223,7 +242,17 @@ fn recovery(run: &mut Run, line: &ResetLine, v: &Variant) -> bool {
         u32::from(generated),
         u32::from(after_generate)
     ));
-    set && done && !after_reseed && generated && !after_generate
+    if !set {
+        Recovery::NotForcedAgain
+    } else if !done {
+        Recovery::ReseedTimedOut
+    } else if !generated {
+        Recovery::GenerationTimedOut
+    } else if !after_reseed && !after_generate {
+        Recovery::Clears
+    } else {
+        Recovery::DoesNotClear
+    }
 }
 
 pub(crate) fn run(run: &mut Run) {
@@ -245,14 +274,10 @@ pub(crate) fn run(run: &mut Run) {
     }
     match forced {
         Some(v) => {
-            let clears = recovery(run, &line, &v);
+            let outcome = recovery(run, &line, &v);
             record(format_args!(
                 "lockup_verdict result={} variant={}",
-                if clears {
-                    "FORCED_RESEED_CLEARS"
-                } else {
-                    "FORCED_RESEED_DOES_NOT_CLEAR"
-                },
+                outcome.result(),
                 v.name
             ));
         }
