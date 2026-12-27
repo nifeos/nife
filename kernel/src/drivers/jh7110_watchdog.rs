@@ -8,6 +8,9 @@
 //!
 //! Name: provisional (milestone 593's lane, 2026-10-20 UTC), for the module and [`Jh7110Watchdog`].
 
+// The soak and the storage bench each use part of this driver.
+#![cfg_attr(not(soak_watchdog), allow(dead_code))]
+
 use jh7110_watchdog::{Access, CONTROL_ENABLE, CONTROL_REGISTER, REMAINING_COUNT_REGISTER};
 
 /// An armed or armable JH7110 watchdog: the window it lives in and the count each pet reloads.

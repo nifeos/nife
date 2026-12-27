@@ -63,7 +63,7 @@ pub mod jh7110_pci_express;
 // The JH7110's watchdog (milestone 593 (a wedged kernel resets itself), provisional), only in a
 // build whose soak arms it: the soak's supervisor is its one caller. Pure MMIO over
 // the `jh7110_watchdog` crate's sequences; takes its base from the caller.
-#[cfg(all(target_arch = "riscv64", soak_watchdog))]
+#[cfg(jh7110_watchdog_built)]
 pub mod jh7110_watchdog;
 
 // **QEMU's `ramfb`**, milestone 243 (a machine with no serial port): the guest supplies the pixels

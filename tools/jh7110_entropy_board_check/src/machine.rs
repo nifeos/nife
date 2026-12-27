@@ -69,6 +69,11 @@ hart_lottery:
 /// The first Rust code to run: `hart` and `device_tree` are `a0` and `a1` as `booti` passed them.
 #[unsafe(no_mangle)]
 extern "C" fn board_check_main(hart: u64, device_tree: u64) -> ! {
+    #[cfg(all(feature = "self_reset", not(feature = "model")))]
+    {
+        let armed = u32::from(crate::watchdog::arm(device_tree));
+        crate::console::record(format_args!("watchdog armed={armed}"));
+    }
     crate::checks::run(hart, device_tree);
     park()
 }
@@ -87,6 +92,8 @@ extern "C" fn board_check_trap(cause: u64, pc: u64, value: u64) -> ! {
 /// Waits for an interrupt forever, with interrupts disabled, so the hart stops here. A model build
 /// runs only under QEMU `virt`, so it first ends QEMU through the SiFive test device at `0x10_0000`.
 fn park() -> ! {
+    #[cfg(all(feature = "self_reset", not(feature = "model")))]
+    crate::watchdog::reset_soon();
     #[cfg(feature = "model")]
     // SAFETY: the test finisher's register on QEMU `virt`, the one machine a model build runs on.
     unsafe {

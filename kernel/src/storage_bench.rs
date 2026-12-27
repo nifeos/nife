@@ -15,7 +15,8 @@
 
 //! # BUGS
 //! - The booted system has no block device on radon yet; this boot picks its own window.
-//! - It re-initializes the card U-Boot booted from, so it halts rather than hand the card back.
+//! - It re-initializes the card U-Boot booted from, so it halts rather than hand the card back,
+//!   unless `storage_bench_self_reset` resets the board and U-Boot starts the card over.
 //! - The eMMC socket is probed read-only, always: the recovery step runs there, the busy step
 //!   never does, so an eMMC's busy durations are not measured.
 //! - The busy step measures the polled FIFO path only, from the driver's own polls, so each figure
@@ -63,6 +64,8 @@ const READ_PAGES: usize = 16;
 
 /// Run the probe on both slots, print the verdict, and never come back.
 pub fn run() -> ! {
+    #[cfg(feature = "storage_bench_self_reset")]
+    let watchdog = self_reset::arm();
     println!();
     println!(
         "storage-bench: milestone 53 storage bench boot, {} build, {} Hz counter. {}",
@@ -92,14 +95,20 @@ pub fn run() -> ! {
         }
     };
     print_verdict(&verdict);
+    #[cfg(feature = "storage_bench_self_reset")]
+    self_reset::pet(watchdog.as_ref());
     // The review's steps run after the verdict line, so a failure in them cannot hide it. The
     // kernel takes each controller back: `probe` is done with it, and the EL0 server that drove
     // the microSD one is idle, since this boot thread was its only client and calls it no more.
     if let Some(slots) = crate::memory::jh7110_storage() {
         if let Some(s) = slots[1] {
             recovery(&s, &verdict);
+            #[cfg(feature = "storage_bench_self_reset")]
+            self_reset::pet(watchdog.as_ref());
             if WRITE_TEST {
                 busy(&s, &verdict);
+                #[cfg(feature = "storage_bench_self_reset")]
+                self_reset::pet(watchdog.as_ref());
             }
         }
         if let (Some(s), Some(o)) = (slots[0], emmc.as_ref()) {
@@ -110,6 +119,11 @@ pub fn run() -> ! {
     if let Some(slots) = crate::memory::jh7110_storage()
         && let Some(sd) = slots[1]
     {
+        // The matrix runs longer than the watchdog counts, and resets the board itself.
+        #[cfg(feature = "storage_bench_self_reset")]
+        if let Some(dog) = &watchdog {
+            dog.disarm();
+        }
         read_matrix(&sd);
         println!(
             "storage-matrix: THIS BUILD RESETS THE BOARD when the matrix is done, so a netbooted \
@@ -118,6 +132,15 @@ pub fn run() -> ! {
         let refused = crate::reboot::cold_reset("storage-matrix:");
         println!(
             "storage-matrix: every reset route was refused ({})",
+            crate::reboot::reason_name(refused)
+        );
+    }
+    #[cfg(feature = "storage_bench_self_reset")]
+    {
+        println!("storage-bench: THIS BUILD RESETS THE BOARD now that it is done.");
+        let refused = crate::reboot::cold_reset("storage-bench:");
+        println!(
+            "storage-bench: every reset route was refused ({}); the watchdog, if armed, resets",
             crate::reboot::reason_name(refused)
         );
     }
@@ -1182,6 +1205,52 @@ fn read_matrix(slot: &Slot) {
         });
         if let Err(e) = done {
             println!("storage-matrix: depth {used}: identification stopped: {e:?}");
+        }
+    }
+}
+
+/// The watchdog over an unattended bench. Each step ends in a pet, so a step that hangs resets the
+/// board `HANG_SECONDS` later.
+#[cfg(feature = "storage_bench_self_reset")]
+mod self_reset {
+    use crate::drivers::jh7110_watchdog::Jh7110Watchdog;
+    use crate::println;
+
+    const HANG_SECONDS: u64 = 300;
+
+    pub(super) fn arm() -> Option<Jh7110Watchdog> {
+        let armed = try_arm();
+        if armed.is_none() {
+            println!("storage-bench: watchdog NOT ARMED; a hang waits for a person.");
+        } else {
+            println!("storage-bench: watchdog armed, {HANG_SECONDS} s per step.");
+        }
+        armed
+    }
+
+    fn try_arm() -> Option<Jh7110Watchdog> {
+        let (found, sys) = crate::memory::jh7110_watchdog()?;
+        // SAFETY: `memory::initialize` recorded this window from a tree naming the watchdog, and
+        // `mmu` mapped it device-typed; the plan's identifiers were bounded when it was built.
+        unsafe {
+            crate::drivers::jh7110_clock_and_reset::bring_up(
+                &sys,
+                &jh7110_clock_and_reset::SYSTEM,
+                found.clocks_and_resets().plan(),
+            )
+        };
+        let load =
+            jh7110_watchdog::load_for(HANG_SECONDS, jh7110_watchdog::CORE_CLOCK_HERTZ).ok()?;
+        let base = crate::arch::mmu::phys_to_virt(found.base_physical_address()) as usize;
+        // SAFETY: as above, and `bring_up` has just started its clocks and released its resets.
+        let mut dog = unsafe { Jh7110Watchdog::new(base) };
+        dog.arm(load);
+        dog.is_counting().then_some(dog)
+    }
+
+    pub(super) fn pet(dog: Option<&Jh7110Watchdog>) {
+        if let Some(dog) = dog {
+            dog.pet();
         }
     }
 }

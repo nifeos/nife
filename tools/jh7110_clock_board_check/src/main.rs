@@ -10,8 +10,8 @@
 //! that prices SYS, always-on, ISP and VOUT clocks from the words as firmware left them
 //! (issue 36). Every
 //! line is `board-check: <record> *<crc32>`, so the checker (`results.py`) can drop a line the
-//! serial link damaged rather than misread it. When the run ends it parks the hart; the board
-//! needs a power cycle before the next run.
+//! serial link damaged rather than misread it. When the run ends it parks the hart, and the board
+//! needs a power cycle before the next run, unless the `self_reset` feature resets it.
 //!
 //! Name: provisional.
 
@@ -24,3 +24,10 @@ mod device;
 mod machine;
 #[cfg(feature = "model")]
 mod model;
+#[cfg(all(feature = "self_reset", not(feature = "model")))]
+mod watchdog;
+
+#[cfg(feature = "self_reset")]
+extern crate device_tree_blob as watchdog_tree;
+#[cfg(feature = "self_reset")]
+extern crate jh7110_clock_and_reset as watchdog_clocks;

@@ -275,7 +275,7 @@ fn record_devices(dtb: &device_tree_blob::DeviceTreeBlob<'_>) {
     record_jh7110_storage(dtb);
     // The JH7110's watchdog (milestone 593 (a wedged kernel resets itself), provisional), only in
     // a build whose soak arms it. Its own node is the guard, as the Ethernet port's is.
-    #[cfg(all(target_arch = "riscv64", soak_watchdog))]
+    #[cfg(jh7110_watchdog_built)]
     record_jh7110_watchdog(dtb);
 
     // The SMMUv3 (milestone 16b), present only when the machine was started with
@@ -492,7 +492,7 @@ fn record_jh7110_ethernet(dtb: &device_tree_blob::DeviceTreeBlob<'_>) {
 /// constant fallback is only read once that is established. QEMU's `virt` names neither. Its own
 /// frame for `record_jh7110`'s reason.
 #[inline(never)]
-#[cfg(all(target_arch = "riscv64", soak_watchdog))]
+#[cfg(jh7110_watchdog_built)]
 fn record_jh7110_watchdog(dtb: &device_tree_blob::DeviceTreeBlob<'_>) {
     if let (Ok(Some(watchdog)), Ok(sys)) = (
         jh7110_watchdog::discover(dtb),
@@ -913,7 +913,7 @@ pub(crate) fn jh7110_sys_window()
         .map(|(sys, _)| sys)
         .or_else(|| jh7110_ethernet().map(|e| e.sys))
         .or_else(|| jh7110_pci_express().map(|p| p.sys));
-    #[cfg(all(target_arch = "riscv64", soak_watchdog))]
+    #[cfg(jh7110_watchdog_built)]
     let sys = sys.or_else(|| jh7110_watchdog().map(|(_, sys)| sys));
     sys
 }
@@ -921,7 +921,7 @@ pub(crate) fn jh7110_sys_window()
 /// **The JH7110's watchdog and the SYS window that holds its clocks and resets** (milestone 593,
 /// provisional), or `None` on every machine whose tree names no such watchdog, which is every
 /// machine CI boots. RISC-V's `mmu::initialize` maps both device-typed.
-#[cfg(all(target_arch = "riscv64", soak_watchdog))]
+#[cfg(jh7110_watchdog_built)]
 pub(crate) fn jh7110_watchdog() -> Option<(
     jh7110_watchdog::Discovered,
     jh7110_clock_and_reset::WindowLocation<jh7110_clock_and_reset::System>,
@@ -1442,7 +1442,7 @@ static JH7110_PMIC_BUS: InterruptSafeMutualExclusionLock<
 
 /// The JH7110's watchdog and its SYS window (milestone 593). `None` until `initialize`, and on
 /// every machine whose tree names no such watchdog.
-#[cfg(all(target_arch = "riscv64", soak_watchdog))]
+#[cfg(jh7110_watchdog_built)]
 static JH7110_WATCHDOG: InterruptSafeMutualExclusionLock<
     Option<(
         jh7110_watchdog::Discovered,

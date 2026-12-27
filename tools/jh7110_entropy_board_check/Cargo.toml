@@ -24,12 +24,17 @@ bench = false
 jh7110_entropy = { version = "0.3.0-pre.4", git = "https://github.com/partsfoundry/jh7110_entropy", tag = "v0.3.0-pre.4" }
 jh7110_clock_and_reset = "0.1.0"
 device_tree_blob = "0.2.0"
+# For `self_reset`.
+jh7110_watchdog = { version = "0.2.0-pre.1", git = "https://github.com/partsfoundry/jh7110_watchdog", rev = "2cfa193fc20e1cf219e26072a775fd1fdc04f08e", optional = true }
 
 [features]
 # Replaces the register window with a software model of the block, so the whole run, the log and
 # the checker can be rehearsed under QEMU `virt`, which has no JH7110. A modeled run says so on its
 # first line, and the checker refuses it as a board result.
 model = []
+# Arm the JH7110's watchdog, so the board resets when the run ends or hangs instead of parking
+# (src/watchdog.rs). Off for an attended run that wants the board to stay put.
+self_reset = ["dep:jh7110_watchdog"]
 
 [profile.dev]
 panic = "abort"

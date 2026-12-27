@@ -85,6 +85,7 @@ fn main() {
 fn declare_initial_ramdisk_cfg(arch: &str) {
     // Declared whatever the answer, so `unexpected_cfgs` still catches a typo'd cfg.
     println!("cargo::rustc-check-cfg=cfg(soak_watchdog)");
+    println!("cargo::rustc-check-cfg=cfg(jh7110_watchdog_built)");
     let feature = |name: &str| std::env::var_os(format!("CARGO_FEATURE_{name}")).is_some();
     if feature("WATCHDOG_SOAK_TEST")
         || (feature("SOAK_TEST")
@@ -92,6 +93,15 @@ fn declare_initial_ramdisk_cfg(arch: &str) {
             && !feature("UNWATCHED_SOAK_TEST"))
     {
         println!("cargo::rustc-cfg=soak_watchdog");
+    }
+    // The JH7110 watchdog's driver, record and mapping: for a watched riscv64 soak, and for the
+    // storage bench that resets itself.
+    if arch == "riscv64"
+        && (feature("STORAGE_BENCH_SELF_RESET")
+            || feature("WATCHDOG_SOAK_TEST")
+            || (feature("SOAK_TEST") && !feature("UNWATCHED_SOAK_TEST")))
+    {
+        println!("cargo::rustc-cfg=jh7110_watchdog_built");
     }
     println!("cargo::rustc-check-cfg=cfg(initial_ramdisk)");
     match arch {
