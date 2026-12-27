@@ -451,9 +451,9 @@ fn an_isolated_child_holds_one_std_job_but_not_an_install() {
     ));
     assert!(!fits_in_isolated_child(10, 1));
     // A `std` file run by its path pays its image twice, once for its region and once for the
-    // frames it is staged through, so only a tiny one fits.
-    let small = image_region_pages(9, StartupContract::Std, JOB_REGION_PAGES) + 9;
-    let larger = image_region_pages(10, StartupContract::Std, JOB_REGION_PAGES) + 10;
+    // frames it is staged through, so only a small one fits.
+    let small = image_region_pages(39, StartupContract::Std, JOB_REGION_PAGES) + 39;
+    let larger = image_region_pages(40, StartupContract::Std, JOB_REGION_PAGES) + 40;
     assert!(fits_in_isolated_child(SHELL_CHILD_BUDGET_PAGES, small));
     assert!(!fits_in_isolated_child(SHELL_CHILD_BUDGET_PAGES, larger));
 }
