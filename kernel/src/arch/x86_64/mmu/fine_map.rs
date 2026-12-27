@@ -220,8 +220,8 @@ fn map_range(
         return Ok(());
     }
     let pages = (va_end - va_start).div_ceil(PAGE_SIZE);
-    let pa = PhysicalMemoryAddress::new(virt_to_phys(va_start));
-    m.map_range(VirtualCpuAddress::new(va_start), pa, pages, flags)
+    let va = VirtualCpuAddress::new(va_start);
+    m.map_range(va, virt_to_phys(va), pages, flags)
 }
 
 /// Map a range of *physical* addresses into the direct map at [`phys_to_virt`], in leaves no
@@ -258,7 +258,11 @@ pub(super) fn verify(m: &KernelMapper) {
     let here = initialize as *const () as u64;
     let (pa, flags) =
         at(here).expect("the code switching tables is not mapped: we would die on the next fetch");
-    assert_eq!(pa, virt_to_phys(here), "our .text maps to the wrong frame");
+    assert_eq!(
+        pa,
+        virt_to_phys(VirtualCpuAddress::new(here)).get(),
+        "our .text maps to the wrong frame"
+    );
     assert!(
         flags.is_kernel_executable(),
         "our own .text is not executable"

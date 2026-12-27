@@ -82,6 +82,24 @@ path = "src/job_sleeper.rs"
 test = false
 bench = false
 
+# The faulting diagnostic (provisional, nifeos/nife#5383): a fixture that declares a second stream,
+# writes one diagnostic chunk and traps before end of stream, so `swish-check --fault-relay` proves
+# a declaring stage's fault ends the diagnostics drain.
+[[bin]]
+name = "faulting_diagnostic"
+path = "src/faulting_diagnostic.rs"
+test = false
+bench = false
+
+# The faulting reader (provisional, nifeos/nife#5385): a fixture that traps before reading its
+# input, so `swish-check --fault-relay` proves a fed head stage's fault ends the line. Name:
+# provisional, minted 2026-12-27 (UTC) by lane/5385-swish-feed-relay.
+[[bin]]
+name = "faulting_reader"
+path = "src/faulting_reader.rs"
+test = false
+bench = false
+
 # The memory grant depleter (milestone 31): spends exactly the untyped budget `--mem N` grants it
 # and reports how many pages it could map. The program that makes the memory grant real, not
 # parsed-and-ignored.

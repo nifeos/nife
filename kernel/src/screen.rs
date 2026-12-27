@@ -40,6 +40,7 @@
 use core::cell::SyncUnsafeCell;
 
 use machine_discovery::framebuffer::{Framebuffer, PixelOrder};
+use memory_address_kinds::VirtualCpuAddress;
 
 use crate::drivers::ramfb::{self, FirmwareConfiguration, SCRATCH_LEN};
 
@@ -106,7 +107,7 @@ pub fn attach() -> Result<(Framebuffer, u32, u32), Why> {
     let pixels = PIXELS.get();
     let scratch = SCRATCH.get();
     let screen = Framebuffer {
-        base: crate::arch::mmu::virt_to_phys(pixels as u64),
+        base: crate::arch::mmu::virt_to_phys(VirtualCpuAddress::new(pixels as u64)).get(),
         width: WIDTH,
         height: HEIGHT,
         stride: STRIDE,
@@ -125,7 +126,7 @@ pub fn attach() -> Result<(Framebuffer, u32, u32), Why> {
         FirmwareConfiguration::new(
             crate::arch::mmu::phys_to_virt(node[0].start()),
             scratch.cast::<u8>(),
-            crate::arch::mmu::virt_to_phys(scratch as u64),
+            crate::arch::mmu::virt_to_phys(VirtualCpuAddress::new(scratch as u64)).get(),
         )
     };
 

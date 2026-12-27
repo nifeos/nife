@@ -245,10 +245,12 @@ pub fn object_page(object: &Object) -> Option<u64> {
             .processes
             .get(process_entry(pid))
             .map(|entry| entry.address()),
-        Object::ThreadControlBlock(tid) => sched
-            .threads
-            .get(tid)
-            .map(|t| crate::arch::mmu::virt_to_phys(t as *const Thread as u64)),
+        Object::ThreadControlBlock(tid) => sched.threads.get(tid).map(|t| {
+            crate::arch::mmu::virt_to_phys(memory_address_kinds::VirtualCpuAddress::new(
+                t as *const Thread as u64,
+            ))
+            .get()
+        }),
         _ => None,
     }
 }

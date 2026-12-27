@@ -396,16 +396,16 @@ fn only_a_status_code_is_a_childs_answer() {
 }
 
 /// **An isolated child's default slice is its fixed cost, one `std` region and its headroom**
-/// (nifeos/nife#4773, ruled 2026-12-12 (UTC)): 46 + 384 + 18. Every region a named program is held
-/// in fits beside the fixed cost except an installer verb's, which the child refuses before it
-/// splits anything.
+/// (nifeos/nife#4773 ruled the sum's form on 2026-12-12 (UTC); nifeos/nife#5385 raised the
+/// headroom to 78): 46 + 384 + 78. Every region a named program is held in fits beside the fixed
+/// cost except an installer verb's, which the child refuses before it splits anything.
 #[test]
 fn an_isolated_child_holds_one_std_job_but_not_an_install() {
     use isolated_child::*;
     assert_eq!(SHELL_CHILD_FIXED_PAGES, 46);
-    assert_eq!(SHELL_CHILD_BUDGET_PAGES, 46 + STD_REGION_PAGES + 18);
-    assert_eq!(SHELL_CHILD_BUDGET_PAGES, 448);
-    assert_eq!(SHELL_CHILD_JOB_PAGES, 402);
+    assert_eq!(SHELL_CHILD_BUDGET_PAGES, 46 + STD_REGION_PAGES + 78);
+    assert_eq!(SHELL_CHILD_BUDGET_PAGES, 508);
+    assert_eq!(SHELL_CHILD_JOB_PAGES, 462);
     assert_eq!(
         isolated_child_job_pages(SHELL_CHILD_BUDGET_PAGES),
         SHELL_CHILD_JOB_PAGES
@@ -451,9 +451,9 @@ fn an_isolated_child_holds_one_std_job_but_not_an_install() {
     ));
     assert!(!fits_in_isolated_child(10, 1));
     // A `std` file run by its path pays its image twice, once for its region and once for the
-    // frames it is staged through, so only a tiny one fits.
-    let small = image_region_pages(9, StartupContract::Std, JOB_REGION_PAGES) + 9;
-    let larger = image_region_pages(10, StartupContract::Std, JOB_REGION_PAGES) + 10;
+    // frames it is staged through, so only a small one fits.
+    let small = image_region_pages(39, StartupContract::Std, JOB_REGION_PAGES) + 39;
+    let larger = image_region_pages(40, StartupContract::Std, JOB_REGION_PAGES) + 40;
     assert!(fits_in_isolated_child(SHELL_CHILD_BUDGET_PAGES, small));
     assert!(!fits_in_isolated_child(SHELL_CHILD_BUDGET_PAGES, larger));
 }
@@ -773,7 +773,7 @@ fn a_pass_list_sets_the_childs_slice() {
 #[test]
 fn a_slice_is_in_bounds_and_the_size_of_its_region() {
     for (count, size) in [
-        (448, 448),
+        (508, 508),
         (144, 144),
         (u64::from(u32::MAX), u64::from(u32::MAX)),
     ] {
@@ -781,8 +781,8 @@ fn a_slice_is_in_bounds_and_the_size_of_its_region() {
     }
     for (count, size) in [
         (143, 143),
-        (448, 447),
-        (448, 449),
+        (508, 507),
+        (508, 509),
         (0, 0),
         (u64::from(u32::MAX) + 1, u64::from(u32::MAX) + 1),
     ] {

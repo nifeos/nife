@@ -446,6 +446,25 @@ fn refuse_full_receiver(sched: &mut IpcTables, receiver: ThreadId) {
     wake(sched, receiver);
 }
 
+/// **A receiver whose capability table is full receives on `rendezvous`**: a pending signal or the
+/// oldest sender that needs no slot, else it queues. `Err` gives its token back, with nothing
+/// changed, when every sender here needs a slot (`Rendezvous::receive_slot_free`).
+///
+/// `#[cold]` for [`refuse_full_receiver`]'s reason: a server receiving into a full table is a fault
+/// in the server, never the round trip.
+///
+/// Caller holds `IPC_TABLES`, which guards `rendezvous`.
+///
+/// Name: provisional, minted 2026-12-26 (UTC) by lane/5411-direct-map-typed-addresses.
+#[cold]
+#[inline(never)]
+fn receive_with_full_table(
+    rendezvous: &mut Rendezvous,
+    receiver: Unqueued<Thread>,
+) -> Result<inter_process_communication::ReceiveVerdict<Thread>, Unqueued<Thread>> {
+    rendezvous.receive_slot_free(receiver)
+}
+
 /// **Send a `capability` the caller minted, plus one `data` word and `badge`, to `ep`.**
 ///
 /// A receiver parked in `RECEIVE_CAPABILITY` gets the capability filed in its table and the slot in its
@@ -759,7 +778,7 @@ pub fn inter_process_communication_receive_capability(ep: RendezvousId) -> [u64;
             // none waits.
             let (verdict, slot) = match file_next_senders_capability(sched, rendezvous, current) {
                 Ok(slot) => (rendezvous.receive(token), slot),
-                Err(()) => match rendezvous.receive_slot_free(token) {
+                Err(()) => match receive_with_full_table(rendezvous, token) {
                     Ok(verdict) => (verdict, NO_CAPABILITY),
                     Err(token) => {
                         hold_token(token);
