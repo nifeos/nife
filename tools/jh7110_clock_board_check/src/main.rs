@@ -26,10 +26,3 @@ mod machine;
 mod measure;
 #[cfg(feature = "model")]
 mod model;
-#[cfg(all(feature = "self_reset", not(feature = "model")))]
-mod watchdog;
-
-#[cfg(feature = "self_reset")]
-extern crate device_tree_blob as watchdog_tree;
-#[cfg(feature = "self_reset")]
-extern crate jh7110_clock_and_reset as watchdog_clocks;

@@ -71,7 +71,7 @@ hart_lottery:
 extern "C" fn board_check_main(hart: u64, device_tree: u64) -> ! {
     #[cfg(all(feature = "self_reset", not(feature = "model")))]
     {
-        let source = crate::watchdog::arm(device_tree);
+        let source = board_check_watchdog::arm(device_tree, crate::machine::ticks);
         let armed = u32::from(source != "none");
         crate::console::record(format_args!("watchdog armed={armed} source={source}"));
     }
@@ -94,7 +94,7 @@ extern "C" fn board_check_trap(cause: u64, pc: u64, value: u64) -> ! {
 /// runs only under QEMU `virt`, so it first ends QEMU through the SiFive test device at `0x10_0000`.
 fn park() -> ! {
     #[cfg(all(feature = "self_reset", not(feature = "model")))]
-    crate::watchdog::reset_soon();
+    board_check_watchdog::reset_soon();
     #[cfg(feature = "model")]
     // SAFETY: the test finisher's register on QEMU `virt`, the one machine a model build runs on.
     unsafe {

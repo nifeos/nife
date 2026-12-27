@@ -64,6 +64,7 @@ members = [
     "crates/hot_swap_contract",
     "crates/hot_swap_server",
     "crates/soak_page",
+    "crates/board_check_watchdog",
     "crates/stick_maker",
     "crates/socket_fixture",
     "crates/network_stack",
