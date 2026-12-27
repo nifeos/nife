@@ -6,6 +6,18 @@
 
 use core::ptr::{read_volatile, write_volatile};
 
+use jh7110_clock_and_reset::{
+    CLOCK_ENABLE, SYSTEM, SYSTEM_CLOCK_CPU_CORE, SYSTEM_CLOCK_CPU_ROOT,
+    SYSTEM_CLOCK_PERIPHERAL_ROOT,
+    SYSTEM_CLOCK_PULSE_WIDTH_MODULATION_ADVANCED_PERIPHERAL_BUS,
+    SYSTEM_CLOCK_UNIVERSAL_ASYNCHRONOUS_RECEIVER_TRANSMITTER_3_ADVANCED_PERIPHERAL_BUS,
+    SYSTEM_CLOCK_UNIVERSAL_ASYNCHRONOUS_RECEIVER_TRANSMITTER_3_CORE,
+    SYSTEM_RESET_PULSE_WIDTH_MODULATION_ADVANCED_PERIPHERAL_BUS,
+    SYSTEM_RESET_UNIVERSAL_ASYNCHRONOUS_RECEIVER_TRANSMITTER_3_ADVANCED_PERIPHERAL_BUS,
+    SYSTEM_RESET_UNIVERSAL_ASYNCHRONOUS_RECEIVER_TRANSMITTER_3_CORE,
+};
+
+use crate::checks::OSCILLATOR_HERTZ;
 use crate::console::record;
 use crate::device::{WindowId, Windows};
 use crate::machine::ticks;
@@ -13,7 +25,6 @@ use crate::machine::ticks;
 /// DW APB UART3, `reg-shift` 2, and the PWM's first channel (both from the upstream `jh7110.dtsi`).
 const UART3: u64 = 0x1200_0000;
 const PWM: u64 = 0x120d_0000;
-const OSCILLATOR_HERTZ: u64 = 24_000_000;
 const CHARACTERS: u64 = 2_000;
 
 fn read(address: u64) -> u32 {
@@ -54,8 +65,14 @@ fn pll0(windows: &mut Windows, timebase: u64) {
         ((OSCILLATOR_HERTZ * feedback + ((OSCILLATOR_HERTZ * fraction) >> 24)) / pre_divider)
             >> post
     };
-    let root = windows.read(WindowId::System, 0x0);
-    let core = windows.read(WindowId::System, 0x4);
+    let (Some(root_offset), Some(core_offset)) = (
+        SYSTEM.clock_offset(SYSTEM_CLOCK_CPU_ROOT),
+        SYSTEM.clock_offset(SYSTEM_CLOCK_CPU_CORE),
+    ) else {
+        return;
+    };
+    let root = windows.read(WindowId::System, root_offset);
+    let core = windows.read(WindowId::System, core_offset);
     let root_from_pll0 = (root >> 24) & 0x3f == 1;
     let divider = u64::from(core & 0x00ff_ffff).max(1);
     record(format_args!(
@@ -73,12 +90,22 @@ fn pll0(windows: &mut Windows, timebase: u64) {
     ));
 }
 
-/// The PWM's counter runs on `pwm_apb` (SYS clock 121, reset 108).
+/// The PWM's counter runs on `pwm_apb`.
 fn pwm(windows: &mut Windows, timebase: u64) {
-    let clock = windows.read(WindowId::System, 121 * 4);
-    let reset = windows.read(WindowId::System, 0x304);
-    windows.write(WindowId::System, 121 * 4, clock | 0x8000_0000);
-    windows.write(WindowId::System, 0x304, reset & !(1 << 12));
+    let (Some(clock_offset), Some(reset)) = (
+        SYSTEM.clock_offset(SYSTEM_CLOCK_PULSE_WIDTH_MODULATION_ADVANCED_PERIPHERAL_BUS),
+        SYSTEM.reset_bit(SYSTEM_RESET_PULSE_WIDTH_MODULATION_ADVANCED_PERIPHERAL_BUS),
+    ) else {
+        return;
+    };
+    let clock = windows.read(WindowId::System, clock_offset);
+    let reset_word = windows.read(WindowId::System, reset.assert_offset);
+    windows.write(WindowId::System, clock_offset, clock | CLOCK_ENABLE);
+    windows.write(
+        WindowId::System,
+        reset.assert_offset,
+        reset_word & !reset.mask,
+    );
     write(PWM + 0xc, 0);
     write(PWM, 0);
     write(PWM + 0x8, 0xffff_ffff);
@@ -92,8 +119,8 @@ fn pwm(windows: &mut Windows, timebase: u64) {
         "measured clock=pwm_apb first={a} second={b} measured_hertz={measured}"
     ));
     write(PWM + 0xc, 0);
-    windows.write(WindowId::System, 0x304, reset);
-    windows.write(WindowId::System, 121 * 4, clock);
+    windows.write(WindowId::System, reset.assert_offset, reset_word);
+    windows.write(WindowId::System, clock_offset, clock);
 }
 
 /// Waits for `mask` in UART3's line status, at most two seconds.
@@ -110,8 +137,13 @@ fn line_status(mask: u32, timebase: u64) -> bool {
 /// UART3's core rate with its clock word set to `word`, timed by sending characters at divisor 1
 /// (16 core cycles a bit, 10 bits a character). The pins are not muxed, so nothing leaves the chip.
 fn uart3_at(windows: &mut Windows, label: &str, word: u32, timebase: u64) {
-    windows.write(WindowId::System, 152 * 4, word);
-    let read_back = windows.read(WindowId::System, 152 * 4);
+    let Some(core_offset) =
+        SYSTEM.clock_offset(SYSTEM_CLOCK_UNIVERSAL_ASYNCHRONOUS_RECEIVER_TRANSMITTER_3_CORE)
+    else {
+        return;
+    };
+    windows.write(WindowId::System, core_offset, word);
+    let read_back = windows.read(WindowId::System, core_offset);
     write(UART3 + 0x0c, 0x80);
     write(UART3, 1);
     write(UART3 + 0x04, 0);
@@ -141,25 +173,42 @@ fn uart3_at(windows: &mut Windows, label: &str, word: u32, timebase: u64) {
 }
 
 fn uart3(windows: &mut Windows, timebase: u64) {
-    let apb = windows.read(WindowId::System, 151 * 4);
-    let core = windows.read(WindowId::System, 152 * 4);
-    let reset = windows.read(WindowId::System, 0x300);
-    let root = windows.read(WindowId::System, 4 * 4);
+    let (Some(apb_offset), Some(core_offset), Some(root_offset), Some(apb_reset), Some(core_reset)) = (
+        SYSTEM.clock_offset(
+            SYSTEM_CLOCK_UNIVERSAL_ASYNCHRONOUS_RECEIVER_TRANSMITTER_3_ADVANCED_PERIPHERAL_BUS,
+        ),
+        SYSTEM.clock_offset(SYSTEM_CLOCK_UNIVERSAL_ASYNCHRONOUS_RECEIVER_TRANSMITTER_3_CORE),
+        SYSTEM.clock_offset(SYSTEM_CLOCK_PERIPHERAL_ROOT),
+        SYSTEM.reset_bit(
+            SYSTEM_RESET_UNIVERSAL_ASYNCHRONOUS_RECEIVER_TRANSMITTER_3_ADVANCED_PERIPHERAL_BUS,
+        ),
+        SYSTEM.reset_bit(SYSTEM_RESET_UNIVERSAL_ASYNCHRONOUS_RECEIVER_TRANSMITTER_3_CORE),
+    ) else {
+        return;
+    };
+    let apb = windows.read(WindowId::System, apb_offset);
+    let core = windows.read(WindowId::System, core_offset);
+    let reset = windows.read(WindowId::System, apb_reset.assert_offset);
+    let root = windows.read(WindowId::System, root_offset);
     record(format_args!(
         "uart3_found apb_word={apb:#010x} core_word={core:#010x} reset_word={reset:#010x} perh_root_word={root:#010x}"
     ));
-    windows.write(WindowId::System, 151 * 4, apb | 0x8000_0000);
-    windows.write(WindowId::System, 0x300, reset & !(3 << 25));
-    uart3_at(windows, "found", core | 0x8000_0000, timebase);
+    windows.write(WindowId::System, apb_offset, apb | CLOCK_ENABLE);
+    windows.write(
+        WindowId::System,
+        apb_reset.assert_offset,
+        reset & !(apb_reset.mask | core_reset.mask),
+    );
+    uart3_at(windows, "found", core | CLOCK_ENABLE, timebase);
     uart3_at(windows, "manual_reset_0a00", 0x8000_0a00, timebase);
     uart3_at(windows, "whole_0100", 0x8000_0100, timebase);
     uart3_at(windows, "whole_0400", 0x8000_0400, timebase);
     uart3_at(windows, "whole_0001", 0x8000_0001, timebase);
-    uart3_at(windows, "zero_divider", 0x8000_0000, timebase);
-    uart3_at(windows, "restored", core | 0x8000_0000, timebase);
-    windows.write(WindowId::System, 152 * 4, core);
-    windows.write(WindowId::System, 0x300, reset);
-    windows.write(WindowId::System, 151 * 4, apb);
+    uart3_at(windows, "zero_divider", CLOCK_ENABLE, timebase);
+    uart3_at(windows, "restored", core | CLOCK_ENABLE, timebase);
+    windows.write(WindowId::System, core_offset, core);
+    windows.write(WindowId::System, apb_reset.assert_offset, reset);
+    windows.write(WindowId::System, apb_offset, apb);
 }
 
 pub(crate) fn rates(windows: &mut Windows, timebase: u64) {

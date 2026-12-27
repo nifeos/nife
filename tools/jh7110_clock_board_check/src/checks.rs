@@ -24,6 +24,8 @@ use jh7110_clock_and_reset::{
     SYSTEM_CLOCK_NETWORK_ON_CHIP_BUS_DISPLAY_ADVANCED_EXTENSIBLE_INTERFACE,
     SYSTEM_CLOCK_NETWORK_ON_CHIP_BUS_IMAGE_SIGNAL_PROCESSOR_ADVANCED_EXTENSIBLE_INTERFACE,
     SYSTEM_CONTROLLER_BASE_PHYSICAL_ADDRESS,
+    SYSTEM_CLOCK_PERIPHERAL_ROOT,
+    SYSTEM_CLOCK_PULSE_WIDTH_MODULATION_ADVANCED_PERIPHERAL_BUS,
     SYSTEM_RESET_NETWORK_ON_CHIP_BUS_DISPLAY_ADVANCED_EXTENSIBLE_INTERFACE,
     SYSTEM_RESET_NETWORK_ON_CHIP_BUS_IMAGE_SIGNAL_PROCESSOR_ADVANCED_EXTENSIBLE_INTERFACE, Step,
     TearDownPlan, TearDownStep, VIDEO_OUTPUT, VIDEO_OUTPUT_SYSTEM_BRING_UP,
@@ -52,7 +54,7 @@ const GIT_COMMIT: &str = match option_env!("BOARD_CHECK_GIT_COMMIT") {
 const MAX_STATUS_READS: u32 = 100_000;
 /// The board oscillator's rate, 24 megahertz on a VisionFive 2 (the crate's `ClockSourceRates`
 /// documentation).
-const OSCILLATOR_HERTZ: u64 = 24_000_000;
+pub(crate) const OSCILLATOR_HERTZ: u64 = 24_000_000;
 /// The PMU power domains the run turns on: `JH7110_PD_ISP` (5) and `JH7110_PD_VOUT` (4).
 const PD_ISP_MASK: u32 = 1 << 5;
 const PD_VOUT_MASK: u32 = 1 << 4;
@@ -903,7 +905,10 @@ fn rates(windows: &mut Windows, which: Rates) {
         }
         // The two more that `measure` compares with a board measurement.
         #[cfg(feature = "measure")]
-        for index in [4u32, 121] {
+        for index in [
+            SYSTEM_CLOCK_PERIPHERAL_ROOT.index(),
+            SYSTEM_CLOCK_PULSE_WIDTH_MODULATION_ADVANCED_PERIPHERAL_BUS.index(),
+        ] {
             price_clock(
                 "sys",
                 index,
