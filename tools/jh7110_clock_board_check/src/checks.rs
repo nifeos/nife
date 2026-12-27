@@ -24,8 +24,6 @@ use jh7110_clock_and_reset::{
     SYSTEM_CLOCK_NETWORK_ON_CHIP_BUS_DISPLAY_ADVANCED_EXTENSIBLE_INTERFACE,
     SYSTEM_CLOCK_NETWORK_ON_CHIP_BUS_IMAGE_SIGNAL_PROCESSOR_ADVANCED_EXTENSIBLE_INTERFACE,
     SYSTEM_CONTROLLER_BASE_PHYSICAL_ADDRESS,
-    SYSTEM_CLOCK_PERIPHERAL_ROOT,
-    SYSTEM_CLOCK_PULSE_WIDTH_MODULATION_ADVANCED_PERIPHERAL_BUS,
     SYSTEM_RESET_NETWORK_ON_CHIP_BUS_DISPLAY_ADVANCED_EXTENSIBLE_INTERFACE,
     SYSTEM_RESET_NETWORK_ON_CHIP_BUS_IMAGE_SIGNAL_PROCESSOR_ADVANCED_EXTENSIBLE_INTERFACE, Step,
     TearDownPlan, TearDownStep, VIDEO_OUTPUT, VIDEO_OUTPUT_SYSTEM_BRING_UP,
@@ -906,8 +904,9 @@ fn rates(windows: &mut Windows, which: Rates) {
         // The two more that `clock_rate_probe` compares with a board measurement.
         #[cfg(feature = "clock_rate_probe")]
         for index in [
-            SYSTEM_CLOCK_PERIPHERAL_ROOT.index(),
-            SYSTEM_CLOCK_PULSE_WIDTH_MODULATION_ADVANCED_PERIPHERAL_BUS.index(),
+            jh7110_clock_and_reset::SYSTEM_CLOCK_PERIPHERAL_ROOT.index(),
+            jh7110_clock_and_reset::SYSTEM_CLOCK_PULSE_WIDTH_MODULATION_ADVANCED_PERIPHERAL_BUS
+                .index(),
         ] {
             price_clock(
                 "sys",
