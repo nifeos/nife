@@ -14,6 +14,10 @@
 
 use device_tree_blob::DeviceTreeBlob;
 use jh7110_clock_and_reset::{
+    SYSTEM_CLOCK_NETWORK_ON_CHIP_BUS_DISPLAY_ADVANCED_EXTENSIBLE_INTERFACE,
+    SYSTEM_CLOCK_NETWORK_ON_CHIP_BUS_IMAGE_SIGNAL_PROCESSOR_ADVANCED_EXTENSIBLE_INTERFACE,
+    SYSTEM_RESET_NETWORK_ON_CHIP_BUS_DISPLAY_ADVANCED_EXTENSIBLE_INTERFACE,
+    SYSTEM_RESET_NETWORK_ON_CHIP_BUS_IMAGE_SIGNAL_PROCESSOR_ADVANCED_EXTENSIBLE_INTERFACE,
     CLOCK_ENABLE, ClockId, ClockSourceRates, ClockWord, ClockWords, DISPLAY_CONTROLLER_BRING_UP,
     DISPLAY_CONTROLLER_TEAR_DOWN, Domain, Error, GMAC0_BRING_UP, GMAC0_TEAR_DOWN, Gmac0Step,
     IMAGE_SIGNAL_PROCESSOR, IMAGE_SIGNAL_PROCESSOR_SYSTEM_BRING_UP,
@@ -173,11 +177,6 @@ fn isp_vout_pipelines(windows: &mut Windows) {
         "csi_receiver",
         MIPI_CAMERA_SERIAL_INTERFACE_RECEIVER_TEAR_DOWN,
     );
-    sys_tear_down(
-        windows,
-        "isp_system",
-        IMAGE_SIGNAL_PROCESSOR_SYSTEM_TEAR_DOWN,
-    );
     domain_tear_down(
         windows,
         WindowId::VideoOutput,
@@ -192,6 +191,12 @@ fn isp_vout_pipelines(windows: &mut Windows) {
         IMAGE_SIGNAL_PROCESSOR_SYSTEM_BRING_UP,
     );
     sys_plan(windows, "vout_system_2", VIDEO_OUTPUT_SYSTEM_BRING_UP);
+    // Never run on a board and it asserts a network-on-chip reset, so it goes after VOUT.
+    sys_tear_down(
+        windows,
+        "isp_system",
+        IMAGE_SIGNAL_PROCESSOR_SYSTEM_TEAR_DOWN,
+    );
     domain_plan(
         windows,
         WindowId::ImageSignalProcessor,
@@ -319,6 +324,16 @@ fn window_probe(windows: &mut Windows, id: WindowId, domain: &str, clocks: u32) 
     ));
 }
 
+/// The SYS clock and reset numbers of the ISP and display network-on-chip ports.
+const NETWORK_ON_CHIP_CLOCKS: [u32; 2] = [
+    SYSTEM_CLOCK_NETWORK_ON_CHIP_BUS_IMAGE_SIGNAL_PROCESSOR_ADVANCED_EXTENSIBLE_INTERFACE.index(),
+    SYSTEM_CLOCK_NETWORK_ON_CHIP_BUS_DISPLAY_ADVANCED_EXTENSIBLE_INTERFACE.index(),
+];
+const NETWORK_ON_CHIP_RESETS: [u32; 2] = [
+    SYSTEM_RESET_NETWORK_ON_CHIP_BUS_IMAGE_SIGNAL_PROCESSOR_ADVANCED_EXTENSIBLE_INTERFACE.index(),
+    SYSTEM_RESET_NETWORK_ON_CHIP_BUS_DISPLAY_ADVANCED_EXTENSIBLE_INTERFACE.index(),
+];
+
 /// Drives one plan's clocks gated and its resets asserted, in window `id`, and prints the count.
 fn gate_start<D>(
     windows: &mut Windows,
@@ -328,7 +343,19 @@ fn gate_start<D>(
     steps: &[Step<D>],
 ) {
     let mut done = 0u32;
+    let mut kept = 0u32;
     for step in steps {
+        // Gating a network-on-chip port's clock and then asserting its reset stalls the bus.
+        let network_on_chip = match step {
+            Step::EnableClock(clock) => NETWORK_ON_CHIP_CLOCKS.contains(&clock.index()),
+            Step::DeassertReset(reset) => NETWORK_ON_CHIP_RESETS.contains(&reset.index()),
+            _ => false,
+        };
+        if network_on_chip && id == WindowId::System {
+            record(format_args!("gate_skip plan={plan} reason=network_on_chip_as_found"));
+            kept += 1;
+            continue;
+        }
         match step {
             Step::EnableClock(clock) | Step::SelectParent { clock, .. } => {
                 if let Some(offset) = domain.clock_offset(*clock) {
@@ -357,7 +384,7 @@ fn gate_start<D>(
     record(format_args!(
         "gated_start plan={plan} window={} steps={} done={done}",
         id.name(),
-        steps.len()
+        steps.len() as u32 - kept
     ));
 }
 
