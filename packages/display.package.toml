@@ -1,4 +1,4 @@
-# display: the compositor, the display drivers and the terminal drawn on a screen. The role of Debian's xserver-xorg.
+# display: the display drivers and the terminal drawn on a screen. The role of Debian's xserver-xorg.
 #
 # Milestone 611 (every program and crate belongs to a package). The package's name, kind, home
 # and membership are provisional, the lane's proposal for calef to ratify; the format is

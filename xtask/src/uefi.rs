@@ -903,6 +903,7 @@ fn prepare_uefi_test() -> bool {
     // archive `test` packs. Switching to and from any other boot recompiles `components`, since
     // cargo fingerprints features. See `CONFINEMENT_ATTACKERS`.
     crate::CONFINEMENT_ATTACKERS.store(true, std::sync::atomic::Ordering::Relaxed);
+    crate::archive::PACKS_TEST_PROGRAMS.store(true, std::sync::atomic::Ordering::Relaxed);
     // **The OVMF runner attaches one block fixture, not the PVH runner's five**
     // (helpers/qemu-uefi-x86_64.sh, BUGS), so the test image built for this boot must not grade
     // the roster against five. The `x86_64` leg sets this for the PVH suite; the rebuild between
