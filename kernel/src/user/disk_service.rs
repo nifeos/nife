@@ -18,6 +18,7 @@
 
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
+use memory_address_kinds::PhysicalMemoryAddress;
 use moho_abi::block_roster::{self, Transport};
 
 use super::*;
@@ -153,7 +154,10 @@ fn roster_page() -> Result<(u64, usize), RosterOverflow> {
         .get();
     // SAFETY: a freshly allocated frame, reachable through the direct map, owned by nobody yet.
     let page = unsafe {
-        core::slice::from_raw_parts_mut(mmu::phys_to_virt(phys) as *mut u8, FRAME_BYTES as usize)
+        core::slice::from_raw_parts_mut(
+            mmu::phys_to_virt(PhysicalMemoryAddress::new(phys)).get() as *mut u8,
+            FRAME_BYTES as usize,
+        )
     };
     page.fill(0);
     block_roster::write(page, &devs[..n]).expect("the roster page sizes its own array");
@@ -351,7 +355,11 @@ impl HolderWiring {
     /// program's report against, belonging to no process in userspace.
     pub fn first_word(&self) -> u64 {
         // SAFETY: a frame this module allocated and still owns, named through the direct map.
-        unsafe { core::ptr::read_volatile(mmu::phys_to_virt(self.roster_phys) as *const u64) }
+        unsafe {
+            core::ptr::read_volatile(
+                mmu::phys_to_virt(PhysicalMemoryAddress::new(self.roster_phys)).get() as *const u64,
+            )
+        }
     }
 }
 
@@ -603,7 +611,7 @@ impl Wiring {
         // SAFETY: a frame this module allocated and still owns, named through the direct map.
         unsafe {
             core::slice::from_raw_parts(
-                mmu::phys_to_virt(self.roster_phys) as *const u8,
+                mmu::phys_to_virt(PhysicalMemoryAddress::new(self.roster_phys)).get() as *const u8,
                 FRAME_BYTES as usize,
             )
         }

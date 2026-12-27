@@ -147,7 +147,7 @@ impl SpaceLog {
 ///   just handed this log. A caller-chosen address (`LIST`'s cursor) must be found on the chain by
 ///   walking.
 mod chain {
-    use super::{LOG_ENTRIES, LogEntry, mmu};
+    use super::{LOG_ENTRIES, LogEntry, PhysicalMemoryAddress, mmu};
 
     /// One page of mapping records, retyped from the owning space's region. Exactly one frame.
     #[repr(C)]
@@ -234,7 +234,9 @@ mod chain {
             // runs at once. Each page is yielded at most once (the chain is acyclic: pages are only
             // ever prepended fresh), so no two `&mut` this walk yields alias, and `next` is read
             // here before the page is handed out, so a caller cannot redirect the walk.
-            let page = unsafe { &mut *(mmu::phys_to_virt(phys) as *mut LogPage) };
+            let page = unsafe {
+                &mut *(mmu::phys_to_virt(PhysicalMemoryAddress::new(phys)).get() as *mut LogPage)
+            };
             self.next = page.next;
             Some((phys, page))
         }

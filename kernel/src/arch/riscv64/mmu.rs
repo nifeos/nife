@@ -121,22 +121,27 @@ const _: () = {
     assert!(DEVICE_WINDOW_PA >= DIRECT_MAP_LIMIT);
     // The window round-trips at both edges, and the direct map at its last page.
     assert!(
-        virt_to_phys(VirtualCpuAddress::new(phys_to_virt(DEVICE_WINDOW_PA))).get()
+        virt_to_phys(phys_to_virt(PhysicalMemoryAddress::new(DEVICE_WINDOW_PA))).get()
             == DEVICE_WINDOW_PA
     );
-    assert!(phys_to_virt(DEVICE_WINDOW_PA) == DEVICE_WINDOW_VA);
+    assert!(phys_to_virt(PhysicalMemoryAddress::new(DEVICE_WINDOW_PA)).get() == DEVICE_WINDOW_VA);
     assert!(
-        virt_to_phys(VirtualCpuAddress::new(phys_to_virt(
+        virt_to_phys(phys_to_virt(PhysicalMemoryAddress::new(
             DEVICE_WINDOW_PA + DEVICE_WINDOW_SIZE - 1
         )))
         .get()
             == DEVICE_WINDOW_PA + DEVICE_WINDOW_SIZE - 1
     );
     assert!(
-        virt_to_phys(VirtualCpuAddress::new(phys_to_virt(DIRECT_MAP_LIMIT - 1))).get()
+        virt_to_phys(phys_to_virt(PhysicalMemoryAddress::new(
+            DIRECT_MAP_LIMIT - 1
+        )))
+        .get()
             == DIRECT_MAP_LIMIT - 1
     );
-    assert!(phys_to_virt(DIRECT_MAP_LIMIT - 1) < DEVICE_WINDOW_VA);
+    assert!(
+        phys_to_virt(PhysicalMemoryAddress::new(DIRECT_MAP_LIMIT - 1)).get() < DEVICE_WINDOW_VA
+    );
     // Every console address a machine can choose is nameable.
     assert!(
         UART_BASE < DIRECT_MAP_LIMIT
@@ -259,8 +264,8 @@ pub(crate) const PCI_INTERRUPT_NUMBER_BASE: u32 = 32;
 /// `pa` must be below [`DIRECT_MAP_LIMIT`] or inside the window; any other address is a
 /// thread-stack address or aliases another frame. [`refuse_unnameable_ram`] and `direct_map` check
 /// that at boot. See nifeos/record:notes/riscv-port/memory.md.
-pub const fn phys_to_virt(pa: u64) -> u64 {
-    (pa & ((1 << 38) - 1)) | KERNEL_VA_BASE
+pub const fn phys_to_virt(pa: PhysicalMemoryAddress) -> VirtualCpuAddress {
+    VirtualCpuAddress::new((pa.get() & ((1 << 38) - 1)) | KERNEL_VA_BASE)
 }
 
 /// Whether [`phys_to_virt`] names `[pa_start, pa_end)` truthfully: the range lies wholly in the
@@ -311,7 +316,7 @@ pub const fn virt_to_phys(va: VirtualCpuAddress) -> PhysicalMemoryAddress {
 
 /// A physical page-table address as a kernel pointer through the direct map.
 pub fn phys_to_ptr(pa: PhysicalMemoryAddress) -> *mut PageTable {
-    phys_to_virt(pa.get()) as *mut PageTable
+    phys_to_virt(pa).get() as *mut PageTable
 }
 
 /// Build the kernel's W^X Sv39 tables, switch `satp` to them, and probe the ASID width.
@@ -756,7 +761,7 @@ fn direct_map_shared_device_window(
     size: u64,
 ) -> Result<(), MapError> {
     for page in (physical_base..physical_base + size).step_by(PAGE_SIZE as usize) {
-        if m.translate(VirtualCpuAddress::new(phys_to_virt(page)))
+        if m.translate(phys_to_virt(PhysicalMemoryAddress::new(page)))
             .is_none()
         {
             direct_map(m, page, page + PAGE_SIZE, Flags::device())?;
@@ -799,7 +804,7 @@ fn direct_map(
     } else {
         PageSize::OneGibibyte
     };
-    let va = VirtualCpuAddress::new(phys_to_virt(pa_start));
+    let va = phys_to_virt(PhysicalMemoryAddress::new(pa_start));
     let pa = PhysicalMemoryAddress::new(pa_start);
     m.map_span(va, pa, len, flags, largest)
 }
@@ -829,7 +834,7 @@ fn verify(m: &KernelMapper) {
     );
 
     assert!(
-        at(phys_to_virt(UART_BASE)).is_some(),
+        at(phys_to_virt(PhysicalMemoryAddress::new(UART_BASE)).get()).is_some(),
         "the UART is not mapped: the machine would go silent"
     );
 

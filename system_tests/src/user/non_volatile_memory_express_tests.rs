@@ -10,6 +10,8 @@
 //! risk 6's prerequisite, not its experiment, and a number measured under QEMU is about QEMU; see
 //! the note's "What the test proves, and where".
 
+use memory_address_kinds::PhysicalMemoryAddress;
+
 use super::*;
 
 /// Wire the server, or `None` when this machine has no NVMe controller (a bare board boot, or a
@@ -350,7 +352,8 @@ fn a_client_stages_in_the_window_its_badge_names() {
         // SAFETY: each window is a block or more of the server's transfer buffer, which the direct
         // map covers, and the server touches it only inside a CALL this thread is not making.
         unsafe {
-            &mut *(crate::arch::mmu::phys_to_virt(disk.window_phys(w))
+            &mut *(crate::arch::mmu::phys_to_virt(PhysicalMemoryAddress::new(disk.window_phys(w)))
+                .get()
                 as *mut [u8; crate::non_volatile_memory_express::BLOCK_SIZE])
         }
     };

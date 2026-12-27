@@ -112,7 +112,12 @@ pub(crate) fn core_clock_hertz() -> Option<u64> {
     // syscon (step 6c') device-typed in the direct map; each offset read is an aligned word inside
     // one of them, and these words are read-only rate settings, so the read has no side effect.
     let word = |physical: u64| unsafe {
-        core::ptr::read_volatile(crate::arch::mmu::phys_to_virt(physical) as *const u32)
+        core::ptr::read_volatile(
+            crate::arch::mmu::phys_to_virt(memory_address_kinds::PhysicalMemoryAddress::new(
+                physical,
+            ))
+            .get() as *const u32,
+        )
     };
     let divider = |offset: u64| word(sys.base_physical_address() + offset) & 0x00ff_ffff;
     let syscon = |offset: u64| word(SYSTEM_CONTROLLER_BASE_PHYSICAL_ADDRESS + offset);

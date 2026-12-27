@@ -21,6 +21,7 @@
 use jh7110_clock_and_reset::{
     CLOCK_ENABLE, ClockWord, Domain, Plan, Step, WindowLocation, is_deasserted,
 };
+use memory_address_kinds::PhysicalMemoryAddress;
 
 use crate::arch::mmu::phys_to_virt;
 
@@ -168,7 +169,7 @@ pub unsafe fn bring_up<D>(
                     report.rejected += 1;
                     continue;
                 };
-                let reg = phys_to_virt(address) as *mut u32;
+                let reg = phys_to_virt(PhysicalMemoryAddress::new(address)).get() as *mut u32;
                 // SAFETY: the window is device-mapped per this function's contract, and
                 // `clock_physical_address` returned `Some`, so the word is aligned and whole in it.
                 let before = unsafe { core::ptr::read_volatile(reg) };
@@ -192,7 +193,7 @@ pub unsafe fn bring_up<D>(
                     report.rejected += 1;
                     continue;
                 };
-                let reg = phys_to_virt(address) as *mut u32;
+                let reg = phys_to_virt(PhysicalMemoryAddress::new(address)).get() as *mut u32;
                 // SAFETY: as `EnableClock`: a mapped device window per this function's contract,
                 // and `clock_physical_address` found the word whole inside it.
                 let before = unsafe { core::ptr::read_volatile(reg) };
@@ -215,8 +216,10 @@ pub unsafe fn bring_up<D>(
                     report.rejected += 1;
                     continue;
                 };
-                let assert = phys_to_virt(bit.assert_physical_address) as *mut u32;
-                let status = phys_to_virt(bit.status_physical_address) as *const u32;
+                let assert = phys_to_virt(PhysicalMemoryAddress::new(bit.assert_physical_address))
+                    .get() as *mut u32;
+                let status = phys_to_virt(PhysicalMemoryAddress::new(bit.status_physical_address))
+                    .get() as *const u32;
                 // SAFETY: the window is device-mapped per this function's contract, and
                 // `reset_bit_physical_addresses` returned `Some`, so both words are whole inside it.
                 let before = unsafe { core::ptr::read_volatile(assert) };

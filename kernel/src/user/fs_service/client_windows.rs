@@ -7,6 +7,8 @@
 //! Name: provisional (lane `maintainer/last-three-over-2000`, 2026-10-12 UTC), for the module and
 //! the file.
 
+use memory_address_kinds::PhysicalMemoryAddress;
+
 use super::*;
 
 /// How many client channels this service keeps side by side (provisional),
@@ -82,7 +84,7 @@ pub(super) fn release_window(w: u64) {
         // client last held this window (now gone).
         unsafe {
             core::ptr::write_bytes(
-                mmu::phys_to_virt(phys) as *mut u8,
+                mmu::phys_to_virt(PhysicalMemoryAddress::new(phys)).get() as *mut u8,
                 0,
                 FILE_PAGES * FRAME_BYTES as usize,
             );

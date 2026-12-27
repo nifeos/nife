@@ -27,6 +27,7 @@ use driver_process_contract::non_volatile_memory_express::{
     self as contract, ADMINISTRATION_PAGES, ADMINISTRATION_WINDOW_PAGES, AdministrationReport,
     DATA_PLANE_PAGES, REGISTER_PAGES, administration_slots,
 };
+use memory_address_kinds::PhysicalMemoryAddress;
 
 use super::*;
 use crate::capability_object::{Rights, rendezvous_capability};
@@ -563,7 +564,8 @@ impl DmaEscape {
     /// Name: provisional, minted 2026-10-18 (UTC) by maintainer/names-comply-question-shapes.
     /// Refused `canary_intact` (an adjective alone reads as a getter).
     pub fn is_canary_intact(&self) -> bool {
-        let p = crate::arch::mmu::phys_to_virt(self.victim) as *const u8;
+        let p = crate::arch::mmu::phys_to_virt(PhysicalMemoryAddress::new(self.victim)).get()
+            as *const u8;
         (0..page_frames::FRAME_BYTES as usize).all(|i| {
             // SAFETY: `victim` is a frame this wiring allocated and frees only in `release_completed`, which
             // consumes `self`, so it is still ours here. The direct map covers all of RAM, and `i`
@@ -631,7 +633,7 @@ pub fn start_dma_escape(image: &'static [u8]) -> Option<DmaEscape> {
     // SAFETY: a freshly allocated frame, reached through the direct map; nothing else names it yet.
     unsafe {
         core::ptr::write_bytes(
-            crate::arch::mmu::phys_to_virt(victim) as *mut u8,
+            crate::arch::mmu::phys_to_virt(PhysicalMemoryAddress::new(victim)).get() as *mut u8,
             CANARY_BYTE,
             page_frames::FRAME_BYTES as usize,
         );
@@ -651,7 +653,8 @@ pub fn start_dma_escape(image: &'static [u8]) -> Option<DmaEscape> {
     // SAFETY: `transfer_phys` is the data plane's transfer buffer, a frame of the run
     // `find_and_confine` allocated, reached through the direct map.
     unsafe {
-        let p = crate::arch::mmu::phys_to_virt(transfer_phys) as *mut u64;
+        let p = crate::arch::mmu::phys_to_virt(PhysicalMemoryAddress::new(transfer_phys)).get()
+            as *mut u64;
         p.write_volatile(driver_process_contract::non_volatile_memory_express::ESCAPE_MAGIC);
         p.add(1).write_volatile(victim);
     }
@@ -742,7 +745,8 @@ impl Wiring {
         // SAFETY: forwarded from this function's own contract; `transfer_phys` is a frame this
         // wiring allocated and the direct map covers all of RAM.
         unsafe {
-            &mut *(crate::arch::mmu::phys_to_virt(self.transfer_phys)
+            &mut *(crate::arch::mmu::phys_to_virt(PhysicalMemoryAddress::new(self.transfer_phys))
+                .get()
                 as *mut [u8; crate::non_volatile_memory_express::BLOCK_SIZE])
         }
     }

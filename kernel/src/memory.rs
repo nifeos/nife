@@ -555,7 +555,10 @@ pub(crate) fn bring_up_page_frames(ram: &[Region], forbidden: &[Region]) {
     // `bitmap_start` is a physical address (it names frames). To *write* to it we need the
     // virtual name for the same bytes.
     let bitmap: &'static mut [u8] = unsafe {
-        core::slice::from_raw_parts_mut(phys_to_virt(bitmap_start) as *mut u8, bitmap_size_bytes)
+        core::slice::from_raw_parts_mut(
+            phys_to_virt(PhysicalMemoryAddress::new(bitmap_start)).get() as *mut u8,
+            bitmap_size_bytes,
+        )
     };
 
     // Everything starts USED. Memory is guilty until proven innocent: a frame is only
@@ -720,7 +723,7 @@ fn zero_frames(frame: PageFrame, count: usize) {
     // map, which covers all of RAM, so the destination is writable for the whole run.
     unsafe {
         core::ptr::write_bytes(
-            phys_to_virt(frame.physical_address().get()) as *mut u8,
+            phys_to_virt(frame.physical_address()).get() as *mut u8,
             0,
             count * FRAME_BYTES as usize,
         );
@@ -1699,7 +1702,7 @@ mod tests {
 
         let frame = crate::memory::alloc().expect("out of memory");
         // The allocator speaks physical; we must name it virtually to touch it.
-        let ptr = crate::arch::mmu::phys_to_virt(frame.physical_address().get()) as *mut u64;
+        let ptr = crate::arch::mmu::phys_to_virt(frame.physical_address()).get() as *mut u64;
         let words = (FRAME_BYTES / 8) as usize;
 
         // SAFETY: the allocator just gave us this frame, so we own it exclusively. The

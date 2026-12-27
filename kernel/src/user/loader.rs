@@ -4,6 +4,8 @@
 //! Name: provisional (milestone 872's lane, 2026-10-11 UTC; §281 (the kernel's user-mode file
 //! splits into child modules of `user`)).
 
+use memory_address_kinds::PhysicalMemoryAddress;
+
 use super::*;
 
 // The timebase page stays above every band of the address-space map, so a program's image, stack,
@@ -204,7 +206,7 @@ fn timebase_page_phys() -> Option<u64> {
     // `alloc_zeroed`: only the first bytes are written, and the whole frame is mapped into every
     // process on this architecture.
     let phys = crate::memory::alloc_zeroed()?.physical_address().get();
-    let dst = mmu::phys_to_virt(phys) as *mut u8;
+    let dst = mmu::phys_to_virt(PhysicalMemoryAddress::new(phys)).get() as *mut u8;
     // `build_page` refuses a rate outside the plausible band, which `frequency_checked` never
     // answers; a refusal would leave the frame zeroed, as an unmeasured rate does.
     match crate::arch::timer::frequency_checked().map(moho_abi::counter_frequency::build_page) {
@@ -314,7 +316,10 @@ pub fn initial_ramdisk() -> Option<&'static [u8]> {
     // SAFETY: the region came from the device tree, it is inside RAM, the frame allocator has
     // been told it is forbidden, and the direct map names it. Nothing else will ever write here.
     Some(unsafe {
-        core::slice::from_raw_parts(mmu::phys_to_virt(start) as *const u8, size as usize)
+        core::slice::from_raw_parts(
+            mmu::phys_to_virt(PhysicalMemoryAddress::new(start)).get() as *const u8,
+            size as usize,
+        )
     })
 }
 

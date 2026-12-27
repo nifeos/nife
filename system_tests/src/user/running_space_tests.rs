@@ -96,7 +96,11 @@ pub(super) fn lay_out(region: u64, name: u64, stub: &[u32], counter: bool) -> u6
 fn count(page: u64) -> u64 {
     // SAFETY: `page` is a frame retyped for this test and mapped into the reader; the direct map
     // names it, and a torn read of a counter only the reader writes is still a number.
-    unsafe { core::ptr::read_volatile(mmu::phys_to_virt(page) as *const u64) }
+    unsafe {
+        core::ptr::read_volatile(
+            mmu::phys_to_virt(PhysicalMemoryAddress::new(page)).get() as *const u64
+        )
+    }
 }
 
 /// **A reader, running.** Its space and TCB come out of `region`; it was bound through the real

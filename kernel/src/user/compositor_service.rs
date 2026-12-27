@@ -2,6 +2,7 @@ use core::sync::atomic::{Ordering, fence};
 
 use compositor::SCENE;
 use driver_process_contract::display;
+use memory_address_kinds::PhysicalMemoryAddress;
 use moho_abi::compositor::{Operation, bare, control_page, input_ring, window_list};
 
 use super::*;
@@ -438,7 +439,8 @@ impl Wiring {
     /// Client `i`'s surface, digested by the kernel through the direct map: a witness that
     /// belongs to nobody in userspace.
     pub fn client_surface_digest(&self, i: usize) -> u64 {
-        let base = mmu::phys_to_virt(self.client[i] + FRAME_BYTES);
+        let base =
+            mmu::phys_to_virt(PhysicalMemoryAddress::new(self.client[i] + FRAME_BYTES)).get();
         compositor::surface_checksum(SCENE[i].w, SCENE[i].h, |k| {
             // SAFETY: inside the frames this kernel allocated for client `i`'s surface, reached
             // through the direct map.
@@ -450,7 +452,7 @@ impl Wiring {
     /// defines), read by the kernel through the direct map: a witness of what the compositor and the client did to
     /// that page, taken by a party neither of them controls.
     pub fn client_control_words(&self, i: usize) -> [u32; CONTROL_WORDS] {
-        let base = mmu::phys_to_virt(self.client[i]);
+        let base = mmu::phys_to_virt(PhysicalMemoryAddress::new(self.client[i])).get();
         let mut out = [0u32; CONTROL_WORDS];
         for (k, w) in out.iter_mut().enumerate() {
             // SAFETY: inside the control frame this kernel allocated for client `i`.
@@ -461,7 +463,8 @@ impl Wiring {
 
     /// The composed screen, read by the kernel through the direct map.
     pub fn screen_pixel(&self, x: u32, y: u32) -> u32 {
-        let at = mmu::phys_to_virt(self.screen) + (y * compositor::SCREEN_W + x) as u64 * 4;
+        let at = mmu::phys_to_virt(PhysicalMemoryAddress::new(self.screen)).get()
+            + (y * compositor::SCREEN_W + x) as u64 * 4;
         // SAFETY: inside the scanout frames, reached through the direct map.
         unsafe { core::ptr::read_volatile(at as *const u32) }
     }
@@ -469,7 +472,8 @@ impl Wiring {
     /// Write `v` into the screen at `(x, y)`: the poison a damage test needs, so that "the
     /// compositor did not touch this" is an observation rather than an inference.
     pub fn poison_screen_pixel(&self, x: u32, y: u32, v: u32) {
-        let at = mmu::phys_to_virt(self.screen) + (y * compositor::SCREEN_W + x) as u64 * 4;
+        let at = mmu::phys_to_virt(PhysicalMemoryAddress::new(self.screen)).get()
+            + (y * compositor::SCREEN_W + x) as u64 * 4;
         // SAFETY: as above; the kernel owns these frames and no device is reading them in the
         // tests that poison (the display is a kernel stand-in there).
         unsafe { core::ptr::write_volatile(at as *mut u32, v) };
@@ -478,7 +482,8 @@ impl Wiring {
     /// Which window the compositor says has focus, read out of the page it publishes. The
     /// compositor's decision, witnessed rather than asked for.
     pub fn focused(&self) -> u32 {
-        let at = mmu::phys_to_virt(self.wlist) + window_list::FOCUSED_OFFSET_BYTES as u64;
+        let at = mmu::phys_to_virt(PhysicalMemoryAddress::new(self.wlist)).get()
+            + window_list::FOCUSED_OFFSET_BYTES as u64;
         // SAFETY: inside the window-list frame this kernel allocated.
         unsafe { core::ptr::read_volatile(at as *const u32) }
     }
@@ -501,7 +506,7 @@ impl Wiring {
     ///
     /// Name: provisional, minted 2026-12-24 (UTC) by lane/5233-compositor-input-ring.
     pub fn put_typed(&mut self, bytes: &[u8]) {
-        let base = mmu::phys_to_virt(self.ring);
+        let base = mmu::phys_to_virt(PhysicalMemoryAddress::new(self.ring)).get();
         // SAFETY: inside the ring frame this kernel allocated and shares with the compositor.
         let consumed = unsafe {
             core::ptr::read_volatile(
@@ -537,7 +542,7 @@ impl Wiring {
     ///
     /// Name: provisional, minted 2026-12-25 (UTC) by lane/5220-compositor-refused-flush.
     pub fn publish_commit(&self, i: usize, sequence: u32, damage: (u32, u32, u32, u32)) {
-        let base = mmu::phys_to_virt(self.client[i]);
+        let base = mmu::phys_to_virt(PhysicalMemoryAddress::new(self.client[i])).get();
         let store = |offset: usize, value: u32| {
             // SAFETY: inside the control frame this kernel allocated for client `i`.
             unsafe { core::ptr::write_volatile((base + offset as u64) as *mut u32, value) };
@@ -557,7 +562,7 @@ impl Wiring {
     ///
     /// Name: provisional, minted 2026-12-24 (UTC) by lane/5233-compositor-input-ring.
     pub fn input_counts(&self, i: usize) -> (u32, u32) {
-        let base = mmu::phys_to_virt(self.input_ring[i]);
+        let base = mmu::phys_to_virt(PhysicalMemoryAddress::new(self.input_ring[i])).get();
         let count = |offset: usize| {
             // SAFETY: inside the ring frame this kernel allocated for client `i`.
             unsafe { core::ptr::read_volatile((base + offset as u64) as *const u32) }

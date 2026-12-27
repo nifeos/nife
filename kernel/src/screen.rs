@@ -40,7 +40,7 @@
 use core::cell::SyncUnsafeCell;
 
 use machine_discovery::framebuffer::{Framebuffer, PixelOrder};
-use memory_address_kinds::VirtualCpuAddress;
+use memory_address_kinds::{PhysicalMemoryAddress, VirtualCpuAddress};
 
 use crate::drivers::ramfb::{self, FirmwareConfiguration, SCRATCH_LEN};
 
@@ -124,7 +124,7 @@ pub fn attach() -> Result<(Framebuffer, u32, u32), Why> {
     // translation `arch::mmu::map_everything` uses on the kernel image.
     let mut config = unsafe {
         FirmwareConfiguration::new(
-            crate::arch::mmu::phys_to_virt(node[0].start()),
+            crate::arch::mmu::phys_to_virt(PhysicalMemoryAddress::new(node[0].start())).get(),
             scratch.cast::<u8>(),
             crate::arch::mmu::virt_to_phys(VirtualCpuAddress::new(scratch as u64)).get(),
         )
@@ -192,7 +192,10 @@ pub fn attach_handed_over() -> Option<Result<(Framebuffer, u32, u32), Why>> {
     // the direct map reaches for the life of the kernel, and `memory::initialize` kept the frame
     // allocator off its whole `reg`, so nothing else in the kernel writes there.
     let attached = unsafe {
-        crate::console::attach_screen(screen, crate::arch::mmu::phys_to_virt(screen.base))
+        crate::console::attach_screen(
+            screen,
+            crate::arch::mmu::phys_to_virt(PhysicalMemoryAddress::new(screen.base)).get(),
+        )
     };
     Some(attached.ok_or("the screen is too small for one character cell"))
 }

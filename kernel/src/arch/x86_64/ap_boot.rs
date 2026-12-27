@@ -7,6 +7,8 @@
 //! `secondary_boot`). This module copies the trampoline onto that page and hands it the one
 //! per-core value, the stack top. `NIFE_SMP` defaults to 2. See nifeos/record:notes/x86-port/smp-bring-up.md.
 
+use memory_address_kinds::PhysicalMemoryAddress;
+
 use super::mmu::phys_to_virt;
 
 unsafe extern "C" {
@@ -75,8 +77,8 @@ pub(crate) unsafe fn prepare(stack_top: u64) {
     // above 1 MiB.
     unsafe {
         core::ptr::copy_nonoverlapping(
-            phys_to_virt(src) as *const u8,
-            phys_to_virt(dst) as *mut u8,
+            phys_to_virt(PhysicalMemoryAddress::new(src)).get() as *const u8,
+            phys_to_virt(PhysicalMemoryAddress::new(dst)).get() as *mut u8,
             len as usize,
         );
     }
@@ -85,6 +87,9 @@ pub(crate) unsafe fn prepare(stack_top: u64) {
     // SAFETY: `stack_top_slot` is inside the page just copied, reached through the direct map, and
     // this is the one caller (see this function's own safety contract).
     unsafe {
-        core::ptr::write_volatile(phys_to_virt(stack_top_slot) as *mut u64, stack_top);
+        core::ptr::write_volatile(
+            phys_to_virt(PhysicalMemoryAddress::new(stack_top_slot)).get() as *mut u64,
+            stack_top,
+        );
     }
 }

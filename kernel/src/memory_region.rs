@@ -338,7 +338,7 @@ fn carve_run(region: u64, requested: u64, in_flight: bool) -> Option<(u64, u64)>
     // before anyone can read a stale descriptor out of it.
     unsafe {
         core::ptr::write_bytes(
-            crate::arch::mmu::phys_to_virt(phys) as *mut u8,
+            crate::arch::mmu::phys_to_virt(PhysicalMemoryAddress::new(phys)).get() as *mut u8,
             0,
             (count * FRAME_BYTES) as usize,
         );
@@ -380,7 +380,7 @@ pub fn retype_object_page(region: u64, kind: ObjectKind) -> Option<u64> {
     // SAFETY: as retype_page: exclusively ours, direct-mapped; zero before anyone reads it.
     unsafe {
         core::ptr::write_bytes(
-            crate::arch::mmu::phys_to_virt(phys) as *mut u8,
+            crate::arch::mmu::phys_to_virt(PhysicalMemoryAddress::new(phys)).get() as *mut u8,
             0,
             FRAME_BYTES as usize,
         );

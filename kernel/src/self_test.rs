@@ -21,6 +21,7 @@
 use core::sync::atomic::{AtomicU64, Ordering};
 
 use boot_ladder::verdict::{Check, CheckLine, Outcome, Tally, check};
+use memory_address_kinds::PhysicalMemoryAddress;
 
 use crate::{arch, memory, println, sched};
 
@@ -202,7 +203,7 @@ fn mapping(tally: &mut Checks) {
     };
     // One gigabyte above the direct map's last byte: past everything `mmu::initialize` claimed, and
     // inside the kernel half on all three.
-    let va = arch::mmu::phys_to_virt(ram_top + (1 << 30));
+    let va = arch::mmu::phys_to_virt(PhysicalMemoryAddress::new(ram_top + (1 << 30))).get();
     let Some(frame) = memory::alloc() else {
         tally.record(
             check!("mapping"),

@@ -5,7 +5,7 @@
 //! Name: provisional (milestone 840's lane, 2026-10-11 UTC; §271 (the scheduler file splits into
 //! submodules of `sched`)).
 
-use memory_address_kinds::VirtualCpuAddress;
+use memory_address_kinds::{PhysicalMemoryAddress, VirtualCpuAddress};
 
 use super::*;
 
@@ -187,7 +187,8 @@ impl Threads {
         page: u64,
         build: impl FnOnce(ThreadId, *mut Thread) -> bool,
     ) -> Option<ThreadId> {
-        let ptr = crate::arch::mmu::phys_to_virt(page) as *mut Thread;
+        let ptr =
+            crate::arch::mmu::phys_to_virt(PhysicalMemoryAddress::new(page)).get() as *mut Thread;
         let mut built = false;
         let name = self
             .table
@@ -226,7 +227,8 @@ impl Threads {
     /// The shared engine: write the built Thread into `page` and name it. The Thread carries its
     /// own `thread_control_block_kmem`, which `remove` reads to decide whether the page returns to `kmem`.
     fn insert_at(&mut self, page: u64, f: impl FnOnce(ThreadId) -> Thread) -> Option<ThreadId> {
-        let ptr = crate::arch::mmu::phys_to_virt(page) as *mut Thread;
+        let ptr =
+            crate::arch::mmu::phys_to_virt(PhysicalMemoryAddress::new(page)).get() as *mut Thread;
         let name = self.table.insert_with_key(|tid| {
             // SAFETY: a fresh, exclusively-ours page; `write` moves the Thread in, no drop of
             // uninitialized bytes.

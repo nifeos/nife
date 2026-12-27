@@ -376,7 +376,10 @@ fn carve_recorded(
     // SAFETY: `record` is this function's record frame, which only this module writes and the
     // driver maps read-only.
     let page = unsafe {
-        core::slice::from_raw_parts_mut(mmu::phys_to_virt(record) as *mut u8, FRAME_BYTES as usize)
+        core::slice::from_raw_parts_mut(
+            mmu::phys_to_virt(PhysicalMemoryAddress::new(record)).get() as *mut u8,
+            FRAME_BYTES as usize,
+        )
     };
     let hand_off = HandOff {
         common: window.common,
@@ -417,7 +420,7 @@ fn region(d: &PciVirtualIoDevice, pages: usize) -> Option<Carved> {
         // holds, and the reset has stopped the device writing it.
         unsafe {
             core::ptr::write_bytes(
-                mmu::phys_to_virt(c.dma) as *mut u8,
+                mmu::phys_to_virt(PhysicalMemoryAddress::new(c.dma)).get() as *mut u8,
                 0,
                 c.pages * FRAME_BYTES as usize,
             );
@@ -645,7 +648,7 @@ mod tests {
         // SAFETY: `record.phys` is the record frame `carve` just wrote, which nothing else writes.
         let bytes = unsafe {
             core::slice::from_raw_parts(
-                mmu::phys_to_virt(record.phys) as *const u8,
+                mmu::phys_to_virt(PhysicalMemoryAddress::new(record.phys)).get() as *const u8,
                 FRAME_BYTES as usize,
             )
         };

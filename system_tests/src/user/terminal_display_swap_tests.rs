@@ -20,6 +20,7 @@
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use line_editor_component::supervisor as s;
+use memory_address_kinds::PhysicalMemoryAddress;
 use moho_abi::graphics::{self, Request};
 use moho_abi::service_error::Code;
 use moho_abi::terminal as proto;
@@ -274,8 +275,11 @@ fn swap_and_check(
         .expect("the expectation's blob does not fit");
     for (i, &b) in want[..len].iter().enumerate() {
         // SAFETY: inside the lent region, which this test made and has not yet destroyed.
-        let got =
-            unsafe { core::ptr::read_volatile((mmu::phys_to_virt(base) + i as u64) as *const u8) };
+        let got = unsafe {
+            core::ptr::read_volatile(
+                (mmu::phys_to_virt(PhysicalMemoryAddress::new(base)).get() + i as u64) as *const u8,
+            )
+        };
         assert_eq!(
             got,
             b,
@@ -598,7 +602,7 @@ fn a_hang_on_the_way_home_from_the_reserve_is_reported_as_replaced_hung() {
 
     WEDGE_NEXT_FLUSH.store(true, Ordering::Release);
     sched::spawn(move || {
-        let at = mmu::phys_to_virt(sink_page);
+        let at = mmu::phys_to_virt(PhysicalMemoryAddress::new(sink_page)).get();
         // SAFETY: inside the output page this test allocated and shares with the terminal.
         unsafe { core::ptr::write_volatile(at as *mut u8, b'X') };
         core::sync::atomic::fence(Ordering::SeqCst);
@@ -680,7 +684,7 @@ fn copy_the_images_into_frames(images: [(&[u8], u64); 3], alloc: impl Fn() -> u6
             unsafe {
                 core::ptr::copy_nonoverlapping(
                     chunk.as_ptr(),
-                    mmu::phys_to_virt(phys) as *mut u8,
+                    mmu::phys_to_virt(PhysicalMemoryAddress::new(phys)).get() as *mut u8,
                     chunk.len(),
                 );
             }

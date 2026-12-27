@@ -41,7 +41,10 @@ pub(crate) struct VirtualIoMmioDevice {
 }
 
 fn read_reg(slot: u64, offset: u64) -> u32 {
-    let va = mmu::phys_to_virt(VIRTUAL_IO_MMIO_BASE + slot * SLOT_STRIDE + offset);
+    let va = mmu::phys_to_virt(PhysicalMemoryAddress::new(
+        VIRTUAL_IO_MMIO_BASE + slot * SLOT_STRIDE + offset,
+    ))
+    .get();
     // SAFETY: the virtio-mmio window is mapped device memory (mmu::map_everything), and these
     // offsets are within a slot. Reading an ID register has no side effect.
     unsafe { core::ptr::read_volatile(va as *const u32) }
@@ -358,11 +361,20 @@ fn pread<T: Copy>(phys: u64) -> T {
     // device-config offset. Those fields come from `pci.rs`'s BAR resolution and reach this module
     // only through `Transport::pci`; this fn is private, so that closed set of call sites is the
     // whole population. See the module invariant above.
-    unsafe { core::ptr::read_volatile(mmu::phys_to_virt(phys) as *const T) }
+    unsafe {
+        core::ptr::read_volatile(
+            mmu::phys_to_virt(PhysicalMemoryAddress::new(phys)).get() as *const T
+        )
+    }
 }
 fn pwrite<T: Copy>(phys: u64, v: T) {
     // SAFETY: as above, and the same closed call set: `pwrite` is private to this module too.
-    unsafe { core::ptr::write_volatile(mmu::phys_to_virt(phys) as *mut T, v) }
+    unsafe {
+        core::ptr::write_volatile(
+            mmu::phys_to_virt(PhysicalMemoryAddress::new(phys)).get() as *mut T,
+            v,
+        );
+    }
 }
 
 impl Transport {
@@ -931,33 +943,42 @@ pub(crate) fn mmio_device_is_registered(mmio_phys: u64) -> bool {
 fn reg_read(mmio_phys: u64, off: u64) -> u32 {
     // SAFETY: the virtio-mmio window is mapped device memory (mmu::map_everything); off is a v2
     // register within a slot.
-    unsafe { core::ptr::read_volatile(mmu::phys_to_virt(mmio_phys + off) as *const u32) }
+    unsafe {
+        core::ptr::read_volatile(
+            mmu::phys_to_virt(PhysicalMemoryAddress::new(mmio_phys + off)).get() as *const u32,
+        )
+    }
 }
 fn reg_write(mmio_phys: u64, off: u64, v: u32) {
     // SAFETY: as above.
-    unsafe { core::ptr::write_volatile(mmu::phys_to_virt(mmio_phys + off) as *mut u32, v) }
+    unsafe {
+        core::ptr::write_volatile(
+            mmu::phys_to_virt(PhysicalMemoryAddress::new(mmio_phys + off)).get() as *mut u32,
+            v,
+        );
+    }
 }
 
 /// Read `n` bytes from a physical address in the DMA region, through the direct map. Used by the
 /// validator to walk the driver's descriptor table and available ring.
 fn direct_memory_access_read16(phys: PhysicalMemoryAddress) -> u16 {
     // SAFETY: `phys` lies in the DMA region, which `mmu::map_everything` covers, so `phys_to_virt` names mapped memory. Volatile because this is the DRIVER's memory: the validator must read what is there now, not a value the compiler cached.
-    unsafe { core::ptr::read_volatile(mmu::phys_to_virt(phys.get()) as *const u16) }
+    unsafe { core::ptr::read_volatile(mmu::phys_to_virt(phys).get() as *const u16) }
 }
 fn direct_memory_access_read64(phys: PhysicalMemoryAddress) -> u64 {
     // SAFETY: `phys` lies in the DMA region, which `mmu::map_everything` covers, so `phys_to_virt` names mapped memory. Volatile because this is the DRIVER's memory: the validator must read what is there now, not a value the compiler cached.
-    unsafe { core::ptr::read_volatile(mmu::phys_to_virt(phys.get()) as *const u64) }
+    unsafe { core::ptr::read_volatile(mmu::phys_to_virt(phys).get() as *const u64) }
 }
 
 /// Write into the kernel-private shadow ring, through the direct map. The shadow page is a
 /// kernel-owned frame, so this is a plain store to memory only the kernel names.
 fn direct_memory_access_write16(phys: PhysicalMemoryAddress, v: u16) {
     // SAFETY: the shadow ring is a kernel-owned frame reached through the direct map, so this is an ordinary store to memory only the kernel names.
-    unsafe { core::ptr::write_volatile(mmu::phys_to_virt(phys.get()) as *mut u16, v) }
+    unsafe { core::ptr::write_volatile(mmu::phys_to_virt(phys).get() as *mut u16, v) }
 }
 fn direct_memory_access_write64(phys: PhysicalMemoryAddress, v: u64) {
     // SAFETY: the shadow ring is a kernel-owned frame reached through the direct map, so this is an ordinary store to memory only the kernel names.
-    unsafe { core::ptr::write_volatile(mmu::phys_to_virt(phys.get()) as *mut u64, v) }
+    unsafe { core::ptr::write_volatile(mmu::phys_to_virt(phys).get() as *mut u64, v) }
 }
 
 /// The security-critical step: validate the driver's descriptors and copy them into the shadow

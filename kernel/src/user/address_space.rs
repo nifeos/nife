@@ -166,7 +166,7 @@ impl AddressSpace {
             core::num::NonZeroU64::new(u64::from(crate::smp::online_harts_mask().count_ones())),
             core::num::NonZeroU64::new(crate::arch::timer::TICK_HERTZ),
         );
-        let kernel_va = mmu::phys_to_virt(frame.physical_address().get());
+        let kernel_va = mmu::phys_to_virt(frame.physical_address()).get();
         // SAFETY: `frame` is freshly allocated and owned by nobody else yet, the direct map is
         // valid for it, and `PAGE_CONTENT_BYTES` (32) is far under `FRAME_BYTES`, so the copy stays inside
         // the frame.
@@ -251,7 +251,7 @@ impl AddressSpace {
         // use of this slice, because the region is freed only at `Drop`.
         let page = unsafe {
             core::slice::from_raw_parts_mut(
-                mmu::phys_to_virt(frame.get()) as *mut u8,
+                mmu::phys_to_virt(frame).get() as *mut u8,
                 FRAME_BYTES as usize,
             )
         };

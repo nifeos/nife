@@ -1,5 +1,6 @@
 use credential_contract::fixture::{ALICE, BOB, CAROL, NONE, WRONG};
 use login_service as ls;
+use memory_address_kinds::PhysicalMemoryAddress;
 use moho_abi::service_error::{Code, Decoded};
 
 use super::*;
@@ -56,7 +57,7 @@ fn ensure_home_subtree(fs_ep: sched::RendezvousId, fs_page_frame: u64, name: &[u
     // `identity_provisioner_service.rs`'s own `provision` uses for its request pages.
     let page = unsafe {
         core::slice::from_raw_parts_mut(
-            mmu::phys_to_virt(fs_page_frame) as *mut u8,
+            mmu::phys_to_virt(PhysicalMemoryAddress::new(fs_page_frame)).get() as *mut u8,
             moho_abi::file_system::PAGE_BYTES,
         )
     };

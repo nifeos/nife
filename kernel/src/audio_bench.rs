@@ -20,6 +20,7 @@
 //! `tone_bench` (names what it plays, not what it measures).
 
 use jh7110_audio_output::converter;
+use memory_address_kinds::PhysicalMemoryAddress;
 use moho_abi::audio_output::{
     self as audio, DRIVER_DEFAULT, Encoding, Format, Opened, Operation, Position,
 };
@@ -102,9 +103,10 @@ pub fn run() -> ! {
 /// Route the converter's outputs to the jack's pads, printing each word before and after.
 fn route_pins() {
     for store in converter::pin_routing(converter::VISIONFIVE_2_JACK) {
-        let address =
-            phys_to_virt(converter::PIN_MULTIPLEXER_BASE_PHYSICAL_ADDRESS + store.offset as u64)
-                as *mut u32;
+        let address = phys_to_virt(PhysicalMemoryAddress::new(
+            converter::PIN_MULTIPLEXER_BASE_PHYSICAL_ADDRESS + store.offset as u64,
+        ))
+        .get() as *mut u32;
         // SAFETY: `mmu::map_everything` maps the pin mux's first page device-typed in this build
         // (its step 6h), and every offset `pin_routing` names is an aligned word inside it. The
         // boot thread is the only writer of the pin mux in a measurement boot, so the
@@ -219,7 +221,7 @@ fn play() -> &'static str {
     // thread now is; the direct map covers them, and the driver reads them only inside a WRITE.
     let transfer = unsafe {
         core::slice::from_raw_parts_mut(
-            phys_to_virt(w.transfer_phys) as *mut u32,
+            phys_to_virt(PhysicalMemoryAddress::new(w.transfer_phys)).get() as *mut u32,
             audio::TRANSFER_BYTES / 4,
         )
     };

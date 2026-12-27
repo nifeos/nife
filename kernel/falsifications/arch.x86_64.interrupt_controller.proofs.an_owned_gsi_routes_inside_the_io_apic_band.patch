@@ -18,7 +18,7 @@ Architecture: x86_64
 diff --git a/src/arch/x86_64/interrupt_controller.rs b/src/arch/x86_64/interrupt_controller.rs
 --- a/src/arch/x86_64/interrupt_controller.rs
 +++ b/src/arch/x86_64/interrupt_controller.rs
-@@ -652,7 +652,7 @@ pub fn gsi_vector(gsi: u32) -> Option<u8> {
+@@ -659,7 +659,7 @@ pub fn gsi_vector(gsi: u32) -> Option<u8> {
          index < MAXIMUM_REDIRECTION_ENTRIES,
          "redirection index {index} is outside the vector band the entry-count cap reserves"
      );

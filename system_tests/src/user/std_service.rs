@@ -341,7 +341,7 @@ fn spawn_std(
     unsafe {
         core::ptr::copy_nonoverlapping(
             config_bytes.as_ptr(),
-            mmu::phys_to_virt(config_phys.get()) as *mut u8,
+            mmu::phys_to_virt(config_phys).get() as *mut u8,
             config_bytes.len(),
         );
     }

@@ -306,7 +306,7 @@ impl Wiring {
     /// `moho_abi::compositor::input_ring`, advancing the consumed count the way a compositor does.
     /// Returns how many bytes landed in `out`.
     pub fn take_typed(&mut self, out: &mut [u8]) -> usize {
-        let base = mmu::phys_to_virt(self.ring);
+        let base = mmu::phys_to_virt(PhysicalMemoryAddress::new(self.ring)).get();
         let produced = self.produced_count();
         // PAIR: the release fence in `ring_publish` in components/src/keyboard_driver.rs.
         fence(Ordering::Acquire);
@@ -328,7 +328,8 @@ impl Wiring {
     ///
     /// Name: provisional, minted 2026-12-25 (UTC) by lane/5220-compositor-doorbell.
     pub fn produced_count(&self) -> u32 {
-        let at = mmu::phys_to_virt(self.ring) + input_ring::PRODUCED_OFFSET_BYTES as u64;
+        let at = mmu::phys_to_virt(PhysicalMemoryAddress::new(self.ring)).get()
+            + input_ring::PRODUCED_OFFSET_BYTES as u64;
         // SAFETY: inside the ring frame this kernel allocated and shares with the driver.
         unsafe { core::ptr::read_volatile(at as *const u32) }
     }
@@ -348,7 +349,8 @@ impl Wiring {
 
     /// Store this side's consumed count in the ring. The caller has fenced.
     fn write_consumed_count(&self) {
-        let at = mmu::phys_to_virt(self.ring) + input_ring::CONSUMED_OFFSET_BYTES as u64;
+        let at = mmu::phys_to_virt(PhysicalMemoryAddress::new(self.ring)).get()
+            + input_ring::CONSUMED_OFFSET_BYTES as u64;
         // SAFETY: inside the ring frame; the consumed count is ours to write.
         unsafe { core::ptr::write_volatile(at as *mut u32, self.taken) };
     }

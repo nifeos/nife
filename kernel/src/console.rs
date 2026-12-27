@@ -70,7 +70,9 @@ pub(crate) const UART_NODE: &[u8] = b"";
 /// Hardcoded on purpose, and not unfinished: the console must come up before the device tree parser
 /// it exists to debug, so a new board needs a new constant here (nifeos/record:notes/kernel-console.md).
 #[cfg(not(target_arch = "x86_64"))]
-const UART_BASE: usize = crate::arch::mmu::phys_to_virt(UART_PHYS) as usize;
+const UART_BASE: usize =
+    crate::arch::mmu::phys_to_virt(memory_address_kinds::PhysicalMemoryAddress::new(UART_PHYS))
+        .get() as usize;
 /// `x86_64`'s console base is a port number and needs no translation; see [`UART_PORT`].
 #[cfg(target_arch = "x86_64")]
 const UART_BASE: usize = UART_PORT;

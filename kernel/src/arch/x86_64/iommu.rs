@@ -40,6 +40,7 @@ use machine_discovery::acpi::{
     DmarUnits, Drhd, InterruptRemappingClaims, MAXIMUM_RESERVED_REGION_DEVICES,
     MAXIMUM_TRANSLATION_UNITS, SCOPE_PCI_ENDPOINT,
 };
+use memory_address_kinds::PhysicalMemoryAddress;
 use page_tables::PageFormat;
 use page_tables::x86_64::Vtd;
 
@@ -262,7 +263,7 @@ impl Unit {
             // SAFETY: `line` is inside a kernel-owned table frame reachable through the direct map;
             // clflush reads nothing and writes back a line the CPU may hold, changing no value.
             unsafe {
-                core::arch::asm!("clflush [{}]", in(reg) phys_to_virt(line), options(nostack, preserves_flags));
+                core::arch::asm!("clflush [{}]", in(reg) phys_to_virt(PhysicalMemoryAddress::new(line)).get(), options(nostack, preserves_flags));
             }
             line += FLUSH_LINE;
         }
@@ -282,7 +283,11 @@ impl Unit {
         }
         for i in 0..512 {
             // SAFETY: `table` is a kernel-owned page-table frame of 512 entries; read only.
-            let e = unsafe { core::ptr::read_volatile((phys_to_virt(table) as *const u64).add(i)) };
+            let e = unsafe {
+                core::ptr::read_volatile(
+                    (phys_to_virt(PhysicalMemoryAddress::new(table)).get() as *const u64).add(i),
+                )
+            };
             if Vtd::is_present(e) && !Vtd::is_block(e) {
                 self.publish_domain(Vtd::entry_physical_address(e).get(), level - 1);
             }
@@ -319,8 +324,14 @@ impl Unit {
         queue.tail = (queue.tail + 1) % QUEUE_DESCRIPTORS;
         // SAFETY: `at` is one of the 256 16-byte slots of the kernel-owned queue frame.
         unsafe {
-            core::ptr::write_volatile(phys_to_virt(at) as *mut u64, low);
-            core::ptr::write_volatile(phys_to_virt(at + 8) as *mut u64, high);
+            core::ptr::write_volatile(
+                phys_to_virt(PhysicalMemoryAddress::new(at)).get() as *mut u64,
+                low,
+            );
+            core::ptr::write_volatile(
+                phys_to_virt(PhysicalMemoryAddress::new(at + 8)).get() as *mut u64,
+                high,
+            );
         }
         self.publish(at, 16);
     }
@@ -337,7 +348,12 @@ impl Unit {
             .expect("a queued invalidation on a unit with no queue")
             .status;
         // SAFETY: `status` is a kernel-owned frame; its first word is this queue's status word.
-        unsafe { core::ptr::write_volatile(phys_to_virt(status) as *mut u32, 0) };
+        unsafe {
+            core::ptr::write_volatile(
+                phys_to_virt(PhysicalMemoryAddress::new(status)).get() as *mut u32,
+                0,
+            );
+        };
         self.publish(status, 4);
         self.queue_submit(DESCRIPTOR_WAIT | u64::from(WAIT_DONE) << 32, status);
         // The descriptors, and the cleared status word, reach memory before the tail tells the
@@ -351,7 +367,11 @@ impl Unit {
             // A unit that cannot see the caches wrote memory, not the line this loop reads.
             self.publish(status, 4);
             // SAFETY: as above; the unit writes this word, so it is read volatile.
-            if unsafe { core::ptr::read_volatile(phys_to_virt(status) as *const u32) } == WAIT_DONE
+            if unsafe {
+                core::ptr::read_volatile(
+                    phys_to_virt(PhysicalMemoryAddress::new(status)).get() as *const u32
+                )
+            } == WAIT_DONE
             {
                 return;
             }
@@ -394,7 +414,7 @@ impl Unit {
         // SAFETY: `handle` is below `REMAPPING_ENTRIES`, so `at` is one of the 256 16-byte entries
         // of the kernel-owned table frame.
         unsafe {
-            let p = phys_to_virt(at) as *mut u64;
+            let p = phys_to_virt(PhysicalMemoryAddress::new(at)).get() as *mut u64;
             if core::ptr::read_volatile(p) == entry[0]
                 && core::ptr::read_volatile(p.add(1)) == entry[1]
             {
@@ -565,19 +585,37 @@ fn r32(base: u64, off: u64) -> u32 {
     // SAFETY: the DRHD's register file lies inside the direct map (it is ordinary MMIO below the
     // 4 GiB line on every machine this driver has run against), mapped device-typed by
     // `mmu::map_everything`; these reads are side-effect-free registers.
-    unsafe { core::ptr::read_volatile(phys_to_virt(base + off) as *const u32) }
+    unsafe {
+        core::ptr::read_volatile(
+            phys_to_virt(PhysicalMemoryAddress::new(base + off)).get() as *const u32
+        )
+    }
 }
 fn w32(base: u64, off: u64, v: u32) {
     // SAFETY: as above.
-    unsafe { core::ptr::write_volatile(phys_to_virt(base + off) as *mut u32, v) }
+    unsafe {
+        core::ptr::write_volatile(
+            phys_to_virt(PhysicalMemoryAddress::new(base + off)).get() as *mut u32,
+            v,
+        );
+    }
 }
 fn r64(base: u64, off: u64) -> u64 {
     // SAFETY: as above; the 64-bit registers are 8-byte aligned.
-    unsafe { core::ptr::read_volatile(phys_to_virt(base + off) as *const u64) }
+    unsafe {
+        core::ptr::read_volatile(
+            phys_to_virt(PhysicalMemoryAddress::new(base + off)).get() as *const u64
+        )
+    }
 }
 fn w64(base: u64, off: u64, v: u64) {
     // SAFETY: as above.
-    unsafe { core::ptr::write_volatile(phys_to_virt(base + off) as *mut u64, v) }
+    unsafe {
+        core::ptr::write_volatile(
+            phys_to_virt(PhysicalMemoryAddress::new(base + off)).get() as *mut u64,
+            v,
+        );
+    }
 }
 
 fn zeroed_page_frame(what: &str) -> u64 {
@@ -588,7 +626,7 @@ fn zeroed_page_frame(what: &str) -> u64 {
     // SAFETY: a fresh frame, reachable through the direct map, owned by this module from here on.
     unsafe {
         core::ptr::write_bytes(
-            phys_to_virt(pa) as *mut u8,
+            phys_to_virt(PhysicalMemoryAddress::new(pa)).get() as *mut u8,
             0,
             page_frames::FRAME_BYTES as usize,
         );
@@ -1317,7 +1355,8 @@ pub fn attach(rid: u32, root: u64, _tag: u16) -> Result<(), crate::iommu::Attach
             // reachable, so the IOMMU can never walk to a root entry whose context table isn't
             // there yet.
             crate::arch::direct_memory_access_write_barrier();
-            let root_entry = phys_to_virt(s.root + bus as u64 * 16) as *mut u64;
+            let root_entry = phys_to_virt(PhysicalMemoryAddress::new(s.root + bus as u64 * 16))
+                .get() as *mut u64;
             // SAFETY: `s.root` is a kernel-owned page-aligned frame; `bus` is masked to 0..256,
             // which is exactly the 256 entries a one-page root table holds.
             unsafe {
@@ -1334,7 +1373,8 @@ pub fn attach(rid: u32, root: u64, _tag: u16) -> Result<(), crate::iommu::Attach
     // the present bit last, with a barrier between, so the IOMMU can never observe a present
     // entry with a stale second-level root. Same ordering discipline the RISC-V driver's
     // `attach` uses for its device context.
-    let ctx_entry = phys_to_virt(ctp + devfn as u64 * 16) as *mut u64;
+    let ctx_entry =
+        phys_to_virt(PhysicalMemoryAddress::new(ctp + devfn as u64 * 16)).get() as *mut u64;
     let hi = CTX_AW_48BIT | ((did as u64) << CTX_DID_SHIFT);
     let lo = (root & CTX_SLPTPTR_MASK) | CTX_TT_MULTI_LEVEL;
     // SAFETY: `ctp` is a kernel-owned page-aligned frame; `devfn` is masked to 0..256, which is
@@ -1479,9 +1519,11 @@ fn print_context_entry(s: &Unit, ctx_tables: &[Option<u64>; 256], rid: u32) {
     // SAFETY: `s.root` and any context table are kernel-owned table frames; bus and devfn are
     // masked to the 256 entries each holds. Reads only.
     let (re, ce) = unsafe {
-        let re = core::ptr::read_volatile(phys_to_virt(s.root + bus * 16) as *const u64);
+        let re = core::ptr::read_volatile(
+            phys_to_virt(PhysicalMemoryAddress::new(s.root + bus * 16)).get() as *const u64,
+        );
         let ce = ctx_tables[bus as usize].map(|ctp| {
-            let p = phys_to_virt(ctp + devfn * 16) as *const u64;
+            let p = phys_to_virt(PhysicalMemoryAddress::new(ctp + devfn * 16)).get() as *const u64;
             (
                 core::ptr::read_volatile(p),
                 core::ptr::read_volatile(p.add(1)),
@@ -1731,7 +1773,8 @@ pub(super) mod tests {
         let base = u.remapping.as_ref().expect("the unit remaps").base;
         // SAFETY: `handle` came from this table's allocator, so the entry is inside its frame.
         let entry = unsafe {
-            let p = phys_to_virt(base + u64::from(handle) * 16) as *const u64;
+            let p = phys_to_virt(PhysicalMemoryAddress::new(base + u64::from(handle) * 16)).get()
+                as *const u64;
             [
                 core::ptr::read_volatile(p),
                 core::ptr::read_volatile(p.add(1)),
@@ -1763,7 +1806,7 @@ pub(super) mod tests {
         // SAFETY: `entry` is an MSI-X table entry inside a placed BAR, which the direct map covers
         // device-typed; the first three words are its address and data.
         unsafe {
-            let p = phys_to_virt(entry) as *const u32;
+            let p = phys_to_virt(PhysicalMemoryAddress::new(entry)).get() as *const u32;
             (
                 u64::from(core::ptr::read_volatile(p))
                     | u64::from(core::ptr::read_volatile(p.add(1))) << 32,
@@ -1774,7 +1817,7 @@ pub(super) mod tests {
     pub(in crate::arch::x86_64) fn write_message(entry: u64, address: u64, data: u32) {
         // SAFETY: as `read_message`.
         unsafe {
-            let p = phys_to_virt(entry) as *mut u32;
+            let p = phys_to_virt(PhysicalMemoryAddress::new(entry)).get() as *mut u32;
             core::ptr::write_volatile(p, address as u32);
             core::ptr::write_volatile(p.add(1), (address >> 32) as u32);
             core::ptr::write_volatile(p.add(2), data);

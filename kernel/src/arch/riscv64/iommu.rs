@@ -36,6 +36,8 @@
 //!
 //! Details in nifeos/record:notes/riscv-port/iommu.md, BUGS.
 
+use memory_address_kinds::PhysicalMemoryAddress;
+
 use crate::arch::mmu::phys_to_virt;
 use crate::iommu::AttachError;
 use crate::sync::{InterruptSafeMutualExclusionLock, rank};
@@ -248,19 +250,37 @@ static IOMMU: InterruptSafeMutualExclusionLock<Option<Iommu>> =
 fn r32(base: u64, off: u64) -> u32 {
     // SAFETY: the IOMMU's BAR lies inside the PCI window mapped device-typed by
     // mmu::map_everything; these register reads are side-effect-free.
-    unsafe { core::ptr::read_volatile(phys_to_virt(base + off) as *const u32) }
+    unsafe {
+        core::ptr::read_volatile(
+            phys_to_virt(PhysicalMemoryAddress::new(base + off)).get() as *const u32
+        )
+    }
 }
 fn w32(base: u64, off: u64, v: u32) {
     // SAFETY: as above.
-    unsafe { core::ptr::write_volatile(phys_to_virt(base + off) as *mut u32, v) }
+    unsafe {
+        core::ptr::write_volatile(
+            phys_to_virt(PhysicalMemoryAddress::new(base + off)).get() as *mut u32,
+            v,
+        );
+    }
 }
 fn r64(base: u64, off: u64) -> u64 {
     // SAFETY: as above; the 64-bit registers are 8-byte aligned.
-    unsafe { core::ptr::read_volatile(phys_to_virt(base + off) as *const u64) }
+    unsafe {
+        core::ptr::read_volatile(
+            phys_to_virt(PhysicalMemoryAddress::new(base + off)).get() as *const u64
+        )
+    }
 }
 fn w64(base: u64, off: u64, v: u64) {
     // SAFETY: as above.
-    unsafe { core::ptr::write_volatile(phys_to_virt(base + off) as *mut u64, v) }
+    unsafe {
+        core::ptr::write_volatile(
+            phys_to_virt(PhysicalMemoryAddress::new(base + off)).get() as *mut u64,
+            v,
+        );
+    }
 }
 
 fn zeroed_page_frame(what: &str) -> u64 {
@@ -270,7 +290,7 @@ fn zeroed_page_frame(what: &str) -> u64 {
     // SAFETY: a fresh frame, reachable through the direct map, owned by this module from here on.
     unsafe {
         core::ptr::write_bytes(
-            phys_to_virt(pa.get()) as *mut u8,
+            phys_to_virt(pa).get() as *mut u8,
             0,
             page_frames::FRAME_BYTES as usize,
         );
@@ -631,7 +651,10 @@ pub(crate) fn for_each_reserved_region(
 /// Push one 16-byte command, `dword0` and `dword1`, and poll the head until the IOMMU consumes it.
 fn cmd_push(s: &mut Iommu, dword0: u64, dword1: u64) {
     let entries = 1u32 << CQ_LOG2;
-    let slot = phys_to_virt(s.cq + u64::from(s.cq_tail) * CMD_BYTES) as *mut u64;
+    let slot = phys_to_virt(PhysicalMemoryAddress::new(
+        s.cq + u64::from(s.cq_tail) * CMD_BYTES,
+    ))
+    .get() as *mut u64;
     // SAFETY: the command queue frame is kernel-owned, and the tail is an index below `entries`.
     unsafe {
         core::ptr::write_volatile(slot, dword0);
@@ -662,7 +685,8 @@ fn cmd_push(s: &mut Iommu, dword0: u64, dword1: u64) {
 /// The root entry is the only record of a leaf: no array beside it, so building [`Iommu`] costs no
 /// stack (script/stack-frame-check). Only this function, under the `IOMMU` lock, writes it.
 fn leaf_at(s: &mut Iommu, index: usize) -> Option<u64> {
-    let entry = phys_to_virt(s.ddt + index as u64 * 8) as *mut u64;
+    let entry =
+        phys_to_virt(PhysicalMemoryAddress::new(s.ddt + index as u64 * 8)).get() as *mut u64;
     // SAFETY: ddt is a kernel-owned frame of ROOT_ENTRIES entries and `index` is below that
     // (`directory_position`).
     let existing = unsafe { core::ptr::read_volatile(entry) };
@@ -710,7 +734,7 @@ pub fn attach(rid: u32, root: u64, pscid: u16) -> Result<(), AttachError> {
     let words = device_context(root, pscid, second);
 
     // The valid bit last, after a barrier, so the IOMMU never sees a valid entry with a stale root.
-    let dc = phys_to_virt(leaf + position.offset) as *mut u64;
+    let dc = phys_to_virt(PhysicalMemoryAddress::new(leaf + position.offset)).get() as *mut u64;
     // SAFETY: the leaf is a kernel-owned frame; `directory_position` bounds the offset so the whole
     // `dc_size_bytes`-long entry lies inside it.
     unsafe {
@@ -759,7 +783,7 @@ fn context_of(s: &mut Iommu, rid: u32) -> Result<*mut u64, AttachError> {
             limit: directory_limit(s.dc_size_bytes) as u32,
         })?;
     let leaf = leaf_at(s, position.leaf).ok_or(AttachError::NoFrameForTable)?;
-    Ok(phys_to_virt(leaf + position.offset) as *mut u64)
+    Ok(phys_to_virt(PhysicalMemoryAddress::new(leaf + position.offset)).get() as *mut u64)
 }
 
 /// **Device `rid`'s MSI page table**, allocated the first time and recorded in its context's
@@ -816,7 +840,8 @@ pub(crate) fn grant_message(
         _ => "no frame for the requester's MSI page table",
     })?;
     let entry = msi_entry(interrupt_file, identity, file);
-    let at = phys_to_virt(table + u64::from(identity) * 16) as *mut u64;
+    let at = phys_to_virt(PhysicalMemoryAddress::new(table + u64::from(identity) * 16)).get()
+        as *mut u64;
     // SAFETY: the table is one kernel-owned frame of MSI_WINDOW_IDENTITIES 16-byte entries and
     // `identity` is below that. The valid half last, after a barrier, so the IOMMU never reads a
     // valid entry with a stale notice.
@@ -851,7 +876,8 @@ pub(crate) fn revoke_message(rid: u32, identity: u32) {
     let Ok(table) = msi_table_of(s, rid) else {
         return;
     };
-    let at = phys_to_virt(table + u64::from(identity) * 16) as *mut u64;
+    let at = phys_to_virt(PhysicalMemoryAddress::new(table + u64::from(identity) * 16)).get()
+        as *mut u64;
     // SAFETY: as in `grant_message`. The valid half first.
     unsafe {
         core::ptr::write_volatile(at, 0);
@@ -902,7 +928,8 @@ pub(crate) fn message_notice(rid: u32, identity: u32) -> Option<u64> {
         return None;
     }
     let table = (msiptp & ((1 << 44) - 1)) << 12;
-    let at = phys_to_virt(table + u64::from(identity) * 16) as *const u64;
+    let at = phys_to_virt(PhysicalMemoryAddress::new(table + u64::from(identity) * 16)).get()
+        as *const u64;
     // SAFETY: as in `grant_message`.
     let (word0, word1) = unsafe {
         (
@@ -926,7 +953,7 @@ fn build_second_stage() -> u64 {
     .expect("no 16 KiB-aligned frames for the IOMMU's second stage")
     .physical_address()
     .get();
-    let table = phys_to_virt(root) as *mut u64;
+    let table = phys_to_virt(PhysicalMemoryAddress::new(root)).get() as *mut u64;
     for index in 0..SECOND_STAGE_LEAVES {
         // SAFETY: four fresh contiguous frames owned by this module, 2048 eight-byte entries.
         unsafe { core::ptr::write_volatile(table.add(index as usize), second_stage_leaf(index)) };
@@ -943,7 +970,7 @@ fn build_second_stage() -> u64 {
 /// Name: provisional, minted 2026-12-09 (UTC) by milestone/1068-riscv-msi-page-table-forged.
 fn build_memory_resident_interrupt_file() -> u64 {
     let file = zeroed_page_frame("memory-resident interrupt file");
-    let words = phys_to_virt(file) as *mut u64;
+    let words = phys_to_virt(PhysicalMemoryAddress::new(file)).get() as *mut u64;
     // Thirty-two groups of 64 identities: eight bytes of pending bits, then eight of enable bits.
     for group in 0..32 {
         // SAFETY: a fresh frame owned by this module; 512 bytes are 64 words.
@@ -1000,7 +1027,7 @@ pub fn take_fault() -> Option<Fault> {
         return None;
     }
     let idx = (s.fq_head % entries) as u64;
-    let rec = phys_to_virt(s.fq + idx * FQ_BYTES) as *const u64;
+    let rec = phys_to_virt(PhysicalMemoryAddress::new(s.fq + idx * FQ_BYTES)).get() as *const u64;
     // SAFETY: the fault queue frame is kernel-owned; the IOMMU wrote this record before moving
     // the tail, and idx is masked to the queue.
     let (hdr, iotval) = unsafe {
