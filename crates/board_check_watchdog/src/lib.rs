@@ -381,7 +381,7 @@ mod tests {
             base,
             &[Access::Set {
                 offset: word_offset,
-                mask: 0x0000_000f,
+                mask: 0x0000_00ff,
             }],
         );
         assert_eq!(
@@ -393,12 +393,12 @@ mod tests {
             base,
             &[Access::Clear {
                 offset: word_offset,
-                mask: 0x0000_00f3,
+                mask: 0x0000_0f0f,
             }],
         );
         assert_eq!(
             memory.borrow().get(&word_physical_address).copied(),
-            Some(0xa5a5_000c)
+            Some(0xa5a5_00f0)
         );
     }
 
