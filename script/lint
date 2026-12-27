@@ -333,10 +333,11 @@ echo "==> script/crate-move stages a move as the runbook says"
 # fills the template pins. The selftest drives those transforms on fixtures, with no tree and no
 # network.
 python3 helpers/crate_move.py --selftest >/dev/null
-# The board-check checker (nifeos/record:notes/jh7110-entropy-board-check.md) judges a log no gate here can produce,
-# so its selftest is what keeps summarize, fill and check right between bench sessions, and it holds
-# results-template.md to the code.
+# The board-check checkers (nifeos/record:notes/jh7110-entropy-board-check.md and the clock board
+# check) judge logs no gate here can produce, so their selftests are what keep summarize, fill and
+# check right between bench sessions, and they hold results-template.md to the code.
 python3 -I tools/jh7110_entropy_board_check/results.py --selftest >/dev/null
+python3 -I tools/jh7110_clock_board_check/results.py --selftest >/dev/null
 # The judge of a crate's hardware run (milestone 1035 (a crate names the version that ran on hardware)) reads logs only a board produces, so its
 # selftest is what keeps the six conditions right between bench sessions.
 python3 -I helpers/crate_hardware_run.py --selftest >/dev/null
