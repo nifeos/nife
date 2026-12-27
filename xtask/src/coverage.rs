@@ -479,10 +479,7 @@ mod tests {
             parsed_dumped_count("coverage: 12 live programs dumped\r"),
             Some(12)
         );
-        assert_eq!(
-            parsed_dumped_count("coverage: profile written"),
-            None
-        );
+        assert_eq!(parsed_dumped_count("coverage: profile written"), None);
         assert_eq!(
             parsed_dumped_count("coverage: 12x live programs dumped"),
             None

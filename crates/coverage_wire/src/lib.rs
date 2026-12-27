@@ -168,7 +168,10 @@ mod tests {
     #[test]
     fn profile_name_formats_decimal_ids_and_refuses_overflow() {
         let mut buffer = [0u8; 128];
-        assert_eq!(profile_name("clock", 0, &mut buffer), Some("clock-0.profraw"));
+        assert_eq!(
+            profile_name("clock", 0, &mut buffer),
+            Some("clock-0.profraw")
+        );
         assert_eq!(
             profile_name("clock", 18446744073709551615, &mut buffer),
             Some("clock-18446744073709551615.profraw")

@@ -270,10 +270,7 @@ pub(crate) fn thread_has_finished(tid: ThreadId) -> bool {
     };
     match sched.threads.get(tid) {
         None => true,
-        Some(thread) => matches!(
-            thread.handshake.state,
-            State::Finished | State::Dead
-        ),
+        Some(thread) => matches!(thread.handshake.state, State::Finished | State::Dead),
     }
 }
 

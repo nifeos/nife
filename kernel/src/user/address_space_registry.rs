@@ -374,7 +374,10 @@ pub(crate) fn space_is_instrumented(name: u64) -> bool {
 pub(crate) fn bound_space_copy(name: u64) -> Option<BoundSpace> {
     let spaces = USER_SPACES.lock();
     let entry = spaces.get(space_entry(name))?;
-    entry.bound.is_some().then(|| BoundSpace::of(name, &entry.space))
+    entry
+        .bound
+        .is_some()
+        .then(|| BoundSpace::of(name, &entry.space))
 }
 
 /// **Put a space the kernel built into the registry, already bound to `tid`** (`sched::adopt_address_space`'s

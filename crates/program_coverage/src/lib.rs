@@ -30,10 +30,10 @@
 
 #![no_std]
 
-pub use user_mode_runtime::ProgramEntry;
-
 #[cfg(feature = "coverage")]
 use core::sync::atomic::{AtomicPtr, AtomicUsize, Ordering};
+
+pub use user_mode_runtime::ProgramEntry;
 
 #[cfg(feature = "coverage")]
 static DIRECTORY_PTR: AtomicPtr<u8> = AtomicPtr::new(core::ptr::null_mut());
@@ -101,8 +101,7 @@ pub fn dump_and_exit(id: u64) -> ! {
             let mut name_buffer = [0u8; 128];
             let mut path_buffer = [0u8; 512];
             if let Some(file_name) = coverage_wire::profile_name(name, id, &mut name_buffer)
-                && let Some(path) =
-                    coverage_wire::path_for(directory, file_name, &mut path_buffer)
+                && let Some(path) = coverage_wire::path_for(directory, file_name, &mut path_buffer)
                 && let Some(file) = channel::HostFile::create(path)
             {
                 let mut writer = CoverageWriter(file);

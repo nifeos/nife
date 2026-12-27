@@ -66,10 +66,7 @@ pub(crate) fn adopt_borrowed_address_space(bound: crate::user::BoundSpace) {
     {
         let mut guard = IPC_TABLES.lock();
         let sched = guard.as_mut().expect("no scheduler");
-        let thread = sched
-            .threads
-            .get_mut(current)
-            .expect("no current thread");
+        let thread = sched.threads.get_mut(current).expect("no current thread");
         thread.space = Some(bound);
         thread.releases_space_on_reap = false;
     }
