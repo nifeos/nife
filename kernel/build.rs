@@ -94,8 +94,6 @@ fn declare_initial_ramdisk_cfg(arch: &str) {
     {
         println!("cargo::rustc-cfg=soak_watchdog");
     }
-    // The JH7110 watchdog's driver, record and mapping: for a watched riscv64 soak, and for the
-    // storage bench that resets itself.
     if arch == "riscv64"
         && (feature("STORAGE_BENCH_SELF_RESET")
             || feature("WATCHDOG_SOAK_TEST")

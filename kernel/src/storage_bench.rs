@@ -119,7 +119,6 @@ pub fn run() -> ! {
     if let Some(slots) = crate::memory::jh7110_storage()
         && let Some(sd) = slots[1]
     {
-        // The matrix runs longer than the watchdog counts, and resets the board itself.
         #[cfg(feature = "storage_bench_self_reset")]
         if let Some(dog) = &watchdog {
             dog.disarm();
@@ -1210,7 +1209,7 @@ fn read_matrix(slot: &Slot) {
 }
 
 /// The watchdog over an unattended bench. Each step ends in a pet, so a step that hangs resets the
-/// board `HANG_SECONDS` later.
+/// board `HANG_SECONDS` later. The read matrix runs longer than that, so it disarms first.
 #[cfg(feature = "storage_bench_self_reset")]
 mod self_reset {
     use crate::drivers::jh7110_watchdog::Jh7110Watchdog;
