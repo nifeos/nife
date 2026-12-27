@@ -24,14 +24,14 @@ use crate::STD_REGION_PAGES;
 /// Name: provisional.
 pub const SHELL_CHILD_FIXED_PAGES: u64 = 9 + 34 + 1 + 1 + 1;
 
-/// **What an isolated child's budget holds beyond its fixed cost and one `std` region**, in pages:
-/// a line's held stage regions, its pipe region and any `--mem` grants all come from the slice, so
-/// this is room for the pipe region, a words grant's page or a small `--mem` grant beside the one
-/// job. Small on purpose: a reservation larger than the child needs is memory its parent cannot use
-/// while the child runs.
+/// **What an isolated child's budget holds beyond its fixed cost and one `std` region**, in pages
+/// (78): a line's held stage regions, its pipe region and any `--mem` grants all come from the
+/// slice, so this is room for the 60-page feed relay a shell-fed head takes, the pipe region, a
+/// words grant's page or a small `--mem` grant beside the one job. Small on purpose: a reservation
+/// larger than the child needs is memory its parent cannot use while the child runs.
 ///
 /// Name: provisional.
-pub const SHELL_CHILD_HEADROOM_PAGES: u64 = 18;
+pub const SHELL_CHILD_HEADROOM_PAGES: u64 = 78;
 
 /// **An isolated child's default slice**, in pages (milestone 52, DECISIONS §160 (what a subshell
 /// copies)): the one a `--pass` list with no `memory=` item gives. The parent asks the spawn
@@ -46,16 +46,17 @@ pub const SHELL_CHILD_HEADROOM_PAGES: u64 = 18;
 /// - [`STD_REGION_PAGES`] (384), the largest job region a child is meant to hold, a `std` program
 ///   named from the table ([`crate::job_region_pages`]); every native region, 98 at most, fits in
 ///   it;
-/// - [`SHELL_CHILD_HEADROOM_PAGES`] (18), for a redirection's pipe region or a `--mem` grant beside
-///   that job; a pipeline line's held stage regions, pipe region and `--mem` grants all come from
-///   the slice.
+/// - [`SHELL_CHILD_HEADROOM_PAGES`] (78), for the 60-page feed relay a shell-fed head takes, the
+///   pipe region, a words grant's page or a small `--mem` grant beside that job; a pipeline line's
+///   held stage regions, pipe region and `--mem` grants all come from the slice.
 ///
-/// 448 pages. A pipeline line whose stages need more than 402 pages (for example the 452 pages of
-/// the 384-page `std` stage, the 60-page `wc` stage and the 8-page pipe region) is refused before
-/// anything is split, while 448 pages remains the default slice and 402 its job room. What needs
-/// more is refused by the child before anything is split ([`fits_in_isolated_child`]): an installer
-/// verb, whose region adds two packages ([`crate::named_std_region_pages`]), and a file run by its
-/// path whose region and staging exceed [`SHELL_CHILD_JOB_PAGES`].
+/// 508 pages. A pipeline line whose stages need more than 462 pages (for example the 512 pages of
+/// the 384-page `std` stage, the 60-page `wc` stage, the 60-page relay and the 8-page pipe region)
+/// is refused before anything is split, while 508 pages remains the default slice and 462 its job
+/// room. What needs more is refused by the child before anything is split
+/// ([`fits_in_isolated_child`]): an installer verb, whose region adds two packages
+/// ([`crate::named_std_region_pages`]), and a file run by its path whose region and staging exceed
+/// [`SHELL_CHILD_JOB_PAGES`].
 ///
 /// The parent asks the spawn service for the slice, which charges it whole to the console's
 /// ceiling while the child runs; it is freed when the parent destroys it (fork 2 A of
@@ -68,16 +69,18 @@ pub const SHELL_CHILD_BUDGET_PAGES: u64 =
 /// **The most one job of an isolated child may take of the default slice**, in pages
 /// ([`SHELL_CHILD_BUDGET_PAGES`] less [`SHELL_CHILD_FIXED_PAGES`]). Its region, any `--mem` grant
 /// and, for a file run by its path, the staging frames it is sent through, all count. A pipeline
-/// line whose stages need more than 402 pages (for example the 452 pages of the 384-page `std`
-/// stage, the 60-page `wc` stage and the 8-page pipe region) is refused before anything is split,
-/// while 448 pages remains the default slice and 402 its job room.
+/// line whose stages need more than 462 pages (for example the 512 pages of the 384-page `std`
+/// stage, the 60-page `wc` stage, the 60-page relay and the 8-page pipe region) is refused before
+/// anything is split, while 508 pages remains the default slice and 462 its job room.
 ///
 /// Name: provisional.
 pub const SHELL_CHILD_JOB_PAGES: u64 = SHELL_CHILD_BUDGET_PAGES - SHELL_CHILD_FIXED_PAGES;
 
 /// **The least slice an isolated child may be given**, in pages: [`SHELL_CHILD_FIXED_PAGES`] and
-/// the largest native job region ([`crate::DIRECTORY_JOB_REGION_PAGES`]), so every native job fits
-/// in any slice. A `--pass memory=<pages>` entry below it is malformed.
+/// the largest native job region ([`crate::DIRECTORY_JOB_REGION_PAGES`]), so every native job built
+/// alone fits in any slice. A line the shell feeds also holds the pipe region and the 60-page relay
+/// (128 pages for one `wc`), so a slice below 174 refuses it by name. A `--pass memory=<pages>`
+/// entry below it is malformed.
 ///
 /// Name: provisional, minted 2026-12-13 (UTC) by lane/swish-child-ceiling-slice.
 pub const SHELL_CHILD_MINIMUM_PAGES: u64 =
