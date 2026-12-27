@@ -7,7 +7,7 @@ Expected to fail: the bounds check on `line[i + 1]` inside `read_redirections`.
 diff --git a/src/line.rs b/src/line.rs
 --- a/src/line.rs
 +++ b/src/line.rs
-@@ -447,7 +447,7 @@ fn read_redirections<'a>(
+@@ -450,7 +450,7 @@ fn read_redirections<'a>(
          let (side, append, width) = match line[i] {
              b'<' => (GrantSide::In, false, 1),
              b'>' => {
