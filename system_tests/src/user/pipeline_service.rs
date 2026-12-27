@@ -540,8 +540,8 @@ fn spawn_service_stub(spawn_ep: RendezvousId, result: RendezvousId) -> ! {
                         (None, None) => rendezvous_capability(result, Rights::WRITE),
                     };
                     let mut grants = [out; 2];
-                    let count = if let Some(src) = source
-                        .map(|(ep, badge)| endpoint_capability(ep, badge, Rights::READ))
+                    let count = if let Some(src) =
+                        source.map(|(ep, badge)| endpoint_capability(ep, badge, Rights::READ))
                     {
                         grants[1] = src;
                         2
