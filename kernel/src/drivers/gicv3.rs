@@ -23,6 +23,8 @@
 
 use core::sync::atomic::{AtomicU64, Ordering};
 
+use memory_address_kinds::VirtualCpuAddress;
+
 // Register offsets and bits from the GIC architecture specification, versions 3 and 4 (Arm IHI
 // 0069), chapter 12, under each register's own heading, and checked against
 // FreeBSD's `sys/arm64/arm64/gic_v3_reg.h` and `sys/arm/arm/gic_common.h`.
@@ -462,7 +464,7 @@ pub(crate) fn locality_specific_peripheral_interrupt_id_bits() -> Option<u32> {
 pub(crate) fn redistributor_target(slot: usize, physical: bool) -> u64 {
     let (ctl, _) = rd(slot);
     if physical {
-        crate::arch::mmu::virt_to_phys(ctl.0) >> 16
+        crate::arch::mmu::virt_to_phys(VirtualCpuAddress::new(ctl.0)).get() >> 16
     } else {
         (ctl.read::<u64>(GICR_TYPER) >> GICR_TYPER_PROCESSOR_NUMBER_SHIFT) & 0xffff
     }

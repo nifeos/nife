@@ -1,6 +1,6 @@
 //! **Running a program**: the argv and grant pages, the words grant, `run_image` and the
-//! manifest note, `dir_grant`, `spawn`, draining what a child prints and its second stream, and
-//! `outcome`.
+//! manifest note, `dir_grant`, `spawn`, draining what a child prints and its second stream (which
+//! each declaring stage writes through a badged copy of the shell's exit endpoint), and `outcome`.
 //!
 //! One of the modules §273 (the shell program becomes a directory of modules) lays out. The design
 //! is in `nifeos/record:notes/swish-language/running.md`.
@@ -1598,55 +1598,64 @@ pub(super) fn drain_text_with(read: &mut dyn FnMut() -> Option<(u64, u64, u64)>)
 }
 
 // ---- the declared second stream, and where its bytes go (`2>`, DECISIONS §67) ----
-
-/// **This shell's diagnostic rendezvous**, minted once and kept for the session. `u64::MAX` until
-/// something needs it, because most sessions never spawn a program that declares a second stream.
-///
-/// It is retyped straight out of [`BUDGET`] rather than out of a per-line region, and that is a
-/// decision rather than a shortcut: a pipeline's region is destroyed to turn a dead reader into
-/// `Gone`, and a stream this shell always drains to `Operation::END_OF_STREAM` has no dead reader to signal. One
-/// rendezvous for the session costs one page and saves a SPLIT and a DESTROY per `date`.
-pub(super) static DIAG_EP: core::sync::atomic::AtomicU64 =
-    core::sync::atomic::AtomicU64::new(u64::MAX);
-
-/// The rendezvous a declaring child's second stream arrives on, minting it if this session has not
-/// needed one yet. `None` when the budget cannot back it, and the caller then spawns without one:
-/// a program whose diagnostic slot is empty says what it has to say in-band, which is what every
-/// program did before §67.
-pub(super) fn diag_rendezvous() -> Option<u64> {
-    let held = DIAG_EP.load(core::sync::atomic::Ordering::Relaxed);
-    if held != u64::MAX {
-        return Some(held);
-    }
-    let ep = retype_rendezvous(BUDGET)?;
-    DIAG_EP.store(ep, core::sync::atomic::Ordering::Relaxed);
-    Some(ep)
-}
+//
+// Each stage whose `2>` stream the shell backs gets its own badged copy of the shell's exit
+// endpoint, badged with `DIAGNOSTIC_BADGE_BASE | (i + 1)` in `pipeline::RunningLine::carve`, so
+// its diagnostics and its death both arrive on an endpoint the shell already reads. The shell
+// mints no diagnostic endpoint page.
 
 /// **Drain every declaring stage's second stream into `dest`, then hand it back.**
 ///
-/// Runs before the output is drained, the only order that cannot deadlock in `date | wc`, so a
-/// declaring program must say everything before it produces anything (notes/pipes.md's BUGS).
-/// `writers` is how many stages hold the rendezvous; each sends exactly one `Operation::END_OF_STREAM`, and
-/// the drain ends at that count. See `nifeos/record:notes/swish-language/running.md`, "The second stream".
-pub(super) fn drain_diagnostics(dest: &mut dyn ByteOut, writers: usize) {
-    let Some(ep) = diag_rendezvous() else { return };
+/// Each pair in `declarers` is `(label, badge)`: the stage's label and its copy's badge
+/// `(1 << 63) | (i as u64 + 1)` on the shell's exit endpoint. A stage's stream shares that endpoint
+/// with held output, so a `2>` program must finish its diagnostics before any output: a message on
+/// any other badge is received and discarded, so any stage that writes output before every
+/// declarer has ended its diagnostics loses that output. `reboot 2> FILE` loses its
+/// `reboot: filesystem synced (...)` line, because `reboot` writes its report before it ends its
+/// diagnostics. A declarer's end of stream, a malformed message, or its death sets that
+/// declarer's finished flag once; no death is consumed here, since it is stashed for cleanup or
+/// the output drain to find later. Runs before the output is drained (notes/pipes.md's BUGS). See
+/// `nifeos/record:notes/swish-language/running.md`, "The second stream".
+pub(super) fn drain_diagnostics(exit: u64, dest: &mut dyn ByteOut, declarers: &[(u64, u64)]) {
+    let mut finished = [false; line::MAXIMUM_STAGES];
     let mut done = 0usize;
     for _ in 0..MAXIMUM_OUTPUT_CHUNKS {
-        if done == writers {
+        if done == declarers.len() {
             break;
         }
-        let (w0, w1, w2) = receive(ep);
         let mut buf = [0u8; moho_abi::byte_sink::MAXIMUM_INLINE_BYTES];
-        match moho_abi::byte_sink::Message::decode(
-            moho_abi::byte_sink::MessageWords::new(w0, w1, w2),
-            &mut buf,
-        ) {
-            Ok(moho_abi::byte_sink::Message::Bytes(n)) => dest.push(&buf[..n]),
-            Ok(moho_abi::byte_sink::Message::EndOfStream) => done += 1,
-            // The progenitor's failure sentinel arrives here too, as an `Operation::END_OF_STREAM` it sends on this rendezvous so
-            // this drain can end; anything else is a program that cannot spell the contract.
-            Err(_) => done += 1,
+        match held::hear(exit) {
+            held::Heard::Message { words, badge } => {
+                let Some(idx) = declarers.iter().position(|&(_, b)| b == badge) else {
+                    continue;
+                };
+                if finished[idx] {
+                    continue;
+                }
+                let (w0, w1, w2) = words;
+                match moho_abi::byte_sink::Message::decode(
+                    moho_abi::byte_sink::MessageWords::new(w0, w1, w2),
+                    &mut buf,
+                ) {
+                    Ok(moho_abi::byte_sink::Message::Bytes(n)) => dest.push(&buf[..n]),
+                    // The progenitor's end of stream on a failed spawn and malformed bytes both
+                    // end the declarer, as its own end of stream does.
+                    Ok(moho_abi::byte_sink::Message::EndOfStream) | Err(_) => {
+                        finished[idx] = true;
+                        done += 1;
+                    }
+                }
+            }
+            held::Heard::Died { label, fault } => {
+                held::stash(label, fault);
+                if label != 0
+                    && let Some(idx) = declarers.iter().position(|&(l, _)| l == label)
+                    && !finished[idx]
+                {
+                    finished[idx] = true;
+                    done += 1;
+                }
+            }
         }
     }
     dest.finish();

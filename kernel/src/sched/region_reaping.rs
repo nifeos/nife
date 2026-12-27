@@ -5,6 +5,8 @@
 //! Name: provisional (milestone 840's lane, 2026-10-11 UTC; §271 (the scheduler file splits into
 //! submodules of `sched`)).
 
+use memory_address_kinds::VirtualCpuAddress;
+
 use super::*;
 
 /// What the refuse phase of [`reap_region_objects`] decides about one resident thread. See
@@ -180,7 +182,9 @@ pub(super) fn reap_region_objects(
         return Err(());
     }
     // A TCB sits at the start of its page, so the thread pointer translated back is its page.
-    let page_of = |t: &Thread| crate::arch::mmu::virt_to_phys(t as *const Thread as u64);
+    let page_of = |t: &Thread| {
+        crate::arch::mmu::virt_to_phys(VirtualCpuAddress::new(t as *const Thread as u64)).get()
+    };
 
     // Rendezvous phase, first and refusal or not: draining a rendezvous wakes its waiters, which
     // lets a resident parked in `RECEIVE` here become schedulable and spend its kill. Every phase
@@ -314,7 +318,9 @@ fn finish_blocked_residents(sched: &mut IpcTables, base: u64, end: u64) {
             .threads
             .iter_mut()
             .find(|t| {
-                let phys = crate::arch::mmu::virt_to_phys(&raw const **t as u64);
+                let phys =
+                    crate::arch::mmu::virt_to_phys(VirtualCpuAddress::new(&raw const **t as u64))
+                        .get();
                 base <= phys
                     && phys < end
                     && region_reap_verdict(t.handshake.state, t.handshake.on_cpu || t.being_reaped)
@@ -615,7 +621,10 @@ fn collect_refuses(
     tid: ThreadId,
 ) -> bool {
     let in_region = |t: &Thread| {
-        (base..end).contains(&crate::arch::mmu::virt_to_phys(t as *const Thread as u64))
+        (base..end).contains(
+            &crate::arch::mmu::virt_to_phys(VirtualCpuAddress::new(t as *const Thread as u64))
+                .get(),
+        )
     };
     let Some(corpse) = sched.threads.get(tid) else {
         return true;
