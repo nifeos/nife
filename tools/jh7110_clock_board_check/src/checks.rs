@@ -891,7 +891,19 @@ fn rates(windows: &mut Windows, which: Rates) {
     source_rates.phase_locked_loop_2_hertz = pll2_hertz;
 
     if which == Rates::System {
-        for index in [4u32, 5, 6, 7, 8, 9, 11, 121] {
+        for index in [5u32, 6, 7, 8, 9, 11] {
+            price_clock(
+                "sys",
+                index,
+                system_words[index as usize],
+                RateClock::System(index),
+                &words,
+                &source_rates,
+            );
+        }
+        // The two more that `measure` compares with a board measurement.
+        #[cfg(feature = "measure")]
+        for index in [4u32, 121] {
             price_clock(
                 "sys",
                 index,

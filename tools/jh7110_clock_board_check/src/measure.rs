@@ -41,11 +41,16 @@ fn pll0(windows: &mut Windows, timebase: u64) {
     let pre_divider = u64::from(pre & 0x3f);
     let post = (frac >> 28) & 3;
     let integer_mode = (pd >> 24) & 3 == 3;
-    let fraction = if integer_mode { 0 } else { u64::from(frac & 0x00ff_ffff) };
+    let fraction = if integer_mode {
+        0
+    } else {
+        u64::from(frac & 0x00ff_ffff)
+    };
     let pll_hertz = if pre_divider == 0 {
         0
     } else {
-        ((OSCILLATOR_HERTZ * feedback + ((OSCILLATOR_HERTZ * fraction) >> 24)) / pre_divider) >> post
+        ((OSCILLATOR_HERTZ * feedback + ((OSCILLATOR_HERTZ * fraction) >> 24)) / pre_divider)
+            >> post
     };
     let root = windows.read(WindowId::System, 0x0);
     let core = windows.read(WindowId::System, 0x4);
@@ -164,7 +169,11 @@ pub(crate) fn rates(windows: &mut Windows, timebase: u64) {
 /// DC8200 chip model, revision and customer (Linux `vs_dc_top_regs.h`), and the Cadence camera
 /// receiver's `DEVICE_CFG`, the read-only capability word Linux sizes its lanes and streams from.
 pub(crate) fn identification(windows: &mut Windows) {
-    for (name, offset) in [("chip_model", 0x20), ("chip_revision", 0x24), ("customer_id", 0x30)] {
+    for (name, offset) in [
+        ("chip_model", 0x20),
+        ("chip_revision", 0x24),
+        ("customer_id", 0x30),
+    ] {
         let value = windows.read(WindowId::DisplayController, offset);
         record(format_args!(
             "device_id device=dc8200 register={name} offset={offset:#x} value={value:#010x}"
