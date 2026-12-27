@@ -104,8 +104,10 @@ the `>>` design are in [the file-end appendix](https://github.com/nifeos/record/
 
 A program with diagnostics declares a second output in its manifest (built 2026-08-03). `2>` names
 where those bytes go, and the prompt refuses it when aimed at a program that declares none. `date`,
-`ps`, `pgrep`, `top`, `uuid`, `free`, `vmstat`, `slabtop` and `reboot` declare a second stream, and
-the fixture `faulting_diagnostic` does so for tests. With no `2>`, the second stream goes to
+`ps`, `pgrep`, `top`, `uuid`, `free`, `vmstat`, `slabtop`, `reboot` and `feed_relay` declare a
+second stream, and the fixture `faulting_diagnostic` does so for tests. `feed_relay`'s second slot
+is its forwarding endpoint, so the shell refuses a `2>` on a line that names it. With no `2>`, the
+second stream goes to
 `terminal_sink_caretaker`, so a complaint reaches the screen without passing through the shell.
 `date > when.txt` therefore never writes a complaint into the file. The progenitor inserts the
 stream at the slot the manifest names, not at the next free one.
@@ -117,7 +119,8 @@ The analysis written while the fork was open is in [the fork appendix](https://g
 
 A process here has one wait point: no select, no poll, no timed wait. When the shell feeds a stage,
 it cannot also read that stage's output, so a filter that writes while it reads would deadlock the
-prompt. A line runs if some stage reads to the end before writing (a barrier; `wc` is the only one).
+prompt. The shell feeds a head stage through `feed_relay`, so that a fault of that stage ends the
+line. A line runs if some stage reads to the end before writing (a barrier; `wc` is the only one).
 It also runs if its tail's output goes to the terminal's sink rather than back to this shell, under
 §106 (the `terminal_sink_caretaker` narrowing). A line with neither is
 `Refusal::NoReaderStage` at the prompt, before any `>` has emptied a file. The draining lane
@@ -331,8 +334,9 @@ One line each.
   screen. A redirected filter (`doc page.md > out.txt`) is still refused.
 - That refusal reads as a complaint about `doc` when it is a fact about the line.
 - `2>` works only on a program that declares a second stream: `date`, `ps`, `pgrep`, `top`, `uuid`,
-  `free`, `vmstat`, `slabtop` and `reboot` declare one, and the fixture `faulting_diagnostic` does
-  so for tests.
+  `free`, `vmstat`, `slabtop`, `reboot` and `feed_relay` declare one, and the fixture
+  `faulting_diagnostic` does so for tests. `feed_relay`'s second slot is its forwarding endpoint, so
+  the shell refuses a `2>` on a line that names it.
 - Under a `2>`, a declaring program must finish its diagnostics before any output, because both
   arrive on the shell's exit endpoint and the drain discards output it receives. `reboot 2> FILE`
   therefore loses its `reboot: filesystem synced (...)` line, because `reboot` writes its report

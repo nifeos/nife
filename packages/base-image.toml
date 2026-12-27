@@ -43,8 +43,10 @@ programs = [
     "terminal_sink_caretaker",
     "terminal_supervisor",
 
-    # swish: the shell, which is the image's terminal state.
+    # swish: the shell, which is the image's terminal state, and the relay every shell-fed line
+    # spawns. A release image carries no fixture.
     "swish",
+    "feed_relay",
 
     # login: the credential service and the session it opens.
     "credentialer",

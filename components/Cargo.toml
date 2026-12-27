@@ -105,6 +105,15 @@ path = "src/swish/main.rs"
 test = false
 bench = false
 
+# `feed_relay` (provisional, nifeos/nife#5385): the relay the shell puts between itself and a head
+# stage it feeds, so a fault of that stage ends the line. Name: provisional, minted 2026-12-27 (UTC)
+# by lane/5385-swish-feed-relay.
+[[bin]]
+name = "feed_relay"
+path = "src/feed_relay.rs"
+test = false
+bench = false
+
 # **The progenitor** (milestone 266): the first process, on all three architectures. The kernel
 # loads it as the boot process and it builds the interactive system (console, input, line
 # discipline, shell) out of its own budget, then stays alive as the spawn service. Until 266 this

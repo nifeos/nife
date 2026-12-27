@@ -220,6 +220,9 @@ struct Wiring {
     /// [`MODE_WINDOW`]: damage this process has published but not seen composited yet, unioned so a
     /// second update before the compositor's next scan does not lose the first.
     pending: Option<video_terminal::CellRect>,
+    /// Counts consecutive refused `COMMIT`s in [`MODE_WINDOW`], and resets when a `COMMIT` is
+    /// acknowledged.
+    refused_commits: u8,
     seq: u32,
     /// The surface's size in pixels, which is **not** always a whole number of character cells.
     /// 128 is not a multiple of 7, so a full-scanout terminal owns 18 columns and leaves two
@@ -337,10 +340,10 @@ impl Wiring {
             None => cells,
         };
         self.pending = Some(d);
-        // The rectangle published is the one painted, which on the first frame is the whole
-        // surface rather than the grid, for the reason above.
-        let (x, y, w, h) = if self.seq == 0 {
-            (x, y, w, h)
+        // The whole surface is published until a frame has been acknowledged, so the first frame's
+        // strip outside the grid is repainted; afterwards the published rectangle is the damage.
+        let (x, y, w, h) = if rd32(CTL_VA + control_page::ACKNOWLEDGED_OFFSET_BYTES as u64) == 0 {
+            (0, 0, self.surface.0, self.surface.1)
         } else {
             d.to_pixels()
         };
@@ -362,7 +365,11 @@ impl Wiring {
             CTL_VA + control_page::SEQUENCE_OFFSET_BYTES as u64,
             self.seq,
         );
-        if !ring_doorbell(moho_abi::compositor::Operation::COMMIT) {
+        if ring_doorbell(moho_abi::compositor::Operation::COMMIT) {
+            self.refused_commits = 0;
+        } else if self.refused_commits == 0 {
+            self.refused_commits = 1;
+        } else {
             die(E_PRESENT);
         }
     }
@@ -616,6 +623,7 @@ fn start(mode: u64, control: u64, start: u64) -> ! {
         mode,
         stride,
         pending: None,
+        refused_commits: 0,
         seq: 0,
         surface: (w, h),
         window,
