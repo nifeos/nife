@@ -252,12 +252,19 @@ pub(crate) fn ext4_program_elf(triple: &str, name: &str) -> Result<String, Strin
 /// **The contract pins stay in step with nife.** In `compositor_program`, the `moho_abi` and
 /// `user_mode_runtime` revisions must equal the revisions nife pins for the same crates, and
 /// `startup_page_contract` and `driver_process_contract` come from nife at the nife revision
-/// `compositor_program` names. An incompatible contract change lands in the contract crate first,
-/// then its pins in `compositor_program`, then nife's pin of `nifeos/display`, and then nife's own
-/// pins if they move.
+/// `compositor_program` names. An incompatible change to `moho_abi` or `user_mode_runtime` lands
+/// in the contract crate first, then its pins in `compositor_program`, then nife's pin of
+/// `nifeos/display`, and then nife's own pins if they move.
 ///
 /// BUGS: [`contract_pins_agree`] holds only the first half, the `moho_abi` and `user_mode_runtime`
-/// revisions; the contract crates' order is a written rule in `nifeos/display`'s `AGENTS.md`.
+/// revisions, and the order above cannot be followed for `startup_page_contract` and
+/// `driver_process_contract`, whose home is nife. A change to either lands in three steps: nife
+/// accepts the new form beside the old one, `nifeos/display` moves its pin and nife takes that
+/// revision, and then nife drops the old form. The addresses and grant slots that
+/// `kernel/src/user/compositor_service.rs` marks "Must match" with
+/// `nifeos/display:compositor_program/src/main.rs` cross the same boundary and take the same
+/// three steps. Those orders are written rules; `nifeos/display`'s `AGENTS.md` still gives the
+/// first order alone and takes the correction in that repository.
 fn display_checkout_root() -> Option<std::path::PathBuf> {
     let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
     let manifest = workspace_root().join("Cargo.toml");
@@ -288,8 +295,8 @@ fn display_checkout_root() -> Option<std::path::PathBuf> {
 }
 
 /// The `Cargo.lock` text's pinned revision for `name`, with the validation
-/// [`ext4_pin_revision_from_lock`] applies.
-fn pin_revision_from_lock(lock: &str, name: &str) -> Result<String, String> {
+/// [`ext4_pin_revision_from_lock`] applies, or `None` when it is a `[patch]` checkout.
+fn pin_revision_from_lock(lock: &str, name: &str) -> Result<Option<String>, String> {
     let marker = format!("name = \"{name}\"");
     let mut packages = lock
         .split("[[package]]")
@@ -302,7 +309,7 @@ fn pin_revision_from_lock(lock: &str, name: &str) -> Result<String, String> {
                 .lines()
                 .find_map(|line| line.trim().strip_prefix("source = "))
             else {
-                return Err(format!("{name} has no git source in Cargo.lock"));
+                return Ok(None);
             };
             let source = source.trim().trim_matches('"');
             let Some((_, revision)) = source.rsplit_once('#') else {
@@ -313,17 +320,28 @@ fn pin_revision_from_lock(lock: &str, name: &str) -> Result<String, String> {
                     "{name} revision is not 40 hexadecimal digits: {revision}"
                 ));
             }
-            Ok(revision.to_string())
+            Ok(Some(revision.to_string()))
         }
     }
 }
 
-/// The pinned `compositor` revision from this workspace's `Cargo.lock`.
+/// The pinned `compositor` revision from this workspace's `Cargo.lock`, or a hash of the patched
+/// checkout's path.
 fn display_pin_revision() -> Result<String, String> {
     let lock_path = workspace_root().join("Cargo.lock");
     let lock =
         std::fs::read_to_string(&lock_path).map_err(|e| format!("{}: {e}", lock_path.display()))?;
-    pin_revision_from_lock(&lock, "compositor")
+    if let Some(revision) = pin_revision_from_lock(&lock, "compositor")? {
+        return Ok(revision);
+    }
+    let root = display_checkout_root().ok_or_else(|| {
+        "no compositor checkout root to name the patched target folder".to_string()
+    })?;
+    let digest = measured_boot::sha256(root.as_os_str().as_encoded_bytes());
+    Ok(format!(
+        "patched-{}",
+        String::from_utf8_lossy(&measured_boot::hex(&digest))
+    ))
 }
 
 /// The directory the `nifeos/display` build for `revision` writes under this workspace, relative
@@ -341,13 +359,22 @@ pub(crate) fn display_target_dir() -> Result<String, String> {
         .to_string())
 }
 
-/// The git revisions `moho_abi` and `user_mode_runtime` name in a `Cargo.lock`'s text.
+/// The git revisions `moho_abi` and `user_mode_runtime` name in a `Cargo.lock`'s text, or why
+/// one of them cannot be compared.
 fn contract_revisions_from_lock(lock: &str) -> Result<[(&'static str, String); 2], String> {
+    let revision = |name: &'static str| -> Result<String, String> {
+        match pin_revision_from_lock(lock, name)? {
+            Some(revision) => Ok(revision),
+            None => Err(format!(
+                "{name} is patched in Cargo.lock, so its revision cannot be compared"
+            )),
+        }
+    };
     Ok([
-        ("moho_abi", pin_revision_from_lock(lock, "moho_abi")?),
+        ("moho_abi", revision("moho_abi")?),
         (
             "user_mode_runtime",
-            pin_revision_from_lock(lock, "user_mode_runtime")?,
+            revision("user_mode_runtime")?,
         ),
     ])
 }
@@ -1970,6 +1997,56 @@ mod tests {
         let error = contract_pins_agree(&display, &nife).unwrap_err();
         assert!(
             error.contains(&display_moho) && error.contains(&nife_moho),
+            "{error}"
+        );
+    }
+
+    /// A lock with one `compositor` package, carrying `source` when given.
+    ///
+    /// Name: provisional.
+    fn compositor_lock(source: Option<&str>) -> String {
+        let mut lock = "[[package]]\nname = \"compositor\"\nversion = \"0.1.0\"\n".to_string();
+        if let Some(source) = source {
+            lock.push_str(&format!("source = \"{source}\"\n"));
+        }
+        lock
+    }
+
+    /// A patched display checkout has no source, so no revision is pinned.
+    ///
+    /// Name: provisional.
+    #[test]
+    fn a_patched_display_checkout_has_no_revision() {
+        assert_eq!(
+            pin_revision_from_lock(&compositor_lock(None), "compositor").unwrap(),
+            None
+        );
+        let revision = pin_revision_from_lock(
+            &compositor_lock(Some(&format!(
+                "git+https://github.com/nifeos/display?rev={NEW_REVISION}#{NEW_REVISION}"
+            ))),
+            "compositor",
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(revision, NEW_REVISION);
+    }
+
+    /// A patched contract crate is refused as patched, not compared.
+    ///
+    /// Name: provisional.
+    #[test]
+    fn a_patched_contract_crate_is_refused_as_patched() {
+        let runtime = "3".repeat(40);
+        let patched = format!(
+            "[[package]]\nname = \"moho_abi\"\nversion = \"0.1.0-pre.2\"\n\
+             [[package]]\nname = \"user_mode_runtime\"\nversion = \"0.1.0\"\n\
+             source = \"git+https://github.com/nifeos/user_mode_runtime?rev={runtime}#{runtime}\"\n"
+        );
+        let regular = contract_lock(&"1".repeat(40), &runtime);
+        let error = contract_pins_agree(&patched, &regular).unwrap_err();
+        assert!(
+            error.contains("moho_abi") && error.contains("patched"),
             "{error}"
         );
     }

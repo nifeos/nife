@@ -497,7 +497,8 @@ pub(crate) fn has_initial_ramdisk_aarch64() -> bool {
 }
 
 /// **Whether this run's archives carry the test programs**: the `std` exercisers, the TLS graph's
-/// workloads and the C library's contract program ([`TEST_PROGRAMS`]). Set by what boots them,
+/// workloads, the C library's contract program ([`TEST_PROGRAMS`]) and the compositor program from
+/// the pinned `nifeos/display` checkout. Set by what boots them,
 /// the kernel suite (`suite::build_suite_programs`), `swish-check` when its leg types at
 /// `std_exerciser`, and `bench --smp`; read by every packer, which then builds each for its own
 /// target and refuses an archive without one. A release image and an interactive boot carry none.
@@ -593,7 +594,8 @@ fn listed_programs() -> Result<Vec<String>, String> {
 ///   the patched farm, the ext4 server program and `ext4_formatter`, the RedoxFS server and `mkfs`
 ///   from their own workspaces. A listed program this does not know how to build is refused by
 ///   name.
-/// - [`TEST_PROGRAMS`], when [`PACKS_TEST_PROGRAMS`] is set.
+/// - [`TEST_PROGRAMS`] and the compositor program from the pinned `nifeos/display` checkout, when
+///   [`PACKS_TEST_PROGRAMS`] is set.
 /// - [`BASALT_PROGRAMS`], when [`is_basalt_packed`]; fetched, never built here.
 fn blobs_built_elsewhere(
     label: &str,

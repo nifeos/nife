@@ -17,6 +17,9 @@ const MAP_BUDGET_PAGES: u64 = 24;
 
 // The compositor's address space. Must match nifeos/display:compositor_program/src/main.rs. The compositor maps the
 // screen capability where it chooses, up to 4 MiB from its `SCREEN_VA`, and these sit clear of it.
+// A change to these addresses lands in three steps: nife accepts the new form beside the old one,
+// nifeos/display moves its pin and nife takes that revision, and then nife drops the old form
+// (the contract-pin rule in `xtask/src/disk.rs` beside `display_checkout_root`).
 const WLIST_VA: u64 = moho_abi::layout::PAIR_PAGES
     .page(memory_address_kinds::VirtualCpuAddress::new(
         0x0000_0000_0c00_0000,
@@ -741,7 +744,9 @@ const MAXIMUM_CLIENT_MAPS: usize = 1 + MAXIMUM_SURFACE_PAGES + 2;
 /// per focusable client starting at [`COMP_INPUT_BASE`].
 const MAXIMUM_COMP_GRANTS: usize = COMP_INPUT_BASE as usize + compositor::MAXIMUM_WINDOWS;
 /// The first of the compositor's per-client input-notification grant slots. Must match
-/// `nifeos/display:compositor_program/src/main.rs`'s own `INPUT` constant.
+/// `nifeos/display:compositor_program/src/main.rs`'s own `INPUT` constant. A change to this grant
+/// slot takes the same three steps as the compositor's addresses above (the contract-pin rule in
+/// `xtask/src/disk.rs` beside `display_checkout_root`).
 const COMP_INPUT_BASE: u64 = 5;
 
 /// A fresh zeroed frame, for a page the kernel hands two processes to share.
