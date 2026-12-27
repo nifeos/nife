@@ -116,8 +116,15 @@ pub(crate) fn run(hart: u64, device_tree: u64) {
 
     // Issue 49, first: power the two domains on, and show each window then answers.
     pmu_power(&mut windows, "isp", PD_ISP_MASK, hertz);
+    // Each window hangs the bus on a read until its SYS parents are up.
+    sys_plan(
+        &mut windows,
+        "isp_system_1",
+        IMAGE_SIGNAL_PROCESSOR_SYSTEM_BRING_UP,
+    );
     window_probe(&mut windows, WindowId::ImageSignalProcessor, "isp", 14);
     pmu_power(&mut windows, "vout", PD_VOUT_MASK, hertz);
+    sys_plan(&mut windows, "vout_system_1", VIDEO_OUTPUT_SYSTEM_BRING_UP);
     window_probe(&mut windows, WindowId::VideoOutput, "vout", 18);
 
     // Issues 32 and 33: gmac0 answers a bring-up, a teardown and a second bring-up.
@@ -139,13 +146,7 @@ pub(crate) fn run(hart: u64, device_tree: u64) {
 /// The ISP and VOUT pipelines (issues 49 and 33): the SYS parents and the device halves up,
 /// down and up again, device half first and SYS parents second in each direction.
 fn isp_vout_pipelines(windows: &mut Windows) {
-    // Issue 49: the parents in SYS, then the camera receiver and the display controller.
-    sys_plan(
-        windows,
-        "isp_system_1",
-        IMAGE_SIGNAL_PROCESSOR_SYSTEM_BRING_UP,
-    );
-    sys_plan(windows, "vout_system_1", VIDEO_OUTPUT_SYSTEM_BRING_UP);
+    // Issue 49: the camera receiver and the display controller. `run` brought their parents up.
     domain_plan(
         windows,
         WindowId::ImageSignalProcessor,
