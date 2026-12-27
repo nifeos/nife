@@ -1,9 +1,8 @@
 //! **`cargo xtask base-image`**: compose an architecture's bootable image from packages.
 //!
 //! Milestone 909 (basalt composes the bootable image from its packages). The image is the kernel
-//! plus the initial ramdisk the kernel hands the progenitor. nife's own build packs that ramdisk
-//! from the tree; this composes it instead from `.nifepkg` archives, each checked against the
-//! catalog that vouches for it, so a binary no package carries cannot reach the image.
+//! plus the initial ramdisk it hands the progenitor, composed from `.nifepkg` archives checked
+//! against the catalog that vouches for each; a binary no package carries cannot reach it.
 //!
 //! `packages/base-image.toml` lists the programs the image carries (milestone 611 (every program
 //! and crate belongs to a package) owns the other direction: which package a program belongs to).
@@ -11,9 +10,10 @@
 //! carries what it boots, and the two differ (the `boot` package's `uefi_loader` is a disk image
 //! no initial ramdisk carries, and the `redoxfs` package also builds host tools).
 //!
-//! One-way, as every archive build already is: compose the archive, write the measurement manifest
-//! the kernel build reads, then build the kernel. A kernel built before its archive has no trust
-//! root and refuses to enter the progenitor.
+//! One-way, as every archive build already is: `base-packages` composes the archive, writes its
+//! measurement manifest, builds and packs the kernel, and `base-image` composes the archive and
+//! takes the kernel (and on x86_64 the boot file) from the `kernel` package in the packages
+//! directory. A kernel built before its archive has no trust root and refuses to enter the progenitor.
 //!
 //! # EXAMPLES
 //!
@@ -23,14 +23,14 @@
 //!       --catalog /tmp/basalt/rolling/metadata/stand-in-index --out /tmp/image-riscv
 //! ```
 //!
-//! Without `--from`, the base packages are built from this tree first ([`build_packages`]), which
-//! keeps nife's own image testable before basalt pins the commit.
+//! Without `--from`, [`build_packages`] builds the base from this tree first, for nife to test.
 //!
 //! # BUGS
 //!
-//! - **The kernel is built here, not taken from a package.** It is firmware's entry, never an
-//!   archive entry, and the `kernel` package declares crates and no programs, so this builds it
-//!   from those crates. The binary claim is about the ramdisk, which is 909's "Done when".
+//! - **A `kernel` package does not record its profile**, so `--from --release` trusts that it was
+//!   packed with `base-packages --release`.
+//! - **The package and the image need the same `NIFE_INDEX_SOURCES`**, which the kernel's table
+//!   measures; with different values `base-image --from` refuses the kernel as unsealed.
 //! - **The base image names no approval file** until a base program's note asks (909's `BUGS`).
 //! - **The catalog lists only the packages the image used**, and under `--test` the test recipes'
 //!   too; `jig` needs the fetched index for anything else, which is what `SOURCES_ENTRY` is for.
@@ -48,6 +48,7 @@ use crate::composed_catalog::{
     add_recipe_lines, catalog_fits_a_page, parse_catalog, test_recipe_catalog,
 };
 use crate::host::workspace_root;
+use crate::package::{BOOT_FILE_MEMBER, KERNEL_MEMBER, KERNEL_PACKAGE};
 
 /// The file that says which programs an image carries.
 const DEFINITION: &str = "packages/base-image.toml";
@@ -159,8 +160,8 @@ fn plan(arguments: &Arguments, arch: &str, root: &Path) -> Option<Plan> {
 
     // The packages: built here from the tree, or named by the caller. A test image composed from
     // the caller's packages takes its test recipes' packages from there too ([`vouched_recipes`]),
-    // so no program or package is built here (the kernel still is) and the catalog vouches only
-    // for what the caller's build made.
+    // so no program or package is built here, the kernel and x86_64 boot file are taken from the
+    // `kernel` package, and the catalog vouches only for what the caller's build made.
     let packages = match arguments.from.as_deref() {
         Some(dir) => {
             if !Path::new(dir).is_dir() {
@@ -343,18 +344,119 @@ fn run(arguments: &Arguments) -> bool {
         eprintln!("base-image ({arch}): {complaint}");
         return false;
     }
-
-    // The kernel last: it reads the measurement manifest the archive build just wrote.
-    let Some(kernel) = build_kernel(arch, &out) else {
-        return false;
-    };
-    println!("wrote {}", kernel.display());
-
-    if arch == "x86_64" && !stage_boot_file(&kernel, &archive, &out, arguments.release) {
+    if let Err(complaint) = place_kernel(arch, &packages, &catalog, &definition, &out, &archive) {
+        eprintln!("base-image ({arch}): {complaint}");
         return false;
     }
 
-    !arguments.boot || boot(arch, &out, (&kernel, &archive))
+    if arch == "x86_64"
+        && arguments.release
+        && !std::process::Command::new(root_script("boot-file-size-check"))
+            .arg("--composed")
+            .arg(&out)
+            .status()
+            .is_ok_and(|status| status.success())
+    {
+        return false;
+    }
+    if arch == "x86_64" && !arguments.release {
+        eprintln!("base-image: debug profile, so the boot file is not held to the size check");
+    }
+
+    !arguments.boot || boot(arch, &out, (&out.join("kernel"), &archive))
+}
+
+/// **Take the kernel, and on x86_64 the boot file, from the `kernel` package in `dir`**, checked
+/// against `catalog_path`, the image's version, the archive at `archive` and, on x86_64, the bytes
+/// the boot file embeds, and write them to `out`. Nothing is written until every check passes.
+/// Provisional.
+fn place_kernel(
+    arch: &str,
+    dir: &Path,
+    catalog_path: &Path,
+    definition: &Definition,
+    out: &Path,
+    archive: &Path,
+) -> Result<(), String> {
+    let catalog_text = std::fs::read_to_string(catalog_path)
+        .map_err(|e| format!("could not read {}: {e}", catalog_path.display()))?;
+    let catalog =
+        parse_catalog(&catalog_text).map_err(|e| format!("{}: {e}", catalog_path.display()))?;
+    let archives = read_archives(dir)?;
+    let (stem, package) = find_archive(dir, &archives, KERNEL_PACKAGE, arch)?;
+    if package.version != definition.version {
+        return Err(format!(
+            "package `{KERNEL_PACKAGE}` {arch} is version {}, and the image is {}",
+            package.version, definition.version
+        ));
+    }
+    check_vouched(catalog_path, &catalog, &stem, &package.digest)?;
+    let path = dir.join(format!("{stem}.nifepkg"));
+    let bytes =
+        std::fs::read(&path).map_err(|e| format!("could not read {}: {e}", path.display()))?;
+    let parsed =
+        Package::parse(&bytes).map_err(|e| format!("{}: not a package: {e:?}", path.display()))?;
+    let member = |name: &str| {
+        (0..parsed.len())
+            .find(|index| parsed.member_name(*index) == Some(name))
+            .and_then(|index| parsed.member(index))
+    };
+    let kernel_bytes = member(KERNEL_MEMBER)
+        .ok_or_else(|| format!("{stem} carries no `{KERNEL_MEMBER}` member"))?;
+    let boot_bytes = if arch == "x86_64" {
+        Some(
+            member(BOOT_FILE_MEMBER)
+                .ok_or_else(|| format!("{stem} carries no `{BOOT_FILE_MEMBER}` member"))?,
+        )
+    } else {
+        None
+    };
+    if let Err(why) = crate::uefi::refuse_a_bench_build(kernel_bytes) {
+        return Err(format!("{stem}: {why}"));
+    }
+    let archive_bytes =
+        std::fs::read(archive).map_err(|e| format!("could not read {}: {e}", archive.display()))?;
+    let seal = sealed_pair::inspect(kernel_bytes, &archive_bytes).map_err(|why| {
+        format!(
+            "cannot read the composed archive {}: {why}",
+            archive.display()
+        )
+    })?;
+    if !seal.is_sealed() {
+        return Err(format!(
+            "{stem} was not built against {}: {}\nbase-packages and base-image --from must be given the same NIFE_INDEX_SOURCES",
+            archive.display(),
+            seal.explain(&stem, &archive.display().to_string())
+                .trim_end()
+        ));
+    }
+    if let Some(boot_bytes) = boot_bytes {
+        let carries = |needle: &[u8]| {
+            boot_bytes
+                .windows(needle.len())
+                .any(|window| window == needle)
+        };
+        if !carries(kernel_bytes) || !carries(&archive_bytes) {
+            return Err(format!(
+                "{stem} `{BOOT_FILE_MEMBER}` does not carry this image's kernel and archive"
+            ));
+        }
+    }
+    let kernel = out.join("kernel");
+    std::fs::write(&kernel, kernel_bytes)
+        .map_err(|e| format!("could not write {}: {e}", kernel.display()))?;
+    println!("wrote {}", kernel.display());
+    if let Some(boot_bytes) = boot_bytes {
+        let boot = out.join("esp/EFI/BOOT").join(BOOT_FILE_MEMBER);
+        if let Some(parent) = boot.parent() {
+            std::fs::create_dir_all(parent)
+                .map_err(|e| format!("could not create {}: {e}", parent.display()))?;
+        }
+        std::fs::write(&boot, boot_bytes)
+            .map_err(|e| format!("could not write {}: {e}", boot.display()))?;
+        println!("wrote {}", boot.display());
+    }
+    Ok(())
 }
 
 /// **Boot what `run` composed** under the architecture's runner, with the launch volume in `out`
@@ -367,8 +469,10 @@ fn boot(arch: &str, out: &Path, (kernel, archive): (&Path, &Path)) -> bool {
 }
 
 /// **`cargo xtask base-packages`**: build every base package the image needs from this tree, into
-/// `target/packages` with its catalog. The half of `base-image` a builder that composes elsewhere
-/// runs first (milestone 909); it builds no image and no kernel.
+/// `target/packages` with its catalog, then compose the archive, build the kernel against its
+/// measurement table, and pack the `kernel` package (with the x86_64 boot file `BOOTX64.EFI`). The
+/// half of `base-image` a builder that composes elsewhere runs first (milestone 909); it builds no
+/// image.
 ///
 /// `--test` adds the packages only the composed test image carries: `fixtures` (with
 /// `std_exerciser`), whose programs the boot self-test and the shell's check run, and `demos`, which
@@ -378,15 +482,24 @@ fn boot(arch: &str, out: &Path, (kernel, archive): (&Path, &Path)) -> bool {
 /// `base-image --from <dir> --test` composes from `<dir>` alone. A builder that composes
 /// with `--test` asks for the same set here; the two flags are one decision, which is why
 /// [`with_test_programs`] is their one reader.
+///
+/// `--release` builds the release profile, so the kernel package carries a release kernel and
+/// boot file.
 pub(crate) fn base_packages() -> bool {
-    let (arch, test) = match parse_base_packages_arguments(std::env::args().skip(2).collect()) {
-        Ok(arguments) => arguments,
-        Err(complaint) => {
-            eprintln!("base-packages: {complaint}");
-            eprintln!("usage: cargo xtask base-packages <aarch64|riscv64|x86_64> [--test]");
-            return false;
-        }
-    };
+    let (arch, test, release) =
+        match parse_base_packages_arguments(std::env::args().skip(2).collect()) {
+            Ok(arguments) => arguments,
+            Err(complaint) => {
+                eprintln!("base-packages: {complaint}");
+                eprintln!(
+                    "usage: cargo xtask base-packages <aarch64|riscv64|x86_64> [--test] [--release]"
+                );
+                return false;
+            }
+        };
+    if release {
+        crate::RELEASE.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
     let root = workspace_root();
     let definition = match read_definition(&root) {
         Ok(definition) => definition,
@@ -416,14 +529,17 @@ pub(crate) fn base_packages() -> bool {
     true
 }
 
-/// **`cargo xtask base-packages`, its arguments**: one architecture, and whether the packages are
-/// for a test image. A pure function over the words, so the refusals are host-testable.
-fn parse_base_packages_arguments(args: Vec<String>) -> Result<(String, bool), String> {
+/// **`cargo xtask base-packages`, its arguments**: one architecture, whether the packages are for
+/// a test image, and whether they are built in the release profile. A pure function over the
+/// words, so the refusals are host-testable.
+fn parse_base_packages_arguments(args: Vec<String>) -> Result<(String, bool, bool), String> {
     let mut arch = None;
     let mut test = false;
+    let mut release = false;
     for word in args {
         match word.as_str() {
             "--test" => test = true,
+            "--release" => release = true,
             other if other.starts_with('-') => return Err(format!("unknown argument {other}")),
             other => {
                 if arch.is_some() {
@@ -433,7 +549,7 @@ fn parse_base_packages_arguments(args: Vec<String>) -> Result<(String, bool), St
             }
         }
     }
-    arch.map(|arch| (arch, test))
+    arch.map(|arch| (arch, test, release))
         .ok_or_else(|| "no architecture".to_string())
 }
 
@@ -1306,7 +1422,8 @@ fn write_launch_volume(arch: &str, out: &Path, composed: &Composed) -> Option<Pa
 /// manifest's text (each package with its digest) and generation 1 of the installed-programs
 /// table. It is not random, because the image that ships must be the same bytes when built twice,
 /// and not a constant, because two images that differ in architecture, in any package or in any
-/// approval must not share a UUID. The kernel is not in it: it is built after the volume.
+/// approval must not share a UUID. The seed covers the packages and approval and must not depend
+/// on the `kernel` package built against them.
 ///
 /// Name: provisional, minted 2026-12-25 (UTC) by lane/ext4-37-image-identity.
 fn launch_volume_seed(arch: &str, composed: &Composed) -> Result<String, String> {
@@ -1407,14 +1524,16 @@ fn granted_name(grant: &installed_programs::Granted<'_>) -> String {
     }
 }
 
-/// **Build every base package the image needs from this tree's own build**, then leave them in
-/// `target/packages` with their catalog. `false` after saying what failed.
+/// **Build every base package the image needs from this tree's own build**, then compose the
+/// archive, build and pack the `kernel` package, and leave them all in `target/packages` with their
+/// catalog. `false` after saying what failed.
 ///
 /// The programs' builds come first, because a package is packed from what the tree built:
 /// `components` for the native programs, the `std` farm's TLS graph for `jig` and `mdr`, and the
 /// RedoxFS server's workspace for the file server and `mkfs`. `test` adds the test image's own
 /// packages ([`with_test_programs`]) and the `std_exerciser` build, which the release image does
-/// without.
+/// without. The `kernel` package is packed last, against the archive composed from the packages
+/// this run wrote.
 fn build_packages(root: &Path, arch: &str, definition: &Definition, test: bool) -> bool {
     let Ok(triple) = crate::package::triple(arch) else {
         eprintln!("base-image: unknown architecture {arch}");
@@ -1460,39 +1579,95 @@ fn build_packages(root: &Path, arch: &str, definition: &Definition, test: bool) 
         }
     }
     // A test image's recipe packages beside the base ones, with their catalog lines, so a builder
-    // that composes elsewhere composes from packages alone ([`vouched_recipes`]).
+    // that composes elsewhere composes from packages alone ([`vouched_recipes`]). Before the kernel
+    // package, because composing the test archive needs them.
     if test && let Err(complaint) = test_recipe_catalog(root, arch) {
         eprintln!("base-image ({arch}): {complaint}");
         return false;
     }
-    true
+    pack_kernel_package(root, arch, definition, test)
+}
+
+/// Where `pack_kernel_package` writes the archive and kernel it measures. Provisional.
+fn base_packages_directory(arch: &str) -> PathBuf {
+    workspace_root().join(format!("target/base-packages-{arch}"))
+}
+
+/// **Compose the archive, build the kernel against its measurement table, and pack the `kernel`
+/// package** (with the x86_64 boot file around the same kernel and archive bytes), leaving it in
+/// `target/packages` beside the other packages. Provisional.
+fn pack_kernel_package(root: &Path, arch: &str, definition: &Definition, test: bool) -> bool {
+    let packages = root.join("target/packages");
+    let catalog = packages.join(CATALOG);
+    let scratch = base_packages_directory(arch);
+    if let Err(e) = std::fs::create_dir_all(&scratch) {
+        eprintln!(
+            "base-image ({arch}): cannot create {}: {e}",
+            scratch.display()
+        );
+        return false;
+    }
+    let composed = match compose(root, arch, &packages, &catalog, definition, test) {
+        Ok(composed) => composed,
+        Err(complaint) => {
+            eprintln!("base-image ({arch}): {complaint}");
+            return false;
+        }
+    };
+    let archive = scratch.join("initrd.img");
+    let sources = match crate::package::image_index_sources() {
+        Ok(sources) => sources,
+        Err(complaint) => {
+            eprintln!("base-image ({arch}): {complaint}");
+            return false;
+        }
+    };
+    if crate::archive::write_archive_with(
+        "base-packages",
+        arch,
+        &archive.display().to_string(),
+        "the composed archive",
+        &crate::archive::ArchiveContents {
+            blobs: &composed.blobs,
+            listed: &definition.programs,
+            catalog: &composed.catalog,
+            sources: &sources,
+        },
+    )
+    .is_none()
+    {
+        return false;
+    }
+    let Some(kernel) = build_kernel(arch, &scratch) else {
+        return false;
+    };
+    let boot_file = if arch == "x86_64" {
+        if !stage_boot_file(&kernel, &archive, &scratch) {
+            return false;
+        }
+        Some(
+            scratch
+                .join("esp/EFI/BOOT")
+                .join(crate::package::BOOT_FILE_MEMBER),
+        )
+    } else {
+        None
+    };
+    crate::package::package_kernel(arch, &definition.version, &kernel, boot_file.as_deref())
 }
 
 /// **Wrap the composed kernel and archive in `uefi_loader`**: the one file a boot slot holds, as
-/// `cargo xtask uefi-image` stages it for the tree's own image, written to `<out>/esp`. A release
-/// file is then held to `script/boot-file-size-check`; a debug one is not (it carries DWARF the
-/// check refuses), and the run says so. Part 2 of milestone 976 (an OS update is a set of packages
+/// `cargo xtask uefi-image` stages it for the tree's own image, written to `<out>/esp`. The size
+/// check is `run`'s, under `--release`. Part 2 of milestone 976 (an OS update is a set of packages
 /// that lands through a slot).
-fn stage_boot_file(kernel: &Path, archive: &Path, out: &Path, release: bool) -> bool {
-    let esp = out.join("esp");
-    if !crate::uefi::uefi_stage_archive(
+fn stage_boot_file(kernel: &Path, archive: &Path, out: &Path) -> bool {
+    crate::uefi::uefi_stage_archive(
         &kernel.display().to_string(),
         &archive.display().to_string(),
-        &esp,
+        &out.join("esp"),
         "the loader, the composed kernel and the composed archive",
         false,
-    ) {
-        return false;
-    }
-    if !release {
-        eprintln!("base-image: debug profile, so the boot file is not held to the size check");
-        return true;
-    }
-    std::process::Command::new(root_script("boot-file-size-check"))
-        .arg("--composed")
-        .arg(out)
-        .status()
-        .is_ok_and(|status| status.success())
+    )
 }
 
 /// A script under the tree's `script/` directory.
@@ -1500,8 +1675,9 @@ fn root_script(name: &str) -> PathBuf {
     workspace_root().join("script").join(name)
 }
 
-/// Where the composed kernel is written, and the copy made there. A release kernel is written
-/// stripped of its DWARF and symbol table, as the tree's own release image embeds it.
+/// Where the composed kernel is written, and the bytes it is built as. The kernel is stripped in
+/// both profiles: the stripped bytes are what the `kernel` package carries, and on x86_64 what the
+/// boot file wraps.
 fn build_kernel(arch: &str, out: &Path) -> Option<PathBuf> {
     let triple = crate::package::triple(arch).ok()?;
     if !crate::cargo_profiled(&["build", "-p", "kernel", "--target", triple]) {
@@ -1510,34 +1686,7 @@ fn build_kernel(arch: &str, out: &Path) -> Option<PathBuf> {
     }
     let built = workspace_root().join(format!("target/{triple}/{}/kernel", crate::profile_dir()));
     let kernel = out.join("kernel");
-    // The distribution never carries a bench build, in either profile; a release one is checked
-    // again by `strip_kernel`.
-    let bytes = match std::fs::read(&built) {
-        Ok(bytes) => bytes,
-        Err(e) => {
-            eprintln!("base-image ({arch}): cannot read {}: {e}", built.display());
-            return None;
-        }
-    };
-    if let Err(why) = crate::uefi::refuse_a_bench_build(&bytes) {
-        eprintln!("base-image ({arch}): {}: {why}", built.display());
-        return None;
-    }
-    if crate::RELEASE.load(std::sync::atomic::Ordering::Relaxed) {
-        crate::uefi::strip_kernel(&built, &kernel)?;
-        return Some(kernel);
-    }
-    // Written as new bytes rather than `fs::copy`, which keeps the source's modification time on
-    // some hosts: `swish-check --composed` refuses a kernel older than the archive beside it, and
-    // a kernel the compose did not relink would otherwise carry its old link time.
-    if let Err(e) = std::fs::write(&kernel, bytes) {
-        eprintln!(
-            "base-image ({arch}): could not copy {} to {}: {e}",
-            built.display(),
-            kernel.display()
-        );
-        return None;
-    }
+    crate::uefi::strip_kernel(&built, &kernel)?;
     Some(kernel)
 }
 

@@ -131,7 +131,8 @@ pub(crate) fn uefi_kernel(features: Option<&str>) -> Option<String> {
 }
 
 /// **Write `built` to `stripped` without its DWARF or symbol table**, or say why not. Shared by the tree's own
-/// image and `base-image`, so the kernel a slot holds is stripped by one routine.
+/// image and `base-packages`. `base-image` does not strip: it checks the
+/// kernel member it takes from the package.
 pub(crate) fn strip_kernel(built: &std::path::Path, stripped: &std::path::Path) -> Option<()> {
     let bytes = match crate::inspect::read_stripped(&built.display().to_string()) {
         Ok(b) => b,
@@ -156,8 +157,9 @@ pub(crate) fn strip_kernel(built: &std::path::Path, stripped: &std::path::Path) 
 /// `bench_driver_under_test` counts one driver as bench-proven before its run, and no release or
 /// distribution image may carry it. Such a kernel holds `BENCH_BUILD_MARKER` in its read-only data,
 /// which stripping leaves alone, so the check reads the bytes that would ship rather than trusting
-/// the feature list the build was asked for. Every release kernel passes through [`strip_kernel`],
-/// and `base-image` calls this on the kernel it composes in either profile.
+/// the feature list the build was asked for. Every release kernel passes through [`strip_kernel`];
+/// `base-packages` strips and checks the kernel when it builds the package, and `base-image` checks
+/// the kernel member it takes from the package.
 ///
 /// Name: provisional, minted 2026-12-10 (UTC) by lane/bench-driver-under-test.
 pub(crate) fn refuse_a_bench_build(kernel: &[u8]) -> Result<(), String> {
