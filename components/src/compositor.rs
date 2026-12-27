@@ -9,7 +9,8 @@
 //! and each client's control page and surface; it holds no device, interrupt, DMA authority or
 //! physical address. Nothing in a doorbell message is trusted. It makes no call to any client, so
 //! a client that never takes its input stalls nothing, and a client may ring the doorbell at any
-//! moment (`moho_abi::compositor`, "Input"). What can still stop the compositor is a display driver
+//! moment (`moho_abi::compositor`, "Input"). A display that refuses the first paint stops it before
+//! any client is served. Once it serves, what can still stop the compositor is a display driver
 //! that never answers. A flush the display refuses is a refused `COMMIT`. See
 //! nifeos/record:notes/compositor.md.
 //!
