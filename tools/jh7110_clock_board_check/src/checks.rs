@@ -151,7 +151,7 @@ pub(crate) fn run(hart: u64, device_tree: u64) {
     ungated_readings(&mut windows);
     device_ids(&mut windows);
     #[cfg(all(feature = "measure", not(feature = "model")))]
-    crate::measure::identification(&mut windows);
+    crate::measure::id_words(&mut windows);
     rates(&mut windows, Rates::IspVout);
 
     // Last: every read of the ISP and camera windows above needs the parents this takes down.

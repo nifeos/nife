@@ -219,7 +219,7 @@ pub(crate) fn rates(windows: &mut Windows, timebase: u64) {
 
 /// DC8200 chip model, revision and customer (Linux `vs_dc_top_regs.h`), and the Cadence camera
 /// receiver's `DEVICE_CFG`, the read-only capability word Linux sizes its lanes and streams from.
-pub(crate) fn identification(windows: &mut Windows) {
+pub(crate) fn id_words(windows: &mut Windows) {
     for (name, offset) in [
         ("chip_model", 0x20),
         ("chip_revision", 0x24),
@@ -227,12 +227,12 @@ pub(crate) fn identification(windows: &mut Windows) {
     ] {
         let value = windows.read(WindowId::DisplayController, offset);
         record(format_args!(
-            "device_id device=dc8200 register={name} offset={offset:#x} value={value:#010x}"
+            "id_word device=dc8200 register={name} offset={offset:#x} value={value:#010x}"
         ));
     }
     let config = windows.read(WindowId::CameraReceiver, 0);
     record(format_args!(
-        "device_id device=csi2rx register=device_config value={config:#010x} lanes={} streams={} internal_dphy={}",
+        "id_word device=csi2rx register=device_config value={config:#010x} lanes={} streams={} internal_dphy={}",
         config & 7,
         (config >> 4) & 7,
         (config >> 3) & 1

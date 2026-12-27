@@ -281,7 +281,7 @@ def verdict(row, value, allow_model):
         "D2": lambda: device_word_ok(value),
         "T1": lambda: (int(value) > 0) if re.fullmatch(r"\d+", value or "") else False,
         "T2": lambda: at_least("ok", 3),
-        "T3": lambda: need(records=14, raw=1),
+        "T3": lambda: need(raw=1) and str(pairs.get("records")) in ("14", "16"),
         "E1": lambda: need(plan_errors=0),
         "E2": lambda: need(refused=0, gated_short=0),
         "A1": lambda: at_least("writes", 1),
@@ -481,6 +481,18 @@ def selftest():
     # A wrong step count fails its row.
     short = fill(fill(summarize(synthetic_log(steps_taken=7)), "R8", "synthetic"), "R9", "synthetic")
     assert any(f.startswith("G1") for f in check(short)), check(short)
+    # A measure build prices two more SYS clocks and prints the identification words; the
+    # checker accepts the 16 records and ignores the id_word records.
+    lines = synthetic_log().split("\n")
+    extra = [
+        record_line("rate clock=sys4 index=4 word=0x80000001 divider=1 mux=0 enabled=1 hertz=594000000"),
+        record_line("rate clock=sys121 index=121 word=0x80000001 divider=1 mux=0 enabled=1 hertz=594000000"),
+        record_line("id_word device=dc8200 register=chip_model offset=0x20 value=0x00000000"),
+    ]
+    at = next(i for i, line in enumerate(lines) if "end complete=1" in line)
+    lines[at:at] = extra
+    measured = fill(fill(summarize("\n".join(lines)), "R8", "synthetic"), "R9", "synthetic")
+    assert not check(measured), check(measured)
     # The template file and this checker agree on the row ids.
     assert set(template_rows()) == {r for r in (
         "R1 R2 R3 R4 R5 R6 R7 R8 R9 W1 P1 P2 P3 P4 G1 G2 G3 G4 G5 S1 S2 S3 I1 I2 I3 I4 "
