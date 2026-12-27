@@ -152,7 +152,7 @@ fn type_into_terminal(w: &Wiring, i: usize, byte: u8) {
     assert_eq!(
         sched::notification_signal(w.input_wake[i], interface::input_ring::BYTES_WAITING),
         Ok(()),
-        "terminal {i}'s input notification could not be signalled",
+        "terminal {i}'s input notification could not be signaled",
     );
 }
 
