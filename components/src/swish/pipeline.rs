@@ -18,9 +18,9 @@
 //!   the exit endpoint under the relay's own label.
 //! - A stage that writes output while the shell is still feeding the line loses it, because
 //!   `wait_ready` and `drain_diagnostics` receive and discard messages that are not theirs.
-//! - The shell refuses `2>` on a line that names `feed_relay`, because no other program both reads
-//!   input and declares a second stream, and one that did would block a shell-fed line in the
-//!   diagnostics drain.
+//! - The shell refuses `2>` on a line that names `feed_relay`, whose second slot is its forwarding
+//!   endpoint. Another program that read input and declared a second stream would block a
+//!   shell-fed line in the diagnostics drain; none exists.
 //! - A line the shell feeds also holds the pipe region and the 60-page relay (128 pages for one
 //!   `wc`), so a slice below 174 refuses it by name.
 //!
@@ -700,7 +700,6 @@ impl<'a> RunningLine<'a> {
                     labels: self.labels,
                     buf: [0; moho_abi::byte_sink::MAXIMUM_INLINE_BYTES],
                     n: 0,
-                    stopped: false,
                     aborted: false,
                 };
                 w.start();
@@ -1287,7 +1286,6 @@ struct RelayWriter {
     labels: [u64; line::MAXIMUM_STAGES],
     buf: [u8; moho_abi::byte_sink::MAXIMUM_INLINE_BYTES],
     n: usize,
-    stopped: bool,
     aborted: bool,
 }
 
@@ -1307,7 +1305,6 @@ impl RelayWriter {
     fn wait_ready(&mut self) -> bool {
         if self.died() {
             self.aborted = true;
-            self.stopped = true;
             return false;
         }
         loop {
@@ -1321,7 +1318,6 @@ impl RelayWriter {
                     held::stash(label, fault);
                     if label == self.relay_label || self.labels.contains(&label) {
                         self.aborted = true;
-                        self.stopped = true;
                         return false;
                     }
                 }
@@ -1333,13 +1329,11 @@ impl RelayWriter {
     fn start(&mut self) -> bool {
         if self.died() {
             self.aborted = true;
-            self.stopped = true;
             return false;
         }
         let (w0, w1, w2) = relay::go();
         if send(self.relay_in, w0, w1, w2) < 0 {
             self.aborted = true;
-            self.stopped = true;
             return false;
         }
         self.wait_ready()
@@ -1347,7 +1341,7 @@ impl RelayWriter {
 
     /// Send the buffered chunk to the relay and wait for the next READY.
     fn flush(&mut self) {
-        if self.n == 0 || self.stopped || self.aborted {
+        if self.n == 0 || self.aborted {
             return;
         }
         let (words, _) = moho_abi::byte_sink::pack(&self.buf[..self.n]);
@@ -1359,7 +1353,6 @@ impl RelayWriter {
             words.word_two,
         ) < 0
         {
-            self.stopped = true;
             self.aborted = true;
             return;
         }
@@ -1369,11 +1362,10 @@ impl RelayWriter {
     /// Flush the last chunk and send end of stream.
     fn finish(&mut self) {
         self.flush();
-        if self.stopped || self.aborted {
+        if self.aborted {
             return;
         }
         if send(self.relay_in, moho_abi::byte_sink::end_of_stream(), 0, 0) < 0 {
-            self.stopped = true;
             self.aborted = true;
         }
     }
@@ -1386,7 +1378,7 @@ impl RelayWriter {
 impl ByteOut for RelayWriter {
     fn push(&mut self, bytes: &[u8]) {
         for &b in bytes {
-            if self.stopped || self.aborted {
+            if self.aborted {
                 return;
             }
             self.buf[self.n] = b;
@@ -1402,7 +1394,7 @@ impl ByteOut for RelayWriter {
     }
 
     fn stopped(&self) -> bool {
-        self.stopped || self.aborted
+        self.aborted
     }
 }
 

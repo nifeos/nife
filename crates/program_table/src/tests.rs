@@ -396,9 +396,9 @@ fn only_a_status_code_is_a_childs_answer() {
 }
 
 /// **An isolated child's default slice is its fixed cost, one `std` region and its headroom**
-/// (nifeos/nife#4773, ruled 2026-12-12 (UTC)): 46 + 384 + 78. Every region a named program is held
-/// in fits beside the fixed cost except an installer verb's, which the child refuses before it
-/// splits anything.
+/// (nifeos/nife#4773 ruled the sum's form on 2026-12-12 (UTC); nifeos/nife#5385 raised the
+/// headroom to 78): 46 + 384 + 78. Every region a named program is held in fits beside the fixed
+/// cost except an installer verb's, which the child refuses before it splits anything.
 #[test]
 fn an_isolated_child_holds_one_std_job_but_not_an_install() {
     use isolated_child::*;
