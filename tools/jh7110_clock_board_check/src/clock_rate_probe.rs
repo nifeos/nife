@@ -58,12 +58,10 @@ fn pll0(windows: &mut Windows, timebase: u64) {
     } else {
         u64::from(frac & 0x00ff_ffff)
     };
-    let pll_hertz = if pre_divider == 0 {
-        0
-    } else {
-        ((OSCILLATOR_HERTZ * feedback + ((OSCILLATOR_HERTZ * fraction) >> 24)) / pre_divider)
-            >> post
-    };
+    let pll_hertz = ((OSCILLATOR_HERTZ * feedback + ((OSCILLATOR_HERTZ * fraction) >> 24))
+        .checked_div(pre_divider)
+        .unwrap_or(0))
+        >> post;
     let (Some(root_offset), Some(core_offset)) = (
         SYSTEM.clock_offset(SYSTEM_CLOCK_CPU_ROOT),
         SYSTEM.clock_offset(SYSTEM_CLOCK_CPU_CORE),
