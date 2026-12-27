@@ -96,14 +96,16 @@ fn a_low_address_does_not_translate_when_no_process_is_running() {
 /// A frame the allocator hands out is writable memory at `pa + KERNEL_VA_BASE`.
 #[test_case]
 fn the_direct_map_reaches_physical_memory() {
+    use memory_address_kinds::VirtualCpuAddress;
+
     use crate::arch::mmu::{phys_to_virt, virt_to_phys};
 
     let frame = crate::memory::alloc().expect("out of memory");
     let va = phys_to_virt(frame.physical_address().get());
 
     assert_eq!(
-        virt_to_phys(va),
-        frame.physical_address().get(),
+        virt_to_phys(VirtualCpuAddress::new(va)),
+        frame.physical_address(),
         "the transform is not reversible"
     );
 
@@ -207,12 +209,14 @@ fn the_guard_page_is_a_hole() {
 /// format with separate bits.
 #[test_case]
 fn kernel_text_is_executable_and_not_writable() {
+    use memory_address_kinds::VirtualCpuAddress;
+
     use crate::arch::mmu;
 
     let (pa, flags) = mmu::translate(mmu::text_start()).expect(".text is not mapped");
     assert_eq!(
         pa,
-        memory_address_kinds::PhysicalMemoryAddress::new(mmu::virt_to_phys(mmu::text_start())),
+        mmu::virt_to_phys(VirtualCpuAddress::new(mmu::text_start())),
         ".text maps to the wrong frame"
     );
 
