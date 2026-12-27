@@ -1585,10 +1585,7 @@ fn build_packages(root: &Path, arch: &str, definition: &Definition, test: bool) 
         eprintln!("base-image ({arch}): {complaint}");
         return false;
     }
-    if !pack_kernel_package(root, arch, definition, test) {
-        return false;
-    }
-    true
+    pack_kernel_package(root, arch, definition, test)
 }
 
 /// Where `pack_kernel_package` writes the archive and kernel it measures. Provisional.
