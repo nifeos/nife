@@ -9,6 +9,7 @@ refused.
 Expected to fail: `assert_eq!(w.ring_doorbell(word_0, word_1), want, "the reply to ({word_0:#x},
 {word_1:#x})")` for `(commit, 5)`, with `(0, 0)` on the left against `refusal(Code::InvalidInput)`.
 
+diff --git a/kernel/src/user/compositor_service.rs b/kernel/src/user/compositor_service.rs
 --- a/kernel/src/user/compositor_service.rs
 +++ b/kernel/src/user/compositor_service.rs
 @@ -574,7 +574,7 @@

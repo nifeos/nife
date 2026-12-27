@@ -103,7 +103,7 @@ soak_page = { version = "0.1.0", path = "../crates/soak_page", optional = true }
 # The multi-tasking workload's definition (milestone 168). The kernel-side supervisor and the EL0
 # task read one description of what a job is, rather than two copies that drift.
 job_mix = { version = "0.1.0", path = "../crates/job_mix", optional = true }
-# The compositor contract (milestone 33), pinned from nifeos/display: the kernel wires the scene
+# The compositor contract (milestone 33 (A compositor: one screen, mutually distrusting clients)), pinned from nifeos/display: the kernel wires the scene
 # and its tests predict the composed screen from the same definition the compositor and its clients
 # paint from.
 compositor = { version = "0.1.0", git = "https://github.com/nifeos/display", rev = "5da7aabea17546417572e4339a8705866884e5d3" }

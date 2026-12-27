@@ -8,6 +8,7 @@ each window's frame, so the composed screen is not the contract's picture.
 
 Expected to fail: `assert_screen_is`, "the composed screen is wrong at ...".
 
+diff --git a/fixtures/src/window.rs b/fixtures/src/window.rs
 --- a/fixtures/src/window.rs
 +++ b/fixtures/src/window.rs
 @@ -266,11 +266,11 @@

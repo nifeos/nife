@@ -10,6 +10,7 @@ never drains its ring.
 Expected to fail: `wait_until_input_is_taken`, "client 0 never took its input: the (consumed,
 produced) counts are (0, 1)".
 
+diff --git a/kernel/src/user/compositor_service.rs b/kernel/src/user/compositor_service.rs
 --- a/kernel/src/user/compositor_service.rs
 +++ b/kernel/src/user/compositor_service.rs
 @@ -646,7 +646,7 @@

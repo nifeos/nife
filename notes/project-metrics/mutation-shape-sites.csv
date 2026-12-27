@@ -17,10 +17,10 @@ capability_witness_contract,,replace | with ^,crates/capability_witness_contract
 capability_witness_contract,,replace | with ^,crates/capability_witness_contract/src/lib.rs,131,const,1 | 2 | 4 | 8 | 16 | 32 are pairwise disjoint
 capability_witness_contract,,replace | with ^,crates/capability_witness_contract/src/lib.rs,131,const,1 | 2 | 4 | 8 | 16 | 32 are pairwise disjoint
 capability_witness_contract,,replace | with ^,crates/capability_witness_contract/src/lib.rs,131,const,1 | 2 | 4 | 8 | 16 | 32 are pairwise disjoint
-compositor,window_pixel,replace | with ^,nifeos/display:crates/compositor/src/lib.rs,309,site,(r << 16) | (g << 8) | b
-compositor,window_pixel,replace | with ^,nifeos/display:crates/compositor/src/lib.rs,309,site,(r << 16) | (g << 8) | b
-compositor,background_pixel,replace | with ^,nifeos/display:crates/compositor/src/lib.rs,320,site,(r << 16) | (g << 8) | b
-compositor,background_pixel,replace | with ^,nifeos/display:crates/compositor/src/lib.rs,320,site,(r << 16) | (g << 8) | b
+compositor,window_pixel,replace | with ^,crates/compositor/src/lib.rs,309,site,(r << 16) | (g << 8) | b
+compositor,window_pixel,replace | with ^,crates/compositor/src/lib.rs,309,site,(r << 16) | (g << 8) | b
+compositor,background_pixel,replace | with ^,crates/compositor/src/lib.rs,320,site,(r << 16) | (g << 8) | b
+compositor,background_pixel,replace | with ^,crates/compositor/src/lib.rs,320,site,(r << 16) | (g << 8) | b
 coremark,fsm_work,replace >> with <<,crates/coremark/src/lib.rs,203,site,"c = crc16(c, (n >> 16) as u16);"
 credential_contract,req,replace | with ^,crates/credential_contract/src/lib.rs,115,site,(operation << OPERATION_SHIFT) | ((id_len as u64 & 0xffff) << 16) | (secret_len as u64 & 0xffff)
 credential_contract,req,replace | with ^,crates/credential_contract/src/lib.rs,115,site,(operation << OPERATION_SHIFT) | ((id_len as u64 & 0xffff) << 16) | (secret_len as u64 & 0xffff)

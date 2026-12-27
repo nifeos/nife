@@ -680,23 +680,7 @@ fn blobs_built_elsewhere(
                 required_blob(label, name, &elf(triple), "its build above")?,
             ));
         }
-        // A test-only program from the pinned `nifeos/display` checkout: no release image carries
-        // the compositor.
-        if !crate::disk::compositor_program_build(target) {
-            eprintln!("{label}: the compositor program did not build for {target}");
-            return None;
-        }
-        let elf = match crate::disk::compositor_program_elf(target) {
-            Ok(path) => std::path::PathBuf::from(path),
-            Err(error) => {
-                eprintln!("{label}: {error}");
-                return None;
-            }
-        };
-        blobs.push((
-            "compositor",
-            required_blob(label, "compositor", &elf, "its build above")?,
-        ));
+        push_compositor_program(label, target, &mut blobs)?;
     }
     if is_basalt_packed() {
         for (name, elf) in BASALT_PROGRAMS {
@@ -705,6 +689,32 @@ fn blobs_built_elsewhere(
         }
     }
     Some(blobs)
+}
+
+/// **Build the compositor program for `target` and push it into `blobs`.** A test-only program from
+/// the pinned `nifeos/display` checkout: no release image carries the compositor. `None` after
+/// saying why, prefixed with `label`, when it did not build or cannot be read.
+fn push_compositor_program(
+    label: &str,
+    target: &str,
+    blobs: &mut Vec<(&'static str, Vec<u8>)>,
+) -> Option<()> {
+    if !crate::disk::compositor_program_build(target) {
+        eprintln!("{label}: the compositor program did not build for {target}");
+        return None;
+    }
+    let elf = match crate::disk::compositor_program_elf(target) {
+        Ok(path) => std::path::PathBuf::from(path),
+        Err(error) => {
+            eprintln!("{label}: {error}");
+            return None;
+        }
+    };
+    blobs.push((
+        "compositor",
+        required_blob(label, "compositor", &elf, "its build above")?,
+    ));
+    Some(())
 }
 
 /// The stripped bytes at `elf`, or `None` after saying on stderr that `name` is listed and cannot

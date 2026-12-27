@@ -10,6 +10,7 @@ the first 256 bytes.
 Expected to fail: `assert_eq!(w.input_counts(0), (0, 256), "(consumed, produced): a full ring must
 drop the new byte, not overwrite an unread one")`, with `(0, 0)` on the left.
 
+diff --git a/kernel/src/user/compositor_service.rs b/kernel/src/user/compositor_service.rs
 --- a/kernel/src/user/compositor_service.rs
 +++ b/kernel/src/user/compositor_service.rs
 @@ -228,7 +228,7 @@
