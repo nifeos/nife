@@ -1,4 +1,4 @@
-//! Board measurements that need more than the crate's windows (feature `measure`): computed against
+//! Board measurements that need more than the crate's windows (feature `clock_rate_probe`): computed against
 //! measured rates (partsfoundry/jh7110_clock_and_reset issue 36), the zero divider and the UART3
 //! reset rate (issue 32), and the identification words issue 49 asks for.
 //!

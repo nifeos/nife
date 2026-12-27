@@ -35,7 +35,7 @@ COMMIT=""
 MODEL=no
 REHEARSE=no
 SELF_RESET=no
-MEASURE=no
+CLOCK_RATE_PROBE=no
 while [ $# -gt 0 ]; do
     case "$1" in
         --crate-commit)
@@ -44,8 +44,8 @@ while [ $# -gt 0 ]; do
         --model) MODEL=yes; shift ;;
         --rehearse) REHEARSE=yes; shift ;;
         --self-reset) SELF_RESET=yes; shift ;;
-        --measure) MEASURE=yes; shift ;;
-        *) echo "build.sh: unknown argument $1 (--crate-commit <sha>, --model, --rehearse, --self-reset)" >&2; exit 2 ;;
+        --clock-rate-probe) CLOCK_RATE_PROBE=yes; shift ;;
+        *) echo "build.sh: unknown argument $1 (--crate-commit <sha>, --model, --rehearse, --self-reset, --clock-rate-probe)" >&2; exit 2 ;;
     esac
 done
 if [ "$REHEARSE" = yes ] && [ "$MODEL" = no ]; then
@@ -88,7 +88,7 @@ GIT_COMMIT="$(git rev-parse HEAD)"
 FEATURES=""
 [ "$MODEL" = yes ] && FEATURES="--features model"
 [ "$SELF_RESET" = yes ] && FEATURES="$FEATURES --features self_reset"
-[ "$MEASURE" = yes ] && FEATURES="$FEATURES --features measure"
+[ "$CLOCK_RATE_PROBE" = yes ] && FEATURES="$FEATURES --features clock_rate_probe"
 # shellcheck disable=SC2086 # FEATURES is empty or one flag and its value
 BOARD_CHECK_CRATE_COMMIT="$RESOLVED" BOARD_CHECK_GIT_COMMIT="$GIT_COMMIT" cargo build --quiet --release --target "$TARGET" \
     --manifest-path "$TOOL/Cargo.toml" $FEATURES "$@"

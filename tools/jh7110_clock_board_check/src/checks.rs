@@ -129,8 +129,8 @@ pub(crate) fn run(hart: u64, device_tree: u64) {
     sys_plan(&mut windows, "pcie", PCI_EXPRESS_SYSTEM_BRING_UP);
     // The SYS rates as firmware and the plans above left them, before anything can stall.
     rates(&mut windows, Rates::System);
-    #[cfg(all(feature = "measure", not(feature = "model")))]
-    crate::measure::rates(&mut windows, hertz);
+    #[cfg(all(feature = "clock_rate_probe", not(feature = "model")))]
+    crate::clock_rate_probe::rates(&mut windows, hertz);
 
     // Issue 49, last because a stall here costs everything after it: power the two domains on, and show each window then answers.
     pmu_power(&mut windows, "isp", PD_ISP_MASK, hertz);
@@ -150,8 +150,8 @@ pub(crate) fn run(hart: u64, device_tree: u64) {
 
     ungated_readings(&mut windows);
     device_ids(&mut windows);
-    #[cfg(all(feature = "measure", not(feature = "model")))]
-    crate::measure::id_words(&mut windows);
+    #[cfg(all(feature = "clock_rate_probe", not(feature = "model")))]
+    crate::clock_rate_probe::id_words(&mut windows);
     rates(&mut windows, Rates::IspVout);
 
     // Last: every read of the ISP and camera windows above needs the parents this takes down.
@@ -903,8 +903,8 @@ fn rates(windows: &mut Windows, which: Rates) {
                 &source_rates,
             );
         }
-        // The two more that `measure` compares with a board measurement.
-        #[cfg(feature = "measure")]
+        // The two more that `clock_rate_probe` compares with a board measurement.
+        #[cfg(feature = "clock_rate_probe")]
         for index in [
             SYSTEM_CLOCK_PERIPHERAL_ROOT.index(),
             SYSTEM_CLOCK_PULSE_WIDTH_MODULATION_ADVANCED_PERIPHERAL_BUS.index(),

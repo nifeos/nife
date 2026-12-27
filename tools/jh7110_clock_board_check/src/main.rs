@@ -22,7 +22,7 @@ mod checks;
 mod console;
 mod device;
 mod machine;
-#[cfg(all(feature = "measure", not(feature = "model")))]
-mod measure;
+#[cfg(all(feature = "clock_rate_probe", not(feature = "model")))]
+mod clock_rate_probe;
 #[cfg(feature = "model")]
 mod model;

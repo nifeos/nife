@@ -36,8 +36,8 @@ model = []
 # bench's self-reset also builds), so the board resets when the run ends or hangs instead of parking.
 # Off for an attended run that wants the board to stay put.
 self_reset = ["dep:board_check_watchdog"]
-# Measured rates, the UART3 divider and the identification words (src/measure.rs). Board only.
-measure = []
+# Measured rates, the UART3 divider and the identification words (src/clock_rate_probe.rs). Board only.
+clock_rate_probe = []
 
 [profile.dev]
 panic = "abort"
