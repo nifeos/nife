@@ -35,6 +35,8 @@ model = []
 # Arm the JH7110's watchdog, so the board resets when the run ends or hangs instead of parking
 # (src/watchdog.rs). Off for an attended run that wants the board to stay put.
 self_reset = ["dep:jh7110_watchdog"]
+# Measured rates, the UART3 divider and the identification words (src/measure.rs). Board only.
+measure = []
 
 [profile.dev]
 panic = "abort"

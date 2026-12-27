@@ -22,6 +22,8 @@ mod checks;
 mod console;
 mod device;
 mod machine;
+#[cfg(all(feature = "measure", not(feature = "model")))]
+mod measure;
 #[cfg(feature = "model")]
 mod model;
 #[cfg(all(feature = "self_reset", not(feature = "model")))]

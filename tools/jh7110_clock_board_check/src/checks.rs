@@ -127,6 +127,8 @@ pub(crate) fn run(hart: u64, device_tree: u64) {
     sys_plan(&mut windows, "pcie", PCI_EXPRESS_SYSTEM_BRING_UP);
     // The SYS rates as firmware and the plans above left them, before anything can stall.
     rates(&mut windows, Rates::System);
+    #[cfg(all(feature = "measure", not(feature = "model")))]
+    crate::measure::rates(&mut windows, hertz);
 
     // Issue 49, last because a stall here costs everything after it: power the two domains on, and show each window then answers.
     pmu_power(&mut windows, "isp", PD_ISP_MASK, hertz);
@@ -146,6 +148,8 @@ pub(crate) fn run(hart: u64, device_tree: u64) {
 
     ungated_readings(&mut windows);
     device_ids(&mut windows);
+    #[cfg(all(feature = "measure", not(feature = "model")))]
+    crate::measure::identification(&mut windows);
     rates(&mut windows, Rates::IspVout);
 
     // Last: every read of the ISP and camera windows above needs the parents this takes down.
@@ -887,7 +891,7 @@ fn rates(windows: &mut Windows, which: Rates) {
     source_rates.phase_locked_loop_2_hertz = pll2_hertz;
 
     if which == Rates::System {
-        for index in [5u32, 6, 7, 8, 9, 11] {
+        for index in [4u32, 5, 6, 7, 8, 9, 11, 121] {
             price_clock(
                 "sys",
                 index,
