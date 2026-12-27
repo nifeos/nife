@@ -9,8 +9,11 @@
 //! and pipeline job in a child is held now (milestone 933 (every job is built the way a supervised
 //! job is)), so the child shell reports each fault on its own exit endpoint; the first line
 //! redirects the held job to a file, the second makes the held head stage feed `wc`, and the third
-//! makes a declaring stage write one diagnostic chunk and trap in its `2>` pipeline, so all three
-//! faults reach that endpoint.
+//! is a single-stage `2>` line: a declaring stage writes one diagnostic chunk and traps. It is
+//! single-stage because only the pipeline tail may carry `2>`, `wc` declares no second stream, and
+//! `faulting_diagnostic` forbids input, so no two-stage line carrying its `2>` is legal; a
+//! single-stage line with `2>` is not plain and still goes through `run_pipeline` and
+//! `drain_diagnostics`. All three faults reach the child shell's exit endpoint.
 //!
 //! Name: provisional, minted 2026-12-13 (UTC) by lane/swish-check-fault-relay.
 
@@ -34,14 +37,18 @@ pub(in crate::swish_check) const FAULT_RELAY_LINE: &str =
 pub(in crate::swish_check) const FAULTING_STAGE_LINE: &str =
     "swish -c 'job_sleeper 18446744073709551615 --mem 4 | wc' || echo failed";
 
-/// The line that faults a stage declaring a second stream on purpose: `faulting_diagnostic` heads
-/// a pipeline into `wc` with its diagnostics redirected to `diag_probe`, writes one diagnostic chunk
-/// and traps before end of stream, so the stage's fault on the child shell's exit endpoint ends the
-/// diagnostics drain and the line with the fault sentence and `failed` (nifeos/nife#5383).
+/// The line that faults a stage declaring a second stream on purpose: a single-stage line with
+/// `faulting_diagnostic` and its diagnostics redirected to `diag_probe`. The fixture writes one
+/// diagnostic chunk and traps before end of stream, so the stage's fault on the child shell's exit
+/// endpoint ends the diagnostics drain and the line with the fault sentence and `failed`
+/// (nifeos/nife#5383). The line is single-stage because only the pipeline tail may carry `2>`, `wc`
+/// declares no second stream, and `faulting_diagnostic` forbids input, so no two-stage line
+/// carrying its `2>` is legal; a single-stage line with `2>` is not plain and still goes through
+/// `run_pipeline` and `drain_diagnostics`.
 ///
 /// Name: provisional, minted 2026-12-27 (UTC) by lane/5383-5385-swish-faulting-stages.
 pub(in crate::swish_check) const DIAGNOSTIC_FAULT_LINE: &str =
-    "swish -c 'faulting_diagnostic 2> diag_probe | wc' || echo failed";
+    "swish -c 'faulting_diagnostic 2> diag_probe' || echo failed";
 
 /// The line that reads the diagnostic file the previous line left: `faulting_diagnostic` sent
 /// `about to fault\n` before it trapped, so `wc diag_probe` answers `1 3 15`.
