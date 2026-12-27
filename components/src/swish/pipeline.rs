@@ -5,7 +5,8 @@
 //!
 //! Every stage of a pipeline is held the way a plain job is held (milestone 933 (every job is built the way a supervised job is)): its region comes
 //! from this shell's budget, its output, fault and death arrive on the exit endpoint, and its
-//! pages go back when the shell collects it.
+//! pages go back when the shell collects it. A stage whose `2>` stream the line backs gets its
+//! own badged copy of that endpoint, so its diagnostics and its death both arrive there.
 //!
 //! # BUGS
 //!
@@ -13,8 +14,6 @@
 //!   which no `^C` reaches.
 //! - No shipped program declares `writes_while_reading: true`, so no gate exercises the quiet-tail
 //!   drain.
-//! - A stage that faults before it ends its `2>` stream holds the prompt in the diagnostics drain,
-//!   tracked by nifeos/nife#5383.
 //! - A stage that faults while the shell is still feeding it (a builtin's output or a `<` file)
 //!   holds the prompt in that send, because the shell reads the exit endpoint only after it has fed
 //!   the line, tracked by nifeos/nife#5385.
@@ -31,6 +30,12 @@ use super::*;
 /// when the pipeline is over: only that frees the rendezvous, which turns a blocked producer's
 /// `SEND` into `moho_abi::Error::Gone` (notes/pipes.md, "SIGPIPE").
 const PIPE_REGION_PAGES: u64 = 8;
+
+/// **The top bit of a declaring stage's diagnostic badge**, which no job label reaches: each
+/// declaring stage gets a badged copy of the shell's exit endpoint, badged with
+/// `DIAGNOSTIC_BADGE_BASE | (i as u64 + 1)`, so the drain can attribute its second stream and its
+/// death without counting any declarer twice.
+const DIAGNOSTIC_BADGE_BASE: u64 = 1 << 63;
 
 /// **Run a line that has operators on it.**
 ///
@@ -52,7 +57,8 @@ pub(super) fn pipeline(nav: &mut Nav, l: Line<'_>) {
         },
         None => None,
     };
-    // `2>` names one destination for the line: one diagnostic rendezvous serves every declarer.
+    // `2>` names one destination file for the line: each declaring stage writes to its own badged
+    // copy of the shell's exit endpoint and the shell drains them into that file.
     let diag_file = match l.diagnostics() {
         Some(t) => match grant_plan::output_file_grant(t, &holdings(nav)) {
             Ok(g) => Some((g, l.diagnostics_mode())),
@@ -174,16 +180,6 @@ pub(super) fn run_pipeline(
     else {
         return;
     };
-    // What [`drain_diagnostics`] counts end-of-stream messages against: only the stages whose
-    // second stream this shell backs. A `Diagnostics::Printed` stage's bytes never reach it.
-    let declarers = plans
-        .iter()
-        .take(n)
-        .filter(|p| {
-            p.as_ref()
-                .is_some_and(|e| matches!(e.diagnostics, line::Diagnostics::File(..)))
-        })
-        .count();
 
     // A builtin with a file on its output spawns nothing: both ends are this shell's.
     if head_builtin && n == 1 {
@@ -210,7 +206,6 @@ pub(super) fn run_pipeline(
         sink,
         source,
         diag_sink,
-        declarers,
         region_pages,
     ) else {
         return;
@@ -229,7 +224,6 @@ struct RunningLine<'a> {
     sink: Option<FileOut>,
     source: Option<FileIn>,
     diag_sink: Option<FileOut>,
-    declarers: usize,
     exit: u64,
     quiet_tail: bool,
     region: u64,
@@ -241,6 +235,7 @@ struct RunningLine<'a> {
     sets: [Option<WordsGrant>; line::MAXIMUM_STAGES],
     mems: [Option<u64>; line::MAXIMUM_STAGES],
     mints: [Option<Minted>; line::MAXIMUM_STAGES],
+    diags: [Option<u64>; line::MAXIMUM_STAGES],
     labels: [u64; line::MAXIMUM_STAGES],
     tcbs: [u64; line::MAXIMUM_STAGES],
     fates: [Option<bool>; line::MAXIMUM_STAGES],
@@ -250,10 +245,11 @@ struct RunningLine<'a> {
 
 impl<'a> RunningLine<'a> {
     /// **Everything the line retypes for the session is carved before any region the line
-    /// returns**: the shared exit endpoint, the diagnostics endpoint when a stage declares one,
-    /// and the image window's page tables when a stage hears words. A page retyped after the pipe
-    /// region would leave it above what the line destroys, and a child's first `2>` line would
-    /// strand every region it carved.
+    /// returns**: the shared exit endpoint and the image window's page tables when a stage hears
+    /// words. Each declaring stage gets a badged copy of the exit endpoint in
+    /// [`RunningLine::carve`], and the line carves no session diagnostic endpoint page. A page
+    /// retyped after the pipe region would leave it above what the line destroys, and a child's
+    /// first `2>` line would strand every region it carved.
     #[allow(clippy::too_many_arguments)]
     fn start(
         nav: &'a mut Nav,
@@ -265,7 +261,6 @@ impl<'a> RunningLine<'a> {
         mut sink: Option<FileOut>,
         mut source: Option<FileIn>,
         mut diag_sink: Option<FileOut>,
-        declarers: usize,
         region_pages: [u64; line::MAXIMUM_STAGES],
     ) -> Option<RunningLine<'a>> {
         let Some(exit) = held::exit_endpoint() else {
@@ -273,11 +268,6 @@ impl<'a> RunningLine<'a> {
             out_of_budget();
             return None;
         };
-        if declarers > 0 && diag_rendezvous().is_none() {
-            close_line_files(&mut sink, &mut source, &mut diag_sink);
-            out_of_budget();
-            return None;
-        }
         if any_stage_hears_words(plans, head_builtin) && !prime_image_window() {
             close_line_files(&mut sink, &mut source, &mut diag_sink);
             out_of_budget();
@@ -304,7 +294,6 @@ impl<'a> RunningLine<'a> {
             sink,
             source,
             diag_sink,
-            declarers,
             exit,
             quiet_tail,
             region,
@@ -316,6 +305,7 @@ impl<'a> RunningLine<'a> {
             sets: [None; line::MAXIMUM_STAGES],
             mems: [None; line::MAXIMUM_STAGES],
             mints: [None; line::MAXIMUM_STAGES],
+            diags: [None; line::MAXIMUM_STAGES],
             labels: [0; line::MAXIMUM_STAGES],
             tcbs: [0; line::MAXIMUM_STAGES],
             fates: [None; line::MAXIMUM_STAGES],
@@ -343,6 +333,7 @@ impl<'a> RunningLine<'a> {
             &self.sets,
             &self.mems,
             &self.mints,
+            &mut self.diags,
             self.quiet_tail,
             &mut self.labels,
             &mut self.tcbs,
@@ -355,7 +346,8 @@ impl<'a> RunningLine<'a> {
     }
 
     /// Carve the line's argv, words and `--mem` regions and its stages' held regions, in reverse
-    /// release order. A refusal gives back what was carved, closes the files and says why.
+    /// release order, and one badged copy of the shell's exit endpoint for each declaring stage. A
+    /// refusal gives back what was carved, closes the files and says why.
     fn carve(&mut self) -> bool {
         if let Err((prog, why)) = write_stage_words(
             self.l,
@@ -407,7 +399,70 @@ impl<'a> RunningLine<'a> {
             out_of_budget();
             return false;
         }
+        // **Each declaring stage gets a private badged copy of the exit endpoint**: its second
+        // stream and its death both arrive there, and the badge tells the drain which stage a
+        // message belongs to. A copy that cannot be made gives back everything the line carved.
+        let mut badge_failed = false;
+        for i in 0..self.n {
+            if i == 0 && self.head_builtin {
+                continue;
+            }
+            if self.plans[i].is_none() {
+                continue;
+            }
+            let declaring = self.plans[i]
+                .as_ref()
+                .is_some_and(|e| matches!(e.diagnostics, line::Diagnostics::File(..)));
+            if !declaring {
+                continue;
+            }
+            let slot = user_mode_runtime::badge(self.exit, DIAGNOSTIC_BADGE_BASE | (i as u64 + 1));
+            if slot < 0 {
+                badge_failed = true;
+                break;
+            }
+            self.diags[i] = Some(slot as u64);
+        }
+        if badge_failed {
+            for slot in self.diags.iter().flatten() {
+                capability_delete(*slot);
+            }
+            for m in self.mints.iter().rev().flatten() {
+                release_region(m.region);
+            }
+            for slot in self.mems.iter().rev().flatten() {
+                release_region(*slot);
+            }
+            give_back_words(&self.argvs, &self.sets, true);
+            close_line_files(&mut self.sink, &mut self.source, &mut self.diag_sink);
+            release_pipeline(self.region, &self.pipes[..self.minted]);
+            out_of_budget();
+            return false;
+        }
         true
+    }
+
+    /// The `(label, badge)` pair of each declaring stage spawned before `limit`.
+    fn declarer_pairs(&self, limit: usize) -> ([(u64, u64); line::MAXIMUM_STAGES], usize) {
+        let mut pairs = [(0u64, 0u64); line::MAXIMUM_STAGES];
+        let mut count = 0usize;
+        for i in 0..limit {
+            if i == 0 && self.head_builtin {
+                continue;
+            }
+            if self.labels[i] == 0 {
+                continue;
+            }
+            let declaring = self.plans[i]
+                .as_ref()
+                .is_some_and(|e| matches!(e.diagnostics, line::Diagnostics::File(..)));
+            if !declaring {
+                continue;
+            }
+            pairs[count] = (self.labels[i], DIAGNOSTIC_BADGE_BASE | (i as u64 + 1));
+            count += 1;
+        }
+        (pairs, count)
     }
 
     /// Spawn failure at stage `i`: drain or close diagnostics, close the line's files, give back
@@ -417,16 +472,13 @@ impl<'a> RunningLine<'a> {
         // The pipeline's pipe region goes first, waking anything blocked on a producer; then the
         // diagnostics stream is drained or closed before any stage is awaited or collected.
         release_pipeline(self.region, &self.pipes[..self.minted]);
+        // Stages after the failed one never delegated their copies; the copies of the stages
+        // already spawned were deleted once each was delegated.
+        for slot in self.diags.iter().flatten() {
+            capability_delete(*slot);
+        }
+        let (mut pairs, mut count) = self.declarer_pairs(i);
         if let Some(f) = &mut self.diag_sink {
-            let mut count = self
-                .plans
-                .iter()
-                .take(i)
-                .filter(|p| {
-                    p.as_ref()
-                        .is_some_and(|e| matches!(e.diagnostics, line::Diagnostics::File(..)))
-                })
-                .count();
             // The service refuses with these words before it builds anything, and sends no end of
             // stream; a stage it did try to build owed one (nifeos/nife#5393).
             let built = answer != spawn_protocol::SPAWN_CHILD_BELOW_ROOT
@@ -437,10 +489,13 @@ impl<'a> RunningLine<'a> {
                     .as_ref()
                     .is_some_and(|e| matches!(e.diagnostics, line::Diagnostics::File(..)))
             {
+                // Its end of stream arrives on the delegated copy with this badge, and it has no
+                // job label to match.
+                pairs[count] = (0, DIAGNOSTIC_BADGE_BASE | (i as u64 + 1));
                 count += 1;
             }
             if count > 0 {
-                drain_diagnostics(f, count);
+                drain_diagnostics(self.exit, f, &pairs[..count]);
                 f.report();
             } else {
                 f.finish();
@@ -495,9 +550,10 @@ impl<'a> RunningLine<'a> {
     /// endpoint. Sets `cut_off` when the output ceiling ended the drain.
     fn drain(&mut self) {
         // Diagnostics first: in `date | wc`, draining the output first waits on `wc`, which waits on
-        // `date`, which is blocked sending on the diagnostic rendezvous.
+        // `date`, which is blocked sending on its badged copy of the exit endpoint.
+        let (pairs, count) = self.declarer_pairs(self.n);
         if let Some(f) = &mut self.diag_sink {
-            finish_diagnostics(f, self.declarers);
+            finish_diagnostics(self.exit, f, &pairs[..count]);
         }
         // The shell as the producer, in either of its two shapes. Both run after every reader exists.
         if self.head_builtin {
@@ -685,10 +741,11 @@ fn say_chain_refused(plans: &[Option<Endowment>], rows: &[Option<Program>], r: E
     print(b"\n");
 }
 
-/// Drain the `2>` file from the `declarers` stages that write to it, or close it when none do.
-fn finish_diagnostics(f: &mut FileOut, declarers: usize) {
-    if declarers > 0 {
-        drain_diagnostics(f, declarers);
+/// Drain the `2>` file from the `declarers` `(label, badge)` pairs that write to it, or close it
+/// when none do.
+fn finish_diagnostics(exit: u64, f: &mut FileOut, declarers: &[(u64, u64)]) {
+    if !declarers.is_empty() {
+        drain_diagnostics(exit, f, declarers);
         f.report();
     } else {
         // Nothing writes to it; close the handle on the name the line created.
@@ -900,6 +957,7 @@ fn spawn_stages(
     sets: &[Option<WordsGrant>],
     mems: &[Option<u64>],
     mints: &[Option<Minted>],
+    diags: &mut [Option<u64>; line::MAXIMUM_STAGES],
     quiet_tail: bool,
     labels: &mut [u64; line::MAXIMUM_STAGES],
     tcbs: &mut [u64; line::MAXIMUM_STAGES],
@@ -919,11 +977,11 @@ fn spawn_stages(
             ends.feed_pipe
         };
         let stage_diag = match e.diagnostics {
-            line::Diagnostics::File(..) => diag_rendezvous(),
+            line::Diagnostics::File(..) => diags[i].take(),
             _ => None,
         };
         let screen = quiet_tail && i + 1 == n;
-        match spawn_stage(
+        let spawned = spawn_stage(
             program,
             e,
             m,
@@ -934,7 +992,12 @@ fn spawn_stages(
             argvs[i],
             sets[i],
             mems[i],
-        ) {
+        );
+        // The copy was private to this stage: the kernel kept its badge through the delegation.
+        if let Some(slot) = stage_diag {
+            capability_delete(slot);
+        }
+        match spawned {
             Ok((label, tcb)) => {
                 labels[i] = label;
                 tcbs[i] = tcb;

@@ -1,6 +1,6 @@
 //! **`program_table`: the programs nife's shell can spawn, and how a spawn is carried** (milestone
 //! 1094 (an outside review of `grant_plan`), its first decision). The planner in `grant_plan` knows
-//! only manifests; this crate is nife's side of it. [`Program`] is the 28-program catalog and what
+//! only manifests; this crate is nife's side of it. [`Program`] is the 29-program catalog and what
 //! each row declares, [`spawn_protocol`] the spawn protocol's word layout, [`job_windows`] the shell's
 //! window pool, and [`budgets`] the region budgets the shell sizes its jobs with and its job mix,
 //! and [`root_growth`] what the processes built in the progenitor's root can still cost it.

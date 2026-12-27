@@ -72,12 +72,18 @@ pub(super) enum Probe {
     ///
     /// Name: provisional, minted 2026-12-12 (UTC) by lane/boot-memory-not-stranded.
     WindowImage,
-    /// `--fault-relay`: a held job and a held head stage inside `swish -c` trap on purpose
-    /// (`job_sleeper` with a wait too long to count, the first output redirected to a file and the
-    /// second piped to `wc`, so the child shell holds both and reports their faults on its own exit
-    /// endpoint), and the boot must show exactly two kernel kills, the fault sentence printed by
-    /// the child, the lines' failure, and a prompt that answers the next line (milestone 52
-    /// (subshells without `fork`), nifeos/nife#4772). One boot, its own script. No kernel or
+    /// `--fault-relay`: a held job, a held head stage and a stage declaring a second stream inside
+    /// `swish -c` trap on purpose (`job_sleeper` with a wait too long to count for the first two,
+    /// the first output redirected to a file and the second piped to `wc`; then a single-stage
+    /// `2>` line, `faulting_diagnostic` with its diagnostics redirected, so the child shell holds
+    /// all three and reports their faults on its own exit endpoint). The third line is single-stage
+    /// because only the pipeline tail may carry `2>`, `wc` declares no second stream, and
+    /// `faulting_diagnostic` forbids input, so no two-stage line carrying its `2>` is legal; a
+    /// single-stage line with `2>` is not plain and still goes through `run_pipeline` and
+    /// `drain_diagnostics`. The boot must show three kernel kills, one for each faulting line, the
+    /// fault sentence printed by the child, the lines' failure, `diag_probe` read back by the
+    /// `diag_probe` check, and a prompt that answers the next line (milestone 52 (subshells
+    /// without `fork`), nifeos/nife#4772, nifeos/nife#5383). One boot, its own script. No kernel or
     /// program feature: the trap is the fixture's own.
     ///
     /// Name: provisional, minted 2026-12-13 (UTC) by lane/swish-check-fault-relay.

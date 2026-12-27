@@ -103,11 +103,12 @@ the `>>` design are in [the file-end appendix](https://github.com/nifeos/record/
 ## `2>`: built as a declaration (DECISIONS §67)
 
 A program with diagnostics declares a second output in its manifest (built 2026-08-03). `2>` names
-where those bytes go, and the prompt refuses it when aimed at a program that declares none. `date`
-is the only declarer. With no `2>`, the second stream goes to `terminal_sink_caretaker`, so a
-complaint reaches the screen without passing through the shell. `date > when.txt` therefore never
-writes a complaint into the file. The progenitor inserts the stream at the slot the manifest names,
-not at the next free one.
+where those bytes go, and the prompt refuses it when aimed at a program that declares none. `date`,
+`ps`, `pgrep`, `top`, `uuid`, `free`, `vmstat`, `slabtop` and `reboot` declare a second stream, and
+the fixture `faulting_diagnostic` does so for tests. With no `2>`, the second stream goes to
+`terminal_sink_caretaker`, so a complaint reaches the screen without passing through the shell.
+`date > when.txt` therefore never writes a complaint into the file. The progenitor inserts the
+stream at the slot the manifest names, not at the next free one.
 
 [The second-stream appendix](https://github.com/nifeos/record/blob/main/notes/pipes/second-stream.md) covers the build and what building it found.
 The analysis written while the fork was open is in [the fork appendix](https://github.com/nifeos/record/blob/main/notes/pipes/second-stream-fork.md).
@@ -329,13 +330,16 @@ One line each.
 - A line whose bytes all come from this shell needs a barrier stage unless its tail goes to the
   screen. A redirected filter (`doc page.md > out.txt`) is still refused.
 - That refusal reads as a complaint about `doc` when it is a fact about the line.
-- `2>` works only on a program that declares a second stream, and only `date` does.
-- Under a `2>`, a declaring program must finish its diagnostics before any output, or the line
-  deadlocks. At the default destination the rule does not apply.
+- `2>` works only on a program that declares a second stream: `date`, `ps`, `pgrep`, `top`, `uuid`,
+  `free`, `vmstat`, `slabtop` and `reboot` declare one, and the fixture `faulting_diagnostic` does
+  so for tests.
+- Under a `2>`, a declaring program must finish its diagnostics before any output, because both
+  arrive on the shell's exit endpoint and the drain discards output it receives. `reboot 2> FILE`
+  therefore loses its `reboot: filesystem synced (...)` line, because `reboot` writes its report
+  before it ends its diagnostics; plain `reboot` prints it. At the default destination the rule
+  does not apply.
 - The prompt refuses a `2>` on a builtin as
   "declares no second output", an odd sentence about `ls`.
-- The shell's diagnostic endpoint is never destroyed, so a writer parked on it would stay parked.
-  It cannot happen today.
 - There is no here-document, and the grammar refuses `<<` as "a redirection needs a name".
 - Quoting delimits and never rewrites, since milestone 67 (`swish` the language): there is no
   backslash escape, and the grammar refuses `a"b"`.

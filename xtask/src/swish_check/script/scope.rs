@@ -327,7 +327,7 @@ pub(super) const LINES: &[Line] = &[
     ),
     // **A `2>` pipeline line's regions come back** (nifeos/nife#5393, #5394): the first command goes
     // through `run_pipeline` (a line with a `2>` is not plain), carves 68 pages (8 for the pipe
-    // region, 60 for `date`) and retypes one page for the diagnostics endpoint; `mdr`'s 384-page
+    // region, 60 for `date`) and retypes no page for a diagnostic endpoint; `mdr`'s 384-page
     // region fits only if the 68 came back.
     line(
         0,
