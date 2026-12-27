@@ -539,32 +539,26 @@ fn spawn_service_stub(spawn_ep: RendezvousId, result: RendezvousId) -> ! {
                         }
                         (None, None) => rendezvous_capability(result, Rights::WRITE),
                     };
-                    let src =
-                        source.map(|(ep, badge)| endpoint_capability(ep, badge, Rights::READ));
-                    match src {
-                        Some(src) => run(
-                            image,
-                            Spawn {
-                                arg0: 0,
-                                arg1: arg,
-                                arg2: 0,
-                                grants: &[out, src],
-                                maps: &[],
-                                windows: &[],
-                            },
-                        ),
-                        None => run(
-                            image,
-                            Spawn {
-                                arg0: 0,
-                                arg1: arg,
-                                arg2: 0,
-                                grants: &[out],
-                                maps: &[],
-                                windows: &[],
-                            },
-                        ),
-                    }
+                    let mut grants = [out; 2];
+                    let count = if let Some(src) = source
+                        .map(|(ep, badge)| endpoint_capability(ep, badge, Rights::READ))
+                    {
+                        grants[1] = src;
+                        2
+                    } else {
+                        1
+                    };
+                    run(
+                        image,
+                        Spawn {
+                            arg0: 0,
+                            arg1: arg,
+                            arg2: 0,
+                            grants: &grants[..count],
+                            maps: &[],
+                            windows: &[],
+                        },
+                    );
                 })
                 .is_some()
             }

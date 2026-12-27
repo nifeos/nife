@@ -457,10 +457,10 @@ programs! {
         /// Name: provisional (minted 2026-12-27 (UTC) by lane/5383-5385-swish-faulting-stages).
         FaultingDiagnostic { id: 29, name: "faulting_diagnostic" },
         /// **The relay between the shell and a head stage it feeds** (`components/src/feed_relay.rs`,
-        /// nifeos/nife#5385): slot 0 carries READY output on the shell's exit endpoint, badged with
-        /// this job's label; slot 1 receives the shell's GO and chunks; slot 8
+        /// nifeos/nife#5385): slot 0 carries `READY` output on the shell's exit endpoint, badged with
+        /// this job's label; slot 1 receives the shell's `GO` and chunks; slot 8
         /// ([`crate::DIAGNOSTICS_SLOT`]) is the head stage's source. The shell spawns it around a
-        /// head it feeds, and a typed `feed_relay` receives no GO and exits.
+        /// head it feeds, and a typed `feed_relay` receives no `GO` and exits.
         ///
         /// Name: provisional, minted 2026-12-27 (UTC) by lane/5385-swish-feed-relay.
         FeedRelay { id: 30, name: "feed_relay" },

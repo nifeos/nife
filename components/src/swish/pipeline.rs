@@ -487,33 +487,8 @@ impl<'a> RunningLine<'a> {
             out_of_budget();
             return false;
         }
-        // The relay region comes after the stage regions, so a fed line's head can run through it.
-        if (self.head_builtin || self.source.is_some()) && !(self.head_builtin && self.n == 1) {
-            match mint_held(program_table::job_region_pages(
-                &Program::FeedRelay.manifest(),
-                false,
-            )) {
-                Some(minted) => {
-                    self.relay = Some(Relay {
-                        minted,
-                        label: 0,
-                        tcb: 0,
-                    });
-                }
-                None => {
-                    for m in self.mints.iter().rev().flatten() {
-                        release_region(m.region);
-                    }
-                    for slot in self.mems.iter().rev().flatten() {
-                        release_region(*slot);
-                    }
-                    give_back_words(&self.argvs, &self.sets, true);
-                    close_line_files(&mut self.sink, &mut self.source, &mut self.diag_sink);
-                    release_pipeline(self.region, &self.pipes[..self.minted]);
-                    out_of_budget();
-                    return false;
-                }
-            }
+        if !self.mint_relay_region() {
+            return false;
         }
         // **Each declaring stage gets a private badged copy of the exit endpoint**: its second
         // stream and its death both arrive there, and the badge tells the drain which stage a
@@ -559,6 +534,36 @@ impl<'a> RunningLine<'a> {
             return false;
         }
         true
+    }
+
+    /// Mint the relay region after the stage regions, so a fed line's head can run through it, or
+    /// give back what the line carved and say the budget ran out.
+    fn mint_relay_region(&mut self) -> bool {
+        if !(self.head_builtin || self.source.is_some()) || (self.head_builtin && self.n == 1) {
+            return true;
+        }
+        if let Some(minted) = mint_held(program_table::job_region_pages(
+            &Program::FeedRelay.manifest(),
+            false,
+        )) {
+            self.relay = Some(Relay {
+                minted,
+                label: 0,
+                tcb: 0,
+            });
+            return true;
+        }
+        for m in self.mints.iter().rev().flatten() {
+            release_region(m.region);
+        }
+        for slot in self.mems.iter().rev().flatten() {
+            release_region(*slot);
+        }
+        give_back_words(&self.argvs, &self.sets, true);
+        close_line_files(&mut self.sink, &mut self.source, &mut self.diag_sink);
+        release_pipeline(self.region, &self.pipes[..self.minted]);
+        out_of_budget();
+        false
     }
 
     /// The `(label, badge)` pair of each declaring stage spawned before `limit`.
@@ -681,30 +686,31 @@ impl<'a> RunningLine<'a> {
         // The shell as the producer, in either of its two shapes. Both run after every reader
         // exists, through the relay, and the source file is closed whatever the relay does.
         if self.relay.is_some() {
-            let relay_label = self.relay.as_ref().map_or(0, |relay| relay.label);
-            let relay_in = if self.head_builtin {
-                self.pipes[self.n - 1]
-            } else {
-                self.pipes[self.n]
+            let aborted = {
+                let relay_label = self.relay.as_ref().map_or(0, |relay| relay.label);
+                let relay_in = if self.head_builtin {
+                    self.pipes[self.n - 1]
+                } else {
+                    self.pipes[self.n]
+                };
+                let mut w = RelayWriter {
+                    relay_in,
+                    exit: self.exit,
+                    relay_label,
+                    labels: self.labels,
+                    buf: [0; moho_abi::byte_sink::MAXIMUM_INLINE_BYTES],
+                    n: 0,
+                    stopped: false,
+                    aborted: false,
+                };
+                w.start();
+                if self.head_builtin {
+                    feed(self.nav, self.l.stages()[0], &mut w);
+                } else if let Some(f) = &mut self.source {
+                    f.stream_into(&mut w);
+                }
+                w.aborted()
             };
-            let mut w = RelayWriter {
-                relay_in,
-                exit: self.exit,
-                relay_label,
-                labels: self.labels,
-                buf: [0; moho_abi::byte_sink::MAXIMUM_INLINE_BYTES],
-                n: 0,
-                stopped: false,
-                aborted: false,
-            };
-            w.start();
-            if self.head_builtin {
-                feed(self.nav, self.l.stages()[0], &mut w);
-            } else if let Some(f) = &mut self.source {
-                f.stream_into(&mut w);
-            }
-            let aborted = w.aborted();
-            drop(w);
             if aborted {
                 self.abort_feed();
             }
