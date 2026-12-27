@@ -585,30 +585,30 @@ mod tests {
 
     #[test]
     fn pet_and_reset_soon_write_the_armed_window() {
-        let mut window = [0u32; 1024];
-        let pointer = window.as_mut_ptr() as usize;
+        let window = [const { Cell::new(0u32) }; 1024];
+        let pointer = window.as_ptr() as usize;
         BASE.store(pointer, Ordering::Relaxed);
         pet();
-        assert_eq!(window[INTERRUPT_CLEAR_REGISTER as usize / 4], 1);
-        assert_eq!(window[LOCK_REGISTER as usize / 4], !UNLOCK_KEY);
+        assert_eq!(window[INTERRUPT_CLEAR_REGISTER as usize / 4].get(), 1);
+        assert_eq!(window[LOCK_REGISTER as usize / 4].get(), !UNLOCK_KEY);
         assert_eq!(BASE.load(Ordering::Relaxed), pointer);
 
-        window.fill(0);
+        window.iter().for_each(|word| word.set(0));
         reset_soon();
         assert_eq!(BASE.load(Ordering::Relaxed), 0);
         assert_eq!(
-            window[RELOAD_COUNT_REGISTER as usize / 4],
+            window[RELOAD_COUNT_REGISTER as usize / 4].get(),
             jh7110_watchdog::load_for(END_SECONDS, CORE_CLOCK_HERTZ).unwrap()
         );
         assert_eq!(
-            window[CONTROL_REGISTER as usize / 4],
+            window[CONTROL_REGISTER as usize / 4].get(),
             CONTROL_ENABLE | CONTROL_RESET_ENABLE
         );
-        assert_eq!(window[LOCK_REGISTER as usize / 4], !UNLOCK_KEY);
+        assert_eq!(window[LOCK_REGISTER as usize / 4].get(), !UNLOCK_KEY);
 
-        window.fill(0);
+        window.iter().for_each(|word| word.set(0));
         pet();
         reset_soon();
-        assert!(window.iter().all(|&word| word == 0));
+        assert!(window.iter().all(|word| word.get() == 0));
     }
 }
