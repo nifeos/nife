@@ -477,8 +477,8 @@ impl<'a> RunningLine<'a> {
         for slot in self.diags.iter().flatten() {
             capability_delete(*slot);
         }
+        let (mut pairs, mut count) = self.declarer_pairs(i);
         if let Some(f) = &mut self.diag_sink {
-            let (mut pairs, mut count) = self.declarer_pairs(i);
             // The service refuses with these words before it builds anything, and sends no end of
             // stream; a stage it did try to build owed one (nifeos/nife#5393).
             let built = answer != spawn_protocol::SPAWN_CHILD_BELOW_ROOT
