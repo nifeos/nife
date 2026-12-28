@@ -60,7 +60,7 @@ pub fn spawn<F: FnOnce() + Send + 'static>(f: F) -> Option<ThreadId> {
 /// thread a space the registry newly owns. Name provisional.
 ///
 /// Name: provisional, minted 2026-12-27 (UTC) by lane/5360-el0-program-coverage.
-#[cfg_attr(not(feature = "coverage"), allow(dead_code))]
+#[cfg(feature = "coverage")]
 pub(crate) fn adopt_borrowed_address_space(bound: crate::user::BoundSpace) {
     let current = current_thread_id();
     {
@@ -81,7 +81,7 @@ pub(crate) fn adopt_borrowed_address_space(bound: crate::user::BoundSpace) {
 /// with `args`**, borrowing the space until it exits. Name provisional.
 ///
 /// Name: provisional, minted 2026-12-27 (UTC) by lane/5360-el0-program-coverage.
-#[cfg_attr(not(feature = "coverage"), allow(dead_code))]
+#[cfg(feature = "coverage")]
 pub(crate) fn spawn_dump_thread(
     space: u64,
     entry: u64,

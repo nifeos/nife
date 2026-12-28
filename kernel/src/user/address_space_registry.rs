@@ -185,6 +185,7 @@ pub fn user_address_space_create(region: u64) -> Result<u64, moho_abi::Error> {
         thread_pages_made: 0,
         thread_pages_in_use: 0,
         live: false,
+        #[cfg(feature = "coverage")]
         instrumented: false,
     };
 
@@ -358,7 +359,7 @@ pub(crate) fn give_back_thread_page(name: u64, slot: u8) {
 /// resolve, else the marker flag `map_segments_in_band` recorded. Provisional name.
 ///
 /// Name: provisional, minted 2026-12-27 (UTC) by lane/5360-el0-program-coverage.
-#[cfg_attr(not(feature = "coverage"), allow(dead_code))]
+#[cfg(feature = "coverage")]
 pub(crate) fn space_is_instrumented(name: u64) -> bool {
     USER_SPACES
         .lock()
@@ -370,7 +371,7 @@ pub(crate) fn space_is_instrumented(name: u64) -> bool {
 /// not resolve or the space has no holder. Provisional name.
 ///
 /// Name: provisional, minted 2026-12-27 (UTC) by lane/5360-el0-program-coverage.
-#[cfg_attr(not(feature = "coverage"), allow(dead_code))]
+#[cfg(feature = "coverage")]
 pub(crate) fn bound_space_copy(name: u64) -> Option<BoundSpace> {
     let spaces = USER_SPACES.lock();
     let entry = spaces.get(space_entry(name))?;
@@ -504,6 +505,7 @@ mod tests {
                 thread_pages_made: 0,
                 thread_pages_in_use: 0,
                 live: false,
+                #[cfg(feature = "coverage")]
                 instrumented: false,
             },
             bound: None,

@@ -62,7 +62,7 @@ pub struct AddressSpace {
     /// **Whether this space's image carries the coverage marker** (milestone 781 (measure kernel and service coverage under QEMU), part 2): set by
     /// `map_segments_in_band` when a segment holds `coverage_wire::MARKER`, and read by the dump at
     /// the end of the boot. Provisional field name.
-    #[cfg_attr(not(feature = "coverage"), allow(dead_code))]
+    #[cfg(feature = "coverage")]
     pub(super) instrumented: bool,
 }
 
@@ -142,6 +142,7 @@ impl AddressSpace {
             thread_pages_made: 0,
             thread_pages_in_use: 0,
             live: false,
+            #[cfg(feature = "coverage")]
             instrumented: false,
         };
 

@@ -57,7 +57,7 @@ pub(super) struct ProcessPage {
     thread_pages_to_give_back: u16,
     /// **The first member's entry and stack pointer for the coverage dump**, recorded once when
     /// its entry is configured. Provisional field name.
-    #[cfg_attr(not(feature = "coverage"), allow(dead_code))]
+    #[cfg(feature = "coverage")]
     first_entry: Option<(u64, u64)>,
 }
 
@@ -112,6 +112,7 @@ pub fn create_process_from(region: u64, space: u64) -> Result<ProcessId, moho_ab
                 ended: false,
                 ended_by: [0; 3],
                 thread_pages_to_give_back: 0,
+                #[cfg(feature = "coverage")]
                 first_entry: None,
             });
             crate::thread::write_empty_capability_table(table_at(phys).cast_mut());
@@ -218,6 +219,7 @@ pub(super) fn join(
 /// process has one member and has none recorded yet. Provisional name.
 ///
 /// Name: provisional, minted 2026-12-27 (UTC) by lane/5360-el0-program-coverage.
+#[cfg(feature = "coverage")]
 pub(super) fn record_first_entry(
     sched: &IpcTables,
     pid: ProcessId,
@@ -235,7 +237,7 @@ pub(super) fn record_first_entry(
 /// **The first member's entry and stack pointer**, when one was recorded. Provisional name.
 ///
 /// Name: provisional, minted 2026-12-27 (UTC) by lane/5360-el0-program-coverage.
-#[cfg_attr(not(feature = "coverage"), allow(dead_code))]
+#[cfg(feature = "coverage")]
 pub(super) fn first_entry_of(sched: &IpcTables, pid: ProcessId) -> Option<(u64, u64)> {
     process_of(sched, pid).and_then(|process| process.first_entry)
 }
@@ -579,26 +581,21 @@ fn reap_corpse_around(
     let Some(sched) = guard.as_mut() else {
         return;
     };
-    let (space, stack, page, releases_space) = match sched.threads.get_mut(prev) {
+    let (space, stack, page) = match sched.threads.get_mut(prev) {
         Some(t) => {
             t.being_reaped = true;
-            (
-                t.space.take(),
-                t.stack.take(),
-                t.thread_page.take(),
-                t.releases_space_on_reap,
-            )
+            (t.space.take(), t.stack.take(), t.thread_page.take())
         }
         None => return,
     };
     // A member of a process does not hold its space; the process gives it up with its last member.
     let space = if sched.threads.get(prev).is_some_and(|t| t.process.is_some()) {
         leave(sched, prev)
-    } else if releases_space {
-        space.map(|bound| bound.name())
     } else {
-        None
+        space.map(|bound| bound.name())
     };
+    #[cfg(feature = "coverage")]
+    let space = space.filter(|_| sched.threads.get(prev).is_none_or(|t| t.releases_space_on_reap));
     drop(guard);
     between();
 

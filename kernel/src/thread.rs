@@ -392,6 +392,7 @@ pub struct Thread {
     /// 781, part 2). True for every ordinary thread, false for a coverage dump thread that borrows
     /// a live program's space and must drop its copy without removing the owner's entry.
     /// Provisional field name.
+    #[cfg(feature = "coverage")]
     pub(crate) releases_space_on_reap: bool, // [T]
 
     // The capability table is not a field: it lives past this struct in the same page, behind its
@@ -826,6 +827,7 @@ impl Thread {
             context: core::ptr::null_mut(),
             stack: None,
             space: None,
+            #[cfg(feature = "coverage")]
             releases_space_on_reap: true,
             mailbox: [0; 5],
             call: CallId::FIRST,
@@ -885,6 +887,7 @@ impl Thread {
                 context: core::ptr::null_mut(),
                 stack: None,
                 space: None,
+                #[cfg(feature = "coverage")]
                 releases_space_on_reap: true,
                 mailbox: [0; 5],
                 call: CallId::FIRST,
@@ -1013,6 +1016,7 @@ impl Thread {
                 context,
                 stack: Some(stack),
                 space: None, // a kernel thread until it calls `user::exec`
+                #[cfg(feature = "coverage")]
                 releases_space_on_reap: true,
                 mailbox: [0; 5],
                 call: CallId::FIRST,
@@ -1064,6 +1068,7 @@ impl Thread {
             context: core::ptr::null_mut(),
             stack: None,
             space: None,
+            #[cfg(feature = "coverage")]
             releases_space_on_reap: true,
             mailbox: [0; 5],
             call: CallId::FIRST,

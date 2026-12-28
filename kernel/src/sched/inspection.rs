@@ -143,7 +143,7 @@ pub fn current() -> ThreadId {
 /// end of the boot. Name provisional.
 ///
 /// Name: provisional, minted 2026-12-27 (UTC) by lane/5360-el0-program-coverage.
-#[cfg_attr(not(feature = "coverage"), allow(dead_code))]
+#[cfg(feature = "coverage")]
 pub(crate) fn record_current_entry(entry: u64, user_sp: u64) {
     let mut guard = IPC_TABLES.lock();
     let Some(sched) = guard.as_mut() else {
@@ -161,7 +161,7 @@ pub(crate) fn record_current_entry(entry: u64, user_sp: u64) {
 /// **One live instrumented program to dump at the end of the boot.**
 ///
 /// Name: provisional, minted 2026-12-27 (UTC) by lane/5360-el0-program-coverage.
-#[cfg_attr(not(feature = "coverage"), allow(dead_code))]
+#[cfg(feature = "coverage")]
 pub(crate) struct ProgramDumpTarget {
     /// The registry name of the space to enter.
     pub space: u64,
@@ -177,6 +177,7 @@ pub(crate) struct ProgramDumpTarget {
     pub process: Option<ProcessId>,
 }
 
+#[cfg(feature = "coverage")]
 fn thread_is_active(thread: &Thread) -> bool {
     matches!(
         thread.handshake.state,
@@ -188,7 +189,7 @@ fn thread_is_active(thread: &Thread) -> bool {
 /// once. Name provisional.
 ///
 /// Name: provisional, minted 2026-12-27 (UTC) by lane/5360-el0-program-coverage.
-#[cfg_attr(not(feature = "coverage"), allow(dead_code))]
+#[cfg(feature = "coverage")]
 pub(crate) fn next_program_dump_target(from: usize) -> Option<(usize, ProgramDumpTarget)> {
     let guard = IPC_TABLES.lock();
     let sched = guard.as_ref()?;
@@ -248,7 +249,7 @@ pub(crate) fn next_program_dump_target(from: usize) -> Option<(usize, ProgramDum
 /// **The next active member of `pid` at slot `from` or later.** Name provisional.
 ///
 /// Name: provisional, minted 2026-12-27 (UTC) by lane/5360-el0-program-coverage.
-#[cfg_attr(not(feature = "coverage"), allow(dead_code))]
+#[cfg(feature = "coverage")]
 pub(crate) fn next_process_member(pid: ProcessId, from: usize) -> Option<(usize, ThreadId)> {
     let guard = IPC_TABLES.lock();
     let sched = guard.as_ref()?;
@@ -262,7 +263,7 @@ pub(crate) fn next_process_member(pid: ProcessId, from: usize) -> Option<(usize,
 /// **Whether thread `tid` is gone or has ended.** Name provisional.
 ///
 /// Name: provisional, minted 2026-12-27 (UTC) by lane/5360-el0-program-coverage.
-#[cfg_attr(not(feature = "coverage"), allow(dead_code))]
+#[cfg(feature = "coverage")]
 pub(crate) fn thread_has_finished(tid: ThreadId) -> bool {
     let guard = IPC_TABLES.lock();
     let Some(sched) = guard.as_ref() else {
