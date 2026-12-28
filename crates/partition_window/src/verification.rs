@@ -3,11 +3,11 @@
 //! Name: provisional, minted 2026-10-25 (UTC) by lane crates-stand-alone-cuts, when the device-tree
 //! walk and the process layout left the driver crates.
 
-use super::{SECTORS_PER_BLOCK, Window};
+use crate::{SECTORS_PER_BLOCK, Window};
 
 /// No block request the server translates reaches a sector outside its window.
 ///
-/// Falsification: replayable `falsifications/designware_mobile_storage.proofs.a_served_block_never_leaves_its_window.patch`
+/// Falsification: replayable `falsifications/verification.a_served_block_never_leaves_its_window.patch`
 #[kani::proof]
 fn a_served_block_never_leaves_its_window() {
     let w = Window {
