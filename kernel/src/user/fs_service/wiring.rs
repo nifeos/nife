@@ -7,6 +7,7 @@
 //! the file.
 
 use driver_process_contract::device_hand_off::BlockDriverRole;
+use driver_process_contract::non_volatile_memory_express::DATA_PARTITION_BADGE;
 use memory_address_kinds::PhysicalMemoryAddress;
 
 use super::*;
@@ -103,17 +104,19 @@ fn wire_servers(
     // The NVMe arm is for a machine with no virtio block device at all (an installed system), so
     // it tests device 0, not device 1: a boot with one virtio disk and an NVMe controller must not
     // hand the FS server a disk with no filesystem on it.
-    let (blk_ep, blk_ready, blk_shared) = match crate::virtual_io::find_block_device_n(1) {
+    let (blk_ep, blk_ready, blk_shared, blk_badge) = match crate::virtual_io::find_block_device_n(1)
+    {
         Some(dev) => {
             let (ep, ready, shared) = spawn_block_server(blk_image, dev)?;
-            (ep, Some(ready), shared)
+            (ep, Some(ready), shared, 0)
         }
         // Only when the boot came from that disk: RedoxFS writes on mount, so a stick booted on an
         // installed machine must not mount it (`boot_slot::medium`, calef, PR #1652, 2026-10-04).
         None if crate::virtual_io::find_block_device_n(0).is_none()
             && crate::memory::booted_from_nvme() =>
         {
-            nvme_disk()?
+            let (ep, ready, shared) = nvme_disk()?;
+            (ep, ready, shared, DATA_PARTITION_BADGE)
         }
         None => return None,
     };
@@ -135,6 +138,7 @@ fn wire_servers(
         FsServer {
             slot: 0,
             blk_ep,
+            blk_badge,
             blk_shared,
             file_ep,
             file_shared,
@@ -151,10 +155,9 @@ fn wire_servers(
 
 /// The NVMe disk, when this machine has no virtio one: what an installed system boots through.
 /// Returns its request endpoint, its readiness endpoint if still undrained, and its transfer
-/// region. `None` when there is no NVMe controller.
-///
-/// BUGS: the FS server is given the whole disk, not the Moho data partition, so it can address the
-/// EFI system partition and the table. See nifeos/record:notes/fs-server/kernel-wiring.md.
+/// region. `None` when there is no NVMe controller. The FS server calls the endpoint with
+/// [`DATA_PARTITION_BADGE`], so it sees the Moho data partition as the whole device, not the
+/// whole disk.
 fn nvme_disk() -> Option<(RendezvousId, Option<RendezvousId>, u64)> {
     let image = crate::user::program("non_volatile_memory_express")?;
     let wiring = crate::user::non_volatile_memory_express_service::ensure(image)?;
@@ -333,6 +336,9 @@ pub(super) struct FsServer {
     /// FS server a boot can start, so the high-water instrument covers all of them.
     pub(super) slot: usize,
     pub(super) blk_ep: RendezvousId,
+    /// The badge slot 1's block endpoint capability carries. The NVMe arm passes
+    /// [`DATA_PARTITION_BADGE`]; every virtio and crash-test server is unbadged.
+    pub(super) blk_badge: u64,
     pub(super) blk_shared: u64,
     pub(super) file_ep: RendezvousId,
     pub(super) file_shared: u64,
@@ -447,9 +453,9 @@ pub(super) fn spawn_fs_server(fs_server_image: &'static [u8], cfg: FsServer) {
         }
         let mut granted = [
             memory_region_capability(budget), // slot 0: the heap's untyped budget
-            rendezvous_capability(cfg.blk_ep, Rights::WRITE), // slot 1: CALL the block server
+            rendezvous_capability_badged(cfg.blk_ep, Rights::WRITE, cfg.blk_badge), // slot 1: CALL the block server
             rendezvous_capability(cfg.file_ep, Rights::READ), // slot 2: RECEIVE file requests
-            rendezvous_capability(cfg.ready, Rights::WRITE), // slot 3: signal readiness once
+            rendezvous_capability(cfg.ready, Rights::WRITE),  // slot 3: signal readiness once
             // Slot 4, only when there is a clock page: the wall clock, read-only.
             memory_region_capability(0),
         ];

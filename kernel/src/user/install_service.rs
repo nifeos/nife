@@ -169,9 +169,9 @@ pub(crate) fn offer() {
 /// installed disk and the progenitor is built: as late as a machine with no person can check. The
 /// write is `system_installer`'s [`ROLE_CONFIRM`], holding the report endpoint, the disk's `blk`
 /// endpoint badged with its own transfer window (`driver_process_contract::non_volatile_memory_express::INSTALLER_WINDOW`),
-/// that window, and a map budget; no entropy and no boot file. A `blk` endpoint is the whole disk,
-/// as `system_installer`'s `BUGS` records. What it writes is the partition table, which the
-/// filesystem server never reads after mounting, so the two never contend for a block. See
+/// that window, and a map budget; no entropy and no boot file. A `blk` endpoint here is the whole
+/// disk, because the installer writes the partition table. What it writes is the partition table,
+/// which the filesystem server never reads after mounting, so the two never contend for a block. See
 /// nifeos/record:notes/boot-slots.md.
 pub(crate) fn confirm() {
     let Some(slot) = crate::memory::boot_slot() else {

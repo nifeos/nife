@@ -223,6 +223,7 @@ pub(super) fn start_tree(
     pages.drop();
     capability_delete(endpoints.control);
     capability_delete(endpoints.request);
+    capability_delete(endpoints.data_partition);
     let ready = built.is_some_and(|supervised| {
         await_reports(
             spawn_endpoint,
@@ -274,6 +275,9 @@ fn verdict(w0: u64, [w1, w2]: [u64; 2]) -> Option<bool> {
 struct Endpoints {
     /// The disk's requests: the data plane receives, every client calls.
     request: u64,
+    /// The disk's requests badged [`contract::DATA_PARTITION_BADGE`]: the file server calls this,
+    /// so it sees the Moho data partition as the whole device and nothing else.
+    data_partition: u64,
     /// The admin process's control: it receives, the data plane asks for its queue pair.
     control: u64,
     /// The file service's, which its clients call.
@@ -290,8 +294,10 @@ impl Endpoints {
                 moho_abi::object_type::RENDEZVOUS,
             ))
         };
+        let request = rendezvous();
         Self {
-            request: rendezvous(),
+            request,
+            data_partition: must(badged(request, contract::DATA_PARTITION_BADGE)),
             control: rendezvous(),
             file: rendezvous(),
             disk_tree: rendezvous(),
@@ -317,7 +323,7 @@ impl Endpoints {
                 (doorbells, device),
             ],
             file_system: [
-                (self.request, WRITE | GRANT),
+                (self.data_partition, WRITE | GRANT),
                 (self.file, READ | GRANT),
                 (pages.file_system_window, device),
                 (g.fs_page, WRITE | GRANT),
