@@ -186,7 +186,7 @@ fn start_supervised(program: Program, e: Endowment, foreground: bool) -> Option<
             sink: false,
             source: false,
             // A supervised job reports through the shared frame, not through a stream, and neither
-            // demonstrator declares a second one. `OutputDeclaration::Silent` and a diagnostic rendezvous
+            // demonstrator declares a second one. `OutputDeclaration::Silent` and a diagnostics slot
             // would be a contradiction the manifest can already refuse.
             diagnostics: false,
             // Neither demonstrator declares a directory either, and a supervised job is built out of

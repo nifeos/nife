@@ -131,7 +131,8 @@ pub(crate) fn uefi_kernel(features: Option<&str>) -> Option<String> {
 }
 
 /// **Write `built` to `stripped` without its DWARF or symbol table**, or say why not. Shared by the tree's own
-/// image and `base-image`, so the kernel a slot holds is stripped by one routine.
+/// image and `base-packages`. `base-image` does not strip: it checks the
+/// kernel member it takes from the package.
 pub(crate) fn strip_kernel(built: &std::path::Path, stripped: &std::path::Path) -> Option<()> {
     let bytes = match crate::inspect::read_stripped(&built.display().to_string()) {
         Ok(b) => b,
@@ -156,8 +157,9 @@ pub(crate) fn strip_kernel(built: &std::path::Path, stripped: &std::path::Path) 
 /// `bench_driver_under_test` counts one driver as bench-proven before its run, and no release or
 /// distribution image may carry it. Such a kernel holds `BENCH_BUILD_MARKER` in its read-only data,
 /// which stripping leaves alone, so the check reads the bytes that would ship rather than trusting
-/// the feature list the build was asked for. Every release kernel passes through [`strip_kernel`],
-/// and `base-image` calls this on the kernel it composes in either profile.
+/// the feature list the build was asked for. Every release kernel passes through [`strip_kernel`];
+/// `base-packages` strips and checks the kernel when it builds the package, and `base-image` checks
+/// the kernel member it takes from the package.
 ///
 /// Name: provisional, minted 2026-12-10 (UTC) by lane/bench-driver-under-test.
 pub(crate) fn refuse_a_bench_build(kernel: &[u8]) -> Result<(), String> {
@@ -510,6 +512,9 @@ fn uefi_serial_transcript_holds(transcript: &str) -> bool {
             ok = false;
         }
     }
+    // The verdict must be green and not merely present, or `script/test` exits 0 over a boot
+    // that reported a failed self-test.
+    ok &= crate::boot_check::self_test_verdict_is_green("uefi-boot", transcript);
     ok &= !screen_was_distrusted(transcript);
     if transcript.contains("rsdp 0x0") {
         eprintln!("uefi-boot: the kernel was handed a zero ACPI root pointer, which is PVH's tell");
@@ -903,6 +908,7 @@ fn prepare_uefi_test() -> bool {
     // archive `test` packs. Switching to and from any other boot recompiles `components`, since
     // cargo fingerprints features. See `CONFINEMENT_ATTACKERS`.
     crate::CONFINEMENT_ATTACKERS.store(true, std::sync::atomic::Ordering::Relaxed);
+    crate::archive::PACKS_TEST_PROGRAMS.store(true, std::sync::atomic::Ordering::Relaxed);
     // **The OVMF runner attaches one block fixture, not the PVH runner's five**
     // (helpers/qemu-uefi-x86_64.sh, BUGS), so the test image built for this boot must not grade
     // the roster against five. The `x86_64` leg sets this for the PVH suite; the rebuild between
@@ -1235,6 +1241,34 @@ mod tests {
             text.lines().any(|l| l == super::UEFI_SCREEN_ANSWER),
             "{text}"
         );
+    }
+
+    /// A transcript holding every line [`super::uefi_serial_transcript_holds`] requires, plus one
+    /// verdict line with `tail` after the head.
+    fn tour_transcript(tail: &str) -> String {
+        let head = serial_console::HEADS.self_test();
+        format!(
+            "{head}{tail}\n\
+             nife: handing the system to the userspace progenitor.\n\
+             (xsdt)\n\
+             pci         : ecam at 0x100000000\n\
+             smp: 2 core(s) online\n\
+             device interrupt : pit interrupt 0 -> gsi 2\n\
+             1280x800 pixels of it at scale 1 served by framebuffer_driver, a 91x30 terminal on it\n"
+        )
+    }
+
+    /// **The UEFI transcript's self-test verdict must be green, not merely present**: a green
+    /// verdict passes the transcript's own check and a red one fails it.
+    #[test]
+    fn a_red_self_test_verdict_fails_the_uefi_transcript() {
+        let n = boot_ladder::verdict::SELF_TEST_CHECK_COUNT;
+        assert!(super::uefi_serial_transcript_holds(&tour_transcript(
+            &format!("v1 {n} of {n} passed")
+        )));
+        assert!(!super::uefi_serial_transcript_holds(&tour_transcript(
+            &format!("v1 {} of {n} passed, 1 FAILED: timer", n - 1)
+        )));
     }
 
     /// **A kernel carrying the bench-build marker is refused, and one without it passes**, as

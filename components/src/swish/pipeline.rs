@@ -5,7 +5,8 @@
 //!
 //! Every stage of a pipeline is held the way a plain job is held (milestone 933 (every job is built the way a supervised job is)): its region comes
 //! from this shell's budget, its output, fault and death arrive on the exit endpoint, and its
-//! pages go back when the shell collects it.
+//! pages go back when the shell collects it. A stage whose `2>` stream the line backs gets its
+//! own badged copy of that endpoint, so its diagnostics and its death both arrive there.
 //!
 //! # BUGS
 //!
@@ -13,14 +14,20 @@
 //!   which no `^C` reaches.
 //! - No shipped program declares `writes_while_reading: true`, so no gate exercises the quiet-tail
 //!   drain.
-//! - A stage that faults before it ends its `2>` stream holds the prompt in the diagnostics drain,
-//!   tracked by nifeos/nife#5383.
-//! - A stage that faults while the shell is still feeding it (a builtin's output or a `<` file)
-//!   holds the prompt in that send, because the shell reads the exit endpoint only after it has fed
-//!   the line, tracked by nifeos/nife#5385.
+//! - A fed line holds a 60-page relay region beside its stages, and its relay's death arrives on
+//!   the exit endpoint under the relay's own label.
+//! - A stage that writes output while the shell is still feeding the line loses it, because
+//!   `wait_ready` and `drain_diagnostics` receive and discard messages that are not theirs.
+//! - The shell refuses `2>` on a line that names `feed_relay`, whose second slot is its forwarding
+//!   endpoint. Another program that read input and declared a second stream would block a
+//!   shell-fed line in the diagnostics drain; none exists.
+//! - A line the shell feeds also holds the pipe region and the 60-page relay (128 pages for one
+//!   `wc`), so a slice below 174 refuses it by name.
 //!
 //! Name: provisional 2026-10-11 (UTC), milestone 844's lane. calef deferred every module name
 //! in §273 to a name-ratification pass.
+
+use program_table::relay;
 
 use super::*;
 
@@ -31,6 +38,12 @@ use super::*;
 /// when the pipeline is over: only that frees the rendezvous, which turns a blocked producer's
 /// `SEND` into `moho_abi::Error::Gone` (notes/pipes.md, "SIGPIPE").
 const PIPE_REGION_PAGES: u64 = 8;
+
+/// **The top bit of a declaring stage's diagnostic badge**, which no job label reaches: each
+/// declaring stage gets a badged copy of the shell's exit endpoint, badged with
+/// `DIAGNOSTIC_BADGE_BASE | (i as u64 + 1)`, so the drain can attribute its second stream and its
+/// death without counting any declarer twice.
+const DIAGNOSTIC_BADGE_BASE: u64 = 1 << 63;
 
 /// **Run a line that has operators on it.**
 ///
@@ -52,7 +65,8 @@ pub(super) fn pipeline(nav: &mut Nav, l: Line<'_>) {
         },
         None => None,
     };
-    // `2>` names one destination for the line: one diagnostic rendezvous serves every declarer.
+    // `2>` names one destination file for the line: each declaring stage writes to its own badged
+    // copy of the shell's exit endpoint and the shell drains them into that file.
     let diag_file = match l.diagnostics() {
         Some(t) => match grant_plan::output_file_grant(t, &holdings(nav)) {
             Ok(g) => Some((g, l.diagnostics_mode())),
@@ -149,6 +163,15 @@ pub(super) fn run_pipeline(
 ) {
     let n = l.stage_count();
 
+    // A relay's second slot is its forwarding endpoint and not a `2>` stream, so a line that names
+    // `feed_relay` refuses `2>` before any file is opened.
+    if diag_file.is_some() && rows[..n].contains(&Some(Program::FeedRelay)) {
+        print(b"  ");
+        print(Error::NoDiagnosticStream.message().as_bytes());
+        print(b"\n");
+        return;
+    }
+
     // This shell can be at one end of a chain, never both. Checked before the files are opened:
     // a `>` truncates, and a line that will not run must not have emptied a file.
     if let Err(r) = grant_plan::check_chain(inp.is_some() || head_builtin, &plans[..n]) {
@@ -161,8 +184,14 @@ pub(super) fn run_pipeline(
     // line's room in an isolated child, and the child refuses a line whose stages need more than
     // its slice before opening any file.
     let mut region_pages = [0u64; line::MAXIMUM_STAGES];
-    let Some(needs) = line_hold_pages(l, &plans[..n], &rows[..n], head_builtin, &mut region_pages)
-    else {
+    let Some(needs) = line_hold_pages(
+        l,
+        &plans[..n],
+        &rows[..n],
+        head_builtin,
+        inp.is_some(),
+        &mut region_pages,
+    ) else {
         return;
     };
     if line_too_large_for_child(needs) {
@@ -174,16 +203,6 @@ pub(super) fn run_pipeline(
     else {
         return;
     };
-    // What [`drain_diagnostics`] counts end-of-stream messages against: only the stages whose
-    // second stream this shell backs. A `Diagnostics::Printed` stage's bytes never reach it.
-    let declarers = plans
-        .iter()
-        .take(n)
-        .filter(|p| {
-            p.as_ref()
-                .is_some_and(|e| matches!(e.diagnostics, line::Diagnostics::File(..)))
-        })
-        .count();
 
     // A builtin with a file on its output spawns nothing: both ends are this shell's.
     if head_builtin && n == 1 {
@@ -210,7 +229,6 @@ pub(super) fn run_pipeline(
         sink,
         source,
         diag_sink,
-        declarers,
         region_pages,
     ) else {
         return;
@@ -218,7 +236,17 @@ pub(super) fn run_pipeline(
     line.run();
 }
 
-/// One opened pipeline line's resources while its stages are spawned, drained and torn down.
+/// **The relay a fed line spawns around its head stage**, its held region and its label and
+/// `ThreadControlBlock` once spawned.
+struct Relay {
+    minted: Minted,
+    label: u64,
+    tcb: u64,
+}
+
+/// One opened pipeline line's resources while its stages are spawned, drained and torn down. Its
+/// pipe array is `line::MAXIMUM_STAGES + 1` wide: the joints, the relay's source to the head and
+/// the shell's own feed. A fed line carves the relay region after its stage regions.
 struct RunningLine<'a> {
     nav: &'a mut Nav,
     l: Line<'a>,
@@ -229,18 +257,20 @@ struct RunningLine<'a> {
     sink: Option<FileOut>,
     source: Option<FileIn>,
     diag_sink: Option<FileOut>,
-    declarers: usize,
     exit: u64,
     quiet_tail: bool,
     region: u64,
-    pipes: [u64; line::MAXIMUM_STAGES],
+    pipes: [u64; line::MAXIMUM_STAGES + 1],
     minted: usize,
     feed_pipe: Option<u64>,
+    relay: Option<Relay>,
+    pipeline_released: bool,
     region_pages: [u64; line::MAXIMUM_STAGES],
     argvs: [Option<Argv>; line::MAXIMUM_STAGES],
     sets: [Option<WordsGrant>; line::MAXIMUM_STAGES],
     mems: [Option<u64>; line::MAXIMUM_STAGES],
     mints: [Option<Minted>; line::MAXIMUM_STAGES],
+    diags: [Option<u64>; line::MAXIMUM_STAGES],
     labels: [u64; line::MAXIMUM_STAGES],
     tcbs: [u64; line::MAXIMUM_STAGES],
     fates: [Option<bool>; line::MAXIMUM_STAGES],
@@ -250,10 +280,11 @@ struct RunningLine<'a> {
 
 impl<'a> RunningLine<'a> {
     /// **Everything the line retypes for the session is carved before any region the line
-    /// returns**: the shared exit endpoint, the diagnostics endpoint when a stage declares one,
-    /// and the image window's page tables when a stage hears words. A page retyped after the pipe
-    /// region would leave it above what the line destroys, and a child's first `2>` line would
-    /// strand every region it carved.
+    /// returns**: the shared exit endpoint and the image window's page tables when a stage hears
+    /// words. Each declaring stage gets a badged copy of the exit endpoint in
+    /// [`RunningLine::carve`], and the line carves no session diagnostic endpoint page. A page
+    /// retyped after the pipe region would leave it above what the line destroys, and a child's
+    /// first `2>` line would strand every region it carved.
     #[allow(clippy::too_many_arguments)]
     fn start(
         nav: &'a mut Nav,
@@ -265,7 +296,6 @@ impl<'a> RunningLine<'a> {
         mut sink: Option<FileOut>,
         mut source: Option<FileIn>,
         mut diag_sink: Option<FileOut>,
-        declarers: usize,
         region_pages: [u64; line::MAXIMUM_STAGES],
     ) -> Option<RunningLine<'a>> {
         let Some(exit) = held::exit_endpoint() else {
@@ -273,11 +303,6 @@ impl<'a> RunningLine<'a> {
             out_of_budget();
             return None;
         };
-        if declarers > 0 && diag_rendezvous().is_none() {
-            close_line_files(&mut sink, &mut source, &mut diag_sink);
-            out_of_budget();
-            return None;
-        }
         if any_stage_hears_words(plans, head_builtin) && !prime_image_window() {
             close_line_files(&mut sink, &mut source, &mut diag_sink);
             out_of_budget();
@@ -289,7 +314,7 @@ impl<'a> RunningLine<'a> {
             && plans[n - 1]
                 .as_ref()
                 .is_some_and(|e| e.writes_while_reading);
-        let Some((region, pipes, minted)) = mint_pipes(n, source.is_some()) else {
+        let Some((region, pipes, minted)) = mint_pipes(n, head_builtin, source.is_some()) else {
             close_line_files(&mut sink, &mut source, &mut diag_sink);
             return None;
         };
@@ -304,18 +329,20 @@ impl<'a> RunningLine<'a> {
             sink,
             source,
             diag_sink,
-            declarers,
             exit,
             quiet_tail,
             region,
             pipes,
             minted,
             feed_pipe,
+            relay: None,
+            pipeline_released: false,
             region_pages,
             argvs: [None; line::MAXIMUM_STAGES],
             sets: [None; line::MAXIMUM_STAGES],
             mems: [None; line::MAXIMUM_STAGES],
             mints: [None; line::MAXIMUM_STAGES],
+            diags: [None; line::MAXIMUM_STAGES],
             labels: [0; line::MAXIMUM_STAGES],
             tcbs: [0; line::MAXIMUM_STAGES],
             fates: [None; line::MAXIMUM_STAGES],
@@ -330,6 +357,56 @@ impl<'a> RunningLine<'a> {
         if !self.carve() {
             return;
         }
+        if let Some(relay) = self.relay.take() {
+            let head_source = if self.head_builtin {
+                self.pipes[0]
+            } else {
+                self.pipes[self.n - 1]
+            };
+            let shell_feed = if self.head_builtin {
+                self.pipes[self.n - 1]
+            } else {
+                self.pipes[self.n]
+            };
+            match spawn_stage(
+                Program::FeedRelay,
+                0,
+                0,
+                false,
+                relay.minted,
+                None,
+                Some(shell_feed),
+                Some(head_source),
+                false,
+                None,
+                None,
+                None,
+            ) {
+                Ok((label, tcb)) => {
+                    self.relay = Some(Relay {
+                        minted: relay.minted,
+                        label,
+                        tcb,
+                    });
+                }
+                Err(_) => {
+                    self.release_pipes_once();
+                    for slot in self.diags.iter().flatten() {
+                        capability_delete(*slot);
+                    }
+                    close_line_files(&mut self.sink, &mut self.source, &mut self.diag_sink);
+                    release_region(relay.minted.region);
+                    for m in self.mints.iter().rev().flatten() {
+                        release_region(m.region);
+                    }
+                    for slot in self.mems.iter().rev().flatten() {
+                        release_region(*slot);
+                    }
+                    give_back_words(&self.argvs, &self.sets, true);
+                    return;
+                }
+            }
+        }
         let ends = StageEnds {
             pipes: &self.pipes,
             feed_pipe: self.feed_pipe,
@@ -343,6 +420,7 @@ impl<'a> RunningLine<'a> {
             &self.sets,
             &self.mems,
             &self.mints,
+            &mut self.diags,
             self.quiet_tail,
             &mut self.labels,
             &mut self.tcbs,
@@ -354,8 +432,10 @@ impl<'a> RunningLine<'a> {
         self.cleanup();
     }
 
-    /// Carve the line's argv, words and `--mem` regions and its stages' held regions, in reverse
-    /// release order. A refusal gives back what was carved, closes the files and says why.
+    /// Carve the line's argv, words and `--mem` regions, its stages' held regions and, after the
+    /// stage regions, its relay region when it feeds a head, in reverse release order, and one
+    /// badged copy of the shell's exit endpoint for each declaring stage. A refusal gives back what
+    /// was carved, closes the files and says why.
     fn carve(&mut self) -> bool {
         if let Err((prog, why)) = write_stage_words(
             self.l,
@@ -407,7 +487,106 @@ impl<'a> RunningLine<'a> {
             out_of_budget();
             return false;
         }
+        if !self.mint_relay_region() {
+            return false;
+        }
+        // **Each declaring stage gets a private badged copy of the exit endpoint**: its second
+        // stream and its death both arrive there, and the badge tells the drain which stage a
+        // message belongs to. A copy that cannot be made gives back everything the line carved.
+        let mut badge_failed = false;
+        for i in 0..self.n {
+            if i == 0 && self.head_builtin {
+                continue;
+            }
+            if self.plans[i].is_none() {
+                continue;
+            }
+            let declaring = self.plans[i]
+                .as_ref()
+                .is_some_and(|e| matches!(e.diagnostics, line::Diagnostics::File(..)));
+            if !declaring {
+                continue;
+            }
+            let slot = user_mode_runtime::badge(self.exit, DIAGNOSTIC_BADGE_BASE | (i as u64 + 1));
+            if slot < 0 {
+                badge_failed = true;
+                break;
+            }
+            self.diags[i] = Some(slot as u64);
+        }
+        if badge_failed {
+            for slot in self.diags.iter().flatten() {
+                capability_delete(*slot);
+            }
+            if let Some(relay) = self.relay.take() {
+                release_region(relay.minted.region);
+            }
+            for m in self.mints.iter().rev().flatten() {
+                release_region(m.region);
+            }
+            for slot in self.mems.iter().rev().flatten() {
+                release_region(*slot);
+            }
+            give_back_words(&self.argvs, &self.sets, true);
+            close_line_files(&mut self.sink, &mut self.source, &mut self.diag_sink);
+            release_pipeline(self.region, &self.pipes[..self.minted]);
+            out_of_budget();
+            return false;
+        }
         true
+    }
+
+    /// Mint the relay region after the stage regions, so a fed line's head can run through it, or
+    /// give back what the line carved and say the budget ran out.
+    fn mint_relay_region(&mut self) -> bool {
+        if !(self.head_builtin || self.source.is_some()) || (self.head_builtin && self.n == 1) {
+            return true;
+        }
+        if let Some(minted) = mint_held(program_table::job_region_pages(
+            &Program::FeedRelay.manifest(),
+            false,
+        )) {
+            self.relay = Some(Relay {
+                minted,
+                label: 0,
+                tcb: 0,
+            });
+            return true;
+        }
+        for m in self.mints.iter().rev().flatten() {
+            release_region(m.region);
+        }
+        for slot in self.mems.iter().rev().flatten() {
+            release_region(*slot);
+        }
+        give_back_words(&self.argvs, &self.sets, true);
+        close_line_files(&mut self.sink, &mut self.source, &mut self.diag_sink);
+        release_pipeline(self.region, &self.pipes[..self.minted]);
+        out_of_budget();
+        false
+    }
+
+    /// The `(label, badge)` pair of each declaring stage spawned before `limit`.
+    fn declarer_pairs(&self, limit: usize) -> ([(u64, u64); line::MAXIMUM_STAGES], usize) {
+        let mut pairs = [(0u64, 0u64); line::MAXIMUM_STAGES];
+        let mut count = 0usize;
+        for i in 0..limit {
+            if i == 0 && self.head_builtin {
+                continue;
+            }
+            if self.labels[i] == 0 {
+                continue;
+            }
+            let declaring = self.plans[i]
+                .as_ref()
+                .is_some_and(|e| matches!(e.diagnostics, line::Diagnostics::File(..)));
+            if !declaring {
+                continue;
+            }
+            pairs[count] = (self.labels[i], DIAGNOSTIC_BADGE_BASE | (i as u64 + 1));
+            count += 1;
+        }
+        (pairs, count)
     }
 
     /// Spawn failure at stage `i`: drain or close diagnostics, close the line's files, give back
@@ -416,17 +595,18 @@ impl<'a> RunningLine<'a> {
     fn spawn_failed(&mut self, i: usize, answer: u64) {
         // The pipeline's pipe region goes first, waking anything blocked on a producer; then the
         // diagnostics stream is drained or closed before any stage is awaited or collected.
-        release_pipeline(self.region, &self.pipes[..self.minted]);
+        self.release_pipes_once();
+        if let Some(relay) = self.relay.take() {
+            held::collect(relay.minted.region, relay.label);
+            process_builder::forget_thread_control_block(relay.tcb);
+        }
+        // Stages after the failed one never delegated their copies; the copies of the stages
+        // already spawned were deleted once each was delegated.
+        for slot in self.diags.iter().flatten() {
+            capability_delete(*slot);
+        }
+        let (mut pairs, mut count) = self.declarer_pairs(i);
         if let Some(f) = &mut self.diag_sink {
-            let mut count = self
-                .plans
-                .iter()
-                .take(i)
-                .filter(|p| {
-                    p.as_ref()
-                        .is_some_and(|e| matches!(e.diagnostics, line::Diagnostics::File(..)))
-                })
-                .count();
             // The service refuses with these words before it builds anything, and sends no end of
             // stream; a stage it did try to build owed one (nifeos/nife#5393).
             let built = answer != spawn_protocol::SPAWN_CHILD_BELOW_ROOT
@@ -437,10 +617,13 @@ impl<'a> RunningLine<'a> {
                     .as_ref()
                     .is_some_and(|e| matches!(e.diagnostics, line::Diagnostics::File(..)))
             {
+                // Its end of stream arrives on the delegated copy with this badge, and it has no
+                // job label to match.
+                pairs[count] = (0, DIAGNOSTIC_BADGE_BASE | (i as u64 + 1));
                 count += 1;
             }
             if count > 0 {
-                drain_diagnostics(f, count);
+                drain_diagnostics(self.exit, f, &pairs[..count]);
                 f.report();
             } else {
                 f.finish();
@@ -495,17 +678,41 @@ impl<'a> RunningLine<'a> {
     /// endpoint. Sets `cut_off` when the output ceiling ended the drain.
     fn drain(&mut self) {
         // Diagnostics first: in `date | wc`, draining the output first waits on `wc`, which waits on
-        // `date`, which is blocked sending on the diagnostic rendezvous.
+        // `date`, which is blocked sending on its badged copy of the exit endpoint.
+        let (pairs, count) = self.declarer_pairs(self.n);
         if let Some(f) = &mut self.diag_sink {
-            finish_diagnostics(f, self.declarers);
+            finish_diagnostics(self.exit, f, &pairs[..count]);
         }
-        // The shell as the producer, in either of its two shapes. Both run after every reader exists.
-        if self.head_builtin {
-            let mut w = SinkWriter::new(self.pipes[0]);
-            feed(self.nav, self.l.stages()[0], &mut w);
-        }
-        if let (Some(f), Some(p)) = (&mut self.source, self.feed_pipe) {
-            f.stream_into(p);
+        // The shell as the producer, in either of its two shapes. Both run after every reader
+        // exists, through the relay, and the source file is closed whatever the relay does.
+        if self.relay.is_some() {
+            let aborted = {
+                let relay_label = self.relay.as_ref().map_or(0, |relay| relay.label);
+                let relay_in = if self.head_builtin {
+                    self.pipes[self.n - 1]
+                } else {
+                    self.pipes[self.n]
+                };
+                let mut w = RelayWriter {
+                    relay_in,
+                    exit: self.exit,
+                    relay_label,
+                    labels: self.labels,
+                    buf: [0; moho_abi::byte_sink::MAXIMUM_INLINE_BYTES],
+                    n: 0,
+                    aborted: false,
+                };
+                w.start();
+                if self.head_builtin {
+                    feed(self.nav, self.l.stages()[0], &mut w);
+                } else if let Some(f) = &mut self.source {
+                    f.stream_into(&mut w);
+                }
+                w.aborted()
+            };
+            if aborted {
+                self.abort_feed();
+            }
         }
         let tail = self.n - 1;
         if self.quiet_tail {
@@ -558,10 +765,43 @@ impl<'a> RunningLine<'a> {
         }
     }
 
+    /// Release the pipe region once, waking anything blocked on a producer.
+    fn release_pipes_once(&mut self) {
+        if !self.pipeline_released {
+            release_pipeline(self.region, &self.pipes[..self.minted]);
+            self.pipeline_released = true;
+        }
+    }
+
+    /// End a feed the relay stopped: release the pipes and collect the relay, printing the fault
+    /// sentence when the relay itself faulted.
+    fn abort_feed(&mut self) {
+        self.release_pipes_once();
+        if let Some(relay) = self.relay.take() {
+            if held::stashed_death(relay.label) == Some(true) && !self.fault_reported {
+                failed();
+                print(swish::FAULTED_SENTENCE);
+                self.fault_reported = true;
+            }
+            held::collect(relay.minted.region, relay.label);
+            process_builder::forget_thread_control_block(relay.tcb);
+        }
+    }
+
     /// Release the pipes, await every spawned stage whose death was not heard, and collect each
     /// once in reverse order with its budget and TCB.
     fn cleanup(&mut self) {
-        release_pipeline(self.region, &self.pipes[..self.minted]);
+        self.release_pipes_once();
+        if let Some(relay) = self.relay.take() {
+            let fault = held::await_death(relay.label);
+            if fault && !self.fault_reported {
+                failed();
+                print(swish::FAULTED_SENTENCE);
+                self.fault_reported = true;
+            }
+            held::collect(relay.minted.region, relay.label);
+            process_builder::forget_thread_control_block(relay.tcb);
+        }
         let tail = self.n - 1;
         if self.mints[tail].is_some() && self.fates[tail].is_none() && !self.cut_off {
             let fault = held::await_death(self.labels[tail]);
@@ -607,6 +847,7 @@ fn line_hold_pages(
     plans: &[Option<Endowment>],
     rows: &[Option<Program>],
     head_builtin: bool,
+    head_input: bool,
     region_pages: &mut [u64; line::MAXIMUM_STAGES],
 ) -> Option<u64> {
     let n = l.stage_count();
@@ -628,6 +869,9 @@ fn line_hold_pages(
     }
     if !(head_builtin && n == 1) {
         needs += PIPE_REGION_PAGES;
+    }
+    if (head_builtin || head_input) && !(head_builtin && n == 1) {
+        needs += program_table::job_region_pages(&Program::FeedRelay.manifest(), false);
     }
     Some(needs)
 }
@@ -685,10 +929,11 @@ fn say_chain_refused(plans: &[Option<Endowment>], rows: &[Option<Program>], r: E
     print(b"\n");
 }
 
-/// Drain the `2>` file from the `declarers` stages that write to it, or close it when none do.
-fn finish_diagnostics(f: &mut FileOut, declarers: usize) {
-    if declarers > 0 {
-        drain_diagnostics(f, declarers);
+/// Drain the `2>` file from the `declarers` `(label, badge)` pairs that write to it, or close it
+/// when none do.
+fn finish_diagnostics(exit: u64, f: &mut FileOut, declarers: &[(u64, u64)]) {
+    if !declarers.is_empty() {
+        drain_diagnostics(exit, f, declarers);
         f.report();
     } else {
         // Nothing writes to it; close the handle on the name the line created.
@@ -750,22 +995,26 @@ fn open_line_files(
     Some((sink, source, diag_sink))
 }
 
-/// Split the pipeline's region and retype its pipe rendezvous out of it, one per joint and one more
-/// when the shell feeds the head. On a failure it says so, gives back what it took, and answers `None`.
-fn mint_pipes(n: usize, feeds_head: bool) -> Option<(u64, [u64; line::MAXIMUM_STAGES], usize)> {
+/// Split the pipeline's region and retype its pipe rendezvous out of it, one per joint and the
+/// extra ends a fed head takes through the relay: for a `<`, one for the relay-to-head source and
+/// one for the shell's feed; for a builtin head, one for the shell's feed. The array is
+/// `line::MAXIMUM_STAGES + 1` wide. On a failure it says so, gives back what it took, and answers
+/// `None`.
+fn mint_pipes(
+    n: usize,
+    head_builtin: bool,
+    feeds_head: bool,
+) -> Option<(u64, [u64; line::MAXIMUM_STAGES + 1], usize)> {
     // One region for the whole pipeline, so a line costs one SPLIT and one DESTROY however many
     // stages it has. Each joint's rendezvous is a page retyped out of it.
     let Some(region) = memory_region_split(PIPE_REGION_PAGES) else {
         out_of_budget();
         return None;
     };
-    let mut pipes = [0u64; line::MAXIMUM_STAGES];
+    let mut pipes = [0u64; line::MAXIMUM_STAGES + 1];
     let mut minted = 0usize;
-    // A `<` needs one more: the head reads a pipe like any stage, and the shell writes into it.
-    let mut want = n - 1;
-    if feeds_head {
-        want += 1;
-    }
+    // A `<` needs the relay-to-head source and the shell's feed; a builtin head needs the feed.
+    let want = n - 1 + feeds_head as usize + usize::from(head_builtin || feeds_head);
     while minted < want {
         match retype_rendezvous(region) {
             Some(ep) => {
@@ -900,6 +1149,7 @@ fn spawn_stages(
     sets: &[Option<WordsGrant>],
     mems: &[Option<u64>],
     mints: &[Option<Minted>],
+    diags: &mut [Option<u64>; line::MAXIMUM_STAGES],
     quiet_tail: bool,
     labels: &mut [u64; line::MAXIMUM_STAGES],
     tcbs: &mut [u64; line::MAXIMUM_STAGES],
@@ -919,13 +1169,15 @@ fn spawn_stages(
             ends.feed_pipe
         };
         let stage_diag = match e.diagnostics {
-            line::Diagnostics::File(..) => diag_rendezvous(),
+            line::Diagnostics::File(..) => diags[i].take(),
             _ => None,
         };
         let screen = quiet_tail && i + 1 == n;
-        match spawn_stage(
+        let spawned = spawn_stage(
             program,
-            e,
+            e.program_argument,
+            e.memory_grant_pages,
+            machine_wiring(&e),
             m,
             stage_sink,
             stage_source,
@@ -934,7 +1186,12 @@ fn spawn_stages(
             argvs[i],
             sets[i],
             mems[i],
-        ) {
+        );
+        // The copy was private to this stage: the kernel kept its badge through the delegation.
+        if let Some(slot) = stage_diag {
+            capability_delete(slot);
+        }
+        match spawned {
             Ok((label, tcb)) => {
                 labels[i] = label;
                 tcbs[i] = tcb;
@@ -962,6 +1219,10 @@ pub(super) trait ByteOut {
     fn push(&mut self, bytes: &[u8]);
     /// Say the stream is over. On a pipe that is `Operation::END_OF_STREAM`; on a file it is the last write.
     fn finish(&mut self);
+    /// Whether the destination has stopped taking bytes, so a producer can stop reading.
+    fn stopped(&self) -> bool {
+        false
+    }
 }
 
 /// **Run a producing builtin with the given destination as its output**, one message at a time.
@@ -970,13 +1231,20 @@ pub(super) trait ByteOut {
 fn feed(nav: &mut Nav, stage: &[u8], w: &mut dyn ByteOut) {
     let said = match grant_plan::parse(stage) {
         CommandLine::Echo(text) => {
-            let said = echo(nav, text, &mut |b| w.push(b));
-            if matches!(said, Say::Nothing) {
+            let said = echo(nav, text, &mut |b| {
+                if !w.stopped() {
+                    w.push(b);
+                }
+            });
+            if matches!(said, Say::Nothing) && !w.stopped() {
                 w.push(b"\n");
             }
             said
         }
         CommandLine::List(path) => nav.ls(path, &mut |name, is_dir| {
+            if w.stopped() {
+                return;
+            }
             w.push(name);
             if is_dir {
                 w.push(b"/");
@@ -989,8 +1257,10 @@ fn feed(nav: &mut Nav, stage: &[u8], w: &mut dyn ByteOut) {
             } else {
                 let mut buf = [0u8; grant_navigation::MAXIMUM_RENDERED_PATH_BYTES];
                 let k = nav.holds.working_directory().render(&mut buf);
-                w.push(&buf[..k]);
-                w.push(b"\n");
+                if !w.stopped() {
+                    w.push(&buf[..k]);
+                    w.push(b"\n");
+                }
                 Say::Nothing
             }
         }
@@ -1004,52 +1274,111 @@ fn feed(nav: &mut Nav, stage: &[u8], w: &mut dyn ByteOut) {
     }
 }
 
-/// A byte-at-a-time writer onto a sink rendezvous, buffering into the contract's sixteen-byte
-/// messages. The seam between a callback that hands over arbitrary slices and a wire that carries
-/// two words at a time; `fixtures/src/file_source.rs` is the same loop from the other side.
-struct SinkWriter {
-    slot: u64,
+/// **The shell's end of a fed line's relay**: sends the shell's GO, then buffers the bytes the
+/// shell produces into the relay's three-word messages, waiting for the relay's READY before each
+/// one, and stops when the relay or a stage dies.
+///
+/// Name: provisional, minted 2026-12-27 (UTC) by lane/5385-swish-feed-relay.
+struct RelayWriter {
+    relay_in: u64,
+    exit: u64,
+    relay_label: u64,
+    labels: [u64; line::MAXIMUM_STAGES],
     buf: [u8; moho_abi::byte_sink::MAXIMUM_INLINE_BYTES],
     n: usize,
-    /// Set once a send has failed. Everything after is dropped rather than retried: `Gone` means the
-    /// reader stopped caring, and there is nothing to report it to.
-    stopped: bool,
+    aborted: bool,
 }
 
-impl SinkWriter {
-    fn new(slot: u64) -> Self {
-        SinkWriter {
-            slot,
-            buf: [0; moho_abi::byte_sink::MAXIMUM_INLINE_BYTES],
-            n: 0,
-            stopped: false,
+impl RelayWriter {
+    /// Whether the relay or any stage of the line has a stashed death. Never asks about label 0,
+    /// which is an empty stash entry.
+    fn died(&self) -> bool {
+        (self.relay_label != 0 && held::stashed_death(self.relay_label).is_some())
+            || self
+                .labels
+                .iter()
+                .any(|&label| label != 0 && held::stashed_death(label).is_some())
+    }
+
+    /// Wait for a READY from the relay, stashing any death heard on the way. A death of the relay
+    /// or one of the line's stages aborts the feed.
+    fn wait_ready(&mut self) -> bool {
+        if self.died() {
+            self.aborted = true;
+            return false;
+        }
+        loop {
+            match held::hear(self.exit) {
+                held::Heard::Message { words, badge } => {
+                    if badge == self.relay_label && relay::is_ready(words) {
+                        return true;
+                    }
+                }
+                held::Heard::Died { label, fault } => {
+                    held::stash(label, fault);
+                    if label == self.relay_label || self.labels.contains(&label) {
+                        self.aborted = true;
+                        return false;
+                    }
+                }
+            }
         }
     }
 
+    /// Send the GO and wait for the relay's first READY.
+    fn start(&mut self) -> bool {
+        if self.died() {
+            self.aborted = true;
+            return false;
+        }
+        let (w0, w1, w2) = relay::go();
+        if send(self.relay_in, w0, w1, w2) < 0 {
+            self.aborted = true;
+            return false;
+        }
+        self.wait_ready()
+    }
+
+    /// Send the buffered chunk to the relay and wait for the next READY.
     fn flush(&mut self) {
-        if self.n == 0 || self.stopped {
+        if self.n == 0 || self.aborted {
             return;
         }
         let (words, _) = moho_abi::byte_sink::pack(&self.buf[..self.n]);
         self.n = 0;
-        if !matches!(
-            moho_abi::byte_sink::classify(send(
-                self.slot,
-                words.word_zero,
-                words.word_one,
-                words.word_two
-            )),
-            Ok(())
-        ) {
-            self.stopped = true;
+        if send(
+            self.relay_in,
+            words.word_zero,
+            words.word_one,
+            words.word_two,
+        ) < 0
+        {
+            self.aborted = true;
+            return;
         }
+        let _ = self.wait_ready();
+    }
+
+    /// Flush the last chunk and send end of stream.
+    fn finish(&mut self) {
+        self.flush();
+        if self.aborted {
+            return;
+        }
+        if send(self.relay_in, moho_abi::byte_sink::end_of_stream(), 0, 0) < 0 {
+            self.aborted = true;
+        }
+    }
+
+    fn aborted(&self) -> bool {
+        self.aborted
     }
 }
 
-impl ByteOut for SinkWriter {
+impl ByteOut for RelayWriter {
     fn push(&mut self, bytes: &[u8]) {
         for &b in bytes {
-            if self.stopped {
+            if self.aborted {
                 return;
             }
             self.buf[self.n] = b;
@@ -1061,10 +1390,11 @@ impl ByteOut for SinkWriter {
     }
 
     fn finish(&mut self) {
-        self.flush();
-        if !self.stopped {
-            send(self.slot, moho_abi::byte_sink::end_of_stream(), 0, 0);
-        }
+        RelayWriter::finish(self);
+    }
+
+    fn stopped(&self) -> bool {
+        self.aborted
     }
 }
 
@@ -1299,11 +1629,13 @@ impl FileIn {
 
     /// **Stream the file over the sink contract**, which is the whole of `<`: the head stage
     /// receives `Operation::BYTES` until `Operation::END_OF_STREAM` on a rendezvous, as from a `|`.
-    fn stream_into(&mut self, pipe: u64) {
-        let mut w = SinkWriter::new(pipe);
+    fn stream_into(&mut self, w: &mut dyn ByteOut) {
         let mut off = 0u64;
         let mut buf = [0u8; FILE_CHUNK];
         loop {
+            if w.stopped() {
+                break;
+            }
             let got = call(
                 self.dir,
                 file_system::request(file_system::Operation::READ, self.handle, FILE_CHUNK as u64)
@@ -1383,10 +1715,12 @@ fn drain_into_with(f: &mut FileOut, read: &mut dyn FnMut() -> Option<(u64, u64, 
 /// is why `>` and `|` are one mechanism. The wiring rules are in nifeos/record:notes/pipes/the-shell-side.md.
 ///
 /// Returns the job's label and `ThreadControlBlock`, or its answer word after printing the failure.
-#[allow(clippy::too_many_arguments)] // the row, its endowment, its held region, four operator ends, argv and words
+#[allow(clippy::too_many_arguments)] // the row, its argument and grants, its held region, four operator ends, argv and words
 fn spawn_stage(
     program: Program,
-    e: Endowment,
+    program_argument: u64,
+    memory_grant_pages: u64,
+    machine: bool,
     m: Minted,
     sink: Option<u64>,
     source: Option<u64>,
@@ -1412,7 +1746,7 @@ fn spawn_stage(
         run_unvouched: false,
         program_arguments: argv.is_some(),
         nameset: words.is_some_and(|w| w.set),
-        machine: machine_wiring(&e),
+        machine,
         // A stage never promises devices (milestone 632 (graphics on demand)):
         // `graphical_terminal`'s manifest refuses every operator that builds a stage.
         graphics: false,
@@ -1422,12 +1756,8 @@ fn spawn_stage(
         shell_child: false,
         ledger: passes_ledger_page(program),
     };
-    let (w0, w1, w2) = spawn_protocol::request(
-        program.id(),
-        e.program_argument,
-        e.memory_grant_pages,
-        wiring,
-    );
+    let (w0, w1, w2) =
+        spawn_protocol::request(program.id(), program_argument, memory_grant_pages, wiring);
     send(SPAWN, w0, w1, w2);
     // The words grant's two data messages first, as `spawn` sends a directory grant's.
     if let Some(DirWords { caretaker, child }) = words.map(|w| w.words) {

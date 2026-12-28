@@ -87,23 +87,25 @@ pub(super) fn restart_failure(transcript: &str, crashing_line: &str) -> Option<S
     })
 }
 
-/// **The fault probe's verdict** (nifeos/nife#4772): exactly two kernel kills, one for each
-/// faulting line, both after [`FAULT_RELAY_LINE`]. Passes when both lines ran and each has one
-/// line holding the kill report's first two tokens, in order, with none before the first.
-/// Failures: a line never ran; a line with no kill after it; a kill before the first line, or a
-/// different number of kills in all. The child's fault sentence, its `failed` and the prompt's
-/// answer are the script's wanted phrases, read by `answer_failures`.
+/// **The fault probe's verdict** (nifeos/nife#4772, nifeos/nife#5383): one kernel kill after each
+/// faulting line, and none before the first. The faulting lines are [`FAULT_PROBE_LINES`], in the
+/// order the script types them: each must appear in order in `transcript`, there must be no kill
+/// before the first, exactly one kill after each line and before the next (or the transcript's end
+/// for the last), and the total must equal the number of faulting lines. Failures name the total,
+/// each interval's count, and the first extra line when there is one. The child's fault sentence,
+/// its `failed` and the prompt's answer are the script's wanted phrases, read by `answer_failures`.
 ///
 /// Name: provisional, minted 2026-12-13 (UTC) by lane/swish-check-fault-relay.
 pub(super) fn fault_relay_failure(transcript: &str) -> Option<String> {
-    let Some(at) = transcript.find(FAULT_RELAY_LINE) else {
-        return Some(format!("the fault probe never ran {FAULT_RELAY_LINE:?}"));
-    };
-    let Some(stage_at) = transcript.find(FAULTING_STAGE_LINE) else {
-        return Some(format!(
-            "the fault probe never ran the held head stage line {FAULTING_STAGE_LINE:?}"
-        ));
-    };
+    let mut positions = Vec::with_capacity(FAULT_PROBE_LINES.len());
+    let mut from = 0usize;
+    for line in FAULT_PROBE_LINES {
+        let Some(at) = transcript[from..].find(line).map(|at| from + at) else {
+            return Some(format!("the fault probe never ran {line:?}"));
+        };
+        positions.push(at);
+        from = at + line.len();
+    }
     let kills: Vec<(usize, &str)> = transcript
         .lines()
         .scan(0usize, |offset, line| {
@@ -116,44 +118,47 @@ pub(super) fn fault_relay_failure(transcript: &str) -> Option<String> {
                 .is_some_and(|first| line[first..].contains(KERNEL_FAULT_TOKENS[1]))
         })
         .collect();
-    let before = kills.iter().filter(|(start, _)| *start < at).count();
-    let first = kills
-        .iter()
-        .filter(|(start, _)| *start >= at && *start < stage_at)
-        .count();
-    let second = kills.iter().filter(|(start, _)| *start >= stage_at).count();
-    if first != 1 || second != 1 || before > 0 || kills.len() != 2 {
-        let extra = if before > 0 {
-            kills.first().map(|(_, line)| line.trim_end())
-        } else if first > 1 {
-            kills
-                .iter()
-                .filter(|(start, _)| *start >= at && *start < stage_at)
-                .nth(1)
-                .map(|(_, line)| line.trim_end())
-        } else if second > 1 {
-            kills
-                .iter()
-                .filter(|(start, _)| *start >= stage_at)
-                .nth(1)
-                .map(|(_, line)| line.trim_end())
-        } else {
-            None
-        };
-        let mut failure = format!(
-            "the fault probe's held job and held head stage did not both fault: the boot killed \
-             {} user threads ({} after the redirected job, {} after the held head stage); the \
-             fault probe expects exactly two, one for each faulting line",
-            kills.len(),
-            first,
-            second
-        );
-        if let Some(extra) = extra {
-            failure.push_str(&format!(": {extra:?}"));
-        }
-        return Some(failure);
+    let interval =
+        |start: usize| -> usize { positions.iter().take_while(|&&p| p <= start).count() };
+    let mut counts = vec![0usize; FAULT_PROBE_LINES.len() + 1];
+    for &(start, _) in &kills {
+        counts[interval(start)] += 1;
     }
-    None
+    let ok = counts[0] == 0
+        && counts[1..].iter().all(|&count| count == 1)
+        && kills.len() == FAULT_PROBE_LINES.len();
+    if ok {
+        return None;
+    }
+    let extra = if counts[0] > 0 {
+        kills.first().map(|(_, line)| line.trim_end())
+    } else {
+        (1..counts.len()).find(|&k| counts[k] > 1).and_then(|k| {
+            kills
+                .iter()
+                .filter(|(start, _)| interval(*start) == k)
+                .nth(1)
+                .map(|(_, line)| line.trim_end())
+        })
+    };
+    let after = counts[1..]
+        .iter()
+        .enumerate()
+        .map(|(k, count)| format!("{count} after line {}", k + 1))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let mut failure = format!(
+        "the fault probe's faulting lines did not each fault: the boot killed {} user threads; \
+         the fault probe expects exactly {} (one for each faulting line), with none before the \
+         first and one in each interval ({} before the first, {after})",
+        kills.len(),
+        FAULT_PROBE_LINES.len(),
+        counts[0]
+    );
+    if let Some(extra) = extra {
+        failure.push_str(&format!(": {extra:?}"));
+    }
+    Some(failure)
 }
 
 /// **Milestone 342's flood verdict** (milestone 342 (the kernel and the `console` server drive one

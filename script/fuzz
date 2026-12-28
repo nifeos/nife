@@ -42,7 +42,7 @@ cd "$(dirname "$0")/.."
 #
 # The ext4 targets live with the ext4 package repository, `nifeos/ext4`, whose fuzz workspace
 # carries them.
-targets="device_tree_patch_initial_ramdisk http_response_feed package_archive_roundtrip package_index_text grant_plan_line redoxfs_server_session system_log_session compositor_session acpi_firmware_tables machine_description_from_device_tree video_terminal_feed block_roster_read block_roster_write"
+targets="device_tree_patch_initial_ramdisk http_response_feed package_archive_roundtrip package_index_text grant_plan_line redoxfs_server_session system_log_session acpi_firmware_tables machine_description_from_device_tree video_terminal_feed block_roster_read block_roster_write"
 
 usage() {
     cat <<'EOF'
@@ -73,7 +73,6 @@ while [ $# -gt 0 ]; do
             echo "system_log_session  the system log: whole lines, service stamping, a per-user read sees its own"
             echo "acpi_firmware_tables  the ACPI readers no proof reaches: IVRS identity mappings are whole pages that do not wrap"
             echo "machine_description_from_device_tree  the CPU, ISA, PLIC, interrupt and JH7110 readers over a firmware device tree"
-            echo "compositor_session  the compositor's frames: a lying client's damage re-copies only itself"
             echo "video_terminal_feed  the display terminal's escape engine: cursor and damage stay in the grid, and cutting the input anywhere gives the same screen"
             echo "block_roster_read  moho_abi's block roster reader over any page (moho_abi's own target)"
             echo "block_roster_write  a block roster reads back as written (moho_abi's own target)"

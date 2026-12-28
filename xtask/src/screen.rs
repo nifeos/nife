@@ -58,7 +58,8 @@ pub(crate) fn lone_screen_boot_passes(arch: &str) -> bool {
 /// Returns true when the verdict's head (`boot_ladder::Heads::self_test`) was decoded off the screen glyph by glyph and the
 /// serial line carried it too. The UART transcript alone is identical with the screen black, so
 /// the screen read is the claim: the `fw_cfg` conversation, the address the kernel handed over, the
-/// byte order, the stride and the font. The machine has no virtio-gpu, because `screendump` with no
+/// byte order, the stride and the font. The serial self-test verdict must be green as well as
+/// present. The machine has no virtio-gpu, because `screendump` with no
 /// device argument writes console 0 and a boot with both would photograph whichever console QEMU
 /// ordered first. The boot is stopped once the screen has answered and the serial line has caught
 /// up; the kernel never exits on its own. See nifeos/record:notes/serial-less-output/ramfb.md.
@@ -107,7 +108,7 @@ pub(crate) fn screen_boot(arch: &str) -> bool {
         let text = |b: &std::sync::Mutex<Vec<u8>>| {
             String::from_utf8_lossy(&b.lock().unwrap_or_else(|e| e.into_inner())).into_owned()
         };
-        format!("{}{}", text(&stdout), text(&stderr))
+        format!("{}{}", text(&stderr), text(&stdout))
     };
 
     let seen = watch(&sock, &shot, || matches!(child.try_wait(), Ok(None)));
@@ -147,6 +148,9 @@ pub(crate) fn screen_boot(arch: &str) -> bool {
 
     let mut ok = screen_showed_the_tour(seen.as_deref(), arch, &shot);
     ok &= serial_control_holds(&transcript, ok);
+    // The verdict must be green and not merely present, or `script/test` exits 0 over a boot
+    // that reported a failed self-test.
+    ok &= crate::boot_check::self_test_verdict_is_green("screen-boot", &transcript);
     if arch == "riscv64" {
         ok &= device_tree_was_high(&transcript);
     }
@@ -293,7 +297,10 @@ fn wait_until_serial_copy_has_arrived(
     let mut last_growth = elapsed();
     loop {
         let text = transcript();
-        if serial_console::HEADS.self_test().is_in(&text) {
+        if text
+            .split_inclusive('\n')
+            .any(|line| line.ends_with('\n') && serial_console::HEADS.self_test().is_in(line))
+        {
             return true;
         }
         if text.len() > last_len {
@@ -494,6 +501,7 @@ mod tests {
                         transcript
                             .borrow_mut()
                             .push_str(&serial_console::HEADS.self_test().to_string());
+                        transcript.borrow_mut().push('\n');
                     } else {
                         transcript.borrow_mut().push('.');
                     }
@@ -521,6 +529,27 @@ mod tests {
         );
         assert!(!arrived);
         assert_eq!(clock.get(), std::time::Duration::from_secs(120));
+    }
+
+    #[test]
+    fn half_a_verdict_line_does_not_end_the_wait() {
+        let clock = std::cell::Cell::new(std::time::Duration::ZERO);
+        let quiet = std::time::Duration::from_secs(SERIAL_IDLE_SECONDS);
+        let poll = std::time::Duration::from_secs(10);
+        let transcript = format!("{}v1 1", serial_console::HEADS.self_test());
+        let arrived = wait_until_serial_copy_has_arrived(
+            || transcript.clone(),
+            || true,
+            || clock.get(),
+            |step| clock.set(clock.get() + step),
+            quiet,
+            poll,
+        );
+        assert!(!arrived);
+        assert_eq!(
+            clock.get(),
+            std::time::Duration::from_secs(SERIAL_IDLE_SECONDS)
+        );
     }
 
     #[test]

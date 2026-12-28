@@ -35,7 +35,7 @@
 # here: `crates/documentation` has no dependencies and no `unsafe`, the nineteen other tests in that file
 # exercise the same renderer on in-memory input and do run under Miri, and what the corpus test adds
 # is breadth rather than any path Miri could judge. That is the same `cfg(miri)` sampling convention
-# `credentialer` and `compositor` already use, and "Miri-clean means the sampled paths" already
+# `credentialer` already uses, and "Miri-clean means the sampled paths" already
 # covers it.
 #
 # **Behind that sat two more layers, because `cargo miri test` stops at the first failure and each
@@ -84,14 +84,11 @@ jobs:
     # **The 27-minute figure this used to quote is from 2026-08-03 and stopped being true without
     # anyone able to notice** (milestone 238). The job had been red since 2026-08-10, dying inside
     # two minutes on an environment variable, so nothing reached the crates that had meanwhile grown
-    # expensive: `serial_console` at 55 minutes (now excluded, no `unsafe` in it) and `compositor`,
-    # whose six full-screen sweeps are 317,856 pixels each. One of those was measured at over 44
-    # minutes without finishing and is now strided; the other five are a milestone of their own.
+    # expensive: `serial_console` at 55 minutes (now excluded, no `unsafe` in it).
     #
     # So this budget is deliberately generous rather than tuned: the honest current cost is not yet
     # known, and a job that fails on the clock would look exactly like the failure this milestone
-    # spent a day taking apart. Tighten it once `compositor` is sampled and a full run has been
-    # timed end to end.
+    # spent a day taking apart. Tighten it once a full run has been timed end to end.
     #
     # A check that has been failing is not merely not-checking, it is also not-measuring, and the
     # bill accrues the whole time.

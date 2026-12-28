@@ -1,3 +1,5 @@
+use memory_address_kinds::VirtualCpuAddress;
+
 use super::*;
 
 /// The `current_cpu_reader` program's ELF bytes: reads its own core twice across a yield, with no
@@ -130,7 +132,7 @@ fn the_page_is_returned_when_the_space_is_dropped() {
         // The kernel VA is this frame through the direct map, so inverting the map names the
         // physical frame the allocator handed out. Taken while the space is alive, because the
         // accessor goes away with it.
-        let address = memory_address_kinds::PhysicalMemoryAddress::new(mmu::virt_to_phys(va));
+        let address = mmu::virt_to_phys(VirtualCpuAddress::new(va));
         let frame = PageFrame::containing(address);
         assert_eq!(
             crate::memory::is_page_frame_used(frame),

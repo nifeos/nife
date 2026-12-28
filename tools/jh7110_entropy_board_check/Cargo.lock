@@ -3,6 +3,15 @@
 version = 4
 
 [[package]]
+name = "board_check_watchdog"
+version = "0.1.0"
+dependencies = [
+ "device_tree_blob",
+ "jh7110_clock_and_reset",
+ "jh7110_watchdog",
+]
+
+[[package]]
 name = "device_tree_blob"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -23,7 +32,18 @@ source = "git+https://github.com/partsfoundry/jh7110_entropy?tag=v0.3.0-pre.4#d7
 name = "jh7110_entropy_board_check"
 version = "0.0.0"
 dependencies = [
+ "board_check_watchdog",
  "device_tree_blob",
  "jh7110_clock_and_reset",
  "jh7110_entropy",
+]
+
+[[package]]
+name = "jh7110_watchdog"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "dd03f22766a71a0a75987998c3ba22b5ecc90ea0a1d7d6b3150a4876064664eb"
+dependencies = [
+ "device_tree_blob",
+ "jh7110_clock_and_reset",
 ]

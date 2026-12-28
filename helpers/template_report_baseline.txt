@@ -23,9 +23,6 @@ capability_plan abbreviations 35
 capability_plan prose_acronyms 4
 capability_plan register_names 1
 capability_witness_contract prose_acronyms 2
-compositor abbreviations 25
-compositor prose_acronyms 5
-compositor readme_acronyms 1
 confined_system_call_fuzzer_contract abbreviations 4
 confined_system_call_fuzzer_contract prose_acronyms 2
 confined_system_call_fuzzer_contract readme_acronyms 1

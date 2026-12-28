@@ -23,6 +23,7 @@ use crate::drivers::pl011::Pl011 as ConsoleUart;
 type ConsoleUart = crate::drivers::ns16550::Ns16550<crate::arch::PortIo>;
 use machine_discovery::framebuffer::Framebuffer;
 use machine_discovery::screen_read_back::{self, Verdict};
+use memory_address_kinds::VirtualCpuAddress;
 use screen_console::{Cells, PixelSink, ScreenConsole};
 
 use crate::sync::{InterruptSafeMutualExclusionLock, rank};
@@ -205,7 +206,7 @@ pub(crate) fn print_summary() {
             // The physical address: on x86_64 the virtual one is in the direct map, whose
             // drawn base the kernel ring would hand to the log service.
             "                  : and a screen, {len} bytes of framebuffer at physical {:#018x}",
-            crate::arch::mmu::virt_to_phys(pixels as u64),
+            crate::arch::mmu::virt_to_phys(VirtualCpuAddress::new(pixels as u64)).get(),
         ),
         None => crate::println!("                  : no screen; this console is the UART alone"),
     }

@@ -12,7 +12,7 @@
 # nothing was failing or pending, so nothing noticed. The group commit's date is the entry's
 # `enqueuedAt`, not when the group was built, so the caller's `since` is the time of its own marker
 # comment (`no_runs_since` in helpers/merge-drain.sh).
-# The age test and the cause are helpers/needs-maintainer.jq's (`nm_stuck_head`); this file must not
+# The age test and the cause are helpers/needs-orchestrator.jq's (`nm_stuck_head`); this file must not
 # call `gh`, so the selftest can feed it the recorded response for #1824's group.
 #
 # The latest `updated_at` of a completed run is when it completed, to the second, which is the

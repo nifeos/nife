@@ -211,6 +211,10 @@ jobs:
           name: restamp
           path: ${{ runner.temp }}/restamp/
 
+      # A bench leg that failed to build leaves its floor naming the old nightly too, so it
+      # reaches this step and prints the same line as a refused floor. The job summary says which
+      # leg failed. If the std overlay is what broke, `propose` also opens a draft PR titled for
+      # the overlay break (run 51805854308, 2026-12-25 UTC).
       - name: Fail if any floor still needs a person
         if: steps.measure.outputs.verdict == 'refused'
         run: |
@@ -637,7 +641,7 @@ jobs:
           fi
           # **Arms its own pull request** (milestone 727 (a queue eviction goes to a maintainer session), provisional): since 2026-10-03 the merge drain
           # arms nothing, and a lane arms in the same command as `gh pr ready`. This workflow is the
-          # lane here. If arming fails the pull request is labelled needs-maintainer after 30 minutes.
+          # lane here. If arming fails the pull request is labelled needs-orchestrator after 30 minutes.
           if [ "$BUILD" = "success" ] && [ "$blocked" != true ]; then
             gh pr merge "$branch" --auto --merge || echo "::warning::could not arm the pull request"
           fi

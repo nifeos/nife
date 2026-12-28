@@ -120,13 +120,22 @@ const _: () = {
     assert!(DEVICE_WINDOW_PA + DEVICE_WINDOW_SIZE == 1 << 40);
     assert!(DEVICE_WINDOW_PA >= DIRECT_MAP_LIMIT);
     // The window round-trips at both edges, and the direct map at its last page.
-    assert!(virt_to_phys(phys_to_virt(DEVICE_WINDOW_PA)) == DEVICE_WINDOW_PA);
+    assert!(
+        virt_to_phys(VirtualCpuAddress::new(phys_to_virt(DEVICE_WINDOW_PA))).get()
+            == DEVICE_WINDOW_PA
+    );
     assert!(phys_to_virt(DEVICE_WINDOW_PA) == DEVICE_WINDOW_VA);
     assert!(
-        virt_to_phys(phys_to_virt(DEVICE_WINDOW_PA + DEVICE_WINDOW_SIZE - 1))
+        virt_to_phys(VirtualCpuAddress::new(phys_to_virt(
+            DEVICE_WINDOW_PA + DEVICE_WINDOW_SIZE - 1
+        )))
+        .get()
             == DEVICE_WINDOW_PA + DEVICE_WINDOW_SIZE - 1
     );
-    assert!(virt_to_phys(phys_to_virt(DIRECT_MAP_LIMIT - 1)) == DIRECT_MAP_LIMIT - 1);
+    assert!(
+        virt_to_phys(VirtualCpuAddress::new(phys_to_virt(DIRECT_MAP_LIMIT - 1))).get()
+            == DIRECT_MAP_LIMIT - 1
+    );
     assert!(phys_to_virt(DIRECT_MAP_LIMIT - 1) < DEVICE_WINDOW_VA);
     // Every console address a machine can choose is nameable.
     assert!(
@@ -291,12 +300,13 @@ fn refuse_unnameable_ram() {
 }
 
 /// Kernel-virtual to physical. The inverse of [`phys_to_virt`].
-pub const fn virt_to_phys(va: u64) -> u64 {
-    if va >= DEVICE_WINDOW_VA {
+pub const fn virt_to_phys(va: VirtualCpuAddress) -> PhysicalMemoryAddress {
+    let va = va.get();
+    PhysicalMemoryAddress::new(if va >= DEVICE_WINDOW_VA {
         va - DEVICE_WINDOW_VA + DEVICE_WINDOW_PA
     } else {
         va - KERNEL_VA_BASE
-    }
+    })
 }
 
 /// A physical page-table address as a kernel pointer through the direct map.
@@ -495,8 +505,8 @@ fn table_frame() -> Option<PhysicalMemoryAddress> {
 fn map_everything(m: &mut KernelMapper) -> Result<(), MapError> {
     // 1. The direct map of RAM, less the kernel image: the mapper refuses to overwrite, and the
     //    image's sections get tighter permissions below.
-    let image_lo = virt_to_phys(image_start());
-    let image_hi = virt_to_phys(image_end());
+    let image_lo = virt_to_phys(VirtualCpuAddress::new(image_start())).get();
+    let image_hi = virt_to_phys(VirtualCpuAddress::new(image_end())).get();
     for (start, size) in memory::ram_regions() {
         let end = start + size;
         direct_map(m, start, image_lo.min(end), Flags::kernel_data())?;
@@ -560,8 +570,8 @@ fn map_everything(m: &mut KernelMapper) -> Result<(), MapError> {
     //     has mapped it already when it is there).
     map_jh7110_ethernet(m)?;
 
-    // 6e. The JH7110's watchdog, the registers the driver touches, in a soak that arms it.
-    #[cfg(soak_watchdog)]
+    // 6e. The JH7110's watchdog, the registers the driver touches, in a soak or storage bench self-reset that arms it.
+    #[cfg(jh7110_watchdog_built)]
     if let Some((w, _sys)) = memory::jh7110_watchdog() {
         let used = jh7110_watchdog::WINDOW_USED_BYTES.min(w.size_bytes());
         direct_map(
@@ -650,8 +660,8 @@ fn map_range(
         return Ok(());
     }
     let pages = (va_end - va_start).div_ceil(PAGE_SIZE);
-    let pa = PhysicalMemoryAddress::new(virt_to_phys(va_start));
-    m.map_range(VirtualCpuAddress::new(va_start), pa, pages, flags)
+    let va = VirtualCpuAddress::new(va_start);
+    m.map_range(va, virt_to_phys(va), pages, flags)
 }
 
 /// `map_everything`'s step 6d: the JH7110 Ethernet ports' registers and the syscon pages their
@@ -726,11 +736,31 @@ fn map_jh7110_pci_express(m: &mut KernelMapper) -> Result<(), MapError> {
         for (start, size) in crate::drivers::jh7110_pci_express::regions(&p.port) {
             // A window the port does not use is `(0, 0)`.
             if size != 0 {
-                direct_map_device_window(m, start, size)?;
+                direct_map_shared_device_window(m, start, size)?;
             }
         }
         let bar = p.port.memory_32_bit;
         direct_map_device_window(m, bar.physical_address, PCI_BAR_MAPPED.min(bar.size_bytes))?;
+    }
+    Ok(())
+}
+
+/// [`direct_map_device_window`] for a window another owner may have mapped already: the two root
+/// ports share the STG syscon and GPIO pages, and the PMIC route maps the SYS syscon that port
+/// zero also uses. A page already in the direct map is left as it is.
+///
+/// Name: provisional, lane jh7110-pcie-shared-windows (2026-12-27 UTC).
+fn direct_map_shared_device_window(
+    m: &mut KernelMapper,
+    physical_base: u64,
+    size: u64,
+) -> Result<(), MapError> {
+    for page in (physical_base..physical_base + size).step_by(PAGE_SIZE as usize) {
+        if m.translate(VirtualCpuAddress::new(phys_to_virt(page)))
+            .is_none()
+        {
+            direct_map(m, page, page + PAGE_SIZE, Flags::device())?;
+        }
     }
     Ok(())
 }
@@ -760,7 +790,8 @@ fn direct_map(
     // Boot time only, never on the IPC path.
     assert!(
         is_nameable(pa_start, pa_end),
-        "{pa_start:#x}..{pa_end:#x} is outside the direct map and the device window; phys_to_virt would alias it"
+        "{pa_start:#x}..{pa_end:#x} is outside the direct map and the device window; \
+         phys_to_virt would give it a thread-stack address or alias it (arch/riscv64/mmu.rs, DIRECT_MAP_LIMIT)"
     );
     let len = (pa_end - pa_start).next_multiple_of(PAGE_SIZE);
     let largest = if flags.is_device() {
@@ -783,7 +814,11 @@ fn verify(m: &KernelMapper) {
     let here = initialize as *const () as u64;
     let (pa, flags) =
         at(here).expect("the code switching tables is not mapped: we would die on the next fetch");
-    assert_eq!(pa, virt_to_phys(here), "our .text maps to the wrong frame");
+    assert_eq!(
+        pa,
+        virt_to_phys(VirtualCpuAddress::new(here)).get(),
+        "our .text maps to the wrong frame"
+    );
     assert!(
         flags.is_kernel_executable(),
         "our own .text is not executable"

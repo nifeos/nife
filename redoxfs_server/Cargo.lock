@@ -190,8 +190,8 @@ dependencies = [
 
 [[package]]
 name = "globally_unique_id_partition_table"
-version = "0.1.0"
-source = "git+https://github.com/partsfoundry/globally_unique_id_partition_table?rev=740a77538f451e20f42a61e49ffd727d284cf8cb#740a77538f451e20f42a61e49ffd727d284cf8cb"
+version = "0.1.0-pre.1"
+source = "git+https://github.com/partsfoundry/globally_unique_id_partition_table?tag=v0.1.0-pre.1#dcf6916bf25d55bc6a97354ae73bf836ded5d039"
 dependencies = [
  "master_boot_record",
  "uuid",
@@ -262,8 +262,8 @@ checksum = "13591d77a9b6d941f7e6fcade7f9dfd9e801308752bde50c0a9bb5852778c22c"
 
 [[package]]
 name = "master_boot_record"
-version = "0.1.0"
-source = "git+https://github.com/partsfoundry/master_boot_record?rev=5b870d8834351e89cf96aea7ea02fc37e3b05634#5b870d8834351e89cf96aea7ea02fc37e3b05634"
+version = "0.1.0-pre.1"
+source = "git+https://github.com/partsfoundry/master_boot_record?rev=9ba485558990df74ba3cc36176e550cc5a921438#9ba485558990df74ba3cc36176e550cc5a921438"
 
 [[package]]
 name = "memchr"

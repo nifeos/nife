@@ -15,7 +15,7 @@ names some other rendezvous while `dead` holds.
 diff --git a/src/sched/region_reaping.rs b/src/sched/region_reaping.rs
 --- a/src/sched/region_reaping.rs
 +++ b/src/sched/region_reaping.rs
-@@ -561,6 +561,7 @@ const fn reap_decision(
+@@ -567,6 +567,7 @@ const fn reap_decision(
                  Reap::StillAlive
              }
          }

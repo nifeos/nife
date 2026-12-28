@@ -18,6 +18,7 @@ base_digest_contract	shared	components,fixtures,kernel
 bitfont	shared	retired
 bitmap_font	shared	components,fixtures,kernel,uefi_loader
 block_roster_contract	shared	retired
+board_check_watchdog	host	-
 boot_information_contract	shared	components,fixtures,kernel
 boot_ladder	shared	components,fixtures,kernel
 boot_slot	shared	components,fixtures,kernel,uefi_loader
@@ -42,7 +43,7 @@ clock_contract	shared	retired
 clock_proto	shared	retired
 clock_protocol	shared	retired
 component_plan	shared	retired
-compositor	shared	components,fixtures,kernel
+compositor	shared	retired
 confined_fuzz_protocol	userspace	retired
 confined_system_call_fuzzer_contract	userspace	fixtures
 coremark	shared	fixtures,kernel

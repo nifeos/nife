@@ -105,6 +105,15 @@ path = "src/swish/main.rs"
 test = false
 bench = false
 
+# `feed_relay` (provisional, nifeos/nife#5385): the relay the shell puts between itself and a head
+# stage it feeds, so a fault of that stage ends the line. Name: provisional, minted 2026-12-27 (UTC)
+# by lane/5385-swish-feed-relay.
+[[bin]]
+name = "feed_relay"
+path = "src/feed_relay.rs"
+test = false
+bench = false
+
 # **The progenitor** (milestone 266): the first process, on all three architectures. The kernel
 # loads it as the boot process and it builds the interactive system (console, input, line
 # discipline, shell) out of its own budget, then stays alive as the spawn service. Until 266 this
@@ -223,16 +232,6 @@ bench = false
 [[bin]]
 name = "framebuffer_driver"
 path = "src/framebuffer_driver.rs"
-test = false
-bench = false
-
-# The compositor (milestone 33, rung two): multiplexes one screen among mutually distrusting clients.
-# It is rung one's client at the display seam (display cannot tell it from `painter`), and it holds one
-# doorbell endpoint for all its clients plus one input notification per focusable client.
-# `has_initial_ramdisk_aarch64` packs it as "compositor" for both ISAs.
-[[bin]]
-name = "compositor"
-path = "src/compositor.rs"
 test = false
 bench = false
 
@@ -745,7 +744,7 @@ http_response = { version = "0.1.0", path = "../crates/http_response" }
 # Milestone 384 (in a capability system the resolver is a grant): the DNS exchange in
 # `net_stack`'s socket-contract client, against the runners' name server peer.
 domain_name_stub_resolver = { version = "0.1.0-pre.4", git = "https://github.com/partsfoundry/domain_name_stub_resolver", rev = "cea54e8a05958281f0b17e2c198af90e7c2d5e17" }
-globally_unique_id_partition_table = { version = "0.1.0", git = "https://github.com/partsfoundry/globally_unique_id_partition_table", rev = "740a77538f451e20f42a61e49ffd727d284cf8cb" }
+globally_unique_id_partition_table = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/globally_unique_id_partition_table", tag = "v0.1.0-pre.1" }
 # RFC 9562's UUID: what `uuid` prints and what `disk_partitioner` and `system_installer` stamp
 # before the partition table stores it mixed-endian. Taken, not written: ruled A on #2548
 # (§46 (thin primitives or whole subsystems)), default features off, so `no_std` with no dependencies of its own.
@@ -767,7 +766,6 @@ system_log_contract = { version = "0.1.0", path = "../crates/system_log_contract
 credentialer = { version = "0.1.0", path = "../crates/credentialer" }
 credential_contract = { version = "0.1.0", path = "../crates/credential_contract" }
 login_contract = { version = "0.1.0", path = "../crates/login_contract" }
-compositor = { version = "0.1.0", path = "../crates/compositor" }
 nifefs = { version = "0.1.0", git = "https://github.com/nifeos/nifefs", rev = "01062b2a6a2a61a6c51d5c776370327ee22267c4" }
 pgrep = { version = "0.1.0", path = "../crates/pgrep" }
 pmap = { version = "0.1.0", path = "../crates/pmap" }
