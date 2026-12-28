@@ -1,4 +1,4 @@
-# census=2026-12-21 run=50801580988 sha=69f4729efff189a37e28c8ee156e8482fe9db03b
+# census=2026-12-28 run=52309042339 sha=01f78fb11e310e542a6b82af3fd291c6c287cb33
 crate,function,mutation,path,line,verdict,detail
 boot_information_contract,hand_off_value,replace | with ^,crates/boot_information_contract/src/lib.rs,177,site,(kind.0 as u64) << 32 | instance as u64
 boot_ladder,Tally::fail_unrecorded,replace | with ^,crates/boot_ladder/src/verdict.rs,229,site,let missing = !(self.passed | self.failed | self.absent) & all_checks();
@@ -17,10 +17,6 @@ capability_witness_contract,,replace | with ^,crates/capability_witness_contract
 capability_witness_contract,,replace | with ^,crates/capability_witness_contract/src/lib.rs,131,const,1 | 2 | 4 | 8 | 16 | 32 are pairwise disjoint
 capability_witness_contract,,replace | with ^,crates/capability_witness_contract/src/lib.rs,131,const,1 | 2 | 4 | 8 | 16 | 32 are pairwise disjoint
 capability_witness_contract,,replace | with ^,crates/capability_witness_contract/src/lib.rs,131,const,1 | 2 | 4 | 8 | 16 | 32 are pairwise disjoint
-compositor,window_pixel,replace | with ^,crates/compositor/src/lib.rs,309,site,(r << 16) | (g << 8) | b
-compositor,window_pixel,replace | with ^,crates/compositor/src/lib.rs,309,site,(r << 16) | (g << 8) | b
-compositor,background_pixel,replace | with ^,crates/compositor/src/lib.rs,320,site,(r << 16) | (g << 8) | b
-compositor,background_pixel,replace | with ^,crates/compositor/src/lib.rs,320,site,(r << 16) | (g << 8) | b
 coremark,fsm_work,replace >> with <<,crates/coremark/src/lib.rs,203,site,"c = crc16(c, (n >> 16) as u16);"
 credential_contract,req,replace | with ^,crates/credential_contract/src/lib.rs,115,site,(operation << OPERATION_SHIFT) | ((id_len as u64 & 0xffff) << 16) | (secret_len as u64 & 0xffff)
 credential_contract,req,replace | with ^,crates/credential_contract/src/lib.rs,115,site,(operation << OPERATION_SHIFT) | ((id_len as u64 & 0xffff) << 16) | (secret_len as u64 & 0xffff)
@@ -68,14 +64,6 @@ firmware_configuration,DmaCommand::read,replace | with ^,crates/firmware_configu
 firmware_configuration,DmaCommand::read,replace | with ^,crates/firmware_configuration/src/lib.rs,82,site,"control: ((key as u32) << 16) | control::SELECT | control::READ,"
 firmware_configuration,DmaCommand::write,replace | with ^,crates/firmware_configuration/src/lib.rs,106,site,"control: ((key as u32) << 16) | control::SELECT | control::WRITE,"
 firmware_configuration,DmaCommand::write,replace | with ^,crates/firmware_configuration/src/lib.rs,106,site,"control: ((key as u32) << 16) | control::SELECT | control::WRITE,"
-glyph_atlas,blend,replace | with ^,crates/glyph_atlas/src/blend.rs,33,site,"channel(fg, bg, a, 16) | channel(fg, bg, a, 8) | channel(fg, bg, a, 0)"
-glyph_atlas,blend,replace | with ^,crates/glyph_atlas/src/blend.rs,33,site,"channel(fg, bg, a, 16) | channel(fg, bg, a, 8) | channel(fg, bg, a, 0)"
-graphics_contract,pixel,replace | with ^,crates/graphics_contract/src/lib.rs,86,site,(r << 16) | (g << 8) | b
-graphics_contract,pixel,replace | with ^,crates/graphics_contract/src/lib.rs,86,site,(r << 16) | (g << 8) | b
-graphics_contract,req,replace | with ^,crates/graphics_contract/src/lib.rs,165,site,(operation << OPERATION_SHIFT) | (operand & ((1 << OPERATION_SHIFT) - 1))
-graphics_contract,rect,replace | with ^,crates/graphics_contract/src/lib.rs,201,site,| (((y as u64) & 0x3fff) << 14)
-graphics_contract,rect,replace | with ^,crates/graphics_contract/src/lib.rs,202,site,| (((w as u64) & 0x3fff) << 28)
-graphics_contract,rect,replace | with ^,crates/graphics_contract/src/lib.rs,203,site,| (((h as u64) & 0x3fff) << 42)
 hot_swap_contract,,replace << with >>,crates/hot_swap_contract/src/lib.rs,219,literal,a zero feed or amount: 1 and 0
 hot_swap_contract,,replace << with >>,crates/hot_swap_contract/src/lib.rs,236,literal,a zero feed or amount: 1 and 0
 hot_swap_contract,survey_counts,replace | with ^,crates/hot_swap_contract/src/lib.rs,273,site,saturate(ready) | (saturate(running) << 8) | (saturate(blocked) << 16) | (saturate(dead) << 24)
@@ -105,23 +93,25 @@ machine_discovery,eid,replace | with ^,crates/machine_discovery/src/riscv64.rs,3
 machine_discovery,pmu_event,replace | with ^,crates/machine_discovery/src/riscv64.rs,933,site,(event_type << 16) | code
 machine_discovery,word,replace | with ^,crates/machine_discovery/src/screen_read_back.rs,113,site,0x0050_0000 | (index as u32 & 0x000f_ffff)
 machine_discovery,,replace << with >>,crates/machine_discovery/src/x86_64.rs,347,literal,a zero feed or amount: 1 and 0
+painter_fixture,pixel,replace | with ^,crates/painter_fixture/src/lib.rs,29,site,(r << 16) | (g << 8) | b
+painter_fixture,pixel,replace | with ^,crates/painter_fixture/src/lib.rs,29,site,(r << 16) | (g << 8) | b
 pgrep,,replace | with ^,crates/pgrep/src/lib.rs,40,site,pub const EVERY: u64 = READY | RUNNING | BLOCKED | DEAD;
 pgrep,,replace | with ^,crates/pgrep/src/lib.rs,40,site,pub const EVERY: u64 = READY | RUNNING | BLOCKED | DEAD;
 pgrep,,replace | with ^,crates/pgrep/src/lib.rs,40,site,pub const EVERY: u64 = READY | RUNNING | BLOCKED | DEAD;
-program_table,shell_request_badge,replace | with ^,crates/program_table/src/isolated_child.rs,277,site,SHELL_REQUEST_BADGE | (label & 0xffff_ffff)
-program_table,shell_status_badge,replace | with ^,crates/program_table/src/isolated_child.rs,285,site,SHELL_STATUS_BADGE | (label & 0xffff_ffff)
-program_table,shell_child_region_word,replace | with ^,crates/program_table/src/isolated_child.rs,357,site,SHELL_CHILD_REGION | (label & 0xffff_ffff)
-program_table,refused_ask_words,replace | with ^,crates/program_table/src/spawn_protocol.rs,778,site,"(kind | (rights << 8), name_length_bytes as u64, 0)"
-program_table,installer_badge,replace | with ^,crates/program_table/src/spawn_protocol.rs,1199,site,INSTALLER_BADGE | label
-program_table,delegated_installer_badge,replace | with ^,crates/program_table/src/spawn_protocol.rs,1210,site,INSTALLER_BADGE | (approval << DELEGATED_APPROVAL_SHIFT) | label
-program_table,delegated_installer_badge,replace | with ^,crates/program_table/src/spawn_protocol.rs,1210,site,INSTALLER_BADGE | (approval << DELEGATED_APPROVAL_SHIFT) | label
-program_table,installer_label,replace | with ^,crates/program_table/src/spawn_protocol.rs,1219,site,Some(badge & !(INSTALLER_BADGE | (0x3fff_ffff << DELEGATED_APPROVAL_SHIFT)))
+program_table,shell_request_badge,replace | with ^,crates/program_table/src/isolated_child.rs,288,site,SHELL_REQUEST_BADGE | (label & 0xffff_ffff)
+program_table,shell_status_badge,replace | with ^,crates/program_table/src/isolated_child.rs,296,site,SHELL_STATUS_BADGE | (label & 0xffff_ffff)
+program_table,shell_child_region_word,replace | with ^,crates/program_table/src/isolated_child.rs,368,site,SHELL_CHILD_REGION | (label & 0xffff_ffff)
+program_table,refused_ask_words,replace | with ^,crates/program_table/src/spawn_protocol.rs,775,site,"(kind | (rights << 8), name_length_bytes as u64, 0)"
+program_table,installer_badge,replace | with ^,crates/program_table/src/spawn_protocol.rs,1198,site,INSTALLER_BADGE | label
+program_table,delegated_installer_badge,replace | with ^,crates/program_table/src/spawn_protocol.rs,1209,site,INSTALLER_BADGE | (approval << DELEGATED_APPROVAL_SHIFT) | label
+program_table,delegated_installer_badge,replace | with ^,crates/program_table/src/spawn_protocol.rs,1209,site,INSTALLER_BADGE | (approval << DELEGATED_APPROVAL_SHIFT) | label
+program_table,installer_label,replace | with ^,crates/program_table/src/spawn_protocol.rs,1218,site,Some(badge & !(INSTALLER_BADGE | (0x3fff_ffff << DELEGATED_APPROVAL_SHIFT)))
 program_table,interface_not_served,replace | with ^,crates/program_table/src/spawn_protocol.rs,1321,site,"(interface as u64) << 32 | declared as u64,"
 queue_lock,"QueueLock<T, P, SLOTS>::join",replace | with ^,crates/queue_lock/src/lib.rs,482,site,"(seen & HELD) | tail_word(slot),"
 screen_console,Aperture::to_words,replace | with ^,crates/screen_console/src/lib.rs,175,site,"self.width as u64 | (self.height as u64) << 32,"
 screen_console,Aperture::to_words,replace | with ^,crates/screen_console/src/lib.rs,176,site,"self.stride as u64 | order << 32 | (self.scale as u64) << 40,"
 screen_console,Aperture::to_words,replace | with ^,crates/screen_console/src/lib.rs,176,site,"self.stride as u64 | order << 32 | (self.scale as u64) << 40,"
-screen_console,Aperture::copy_wide_screen,replace | with ^,crates/screen_console/src/lib.rs,339,site,"write64(at, lo | hi << 32);"
+screen_console,Aperture::copy_wide_screen,replace | with ^,crates/screen_console/src/lib.rs,338,site,"write64(at, lo | hi << 32);"
 self_test_contract,,replace << with >>,crates/self_test_contract/src/kernel_half.rs,83,literal,a zero feed or amount: 1 and 0
 small_computer_system_interface_commands,mode_sense_6,replace | with ^,crates/small_computer_system_interface_commands/src/command.rs,378,site,"page_control.bits() | page_code.0,"
 small_computer_system_interface_commands,mode_sense_10,replace | with ^,crates/small_computer_system_interface_commands/src/command.rs,404,site,"page_control.bits() | page_code.0,"
