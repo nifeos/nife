@@ -512,6 +512,9 @@ fn uefi_serial_transcript_holds(transcript: &str) -> bool {
             ok = false;
         }
     }
+    // The verdict must be green and not merely present, or `script/test` exits 0 over a boot
+    // that reported a failed self-test.
+    ok &= crate::boot_check::self_test_verdict_is_green("uefi-boot", transcript);
     ok &= !screen_was_distrusted(transcript);
     if transcript.contains("rsdp 0x0") {
         eprintln!("uefi-boot: the kernel was handed a zero ACPI root pointer, which is PVH's tell");
@@ -1238,6 +1241,34 @@ mod tests {
             text.lines().any(|l| l == super::UEFI_SCREEN_ANSWER),
             "{text}"
         );
+    }
+
+    /// A transcript holding every line [`super::uefi_serial_transcript_holds`] requires, plus one
+    /// verdict line with `tail` after the head.
+    fn tour_transcript(tail: &str) -> String {
+        let head = serial_console::HEADS.self_test();
+        format!(
+            "{head}{tail}\n\
+             nife: handing the system to the userspace progenitor.\n\
+             (xsdt)\n\
+             pci         : ecam at 0x100000000\n\
+             smp: 2 core(s) online\n\
+             device interrupt : pit interrupt 0 -> gsi 2\n\
+             1280x800 pixels of it at scale 1 served by framebuffer_driver, a 91x30 terminal on it\n"
+        )
+    }
+
+    /// **The UEFI transcript's self-test verdict must be green, not merely present**: a green
+    /// verdict passes the transcript's own check and a red one fails it.
+    #[test]
+    fn a_red_self_test_verdict_fails_the_uefi_transcript() {
+        let n = boot_ladder::verdict::SELF_TEST_CHECK_COUNT;
+        assert!(super::uefi_serial_transcript_holds(&tour_transcript(
+            &format!("v1 {n} of {n} passed")
+        )));
+        assert!(!super::uefi_serial_transcript_holds(&tour_transcript(
+            &format!("v1 {} of {n} passed, 1 FAILED: timer", n - 1)
+        )));
     }
 
     /// **A kernel carrying the bench-build marker is refused, and one without it passes**, as
