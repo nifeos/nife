@@ -101,6 +101,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "board_check_watchdog"
+version = "0.1.0"
+dependencies = [
+ "device_tree_blob",
+ "jh7110_clock_and_reset",
+ "jh7110_watchdog",
+]
+
+[[package]]
 name = "boot_information_contract"
 version = "0.1.0"
 
@@ -208,7 +217,6 @@ dependencies = [
  "boot_slot",
  "capability_plan",
  "caretaker_start_conventions",
- "compositor",
  "credential_contract",
  "credentialer",
  "designware_ethernet_quality_of_service",
@@ -278,6 +286,7 @@ dependencies = [
 [[package]]
 name = "compositor"
 version = "0.1.0"
+source = "git+https://github.com/nifeos/display?rev=5da7aabea17546417572e4339a8705866884e5d3#5da7aabea17546417572e4339a8705866884e5d3"
 
 [[package]]
 name = "confined_system_call_fuzzer_contract"

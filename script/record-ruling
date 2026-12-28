@@ -23,7 +23,7 @@
 # "Asking for a ruling"), that marker, a `## Ruling` or `## Sent back` heading, or the
 # `architect-ruled` label. If the label step
 # fails, the item is left with `needs-architect` and no open ask, and the drain's `hold-no-ask`
-# cause (helpers/needs-maintainer.jq) labels it `needs-maintainer`. This script also exits 1 and says
+# cause (helpers/needs-orchestrator.jq) labels it `needs-orchestrator`. This script also exits 1 and says
 # so, but the gate does not depend on anyone reading that.
 #
 # `--partial` records a ruling on some of the asks (one fork of four, #1786) and leaves the labels
@@ -49,7 +49,7 @@ usage: script/record-ruling <number> (--text <ruling> | --file <path> | --link <
   --held-by-lane    the ruling sends work back: also add held-by-lane
   --partial         rules on some of the asks only: post it, change no label, leave the question open
   --lane <name>     who is relaying, for the comment's first line (default: $NIFE_LANE, else
-                    "maintainer session")
+                    "orchestrator session")
   --repo <o/r>      default: $GH_REPO if set, else the owner/repo of this checkout's `origin` remote
   --dry-run         print the comment and the label change, post nothing
 EOF
@@ -62,7 +62,7 @@ shift
 case "$num" in '' | *[!0-9]*) usage ;; esac
 
 text="" link="" held="" partial="" dry=""
-lane="${NIFE_LANE:-maintainer session}"
+lane="${NIFE_LANE:-orchestrator session}"
 repo=""
 while [ $# -gt 0 ]; do
 	case "$1" in

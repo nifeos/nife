@@ -47,10 +47,10 @@ pub mod aplic;
 // The JH7110's clock and reset generator (milestone 220). Gated to riscv64: the JH7110 is a
 // RISC-V SoC, so on the other two architectures the module would be dead code naming a device
 // that cannot be present. Pure MMIO Rust over the `jh7110_clock_and_reset` crate's offsets; takes its base and
-// its plan from the caller and holds no state of its own. It serves the two things the kernel
+// its plan from the caller and holds no state of its own. It serves the things the kernel
 // brings up itself before any server is spawned: the PCI Express root port (milestone 163) and, in
-// a soak that arms it, the watchdog. Every other device, the PMIC bus among them, goes through the
-// clock and reset server.
+// a soak or the storage bench's self-reset that arms it, the watchdog. Every other device, the PMIC
+// bus among them, goes through the clock and reset server.
 #[cfg(target_arch = "riscv64")]
 pub mod jh7110_clock_and_reset;
 
@@ -61,9 +61,9 @@ pub mod jh7110_clock_and_reset;
 pub mod jh7110_pci_express;
 
 // The JH7110's watchdog (milestone 593 (a wedged kernel resets itself), provisional), only in a
-// build whose soak arms it: the soak's supervisor is its one caller. Pure MMIO over
-// the `jh7110_watchdog` crate's sequences; takes its base from the caller.
-#[cfg(all(target_arch = "riscv64", soak_watchdog))]
+// build that arms it: the soak's supervisor and the storage bench's self-reset are its callers.
+// Pure MMIO over the `jh7110_watchdog` crate's sequences; takes its base from the caller.
+#[cfg(jh7110_watchdog_built)]
 pub mod jh7110_watchdog;
 
 // **QEMU's `ramfb`**, milestone 243 (a machine with no serial port): the guest supplies the pixels

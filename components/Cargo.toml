@@ -235,16 +235,6 @@ path = "src/framebuffer_driver.rs"
 test = false
 bench = false
 
-# The compositor (milestone 33, rung two): multiplexes one screen among mutually distrusting clients.
-# It is rung one's client at the display seam (display cannot tell it from `painter`), and it holds one
-# doorbell endpoint for all its clients plus one input notification per focusable client.
-# `has_initial_ramdisk_aarch64` packs it as "compositor" for both ISAs.
-[[bin]]
-name = "compositor"
-path = "src/compositor.rs"
-test = false
-bench = false
-
 # The display terminal (milestone 29's remaining increment): the component that makes the
 # framebuffer readable. One binary, two wirings (rung one's display endpoint, or rung two's
 # doorbell), because being a client at both seams is what proves neither contract needed to change
@@ -776,7 +766,6 @@ system_log_contract = { version = "0.1.0", path = "../crates/system_log_contract
 credentialer = { version = "0.1.0", path = "../crates/credentialer" }
 credential_contract = { version = "0.1.0", path = "../crates/credential_contract" }
 login_contract = { version = "0.1.0", path = "../crates/login_contract" }
-compositor = { version = "0.1.0", path = "../crates/compositor" }
 nifefs = { version = "0.1.0", git = "https://github.com/nifeos/nifefs", rev = "01062b2a6a2a61a6c51d5c776370327ee22267c4" }
 pgrep = { version = "0.1.0", path = "../crates/pgrep" }
 pmap = { version = "0.1.0", path = "../crates/pmap" }

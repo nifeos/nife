@@ -700,7 +700,9 @@ login_contract = { version = "0.1.0", path = "../crates/login_contract" }
 # The registration page's layout (milestone 152 (durable delegation)): `login_test_client` opens and empties a durable
 # session's schedule through it.
 timetable = { version = "0.1.0", path = "../crates/timetable" }
-compositor = { version = "0.1.0", path = "../crates/compositor" }
+# The compositor contract, pinned from nifeos/display: a window client paints and reads the scene
+# through the same definition the compositor program serves.
+compositor = { version = "0.1.0", git = "https://github.com/nifeos/display", rev = "5da7aabea17546417572e4339a8705866884e5d3" }
 coremark = { version = "0.1.0", path = "../crates/coremark" }
 nifefs = { version = "0.1.0", git = "https://github.com/nifeos/nifefs", rev = "01062b2a6a2a61a6c51d5c776370327ee22267c4" }
 static_elf = "0.1.0"

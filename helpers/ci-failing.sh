@@ -1,7 +1,7 @@
 #!/bin/sh
 #
 # helpers/ci-failing.sh: label and comment on a ready pull request whose head is failing a required
-# check, so that neither calef nor a maintainer session has to notice.
+# check, so that neither calef nor the orchestrator session has to notice.
 #
 #     helpers/ci-failing.sh              # one pass
 #     helpers/ci-failing.sh --dry-run    # one pass, printing every write instead of making it
@@ -26,8 +26,8 @@
 #     still announced once, and a new push is a new SHA and a new comment.
 #   - Green on every required check it has run: take the label off.
 #
-# The owner of a red pull request is a maintainer session, and this label alone never reached one:
-# the merge drain turns 30 minutes of it into `needs-maintainer` (cause `red`, helpers/needs-maintainer.jq),
+# The owner of a red pull request is the orchestrator session, and this label alone never reached one:
+# the merge drain turns 30 minutes of it into `needs-orchestrator` (cause `red`, helpers/needs-orchestrator.jq),
 # which is the queue a session reads. Rename this label and that file must follow.
 #
 # It never dequeues, disables auto-merge, reruns or changes anything else. A queue reports, it does
@@ -118,7 +118,7 @@ gh pr list --repo "$REPO" --state open --limit 200 --json number,isDraft,headRef
 
 $(printf '%s\n' "$bad" | jq -r '.[] | "- \(.name): \(.url)"')
 
-This comment is posted once per commit. The \`$LABEL\` label comes off when every required check that has run is green on the head. Owner: a maintainer session. If it is still red in 30 minutes the merge drain adds \`needs-maintainer\`, which is where a session looks.
+This comment is posted once per commit. The \`$LABEL\` label comes off when every required check that has run is green on the head. Owner: the orchestrator session. If it is still red in 30 minutes the merge drain adds \`needs-orchestrator\`, which is where a session looks.
 
 $marker"
 				w gh pr comment "$num" --repo "$REPO" --body "$body"

@@ -248,7 +248,7 @@ impl Wiring {
         }
         let ring = INPUT_RING.virtual_address();
         let produced = rd32(ring + input_ring::PRODUCED_OFFSET_BYTES as u64);
-        // PAIR: the release fence in `deliver` in components/src/compositor.rs.
+        // PAIR: the release fence in `deliver` in nifeos/display:compositor_program/src/main.rs.
         fence(Ordering::Acquire);
         let (first, count) = input_ring::unread(*taken, produced);
         for k in 0..count {
@@ -258,7 +258,7 @@ impl Wiring {
             term().feed(&[byte]);
         }
         *taken = first.wrapping_add(count);
-        // PAIR: the acquire fence in `deliver` in components/src/compositor.rs.
+        // PAIR: the acquire fence in `deliver` in nifeos/display:compositor_program/src/main.rs.
         fence(Ordering::Release);
         wr32(ring + input_ring::CONSUMED_OFFSET_BYTES as u64, *taken);
         self.present();
@@ -317,7 +317,7 @@ impl Wiring {
         //
         // PAIR: whichever of the two paths below runs. `MODE_DISPLAY` pairs with `barrier()` in
         // components/src/gpu_driver.rs, the same as the compositor's `flush`; `MODE_WINDOW` pairs with
-        // `serve_frame` in components/src/compositor.rs. Both are also ordered by the `call` each path
+        // `serve_frame` in nifeos/display:compositor_program/src/main.rs. Both are also ordered by the `call` each path
         // makes.
         core::sync::atomic::fence(core::sync::atomic::Ordering::SeqCst);
 
@@ -360,7 +360,7 @@ impl Wiring {
         // The sequence must become visible after the pixels and the rectangle that describes them,
         // or the compositor could composite a frame we have not finished writing.
         //
-        // PAIR: `serve_frame` in components/src/compositor.rs, which milestone 43's audit found had no
+        // PAIR: `serve_frame` in nifeos/display:compositor_program/src/main.rs, which milestone 43's audit found had no
         // fence (finding 7). The `COMMIT` below orders this against the frame it asks for. The
         // reader's fence is load-bearing for a *second* window committing while `serve_frame`
         // rescans every client's page; see the note in fixtures/src/window.rs and
@@ -552,7 +552,7 @@ fn negotiate_geometry(mode: u64) -> Dimensions {
             if magic != u64::from_le_bytes(control_page::MAGIC) {
                 die(E_MAGIC);
             }
-            // PAIR: the release fence before the magic in `publish` (components/src/compositor.rs).
+            // PAIR: the release fence before the magic in `publish` (nifeos/display:compositor_program/src/main.rs).
             fence(Ordering::Acquire);
             let Ok(dimensions) = Dimensions::new(
                 rd32(CTL_VA + control_page::WIDTH_OFFSET_BYTES as u64),

@@ -11,9 +11,9 @@
 #
 # # What it does
 #
-#   - Labels `needs-maintainer` (name provisional) on a pull request a maintainer session must pick
+#   - Labels `needs-orchestrator` (name provisional) on a pull request the orchestrator session must pick
 #     up, comments once per cause with the evidence, and takes the label off when the cause is
-#     gone (`needs_maintainer`, below; the decision is helpers/needs-maintainer.jq).
+#     gone (`needs_maintainer`, below; the decision is helpers/needs-orchestrator.jq).
 #   - Dequeues a pull request that picked up `needs-architect`, `held-by-lane` or
 #     `held-for-red-trunk` after it was enqueued (`dequeue_held`).
 #   - Labels a paused draft `unblocked` once its `Blocked-by:` pull requests have resolved.
@@ -35,7 +35,7 @@
 # # What it stopped doing, and why (milestone 727 (a queue eviction goes to a maintainer session), provisional; calef's rulings on #1564)
 #
 # On 2026-10-03 calef was the queue's only working detector: he spotted each conflicting or
-# failing pull request, took it out, and told the maintainer session. Meanwhile this script armed
+# failing pull request, took it out, and told the orchestrator session. Meanwhile this script armed
 # every eligible pull request on every pass, re-armed ejected ones, enqueued what auto-merge had
 # left behind, and commented on stalls. It re-queued pull requests the calef account had just
 # taken out six or seven times that day, gave the already-merged #1555 a stale queue entry, and its
@@ -371,11 +371,11 @@ no_runs_since() {
 	[ "$(gh api "repos/$REPO/actions/runs?head_sha=$nr_group&event=merge_group&per_page=1" --jq .total_count 2>/dev/null)" = 0 ] || return 1
 	[ "$(gh api "repos/$REPO/commits/$nr_group/check-runs?per_page=1" --jq .total_count 2>/dev/null)" = 0 ] || return 1
 	nr_seen=$(gh api "repos/$REPO/issues/$nr_num/comments" --paginate --jq '.[] | select(.user.type == "Bot") | .body' 2>/dev/null |
-		sed -n "s/.*needs-maintainer:no-runs-seen $nr_group \([1-9][0-9]\{9\}\) .*/\1/p" | head -1)
+		sed -n "s/.*needs-orchestrator:no-runs-seen $nr_group \([1-9][0-9]\{9\}\) .*/\1/p" | head -1)
 	if [ -z "$nr_seen" ]; then
 		w gh pr comment "$nr_num" --repo "$REPO" --body "$ME: this pull request's merge group (\`$nr_group\`) has no workflow run and no check run yet. If it still has none 10 minutes from now, and the entry is at the head of the queue, the drain dequeues it and enqueues it again (calef, #1833); further back it only waits.
 
-<!-- needs-maintainer:no-runs-seen $nr_group $(date +%s) -->" >&2
+<!-- needs-orchestrator:no-runs-seen $nr_group $(date +%s) -->" >&2
 		return 1
 	fi
 	[ $(($(date +%s) - nr_seen)) -ge 600 ] || return 1
@@ -441,7 +441,7 @@ rerun_cancelled_duplicates() {
 # finished, ask whether every context the `main` ruleset requires has a check run at the head
 # (helpers/missing-check.jq decides). If one is absent, rerun, once, the workflow that owns it:
 # `run_attempt` above 1 is the record, so the next pass finds the rerun already tried and the
-# `missing-check` cause (helpers/needs-maintainer.jq) names the absent checks for a maintainer.
+# `missing-check` cause (helpers/needs-orchestrator.jq) names the absent checks for the orchestrator.
 # Like the cancelled-duplicate rerun this makes a check report and arms nothing. The verdicts are
 # left in MC_MAP, { "<number>": { absent, tried } }, for `needs_maintainer` to splice in.
 #
@@ -501,10 +501,10 @@ group_runs() {
 # **The one place the drain acts on the queue, a marked exception** (calef, #1833, 2026-10-07 UTC).
 # The #1564 rulings (2026-10-03) took every arm, re-arm and enqueue away from this script, because
 # it fought calef's own dequeues. #1824 then sat at the head from 16:38 to 19:42 UTC with every
-# merge-group run completed and a required check never posted, and the maintainer had to dequeue
+# merge-group run completed and a required check never posted, and the orchestrator had to dequeue
 # and re-enqueue it by hand. calef ruled that the drain does that itself, for that case only, and
-# only the first time: a second stall of the same pull request gets `needs-maintainer` and no
-# re-queue (the decision in helpers/needs-maintainer.jq reads its own earlier marker comment).
+# only the first time: a second stall of the same pull request gets `needs-orchestrator` and no
+# re-queue (the decision in helpers/needs-orchestrator.jq reads its own earlier marker comment).
 # calef widened it on #1833 (2026-12-02 UTC, option C) to a merge group with no workflow run and no
 # check run (`noRuns`), only when that entry is at the head of the queue and the drain saw the same
 # empty group twice, 10 minutes apart (`no_runs_since`); `entry_still_empty_head` reads the queue
@@ -532,9 +532,9 @@ requeue_stuck_head() {
 	w gh pr merge "$1" --repo "$REPO" --auto --merge
 }
 
-# **A pull request a maintainer session must pick up wears `needs-maintainer`** (milestone 727,
+# **A pull request the orchestrator session must pick up wears `needs-orchestrator`** (milestone 727,
 # provisional; the label's name is provisional too, and calef's call). The causes, and why
-# each is one, are in helpers/needs-maintainer.jq, which decides; this carries the decision out:
+# each is one, are in helpers/needs-orchestrator.jq, which decides; this carries the decision out:
 #
 #   label   add the label, print `LABELLED #N`, and comment once per cause with the evidence
 #   keep    comment on any cause whose episode has not been commented on yet
@@ -551,7 +551,7 @@ requeue_stuck_head() {
 # App's token may not create labels. A laptop pass assumes it exists.
 #
 # The session-side half is rung three, a written record: briefs/session-start.md runs
-# the `needs-maintainer` listing first (the REST issues endpoint, pull requests and issues in one
+# the `needs-orchestrator` listing first (the REST issues endpoint, pull requests and issues in one
 # call, since milestone 808 (every gate accounts for its time) put a cause on issues) and fixes
 # those first, and helpers/nanny.py wakes a running session when the label lands on a pull request.
 # `state=all` because a stale queue entry belongs to a pull request that is no longer open.
@@ -583,9 +583,9 @@ requeue_stuck_head() {
 #   - It reads the first 100 entries, and it sees the queue only when a pass runs: every five
 #     minutes when GitHub's scheduler keeps up, and whenever a CI run completes, which includes the
 #     merge-group runs of the entries ahead (merge-drain.yml's BUGS has why the schedule is a floor).
-NM_LABEL="needs-maintainer"
+NM_LABEL="needs-orchestrator"
 NM_MINUTES=${NM_MINUTES:-30}
-NM_JQ="$(dirname "$0")/needs-maintainer.jq"
+NM_JQ="$(dirname "$0")/needs-orchestrator.jq"
 # What makes a question for an architect open, shared with script/architect-queue (lane/architect-queue).
 OQ_JQ="$(dirname "$0")/open-question.jq"
 STUCK_JQ="$(dirname "$0")/stuck-head.jq"
@@ -594,9 +594,9 @@ STUCK_JQ="$(dirname "$0")/stuck-head.jq"
 # workflow while a pull request conflicts with its base, which is how #1745's system call change went
 # unread (2026-10-06).
 RULES_PY="$(dirname "$0")/architect-label-rules.py"
-# Every field helpers/needs-maintainer.jq reads, in one call. helpers/needs-maintainer-selftest.sh
+# Every field helpers/needs-orchestrator.jq reads, in one call. helpers/needs-orchestrator-selftest.sh
 # checks this text names each of them, and its fixtures are this query's recorded responses.
-NM_QUERY='query($owner: String!, $name: String!, $labelled: String!, $budget: String!) {
+NM_QUERY='query($owner: String!, $name: String!, $labeled: String!, $budget: String!) {
   repository(owner: $owner, name: $name) {
     mergeQueue(branch: "main") { entries(first: 100) { nodes { position enqueuedAt state headCommit { oid } pullRequest { id number state mergedAt headRefOid } } } }
     pullRequests(states: OPEN, first: 100, orderBy: {field: CREATED_AT, direction: DESC}) { nodes {
@@ -624,11 +624,11 @@ NM_QUERY='query($owner: String!, $name: String!, $labelled: String!, $budget: St
       associatedPullRequests(last: 5, orderBy: {field: CREATED_AT, direction: ASC}) { nodes { number state labels(first: 30) { nodes { name } } } }
     } }
   }
-  search(query: $labelled, type: ISSUE, first: 50) { nodes { __typename ... on PullRequest { number state labels(first: 30) { nodes { name } } } ... on Issue { number state labels(first: 30) { nodes { name } } } } }
+  search(query: $labeled, type: ISSUE, first: 50) { nodes { __typename ... on PullRequest { number state labels(first: 30) { nodes { name } } } ... on Issue { number state labels(first: 30) { nodes { name } } } } }
   budget: search(query: $budget, type: ISSUE, first: 50) { nodes { ... on Issue { number state createdAt url title labels(first: 30) { nodes { name } } } } }
 }'
 # The label on a CI job's near-budget tracking issue (milestone 808 (every gate accounts for its
-# time); helpers/ci_job_times.py opens the issue, helpers/needs-maintainer.jq names the cause).
+# time); helpers/ci_job_times.py opens the issue, helpers/needs-orchestrator.jq names the cause).
 NM_BUDGET_LABEL="near-budget"
 
 # The files a head conflicts on against `main`, as markdown list lines. `git merge-tree
@@ -693,13 +693,13 @@ Rebase or merge \`main\` (briefs/rebase-onto-main.md), push, and arm it. The lab
 		;;
 	ask-not-draft)
 		since=$(printf '%s' "$c" | jq -r '.since')
-		what="READY WITH AN OPEN \`Ask:\` since $since. A ready pull request with an unruled ask must be a draft: \`blocked\` holds nothing, and an armed pull request merges unruled once its checks pass. The maintainer session owns the next step. It has an open \`Ask:\`; make it a draft: \`gh pr ready $1 --undo\`. That takes the label off."
+		what="READY WITH AN OPEN \`Ask:\` since $since. A ready pull request with an unruled ask must be a draft: \`blocked\` holds nothing, and an armed pull request merges unruled once its checks pass. The orchestrator session owns the next step. It has an open \`Ask:\`; make it a draft: \`gh pr ready $1 --undo\`. That takes the label off."
 		;;
 	unarmed)
 		since=$(printf '%s' "$c" | jq -r '.since')
 		blockers=$(printf '%s' "$c" | jq -r 'if (.blockers | length) > 0 then " Its `Blocked-by:` pull requests have all resolved (" + (.blockers | join(", ")) + ")." else "" end')
 		next="If it is done, arm it: \`helpers/arm.sh $1\`. If it is not, make it a draft again: \`gh pr ready $1 --undo\`. Either takes the label off."
-		what="READY AND UNARMED since $since, over $NM_MINUTES minutes, and not in the merge queue.$blockers Nothing arms a pull request but its lane or a maintainer session, and a lane that has ended its turn is not running: the maintainer session owns this.
+		what="READY AND UNARMED since $since, over $NM_MINUTES minutes, and not in the merge queue.$blockers Nothing arms a pull request but its lane or the orchestrator session, and a lane that has ended its turn is not running: the orchestrator session owns this.
 
 $next"
 		;;
@@ -708,7 +708,7 @@ $next"
 		base=$(printf '%s' "$c" | jq -r '.base')
 		basepr=$(gh pr list --repo "$REPO" --state open --head "$base" --json number -q '.[0].number // empty' 2>/dev/null) || basepr=""
 		[ -n "$basepr" ] && basepr=" (#$basepr's head)" || basepr=""
-		what="READY SINCE $since, over $NM_MINUTES minutes, and based on \`$base\`$basepr rather than \`main\`. The merge queue drains \`main\` only, so nothing will merge this, and nothing else watching the queue can see it. The maintainer session owns the next step, one of:
+		what="READY SINCE $since, over $NM_MINUTES minutes, and based on \`$base\`$basepr rather than \`main\`. The merge queue drains \`main\` only, so nothing will merge this, and nothing else watching the queue can see it. The orchestrator session owns the next step, one of:
 
 - merge it into its base, so it lands with that pull request: \`gh pr merge $1 --merge\`
 - retarget it once its base has landed, then arm it: \`gh pr edit $1 --base main\`
@@ -723,12 +723,12 @@ Any of these takes the label off."
 		armed=$(printf '%s' "$c" | jq -r 'if .armed then "It is armed, and an armed pull request whose required checks fail never enters the queue, so it will sit here." else "It is not armed." end')
 		what="RED: \`ci-failing\` has been on this pull request since $since, over $NM_MINUTES minutes, at head \`$head\`. The \`ci-failing\` comment names each failing check and its job. $armed
 
-A lane that ended its turn \`WAITING\` is not running and will not see this. The maintainer session owns it: resume the lane that pushed \`$branch\` with the failing job's log, or fix it in place. A push whose checks pass takes \`ci-failing\` off, and this label with it."
+A lane that ended its turn \`WAITING\` is not running and will not see this. The orchestrator session owns it: resume the lane that pushed \`$branch\` with the failing job's log, or fix it in place. A push whose checks pass takes \`ci-failing\` off, and this label with it."
 		;;
 	stale-draft)
 		since=$(printf '%s' "$c" | jq -r '.since')
 		branch=$(printf '%s' "$c" | jq -r '.branch')
-		what="A DRAFT WITH NO COMMIT SINCE $since, by its head commit's committer date, on \`$branch\`. Its lane may have ended: a lane that ended its turn is not running, and nothing else will move this. The maintainer session owns it, by one of:
+		what="A DRAFT WITH NO COMMIT SINCE $since, by its head commit's committer date, on \`$branch\`. Its lane may have ended: a lane that ended its turn is not running, and nothing else will move this. The orchestrator session owns it, by one of:
 
 - resume or adopt the lane that pushed \`$branch\`
 - mark it ready if the work is done: \`gh pr ready $1\`
@@ -749,7 +749,7 @@ A new commit, a \`Blocked-by:\` on an open pull request, \`parked\`, \`needs-ben
 		CLOSED) shape="This pull request closed without merging, and \`$branch\` still holds $ahead commit(s) \`main\` does not, the newest from $since." ;;
 		*) shape="\`$branch\` held commits that \`main\` does not and had no pull request, so the drain opened this draft for it. Its newest commit is from $since." ;;
 		esac
-		what="ORPHAN WORK at \`$head\`. $shape No open pull request carries it, so nothing shows it to anyone. The maintainer session owns the next step, one of:
+		what="ORPHAN WORK at \`$head\`. $shape No open pull request carries it, so nothing shows it to anyone. The orchestrator session owns the next step, one of:
 
 - land it: open a pull request from \`$branch\` (or, for this draft, push to it or mark it ready)
 - record what it found in \`notes/\` and delete the branch: \`git push origin --delete $branch\`
@@ -760,7 +760,7 @@ Any of these takes the label off."
 	hold-no-ask)
 		since=$(printf '%s' "$c" | jq -r '.since')
 		ruled=$(printf '%s' "$c" | jq -r 'if .ruled then "A ruling was recorded at \(.ruled) and nothing has asked since." else "Nothing on it is an `Ask:` comment." end')
-		what="IN CALEF'S QUEUE WITH NOTHING TO ANSWER: \`needs-architect\` has been on since $since, and there is no open \`Ask:\` comment. $ruled The label is his work queue, so this costs him a look for nothing (#1783). The maintainer session owns the next step, one of:
+		what="IN CALEF'S QUEUE WITH NOTHING TO ANSWER: \`needs-architect\` has been on since $since, and there is no open \`Ask:\` comment. $ruled The label is his work queue, so this costs him a look for nothing (#1783). The orchestrator session owns the next step, one of:
 
 - if calef has ruled on this pull request, record it: \`script/record-ruling $1 --text '<his words>'\` (add \`--held-by-lane\` if the lane owes a change); it swaps the labels
 - if a ruling given elsewhere names each covered change, link it in the body and get the final review; then \`ruling.py release\` in nifeos/agent_workflow takes the label off
@@ -789,7 +789,7 @@ So the drain added \`needs-architect\` (calef's ruling on #1792: the bot adds, a
 
 $absent
 
-The drain already reran the workflow that owns them once, or none owns them, so a rerun will not fix it and nothing is red for helpers/ci-failing.sh to report: an armed pull request with a check that does not exist waits forever (#1814, #1816 and #1812 on 2026-10-07). The maintainer session owns the next step: rerun that run once more (the Actions page, or \`gh run\` with its \`rerun\` subcommand), or push an empty commit to raise a fresh run, and if it recurs the job's \`if:\` or the workflow's event filter is the suspect. A new head, or the check reporting, takes the label off."
+The drain already reran the workflow that owns them once, or none owns them, so a rerun will not fix it and nothing is red for helpers/ci-failing.sh to report: an armed pull request with a check that does not exist waits forever (#1814, #1816 and #1812 on 2026-10-07). The orchestrator session owns the next step: rerun that run once more (the Actions page, or \`gh run\` with its \`rerun\` subcommand), or push an empty commit to raise a fresh run, and if it recurs the job's \`if:\` or the workflow's event filter is the suspect. A new head, or the check reporting, takes the label off."
 		;;
 	stuck-head-requeue)
 		head=$(printf '%s' "$c" | jq -r '.head')
@@ -804,7 +804,7 @@ The drain already reran the workflow that owns them once, or none owns them, so 
 
 $runlist
 
-${REQUEUE_RESULT:-The drain dequeued it and enqueued it again at the back, which builds a fresh group.} This is the drain's one action on the queue, a narrow exception to #1564 that calef ruled on #1833. If this pull request stalls again the drain does not re-queue it: it adds \`needs-maintainer\`."
+${REQUEUE_RESULT:-The drain dequeued it and enqueued it again at the back, which builds a fresh group.} This is the drain's one action on the queue, a narrow exception to #1564 that calef ruled on #1833. If this pull request stalls again the drain does not re-queue it: it adds \`needs-orchestrator\`."
 		;;
 	stuck-head)
 		head=$(printf '%s' "$c" | jq -r '.head')
@@ -815,7 +815,7 @@ ${REQUEUE_RESULT:-The drain dequeued it and enqueued it again at the back, which
 		id=$(printf '%s' "$c" | jq -r '.id')
 		runlist=$(printf '%s' "$c" | jq -r '.runs | map("- \(.name) (run \(.id)): \(.conclusion), attempt \(.attempt), \(.url)") | join("\n")')
 		if [ "$(printf '%s' "$c" | jq -r '.noRuns')" = true ]; then
-			what="STUCK AT POSITION $position OF THE MERGE QUEUE: NO CHECKS WERE EVER STARTED. The entry was enqueued at $enqueued and still reads \`AWAITING_CHECKS\`, yet its merge group (\`$group\`, head \`$head\`) has no workflow run and no check run, and the drain first saw it empty at $completed, more than 10 minutes ago. Nothing is failing or pending, so nothing will move it, and every group behind it can build and pass but cannot merge past it (nife's queue stood still from 16:20 to 22:00 UTC on 2026-12-02 this way). If the drain already re-queued this pull request once for the same fault, it does not do it twice, so a repeat is not a flake: suspect the pull request or the queue. The maintainer session owns the next step: dequeue the entry and enqueue it again, only if no other entry is building behind it that you would rebuild for nothing (maintainer skill, Dequeueing):
+			what="STUCK AT POSITION $position OF THE MERGE QUEUE: NO CHECKS WERE EVER STARTED. The entry was enqueued at $enqueued and still reads \`AWAITING_CHECKS\`, yet its merge group (\`$group\`, head \`$head\`) has no workflow run and no check run, and the drain first saw it empty at $completed, more than 10 minutes ago. Nothing is failing or pending, so nothing will move it, and every group behind it can build and pass but cannot merge past it (nife's queue stood still from 16:20 to 22:00 UTC on 2026-12-02 this way). If the drain already re-queued this pull request once for the same fault, it does not do it twice, so a repeat is not a flake: suspect the pull request or the queue. The orchestrator session owns the next step: dequeue the entry and enqueue it again, only if no other entry is building behind it that you would rebuild for nothing (maintainer skill, Dequeueing):
 
     gh api graphql -f query='mutation{dequeuePullRequest(input:{id:\"$id\"}){clientMutationId}}'
 
@@ -825,7 +825,7 @@ The label comes off when the entry leaves \`AWAITING_CHECKS\` or its group chang
 
 $runlist
 
-The maintainer session owns the next step. To free the place now:
+The orchestrator session owns the next step. To free the place now:
 
     gh api graphql -f query='mutation{dequeuePullRequest(input:{id:\"$id\"}){clientMutationId}}'
 
@@ -845,7 +845,7 @@ The label comes off when the entry leaves \`AWAITING_CHECKS\` or its group chang
 
 $pairs
 
-The maintainer session owns the next step: hand it to its lane to merge \`main\` once the conflicting pull request ahead has landed (briefs/rebase-onto-main.md), push, and arm it again. To free its place now, take it out of the queue:
+The orchestrator session owns the next step: hand it to its lane to merge \`main\` once the conflicting pull request ahead has landed (briefs/rebase-onto-main.md), push, and arm it again. To free its place now, take it out of the queue:
 
     gh api graphql -f query='mutation{dequeuePullRequest(input:{id:\"$id\"}){clientMutationId}}'
 
@@ -854,7 +854,7 @@ The label comes off when the entry no longer reads \`UNMERGEABLE\`."
 	budget)
 		opened=$(printf '%s' "$c" | jq -r '.opened')
 		title=$(printf '%s' "$c" | jq -r '.title // "the tracking issue"')
-		what="A CI JOB IS NEAR ITS BUDGET: \"$title\", opened $opened by \`helpers/ci_job_times.py sync\` because the job's merge-group runs passed about 85% of its budget in \`.github/ci-job-budgets\` (§254 (a gate prints what each item cost)). Nothing has failed yet; this is the weeks of warning a drift gives before milestone 721 (each merge-group CI job has a 20-minute budget)'s hard limit ejects pull requests. The issue body has the job's recent runs, its slowest steps and where to find its per-item record. The maintainer session owns the decision, one of:
+		what="A CI JOB IS NEAR ITS BUDGET: \"$title\", opened $opened by \`helpers/ci_job_times.py sync\` because the job's merge-group runs passed about 85% of its budget in \`.github/ci-job-budgets\` (§254 (a gate prints what each item cost)). Nothing has failed yet; this is the weeks of warning a drift gives before milestone 721 (each merge-group CI job has a 20-minute budget)'s hard limit ejects pull requests. The issue body has the job's recent runs, its slowest steps and where to find its per-item record. The orchestrator session owns the decision, one of:
 
 - make something faster, or split the job, and let the issue close itself when the runs drop back under the line
 - raise the budget with a reason line in \`.github/ci-job-budgets\`, which moves the line with it
@@ -874,22 +874,22 @@ The label comes off when the issue closes."
 The label comes off when the entry is gone."
 		;;
 	*)
-		what="needs a maintainer for a cause this script does not describe: \`$cause\`."
+		what="needs the orchestrator for a cause this script does not describe: \`$cause\`."
 		;;
 	esac
-	printf '%s' "$ME: needs-maintainer. $what
+	printf '%s' "$ME: needs-orchestrator. $what
 
-The label is how a maintainer session finds this without anyone watching the queue (milestone 727, provisional; helpers/needs-maintainer.jq has the causes)."
+The label is how the orchestrator session finds this without anyone watching the queue (milestone 727, provisional; helpers/needs-orchestrator.jq has the causes)."
 }
 
 needs_maintainer() {
 	resp=$(gh api graphql -F owner="${REPO%/*}" -F name="${REPO#*/}" \
-		-f labelled="repo:$REPO is:closed label:$NM_LABEL" \
+		-f labeled="repo:$REPO is:closed label:$NM_LABEL" \
 		-f budget="repo:$REPO is:issue is:open label:$NM_BUDGET_LABEL" -f query="$NM_QUERY" 2>/dev/null) || resp=""
 	if [ -z "$resp" ] || [ "$(printf '%s' "$resp" | jq -r '.data.repository != null' 2>/dev/null)" != "true" ]; then
 		# Loud, because a detector that fails quietly is the drain's old shape. The run stays green
 		# so a GitHub outage does not page anyone twice; the next pass asks again.
-		echo "$ME: the needs-maintainer query failed; nothing was labelled or cleared this pass"
+		echo "$ME: the needs-orchestrator query failed; nothing was labelled or cleared this pass"
 		return 0
 	fi
 
@@ -1004,7 +1004,7 @@ needs_maintainer() {
 					REQUEUE_RESULT=""
 					echo "$ME: REQUEUED #$num (its merge group had finished, and the queue never acted)"
 				else
-					REQUEUE_RESULT="The drain tried to dequeue and enqueue it again and could not, so a maintainer must."
+					REQUEUE_RESULT="The drain tried to dequeue and enqueue it again and could not, so the orchestrator must."
 					echo "$ME: #$num is stuck at the head and could not be re-queued"
 				fi
 				;;
@@ -1016,9 +1016,9 @@ needs_maintainer() {
 					continue
 				fi
 				url=$(gh pr create --repo "$REPO" --draft --base main --head "$branch" \
-					--title "orphan: $branch" --body "$ME: opened as a draft because \`$branch\` holds work that never had a pull request (the \`orphan\` cause, helpers/needs-maintainer.jq). Nothing on it was changed.
+					--title "orphan: $branch" --body "$ME: opened as a draft because \`$branch\` holds work that never had a pull request (the \`orphan\` cause, helpers/needs-orchestrator.jq). Nothing on it was changed.
 
-<!-- needs-maintainer:orphan adopted $head -->" 2>/dev/null) || url=""
+<!-- needs-orchestrator:orphan adopted $head -->" 2>/dev/null) || url=""
 				num=${url##*/}
 				case "$num" in
 				''|*[!0-9]*)
@@ -1039,12 +1039,12 @@ needs_maintainer() {
 				if w gh "$NM_KIND" edit "$num" --repo "$REPO" --add-label "$NM_LABEL"; then
 					echo "$ME: LABELLED #$num ($causes)"
 				else
-					echo "$ME: #$num needs a maintainer ($causes) and could not be labelled $NM_LABEL; does the label exist?"
+					echo "$ME: #$num needs the orchestrator ($causes) and could not be labelled $NM_LABEL; does the label exist?"
 				fi
 				;;
 			esac
 			printf '%s' "$rec" | jq -c '.causes[]' | while IFS= read -r c; do
-				marker="needs-maintainer:$(printf '%s' "$c" | jq -r '"\(.cause):\(.key)"')"
+				marker="needs-orchestrator:$(printf '%s' "$c" | jq -r '"\(.cause):\(.key)"')"
 				notify "$num" "$marker" "$(nm_comment "$num" "$c")" || true
 			done
 		done
@@ -1061,8 +1061,8 @@ needs_maintainer() {
 #     merge-drain[...]: REQUEUED #N ...    a stuck queue head was dequeued and enqueued again, once
 #     merge-drain[...]: RERAN #N run <id>  (again) a workflow was rerun, once, for a required check never created
 #     merge-drain[...]: UNBLOCKED #N ...   a paused draft's blockers resolved
-#     merge-drain[...]: LABELLED #N ...    needs-maintainer added, with its causes
-#     merge-drain[...]: CLEARED #N ...     needs-maintainer removed, its cause gone
+#     merge-drain[...]: LABELLED #N ...    needs-orchestrator added, with its causes
+#     merge-drain[...]: CLEARED #N ...     needs-orchestrator removed, its cause gone
 #     merge-drain[...]: ADOPTED <branch> as #N   a draft opened for an orphan branch
 pass() {
 	# A pushed lane branch with no pull request is invisible to everything that starts from
