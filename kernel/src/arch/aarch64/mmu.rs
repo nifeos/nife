@@ -109,8 +109,8 @@ pub const THREAD_STACK_AREA: u64 = KERNEL_VA_BASE | 0x0000_ffff_c000_0000;
 /// A physical address, as the kernel names it.
 ///
 /// The direct map: every byte of physical memory at `pa | KERNEL_VA_BASE`, permanently.
-pub const fn phys_to_virt(pa: u64) -> u64 {
-    pa | KERNEL_VA_BASE
+pub const fn phys_to_virt(pa: PhysicalMemoryAddress) -> VirtualCpuAddress {
+    VirtualCpuAddress::new(pa.get() | KERNEL_VA_BASE)
 }
 
 pub const fn virt_to_phys(va: VirtualCpuAddress) -> PhysicalMemoryAddress {
@@ -184,7 +184,7 @@ const UART_SIZE: u64 = 0x1000;
 /// The direct map, valid from the first instruction of Rust: boot.s established it and the fine
 /// tables preserve it.
 pub fn phys_to_ptr(pa: PhysicalMemoryAddress) -> *mut PageTable {
-    phys_to_virt(pa.get()) as *mut PageTable
+    phys_to_virt(pa).get() as *mut PageTable
 }
 
 /// Build the kernel's fine page tables and switch TTBR1 to them.
@@ -466,7 +466,7 @@ fn direct_map(
     } else {
         PageSize::OneGibibyte
     };
-    let va = VirtualCpuAddress::new(phys_to_virt(pa_start));
+    let va = phys_to_virt(PhysicalMemoryAddress::new(pa_start));
     let pa = PhysicalMemoryAddress::new(pa_start);
     m.map_span(va, pa, len, flags, largest)
 }
@@ -511,7 +511,7 @@ fn verify(m: &KernelMapper) {
     assert!(flags.is_writable(), "the stack is not writable");
 
     // The UART. Without it we cannot say anything, including why we died.
-    let uart = phys_to_virt(UART_BASE);
+    let uart = phys_to_virt(PhysicalMemoryAddress::new(UART_BASE)).get();
     let (pa, flags) = at(uart).expect("the UART is not mapped");
     assert_eq!(pa, UART_BASE);
     assert!(flags.is_writable());
@@ -1160,15 +1160,17 @@ mod tests {
     //! `translate` reads `TTBR1_EL1` back out of the hardware, so these inspect the tables the CPU
     //! is *actually walking*, not a copy of what we intended.
 
+    use memory_address_kinds::PhysicalMemoryAddress;
+
     /// A physical address one gigabyte above the top of every RAM region this machine described,
     /// for tests that need a spare page outside the direct map. Read from the machine, since a
     /// fixed address that is not RAM on a small machine is RAM on a large one.
-    fn a_physical_address_outside_every_ram_region() -> u64 {
+    fn a_physical_address_outside_every_ram_region() -> PhysicalMemoryAddress {
         let top = crate::memory::ram_regions()
             .map(|(start, size)| start + size)
             .max()
             .expect("a booted kernel has at least one RAM region");
-        top + (1 << 30)
+        PhysicalMemoryAddress::new(top + (1 << 30))
     }
 
     /// The MMU is on, and we are still alive to say so.
@@ -1233,7 +1235,7 @@ mod tests {
         use crate::arch::mmu::{phys_to_virt, virt_to_phys};
 
         let frame = crate::memory::alloc().expect("out of memory");
-        let va = phys_to_virt(frame.physical_address().get());
+        let va = phys_to_virt(frame.physical_address()).get();
 
         assert_eq!(
             virt_to_phys(VirtualCpuAddress::new(va)),
@@ -1334,7 +1336,8 @@ mod tests {
         use crate::arch::mmu;
 
         let (_, flags) =
-            mmu::translate(mmu::phys_to_virt(0x0900_0000)).expect("the UART is not mapped");
+            mmu::translate(mmu::phys_to_virt(PhysicalMemoryAddress::new(0x0900_0000)).get())
+                .expect("the UART is not mapped");
 
         // The MAIR-slot encoding is checked in page_tables::aarch64; this is the portable property.
         assert!(flags.is_device(), "the UART is not device memory");
@@ -1351,7 +1354,7 @@ mod tests {
         use crate::arch::mmu;
 
         let frame = crate::memory::alloc().expect("out of memory");
-        let va = mmu::phys_to_virt(frame.physical_address().get());
+        let va = mmu::phys_to_virt(frame.physical_address()).get();
         let (pa, flags) = mmu::translate(va).expect("allocated frame is NOT MAPPED");
 
         assert_eq!(pa, frame.physical_address());
@@ -1376,7 +1379,7 @@ mod tests {
         const PATTERN_B: u64 = 0xbbbb_bbbb_bbbb_bbbb;
 
         // A direct-map name one gigabyte above the top of RAM, so nothing is mapped here.
-        let test_va = mmu::phys_to_virt(a_physical_address_outside_every_ram_region());
+        let test_va = mmu::phys_to_virt(a_physical_address_outside_every_ram_region()).get();
         assert_eq!(
             mmu::translate(test_va),
             None,
@@ -1390,11 +1393,11 @@ mod tests {
         // map.
         unsafe {
             core::ptr::write_volatile(
-                phys_to_virt(a.physical_address().get()) as *mut u64,
+                phys_to_virt(a.physical_address()).get() as *mut u64,
                 PATTERN_A,
             );
             core::ptr::write_volatile(
-                phys_to_virt(b.physical_address().get()) as *mut u64,
+                phys_to_virt(b.physical_address()).get() as *mut u64,
                 PATTERN_B,
             );
         }
@@ -1448,7 +1451,7 @@ mod tests {
     fn ram_crossing_64_gibibytes_does_not_collide_with_the_thread_stack_area() {
         assert_ne!(
             super::THREAD_STACK_AREA,
-            super::phys_to_virt(64 << 30),
+            super::phys_to_virt(PhysicalMemoryAddress::new(64 << 30)).get(),
             "the thread-stack area is the direct-map name of physical 64 GiB"
         );
         let start = 1 << 30;
@@ -1489,7 +1492,6 @@ mod tests {
     /// Changing a mapping is forced through break-before-make.
     #[test_case]
     fn the_kernel_mapper_refuses_to_overwrite() {
-        use memory_address_kinds::VirtualCpuAddress;
         use page_tables::{Flags, MapError};
 
         use crate::arch::mmu;
@@ -1497,25 +1499,16 @@ mod tests {
         let va = mmu::phys_to_virt(a_physical_address_outside_every_ram_region());
         let f = crate::memory::alloc().unwrap();
 
-        mmu::map_page(
-            VirtualCpuAddress::new(va),
-            f.physical_address(),
-            Flags::kernel_data(),
-        )
-        .unwrap();
+        mmu::map_page(va, f.physical_address(), Flags::kernel_data()).unwrap();
 
         // aarch64 does not permit valid -> valid directly: it can raise a TLB conflict abort.
         // The API makes it unrepresentable.
         assert_eq!(
-            mmu::map_page(
-                VirtualCpuAddress::new(va),
-                f.physical_address(),
-                Flags::kernel_data()
-            ),
+            mmu::map_page(va, f.physical_address(), Flags::kernel_data()),
             Err(MapError::AlreadyMapped)
         );
 
-        mmu::unmap_page(VirtualCpuAddress::new(va)).unwrap();
+        mmu::unmap_page(va).unwrap();
         crate::memory::free(f);
     }
 }

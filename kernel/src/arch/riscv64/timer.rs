@@ -8,6 +8,8 @@
 
 use core::sync::atomic::{AtomicU64, Ordering};
 
+use memory_address_kinds::PhysicalMemoryAddress;
+
 use super::instructions;
 use crate::cpu::{self, MAXIMUM_CPUS};
 
@@ -44,7 +46,7 @@ pub(crate) fn initialize_frequency(dtb_ptr: usize) {
     // `memory::initialize` uses.
     let dt = unsafe {
         device_tree_blob::DeviceTreeBlob::from_pointer(
-            super::mmu::phys_to_virt(dtb_ptr as u64) as *const u8
+            super::mmu::phys_to_virt(PhysicalMemoryAddress::new(dtb_ptr as u64)).get() as *const u8,
         )
     }
     .expect("device tree is unreadable");
@@ -394,6 +396,8 @@ mod tests {
     //!
     //! Every delay is measured with `rdtime`, which keeps counting while interrupts are masked.
 
+    use memory_address_kinds::PhysicalMemoryAddress;
+
     /// The cycle-counter grant opens and closes `scounteren.CY` and leaves `TM` open.
     ///
     /// Each call is made twice, because the context switch repeats it and the no-change path must
@@ -442,9 +446,10 @@ mod tests {
         let ptr = crate::DTB.load(O::Relaxed);
         // SAFETY: the pointer firmware handed us, already parsed twice on this boot.
         let dt = unsafe {
-            device_tree_blob::DeviceTreeBlob::from_pointer(crate::arch::mmu::phys_to_virt(
-                ptr as u64,
-            ) as *const u8)
+            device_tree_blob::DeviceTreeBlob::from_pointer(
+                crate::arch::mmu::phys_to_virt(PhysicalMemoryAddress::new(ptr as u64)).get()
+                    as *const u8,
+            )
         }
         .expect("device tree is unreadable");
         let stated = machine_discovery::cpu_list::CpuList::from_device_tree(&dt)

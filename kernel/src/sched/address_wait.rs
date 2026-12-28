@@ -77,7 +77,7 @@ fn user_word(
     // reference borrows the hold that keeps it so. An atomic, because user threads access the
     // word concurrently.
     Some(unsafe {
-        &*(crate::arch::mmu::phys_to_virt(phys.get()) as *const core::sync::atomic::AtomicU32)
+        &*(crate::arch::mmu::phys_to_virt(phys).get() as *const core::sync::atomic::AtomicU32)
     })
 }
 

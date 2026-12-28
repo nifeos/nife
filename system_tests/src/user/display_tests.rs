@@ -524,7 +524,9 @@ fn a_firmware_screen_shows_the_terminal_through_the_framebuffer_driver() {
         .expect("no frames for a pretend screen")
         .physical_address()
         .get();
-    let at = |offset: usize| (mmu::phys_to_virt(phys) + OFFSET) as usize + offset;
+    let at = |offset: usize| {
+        (mmu::phys_to_virt(PhysicalMemoryAddress::new(phys)).get() + OFFSET) as usize + offset
+    };
     for i in 0..bytes - OFFSET as usize {
         // SAFETY: inside the frames just allocated, which nothing else has a name for yet.
         unsafe { core::ptr::write_volatile(at(i) as *mut u8, POISON) };

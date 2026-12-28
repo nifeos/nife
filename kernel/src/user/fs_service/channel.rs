@@ -6,6 +6,8 @@
 //! Name: provisional (lane `maintainer/last-three-over-2000`, 2026-10-12 UTC), for the module and
 //! the file.
 
+use memory_address_kinds::PhysicalMemoryAddress;
+
 use super::*;
 
 // The VAs each process expects its mappings at. Each MUST match that program's source.
@@ -71,7 +73,7 @@ pub(super) fn grant_page(name: &[u8], is_directory: bool, names: &[(&[u8], bool)
     unsafe {
         core::ptr::copy_nonoverlapping(
             page.as_ptr(),
-            mmu::phys_to_virt(phys) as *mut u8,
+            mmu::phys_to_virt(PhysicalMemoryAddress::new(phys)).get() as *mut u8,
             page.len(),
         );
     };

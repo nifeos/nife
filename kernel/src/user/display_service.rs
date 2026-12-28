@@ -813,7 +813,8 @@ impl TerminalWiring {
     /// A scanout pixel, read by the **kernel** through the direct map: a witness that belongs to
     /// no process in userspace.
     pub(crate) fn screen_pixel(&self, x: u32, y: u32) -> u32 {
-        let at = mmu::phys_to_virt(self.surface) + (y * display::WIDTH + x) as u64 * 4;
+        let at = mmu::phys_to_virt(PhysicalMemoryAddress::new(self.surface)).get()
+            + (y * display::WIDTH + x) as u64 * 4;
         // SAFETY: inside the scanout frames this kernel allocated.
         unsafe { core::ptr::read_volatile(at as *const u32) }
     }

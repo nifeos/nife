@@ -10,7 +10,7 @@
 //!
 //! Name: provisional (milestone 812's lane, 2026-10-10 UTC).
 
-use memory_address_kinds::VirtualCpuAddress;
+use memory_address_kinds::{PhysicalMemoryAddress, VirtualCpuAddress};
 
 use super::{
     Binder, IPC_TABLES, IpcTables, ProcessPageAddress, RendezvousId, State, Thread, ThreadId,
@@ -66,11 +66,12 @@ const _: () = assert!(
 );
 
 fn page_at(phys: u64) -> *mut ProcessPage {
-    crate::arch::mmu::phys_to_virt(phys) as *mut ProcessPage
+    crate::arch::mmu::phys_to_virt(PhysicalMemoryAddress::new(phys)).get() as *mut ProcessPage
 }
 
 fn table_at(phys: u64) -> *const CapabilityTableLock {
-    (crate::arch::mmu::phys_to_virt(phys) as usize + TABLE_OFFSET) as *const CapabilityTableLock
+    (crate::arch::mmu::phys_to_virt(PhysicalMemoryAddress::new(phys)).get() as usize + TABLE_OFFSET)
+        as *const CapabilityTableLock
 }
 
 fn process_of(sched: &IpcTables, pid: ProcessId) -> Option<&'static mut ProcessPage> {

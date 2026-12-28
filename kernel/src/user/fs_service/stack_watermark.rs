@@ -6,6 +6,8 @@
 //! Name: provisional (lane `maintainer/last-three-over-2000`, 2026-10-12 UTC), for the module and
 //! the file.
 
+use memory_address_kinds::PhysicalMemoryAddress;
+
 use super::*;
 
 /// Extra stack pages for the FS server, below the single page `run` maps, so the process gets
@@ -43,7 +45,10 @@ pub(super) fn poisoned_stack_page_frame(server: usize, index: usize) -> u64 {
         .get();
     // SAFETY: fresh frame, reachable through the direct map, exactly FRAME_BYTES bytes.
     let words = unsafe {
-        core::slice::from_raw_parts_mut(mmu::phys_to_virt(p) as *mut u64, FRAME_BYTES as usize / 8)
+        core::slice::from_raw_parts_mut(
+            mmu::phys_to_virt(PhysicalMemoryAddress::new(p)).get() as *mut u64,
+            FRAME_BYTES as usize / 8,
+        )
     };
     words.fill(STACK_POISON);
     FS_STACK_PHYS[server][index].store(p, core::sync::atomic::Ordering::Relaxed);
@@ -80,7 +85,7 @@ pub fn fs_stack_used() -> Option<(u64, u64)> {
             // SAFETY: a frame this module allocated and still owns, via the direct map.
             let words = unsafe {
                 core::slice::from_raw_parts(
-                    mmu::phys_to_virt(phys) as *const u64,
+                    mmu::phys_to_virt(PhysicalMemoryAddress::new(phys)).get() as *const u64,
                     FRAME_BYTES as usize / 8,
                 )
             };

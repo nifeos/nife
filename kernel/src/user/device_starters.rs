@@ -324,7 +324,7 @@ pub(super) fn boot_config_page() -> u64 {
     unsafe {
         core::ptr::copy_nonoverlapping(
             bytes.as_ptr(),
-            mmu::phys_to_virt(phys) as *mut u8,
+            mmu::phys_to_virt(PhysicalMemoryAddress::new(phys)).get() as *mut u8,
             bytes.len(),
         );
     }

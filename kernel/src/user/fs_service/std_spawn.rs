@@ -1,6 +1,8 @@
 //! The `std` program spawn every `start_std*` in [`super`] shares: the heap, the stack, the shared
 //! file page, and the argument and clock pages when the caller gives them.
 
+use memory_address_kinds::PhysicalMemoryAddress;
+
 use super::*;
 
 /// The spawn every `start_std*` shares: a std program whose directory is whatever `file_ep`
@@ -33,7 +35,10 @@ pub(super) fn spawn_std(
         let phys = page_frame();
         // SAFETY: a frame just allocated and zeroed, reached through the direct map, which nothing
         // else holds until the program below is given it read-only.
-        let page = unsafe { &mut *(mmu::phys_to_virt(phys) as *mut [u8; FRAME_BYTES as usize]) };
+        let page = unsafe {
+            &mut *(mmu::phys_to_virt(PhysicalMemoryAddress::new(phys)).get()
+                as *mut [u8; FRAME_BYTES as usize])
+        };
         grant_plan::write_argument_page(line, page)
             .expect("the harness's own command line is not an argv");
         phys

@@ -12,7 +12,7 @@ Architecture: aarch64
 diff --git a/src/drivers/interrupt_translation_service.rs b/src/drivers/interrupt_translation_service.rs
 --- a/src/drivers/interrupt_translation_service.rs
 +++ b/src/drivers/interrupt_translation_service.rs
-@@ -202,7 +202,7 @@ fn flat_table(entry_size_bytes: u64, id_bits: u32, maximum_pages: u64) -> (u64,
+@@ -203,7 +203,7 @@ fn flat_table(entry_size_bytes: u64, id_bits: u32, maximum_pages: u64) -> (u64,
      let pages = (ids * entry_size_bytes)
          .div_ceil(FRAME_BYTES)
          .clamp(1, maximum_pages);

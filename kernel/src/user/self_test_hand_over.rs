@@ -76,7 +76,7 @@ pub(super) fn grant_self_test(
     unsafe {
         core::ptr::copy_nonoverlapping(
             words.as_ptr(),
-            crate::arch::mmu::phys_to_virt(phys) as *mut u64,
+            crate::arch::mmu::phys_to_virt(PhysicalMemoryAddress::new(phys)).get() as *mut u64,
             words.len(),
         );
     }

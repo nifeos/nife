@@ -16,6 +16,7 @@
 
 use core::sync::atomic::{AtomicPtr, AtomicU64, Ordering};
 
+use memory_address_kinds::PhysicalMemoryAddress;
 use moho_abi::machine_statistics::{PAGE_WORDS, build_header, word};
 
 use crate::cpu;
@@ -54,7 +55,8 @@ fn mine(offset: usize) -> &'static AtomicU64 {
 pub fn publish() -> u64 {
     let frame = crate::memory::alloc_zeroed().expect("no frame for the machine statistics page");
     let phys = frame.physical_address().get();
-    let base = crate::arch::mmu::phys_to_virt(phys) as *mut AtomicU64;
+    let base =
+        crate::arch::mmu::phys_to_virt(PhysicalMemoryAddress::new(phys)).get() as *mut AtomicU64;
     let header = build_header(page_frames::FRAME_BYTES, crate::arch::timer::TICK_HERTZ);
     for (i, w) in header.iter().enumerate() {
         // SAFETY: a frame just allocated and zeroed for us alone, reached through the direct map,

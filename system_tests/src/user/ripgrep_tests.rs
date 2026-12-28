@@ -9,6 +9,8 @@
 //! and CI's `rg-threads` rows fetch it by digest with `cargo xtask basalt-fetch`. One body serves
 //! all three ISAs (DECISIONS §19 (architectural parity is a tenet)). See nifeos/record:notes/ripgrep-on-nife.md.
 
+use memory_address_kinds::PhysicalMemoryAddress;
+
 use super::*;
 
 /// The reason this test gives when nobody built `rg`.
@@ -370,7 +372,7 @@ fn a_bound_grant_reaches_nothing_outside_it() {
         unsafe {
             core::ptr::copy_nonoverlapping(
                 name.as_ptr(),
-                crate::arch::mmu::phys_to_virt(base) as *mut u8,
+                crate::arch::mmu::phys_to_virt(PhysicalMemoryAddress::new(base)).get() as *mut u8,
                 name.len(),
             );
         }

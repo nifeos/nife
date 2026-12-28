@@ -51,6 +51,7 @@
 
 use confined_system_call_fuzzer_contract as proto;
 use confined_system_call_fuzzer_contract::report;
+use memory_address_kinds::PhysicalMemoryAddress;
 use moho_abi::Error;
 
 use super::address_wait_tests::wake_one;
@@ -255,13 +256,10 @@ macro_rules! escape {
 // Reading the fuzzers' state.
 
 fn report_word(c: &Conductor, x: usize, i: usize) -> u64 {
+    let page = crate::arch::mmu::phys_to_virt(PhysicalMemoryAddress::new(c.world.reports[x]));
     // SAFETY: the conductor mapped the report page itself at spawn; the fuzzer's stores are
     // volatile and ordered before its park on GO, which is the only time this is read.
-    unsafe {
-        core::ptr::read_volatile(
-            (crate::arch::mmu::phys_to_virt(c.world.reports[x]) as *const u64).add(i),
-        )
-    }
+    unsafe { core::ptr::read_volatile((page.get() as *const u64).add(i)) }
 }
 
 fn snapshot(c: &Conductor, x: usize) -> Snap {
@@ -1338,7 +1336,8 @@ fn run_seed(image: &'static [u8], seed: u64) {
     for &phys in reports.iter() {
         // SAFETY: a frame this conductor just retyped, before any fuzzer is spawned.
         unsafe {
-            let base = crate::arch::mmu::phys_to_virt(phys) as *mut u64;
+            let base =
+                crate::arch::mmu::phys_to_virt(PhysicalMemoryAddress::new(phys)).get() as *mut u64;
             for i in 0..report::WORDS {
                 base.add(i).write_volatile(0);
             }

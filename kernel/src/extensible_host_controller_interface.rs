@@ -85,7 +85,7 @@ const FIRMWARE_SPIN_BOUND: u32 = 1_000_000;
 /// **Find, take, window and confine the machine's xHCI controller.**
 pub fn bring_up() -> Result<Found, Absent> {
     let (dev, admission) = admitted_device()?;
-    let regs_va = mmu::phys_to_virt(dev.bar0);
+    let regs_va = mmu::phys_to_virt(PhysicalMemoryAddress::new(dev.bar0)).get();
     let read = |off: u64| -> u32 {
         // SAFETY: BAR0 is inside the PCI window `mmu::map_everything` maps as device memory, and
         // every offset read here is a capability register or an extended capability the walk

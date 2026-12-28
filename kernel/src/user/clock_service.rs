@@ -1,3 +1,5 @@
+use memory_address_kinds::PhysicalMemoryAddress;
+
 use super::*;
 use crate::capability_object::{Rights, rendezvous_capability};
 use crate::sched::RendezvousId;
@@ -168,7 +170,11 @@ impl Wiring {
     /// way, because they come from the one contract crate.
     pub fn page(&self) -> moho_abi::clock::ClockPage {
         // SAFETY: a frame this module allocated and still owns, named through the direct map.
-        unsafe { moho_abi::clock::ClockPage::new(mmu::phys_to_virt(self.page_phys) as *const _) }
+        unsafe {
+            moho_abi::clock::ClockPage::new(
+                mmu::phys_to_virt(PhysicalMemoryAddress::new(self.page_phys)).get() as *const _,
+            )
+        }
     }
 
     /// Wall-clock nanoseconds as a reader would compute them: the page's offset plus the

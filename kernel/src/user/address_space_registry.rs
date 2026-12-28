@@ -230,7 +230,7 @@ pub fn user_address_space_map(
     // data writes is synced through its direct-map VA (caches are PIPT to the point of
     // unification), or the child fetches the frame's old contents.
     if flags.is_user_executable() {
-        sync_icache(mmu::phys_to_virt(phys.get()), FRAME_BYTES as usize);
+        sync_icache(mmu::phys_to_virt(phys).get(), FRAME_BYTES as usize);
     }
     Ok(())
 }
@@ -315,10 +315,10 @@ pub(crate) fn take_thread_page(name: u64) -> Option<(u8, u64, u64)> {
         space.attach_current_cpu_page();
         space.current_cpu_page?.1
     } else if space.thread_pages_made & (1 << k) != 0 {
-        mmu::phys_to_virt(space.thread_pages[k])
+        mmu::phys_to_virt(PhysicalMemoryAddress::new(space.thread_pages[k])).get()
     } else {
         let frame = crate::memory::alloc_zeroed()?;
-        let kernel_va = mmu::phys_to_virt(frame.physical_address().get());
+        let kernel_va = mmu::phys_to_virt(frame.physical_address()).get();
         if space
             .map_physical(
                 va.get(),

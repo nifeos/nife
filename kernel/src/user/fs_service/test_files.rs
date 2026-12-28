@@ -4,6 +4,8 @@
 //! Name: provisional (lane `maintainer/last-three-over-2000`, 2026-10-12 UTC), for the module and
 //! the file.
 
+use memory_address_kinds::PhysicalMemoryAddress;
+
 use super::*;
 
 /// Write one of the owner's lists at the file service's root, as the owner's console would: the
@@ -35,7 +37,7 @@ fn set_file(dir: Option<&[u8]>, file: &str, contents: Option<&[u8]>) {
     // SAFETY: as in `ensure_home_subtree`: the file service's own shared page, idle between logins.
     let page = unsafe {
         core::slice::from_raw_parts_mut(
-            mmu::phys_to_virt(fs_page_frame) as *mut u8,
+            mmu::phys_to_virt(PhysicalMemoryAddress::new(fs_page_frame)).get() as *mut u8,
             moho_abi::file_system::PAGE_BYTES,
         )
     };
@@ -123,7 +125,7 @@ pub fn read_root_file(file: &str, out: &mut [u8]) -> Option<usize> {
     // SAFETY: as in `set_root_list`: the file service's own shared page, idle between logins.
     let page = unsafe {
         core::slice::from_raw_parts_mut(
-            mmu::phys_to_virt(fs_page_frame) as *mut u8,
+            mmu::phys_to_virt(PhysicalMemoryAddress::new(fs_page_frame)).get() as *mut u8,
             moho_abi::file_system::PAGE_BYTES,
         )
     };

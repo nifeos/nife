@@ -8,6 +8,7 @@
 //! See nifeos/record:notes/riscv-port/firmware.md.
 
 use machine_discovery::riscv64::{EID_BASE, Isa, SBI_TABLE, Sbi, SbiExtensions};
+use memory_address_kinds::PhysicalMemoryAddress;
 
 use crate::sync::{InterruptSafeMutualExclusionLock, rank};
 use crate::{print, println};
@@ -31,7 +32,7 @@ pub fn initialize(dtb_ptr: usize) {
     // through the boot table's direct map because we are running virtual.
     let dt = unsafe {
         device_tree_blob::DeviceTreeBlob::from_pointer(
-            super::mmu::phys_to_virt(dtb_ptr as u64) as *const u8
+            super::mmu::phys_to_virt(PhysicalMemoryAddress::new(dtb_ptr as u64)).get() as *const u8,
         )
     }
     .expect("device tree is unreadable");

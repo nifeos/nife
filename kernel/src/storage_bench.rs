@@ -37,6 +37,7 @@ use designware_mobile_storage::sd::{
 };
 use machine_discovery::jh7110::designware_mobile_storage::Slot;
 use machine_discovery::unconfined_direct_memory_access::Refusal;
+use memory_address_kinds::PhysicalMemoryAddress;
 
 use crate::designware_mobile_storage::{Region, Window};
 use crate::storage_bench_steps::{
@@ -548,7 +549,8 @@ fn through_el0(slot: &Slot, r: &ReadOnlyProbeReport, write: bool) -> El0 {
     // thread now is; the direct map covers them, and the server touches them only inside a call.
     let shared = unsafe {
         core::slice::from_raw_parts_mut(
-            crate::arch::mmu::phys_to_virt(w.transfer_phys) as *mut u8,
+            crate::arch::mmu::phys_to_virt(PhysicalMemoryAddress::new(w.transfer_phys)).get()
+                as *mut u8,
             block::BLOCK_BYTES,
         )
     };
@@ -1156,7 +1158,7 @@ fn busy(slot: &Slot, probed: &Outcome) {
 /// `count` zeroed, contiguous pages as a byte slice, leaked: this boot halts.
 fn pages(count: usize) -> Option<&'static mut [u8]> {
     let frame = crate::memory::alloc_contiguous_zeroed(count)?;
-    let va = crate::arch::mmu::phys_to_virt(frame.physical_address().get()) as *mut u8;
+    let va = crate::arch::mmu::phys_to_virt(frame.physical_address()).get() as *mut u8;
     // SAFETY: the allocator handed out `count` contiguous pages that nothing else owns, and the
     // direct map covers all of RAM; nothing frees them, because the boot ends in a halt.
     Some(unsafe { core::slice::from_raw_parts_mut(va, count * 4096) })
@@ -1212,6 +1214,8 @@ fn read_matrix(slot: &Slot) {
 /// board `HANG_SECONDS` later. The read matrix runs longer than that, so it disarms first.
 #[cfg(feature = "storage_bench_self_reset")]
 mod self_reset {
+    use memory_address_kinds::PhysicalMemoryAddress;
+
     use crate::drivers::jh7110_watchdog::Jh7110Watchdog;
     use crate::println;
 
@@ -1244,7 +1248,10 @@ mod self_reset {
         }
         let load =
             jh7110_watchdog::load_for(HANG_SECONDS, jh7110_watchdog::CORE_CLOCK_HERTZ).ok()?;
-        let base = crate::arch::mmu::phys_to_virt(found.base_physical_address()) as usize;
+        let base = crate::arch::mmu::phys_to_virt(PhysicalMemoryAddress::new(
+            found.base_physical_address(),
+        ))
+        .get() as usize;
         // SAFETY: as above, and `bring_up` has just started its clocks and released its resets.
         let mut dog = unsafe { Jh7110Watchdog::new(base) };
         dog.arm(load);

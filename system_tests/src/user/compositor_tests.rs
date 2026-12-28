@@ -7,6 +7,7 @@ use compositor_service::{
     Wiring,
 };
 use driver_process_contract::display;
+use memory_address_kinds::PhysicalMemoryAddress;
 use moho_abi::compositor::{
     self as interface, Operation, bare, control_page, refusal, window_list,
 };
@@ -129,7 +130,7 @@ fn wait_until_input_is_taken(w: &Wiring, i: usize) {
 /// Write one byte into terminal `i`'s input ring through the kernel's direct map and signal its
 /// notification, as the compositor's `deliver` does.
 fn type_into_terminal(w: &Wiring, i: usize, byte: u8) {
-    let base = mmu::phys_to_virt(w.input_ring[i]);
+    let base = mmu::phys_to_virt(PhysicalMemoryAddress::new(w.input_ring[i])).get();
     // SAFETY: inside the input-ring frame this kernel allocated for client `i`.
     let consumed = unsafe {
         core::ptr::read_volatile(
@@ -972,7 +973,8 @@ fn input_reaches_only_the_focused_client_and_focus_is_the_compositors_call() {
         1,
         "the compositor did not move focus, or did not publish that it had",
     );
-    let record = mmu::phys_to_virt(w.wlist) + window_list::COUNT_OFFSET_BYTES as u64;
+    let record = mmu::phys_to_virt(PhysicalMemoryAddress::new(w.wlist)).get()
+        + window_list::COUNT_OFFSET_BYTES as u64;
     // SAFETY: the window-list frame this kernel allocated, through the direct map.
     assert_eq!(unsafe { core::ptr::read_volatile(record as *const u32) }, 2);
 

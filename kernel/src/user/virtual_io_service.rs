@@ -705,7 +705,7 @@ pub(super) fn spawn_stack_client(
             unsafe {
                 core::ptr::copy_nonoverlapping(
                     chunk.as_ptr(),
-                    crate::arch::mmu::phys_to_virt(phys.get()) as *mut u8,
+                    crate::arch::mmu::phys_to_virt(phys).get() as *mut u8,
                     chunk.len(),
                 );
             }

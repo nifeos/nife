@@ -861,7 +861,8 @@ fn write_run_word(dma: u64, page: u64, offset: u64, value: u64) {
     // no process yet, and the word sits inside it (the assertion above).
     unsafe {
         core::ptr::write_unaligned(
-            (mmu::phys_to_virt(dma + page * FRAME_BYTES) as *mut u8)
+            (mmu::phys_to_virt(PhysicalMemoryAddress::new(dma + page * FRAME_BYTES)).get()
+                as *mut u8)
                 .add(offset as usize)
                 .cast::<u64>(),
             value,
@@ -1237,7 +1238,7 @@ fn grant_base_digest(tid: crate::thread::ThreadId) {
     unsafe {
         core::ptr::copy_nonoverlapping(
             bytes.as_ptr(),
-            crate::arch::mmu::phys_to_virt(phys) as *mut u8,
+            crate::arch::mmu::phys_to_virt(PhysicalMemoryAddress::new(phys)).get() as *mut u8,
             bytes.len(),
         );
     }

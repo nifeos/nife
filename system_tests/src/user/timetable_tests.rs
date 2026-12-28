@@ -323,7 +323,12 @@ fn map_a_clock_page(space: &mut AddressSpace) -> u64 {
         .physical_address()
         .get();
     // SAFETY: a frame this test just allocated, named through the direct map.
-    unsafe { moho_abi::clock::ClockWriter::new(mmu::phys_to_virt(phys) as *mut _) }.initialize();
+    unsafe {
+        moho_abi::clock::ClockWriter::new(
+            mmu::phys_to_virt(PhysicalMemoryAddress::new(phys)).get() as *mut _
+        )
+    }
+    .initialize();
     space
         .map_physical(
             timetable::contract::CLOCK_VA,
@@ -873,7 +878,11 @@ fn publish_at(t: &Spawned, set: bool, wall: u64) -> u64 {
         moho_abi::clock::State::SYNCHRONIZED
     };
     // SAFETY: the frame `spawn_timetable_with` allocated for this test, through the direct map.
-    let page = unsafe { moho_abi::clock::ClockWriter::new(mmu::phys_to_virt(phys) as *mut _) };
+    let page = unsafe {
+        moho_abi::clock::ClockWriter::new(
+            mmu::phys_to_virt(PhysicalMemoryAddress::new(phys)).get() as *mut _
+        )
+    };
     let offset = moho_abi::clock::offset_for(wall, super::clock_service::monotonic_nanoseconds());
     page.publish(state, offset);
     offset

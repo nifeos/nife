@@ -25,6 +25,7 @@
 
 use core::fmt;
 
+use memory_address_kinds::PhysicalMemoryAddress;
 use page_tables::PAGE_SIZE;
 
 use super::mmu;
@@ -354,7 +355,7 @@ fn map(phys: u64) -> Result<(), Absent> {
         return Err(Absent::Unmappable { phys });
     }
     match mmu::map_page(
-        memory_address_kinds::VirtualCpuAddress::new(mmu::phys_to_virt(page)),
+        mmu::phys_to_virt(PhysicalMemoryAddress::new(page)),
         memory_address_kinds::PhysicalMemoryAddress::new(page),
         page_tables::Flags::device(),
     ) {
@@ -385,7 +386,7 @@ impl Tco {
     }
 
     fn no_reboot_ptr(&self) -> *mut u32 {
-        mmu::phys_to_virt(self.no_reboot.phys) as *mut u32
+        mmu::phys_to_virt(PhysicalMemoryAddress::new(self.no_reboot.phys)).get() as *mut u32
     }
 
     /// Set or clear `NO_REBOOT`, returning the register as read back.

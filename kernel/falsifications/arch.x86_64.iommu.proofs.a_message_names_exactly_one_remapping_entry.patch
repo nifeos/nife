@@ -13,7 +13,7 @@ Architecture: x86_64
 diff --git a/src/arch/x86_64/iommu.rs b/src/arch/x86_64/iommu.rs
 --- a/src/arch/x86_64/iommu.rs
 +++ b/src/arch/x86_64/iommu.rs
-@@ -473,8 +473,7 @@ const fn remappable_message(handle: u16) -> MsiTarget {
+@@ -493,8 +493,7 @@ const fn remappable_message(handle: u16) -> MsiTarget {
          message_address: MESSAGE_ADDRESS_BASE
              | (handle & 0x7fff) << 5
              | MESSAGE_REMAPPABLE_FORMAT
