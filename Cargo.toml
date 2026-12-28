@@ -43,6 +43,7 @@ members = [
     "crates/painter_fixture",
     "crates/small_computer_system_interface_commands",
     "crates/moho_partition_types",
+    "crates/partition_window",
     "crates/designware_inter_integrated_circuit",
     "crates/job_mix",
     "crates/machine_discovery",

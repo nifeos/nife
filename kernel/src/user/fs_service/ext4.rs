@@ -69,6 +69,7 @@ pub fn start_ext4(
         FsServer {
             slot: EXT4_SLOT,
             blk_ep,
+            blk_badge: 0,
             blk_shared,
             file_ep,
             file_shared,

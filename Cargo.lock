@@ -254,6 +254,7 @@ dependencies = [
  "network_time_protocol",
  "nifefs",
  "non_volatile_memory_express",
+ "partition_window",
  "pgrep",
  "pmap",
  "process_builder",
@@ -477,6 +478,7 @@ dependencies = [
  "memory_address_kinds",
  "moho_abi",
  "non_volatile_memory_express",
+ "partition_window",
  "pci_configuration_space",
  "startup_page_contract",
 ]
@@ -1192,6 +1194,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "partition_window"
+version = "0.1.0"
+dependencies = [
+ "globally_unique_id_partition_table",
+ "moho_abi",
+ "partition_window",
+]
+
+[[package]]
 name = "pci_configuration_space"
 version = "0.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1672,6 +1683,7 @@ dependencies = [
  "driver_process_contract",
  "e1000e_ethernet",
  "file_system_fixture",
+ "globally_unique_id_partition_table",
  "grant_plan",
  "jiff",
  "kernel",

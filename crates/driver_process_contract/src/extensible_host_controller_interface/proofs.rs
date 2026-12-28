@@ -1,7 +1,7 @@
 //! The register window and the spawn handoff, proved.
 //!
 //! Name: provisional, minted 2026-10-26 (UTC) by lane xhci-names-ratified, after the sibling
-//! `designware_mobile_storage::proofs`.
+//! `partition_window::verification`, where the SD card's window proof moved.
 
 use super::*;
 

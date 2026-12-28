@@ -701,6 +701,8 @@ workspace = true
 # `non_volatile_memory_express`), which those crates leave to nife (milestone 857 (crates released
 # on their own)).
 driver_process_contract = { version = "0.1.0", path = "../crates/driver_process_contract" }
+# The data partition lookup and the block window the NVMe data plane limits its clients to.
+partition_window = { version = "0.1.0", path = "../crates/partition_window" }
 # Where the spawner mapped each window: a driver reads its addresses from the startup page rather
 # than compiling them in.
 startup_page_contract = { version = "0.1.0", path = "../crates/startup_page_contract" }
