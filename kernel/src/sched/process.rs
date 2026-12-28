@@ -595,7 +595,12 @@ fn reap_corpse_around(
         space.map(|bound| bound.name())
     };
     #[cfg(feature = "coverage")]
-    let space = space.filter(|_| sched.threads.get(prev).is_none_or(|t| t.releases_space_on_reap));
+    let space = space.filter(|_| {
+        sched
+            .threads
+            .get(prev)
+            .is_none_or(|t| t.releases_space_on_reap)
+    });
     drop(guard);
     between();
 
