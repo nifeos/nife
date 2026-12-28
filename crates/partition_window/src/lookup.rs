@@ -1,6 +1,7 @@
 //! **Finding the one Moho data partition in a table nobody has judged.** The driver reads the
 //! device's first [`TABLE_BLOCKS`] filesystem blocks into memory no client maps, and this module
-//! parses them as a GUID partition table and answers the window of the Moho data partition.
+//! parses them as a Globally Unique Identifier (GUID) partition table and answers the window
+//! of the Moho data partition.
 //! Every refusal means "serve nothing", never "serve the whole disk".
 //!
 //! Name: provisional, minted 2026-12-28 (UTC) by lane/5450-installed-ext4-partition.

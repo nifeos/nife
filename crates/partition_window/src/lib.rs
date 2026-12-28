@@ -10,7 +10,8 @@
 //!   its backup is good.
 //! - A table whose device size differs from the disk's is accepted when the partition fits, because
 //!   a disk cloned onto a larger one is not an attack.
-//! - Only NVMe uses the lookup, and virtio and the SD card follow in nifeos/nife#5453.
+//! - Only Non-Volatile Memory Express (NVMe) uses the lookup, and virtio and the Secure
+//!   Digital (SD) card follow in nifeos/nife#5453.
 //!
 //! Name: provisional, minted 2026-12-28 (UTC) by lane/5450-installed-ext4-partition.
 

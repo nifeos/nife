@@ -242,6 +242,7 @@ fn stage_partition_table(
         &mut array,
     )
     .expect("fixture partition table");
+    // SAFETY: the blk contract's turn-taking, as in the headline test.
     let block = unsafe { disk.transfer_block() };
     block.fill(0);
     block[1024..1536].copy_from_slice(table.entry_array());
@@ -287,6 +288,7 @@ fn write_window_block(disk: &non_volatile_memory_express_service::Wiring, at: u6
 
 /// Read device block `at`, unbadged, into window 0.
 fn read_device_block(disk: &non_volatile_memory_express_service::Wiring, at: u64) {
+    // SAFETY: the blk contract's turn-taking, as in the headline test.
     unsafe { disk.transfer_block() }.fill(0xaa);
     assert_eq!(
         disk.blk(moho_abi::block::Operation::READ, at),
@@ -366,15 +368,18 @@ fn a_client_held_to_a_missing_data_partition_is_refused() {
     let cases: [Option<&[globally_unique_id_partition_table::Entry]>; 3] =
         [None, Some(&boot_only), Some(&two_data)];
     for entries in cases {
+        // SAFETY: the blk contract's turn-taking, as in the headline test.
         unsafe { disk.transfer_block() }.fill(0);
         if let Some(entries) = entries {
             stage_partition_table(&disk, entries);
         }
+        // SAFETY: the blk contract's turn-taking, as in the headline test.
         let expected = block_checksum(unsafe { disk.transfer_block() });
         write_window_block(&disk, 0);
         assert_badged_refused(&disk);
         read_device_block(&disk, 0);
         assert_eq!(
+            // SAFETY: the blk contract's turn-taking, as in the headline test.
             block_checksum(unsafe { disk.transfer_block() }),
             expected,
             "device block 0 changed while the client was refused"
@@ -405,6 +410,7 @@ fn a_client_held_to_the_data_partition_reaches_nothing_else() {
     }
     let entry = [partition_entry(MOHO_DATA, 0x31, 2048, 4095)];
     stage_partition_table(&disk, &entry);
+    // SAFETY: the blk contract's turn-taking, as in the headline test.
     let table_checksum = block_checksum(unsafe { disk.transfer_block() });
     write_window_block(&disk, 0);
 
@@ -423,6 +429,7 @@ fn a_client_held_to_the_data_partition_reaches_nothing_else() {
         "the data partition's size is not 1 MiB"
     );
     assert!(
+        // SAFETY: the blk contract's turn-taking, as in the headline test.
         unsafe { disk.transfer_block() }.iter().all(|&b| b == 0x11),
         "the lookup staged in window 0"
     );
@@ -435,6 +442,7 @@ fn a_client_held_to_the_data_partition_reaches_nothing_else() {
         "badged READ 0 was refused"
     );
     assert!(
+        // SAFETY: the blk contract's turn-taking, as in the headline test.
         unsafe { disk.transfer_block() }
             .iter()
             .all(|&b| b == patterns[1]),
@@ -449,6 +457,7 @@ fn a_client_held_to_the_data_partition_reaches_nothing_else() {
         "badged READ 255 was refused"
     );
     assert!(
+        // SAFETY: the blk contract's turn-taking, as in the headline test.
         unsafe { disk.transfer_block() }
             .iter()
             .all(|&b| b == patterns[2]),
@@ -464,6 +473,7 @@ fn a_client_held_to_the_data_partition_reaches_nothing_else() {
     );
     read_device_block(&disk, 511);
     assert!(
+        // SAFETY: the blk contract's turn-taking, as in the headline test.
         unsafe { disk.transfer_block() }.iter().all(|&b| b == 0x33),
         "badged WRITE 255 did not land on device block 511"
     );
@@ -483,6 +493,7 @@ fn a_client_held_to_the_data_partition_reaches_nothing_else() {
 
     read_device_block(&disk, 0);
     assert_eq!(
+        // SAFETY: the blk contract's turn-taking, as in the headline test.
         block_checksum(unsafe { disk.transfer_block() }),
         table_checksum,
         "device block 0 changed"
@@ -490,6 +501,7 @@ fn a_client_held_to_the_data_partition_reaches_nothing_else() {
     for (at, pattern) in [(255u64, patterns[0]), (512, patterns[3])] {
         read_device_block(&disk, at);
         assert!(
+            // SAFETY: the blk contract's turn-taking, as in the headline test.
             unsafe { disk.transfer_block() }
                 .iter()
                 .all(|&b| b == pattern),
@@ -502,6 +514,7 @@ fn a_client_held_to_the_data_partition_reaches_nothing_else() {
         "unbadged GET_SIZE_BYTES is no longer the whole disk"
     );
 
+    // SAFETY: the blk contract's turn-taking, as in the headline test.
     unsafe { disk.transfer_block() }.fill(0);
     write_window_block(&disk, 0);
 }
@@ -549,6 +562,7 @@ fn a_client_is_served_by_a_restarted_data_plane() {
         report[0],
     );
     assert!(
+        // SAFETY: the blk contract's turn-taking, as in the headline test.
         unsafe { disk.transfer_block() }.iter().all(|&b| b == 0x5c),
         "the restarted data plane's readiness read touched window 0"
     );

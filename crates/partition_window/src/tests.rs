@@ -58,7 +58,7 @@ fn the_data_partition_window() -> Window {
 }
 
 #[test]
-fn a_blk_block_is_eight_sectors() {
+fn a_block_is_eight_sectors() {
     assert_eq!(SECTORS_PER_BLOCK, 8);
     let w = Window {
         first: 0,
@@ -189,6 +189,6 @@ fn the_window_arithmetic_matches_its_blocks() {
     assert_eq!(w.translate_to_block(255, 1), Some(511));
     assert_eq!(w.translate_to_block(254, 2), Some(510));
     assert_eq!(w.translate_to_block(255, 2), None);
-    let unaligned = Window { first: 2049, ..w };
-    assert_eq!(unaligned.translate_to_block(0, 1), None);
+    let off_boundary = Window { first: 2049, ..w };
+    assert_eq!(off_boundary.translate_to_block(0, 1), None);
 }
