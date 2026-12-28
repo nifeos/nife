@@ -26,7 +26,8 @@
 //!   the code of an ordinary debug build.
 //! - The timetable's instances get 72 pages in place of 48.
 //! - Once program profiles are merged in, `llvm-cov` warns that some functions have mismatched
-//!   data (209 on 2026-12-28) and reports no counts for them. The cause is not known.
+//!   data. Each is a placeholder (hash 0) that the compiler writes for a function one object does
+//!   not use. The function's real record comes from another object, and its counts are kept.
 //! - During a coverage boot any EL0 program in the guest can open host files and run host commands
 //!   with QEMU's privileges, so `cargo xtask coverage` runs only trees you would run on the host.
 

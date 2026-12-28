@@ -19,8 +19,8 @@
 //!
 //! # BUGS
 //!
-//! - Programs built at EL0 through `process_builder` do not enter through `program_entry!` and
-//!   are not measured.
+//! - A program built at EL0 through `process_builder` is not measured: the kernel looks for the
+//!   marker only in the images it loads itself.
 //! - A program that exits, traps or panics before the end of the suite dumps nothing: the dump is
 //!   requested only at the end of the boot.
 //! - The std programs, `redoxfs_server` and `ext4_server` are built without instrumentation and
@@ -57,7 +57,7 @@ static NAME_LENGTH_BYTES: AtomicUsize = AtomicUsize::new(0);
 ///
 /// The two strings come from `env!` and `option_env!` literals in this crate's macro, so both
 /// have static lifetime. They are stored before any program entry runs, and the dump thread reads
-/// them only after the suite's other threads are suspended.
+/// them only after this program's other threads are suspended.
 ///
 /// Name: provisional, minted 2026-12-27 (UTC) by lane/5360-el0-program-coverage.
 pub fn install(directory: &'static str, name: &'static str) {

@@ -72,8 +72,9 @@ pub(crate) fn adopt_borrowed_address_space(bound: crate::user::BoundSpace) {
     }
     bound.publish_current_cpu(crate::cpu::id() as u64);
 
-    // SAFETY: `bound` is the copy of a space the registry owns and keeps bound to its owner, and
-    // this is the current thread, so the space cannot be dropped while this thread enters it.
+    // SAFETY: the registry drops the space when its owner is reaped, and does not count this
+    // borrower, so the owner must not end while this thread runs. `dump_live_programs` upholds
+    // that: it suspends the owner before it spawns this thread, after the suite has ended.
     unsafe { crate::arch::mmu::switch_user_root(bound.ttbr0()) };
 }
 
