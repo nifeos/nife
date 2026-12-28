@@ -52,9 +52,9 @@ def snap():
             title=p["title"][:60], draft=p["isDraft"], ms=p["mergeStateStatus"],
             armed=p["autoMergeRequest"] is not None, queued=queued.get(p["number"]), fails=fails,
             hold=bool({"needs-architect", "held-by-lane"} & {l["name"] for l in p["labels"]}),
-            # The merge drain's hand-off (milestone 727 (a queue eviction goes to a maintainer session), provisional): a pull request a maintainer
+            # The merge drain's hand-off (milestone 727 (a queue eviction goes to a maintainer session), provisional): a pull request the orchestrator
             # session must pick up. Waking on it is the in-session half of briefs/session-start.md.
-            nm="needs-maintainer" in [l["name"] for l in p["labels"]])
+            nm="needs-orchestrator" in [l["name"] for l in p["labels"]])
     return out
 
 
@@ -83,7 +83,7 @@ while True:
             if f not in (p.get("fails") or []):
                 events.append(f"#{n} failing: {f} ({c['title']})")
         if c.get("nm") and not p.get("nm"):
-            events.append(f"#{n} labelled needs-maintainer; read the drain's comment ({c['title']})")
+            events.append(f"#{n} labelled needs-orchestrator; read the drain's comment ({c['title']})")
         if c["ms"] in ("DIRTY", "CONFLICTING") and p.get("ms") != c["ms"]:
             events.append(f"#{n} needs a rebase: {c['ms']} ({c['title']})")
         if (prev is not None and c["ms"] == "CLEAN" and c["armed"] and not c["queued"]

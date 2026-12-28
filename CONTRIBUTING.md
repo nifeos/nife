@@ -171,7 +171,7 @@ Landing is automatic once you arm it, which is the second half of that last comm
 pull request lands through GitHub's merge queue when green. The queue batches and rebases it, so
 you do not need to keep the branch current. Nothing arms it for you. A ready pull request left
 unarmed for 30 minutes, ejected from the queue, or conflicting with `main` is labeled
-`needs-maintainer` by `merge-drain.yml`, for a maintainer to pick up. A pull request from a fork
+`needs-orchestrator` by `merge-drain.yml`, for the orchestrator to pick up. A pull request from a fork
 waits for a maintainer: its workflows need an approving click. The `needs-architect` label holds a pull request for an architect's decision, and a
 correction-of-error pull request gets that label automatically. If an agent writes a pull request,
 its body opens with the `**Lane:**` line AGENTS.md describes, so a reader can tell who is speaking.

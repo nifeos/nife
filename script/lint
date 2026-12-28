@@ -3470,6 +3470,14 @@ print(f'environment names: {len(ours)} live, and every one named in prose is rea
       f'({len(RETIRED)} retired on the record)')
 PY
 
+# The retired merge-drain label name. The helper holds the literal, so this file and a search of it
+# stay clean; the ordinary word maintainer is not refused.
+echo "==> the retired label name is refused"
+# lint-scope: both
+# lint-quick
+python3 helpers/retired_label_names.py --selftest
+python3 helpers/retired_label_names.py --check
+
 # 10. **No tracked file is one `.gitignore` says not to track** (2026-09-24 security audit). The
 #     tree ignores `__pycache__/` and `*.pyc`, and on 2026-09-18 a lane committed
 #     `scripts/__pycache__/name_provenance.cpython-314.pyc` anyway: `git add` refuses an ignored
