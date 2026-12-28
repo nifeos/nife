@@ -256,15 +256,10 @@ macro_rules! escape {
 // Reading the fuzzers' state.
 
 fn report_word(c: &Conductor, x: usize, i: usize) -> u64 {
+    let page = crate::arch::mmu::phys_to_virt(PhysicalMemoryAddress::new(c.world.reports[x]));
     // SAFETY: the conductor mapped the report page itself at spawn; the fuzzer's stores are
     // volatile and ordered before its park on GO, which is the only time this is read.
-    unsafe {
-        core::ptr::read_volatile(
-            (crate::arch::mmu::phys_to_virt(PhysicalMemoryAddress::new(c.world.reports[x])).get()
-                as *const u64)
-                .add(i),
-        )
-    }
+    unsafe { core::ptr::read_volatile((page.get() as *const u64).add(i)) }
 }
 
 fn snapshot(c: &Conductor, x: usize) -> Snap {
