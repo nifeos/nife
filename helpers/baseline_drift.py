@@ -417,8 +417,7 @@ def unexplained(arch, anchor, saves, reading, lines, contains):
                 continue
             if base is None:
                 base = cell
-            elif prev is not None and (per_iter(cell) != per_iter(prev)
-                                       or measured[n] == state['sha']):
+            elif prev is not None and measured[n] == state['sha']:
                 step = per_iter(cell) / per_iter(prev)
                 a, b = measured[n - 1], state['sha']
                 factor = step_explained(lines, arch, name, state, lambda c: contains(c, a, b))
@@ -898,6 +897,10 @@ def unexplained_cases(state):
          {'a': 'part', 'b': 'none'}),
         ('save accounts omit an unchanged row with no line',
          save_accounts([], 'aarch64', anchor,
+                       state('d1', 'a 1000 10\nb 1050 10\n'), contains),
+         {'b': 'none'}),
+        ('save accounts omit an unchanged row a whole-step line names',
+         save_accounts([line('d1', 'a', None)], 'aarch64', anchor,
                        state('d1', 'a 1000 10\nb 1050 10\n'), contains),
          {'b': 'none'}),
         ('a whole-step line must name a save', whole_on_a_merge(), True),
