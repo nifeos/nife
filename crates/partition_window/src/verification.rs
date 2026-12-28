@@ -29,6 +29,7 @@ fn a_served_block_never_leaves_its_window() {
 /// the device, and a block translated inside it stays inside the window.
 ///
 /// Falsification: replayable `falsifications/verification.a_block_of_the_data_partition_stays_in_it_and_on_the_device.patch`
+#[cfg(feature = "lookup")]
 #[kani::proof]
 fn a_block_of_the_data_partition_stays_in_it_and_on_the_device() {
     let first: u64 = kani::any();
