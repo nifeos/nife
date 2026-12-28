@@ -1,12 +1,24 @@
-//! **The part of a disk a block server may touch**, in sectors, and the block arithmetic a disk
-//! driver translates its client's requests through. One check, shared by the disk drivers, that no
-//! block a driver translates leaves the window its spawner chose.
+//! **The part of a disk a block server may touch**, in sectors, the block arithmetic a disk driver
+//! translates its client's requests through, and the lookup of the Moho data partition in a table
+//! nobody has judged. One check, shared by the disk drivers, that no block a driver translates
+//! leaves the window its spawner chose; and one lookup that every refusal turns into "serve
+//! nothing", never "serve the whole disk".
+//!
+//! # BUGS
+//!
+//! - The backup table is never read, so a disk whose primary table is damaged is refused although
+//!   its backup is good.
+//! - A table whose device size differs from the disk's is accepted when the partition fits, because
+//!   a disk cloned onto a larger one is not an attack.
+//! - Only NVMe uses the lookup, and virtio and the SD card follow in nifeos/nife#5453.
 //!
 //! Name: provisional, minted 2026-12-28 (UTC) by lane/5450-installed-ext4-partition.
 
 #![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
 
+mod lookup;
+pub use lookup::{LookupError, TABLE_BLOCKS, find_data_partition};
 use moho_abi::block;
 
 /// A sector: 512 bytes, the unit a disk's window is measured in.
