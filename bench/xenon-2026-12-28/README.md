@@ -3,8 +3,7 @@
 One sitting on xenon (Intel 200-series PCH xHCI, `8086:a2af`) in two blocks. The first brings up a
 USB 3 hub in the keyboard driver, for [nife#5094](https://github.com/nifeos/nife/issues/5094). The
 second bounds how long the SanDisk Ultra (`0781:556c`) needs between `SET_CONFIGURATION` and
-`GET_MAX_LUN`, for [nife#4986](https://github.com/nifeos/nife/issues/4986). The captures were written
-from 04:54 to 05:33 UTC on 2026-12-28. The comments on those two issues date the sitting 2026-12-27.
+`GET_MAX_LUN`, for [nife#4986](https://github.com/nifeos/nife/issues/4986). The capture files date from 04:54 to 05:33 UTC on 2026-12-28. The comments on those two issues date the sitting 2026-12-27.
 
 ## Images
 
@@ -68,7 +67,7 @@ SuperSpeed half came up on root port 24 and its USB 2 half on root port 2.
   second counts.
 - H3 has three `18 bytes, 05dc:a838` lines, one at boot and one per replug. That the port was in U3
   before each pull follows from the driver's code. The log does not print it.
-- No SuperSpeed keyboard was tried. No link step failed, so the USB 3 failure sentences did not run
+- The sitting tried no SuperSpeed keyboard. No link step failed, so the USB 3 failure sentences did not run
   on hardware.
 
 ## The settle ladder
@@ -107,7 +106,7 @@ defect.
 ## Also observed, not explained
 
 - In `xenon-fixed-ladder-500-2.log` the low speed keyboard came up as full speed, failed
-  `ReadControlPacketSize` with `Code(4)` and was skipped.
+  `ReadControlPacketSize` with `Code(4)`, and the probe skipped it.
 - In `xenon-fixed-ladder-500-1b.log` the `budget` self-test failed once, one free frame short
   ([nife#5482](https://github.com/nifeos/nife/issues/5482)).
 
