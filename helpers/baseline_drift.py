@@ -13,9 +13,11 @@ drift on `main`**. A row's drift on `main` is the merge queue's reading at the w
 against the anchor, and it is a product of steps, one per floor save and a last one for `main`'s gap
 to the current floor. A step is explained by a line in bench/attributions.tsv (that file's header
 says what a line may claim); everything else is unexplained, and a save that absorbs `main`'s drift
-without separating it leaves that step unexplained until a line names it. The figure is drift on
-`main` divided by the product of the explained steps, so an explained improvement does not cancel
-an unexplained cost. Above 5% is a lane to open.
+without separating it leaves that step unexplained until a line names it. A step whose row did not
+move is still a step, and a numeric line in its range leaves the inverse of the claimed term
+unexplained, so a compiler term that cancels code drift on a floor shows the code drift. The figure
+is drift on `main` divided by the product of the explained steps, so an explained improvement does
+not cancel an unexplained cost. Above 5% is a lane to open.
 
     python3 helpers/baseline_drift.py              # the report for HEAD, as markdown, on stdout
     python3 helpers/baseline_drift.py --selftest   # the arithmetic against fixtures; script/lint
@@ -71,6 +73,8 @@ BUGS
   A line on a merge and a line on a commit that merge carried, or two lines for one commit at
   different percents, both count, even when they record one cost measured twice. A numeric line for
   row `*` and one for a named row also both count.
+- A numeric line for row `*` also applies to the rows the save did not move, although
+  bench/attributions.tsv's header says `*` is every row the save moved.
 """
 
 import csv
@@ -389,7 +393,9 @@ def unexplained(arch, anchor, saves, reading, lines, contains):
     and the part no line explains, both in percent, plus each unexplained save step.
 
     `contains(commit, a, b)` says whether `commit` is in the range (a, b], by full SHA; `b` is None
-    for the reading's own commit. A row the last floor does not carry is not reported."""
+    for the reading's own commit. A row the last floor does not carry is not reported. A step whose
+    row did not move is still a step (1.0), so a numeric line in its range leaves the inverse of
+    the claimed term unexplained."""
     states = [anchor] + list(saves)
     last = states[-1]
     restamp = restamp_terms(last['why'])
@@ -411,7 +417,7 @@ def unexplained(arch, anchor, saves, reading, lines, contains):
                 continue
             if base is None:
                 base = cell
-            elif prev is not None and per_iter(cell) != per_iter(prev):
+            elif prev is not None and measured[n] == state['sha']:
                 step = per_iter(cell) / per_iter(prev)
                 a, b = measured[n - 1], state['sha']
                 factor = step_explained(lines, arch, name, state, lambda c: contains(c, a, b))
@@ -431,14 +437,18 @@ def unexplained(arch, anchor, saves, reading, lines, contains):
 
 
 def save_accounts(lines, arch, prev, save, contains):
-    """What a save's step on each moved row is: 'all', 'part' or 'none' explained, per row."""
+    """What a save's step on each moved row, and on each unchanged row a numeric line in the step's
+    range explains, is: 'all', 'part' or 'none' explained, per row."""
     out = {}
     for name, cell in save['rows'].items():
         before = prev['rows'].get(name)
-        if before is None or per_iter(before) == per_iter(cell):
+        if before is None:
             continue
+        moved = per_iter(before) != per_iter(cell)
         a, b = prev.get('measured', prev['sha']), save['sha']
         factor = step_explained(lines, arch, name, save, lambda c: contains(c, a, b))
+        if not moved and (factor is None or factor == 1.0):
+            continue
         out[name] = ('all' if factor is None
                      else 'none' if factor == 1.0
                      else 'part')
@@ -870,6 +880,29 @@ def unexplained_cases(state):
         ('a merge before a restamp still belongs to the next save\'s step',
          u([line('m1', 'a', 10.0)], saves=(state('m2', 'a 1000 10\nb 1000 10\n'), absorbed)),
          {'a': 0.0, 'b': 5.0}),
+        ('a numeric line applies to an unchanged row in its step',
+         u([line('m1', 'a', -3.614)],
+           saves=(state('d1', 'a 1000 10\nb 1050 10\n'),),
+           main={'a': (1000, 10), 'b': (1050, 10)}),
+         {'a': round((1 / 0.96386 - 1) * 100, 4), 'b': 5.0}),
+        ('an unchanged row explained by a numeric line is an open step',
+         [(s['commit'], round(p, 4)) for s, p in
+          unexplained('aarch64', anchor, [state('d1', 'a 1000 10\nb 1050 10\n')],
+                      {'a': (1000, 10), 'b': (1050, 10)},
+                      [line('m1', 'a', -3.614)], contains)['a']['open_steps']],
+         [('d1', round((1 / 0.96386 - 1) * 100, 4))]),
+        ('save accounts mark an unchanged row with a numeric line in its step as in part',
+         save_accounts([line('m1', 'a', -3.614)], 'aarch64', anchor,
+                       state('d1', 'a 1000 10\nb 1050 10\n'), contains),
+         {'a': 'part', 'b': 'none'}),
+        ('save accounts omit an unchanged row with no line',
+         save_accounts([], 'aarch64', anchor,
+                       state('d1', 'a 1000 10\nb 1050 10\n'), contains),
+         {'b': 'none'}),
+        ('save accounts omit an unchanged row a whole-step line names',
+         save_accounts([line('d1', 'a', None)], 'aarch64', anchor,
+                       state('d1', 'a 1000 10\nb 1050 10\n'), contains),
+         {'b': 'none'}),
         ('a whole-step line must name a save', whole_on_a_merge(), True),
         ('a whole-step line may name the branch commit its merge carried',
          whole_accepted('b1', merged), True),
