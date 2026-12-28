@@ -14,6 +14,10 @@ use std::process::Command;
 fn main() {
     let dir = std::env::var("CARGO_MANIFEST_DIR").unwrap();
     println!("cargo::rustc-link-arg=-Tlink.ld");
+    if std::env::var_os("CARGO_FEATURE_COVERAGE").is_some() {
+        // `crates/program_coverage/coverage.ld` places the LLVM coverage sections before `.bss`.
+        println!("cargo::rustc-link-arg=-Tcoverage.ld");
+    }
 
     // Keep the ELF an ELF. The kernel's loader wants program headers, not a flat blob.
     println!("cargo::rustc-link-arg=--build-id=none");
