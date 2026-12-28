@@ -93,8 +93,7 @@ fn the_table_of_a_sixty_four_mebibyte_device_yields_its_data_partition() {
         find_data_partition(&bytes, LOGICAL_BLOCK_BYTES, 4096 * 512 - 1),
         Err(LookupError::PastDeviceEnd)
     );
-    // The array has four entries, so the first filesystem block past the header and array is
-    // enough for the parse.
+    // Four entries end at byte 1536, so the first filesystem block holds the header and all of them.
     assert_eq!(
         find_data_partition(&bytes[..4096], LOGICAL_BLOCK_BYTES, DISK_BYTES),
         Ok(the_data_partition_window())
@@ -112,6 +111,12 @@ fn a_table_with_4096_byte_logical_blocks_yields_the_same_window() {
 
 #[test]
 fn a_table_without_one_data_partition_is_refused() {
+    let empty = table(LOGICAL_BLOCK_BYTES, DISK_BYTES, &[]);
+    assert_eq!(
+        find_data_partition(&empty, LOGICAL_BLOCK_BYTES, DISK_BYTES),
+        Err(LookupError::NoDataPartition)
+    );
+
     let bytes = table(LOGICAL_BLOCK_BYTES, DISK_BYTES, &[boot_slot()]);
     assert_eq!(
         find_data_partition(&bytes, LOGICAL_BLOCK_BYTES, DISK_BYTES),

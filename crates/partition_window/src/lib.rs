@@ -18,7 +18,9 @@
 #![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
 
+#[cfg(feature = "lookup")]
 mod lookup;
+#[cfg(feature = "lookup")]
 pub use lookup::{LookupError, TABLE_BLOCKS, find_data_partition};
 use moho_abi::block;
 

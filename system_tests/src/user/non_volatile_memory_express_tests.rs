@@ -530,8 +530,8 @@ fn a_client_held_to_the_data_partition_reaches_nothing_else() {
 /// old pair as it stands starts its tail at zero against a controller that expects otherwise, so
 /// its first command never completes.
 ///
-/// Also holds fact 2: the restarted data plane's readiness read stages in the private page no
-/// client maps, not in window 0, so a byte client has staged in window 0 survives the restart.
+/// The restarted data plane's readiness read goes to the private page that no client maps, not to
+/// window 0, so what a client had staged in window 0 is still there after the restart.
 ///
 /// Named to run before `a_client_stages_in_the_window_its_badge_names` (name order), so every test
 /// after it is served by the restarted data plane.

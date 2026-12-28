@@ -10,7 +10,7 @@ ending one block past the window.
 diff --git a/src/lib.rs b/src/lib.rs
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -87,7 +87,7 @@ impl Window {
+@@ -89,7 +89,7 @@ impl Window {
          let Some(end) = block.checked_add(count) else {
              return None;
          };

@@ -40,7 +40,8 @@ memory_address_kinds = { version = "0.1.0-pre.1", git = "https://github.com/part
 # Each window's kind is a startup page entry kind.
 startup_page_contract = { version = "0.1.0", path = "../startup_page_contract" }
 # The part of a disk a block server may touch, shared by the disk drivers.
-partition_window = { version = "0.1.0", path = "../partition_window" }
+# Without its table lookup, which only a disk driver needs: the kernel links this crate.
+partition_window = { version = "0.1.0", path = "../partition_window", default-features = false }
 
 # The crate's own tests see `confinement_attackers`, so cargo-mutants rebuilds the code it gates;
 # consumers do not get it from here.

@@ -70,8 +70,8 @@ const _: () =
 
 /// Stack pages the admin and data plane processes get beyond the one every loaded program gets.
 /// The admin process's bring-up is a call chain carrying 64-byte commands and the IDENTIFY bytes
-/// by value, and the data plane's partition table parser and walk need more than one page in a
-/// debug build; one page overflowed for each.
+/// by value, which overflowed one page in a debug build, and the data plane's partition table
+/// parser and walk took 4,776 bytes in one.
 const EXTRA_STACK_PAGES: usize = 3;
 
 /// Allocate the extra stack frames for one process.
