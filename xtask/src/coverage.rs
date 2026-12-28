@@ -21,6 +21,12 @@
 //! - Std programs, `redoxfs_server`, `ext4_server`, `process_builder` children, C and foreign
 //!   programs, programs that ended before the end of the suite, and the other two architectures
 //!   are not measured here.
+//! - The compositor program is built from nifeos/display and is not measured.
+//! - The programs run at `opt-level` `s` without LLVM inlining, so a coverage boot does not run
+//!   the code of an ordinary debug build.
+//! - The timetable's instances get 72 pages in place of 48.
+//! - Once program profiles are merged in, `llvm-cov` warns that some functions have mismatched
+//!   data (209 on 2026-12-28) and reports no counts for them. The cause is not known.
 //! - During a coverage boot any EL0 program in the guest can open host files and run host commands
 //!   with QEMU's privileges, so `cargo xtask coverage` runs only trees you would run on the host.
 

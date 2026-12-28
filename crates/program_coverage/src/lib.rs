@@ -26,6 +26,10 @@
 //! - The std programs, `redoxfs_server` and `ext4_server` are built without instrumentation and
 //!   are not measured.
 //! - C and other foreign programs do not use `program_entry!` and are not measured.
+//! - The compositor program is built from nifeos/display and is not measured.
+//! - The programs run at `opt-level` `s` without LLVM inlining, so a coverage boot does not run
+//!   the code of an ordinary debug build.
+//! - The timetable's instances get 72 pages in place of 48.
 //! - The coverage feature supports aarch64 only so far; riscv64 and x86_64 wait for part 3.
 
 #![no_std]

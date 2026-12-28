@@ -179,8 +179,8 @@ NOT_A_FORMAT = {
         'the IBM PC\'s sector 0, a format nife does not own; read and written only through the disk',
     'user_mode_runtime':
         'the runtime a program starts in; the entry layout it implements is moho_abi::program_start\'s',
-    'coverage_wire': 'the build-time coverage marker, paths and host file names that no peer outside this tree reads in a shipped program',
-    'program_coverage': 'the build-time coverage marker, paths and host file names that no peer outside this tree reads in a shipped program',
+    'coverage_wire': 'the coverage marker, paths and host file names, used only in builds with the coverage feature, which measure and are never shipped or packaged, so they may change at any commit',
+    'program_coverage': 'the coverage entry wrapper and marker, used only in builds with the coverage feature, which measure and are never shipped or packaged, so they may change at any commit',
 }
 
 PATH = r'[a-z_][a-z0-9_]*(?:::[a-z_][a-z0-9_]*)*'
