@@ -183,6 +183,12 @@ mod tests {
         let long = "c".repeat(120);
         assert_eq!(profile_name(&long, 1, &mut buffer), None);
         assert_eq!(profile_name("", 1, &mut buffer), None);
+
+        let exact_fit = "d".repeat(118);
+        let name = profile_name(&exact_fit, 1, &mut buffer);
+        assert_eq!(name.map(str::len), Some(128));
+        let one_over = "d".repeat(119);
+        assert_eq!(profile_name(&one_over, 1, &mut buffer), None);
     }
 
     #[test]
