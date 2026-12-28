@@ -788,7 +788,7 @@ designware_inter_integrated_circuit = { version = "0.1.0", path = "../crates/des
 # The JH7110 TRNG's register logic and byte pool (milestone 159 (a real hardware entropy source:
 # the JH7110's TRNG)), host-tested in the crate itself; jh7110_entropy.rs is the volatile shell of
 # register writes over it. Finding the TRNG in the device tree is `machine_discovery`'s.
-jh7110_entropy = { version = "0.3.0-pre.4", git = "https://github.com/partsfoundry/jh7110_entropy", tag = "v0.3.0-pre.4" }
+jh7110_entropy = { version = "0.3.0-pre.4", git = "https://github.com/partsfoundry/jh7110_entropy", tag = "v0.3.0-pre.5" }
 # login's own measured-boot consultation before it will build a caretaker from an archive entry
 # (milestone 49's BUGS, resolved): the same crate `crates/system_initializer` already depends on.
 measured_boot = { version = "0.1.0", git = "https://github.com/nifeos/measured_boot", rev = "45553ad063d7c570f4128d49653346953c4bcacb" }
