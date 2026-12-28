@@ -17,6 +17,8 @@
 //! - A measurement boot hands nothing to a progenitor, so it prints this half's lines and no
 //!   verdict.
 //! - A check whose operation never returns still hangs the boot; that needs a watchdog.
+//! - `timer` does not judge the tick's rate: one tick within a second passes, because an
+//!   emulator on a busy host raises it late. The printed milliseconds show a slow one.
 
 use core::sync::atomic::{AtomicU64, Ordering};
 
