@@ -6,7 +6,7 @@ second bounds how long the SanDisk Ultra (`0781:556c`) needs between `SET_CONFIG
 `GET_MAX_LUN`, for [nife#4986](https://github.com/nifeos/nife/issues/4986). The captures were written
 from 04:54 to 05:33 UTC on 2026-12-28. The comments on those two issues date the sitting 2026-12-27.
 
-## What was booted
+## Images
 
 Every image is an x86_64 `cargo xtask uefi-image` debug build.
 
@@ -24,16 +24,15 @@ Every image is an x86_64 `cargo xtask uefi-image` debug build.
 | `b231c0b31d` | 0.1.0 | 0.1.0-pre.8 (`9a5245d55d`) |
 | `8ae3000523` | 0.1.0-pre.3 (`80d6c11af9`) | 0.1.0-pre.8 (`9a5245d55d`) |
 
-`probe.patch` was applied for the bench only and is not on main. It moves the probe's `waited` line
-from before `inquire()` to after it. The December 9 image here is a rebuild of that day's commit. It
-is not byte-identical to the image booted then (`926d0d60e0e9bb6973007199b6ce6b487a3b6b9e5377a86a9dbf8983e980bbe1`).
+`probe.patch` exists for the bench only, and main does not carry it. It moves the probe's `waited` line
+from before `inquire()` to after it. The December 9 image here is a rebuild of that day's commit. Its bytes differ from the image that day booted (`926d0d60e0e9bb6973007199b6ce6b487a3b6b9e5377a86a9dbf8983e980bbe1`).
 
 ## The logs
 
 Each log is the serial capture with carriage returns and every other byte outside tab, newline and
-printable ASCII removed. The raw captures are kept off-tree. Unit-specific details of the bench are
-kept off-tree by the maintainers. One further boot at 500 microseconds left an empty capture when the
-serial adapter dropped; it is not committed and not counted.
+printable ASCII removed. The maintainers keep the raw captures and unit-specific details of the bench off-tree. One
+further boot at 500 microseconds left an empty capture when the serial
+adapter dropped; this folder leaves it out and no count includes it.
 
 | log | SHA-256 | raw capture |
 |---|---|---|
@@ -76,8 +75,8 @@ SuperSpeed half came up on root port 24 and its USB 2 half on root port 2.
 
 The Ultra was the boot stick on controller port 1. A Kingston DataTraveler on port 7 was the control,
 and the keyboard was on port 4. Each row is a fresh boot. The wait is what the probe sleeps after
-`SET_CONFIGURATION` returns, set by the settle file on the boot stick. The gap on the bus was not
-measured.
+`SET_CONFIGURATION` returns, set by the settle file on the boot stick. Nobody measured the gap
+on the bus.
 
 | log | wait | Ultra `get_max_lun` | Ultra inquiry | control |
 |---|---|---|---|---|
@@ -93,8 +92,8 @@ measured.
 | `xenon-dec9-probe-1` | none (December 9 code) | `failed Timeout` | not reached | passed |
 
 On this one drive the shortest wait that works is above 0 and at most 100 microseconds, as the probe
-measures it. Nothing between those two was run, and neither was 1000, 2000 or 2350 microseconds. The
-Linux ladder was not run.
+measures it. The sitting ran nothing between those two, nothing at 1000, 2000 or 2350 microseconds,
+and no Linux ladder.
 
 ### Three logs that are not zero-wait results
 
@@ -102,7 +101,7 @@ Linux ladder was not run.
 Ultra passing, but the unpatched `b231c0b31d` probe printed its `waited 0 us` line after
 `SET_CONFIGURATION` and before `GET_MAX_LUN`. Writing that line to the console takes time, so the
 drive got a wait that the setting did not name
-([nife#5481](https://github.com/nifeos/nife/issues/5481)). They are kept as the evidence for that
+([nife#5481](https://github.com/nifeos/nife/issues/5481)). They stay here as the evidence for that
 defect.
 
 ## Also observed, not explained
@@ -116,4 +115,4 @@ defect.
 
 - The ladder is evidence for `b231c0b31d` and its crate pins, not for later drivers.
 - One drive, one controller, three boots per wait.
-- The wait milestone 859 (a USB mass-storage driver) should carry is not chosen here.
+- The wait milestone 859 (a USB mass-storage driver) should carry is still open.
