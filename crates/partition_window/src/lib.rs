@@ -32,6 +32,7 @@ pub const SECTOR_BYTES: u64 = 512;
 /// crate, where the name had no block.
 pub const SECTORS_PER_BLOCK: u64 = (block::BLOCK_BYTES as u64) / SECTOR_BYTES;
 
+// Index exception (2026-12-28): every disk driver's window type, shared by the lookup child.
 /// **The part of a disk a server may touch**, in sectors.
 ///
 /// Name: provisional, carried 2026-10-25 (UTC) by lane crates-stand-alone-cuts from the driver
@@ -47,6 +48,7 @@ pub struct Window {
     pub writable: bool,
 }
 
+// Index exception (2026-12-28): the window's proved arithmetic is one shared item, not a feature.
 impl Window {
     /// How many `blk` blocks the window holds.
     ///
