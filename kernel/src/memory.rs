@@ -11,7 +11,7 @@
 use device_tree_blob::Region;
 #[cfg(not(target_arch = "x86_64"))] // the device-tree front end
 use machine_discovery::root_register_regions;
-use memory_address_kinds::PhysicalMemoryAddress;
+use memory_address_kinds::{PhysicalMemoryAddress, VirtualCpuAddress};
 use page_frames::{FRAME_BYTES, PageFrame, PageFrameAllocator, Stats};
 
 use crate::arch::mmu::{phys_to_virt, virt_to_phys};
@@ -274,8 +274,8 @@ fn record_devices(dtb: &device_tree_blob::DeviceTreeBlob<'_>) {
     // The JH7110's SD/MMC controllers, under the same guard: `snps,dw-mshc` names no board.
     record_jh7110_storage(dtb);
     // The JH7110's watchdog (milestone 593 (a wedged kernel resets itself), provisional), only in
-    // a build whose soak arms it. Its own node is the guard, as the Ethernet port's is.
-    #[cfg(all(target_arch = "riscv64", soak_watchdog))]
+    // a build that arms it: the soak or the storage bench's self-reset. Its own node is the guard.
+    #[cfg(jh7110_watchdog_built)]
     record_jh7110_watchdog(dtb);
 
     // The SMMUv3 (milestone 16b), present only when the machine was started with
@@ -489,10 +489,10 @@ fn record_jh7110_ethernet(dtb: &device_tree_blob::DeviceTreeBlob<'_>) {
 /// **Record the JH7110's watchdog and the SYS window its clocks and resets live in** (milestone
 /// 593, provisional). The guard is the watchdog's own node: a tree naming `starfive,jh7110-wdt` or
 /// the vendor's `starfive,dskit-wdt` is a JH7110 by its own statement, so the SYS discovery's
-/// constant fallback is only read once that is established. QEMU's `virt` names neither. Its own
-/// frame for `record_jh7110`'s reason.
+/// constant fallback is only read once that is established. QEMU's `virt` names neither. The
+/// storage bench's self-reset reads it beside the soak. Its own frame for `record_jh7110`'s reason.
 #[inline(never)]
-#[cfg(all(target_arch = "riscv64", soak_watchdog))]
+#[cfg(jh7110_watchdog_built)]
 fn record_jh7110_watchdog(dtb: &device_tree_blob::DeviceTreeBlob<'_>) {
     if let (Ok(Some(watchdog)), Ok(sys)) = (
         jh7110_watchdog::discover(dtb),
@@ -913,7 +913,7 @@ pub(crate) fn jh7110_sys_window()
         .map(|(sys, _)| sys)
         .or_else(|| jh7110_ethernet().map(|e| e.sys))
         .or_else(|| jh7110_pci_express().map(|p| p.sys));
-    #[cfg(all(target_arch = "riscv64", soak_watchdog))]
+    #[cfg(jh7110_watchdog_built)]
     let sys = sys.or_else(|| jh7110_watchdog().map(|(_, sys)| sys));
     sys
 }
@@ -921,7 +921,7 @@ pub(crate) fn jh7110_sys_window()
 /// **The JH7110's watchdog and the SYS window that holds its clocks and resets** (milestone 593,
 /// provisional), or `None` on every machine whose tree names no such watchdog, which is every
 /// machine CI boots. RISC-V's `mmu::initialize` maps both device-typed.
-#[cfg(all(target_arch = "riscv64", soak_watchdog))]
+#[cfg(jh7110_watchdog_built)]
 pub(crate) fn jh7110_watchdog() -> Option<(
     jh7110_watchdog::Discovered,
     jh7110_clock_and_reset::WindowLocation<jh7110_clock_and_reset::System>,
@@ -1442,7 +1442,7 @@ static JH7110_PMIC_BUS: InterruptSafeMutualExclusionLock<
 
 /// The JH7110's watchdog and its SYS window (milestone 593). `None` until `initialize`, and on
 /// every machine whose tree names no such watchdog.
-#[cfg(all(target_arch = "riscv64", soak_watchdog))]
+#[cfg(jh7110_watchdog_built)]
 static JH7110_WATCHDOG: InterruptSafeMutualExclusionLock<
     Option<(
         jh7110_watchdog::Discovered,
@@ -1574,14 +1574,14 @@ pub(crate) fn image_start() -> u64 {
     unsafe extern "C" {
         static __image_start: core::ffi::c_void;
     }
-    virt_to_phys((&raw const __image_start) as u64)
+    virt_to_phys(VirtualCpuAddress::new((&raw const __image_start) as u64)).get()
 }
 
 pub(crate) fn image_end() -> u64 {
     unsafe extern "C" {
         static __image_end: core::ffi::c_void;
     }
-    virt_to_phys((&raw const __image_end) as u64)
+    virt_to_phys(VirtualCpuAddress::new((&raw const __image_end) as u64)).get()
 }
 
 fn align_up(value: u64, to: u64) -> u64 {

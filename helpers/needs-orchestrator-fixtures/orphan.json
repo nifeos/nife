@@ -52,7 +52,7 @@
       "headRefOid": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
       "createdAt": "2026-10-03T21:50:00Z",
       "mergeable": "MERGEABLE",
-      "body": "merge-drain[x]: opened.\n\n<!-- needs-maintainer:orphan adopted eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee -->",
+      "body": "merge-drain[x]: opened.\n\n<!-- needs-orchestrator:orphan adopted eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee -->",
       "labels": {
        "nodes": []
       },
@@ -85,7 +85,7 @@
       "headRefOid": "ffffffffffffffffffffffffffffffffffffffff",
       "createdAt": "2026-10-03T21:50:00Z",
       "mergeable": "MERGEABLE",
-      "body": "merge-drain[x]: opened.\n\n<!-- needs-maintainer:orphan adopted eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee -->",
+      "body": "merge-drain[x]: opened.\n\n<!-- needs-orchestrator:orphan adopted eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee -->",
       "labels": {
        "nodes": []
       },
@@ -118,7 +118,7 @@
       "headRefOid": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
       "createdAt": "2026-10-03T21:50:00Z",
       "mergeable": "MERGEABLE",
-      "body": "merge-drain[x]: opened.\n\n<!-- needs-maintainer:orphan adopted eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee -->",
+      "body": "merge-drain[x]: opened.\n\n<!-- needs-orchestrator:orphan adopted eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee -->",
       "labels": {
        "nodes": []
       },
@@ -153,7 +153,7 @@
       "headRefOid": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
       "createdAt": "2026-10-03T21:50:00Z",
       "mergeable": "MERGEABLE",
-      "body": "merge-drain[x]: opened.\n\n<!-- needs-maintainer:orphan adopted eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee -->",
+      "body": "merge-drain[x]: opened.\n\n<!-- needs-orchestrator:orphan adopted eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee -->",
       "labels": {
        "nodes": [
         {
@@ -403,7 +403,7 @@
          "labels": {
           "nodes": [
            {
-            "name": "needs-maintainer"
+            "name": "needs-orchestrator"
            }
           ]
          }
@@ -428,7 +428,7 @@
          "labels": {
           "nodes": [
            {
-            "name": "needs-maintainer"
+            "name": "needs-orchestrator"
            }
           ]
          }
@@ -507,7 +507,7 @@
      "labels": {
       "nodes": [
        {
-        "name": "needs-maintainer"
+        "name": "needs-orchestrator"
        }
       ]
      }
@@ -518,7 +518,7 @@
      "labels": {
       "nodes": [
        {
-        "name": "needs-maintainer"
+        "name": "needs-orchestrator"
        }
       ]
      }

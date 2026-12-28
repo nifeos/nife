@@ -447,5 +447,28 @@ programs! {
         ///
         /// Name: provisional.
         Swish { id: 28, name: "swish" },
+        /// **A fixture that declares a second stream, writes one diagnostic chunk and traps before
+        /// end of stream** (`fixtures/src/faulting_diagnostic.rs`), so `swish-check --fault-relay`
+        /// proves a declaring stage's fault ends the diagnostics drain (nifeos/nife#5383).
+        ///
+        /// It takes no argument, memory, file, directory, input or authority; its only output is
+        /// the diagnostic chunk on [`crate::DIAGNOSTICS_SLOT`].
+        ///
+        /// Name: provisional (minted 2026-12-27 (UTC) by lane/5383-5385-swish-faulting-stages).
+        FaultingDiagnostic { id: 29, name: "faulting_diagnostic" },
+        /// **The relay between the shell and a head stage it feeds** (`components/src/feed_relay.rs`,
+        /// nifeos/nife#5385): slot 0 carries `READY` output on the shell's exit endpoint, badged with
+        /// this job's label; slot 1 receives the shell's `GO` and chunks; slot 8
+        /// ([`crate::DIAGNOSTICS_SLOT`]) is the head stage's source. The shell spawns it around a
+        /// head it feeds, and a typed `feed_relay` receives no `GO` and exits.
+        ///
+        /// Name: provisional, minted 2026-12-27 (UTC) by lane/5385-swish-feed-relay.
+        FeedRelay { id: 30, name: "feed_relay" },
+        /// **A fixture that traps before reading its input** (`fixtures/src/faulting_reader.rs`,
+        /// nifeos/nife#5385): the head stage that faults before reading, so `swish-check
+        /// --fault-relay` proves a fed head's fault ends the line.
+        ///
+        /// Name: provisional, minted 2026-12-27 (UTC) by lane/5385-swish-feed-relay.
+        FaultingReader { id: 31, name: "faulting_reader" },
     }
 }

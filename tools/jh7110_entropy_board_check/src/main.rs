@@ -6,7 +6,8 @@
 //! `jh7110_clock_and_reset::ENTROPY_BRING_UP`, then runs each check in [`checks`] in order and
 //! prints one line per result on UART0. Every line is `board-check: <record> *<crc32>`, so the
 //! checker (`results.py`) can drop a line the serial link damaged rather than misread it. When the
-//! run ends it parks the hart; the board needs a power cycle before the next run.
+//! run ends it parks the hart, and the board needs a power cycle before the next run unless the
+//! `self_reset` feature resets it.
 //!
 //! See nifeos/record:notes/jh7110-entropy-board-check.md for the runbook, the record format and what each check
 //! decides.
@@ -19,6 +20,8 @@
 mod checks;
 mod console;
 mod device;
+#[cfg(feature = "force_lockup")]
+mod lockup_probe;
 mod machine;
 #[cfg(feature = "model")]
 mod model;

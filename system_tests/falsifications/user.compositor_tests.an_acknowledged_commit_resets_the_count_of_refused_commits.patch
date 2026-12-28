@@ -1,0 +1,24 @@
+Falsifies `system_tests::user::compositor_tests::an_acknowledged_commit_resets_the_count_of_refused_commits`.
+
+Architecture: aarch64
+
+The defect: `self.refused_commits = 0;` is deleted from the acknowledged `COMMIT` branch, so the
+count of refused commits survives an acknowledged commit.
+
+Expected to fail: the `wait_for` at key `d`, when the terminal does not commit because it exited on
+the second refusal, although a commit was acknowledged between the two. Measured 2026-12-27 (UTC):
+red, exit 1, at `assert!` "key 100 (refused = false) was not served by the terminal".
+
+diff --git a/components/src/display_terminal.rs b/components/src/display_terminal.rs
+--- a/components/src/display_terminal.rs
++++ b/components/src/display_terminal.rs
+@@ -366,9 +366,8 @@ impl Wiring {
+             self.seq,
+         );
+         if ring_doorbell(moho_abi::compositor::Operation::COMMIT) {
+-            self.refused_commits = 0;
+         } else if self.refused_commits == 0 {
+             self.refused_commits = 1;
+         } else {
+             die(E_PRESENT);
+         }

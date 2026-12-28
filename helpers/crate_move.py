@@ -80,6 +80,7 @@ TEMPLATE_CHECKS = (
     ('service model prose', 'service_model.py', lambda s: ['--prose'] + s.nonlock),
     ('accessor widths', 'access_widths.py', lambda s: ['--manifest', 'Cargo.toml'] + s.rust),
     ('ordinal names', 'ordinals.py', lambda s: ['--manifest', 'Cargo.toml'] + s.rust),
+    ('error names', 'error_names.py', lambda s: ['--manifest', 'Cargo.toml'] + s.rust),
     ('publishable dependencies', 'publishable_dependencies.py', lambda s: ['held', 'Cargo.toml']),
     ('README badge row', 'readme_badges.py', lambda s: ['--crate-dir', '.', '--repository', s.repository,
                                                         '--published', s.published_mode()]),

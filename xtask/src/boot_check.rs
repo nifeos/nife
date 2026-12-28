@@ -372,6 +372,49 @@ fn stop_boot_check_leg(child: &mut std::process::Child) {
     let _ = child.wait();
 }
 
+/// **Whether every self-test verdict line in `transcript` is green with a known total**, for the
+/// boots whose gates read a transcript rather than a watch session: `script/test`'s screen, UEFI
+/// and screen-mode boots. `absent` names are the machine's honest answer and pass, as in
+/// `boot_check_policy`; a line that does not parse, names an unknown total, or lists a failure is
+/// reported under `who` and refused. False without a message when no line carries a verdict head,
+/// since those callers already report the missing marker.
+///
+/// Name: provisional.
+pub(crate) fn self_test_verdict_is_green(who: &str, transcript: &str) -> bool {
+    let mut found = false;
+    for line in transcript.lines() {
+        let Some(verdict) =
+            boot_ladder::verdict::ParsedVerdict::find_in(serial_console::HEADS, line)
+        else {
+            continue;
+        };
+        found = true;
+        let verdict = match verdict {
+            Ok(verdict) => verdict,
+            Err(why) => {
+                eprintln!(
+                    "{who}: the self-test verdict does not parse ({why}): {}",
+                    line.trim()
+                );
+                return false;
+            }
+        };
+        if !verdict.has_known_total() {
+            eprintln!(
+                "{who}: the self-test verdict names no known total: {}",
+                line.trim()
+            );
+            return false;
+        }
+        if verdict.is_red() {
+            let names = verdict.failed_names().collect::<Vec<_>>().join(" ");
+            eprintln!("{who}: the self-test verdict is red: {names}");
+            return false;
+        }
+    }
+    found
+}
+
 /// The checks `self_test_injection` fails, one in each half of the self-test:
 /// `kernel/src/self_test.rs`'s `exceptions` and `components/src/boot_self_test.rs`'s `userspace`.
 const INJECTED_CHECKS: [&str; 2] = ["exceptions", "userspace"];
@@ -427,4 +470,61 @@ fn boot_check_verdict(
         eprintln!("boot-check ({arch}): log at {log_path}");
     }
     pass
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const N: usize = boot_ladder::verdict::SELF_TEST_CHECK_COUNT;
+
+    fn head() -> String {
+        serial_console::HEADS.self_test().to_string()
+    }
+
+    #[test]
+    fn a_green_verdict_is_accepted() {
+        let transcript = format!("nife boots\n{}v1 {N} of {N} passed\n$ ", head());
+        assert!(self_test_verdict_is_green("test", &transcript));
+    }
+
+    #[test]
+    fn a_green_verdict_with_an_absent_check_is_accepted() {
+        let transcript = format!("{}v1 {} of {N} passed, 1 absent: clock\n", head(), N - 1);
+        assert!(self_test_verdict_is_green("test", &transcript));
+    }
+
+    #[test]
+    fn a_red_verdict_is_refused() {
+        let transcript = format!("{}v1 {} of {N} passed, 1 FAILED: timer\n", head(), N - 1);
+        assert!(!self_test_verdict_is_green("test", &transcript));
+    }
+
+    #[test]
+    fn a_verdict_with_an_unknown_total_is_refused() {
+        let transcript = format!("{}v1 1 of 1 passed\n", head());
+        assert!(!self_test_verdict_is_green("test", &transcript));
+    }
+
+    #[test]
+    fn a_damaged_verdict_tail_is_refused() {
+        let transcript = format!("{}v1 {N} of {N} pas\n", head());
+        assert!(!self_test_verdict_is_green("test", &transcript));
+    }
+
+    #[test]
+    fn a_transcript_with_no_verdict_line_is_refused() {
+        assert!(!self_test_verdict_is_green("test", "nife boots\n$ \n"));
+    }
+
+    #[test]
+    fn a_green_and_a_red_verdict_together_are_refused() {
+        let transcript = format!(
+            "{}v1 {N} of {N} passed\n{}v1 {} of {N} passed, 1 FAILED: timer\n",
+            head(),
+            head(),
+            N - 1
+        );
+        assert!(!self_test_verdict_is_green("test", &transcript));
+    }
 }

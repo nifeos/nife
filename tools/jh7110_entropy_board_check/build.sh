@@ -1,8 +1,10 @@
 #!/bin/sh
 # build.sh: build the jh7110_entropy board-check payload and stage it for script/board-netboot.
 #
-#   tools/jh7110_entropy_board_check/build.sh                         # the crate commit Cargo.toml pins
+#   tools/jh7110_entropy_board_check/build.sh                         # the crate commit Cargo.lock pins
 #   tools/jh7110_entropy_board_check/build.sh --crate-commit <sha>    # another commit, for one build
+#   tools/jh7110_entropy_board_check/build.sh --self-reset            # resets the board when done or hung
+#   tools/jh7110_entropy_board_check/build.sh --force-lockup          # the LFSR_LOCKUP probe, not checks 4 to 9
 #   tools/jh7110_entropy_board_check/build.sh --model                 # the QEMU rehearsal build
 #   tools/jh7110_entropy_board_check/build.sh --model --rehearse      # ...and run it under QEMU virt
 #
@@ -37,6 +39,8 @@ TARGET=riscv64imac-unknown-none-elf
 COMMIT=""
 MODEL=no
 REHEARSE=no
+SELF_RESET=no
+FORCE_LOCKUP=no
 while [ $# -gt 0 ]; do
     case "$1" in
         --crate-commit)
@@ -44,7 +48,9 @@ while [ $# -gt 0 ]; do
             COMMIT="$2"; shift 2 ;;
         --model) MODEL=yes; shift ;;
         --rehearse) REHEARSE=yes; shift ;;
-        *) echo "build.sh: unknown argument $1 (--crate-commit <sha>, --model, --rehearse)" >&2; exit 2 ;;
+        --self-reset) SELF_RESET=yes; shift ;;
+        --force-lockup) FORCE_LOCKUP=yes; shift ;;
+        *) echo "build.sh: unknown argument $1 (--crate-commit <sha>, --model, --rehearse, --self-reset, --force-lockup)" >&2; exit 2 ;;
     esac
 done
 if [ "$REHEARSE" = yes ] && [ "$MODEL" = no ]; then
@@ -72,13 +78,20 @@ if [ -n "$COMMIT" ]; then
     git -C "$CLONE" checkout --quiet --detach "$COMMIT"
     RESOLVED="$(git -C "$CLONE" rev-parse HEAD)"
     set -- --config "patch.'https://github.com/partsfoundry/jh7110_entropy'.jh7110_entropy.path=\"$CLONE\""
+    cargo metadata --format-version 1 --manifest-path "$TOOL/Cargo.toml" "$@" | python3 -I -c '
+import json, sys
+if not any(p["name"] == "jh7110_entropy" and p["source"] is None for p in json.load(sys.stdin)["packages"]):
+    sys.exit("build.sh: cargo did not take the clone; its version does not meet the one Cargo.toml asks for")
+'
 else
-    RESOLVED="$(sed -n 's/^jh7110_entropy = .*rev = "\([0-9a-f]*\)".*/\1/p' "$TOOL/Cargo.toml")"
+    RESOLVED="$(sed -n 's|^source = "git+https://github.com/partsfoundry/jh7110_entropy?[^#]*#\([0-9a-f]*\)"$|\1|p' "$TOOL/Cargo.lock")"
 fi
 [ -n "$RESOLVED" ] || { echo "build.sh: could not tell which crate commit this build uses" >&2; exit 1; }
 
 FEATURES=""
 [ "$MODEL" = yes ] && FEATURES="--features model"
+[ "$SELF_RESET" = yes ] && FEATURES="$FEATURES --features self_reset"
+[ "$FORCE_LOCKUP" = yes ] && FEATURES="$FEATURES --features force_lockup"
 # shellcheck disable=SC2086 # FEATURES is empty or one flag and its value
 BOARD_CHECK_CRATE_COMMIT="$RESOLVED" BOARD_CHECK_LONG_RUN_GENERATIONS="$GENERATIONS" cargo build --quiet --release --target "$TARGET" \
     --manifest-path "$TOOL/Cargo.toml" $FEATURES "$@"

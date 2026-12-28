@@ -1,0 +1,25 @@
+Falsifies `system_tests::user::compositor_tests::a_refused_first_frame_is_published_whole_on_retry`.
+
+Architecture: aarch64
+
+The defect: the published rectangle is selected by `self.seq == 0` again instead of by the
+control page's `ACKNOWLEDGED` word being 0.
+
+Expected to fail: the `assert_eq!` that the last flush equals `SCENE[0].rect()`, against the 70 by
+52 grid flush. Measured 2026-12-27 (UTC): red, exit 1, with `left: 228717209485328` against
+`right: 228717746356240`.
+
+diff --git a/components/src/display_terminal.rs b/components/src/display_terminal.rs
+--- a/components/src/display_terminal.rs
++++ b/components/src/display_terminal.rs
+@@ -346,9 +346,9 @@ impl Wiring {
+         self.pending = Some(d);
+         // The whole surface is published until a frame has been acknowledged, so a refused first
+         // frame's strip outside the grid is published again; afterwards the published rectangle is
+         // the damage.
+-        let (x, y, w, h) = if rd32(CTL_VA + control_page::ACKNOWLEDGED_OFFSET_BYTES as u64) == 0 {
++        let (x, y, w, h) = if self.seq == 0 {
+             (0, 0, self.surface.0, self.surface.1)
+         } else {
+             d.to_pixels()
+         };

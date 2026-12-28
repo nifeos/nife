@@ -17,6 +17,8 @@
 //! - A measurement boot hands nothing to a progenitor, so it prints this half's lines and no
 //!   verdict.
 //! - A check whose operation never returns still hangs the boot; that needs a watchdog.
+//! - `timer` does not judge the tick's rate: one tick within a second passes, because an
+//!   emulator on a busy host raises it late. The printed milliseconds show a slow one.
 
 use core::sync::atomic::{AtomicU64, Ordering};
 
@@ -355,9 +357,15 @@ fn frames(tally: &mut Checks) {
 /// **The counter advances and the tick interrupt arrives.**
 ///
 /// Two claims: a moving counter says the time source exists, and a moving tick count says the
-/// controller routes the interrupt to this core and the handler runs. Bounded by the counter, so
-/// the window means the same on every timer, and it spins through [`Counter`] rather than sleeping,
-/// so a stopped counter or a missing interrupt ends the check instead of the boot.
+/// controller routes the interrupt to this core and the handler runs. The 20 ms window is the
+/// counter advance the check requires: two tick periods at the 100 Hz `TICK_HERTZ` every
+/// architecture uses, so a single missed tick does not read as a broken interrupt path. The wait for
+/// a tick is bounded at one second of counter time because the emulator raises the timer from its
+/// own main loop, not from the spinning vCPU, and a busy host delays it (see
+/// nifeos/record:notes/load-sensitive-assertions.md); the check stops as soon as both claims hold.
+/// Bounded by the counter, so the window means the same on every timer, and it spins through
+/// [`Counter`] rather than sleeping, so a stopped counter or a missing interrupt ends the check
+/// instead of the boot. The printed line reports the counter advance in the measured milliseconds.
 fn timer(tally: &mut Checks) {
     let hertz = timer::frequency();
     let mut counter = Counter::new();
@@ -366,7 +374,8 @@ fn timer(tally: &mut Checks) {
     // 20 ms: two tick periods at the 100 Hz `TICK_HERTZ` every architecture uses, so a single missed
     // tick does not read as a broken interrupt path.
     let window = hertz / 50;
-    let advanced = loop {
+    let deadline = hertz;
+    let (advanced, ticks) = loop {
         let Some(now) = counter.read() else {
             tally.record(
                 check!("timer"),
@@ -379,19 +388,20 @@ fn timer(tally: &mut Checks) {
             return;
         };
         let advanced = now.wrapping_sub(start);
-        if advanced >= window {
-            break advanced;
+        let ticks = timer::ticks() - ticks_before;
+        if (advanced >= window && ticks >= 1) || advanced >= deadline {
+            break (advanced, ticks);
         }
         core::hint::spin_loop();
     };
-    let ticks = timer::ticks() - ticks_before;
 
     let ok = advanced >= window && ticks >= 1;
+    let milliseconds = advanced * 1000 / hertz;
     tally.record(
         check!("timer"),
         ok,
         format_args!(
-            "the {}MHz counter advanced {advanced} and {ticks} tick(s) arrived in ~20ms",
+            "the {}MHz counter advanced {advanced} and {ticks} tick(s) arrived in {milliseconds}ms",
             hertz / 1_000_000
         ),
     );

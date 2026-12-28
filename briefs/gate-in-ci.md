@@ -117,7 +117,7 @@ If it stays `BLOCKED`, look for a cancelled run that is the newest of its workfl
 commit. That is the duplicate `synchronize` in [`notes/merge-queue/limitations.md`](https://github.com/nifeos/record/blob/main/notes/merge-queue/limitations.md), and the merge
 drain reruns it.
 
-A ready pull request left unarmed for 30 minutes is labeled `needs-maintainer` for a maintainer
+A ready pull request left unarmed for 30 minutes is labeled `needs-orchestrator` for the orchestrator
 session to pick up. The 30 minutes count only while no `CI` or `verify` run is queued or in
 progress on its head. They restart when the last one finishes, so a pull request is never labeled
 while its CI runs.
