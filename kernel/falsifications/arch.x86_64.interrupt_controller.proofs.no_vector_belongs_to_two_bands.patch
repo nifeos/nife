@@ -13,7 +13,7 @@ Architecture: x86_64
 diff --git a/src/arch/x86_64/interrupt_controller.rs b/src/arch/x86_64/interrupt_controller.rs
 --- a/src/arch/x86_64/interrupt_controller.rs
 +++ b/src/arch/x86_64/interrupt_controller.rs
-@@ -336,7 +336,7 @@ pub const MSI_VECTOR_BASE: u8 = 0xc0;
+@@ -340,7 +340,7 @@ pub const MSI_VECTOR_BASE: u8 = 0xc0;
  /// could report 256. It bounds [`is_device_vector`] and [`initialize_io_apic`]'s mask loop, and
  /// keeps [`gsi_vector`]'s base plus index inside the band, the claim
  /// `proofs::an_owned_gsi_routes_inside_the_io_apic_band` checks.

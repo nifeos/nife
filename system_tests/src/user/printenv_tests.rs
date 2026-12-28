@@ -1,3 +1,5 @@
+use memory_address_kinds::PhysicalMemoryAddress;
+
 use super::*;
 use crate::capability_object::{Rights, page_frame_capability, rendezvous_capability};
 use crate::sched::RendezvousId;
@@ -111,7 +113,7 @@ fn assembled_page(
     unsafe {
         core::ptr::copy_nonoverlapping(
             bytes.as_ptr(),
-            mmu::phys_to_virt(phys) as *mut u8,
+            mmu::phys_to_virt(PhysicalMemoryAddress::new(phys)).get() as *mut u8,
             bytes.len(),
         );
     }

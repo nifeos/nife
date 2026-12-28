@@ -9,6 +9,7 @@
 //! Name: provisional, minted 2026-11-29 (UTC) by lane/1190-boot-information-page.
 
 use boot_information_contract::{Kind, Record, Role, Writer};
+use memory_address_kinds::PhysicalMemoryAddress;
 
 use crate::capability_object::{CAPABILITY_TABLE_SLOTS, Capability, Rights, page_frame_capability};
 
@@ -215,7 +216,7 @@ impl BootInformation {
         // the slice is exactly one frame long.
         let page = unsafe {
             core::slice::from_raw_parts_mut(
-                crate::arch::mmu::phys_to_virt(phys) as *mut u8,
+                crate::arch::mmu::phys_to_virt(PhysicalMemoryAddress::new(phys)).get() as *mut u8,
                 boot_information_contract::PAGE_BYTES,
             )
         };

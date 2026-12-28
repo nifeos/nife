@@ -102,8 +102,8 @@ pub fn publish() {
     let Ok(n) = crate::sched::create_notification_from(region) else {
         return;
     };
-    let ring_va = crate::arch::mmu::phys_to_virt(frames.physical_address().get()) as *mut AtomicU64;
-    let cursor_va = crate::arch::mmu::phys_to_virt(page.physical_address().get()) as *mut AtomicU64;
+    let ring_va = crate::arch::mmu::phys_to_virt(frames.physical_address()).get() as *mut AtomicU64;
+    let cursor_va = crate::arch::mmu::phys_to_virt(page.physical_address()).get() as *mut AtomicU64;
     // SAFETY: both are fresh frames this function owns, reached through the direct map.
     let words = unsafe { core::slice::from_raw_parts(ring_va, kernel_ring::WORDS) };
     if let Some(r) = Ring::new(words) {

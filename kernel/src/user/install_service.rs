@@ -19,6 +19,7 @@ use boot_slot::install::{
     R_CONFIRMED, R_INSTALLED, R_NO_SLOT, REPORT_SLOT as SLOT_REPORT, ROLE_CONFIRM, ROLE_INSTALL,
     ROLE_SURVEY, WINDOW_SLOT as SLOT_BLK_PAGE,
 };
+use memory_address_kinds::PhysicalMemoryAddress;
 
 use super::*;
 use crate::capability_object::{
@@ -331,7 +332,10 @@ fn system_installer_maps(boot_file_len: u64) -> &'static [Mapping] {
     // the direct map reaches them, and `Mapping` is a plain `Copy` struct of integers, so the
     // zeroed frames are already a valid initialised slice of them.
     let maps: &'static mut [Mapping] = unsafe {
-        core::slice::from_raw_parts_mut(mmu::phys_to_virt(scratch) as *mut Mapping, total)
+        core::slice::from_raw_parts_mut(
+            mmu::phys_to_virt(PhysicalMemoryAddress::new(scratch)).get() as *mut Mapping,
+            total,
+        )
     };
 
     for (k, m) in maps[..SYSTEM_INSTALLER_STACK_PAGES].iter_mut().enumerate() {

@@ -5,6 +5,8 @@
 //! Name: provisional (milestone 840's lane, 2026-10-11 UTC; §271 (the scheduler file splits into
 //! submodules of `sched`)).
 
+use memory_address_kinds::PhysicalMemoryAddress;
+
 use super::*;
 
 /// The most notifications that can exist at once, whole machine: a registry bound like
@@ -40,7 +42,10 @@ pub(super) fn notification_of(
         .address();
     // SAFETY: retyped exclusively for this notification, its region pinned while the name
     // resolves, direct-mapped, and serialized by IPC_TABLES, which every caller holds.
-    Some(unsafe { &mut *(crate::arch::mmu::phys_to_virt(phys) as *mut NotificationPage) })
+    Some(unsafe {
+        &mut *(crate::arch::mmu::phys_to_virt(PhysicalMemoryAddress::new(phys)).get()
+            as *mut NotificationPage)
+    })
 }
 
 /// Create a notification in `region`'s memory: one page retyped and pinned, the object at its
@@ -60,10 +65,12 @@ pub fn create_notification_from(region: u64) -> Result<NotificationId, moho_abi:
     .ok_or(moho_abi::Error::OutOfMemory)?;
     // SAFETY: fresh page, exclusively ours, direct-mapped.
     unsafe {
-        (crate::arch::mmu::phys_to_virt(phys) as *mut NotificationPage).write(NotificationPage {
-            state: inter_process_communication::notification::Notification::new(),
-            bound: None,
-        });
+        (crate::arch::mmu::phys_to_virt(PhysicalMemoryAddress::new(phys)).get()
+            as *mut NotificationPage)
+            .write(NotificationPage {
+                state: inter_process_communication::notification::Notification::new(),
+                bound: None,
+            });
     }
     // The check above counts live entries, so a table with no free slot can still refuse the
     // insert. Then the count the retype took goes back; the page stays spent.

@@ -4,16 +4,18 @@
 //! tenet)). `translate` walks the live kernel root, so they inspect the tables the hardware walks.
 //! See nifeos/record:notes/riscv-port/memory.md.
 
+use memory_address_kinds::PhysicalMemoryAddress;
+
 /// A physical address one gigabyte above the top of every RAM region this machine described, for
 /// tests that need a spare page outside the direct map. Read from the machine, since a fixed
 /// address that is not RAM on QEMU is RAM on the VisionFive 2.
-fn a_physical_address_outside_every_ram_region() -> u64 {
+fn a_physical_address_outside_every_ram_region() -> PhysicalMemoryAddress {
     let top = crate::memory::ram_regions()
         .map(|(start, size)| start + size)
         .max()
         .expect("a booted kernel has at least one RAM region");
     // Page-aligned, because RAM regions are, and clear of generous rounding.
-    top + (1 << 30)
+    PhysicalMemoryAddress::new(top + (1 << 30))
 }
 
 /// The trust flag agrees with the measured ASID width, whatever that width is.
@@ -101,7 +103,7 @@ fn the_direct_map_reaches_physical_memory() {
     use crate::arch::mmu::{phys_to_virt, virt_to_phys};
 
     let frame = crate::memory::alloc().expect("out of memory");
-    let va = phys_to_virt(frame.physical_address().get());
+    let va = phys_to_virt(frame.physical_address()).get();
 
     assert_eq!(
         virt_to_phys(VirtualCpuAddress::new(va)),
@@ -148,7 +150,7 @@ fn the_direct_map_check_accepts_the_device_window() {
 fn ram_crossing_64_gibibytes_does_not_collide_with_the_thread_stack_area() {
     assert_ne!(
         super::THREAD_STACK_AREA,
-        super::phys_to_virt(64 << 30),
+        super::phys_to_virt(PhysicalMemoryAddress::new(64 << 30)).get(),
         "the thread-stack area is the direct-map name of physical 64 GiB"
     );
     let start = 1 << 30;
@@ -172,7 +174,7 @@ fn ram_crossing_64_gibibytes_does_not_collide_with_the_thread_stack_area() {
         "the direct map does not end at the thread-stack area"
     );
     assert_eq!(
-        super::phys_to_virt(super::DIRECT_MAP_LIMIT),
+        super::phys_to_virt(PhysicalMemoryAddress::new(super::DIRECT_MAP_LIMIT)).get(),
         super::THREAD_STACK_AREA,
         "the first physical address past the direct map does not name the thread-stack area"
     );
@@ -258,7 +260,8 @@ fn the_uart_is_mapped_as_device_memory() {
 
     // Through the direct map: the identity mapping went with the boot table.
     let (_, flags) =
-        mmu::translate(mmu::phys_to_virt(super::UART_BASE)).expect("the UART is not mapped");
+        mmu::translate(mmu::phys_to_virt(PhysicalMemoryAddress::new(super::UART_BASE)).get())
+            .expect("the UART is not mapped");
 
     assert!(flags.is_device(), "the UART is not device memory");
     assert!(flags.is_writable(), "we do need to write to it");
@@ -272,7 +275,7 @@ fn an_allocated_frame_is_reachable_through_the_mmu() {
     use crate::arch::mmu;
 
     let frame = crate::memory::alloc().expect("out of memory");
-    let va = mmu::phys_to_virt(frame.physical_address().get());
+    let va = mmu::phys_to_virt(frame.physical_address()).get();
     let (pa, flags) = mmu::translate(va).expect("allocated frame is NOT MAPPED");
 
     assert_eq!(pa, frame.physical_address());
@@ -295,7 +298,7 @@ fn unmap_invalidates_the_tlb() {
     const PATTERN_B: u64 = 0xbbbb_bbbb_bbbb_bbbb;
 
     // Clear of every RAM region and device window, and still nameable in the 256 GiB high half.
-    let test_va = mmu::phys_to_virt(a_physical_address_outside_every_ram_region());
+    let test_va = mmu::phys_to_virt(a_physical_address_outside_every_ram_region()).get();
     assert_eq!(
         mmu::translate(test_va),
         None,
@@ -308,11 +311,11 @@ fn unmap_invalidates_the_tlb() {
     // SAFETY: two frames the allocator just gave us exclusively, reached via the direct map.
     unsafe {
         core::ptr::write_volatile(
-            phys_to_virt(a.physical_address().get()) as *mut u64,
+            phys_to_virt(a.physical_address()).get() as *mut u64,
             PATTERN_A,
         );
         core::ptr::write_volatile(
-            phys_to_virt(b.physical_address().get()) as *mut u64,
+            phys_to_virt(b.physical_address()).get() as *mut u64,
             PATTERN_B,
         );
     }
@@ -369,23 +372,14 @@ fn the_kernel_mapper_refuses_to_overwrite() {
     let va = mmu::phys_to_virt(a_physical_address_outside_every_ram_region());
     let f = crate::memory::alloc().unwrap();
 
-    mmu::map_page(
-        memory_address_kinds::VirtualCpuAddress::new(va),
-        f.physical_address(),
-        Flags::kernel_data(),
-    )
-    .unwrap();
+    mmu::map_page(va, f.physical_address(), Flags::kernel_data()).unwrap();
 
     assert_eq!(
-        mmu::map_page(
-            memory_address_kinds::VirtualCpuAddress::new(va),
-            f.physical_address(),
-            Flags::kernel_data()
-        ),
+        mmu::map_page(va, f.physical_address(), Flags::kernel_data()),
         Err(MapError::AlreadyMapped)
     );
 
-    mmu::unmap_page(memory_address_kinds::VirtualCpuAddress::new(va)).unwrap();
+    mmu::unmap_page(va).unwrap();
     crate::memory::free(f);
 }
 
@@ -400,7 +394,7 @@ fn a_kernel_map_flushes_the_page_it_made_valid() {
 
     use crate::arch::mmu;
 
-    let va = mmu::phys_to_virt(a_physical_address_outside_every_ram_region());
+    let va = mmu::phys_to_virt(a_physical_address_outside_every_ram_region()).get();
     let f = crate::memory::alloc().unwrap();
     let zero = || {
         super::WATCHED_PAGE_FLUSHES.store(0, Ordering::Relaxed);

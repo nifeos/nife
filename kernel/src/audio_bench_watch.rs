@@ -13,6 +13,7 @@ use driver_process_contract::jh7110_audio_output::RING_OFFSET_BYTES;
 use jh7110_audio_output::direct_memory_access::{
     self as engine, CHANNEL, DESCRIPTOR_BYTES, DESCRIPTOR_CONTROL_OFFSET_BYTES,
 };
+use memory_address_kinds::PhysicalMemoryAddress;
 
 use crate::arch::mmu::phys_to_virt;
 use crate::{arch, println};
@@ -114,7 +115,10 @@ type Sample = [u64; 4];
 
 /// Read the engine register at `offset`.
 fn engine_read(offset: usize) -> u64 {
-    let address = phys_to_virt(engine::BASE_PHYSICAL_ADDRESS + offset as u64) as *const u64;
+    let address = phys_to_virt(PhysicalMemoryAddress::new(
+        engine::BASE_PHYSICAL_ADDRESS + offset as u64,
+    ))
+    .get() as *const u64;
     // SAFETY: `mmu::map_everything` maps the engine's first page device-typed in this build (its
     // step 6h), and every offset read here is an aligned 64-bit register inside it. Reading these
     // registers has no side effect on the engine.
@@ -208,9 +212,10 @@ fn descriptors_clear() -> u64 {
     let region = REGION.load(Ordering::Acquire);
     let mut clear = 0;
     for index in 0..BLOCKS.load(Ordering::Relaxed).min(64) {
-        let address =
-            phys_to_virt(region + index * DESCRIPTOR_BYTES + DESCRIPTOR_CONTROL_OFFSET_BYTES)
-                as *const u64;
+        let address = phys_to_virt(PhysicalMemoryAddress::new(
+            region + index * DESCRIPTOR_BYTES + DESCRIPTOR_CONTROL_OFFSET_BYTES,
+        ))
+        .get() as *const u64;
         // SAFETY: the service allocated the DMA region from memory the direct map covers, and the
         // descriptors lie in its first page, one aligned 64-bit word each. The driver and the
         // engine write them; the value read is printed, never acted on.

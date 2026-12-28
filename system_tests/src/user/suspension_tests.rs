@@ -9,6 +9,7 @@
 //!
 //! Name: provisional (lane/48-tcb-suspend-resume, 2026-10-18 UTC).
 
+use memory_address_kinds::PhysicalMemoryAddress;
 use moho_abi::Error;
 
 use super::*;
@@ -63,7 +64,11 @@ fn call(slot: u64, method: u64, a: [u64; 3]) -> Result<i64, Error> {
 
 fn word(page: u64, i: usize) -> u64 {
     // SAFETY: the spinner's own data frame, through the direct map; only the spinner writes it.
-    unsafe { core::ptr::read_volatile((mmu::phys_to_virt(page) as *const u64).add(i)) }
+    unsafe {
+        core::ptr::read_volatile(
+            (mmu::phys_to_virt(PhysicalMemoryAddress::new(page)).get() as *const u64).add(i),
+        )
+    }
 }
 
 /// Yield until `cond`, or until nothing else can still bring it about once every core has taken
@@ -103,7 +108,7 @@ fn a_suspended_user_thread_stands_still_and_resumes_with_its_registers() {
     user_address_space_map(name, STACK_VA, stack, Flags::user_data(), none).expect("map stack");
     let page = crate::memory_region::retype_page(region).expect("no data frame");
     // SAFETY: a frame retyped for this test alone, named through the direct map.
-    unsafe { core::ptr::write_bytes(mmu::phys_to_virt(page.get()) as *mut u64, 0, 2) };
+    unsafe { core::ptr::write_bytes(mmu::phys_to_virt(page).get() as *mut u64, 0, 2) };
     user_address_space_map(name, VA, page, Flags::user_data(), none).expect("map the data");
 
     let given = sched::grant(capability(Object::AddressSpace(name), Rights::WRITE)).expect("grant");

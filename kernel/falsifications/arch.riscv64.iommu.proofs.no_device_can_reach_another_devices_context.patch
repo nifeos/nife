@@ -20,7 +20,7 @@ Architecture: aarch64
 diff --git a/src/arch/riscv64/iommu.rs b/src/arch/riscv64/iommu.rs
 --- a/src/arch/riscv64/iommu.rs
 +++ b/src/arch/riscv64/iommu.rs
-@@ -319,7 +319,7 @@ fn directory_position(rid: u32, dc_size_bytes: u64) -> Option<DirectoryPosition>
+@@ -339,7 +339,7 @@ fn directory_position(rid: u32, dc_size_bytes: u64) -> Option<DirectoryPosition>
      let per_leaf = page_frames::FRAME_BYTES / dc_size_bytes;
      Some(DirectoryPosition {
          leaf: (rid as u64 / per_leaf) as usize,

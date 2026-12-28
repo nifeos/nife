@@ -154,7 +154,8 @@ fn address_space_layout_into(
                     // same for the kernel's own loads.
                     if flags.is_user_executable() {
                         crate::arch::sync_icache(
-                            crate::arch::mmu::phys_to_virt(page_phys),
+                            crate::arch::mmu::phys_to_virt(PhysicalMemoryAddress::new(page_phys))
+                                .get(),
                             page_tables::PAGE_SIZE as usize,
                         );
                     }

@@ -6,6 +6,7 @@
 //! go on a fixed free-stack and are reused page for page: a budget with reuse, not an allocator.
 //! See nifeos/record:notes/kernel-budget.md.
 
+use memory_address_kinds::PhysicalMemoryAddress;
 use page_frames::FRAME_BYTES;
 
 use crate::sync::{InterruptSafeMutualExclusionLock, rank};
@@ -62,7 +63,8 @@ pub fn page() -> Option<u64> {
             // SAFETY: the page is the pool's own, off every live structure, direct-mapped.
             unsafe {
                 core::ptr::write_bytes(
-                    crate::arch::mmu::phys_to_virt(phys) as *mut u8,
+                    crate::arch::mmu::phys_to_virt(PhysicalMemoryAddress::new(phys)).get()
+                        as *mut u8,
                     0,
                     FRAME_BYTES as usize,
                 );

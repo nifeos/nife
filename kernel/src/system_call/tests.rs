@@ -213,7 +213,9 @@ fn retype_mints_a_run_and_a_refused_run_moves_nothing() {
     let zeroed = (0..3 * page_tables::PAGE_SIZE)
         .step_by(512)
         .all(|off| unsafe {
-            core::ptr::read_volatile((mmu::phys_to_virt(phys) + off) as *const u64) == 0
+            core::ptr::read_volatile(
+                (mmu::phys_to_virt(PhysicalMemoryAddress::new(phys)).get() + off) as *const u64,
+            ) == 0
         });
     assert!(
         zeroed,

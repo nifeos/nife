@@ -18,6 +18,7 @@
 use core::sync::atomic::{AtomicBool, Ordering};
 
 use line_editor_component::supervisor as s;
+use memory_address_kinds::PhysicalMemoryAddress;
 use moho_abi::terminal as proto;
 
 use super::*;
@@ -89,7 +90,11 @@ fn line_at(phys: u64, len: usize) -> [u8; 8] {
     for (i, b) in out.iter_mut().take(len.min(8)).enumerate() {
         // SAFETY: the client input page, mapped into `line_editor` read/write; the read is ordered
         // after the reply that says the line is there.
-        *b = unsafe { core::ptr::read_volatile((mmu::phys_to_virt(phys) + i as u64) as *const u8) };
+        *b = unsafe {
+            core::ptr::read_volatile(
+                (mmu::phys_to_virt(PhysicalMemoryAddress::new(phys)).get() + i as u64) as *const u8,
+            )
+        };
     }
     out
 }
@@ -388,7 +393,7 @@ fn copy_the_images_into_frames(
             unsafe {
                 core::ptr::copy_nonoverlapping(
                     chunk.as_ptr(),
-                    mmu::phys_to_virt(phys) as *mut u8,
+                    mmu::phys_to_virt(PhysicalMemoryAddress::new(phys)).get() as *mut u8,
                     chunk.len(),
                 );
             }

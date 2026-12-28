@@ -21,6 +21,7 @@
 
 use core::sync::atomic::{AtomicU16, AtomicU32, AtomicU64, Ordering};
 
+use memory_address_kinds::PhysicalMemoryAddress;
 use page_tables::PAGE_SIZE;
 use pci_configuration_space::{
     Bar, BarError, BarSlot, BarSpace, BusDeviceFunction, ConfigurationAccess, HEADER_TYPE_BRIDGE,
@@ -523,7 +524,7 @@ fn adopt(bus_device_function: BusDeviceFunction, index: usize, bar: &PlacedBar) 
     let mut pa = lo;
     while pa < hi {
         match mmu::map_page(
-            memory_address_kinds::VirtualCpuAddress::new(mmu::phys_to_virt(pa)),
+            mmu::phys_to_virt(PhysicalMemoryAddress::new(pa)),
             memory_address_kinds::PhysicalMemoryAddress::new(pa),
             page_tables::Flags::device(),
         ) {
@@ -555,11 +556,12 @@ pub(crate) fn cfg_read32(bus_device_function: BusDeviceFunction, off: u32) -> u3
 ///
 /// Name: provisional, minted 2026-12-09 (UTC) by milestone/163-port0-vl805-two-host-pcie.
 pub(crate) fn cfg_read32_on(host: usize, bus_device_function: BusDeviceFunction, off: u32) -> u32 {
-    let va = mmu::phys_to_virt(
+    let va = mmu::phys_to_virt(PhysicalMemoryAddress::new(
         ECAM_BASE[host].load(Ordering::Relaxed)
             + u64::from(bus_device_function.ecam_offset())
             + u64::from(off & !3),
-    );
+    ))
+    .get();
     // SAFETY: the ECAM window for the buses we enumerate is device-mapped (mmu::map_everything's
     // PCIe step maps it whenever the tree described one), and ECAM config reads are
     // side-effect-free.
@@ -647,11 +649,12 @@ pub(crate) fn cfg_write32_on(
     off: u32,
     v: u32,
 ) {
-    let va = mmu::phys_to_virt(
+    let va = mmu::phys_to_virt(PhysicalMemoryAddress::new(
         ECAM_BASE[host].load(Ordering::Relaxed)
             + u64::from(bus_device_function.ecam_offset())
             + u64::from(off & !3),
-    );
+    ))
+    .get();
     // SAFETY: as above; config writes go to the one function this bus_device_function names.
     unsafe { core::ptr::write_volatile(va as *mut u32, v) }
 }
@@ -1742,7 +1745,8 @@ fn jh7110_windows(
 ) -> crate::drivers::jh7110_pci_express::Windows {
     use crate::drivers::jh7110_pci_express::{Page, Windows, regions};
     let page = |(physical_address, bytes): (u64, u64)| Page {
-        virtual_address: mmu::phys_to_virt(physical_address) as usize,
+        virtual_address: mmu::phys_to_virt(PhysicalMemoryAddress::new(physical_address)).get()
+            as usize,
         bytes,
     };
     let [

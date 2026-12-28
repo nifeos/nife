@@ -23,6 +23,7 @@ use jh7110_clock_and_reset::{
     SYSTEM_TOP_GROUP_RESET_SECURITY_ADVANCED_HIGH_PERFORMANCE_BUS, Step, SystemTopGroup,
     WindowLocation, is_deasserted,
 };
+use memory_address_kinds::PhysicalMemoryAddress;
 
 use crate::arch::mmu::phys_to_virt;
 use crate::{arch, println};
@@ -51,7 +52,10 @@ struct SystemTopGroupWindow(WindowLocation<SystemTopGroup>);
 
 impl RegisterAccess<SystemTopGroup> for SystemTopGroupWindow {
     fn read(&mut self, offset: u32) -> u32 {
-        let address = phys_to_virt(self.0.base_physical_address() + u64::from(offset));
+        let address = phys_to_virt(PhysicalMemoryAddress::new(
+            self.0.base_physical_address() + u64::from(offset),
+        ))
+        .get();
         // SAFETY: `mmu::initialize` maps the whole STG window device-typed (its step 6b), and
         // `every_step_is_inside` found each word this walk touches whole inside it. One volatile
         // 32-bit read meets the trait's contract.
@@ -59,7 +63,10 @@ impl RegisterAccess<SystemTopGroup> for SystemTopGroupWindow {
     }
 
     fn write(&mut self, offset: u32, value: u32) {
-        let address = phys_to_virt(self.0.base_physical_address() + u64::from(offset));
+        let address = phys_to_virt(PhysicalMemoryAddress::new(
+            self.0.base_physical_address() + u64::from(offset),
+        ))
+        .get();
         // SAFETY: as `read`. The boot thread is the only writer of this window in a measurement
         // boot, so the walk's read and write of a shared assert word are not separated.
         unsafe { core::ptr::write_volatile(address as *mut u32, value) }
@@ -73,13 +80,22 @@ impl jh7110_entropy::sequence::RegisterAccess for TrngWindow {
     fn read(&mut self, offset: u32) -> u32 {
         // SAFETY: `mmu::initialize` maps this page device-typed in this build (its step 6g), and
         // `jh7110_entropy::registers` names nothing past 0x68, inside it.
-        unsafe { core::ptr::read_volatile(phys_to_virt(self.0 + u64::from(offset)) as *const u32) }
+        unsafe {
+            core::ptr::read_volatile(
+                phys_to_virt(PhysicalMemoryAddress::new(self.0 + u64::from(offset))).get()
+                    as *const u32,
+            )
+        }
     }
 
     fn write(&mut self, offset: u32, value: u32) {
         // SAFETY: as `read`.
         unsafe {
-            core::ptr::write_volatile(phys_to_virt(self.0 + u64::from(offset)) as *mut u32, value);
+            core::ptr::write_volatile(
+                phys_to_virt(PhysicalMemoryAddress::new(self.0 + u64::from(offset))).get()
+                    as *mut u32,
+                value,
+            );
         }
     }
 }

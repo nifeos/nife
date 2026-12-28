@@ -1,5 +1,7 @@
 use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
+use memory_address_kinds::PhysicalMemoryAddress;
+
 use super::*;
 use crate::capability_object::{
     Capability, Rights, memory_region_lending_capability, page_frame_capability,
@@ -371,7 +373,8 @@ pub fn transcript(w: &Wiring, sentinel: &[u8], out: &mut [u8]) -> usize {
                 // through the direct map; `n` is bounded by the page and by the buffer.
                 buf[at + i] = unsafe {
                     core::ptr::read_volatile(
-                        (mmu::phys_to_virt(w.out_phys) + i as u64) as *const u8,
+                        (mmu::phys_to_virt(PhysicalMemoryAddress::new(w.out_phys)).get() + i as u64)
+                            as *const u8,
                     )
                 };
             }

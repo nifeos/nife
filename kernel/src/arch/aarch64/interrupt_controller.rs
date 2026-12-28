@@ -12,6 +12,7 @@
 use core::sync::atomic::{AtomicBool, AtomicU8, AtomicUsize, Ordering};
 
 use machine_discovery::gic::Gic;
+use memory_address_kinds::PhysicalMemoryAddress;
 
 use super::gic_cpu_interface;
 use crate::drivers::{gic, gicv3, interrupt_translation_service};
@@ -253,9 +254,12 @@ pub(crate) fn device_line_interrupts() -> Option<u64> {
 /// nifeos/record:design/naming/acronyms-and-abbreviations.md.
 pub fn initialize() {
     let found = crate::memory::gic_regions().expect("no interrupt controller in the DTB");
-    let gicd = crate::arch::mmu::phys_to_virt(found.distributor().start());
+    let gicd =
+        crate::arch::mmu::phys_to_virt(PhysicalMemoryAddress::new(found.distributor().start()))
+            .get();
     let second = found.second_region();
-    let second_virt = crate::arch::mmu::phys_to_virt(second.start());
+    let second_virt =
+        crate::arch::mmu::phys_to_virt(PhysicalMemoryAddress::new(second.start())).get();
 
     // `mmu::initialize` mapped both blocks as device memory at their device-tree length.
     let identification = match found {

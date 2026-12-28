@@ -5,6 +5,8 @@
 //! Name: provisional (milestone 840's lane, 2026-10-11 UTC; §271 (the scheduler file splits into
 //! submodules of `sched`)).
 
+use memory_address_kinds::PhysicalMemoryAddress;
+
 use super::*;
 #[cfg(feature = "system_tests")]
 use crate::capability_object::Object;
@@ -579,7 +581,10 @@ fn dump_rendezvous_of(sched: &IpcTables) {
     for (name, entry) in sched.rendezvous_table.iter() {
         let phys = entry.address();
         // SAFETY: a live rendezvous page, direct-mapped, under IPC_TABLES.
-        let ep = unsafe { &*(crate::arch::mmu::phys_to_virt(phys) as *const Rendezvous) };
+        let ep = unsafe {
+            &*(crate::arch::mmu::phys_to_virt(PhysicalMemoryAddress::new(phys)).get()
+                as *const Rendezvous)
+        };
         dump_rendezvous(name.to_bits(), ep);
     }
 }
@@ -589,7 +594,10 @@ fn dump_notifications_of(sched: &IpcTables) {
     for (name, entry) in sched.notification_table.iter() {
         let phys = entry.address();
         // SAFETY: a live notification page, direct-mapped, under IPC_TABLES.
-        let n = unsafe { &*(crate::arch::mmu::phys_to_virt(phys) as *const NotificationPage) };
+        let n = unsafe {
+            &*(crate::arch::mmu::phys_to_virt(PhysicalMemoryAddress::new(phys)).get()
+                as *const NotificationPage)
+        };
         dump_notification(name.to_bits(), n);
     }
 }

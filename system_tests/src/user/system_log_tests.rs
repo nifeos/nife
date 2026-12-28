@@ -9,6 +9,7 @@
 //! system call path every writer will use.
 
 use byte_sink_fixture as fixture;
+use memory_address_kinds::PhysicalMemoryAddress;
 use system_log_contract::{control, read};
 
 use super::*;
@@ -84,7 +85,7 @@ fn read_window(
     // direct map. The service wrote it before signalling, and the signal is the ordering point.
     let window: &'static [u8] = unsafe {
         core::slice::from_raw_parts(
-            mmu::phys_to_virt(window_phys) as *const u8,
+            mmu::phys_to_virt(PhysicalMemoryAddress::new(window_phys)).get() as *const u8,
             read::WINDOW_BYTES,
         )
     };

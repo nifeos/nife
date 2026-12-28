@@ -1,3 +1,5 @@
+use memory_address_kinds::PhysicalMemoryAddress;
+
 use super::*;
 use crate::capability_object::{Rights, rendezvous_capability};
 use crate::sched::RendezvousId;
@@ -63,7 +65,7 @@ pub fn provision(
     // to the spawned process. Written before that mapping exists, so there is no concurrent access.
     let req_slice = unsafe {
         core::slice::from_raw_parts_mut(
-            mmu::phys_to_virt(req_phys) as *mut u8,
+            mmu::phys_to_virt(PhysicalMemoryAddress::new(req_phys)).get() as *mut u8,
             FRAME_BYTES as usize,
         )
     };

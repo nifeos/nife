@@ -279,7 +279,7 @@ pub fn bind_subtree(
     unsafe {
         core::ptr::copy_nonoverlapping(
             name.as_ptr(),
-            mmu::phys_to_virt(shared) as *mut u8,
+            mmu::phys_to_virt(PhysicalMemoryAddress::new(shared)).get() as *mut u8,
             name.len(),
         );
     }
