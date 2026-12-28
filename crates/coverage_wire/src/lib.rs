@@ -29,7 +29,7 @@
 ///
 /// Used only in builds with the `coverage` feature, which measure and are never shipped or
 /// packaged, so the value may change at any commit; a released package built with the feature would
-/// make it an interface. Ruling: https://github.com/nifeos/nife/pull/5448#issuecomment-8114580373.
+/// make it an interface. Ruling: <https://github.com/nifeos/nife/pull/5448#issuecomment-8114580373>.
 ///
 /// Name: provisional, minted 2026-12-27 (UTC) by lane/5360-el0-program-coverage.
 pub const DUMP_MAGIC: u64 = 0x4e49_4645_434f_5631;
