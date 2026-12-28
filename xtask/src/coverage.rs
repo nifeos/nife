@@ -104,7 +104,7 @@ pub(crate) fn coverage() -> bool {
     let out = root.join(OUT);
     let programs_root = out.join(PROGRAMS_DIRECTORY);
     let programs_current = programs_root.join(CURRENT_PROFILE_DIRECTORY);
-    if prepare_coverage_environment(&root, &out, &programs_root, &programs_current).is_none() {
+    if prepare_coverage_environment(&out, &programs_root, &programs_current).is_none() {
         return false;
     }
     let runs = run_instrumented_images(&root, &out, &programs_root, &programs_current);
@@ -114,12 +114,10 @@ pub(crate) fn coverage() -> bool {
 
 /// Prepare the coverage build's environment and directories, returning `None` when a step fails.
 fn prepare_coverage_environment(
-    root: &Path,
     out: &Path,
     programs_root: &Path,
     programs_current: &Path,
 ) -> Option<()> {
-    let _ = root;
     // The same userspace the suite packs, attackers included, so the images boot the tests they
     // would in `cargo xtask test`.
     CONFINEMENT_ATTACKERS.store(true, std::sync::atomic::Ordering::Relaxed);
@@ -287,11 +285,24 @@ fn report_coverage_succeeds(
     program_profiles: &[PathBuf],
     runs: &ImageRuns,
 ) -> bool {
-    let found = program_profiles.len() as u64;
+    let Some(profdata) = llvm_tool("llvm-profdata") else {
+        return false;
+    };
+    let mut found = 0u64;
+    for program_profile in program_profiles {
+        if profile_function_count(&profdata, program_profile).unwrap_or(0) > 0 {
+            found += 1;
+        } else {
+            eprintln!(
+                "coverage: the program profile {} holds no functions",
+                program_profile.display()
+            );
+        }
+    }
     let mut shortfall = false;
     if found < runs.expected_programs {
         eprintln!(
-            "coverage: shortfall: the kernel counted {} live programs dumped but {found} program profile file(s) arrived under {}",
+            "coverage: shortfall: the kernel counted {} live programs dumped but {found} program profile(s) with counters arrived under {}",
             runs.expected_programs,
             programs_root.display()
         );
@@ -427,6 +438,33 @@ fn parsed_dumped_count(line: &str) -> Option<u64> {
     count.parse().ok()
 }
 
+/// **How many functions `llvm-profdata show` reports in `profile`**, or `None` when the tool fails.
+///
+/// Name: provisional, minted 2026-12-28 (UTC) by lane/5360-el0-program-coverage.
+fn profile_function_count(profdata: &str, profile: &Path) -> Option<u64> {
+    let output = Command::new(profdata)
+        .arg("show")
+        .arg(profile)
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let shown = String::from_utf8(output.stdout).ok()?;
+    parsed_function_count(&shown)
+}
+
+/// **The `Total functions: <n>` count in `llvm-profdata show` output**, or `None` when absent.
+///
+/// Name: provisional, minted 2026-12-28 (UTC) by lane/5360-el0-program-coverage.
+fn parsed_function_count(shown: &str) -> Option<u64> {
+    shown.lines().find_map(|line| {
+        line.trim()
+            .strip_prefix("Total functions: ")
+            .and_then(|count| count.trim().parse().ok())
+    })
+}
+
 /// Merge the profiles, render the HTML and lcov reports, and run `helpers/error_paths.py` on the
 /// HTML. `objects` is every ELF whose source belongs in the report: the two images, and later each
 /// program's unstripped ELF. The regions are the ones `cargo llvm-cov` reports for the host crates,
@@ -522,7 +560,7 @@ fn run_in(root: &Path, program: &str, args: &[&str]) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::parsed_dumped_count;
+    use super::{parsed_dumped_count, parsed_function_count};
 
     #[test]
     fn parsed_dumped_count_reads_the_kernel_line() {
@@ -542,6 +580,19 @@ mod tests {
         assert_eq!(
             parsed_dumped_count("coverage: 0 live programs dumped"),
             Some(0)
+        );
+    }
+
+    #[test]
+    fn parsed_function_count_reads_the_total_line() {
+        assert_eq!(
+            parsed_function_count("Instrumentation level: Front-end\nTotal functions: 16888\n"),
+            Some(16888)
+        );
+        assert_eq!(parsed_function_count("Total functions: 0\n"), Some(0));
+        assert_eq!(
+            parsed_function_count("Instrumentation level: Front-end\n"),
+            None
         );
     }
 }
