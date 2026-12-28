@@ -10,7 +10,7 @@ sector past the device.
 diff --git a/src/lookup.rs b/src/lookup.rs
 --- a/src/lookup.rs
 +++ b/src/lookup.rs
-@@ -115,7 +115,7 @@ pub(crate) fn window(
+@@ -104,7 +104,7 @@ pub(crate) fn window(
      let past = LookupError::PastDeviceEnd;
      let first = first.checked_mul(sectors_per_logical_block).ok_or(past)?;
      let sectors = blocks.checked_mul(sectors_per_logical_block).ok_or(past)?;
