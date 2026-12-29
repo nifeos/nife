@@ -65,8 +65,8 @@ session with the recipe above loses its corrections, so apply them again.
 ## Recording a session again
 
 The tree carries no recorder: the capture used a platform pty helper and the census's Homebrew
-programs. The recordings, their expected screens and their manifest rows are committed artifacts
-that move together. `ncurses_screen_test.c` is the source of the `ncurses-test` recording.
+programs. The recordings, their expected screens and their manifest rows move together as
+committed artifacts. `ncurses_screen_test.c` is the source of the `ncurses-test` recording.
 
 ## BUGS
 
