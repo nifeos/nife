@@ -14,13 +14,10 @@
 //! - Excluded from Miri (`script/undefined-behavior-check`) for cost: its lib tests took 55
 //!   minutes under the interpreter, it has no `unsafe`, and some [`port`] and [`watch`] tests need
 //!   the host filesystem or the wall clock, so they fail there.
-//! - The mutation census's survivors in `port`'s `candidates`, `confirm_speed` and
-//!   `dial_in_warning` are host-bound, and the census host cannot kill them:
-//!   `candidates` reads this machine's `/dev`, `confirm_speed` needs a real tty to answer
-//!   `stty`, and `dial_in_warning`'s body runs only on macOS (the `cfg!` guard returns `None`
-//!   everywhere else, so its mutants are killed only by
-//!   `the_dial_in_device_is_warned_about_and_the_call_out_one_is_not` on a macOS host). `scan`
-//!   carries the tested logic; see nifeos/record:notes/mutation-testing/serial-console.md and
+//! - The mutation census's survivors in `port`'s `candidates` and `confirm_speed` are host-bound,
+//!   and the census host cannot kill them: `candidates` reads this machine's `/dev`, and
+//!   `confirm_speed` needs a real tty to answer `stty`. `scan` carries the tested logic; see
+//!   nifeos/record:notes/mutation-testing/serial-console.md and
 //!   `nifeos/record:notes/board-console.md`'s BUGS.
 //! - The rest are `nifeos/record:notes/board-console.md`'s BUGS, in full in `nifeos/record:notes/board-console/limitations.md`.
 //!
