@@ -70,19 +70,15 @@ if [ -z "$token" ]; then
 fi
 
 # Refuse a redirect into the tree. A regular file on standard output is placed from a copy of the
-# descriptor (a command substitution has a pipe of its own for its standard output): Linux names it
-# under /proc, macOS answers F_GETPATH. A pipe or a terminal passes. A regular file whose path cannot
-# be worked out is refused too: the safe answer when the rule cannot be checked.
+# descriptor (a command substitution has a pipe of its own for its standard output), which Linux
+# names under /proc. A pipe or a terminal passes. A regular file whose path cannot be worked out is
+# refused too: the safe answer when the rule cannot be checked.
 exec 3>&1
 out="$(python3 -I -c '
 import os, sys, stat
 if not stat.S_ISREG(os.fstat(3).st_mode):
     sys.exit(0)
-try:
-    p = os.readlink("/proc/self/fd/3")
-except OSError:
-    import fcntl
-    p = fcntl.fcntl(3, 50, b"\0" * 1024).split(b"\0")[0].decode()
+p = os.readlink("/proc/self/fd/3")
 print(os.path.realpath(p))
 ' 2>/dev/null)" || out='?'
 exec 3>&-

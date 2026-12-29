@@ -45,7 +45,7 @@ set -e
 cd "$(dirname "$0")/.."
 
 RUNS=12
-SPINNERS=$(sysctl -n hw.ncpu 2>/dev/null || nproc 2>/dev/null || echo 8)
+SPINNERS=$(nproc 2>/dev/null || echo 8)
 SAMPLE_SECONDS=10
 
 while [ $# -gt 0 ]; do
@@ -66,12 +66,12 @@ OUT="target/acceptance/$BRANCH-$$"
 mkdir -p "$OUT"
 SUMMARY="$OUT/summary.md"
 
-# The one-minute load average, from uptime, on both macOS ("load averages: 4.14 4.86 4.29") and
-# Linux ("load average: 0.50, 0.40, 0.30"). Commas are stripped first so one parse serves both.
+# The one-minute load average from uptime on Linux ("load average: 0.50, 0.40, 0.30"). Commas are
+# stripped first.
 load_now() {
     uptime | tr ',' ' ' | awk '{
         for (i = 1; i <= NF; i++) {
-            if ($i ~ /^averages?:$/) { print $(i + 1); exit }
+            if ($i ~ /^average:$/) { print $(i + 1); exit }
         }
     }'
 }
@@ -131,8 +131,7 @@ trap cleanup EXIT
 {
     echo "# acceptance run: $BRANCH"
     echo
-    echo "- host: $(uname -srm), $(sysctl -n hw.model 2>/dev/null || echo unknown), \
-$(sysctl -n hw.ncpu 2>/dev/null || nproc) cores"
+    echo "- host: $(uname -srm), $(nproc) cores"
     echo "- tree: $(git rev-parse --short HEAD)"
     echo "- command: script/test $*"
     echo "- runs: $RUNS, spinners per run: $SPINNERS"

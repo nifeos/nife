@@ -17,8 +17,7 @@
 # and both checksums together, reads that response, and re-runs the shellcheck section of
 # script/lint. Every archive whose checksum is here is one this script can install; anything else
 # stops with the release URL, rather than falling back to a package whose version this file does not
-# control. macOS is not listed: CI runs Linux, and a Mac developer's package manager carries the
-# binary.
+# control. Only Linux archives are listed.
 #
 # Tests: none. The download needs the network, so this runs in CI and by hand, not under script/lint.
 #
@@ -64,8 +63,8 @@ trap 'rm -rf "$tmp"' EXIT
 echo "install-shellcheck: fetching $url"
 curl --fail --silent --show-error --location --retry 3 --output "$tmp/$archive" "$url"
 
-# Check the archive against the checksum above. GNU coreutils is what CI has; shasum is what a
-# machine without coreutils has.
+# Check the archive against the checksum above. GNU coreutils is what CI has; shasum is the
+# fallback where coreutils is not installed.
 verify() {
     if command -v sha256sum >/dev/null 2>&1; then
         printf '%s  %s\n' "$sha256" "$tmp/$archive" | sha256sum -c - >/dev/null

@@ -16,8 +16,8 @@
 # An advisory against a crate we do not compile is not a finding, it is noise, and noise is how an
 # alert list becomes wallpaper (DECISIONS §35).
 #
-# Three bare-metal targets (the kernel, user, and the EL0 redoxfs_server binary) and three hosts
-# (the Apple Silicon dev machine, CI's aarch64 Linux runner, and an x86_64 Linux contributor).
+# Three bare-metal targets (the kernel, user, and the EL0 redoxfs_server binary) and two hosts
+# (CI's aarch64 Linux runner and an x86_64 Linux contributor).
 #
 # `x86_64-unknown-none` joined on 2026-09-23, and the history is the useful part of this comment.
 # The array carried a scope note reading "x86_64 bare metal is declared in §19 (architectural
@@ -38,7 +38,6 @@ targets = [
     "aarch64-unknown-none-softfloat",
     "riscv64imac-unknown-none-elf",
     "x86_64-unknown-none",
-    "aarch64-apple-darwin",
     "aarch64-unknown-linux-gnu",
     "x86_64-unknown-linux-gnu",
 ]
