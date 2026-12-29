@@ -38,13 +38,9 @@ fail() { echo "cadence-check-selftest: $1" >&2; exit 1; }
 mkdir -p "$dir/script" "$dir/helpers" "$dir/bin" "$dir/fixtures" "$dir/.github/workflows"
 cp "$script" "$dir/script/cadence-check"
 
-# Timestamps relative to UTC now, from BSD date or GNU date, as script/cadence-check's cutoff does.
+# Timestamps relative to UTC now, as script/cadence-check's cutoff does.
 ago() {
-	if date -u -v-"$1"d +%Y-%m-%dT%H:%M:%SZ >/dev/null 2>&1; then
-		date -u -v-"$1"d +%Y-%m-%dT%H:%M:%SZ
-	else
-		date -u -d "$1 days ago" +%Y-%m-%dT%H:%M:%SZ
-	fi
+	date -u -d "$1 days ago" +%Y-%m-%dT%H:%M:%SZ
 }
 d1=$(ago 1)
 d2=$(ago 2)

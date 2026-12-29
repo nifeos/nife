@@ -245,7 +245,7 @@ mod tests {
                 id: "disk6s1".into(),
                 label: "NIFE".into(),
                 filesystem: Filesystem::Fat,
-                mount: Some("/Volumes/NIFE".into()),
+                mount: Some("/mnt/nife".into()),
                 free: Some(30_000_000_000),
                 size: 32_000_000_000,
             }],

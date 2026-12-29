@@ -44,7 +44,7 @@ pub fn total(files: &[File]) -> u64 {
 /// It exists because of a BUGS entry in `nifeos/record:notes/x86-uefi-boot.md`: *a stale `.efi` on a stick is
 /// silent*. A stick written by this program says what it carries in a file anyone can open on any
 /// computer, and the digests let a bench session confirm the stick holds the build it thinks it
-/// does (`shasum -a 256 /Volumes/NIFE/EFI/BOOT/*`).
+/// does (`sha256sum /mnt/nife/EFI/BOOT/*`).
 pub fn note(files: &[File], build: &str) -> String {
     let mut text = String::new();
     text.push_str("nife boot stick\n");
@@ -98,7 +98,7 @@ mod tests {
         ];
         let text = note(&files, "test-build");
         assert!(text.contains("build test-build"));
-        // The FIPS 180-4 "abc" vector: the note's digest is the one `shasum -a 256` prints.
+        // The FIPS 180-4 "abc" vector: the note's digest is the one `sha256sum` prints.
         assert!(text.contains(
             "x86_64   EFI/BOOT/BOOTX64.EFI              3 bytes  sha256 \
              ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"

@@ -11,8 +11,8 @@
 //! The oracle is `alacritty_terminal` 0.26.0, calef's ruling of 2026-10-21 03:37 UTC. His
 //! 2026-10-19 hold on its §46 (thin primitives or whole subsystems; we write everything in between)
 //! take keeps its generator out of the tree, so the oracle's screens are committed artifacts with
-//! provenance in `crates/video_terminal/recordings/README.md`, beside the recording format, the
-//! manifest's fields and the recording recipe.
+//! provenance in `crates/video_terminal/recordings/README.md`, beside the recording format and the
+//! manifest's fields.
 //!
 //! # EXAMPLES
 //!

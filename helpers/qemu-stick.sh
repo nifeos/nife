@@ -17,7 +17,7 @@
 # stick is, rather than as a virtio disk. That also keeps it out of the kernel's way: nife drives
 # virtio-mmio and would otherwise find the stick as a legacy virtio disk and refuse it.
 #
-# The firmware images are the EDK2 builds Homebrew's QEMU ships in share/qemu. Each run copies the
+# The firmware images are the EDK2 builds QEMU ships in share/qemu. Each run copies the
 # variable store fresh, so one boot's NVRAM (a boot entry, a changed setting) cannot leak into the
 # next and make a result depend on history. Bounded by helpers/qemu-bounded.sh, never by `alarm`.
 #

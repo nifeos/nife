@@ -2,8 +2,8 @@
 # script/card-check, which is milestone 223 (read a card and say whether its kernel and archive match).
 #
 #   script/card-check                      the payload this tree last built, in target/board
-#   script/card-check /Volumes/NIFE        a mounted microSD card, before you walk to the board
-#   script/card-check /Volumes/NIFE_STICK  a UEFI stick, EFI/BOOT/*.EFI, from
+#   script/card-check /mnt/nife            a mounted microSD card, before you walk to the board
+#   script/card-check /mnt/nife-stick      a UEFI stick, EFI/BOOT/*.EFI, from
 #                                          milestone 441 (the program that makes the stick)
 #   script/card-check target/stick/EFI/BOOT/BOOTRISCV64.EFI     one boot file
 #
@@ -15,7 +15,7 @@
 # lane wiring a test on 2026-09-19.
 #
 # This asks the board's own question on the host. It reads; it never writes, and it never touches a
-# device. Point it at a MOUNTED filesystem (/Volumes/NIFE), not at a device node.
+# device. Point it at a MOUNTED filesystem (/mnt/nife), not at a device node.
 #
 # Exit codes, because a bench script wants to tell these apart:
 #   0  sealed: this pair boots

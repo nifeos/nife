@@ -1656,7 +1656,7 @@ echo "==> crate reviews keep one closed set of finding states"
 # skipping them.
 #
 # `stick_maker` (the stick program, 2026-09-19) is the third, and for the same reason: it is a
-# host program that runs `diskutil` and reads sysfs. This list is typed out where `script/drift`
+# host program that runs its host's disk tools and reads sysfs. This list is typed out where `script/drift`
 # derives the same set from each crate's `no_std` attribute; the next host-only crate will fail
 # here exactly as this one did, and deriving it would make that unrepresentable.
 #

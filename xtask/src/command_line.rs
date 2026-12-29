@@ -145,8 +145,7 @@ pub(crate) fn main() -> ExitCode {
         // The terminal replay harness of milestone 705 (the graphical terminal runs full-screen
         // programs)'s step 0a: replay committed recordings through `video_terminal::Vt` and hold
         // every session's match count to the manifest's. Grading runs in milliseconds with no pty
-        // and no installed program; `--record <name>` captures a new session and so needs the
-        // census's programs. Name provisional. See xtask/src/vt_replay.rs.
+        // and no installed program. Name provisional. See xtask/src/vt_replay.rs.
         "vt-replay" => vt_replay::vt_replay(),
         // A spawned program must fit its job region: the host-side check that stands before the
         // QEMU suites find a "could not spawn". Name provisional. See script/region-check.

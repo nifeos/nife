@@ -404,7 +404,7 @@ def memory_cap():
         return []
     cap = ["systemd-run", "--user", "--scope", "-q", "-p", "MemoryMax=" + size, "-p", "MemorySwapMax=0"]
     try:
-        # Asked, not assumed: a host with no user manager (a container, macOS) runs the lint uncapped.
+        # Asked, not assumed: a host with no user manager (a container) runs the lint uncapped.
         ok = subprocess.run(cap + ["true"], capture_output=True, stdin=subprocess.DEVNULL, timeout=30).returncode == 0
     except subprocess.TimeoutExpired:
         ok = False
@@ -540,7 +540,7 @@ for a in sys.argv[1:]:
 # against QEMU's command line, which xtask builds from cargo's workspace root, and `lsof`'s cwd list.
 # Both name the physical directory. If the worktree root is a symlink to another volume
 # (nifeos/record:notes/dev-machine-disk.md moves it to one), the spelled path never matches either, and the
-# "somebody is using it" refusal and the QEMU sweep go silent. `/tmp` on macOS is the same case.
+# "somebody is using it" refusal and the QEMU sweep go silent.
 # The default is derived, not spelled: `nife-worktrees` beside the main checkout, which is the
 # parent of the shared `.git`.
 _MAIN = os.path.dirname(os.path.realpath(subprocess.run(
