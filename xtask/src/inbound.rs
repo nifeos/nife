@@ -63,23 +63,6 @@ pub(crate) struct InboundProber {
     port: Option<u16>,
     stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
     thread: Option<std::thread::JoinHandle<(Result<(), String>, InboundTrace)>>,
-    /// The one clock (milestone 514 (the HVF std listener hangs in some full runs)): the prober's
-    /// events and the guest lines [`Self::mark`] stamps are both milliseconds since this instant,
-    /// so a timeline can put a connection's open beside the guest's listen and accept without a
-    /// second clock to reconcile.
-    ///
-    /// Name: provisional, milestone 514's lane, 2026-10-12 (UTC). The name `InboundTrace` already
-    /// used for the same instant.
-    started: std::time::Instant,
-    /// Guest lines about the two listeners, stamped as the relay read them. See [`Self::mark`].
-    ///
-    /// Name: provisional, milestone 514's lane, 2026-10-12 (UTC). The plural of [`Self::mark`].
-    marks: Vec<(u128, String)>,
-    /// The previous line marked a listener test starting, so this one carries its verdict.
-    ///
-    /// Name: provisional, milestone 514's lane, 2026-10-12 (UTC). Says what the next line will be
-    /// read for.
-    marking_result: bool,
 }
 
 impl InboundProber {
@@ -94,9 +77,6 @@ impl InboundProber {
                 port: None,
                 stop: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true)),
                 thread: None,
-                started,
-                marks: Vec::new(),
-                marking_result: false,
             };
         };
         // SAFETY: `set_var` became unsafe in edition 2024 because it races other threads. This runs
@@ -112,41 +92,6 @@ impl InboundProber {
             port: Some(port),
             stop,
             thread: Some(thread),
-            started,
-            marks: Vec::new(),
-            marking_result: false,
-        }
-    }
-
-    /// **Stamp a guest line on the prober's clock, if it is about a listener** (milestone 514).
-    ///
-    /// A leg that relays the guest's transcript line by line (the HVF leg) hands each `line` here,
-    /// so a lost round can be read against when the guest listened and accepted. Kept: each
-    /// listener test's start (the hand-written test's thread-census line, printed once `net_stack`
-    /// is up and before it listens, and the std test's start line), each `std listen| ` echo
-    /// (`listen ok` is the bind; `in use refused` is the last thing before the first `accept`), and
-    /// their verdicts. The stamp trails the guest by the serial path's few milliseconds, against
-    /// rounds seconds apart.
-    ///
-    /// Name: provisional, milestone 514's lane, 2026-10-12 (UTC). A verb for stamping a line;
-    /// `stamp` was considered.
-    pub(crate) fn mark(&mut self, line: &str) {
-        let at = self.started.elapsed().as_millis();
-        let listener_test = line.starts_with("test ")
-            && (line.contains("::a_host_process_connects_to_the_guest_and_is_answered ")
-                || line.contains("::a_std_program_serves_a_granted_listening_port "));
-        let echoed = line.starts_with("    std listen| ");
-        if (self.marking_result || listener_test || echoed) && self.marks.len() < 64 {
-            self.marks
-                .push((at, line.trim().chars().take(120).collect()));
-        }
-        // A test line that ends in its verdict (`... ok`) needs nothing more. One that does not
-        // (the census, or an echo that started a line) gets its verdict from the next line that
-        // is not an echo.
-        if listener_test {
-            self.marking_result = !line.trim_end().ends_with(" ok");
-        } else if !echoed {
-            self.marking_result = false;
         }
     }
 
@@ -181,10 +126,7 @@ impl InboundProber {
             // Printed on a GREEN run too, and that is the point: a red run is only diagnosable
             // against a known-good shape, and the first two failures of this check had none to
             // compare with.
-            eprintln!(
-                "inbound prober (port {port}): {}",
-                trace.summary(&self.marks)
-            );
+            eprintln!("inbound prober (port {port}): {}", trace.summary());
         }
         match joined.map(|(verdict, _)| verdict) {
             Ok(Ok(())) => {
@@ -412,7 +354,7 @@ struct InboundTrace {
 }
 
 impl InboundTrace {
-    /// `started` is the prober's clock, shared with [`InboundProber::mark`].
+    /// `started` is the prober's clock.
     pub(crate) fn new(started: std::time::Instant) -> Self {
         Self {
             started: Some(started),
@@ -455,10 +397,10 @@ impl InboundTrace {
         }
     }
 
-    /// The counts, then one line per kept connection and per guest mark, in time order. A
-    /// connection's line names when it was opened as well as when it ended, because the open is
-    /// what has to be read against the guest's listen and accept.
-    pub(crate) fn summary(&self, marks: &[(u128, String)]) -> String {
+    /// The counts, then one line per kept connection, in time order. A connection's line names
+    /// when it was opened as well as when it ended, because the open is what has to be read
+    /// against the guest's listen and accept.
+    pub(crate) fn summary(&self) -> String {
         let mut out = String::new();
         for (k, v) in &self.counts {
             if !out.is_empty() {
@@ -469,24 +411,14 @@ impl InboundTrace {
         if out.is_empty() {
             out.push_str("no attempts");
         }
-        let mut lines: Vec<(u128, String)> = marks
-            .iter()
-            .map(|(at, line)| (*at, format!("\n    +{at} ms: guest: {line}")))
-            .collect();
         for (at, outcome, held, bytes, error) in &self.events {
             let opened = at.saturating_sub(*held);
-            let mut line = format!(
+            out.push_str(&format!(
                 "\n    +{at} ms: {outcome} after {held} ms (opened +{opened} ms), {bytes} bytes"
-            );
+            ));
             if let Some(error) = error {
-                line.push_str(&format!(" ({error})"));
+                out.push_str(&format!(" ({error})"));
             }
-            lines.push((*at, line));
-        }
-        // Stable, so a mark and an event in the same millisecond keep the order they were made in.
-        lines.sort_by_key(|(at, _)| *at);
-        for (_, line) in lines {
-            out.push_str(&line);
         }
         out
     }

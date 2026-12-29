@@ -30,7 +30,7 @@ use crate::disk_check::{
 };
 use crate::farm::build_std_programs;
 use crate::host::{
-    cargo, cargo_test_counting_selected, flag_value, run, runner_env, selected_by, workspace_root,
+    cargo, cargo_test_counting_selected, flag_value, run, runner_env, workspace_root,
 };
 use crate::inbound::InboundProber;
 use crate::scanout::{ScanoutReferee, cargo_test_with_scanout_check, cargo_test_with_scanout_only};
