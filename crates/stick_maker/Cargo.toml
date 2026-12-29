@@ -1,10 +1,10 @@
 # The name and the reasons for it are in src/lib.rs's provenance block.
 #
-# **A host program, not a nife program.** It runs on macOS, Linux and Windows and never on nife, so
+# **A host program, not a nife program.** It runs on Linux and Windows and never on nife, so
 # it lives in `crates/` beside the other host tools (`serial_console`) rather than in `components/`.
 #
-# **No external dependencies**, deliberately (DECISIONS §46). Finding a stick is `diskutil` on macOS,
-# sysfs on Linux and five `kernel32` calls on Windows; erasing is each host's own tool. A USB or FAT
+# **No external dependencies**, deliberately (DECISIONS §46 (thin primitives or whole subsystems)). Finding a stick is sysfs on Linux and
+# five `kernel32` calls on Windows; erasing is each host's own tool. A USB or FAT
 # crate would have been a dependency decision this lane has no authority to take, and none was
 # needed. `sha256_digest` is ours: the tree's one SHA-256, re-exported by `measured_boot`, used for
 # the digests in the note the program leaves on the stick.

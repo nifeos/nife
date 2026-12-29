@@ -56,11 +56,10 @@ uuid = { version = "1.28.0", default-features = false }
 # same discipline the FS server's own `find_store` keeps (nifeos/record:notes/fs-server.md).
 redox_syscall = { version = "0.9.0", default-features = false, features = ["std"] }
 
-# The host's extended-attribute calls, which `std` does not wrap: `setxattr` on macOS, `lsetxattr` on
-# Linux, with different argument lists. `libc` is already in this tool's graph (the engine's disk
-# layer uses it), so depending on it directly adds no supply-chain surface, and the alternative is
-# hand-writing platform-conditional `extern "C"` signatures. Thin architectural primitive, which is
-# the shape DECISIONS §46 accepts.
+# The host's extended-attribute calls, which `std` does not wrap: `lsetxattr` and `lgetxattr` on
+# Linux. `libc` is already in this tool's graph (the engine's disk layer uses it), so depending on
+# it directly adds no supply-chain surface, and the alternative is hand-writing the `extern "C"`
+# signatures. Thin architectural primitive, which is the shape DECISIONS §46 (thin primitives or whole subsystems) accepts.
 libc = "0.2"
 
 # Test-only: the FS server's own sans-IO core, which is what **writes** the attribute store on the

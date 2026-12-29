@@ -1,8 +1,9 @@
-//! **The command line**: which subcommand runs, and the HVF choice the QEMU ones read.
+//! **The command line**: which subcommand runs.
 //!
 //! Name: provisional (lane maintainer/split-parents-to-zero, 2026-10-13 UTC).
 
 use super::*;
+use crate::arguments::Words;
 
 pub(crate) fn main() -> ExitCode {
     let cmd = std::env::args().nth(1).unwrap_or_default();
@@ -10,34 +11,46 @@ pub(crate) fn main() -> ExitCode {
 
     let ok = match cmd.as_str() {
         "build" => build(),
-        "run" => {
-            maybe_hvf();
-            // Build the disk and the initial ramdisk first: the kernel boots with them, and `cargo
-            // run` would not rebuild them on its own (the kernel does not depend on them in cargo).
-            mkdisk() && user() && cargo(&["run", "-p", "kernel", "--target", TARGET])
-        }
-        "shell" => {
-            // The default kernel, with the devices and fixture a person at the prompt wants.
-            maybe_hvf();
-            eprintln!("--- booting nife to an interactive shell (type `help`, Ctrl-C to quit) ---");
-            // A virtio-rng device (DECISIONS §120's 2026-08-26 amendment: "grant the QEMU-only
-            // virtio-rng stopgap"): this is the interactive boot, not the bench boot sharing its
-            // runner, so no icount-drift reason keeps it to the test legs.
-            // SAFETY: `set_var` became unsafe in edition 2024 because it races other threads.
-            // xtask is single-threaded up to this point in `main`, before `cargo(&[..])` spawns
-            // its child, so there is no concurrent reader to race.
-            unsafe { std::env::set_var("NIFE_RNG", "1") };
-            // **The filesystem the prompt's `>` and `<` need** (milestone 50). The FS server first,
-            // because `user()` packs the initial ramdisk and the boot loads it out of there by
-            // name, and the RedoxFS image because the runner attaches it only when the file exists.
-            // Both are rebuilt per boot, so the prompt always meets a fresh fixture rather than
-            // whatever the last session wrote.
-            file_servers_build(TARGET)
-                && make_file_disk()
-                && mkdisk()
-                && user()
-                && cargo(&["run", "-p", "kernel", "--target", TARGET])
-        }
+        "run" => match Words::of_this_run("run", &[]) {
+            Ok(_) => {
+                // Build the disk and the initial ramdisk first: the kernel boots with them, and `cargo
+                // run` would not rebuild them on its own (the kernel does not depend on them in cargo).
+                mkdisk() && user() && cargo(&["run", "-p", "kernel", "--target", TARGET])
+            }
+            Err(why) => {
+                eprintln!("{why}");
+                false
+            }
+        },
+        "shell" => match Words::of_this_run("shell", &[]) {
+            Ok(_) => {
+                // The default kernel, with the devices and fixture a person at the prompt wants.
+                eprintln!(
+                    "--- booting nife to an interactive shell (type `help`, Ctrl-C to quit) ---"
+                );
+                // A virtio-rng device (DECISIONS §120's 2026-08-26 amendment: "grant the QEMU-only
+                // virtio-rng stopgap"): this is the interactive boot, not the bench boot sharing its
+                // runner, so no icount-drift reason keeps it to the test legs.
+                // SAFETY: `set_var` became unsafe in edition 2024 because it races other threads.
+                // xtask is single-threaded up to this point in `main`, before `cargo(&[..])` spawns
+                // its child, so there is no concurrent reader to race.
+                unsafe { std::env::set_var("NIFE_RNG", "1") };
+                // **The filesystem the prompt's `>` and `<` need** (milestone 50). The FS server first,
+                // because `user()` packs the initial ramdisk and the boot loads it out of there by
+                // name, and the RedoxFS image because the runner attaches it only when the file exists.
+                // Both are rebuilt per boot, so the prompt always meets a fresh fixture rather than
+                // whatever the last session wrote.
+                file_servers_build(TARGET)
+                    && make_file_disk()
+                    && mkdisk()
+                    && user()
+                    && cargo(&["run", "-p", "kernel", "--target", TARGET])
+            }
+            Err(why) => {
+                eprintln!("{why}");
+                false
+            }
+        },
         // `has_initial_ramdisk_aarch64` only packs, so this calls `user()` (build, then pack), as its
         // two siblings build and pack in one call.
         "initial-ramdisk-aarch64" => user(),
@@ -147,8 +160,7 @@ pub(crate) fn main() -> ExitCode {
         // The terminal replay harness of milestone 705 (the graphical terminal runs full-screen
         // programs)'s step 0a: replay committed recordings through `video_terminal::Vt` and hold
         // every session's match count to the manifest's. Grading runs in milliseconds with no pty
-        // and no installed program; `--record <name>` captures a new session and so needs the
-        // census's programs. Name provisional. See xtask/src/vt_replay.rs.
+        // and no installed program. Name provisional. See xtask/src/vt_replay.rs.
         "vt-replay" => vt_replay::vt_replay(),
         // A spawned program must fit its job region: the host-side check that stands before the
         // QEMU suites find a "could not spawn". Name provisional. See script/region-check.
@@ -200,21 +212,6 @@ pub(crate) fn main() -> ExitCode {
         ExitCode::SUCCESS
     } else {
         ExitCode::FAILURE
-    }
-}
-
-/// If `--hvf` was passed, boot under Apple's Hypervisor.framework instead of TCG.
-///
-/// How the aarch64 kernel finds the initial ramdisk the runner passes as `-initrd` is in
-/// nifeos/record:notes/adding-a-program/the-archives.md.
-pub(crate) fn maybe_hvf() {
-    if std::env::args().any(|a| a == "--hvf") {
-        // SAFETY: `set_var`/`remove_var` became unsafe in edition 2024 because they race other
-        // threads. xtask is single-threaded here: this runs on the main thread before the child
-        // that reads it is spawned, and the only thread xtask ever starts (the transcript reader
-        // in swish_check_leg) copies pipe bytes into a String and never touches the environment.
-        unsafe { std::env::set_var("NIFE_ACCEL", "hvf") };
-        eprintln!("--- on the real Apple Silicon core via Hypervisor.framework ---");
     }
 }
 

@@ -43,8 +43,9 @@ fn run(program: &str, args: &[&str], package: &str) -> Result<(), String> {
     }
 }
 
-/// **Erase `disk` as one FAT32 partition labelled `NIFE`** (MBR, for the reason `macos::erase`
-/// gives), and return the new partition's device path. Needs root.
+/// **Erase `disk` as one FAT32 partition labelled `NIFE`** (MBR, so the stick carries exactly one
+/// FAT volume, which every UEFI implementation and U-Boot's distro boot read), and return the new
+/// partition's device path. Needs root.
 pub fn erase(disk: &Disk) -> Result<String, String> {
     if !is_root() {
         return Err(

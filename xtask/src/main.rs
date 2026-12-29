@@ -8,10 +8,9 @@
 //! # Commands
 //!
 //!     cargo xtask run      boot the kernel (the milestone tour), print to this terminal
-//!     cargo xtask shell    boot straight to the interactive shell (add --hvf for the real core)
+//!     cargo xtask shell    boot straight to the interactive shell
 //!     cargo xtask swish-check  boot that same shell, type at it, and check what it answered
 //!     cargo xtask test     host tests (milliseconds), then the kernel under QEMU
-//!                          (--hvf runs the aarch64 kernel leg on the physical core)
 //!     cargo xtask gdb      boot paused, waiting for a debugger on :1234
 //!     cargo xtask objdump  disassemble the kernel
 //!     cargo xtask image    build the flat arm64 Image and dump its header

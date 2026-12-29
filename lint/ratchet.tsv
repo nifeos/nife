@@ -85,7 +85,6 @@ typos	crates/stick_maker/src/cli.rs	1
 typos	crates/stick_maker/src/disk.rs	3
 typos	crates/stick_maker/src/host/linux.rs	1
 typos	crates/stick_maker/src/write.rs	1
-typos	crates/stick_maker/tests/fixtures/macos/usb-flash-stick-info.plist	1
 typos	crates/system_log_contract/src/lib.rs	1
 typos	crates/thread_wake_handshake/src/lib.rs	1
 typos	crates/timetable/falsifications/proofs.the_first_and_last_weekdays_are_what_they_say.patch	1

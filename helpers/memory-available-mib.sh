@@ -8,9 +8,7 @@
 # is the smaller:
 #
 #   - **The machine's.** Linux answers with `MemAvailable` from /proc/meminfo, which already nets out
-#     the page cache a job cannot have. macOS has no such file: it adds the free, inactive and
-#     speculative pages `vm_stat` reports, which is the memory it can give out without paging
-#     anything back in.
+#     the page cache a job cannot have.
 #   - **The cgroup's, where it has one.** A process in a cgroup with a finite `memory.max` gets that
 #     much and no more, however much the machine has free, and the kernel's out-of-memory killer ends
 #     it at that limit and nowhere else. A lane's commands often run in a scope of their own, so this
@@ -39,22 +37,6 @@ fi
 machine_mib=""
 if [ -r /proc/meminfo ]; then
     machine_mib=$(awk '$1 == "MemAvailable:" { printf "%d", $2 / 1024; exit }' /proc/meminfo)
-fi
-if [ -z "$machine_mib" ] && command -v vm_stat >/dev/null 2>&1 &&
-    command -v sysctl >/dev/null 2>&1; then
-    pagesize=$(sysctl -n hw.pagesize 2>/dev/null) || pagesize=4096
-    case $pagesize in
-    '' | *[!0-9]*) pagesize=4096 ;;
-    esac
-    machine_mib=$(vm_stat 2>/dev/null | awk -v ps="$pagesize" '
-        /page size of/ { for (i = 1; i < NF; i++) if ($i == "of") { ps = $(i + 1) } }
-        /^Pages free/ { gsub(/\./, "", $3); free = $3 }
-        /^Pages inactive/ { gsub(/\./, "", $3); inactive = $3 }
-        /^Pages speculative/ { gsub(/\./, "", $3); speculative = $3 }
-        END { printf "%d", (free + inactive + speculative) * ps / 1048576 }')
-    case $machine_mib in
-    '' | *[!0-9]* | 0) machine_mib="" ;;
-    esac
 fi
 
 # What this cgroup has left, or empty: the smallest finite limit on the walk from /sys/fs/cgroup

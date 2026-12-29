@@ -178,8 +178,7 @@ if [ -e "$filer_ledger" ]; then
     fi
 fi
 
-# The timer's state and last start, from systemd. GNU date reads systemd's UTC timestamp; the BSD
-# form is for the selftest, which runs on every lint host and not only on the fuzz host.
+# The timer's state and last start, from systemd. GNU date reads systemd's UTC timestamp.
 f_enabled="$("$systemctl_bin" is-enabled fuzz-filer.timer 2>/dev/null || true)"
 case "$f_enabled" in enabled) f_enabled=yes ;; "") f_enabled=unknown ;; *) f_enabled=no ;; esac
 f_last="$("$systemctl_bin" show fuzz-filer.timer --property=LastTriggerUSec --timestamp=utc 2>/dev/null \
@@ -187,9 +186,7 @@ f_last="$("$systemctl_bin" show fuzz-filer.timer --property=LastTriggerUSec --ti
 case "$f_last" in
     "" ) f_last=unknown ;;
     n/a|0) f_last=never ;;
-    *) f_last="$(date -u -d "$f_last" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null \
-        || date -u -j -f '%a %Y-%m-%d %H:%M:%S UTC' "$f_last" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null \
-        || echo unknown)" ;;
+    *) f_last="$(date -u -d "$f_last" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || echo unknown)" ;;
 esac
 
 {
@@ -227,13 +224,13 @@ repo=nifeos/nife
 # this close to its end means the renewal has stopped.
 safety_margin_seconds=300
 
-# Seconds since the epoch for `YYYY-MM-DDTHH:MM:SSZ`, or nothing and status 1. GNU date first, then BSD.
+# Seconds since the epoch for `YYYY-MM-DDTHH:MM:SSZ`, or nothing and status 1.
 epoch_of() {
     case "$1" in
         [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]Z) ;;
         *) return 1 ;;
     esac
-    date -u -d "$1" +%s 2>/dev/null || date -u -j -f '%Y-%m-%dT%H:%M:%SZ' "$1" +%s 2>/dev/null
+    date -u -d "$1" +%s 2>/dev/null
 }
 
 # Refuses, naming the cause and never the token, unless GH_TOKEN is set and has time left.

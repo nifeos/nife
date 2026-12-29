@@ -181,20 +181,10 @@ fi
 # pipeline that sees exactly one test binary and neither rustc nor the other job's binary, so it is
 # the one place a PER-MUTANT bound can live. Setting it here rather than in .cargo/config.toml is
 # deliberate: that file would bound every host `cargo test` in the tree, and this is a property of a
-# mutation run rather than of the tree. MUTATION_MEMORY_LIMIT_KB tunes or disables it; the ceiling,
-# what it costs, and why macOS is opt-out are in the runner's own header.
+# mutation run rather than of the tree. MUTATION_MEMORY_LIMIT_KB tunes or disables it; the ceiling
+# and what it costs are in the runner's own header.
 runner_var="CARGO_TARGET_$(rustc -vV | awk '/^host:/ {print toupper($2)}' | tr - _)_RUNNER"
 export "$runner_var=$(pwd)/helpers/memory-bounded-runner.sh"
-
-# Say once per RUN what the runner would otherwise have to say once per test binary, which at
-# ~9,900 mutants is not a notice but a flood. The macOS default is no ceiling (the runner's BUGS
-# section has the reason: XNU enforces RLIMIT_AS, but nobody has measured what number is safe
-# there), and an unbounded run that looks identical to a bounded one is the thing this milestone
-# exists to stop being true.
-if [ "$(uname -s)" = "Darwin" ] && [ "${MUTATION_MEMORY_LIMIT_KB:-0}" = "0" ]; then
-    echo "==> no per-mutant memory ceiling on macOS (default); a runaway mutant can still take the" >&2
-    echo "    machine. Set MUTATION_MEMORY_LIMIT_KB to bound it; see helpers/memory-bounded-runner.sh" >&2
-fi
 
 # The derived exclusions ride on the command line (the shape roadmap 393 chose: .cargo/mutants.toml
 # is not the record for the host-excluded set). Paths mode gives globs, the same form

@@ -16,8 +16,8 @@ use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::archive::{
-    has_initial_ramdisk_riscv64, has_initial_ramdisk_x86, initial_ramdisk_path,
-    riscv64_initial_ramdisk_path, x86_initial_ramdisk_path,
+    has_initial_ramdisk_riscv64, has_initial_ramdisk_x86, riscv64_initial_ramdisk_path,
+    x86_initial_ramdisk_path,
 };
 use crate::arguments::{Flag, Words};
 use crate::disk::{
@@ -30,14 +30,12 @@ use crate::disk_check::{
 };
 use crate::farm::build_std_programs;
 use crate::host::{
-    cargo, cargo_test_counting_selected, flag_value, run, runner_env, selected_by, workspace_root,
+    cargo, cargo_test_counting_selected, flag_value, run, runner_env, workspace_root,
 };
 use crate::inbound::InboundProber;
-use crate::scanout::{
-    HostLoad, ScanoutReferee, cargo_test_with_scanout_check, cargo_test_with_scanout_only,
-};
+use crate::scanout::{ScanoutReferee, cargo_test_with_scanout_check, cargo_test_with_scanout_only};
 use crate::uefi::{uefi_boot, uefi_test};
-use crate::{RELEASE, RISCV64_TARGET, RUNNER, TARGET, X86_TARGET, time_record, user};
+use crate::{RELEASE, RISCV64_TARGET, TARGET, X86_TARGET, time_record, user};
 
 /// The architecture legs `test` should run: all three by default, the ones `--arch` names otherwise.
 ///
@@ -197,8 +195,8 @@ impl X86Machines {
 
 /// `--x86-machines`, read with the legs it constrains. `None` after saying why it cannot go with
 /// them: it names machines of the x86_64 leg, so it needs `--arch x86_64` alone, and `--test`,
-/// `--image` and `--hvf` already narrow a run to one boot of one machine.
-fn x86_machines_from_flags(legs: ArchLegs, hvf: bool, filtered: bool) -> Option<X86Machines> {
+/// `--image` already narrows a run to one boot of one machine.
+fn x86_machines_from_flags(legs: ArchLegs, filtered: bool) -> Option<X86Machines> {
     let Some(value) = flag_value("--x86-machines") else {
         return Some(X86Machines::ALL);
     };
@@ -215,8 +213,8 @@ fn x86_machines_from_flags(legs: ArchLegs, hvf: bool, filtered: bool) -> Option<
         );
         return None;
     }
-    if hvf || filtered || flag_value("--image").is_some() {
-        eprintln!("test: --x86-machines does not combine with --test, --image or --hvf");
+    if filtered || flag_value("--image").is_some() {
+        eprintln!("test: --x86-machines does not combine with --test or --image");
         return None;
     }
     match X86Machines::parse_list(&value) {
@@ -233,7 +231,6 @@ const TEST_FLAGS: &[Flag] = &[
     Flag::Value("--arch"),
     Flag::Switch("--host-only"),
     Flag::Switch("--no-host"),
-    Flag::Switch("--hvf"),
     Flag::Value("--cpu"),
     Flag::Value("--test"),
     Flag::Value("--repeat"),
@@ -245,14 +242,13 @@ const TEST_FLAGS: &[Flag] = &[
 /// post-run image checks; true when all passed. The host crates fail in milliseconds with no
 /// emulator, so they go first (DECISIONS §7 (testing: QEMU harness + host-testable crates)). Flags:
 /// `--arch aarch64|riscv64|x86_64[,...]` runs the named legs in the suite's order; `--no-host` skips
-/// the host pass; `--cpu <model>` sets `NIFE_CPU`; `--hvf` runs the aarch64 leg on the physical core
-/// ([`hvf_kernel_leg`], nifeos/record:notes/hvf-leg.md) and refuses `--cpu`; `--test <substring>` runs matching
+/// the host pass; `--cpu <model>` sets `NIFE_CPU`; `--test <substring>` runs matching
 /// kernel tests on every leg (§19), skips the host pass, the image checks and the referees'
 /// verdicts, and fails when nothing matches; `--repeat <N>` repeats that selection in one boot;
 /// `--host-only` runs the host pass and boots nothing; `--x86-machines pvh|amd-vi|firmware-tour|firmware-suite[,...]`
 /// boots only those machines of the x86_64 leg, and needs `--arch x86_64`.
 /// Callers: `script/cpu-matrix` (`--arch`, `--cpu`; nifeos/record:notes/cpu-models.md) and `script/ci-build`
-/// (`--hvf`, an `--arch` list, `--no-host`, `--host-only`, `--x86-machines`). See nifeos/record:notes/xtask-test.md for each flag's
+/// (an `--arch` list, `--no-host`, `--host-only`, `--x86-machines`). See nifeos/record:notes/xtask-test.md for each flag's
 /// reasons.
 pub(crate) fn test() -> bool {
     // An exception to `Words`' rung, and a foot gun: the flags are checked here but still read
@@ -265,21 +261,21 @@ pub(crate) fn test() -> bool {
     if std::env::args().any(|a| a == "--host-only") {
         return host_pass_alone_passes();
     }
-    let Some((hvf, legs)) = legs_from_flags() else {
+    let Some(legs) = legs_from_flags() else {
         return false;
     };
     // The suite's userspace carries the confinement tests' attacker roles; no other boot's does.
     // Set before any leg builds its archive, and for the whole run, so a `--test` falsification
     // replay gets them too. See `CONFINEMENT_ATTACKERS`.
     crate::CONFINEMENT_ATTACKERS.store(true, std::sync::atomic::Ordering::Relaxed);
-    if !export_cpu_model(hvf) {
+    if !export_cpu_model() {
         return false;
     }
     let filter = export_test_filter();
-    if !image_flag_is_acceptable(filter.is_some(), hvf) {
+    if !image_flag_is_acceptable(filter.is_some()) {
         return false;
     }
-    let Some(x86_machines) = x86_machines_from_flags(legs, hvf, filter.is_some()) else {
+    let Some(x86_machines) = x86_machines_from_flags(legs, filter.is_some()) else {
         return false;
     };
     if !export_test_repeat(filter.as_deref()) {
@@ -292,15 +288,14 @@ pub(crate) fn test() -> bool {
     time_record::start();
 
     // Nothing cargo starts inherits an accelerator choice. The default leg is TCG, which is the
-    // right place for reproducible tests (deterministic, identical on any host), and the HVF leg
-    // does not go through cargo at all: it sets `NIFE_ACCEL` on the one child that needs it
-    // (see `hvf_kernel_leg`), so a stale value from the caller's shell cannot reach anything else.
+    // right place for reproducible tests (deterministic, identical on any host), so a stale value
+    // from the caller's shell cannot reach anything else.
     // SAFETY: `set_var`/`remove_var` became unsafe in edition 2024 because they race other
     // threads. xtask is single-threaded here: this runs on the main thread before the child
     // that reads it is spawned, and the only thread xtask ever starts (the transcript reader
     // in swish_check_leg) copies pipe bytes into a String and never touches the environment.
     unsafe { std::env::remove_var("NIFE_ACCEL") };
-    if !host_pass(hvf, filter.is_some()) {
+    if !host_pass(filter.is_some()) {
         return false;
     }
     if !build_suite_programs(legs) {
@@ -308,7 +303,7 @@ pub(crate) fn test() -> bool {
     }
     attach_test_leg_devices();
 
-    if legs.aarch64() && !aarch64_suite(hvf, filter.is_some()) {
+    if legs.aarch64() && !aarch64_suite(filter.is_some()) {
         return false;
     }
     // The same booted suite on riscv64's Sv39 kernel (parity workstream B), exiting through the
@@ -348,9 +343,9 @@ pub(crate) fn test() -> bool {
 /// kernel's unit tests first, and only a survivor pays for the whole-system image
 /// (nifeos/record:design/roadmap/0955-the-kernel-and-its-programs-are-mutated-under-qemu.md). Skips the
 /// screen tour, the post-run image checks and, on x86_64, the extra machines, as `--test` does:
-/// they judge a whole run. False after refusing a value, or the flag beside `--test` or `--hvf`.
+/// they judge a whole run. False after refusing a value, or the flag beside `--test`.
 /// Name: provisional.
-fn image_flag_is_acceptable(filtered: bool, hvf: bool) -> bool {
+fn image_flag_is_acceptable(filtered: bool) -> bool {
     let Some(image) = flag_value("--image") else {
         return true;
     };
@@ -358,8 +353,8 @@ fn image_flag_is_acceptable(filtered: bool, hvf: bool) -> bool {
         eprintln!("test: --image takes kernel or system, not {image:?}");
         return false;
     }
-    if filtered || hvf {
-        eprintln!("test: --image does not combine with --test or --hvf");
+    if filtered {
+        eprintln!("test: --image does not combine with --test");
         return false;
     }
     true
@@ -370,52 +365,22 @@ fn image_selected(name: &str) -> bool {
     flag_value("--image").is_none_or(|image| image == name)
 }
 
-/// `--hvf` and `--arch`, read together because the first constrains the second: which legs this
-/// run boots, and whether the aarch64 one runs on the physical core. `None` after saying why the
-/// two cannot go together.
-fn legs_from_flags() -> Option<(bool, ArchLegs)> {
-    // Milestone 81. Read before `--arch`, because it constrains it: Hypervisor.framework runs the
-    // host's own ISA and this host is aarch64, so there is no riscv64 leg to accelerate and asking
-    // for one is a mistake worth naming rather than ignoring.
-    let hvf = std::env::args().any(|a| a == "--hvf");
-    let legs = match flag_value("--arch").as_deref() {
-        None if hvf => ArchLegs::AARCH64,
-        None => ArchLegs::ALL,
+/// `--arch`: which legs this run boots. `None` after saying why a list is not understood.
+fn legs_from_flags() -> Option<ArchLegs> {
+    match flag_value("--arch").as_deref() {
+        None => Some(ArchLegs::ALL),
         Some(list) => match ArchLegs::parse_list(list) {
-            Ok(legs) => legs,
+            Ok(legs) => Some(legs),
             Err(why) => {
                 eprintln!("test: {why}");
-                return None;
+                None
             }
         },
-    };
-    if hvf && legs.riscv64() {
-        eprintln!(
-            "test: --hvf is aarch64 only (Hypervisor.framework runs this host's own ISA; riscv64 \
-             has no equivalent until the board lands)"
-        );
-        return None;
     }
-    if hvf && legs.x86_64() {
-        eprintln!(
-            "test: --hvf is aarch64 only (Hypervisor.framework runs this host's own ISA, and \
-             this host is aarch64)"
-        );
-        return None;
-    }
-    Some((hvf, legs))
 }
 
 /// `--cpu`, onto `NIFE_CPU` for the runners, or the variable cleared when no flag was given.
-/// False after refusing `--cpu` under `--hvf`.
-fn export_cpu_model(hvf: bool) -> bool {
-    if hvf && flag_value("--cpu").is_some() {
-        eprintln!(
-            "test: --cpu cannot apply under --hvf (the guest runs the physical core; -cpu host is \
-             mandatory)"
-        );
-        return false;
-    }
+fn export_cpu_model() -> bool {
     // The CPU model rides to the runners in the environment rather than on the QEMU command line,
     // because cargo owns that command line: the runner is invoked by cargo, and the only channel we
     // have to it is env. Unset it when no flag was given so a stale value from the caller's shell
@@ -513,7 +478,6 @@ fn host_pass_alone_passes() -> bool {
         "--arch",
         "--no-host",
         "--cpu",
-        "--hvf",
         "--test",
         "--image",
         "--repeat",
@@ -533,35 +497,23 @@ fn host_pass_alone_passes() -> bool {
 }
 
 /// **The host pass**: every host crate's tests, the vendored RedoxFS round trip and `no_std` build,
-/// the FS server's core and the TLS graph's host tests. Skipped, and said so, under `--hvf` and
-/// `--no-host`, and skipped under `--test`.
-fn host_pass(hvf: bool, filtered: bool) -> bool {
-    if hvf {
-        eprintln!(
-            "--- host tests, the vendored redoxfs round trip and the redoxfs_server core: SKIPPED under \
-             --hvf ---"
-        );
-        eprintln!(
-            "    They are host code on the host; no accelerator exists on that path, so running \
-             them again would cost ~30 s and prove nothing the TCG leg has not. What --hvf re-runs \
-             is the part an accelerator can change: the kernel, under QEMU."
-        );
-    }
+/// the FS server's core and the TLS graph's host tests. Skipped, and said so, under `--no-host`,
+/// and skipped under `--test`.
+fn host_pass(filtered: bool) -> bool {
     // `!filtered` because `--test` names a KERNEL test: the host crates already have
     // `cargo test <name>`, which is what milestone 210 exists to give the kernel, and running the
     // whole host pass (about 72 s here) to reach one kernel test would keep most of the cost the
     // flag is meant to remove.
     //
-    // `--no-host` says so in the log, like `--hvf` does, so a transcript cannot be read as one
-    // that ran the host pass.
+    // `--no-host` says so in the log so a transcript cannot be read as one that ran the host pass.
     let no_host = std::env::args().any(|a| a == "--no-host");
-    if no_host && !hvf && !filtered {
+    if no_host && !filtered {
         eprintln!(
             "--- host tests, the vendored redoxfs round trip and the TLS graph's host tests: SKIPPED \
              under --no-host ---"
         );
     }
-    if !hvf && !no_host && !filtered {
+    if !no_host && !filtered {
         let began = std::time::Instant::now();
         let ok = host_tests();
         time_record::host_pass(began.elapsed());
@@ -757,8 +709,8 @@ pub(crate) fn attach_test_leg_devices() {
     unsafe { std::env::set_var("NIFE_NVME", nvme_disk_path()) };
 }
 
-/// **The aarch64 leg**: its images, then both test images, on the physical core under `--hvf`.
-fn aarch64_suite(hvf: bool, filtered: bool) -> bool {
+/// **The aarch64 leg**: its images, then both test images.
+fn aarch64_suite(filtered: bool) -> bool {
     // The runner attaches every fixture as a PCI function, so a missing one fails by name in the
     // system suite's roster test (milestone 1203). Name provisional.
     // SAFETY: `set_var` became unsafe in edition 2024 because it races other threads. xtask is
@@ -787,9 +739,7 @@ fn aarch64_suite(hvf: bool, filtered: bool) -> bool {
     // kernel's own unit tests, then the whole-system suite, which is the kernel linked as a
     // library under `system_tests/`. The scanout and inbound checks watch the second, because
     // the display, compositor and network tests that paint and listen moved with it.
-    if hvf {
-        hvf_both_images(filtered)
-    } else if filtered {
+    if filtered {
         filtered_leg("aarch64", TARGET)
     } else {
         // The GICv2 leg first, which attaches no disk and writes none, so the GICv3 legs below
@@ -1234,24 +1184,6 @@ pub(crate) fn ext4_crash_passes() -> bool {
     ext4_crash_disk_is_whole_after_run()
 }
 
-/// Both test images on the physical core, and under `--test` the selection counted across them
-/// (milestone 609 (the system tests leave the kernel crate)); [`filtered_leg`] says why.
-fn hvf_both_images(filtered: bool) -> bool {
-    let (kernel_ok, kernel_selected) = hvf_kernel_leg("kernel", false);
-    if !kernel_ok {
-        return false;
-    }
-    let (system_ok, system_selected) = hvf_kernel_leg("system_tests", true);
-    if !system_ok {
-        return false;
-    }
-    if filtered && kernel_selected + system_selected == 0 {
-        eprintln!("test --hvf: no test in either image matches the filter");
-        return false;
-    }
-    true
-}
-
 /// One leg under `--test`: both test images, each run with its transcript counted, and the leg
 /// failed if either failed or if together they selected nothing (milestone 609 (the system tests
 /// leave the kernel crate)). The kernel's runner keeps "a filter that selects nothing fails" for a
@@ -1311,131 +1243,6 @@ fn filtered_leg(arch: &str, target: &str) -> bool {
     true
 }
 
-/// One test image on the physical Apple Silicon core (milestone 81 (an HVF leg: the test suite on
-/// the physical core), `--hvf`). Returns the verdict and how many tests its harness selected;
-/// `watch_devices` adds the scanout referee and inbound prober, which only the system suite needs.
-/// QEMU does not answer ARM semihosting under HVF, and the harness reports through it, so the guest
-/// prints its verdict and wedges. Like `run_bench`, this owns the QEMU child and reads the
-/// transcript: `test result: ok.` passes, `[PANIC] ` or `WATCHDOG:` fails, and so does output
-/// ending with neither. The guest's watchdogs still fire (the virtual timer is passed through and
-/// QEMU injects the interrupt), so they bound the leg and there is no host deadline. The referee
-/// runs on a thread, never touching the environment, because it presses the keys the keyboard test
-/// waits for. See nifeos/record:notes/hvf-leg.md and nifeos/record:notes/hvf-leg/semihosting.md.
-fn hvf_kernel_leg(package: &str, watch_devices: bool) -> (bool, usize) {
-    let Some(elf) = kernel_test_elf(package, TARGET, "test --hvf") else {
-        return (false, 0);
-    };
-
-    eprintln!();
-    eprintln!(
-        "--- {package} tests, aarch64, ON THE PHYSICAL CORE (QEMU + Hypervisor.framework) ---"
-    );
-
-    if !hvf_machine_starts() {
-        return (false, 0);
-    }
-
-    // Constructed before the child, because it sets `NIFE_GPU_MON`, which the runner reads when it
-    // builds the QEMU command line. Only the system suite paints and answers the network
-    // (milestone 609 (the system tests leave the kernel crate)).
-    let referee = watch_devices.then(|| ScanoutReferee::new("aarch64"));
-    // Before the child too, since it sets `NIFE_HOSTFWD_PORT`. The accept test is in the suite, so
-    // a leg without a prober would fail it.
-    let mut prober = watch_devices.then(|| InboundProber::new("aarch64"));
-
-    let mut cmd = Command::new(RUNNER);
-    cmd.arg(&elf);
-    // The one child that gets the accelerator. `test()` cleared it from our own environment, so
-    // nothing else in this process can inherit it.
-    cmd.env("NIFE_ACCEL", "hvf");
-    // The same devices the TCG leg attaches, set by `test()` and `cargo()` in our environment and
-    // inherited from there: the initial ramdisk, the disks, the NIC, the GPU, the keyboard, the
-    // RNGs.
-    cmd.env("NIFE_INITIAL_RAMDISK", initial_ramdisk_path());
-    cmd.env("NIFE_DISK", disk_path());
-    cmd.env("NIFE_NET", "1");
-    cmd.stdout(std::process::Stdio::piped());
-
-    let mut child = match cmd.spawn() {
-        Ok(c) => c,
-        Err(e) => {
-            eprintln!("test --hvf: failed to start {RUNNER}: {e}");
-            return (false, 0);
-        }
-    };
-
-    let (running, watcher) = watch_the_scanout(referee);
-
-    let stdout = child.stdout.take().expect("piped stdout");
-    let (verdict, selected, load) = relay_until_verdict(stdout, prober.as_mut());
-
-    // A panic ends the suite (no unwinding in the custom test framework), so a scanout or inbound
-    // failure reported after it may only mean the guest never reached that test.
-    if verdict == Some(false) {
-        eprintln!(
-            "test --hvf: the suite stopped at the failure above; a scanout or inbound failure \
-             reported below may only mean the guest never reached that test, so fix the first \
-             failure before reading them"
-        );
-    }
-
-    // Stop and collect the referee BEFORE killing QEMU: its last look at the scanout has to happen
-    // while there is still a device to look at.
-    running.store(false, Ordering::Relaxed);
-    let filtered = std::env::var_os("NIFE_TEST_FILTER").is_some_and(|f| !f.is_empty());
-    let scanout_ok = match watcher.join() {
-        Ok(Some(referee)) => referee.report(filtered),
-        Ok(None) => true,
-        Err(_) => {
-            eprintln!("test --hvf: the scanout referee panicked");
-            false
-        }
-    };
-
-    // Same ordering argument as the referee's: the prober has to stop while the guest is still
-    // there, and its verdict is collected before QEMU is killed.
-    let inbound_ok = prober.is_none_or(|prober| prober.report(filtered));
-
-    // It is parked at a semihosting trap HVF will not answer, so it will never exit by itself.
-    let _ = child.kill();
-    let _ = child.wait();
-
-    let ok = hvf_verdict(verdict, scanout_ok && inbound_ok);
-    load.report_if_failed(ok, "aarch64 --hvf");
-    (ok, selected)
-}
-
-/// **Whether QEMU will start the HVF machine at all**, asked of the runner before anything else
-/// stands up. False after relaying the runner's own words for why not.
-fn hvf_machine_starts() -> bool {
-    // Ask whether QEMU will start this machine at all, BEFORE standing up the referee and the two
-    // probers (milestone 222). If it will not, each of those reports its own failure about a QEMU
-    // that never existed, and the transcript then carries four confident-sounding messages about
-    // monitors and forwarded ports, none of which is the reason. The runner owns the question and
-    // the words; this only decides when to ask. See helpers/qemu-runner-aarch64.sh.
-    let probe = Command::new(RUNNER)
-        .env("NIFE_PROBE", "1")
-        .env("NIFE_ACCEL", "hvf")
-        .output();
-    match probe {
-        Ok(out) if !out.status.success() => {
-            eprint!("{}", String::from_utf8_lossy(&out.stdout));
-            eprint!("{}", String::from_utf8_lossy(&out.stderr));
-            eprintln!(
-                "test --hvf: nothing ran. `script/ci-build` skips this leg and says so; only an \
-                 explicit --hvf fails."
-            );
-            return false;
-        }
-        Ok(_) => {}
-        Err(e) => {
-            eprintln!("test --hvf: failed to start {RUNNER} for the machine probe: {e}");
-            return false;
-        }
-    }
-    true
-}
-
 /// **Drive the scanout referee from its own thread** until the flag this returns is cleared; the
 /// join hands the referee back for its report.
 pub(crate) fn watch_the_scanout(
@@ -1462,88 +1269,6 @@ pub(crate) fn watch_the_scanout(
         })
     };
     (running, watcher)
-}
-
-/// **Relay the leg's transcript a line at a time until it gives a verdict**: `Some(true)` at the
-/// harness's `test result: ok.`, `Some(false)` at a panic or a watchdog (and then up to
-/// `AFTER_FAILURE` more lines, for the dump), `None` when the output ended with neither. Also
-/// returns how many tests the harness selected and the host-load samples taken meanwhile.
-fn relay_until_verdict(
-    stdout: std::process::ChildStdout,
-    mut prober: Option<&mut InboundProber>,
-) -> (Option<bool>, usize, HostLoad) {
-    use std::io::BufRead;
-    let reader = std::io::BufReader::new(stdout);
-    let mut verdict: Option<bool> = None;
-    let mut selected = 0;
-    // Sampled from the transcript reader rather than from the referee thread, because this is the
-    // loop that runs for the length of the leg and the sampler is rate-limited anyway. **This leg
-    // needs it more than the TCG one does**: HVF runs the guest on the physical cores, so the
-    // host's other work competes with it directly rather than through an interpreter.
-    let mut load = HostLoad::new();
-    // How much more transcript to relay once something has failed. The watchdogs print a thread
-    // dump after the line that names the failure and that dump is the diagnosis, so we cannot stop
-    // at the marker; but we cannot read to the end either, because **there is no end**. The
-    // semihosting trap the failure path takes is not answered under HVF: it raises a real
-    // synchronous exception (EC 0x00, "Unknown reason") into the guest's own vector table, whose
-    // handler panics, whose panic handler takes the same trap again. Four cores doing that write
-    // interleaved garbage at native speed forever. 200 lines is comfortably more than the longest
-    // dump and stops well short of the storm.
-    const AFTER_FAILURE: usize = 200;
-    let mut budget = AFTER_FAILURE;
-    for line in reader.lines() {
-        let Ok(line) = line else { break };
-        // Stream it, because a test suite you cannot watch is a test suite you cannot debug. The
-        // TCG leg inherits stdio and prints as it goes; this leg has to relay.
-        println!("{line}");
-        // The listeners' own lines, onto the prober's clock (milestone 514 (the HVF std listener
-        // hangs in some full runs)). Only this leg can, because only this leg reads the transcript
-        // a line at a time as it happens.
-        if let Some(prober) = prober.as_mut() {
-            prober.mark(&line);
-        }
-        selected += selected_by(&line).unwrap_or(0);
-        load.sample();
-        if line.starts_with("test result: ok.") {
-            verdict = Some(true);
-            break;
-        }
-        if line.contains("[PANIC] ") || line.contains("WATCHDOG:") {
-            verdict = Some(false);
-        }
-        if verdict == Some(false) {
-            budget -= 1;
-            if budget == 0 {
-                break;
-            }
-        }
-    }
-    (verdict, selected, load)
-}
-
-/// The leg's verdict from the transcript's and the referees' (`watched`).
-fn hvf_verdict(verdict: Option<bool>, watched: bool) -> bool {
-    // A filtered run drops both verdicts, as `test`'s doc promises: the scanout and inbound
-    // referees watch a guest that never ran their tests, and fail on the absence.
-    let filtered = std::env::var_os("NIFE_TEST_FILTER").is_some_and(|f| !f.is_empty());
-    match verdict {
-        Some(true) => filtered || watched,
-        Some(false) => {
-            eprintln!();
-            eprintln!(
-                "test --hvf: the suite failed on the physical core (see the transcript above)"
-            );
-            false
-        }
-        None => {
-            eprintln!();
-            eprintln!(
-                "test --hvf: QEMU's output ended without a verdict. The harness prints one before \
-                 every exit, so this is QEMU dying rather than the suite finishing."
-            );
-            false
-        }
-    }
 }
 
 /// Ask cargo to build a kernel test image and say where it put it, without running it. `package` is

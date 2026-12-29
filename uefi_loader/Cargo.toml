@@ -10,7 +10,7 @@
 # workspace where `script/lint`, `script/fmt` and the host test suite already reach it. Only the
 # BINARY half is target-specific, and `required-features` below is what keeps that out of every
 # ordinary build: `cargo build --workspace` skips a `[[bin]]` whose required features are off, so
-# nothing has to remember not to build a UEFI application for macOS.
+# nothing has to remember not to build a UEFI application on the host.
 
 [package]
 name = "uefi_loader"

@@ -8,8 +8,8 @@
 //! # BUGS
 //!
 //! - **The read-back may be served from the host's cache**, so it proves the bytes reached the
-//!   filesystem, not the flash. `File::sync_all` (`F_FULLFSYNC` on macOS, `fsync` elsewhere) asks
-//!   the device to commit; ejecting is what guarantees it.
+//!   filesystem, not the flash. `File::sync_all` (`fsync`) asks the device to commit; ejecting is
+//!   what guarantees it.
 
 use std::fs;
 use std::io::{self, Write as _};

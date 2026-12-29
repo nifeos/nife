@@ -147,8 +147,6 @@ fn attributes_written_by_the_redoxfs_server_come_back_onto_host_files() {
 
     the_round_trip_closes_on_the_host_files(&out, &finder);
 
-    the_system_xattr_agrees(&out);
-
     cleanup(&[&src, &out], &img);
 }
 
@@ -281,23 +279,6 @@ fn the_round_trip_closes_on_the_host_files(out: &Path, finder: &[u8]) {
         blobs, 3,
         "one blob per node that carries attributes: top.txt, nested, nested/note.txt",
     );
-}
-
-/// Confirmed by a program we did not write, where the host has one.
-fn the_system_xattr_agrees(out: &Path) {
-    // Our own getter agreeing with our own setter proves less than it looks. macOS ships `xattr(1)`;
-    // where it exists, ask it. Where it does not, the assertion above stands alone and says so.
-    if Path::new("/usr/bin/xattr").exists() {
-        let out_bytes = Command::new("/usr/bin/xattr")
-            .args(["-l", out.join("nested/note.txt").to_str().unwrap()])
-            .output()
-            .expect("run the system xattr");
-        let listed = String::from_utf8_lossy(&out_bytes.stdout);
-        assert!(
-            listed.contains("user.nife.note"),
-            "the system's own xattr(1) does not see the attribute we reattached:\n{listed}",
-        );
-    }
 }
 
 fn cleanup(dirs: &[&PathBuf], img: &Path) {

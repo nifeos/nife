@@ -4,7 +4,6 @@
 #
 #     script/preflight-queue              # --dry-run: test every entry, report, change nothing
 #     script/preflight-queue --act        # the same walk, then comment on and dequeue what is red
-#     script/preflight-queue --no-hvf     # skip the HVF leg on main's tip (it runs first by default)
 #     script/preflight-queue --arm-check <N>   # lint one pull request over the queue (helpers/arm.sh)
 #
 # # Why this exists
@@ -25,13 +24,10 @@
 #
 # # What it does
 #
-# 1. **The HVF leg on `main`'s tip, first and separately** (`script/ci-build hvf`). Reported and never
-#    blocking: it is the one check GitHub's runners cannot run (nifeos/record:notes/hvf-leg.md), so this is a
-#    convenient place for it, but a red there is about `main`, not about any queue entry.
-# 2. **A baseline on `main`'s tip**, the same ladder as below with the aarch64 suite forced on. If
+# 1. **A baseline on `main`'s tip**, the same ladder as below with the aarch64 suite forced on. If
 #    `main` is red, every entry would inherit its failure and none could be blamed for its own, so
 #    the script **acts on nothing and exits 3**.
-# 3. **The walk.** `repository.mergeQueue(branch: "main")` in queue order, then open pull requests
+# 2. **The walk.** `repository.mergeQueue(branch: "main")` in queue order, then open pull requests
 #    with auto-merge armed that are not yet queued. In one reusable detached scratch worktree
 #    (`nife-worktrees/preflight` beside the main checkout, or `$PREFLIGHT_WORKTREE`), each entry is merged onto
 #    the green entries ahead of it. A conflict is a finding. Otherwise the ladder runs, cheapest
@@ -50,10 +46,10 @@
 #    at run time rather than copied, and the script refuses to run if the copies there disagree.
 #    A red entry is dropped from the stack, so the entries behind it are tested the way the queue
 #    will test them once it has been removed.
-# 4. **With `--act`**, each red entry gets a comment (the failing command, an excerpt, and the stack
+# 3. **With `--act`**, each red entry gets a comment (the failing command, an excerpt, and the stack
 #    it was tested on) and is dequeued, or has auto-merge disabled if it was armed but not queued.
 #    Without `--act` nothing on GitHub changes.
-# 5. **A table at the end**, one row per entry. Exit 0 all green, 1 at least one finding, 2 a
+# 4. **A table at the end**, one row per entry. Exit 0 all green, 1 at least one finding, 2 a
 #    refusal (usage, a held disk image, disagreeing predicates), 3 `main` is red.
 #
 # Logs go under `$TMPDIR/preflight-queue/<run>/`, never into a checkout: a transcript written into
@@ -408,7 +404,7 @@ def memory_cap():
         return []
     cap = ["systemd-run", "--user", "--scope", "-q", "-p", "MemoryMax=" + size, "-p", "MemorySwapMax=0"]
     try:
-        # Asked, not assumed: a host with no user manager (a container, macOS) runs the lint uncapped.
+        # Asked, not assumed: a host with no user manager (a container) runs the lint uncapped.
         ok = subprocess.run(cap + ["true"], capture_output=True, stdin=subprocess.DEVNULL, timeout=30).returncode == 0
     except subprocess.TimeoutExpired:
         ok = False
@@ -528,16 +524,13 @@ import time
 
 ROOT = os.getcwd()
 ACT = False
-HVF = True
 for a in sys.argv[1:]:
     if a == "--act":
         ACT = True
     elif a == "--dry-run":
         ACT = False
-    elif a == "--no-hvf":
-        HVF = False
     elif a in ("-h", "--help"):
-        print("usage: script/preflight-queue [--dry-run | --act] [--no-hvf]")
+        print("usage: script/preflight-queue [--dry-run | --act]")
         sys.exit(0)
     else:
         print("script/preflight-queue: unknown option %r" % a, file=sys.stderr)
@@ -547,7 +540,7 @@ for a in sys.argv[1:]:
 # against QEMU's command line, which xtask builds from cargo's workspace root, and `lsof`'s cwd list.
 # Both name the physical directory. If the worktree root is a symlink to another volume
 # (nifeos/record:notes/dev-machine-disk.md moves it to one), the spelled path never matches either, and the
-# "somebody is using it" refusal and the QEMU sweep go silent. `/tmp` on macOS is the same case.
+# "somebody is using it" refusal and the QEMU sweep go silent.
 # The default is derived, not spelled: `nife-worktrees` beside the main checkout, which is the
 # parent of the shared `.git`.
 _MAIN = os.path.dirname(os.path.realpath(subprocess.run(
@@ -568,7 +561,7 @@ LANE = "**Lane:** script/preflight-queue; " + (
 
 # Bounds, in seconds, per rung. Generous against the measured costs so that only a hang trips them.
 BOUND = {"fmt": 300, "lint": 1800, "documentation": 900, "host": 1800,
-         "aarch64": 2400, "falsifications": 3600, "hvf": 2400}
+         "aarch64": 2400, "falsifications": 3600}
 
 
 def say(msg):
@@ -634,9 +627,9 @@ sh(["git", "fetch", "-q", "origin", "main"])
 MAIN = sh(["git", "rev-parse", "origin/main"]).stdout.strip()
 
 # **One run per scratch worktree, and nobody else inside it.** Found by this script's own first run
-# (2026-09-24): a person was running `script/test --hvf` by hand in the same scratch worktree, and this
-# script's `reset --hard` and the two runs' rebuilds of one farm crossed, failing an HVF
-# leg with missing std sources that looked like a red `main`. So two checks, both before any reset:
+# (2026-09-24): a person was running `script/test` by hand in the same scratch worktree, and this
+# script's `reset --hard` and the two runs' rebuilds of one farm crossed, failing a run with
+# missing std sources that looked like a red `main`. So two checks, both before any reset:
 # an exclusive lock that a second run of this script cannot take, and a refusal if any process at all
 # has its working directory inside the scratch tree, which is what catches a person who is not this
 # script. The second is the one that would have caught the first collision.
@@ -850,19 +843,7 @@ def print_table():
 
 atexit.register(print_table)
 
-# --- 1. the HVF leg on main's tip, reported and never blocking ------------------------------------
-
-if HVF:
-    say("HVF leg on main's tip (%s), reported only" % MAIN[:9])
-    ok, secs, log = run("main", "hvf", "script/ci-build hvf", BOUND["hvf"])
-    text = open(log, errors="replace").read()
-    hvf = "skipped" if "SKIPPED the HVF leg" in text else ("green" if ok else "red")
-    rows.append(("main", "HVF leg", MAIN[:9], "code", hvf, "hvf", secs))
-    if hvf == "red":
-        say("HVF leg is red on main; not blocking. Excerpt:\n" + excerpt(log, 15))
-    reset_to(MAIN)
-
-# --- 2. the baseline: is main itself green? -------------------------------------------------------
+# --- 1. the baseline: is main itself green? -------------------------------------------------------
 
 say("baseline on main's tip")
 res, rung, cmd, log, secs, note = ladder("main", [], MAIN, force_code=True)
@@ -871,7 +852,7 @@ if res != "green":
     say("main is %s at %s (`%s`); acting on nothing.\n%s" % (res, rung, cmd, excerpt(log) if log else note))
     sys.exit(3)
 
-# --- 3. the walk -----------------------------------------------------------------------------------
+# --- 2. the walk -----------------------------------------------------------------------------------
 
 stack = MAIN
 ahead = []
@@ -907,7 +888,7 @@ for e in entries:
             findings.append(dict(e, rung=rung, cmd=cmd, text=excerpt(log), stack=list(ahead)))
         reset_to(stack)
 
-# --- 4. acting on what is red for its own reason --------------------------------------------------
+# --- 3. acting on what is red for its own reason --------------------------------------------------
 
 for f in findings:
     stack_text = "`main` at `%s`" % MAIN[:9] + "".join(", then #%d (`%s`)" % (n, s[:9]) for n, s in f["stack"])
@@ -933,7 +914,7 @@ for f in findings:
                         "query=mutation($id:ID!){dequeuePullRequest(input:{id:$id}){clientMutationId}}",
                         "-f", "id=" + f["id"]], capture_output=True, stdin=subprocess.DEVNULL)
 
-# --- 5. the table ------------------------------------------------------------------------------------
+# --- 4. the table ------------------------------------------------------------------------------------
 
 print_table()
 for f in findings:

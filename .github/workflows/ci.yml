@@ -2665,7 +2665,7 @@ jobs:
     needs: gate
     if: ${{ !cancelled() && needs.gate.outputs.run != 'false' && needs.gate.outputs.prose != 'true' }}
     # Two cold builds of everything that ships (milestone 1193 (every shipped artifact builds the
-    # same bytes twice)): about 4 minutes each on a macOS dev machine with the heavy slot shared.
+    # same bytes twice)): about 4 minutes each on a dev machine with the heavy slot shared.
     # The limit is the 20-minute job budget plus five (vendor/crate-workflows/helpers/job_budget.py), so a hung build fails
     # loudly rather than sitting on the runner's 6-hour default. No path filter: nearly every
     # source file reaches some shipped artifact, and the prose gate below already skips the rest.

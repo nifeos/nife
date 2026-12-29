@@ -158,9 +158,7 @@ checks with their tier. `local` is what the no-argument run does. `ci` is a chec
 waits for (Kani, the CPU matrix, coverage, fuzzing, the supply-chain audit), and you can still run
 one by name: `script/ci-build coverage`. The list lives only in the table at the top of
 `script/ci-build`, per milestone 286 (one enumeration of the checks that gate a pull request), and
-CI reads the same table. `hvf` runs the aarch64 suite on the physical Apple Silicon core. It is the
-slowest local check and the likeliest to flake on a busy host, and it skips loudly where
-Hypervisor.framework is missing. See [notes/load-sensitive-assertions.md](https://github.com/nifeos/record/blob/main/notes/load-sensitive-assertions.md) if it flakes.
+CI reads the same table. See [notes/load-sensitive-assertions.md](https://github.com/nifeos/record/blob/main/notes/load-sensitive-assertions.md) if a check flakes on a busy host.
 
 CI does not run on a draft. Both workflows open with a `draft gate` that skips the suite, and a
 skipped check still satisfies a required one. Mark the pull request ready when the work is done, or

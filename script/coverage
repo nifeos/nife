@@ -81,7 +81,7 @@ fi
 #
 # Why it cannot be `--all-features`: `uefi_loader`'s UEFI application is gated by `required-features
 # = ["uefi"]`, which is exactly the mechanism that keeps `cargo build --workspace` from compiling a
-# UEFI binary for macOS. `--all-features` turns that feature back on, and the crate's `build.rs`
+# UEFI binary on the host. `--all-features` turns that feature back on, and the crate's `build.rs`
 # then panics by design, because the application embeds the kernel it boots and cannot be built
 # outside `cargo xtask uefi-image`. **A feature that gates something un-buildable is a trap for every
 # workspace-wide sweep, not just this one**, and naming features explicitly is the narrow fix; the
@@ -146,12 +146,12 @@ done
 skip_flags="--skip-build-scripts --skip-missing-files"
 # **The host half of `stick_maker`, and its entry point** (the stick program, 2026-09-19).
 # The decisions of that program are all in files this floor measures: the offer rule (disk.rs),
-# what each host says about its disks (macos.rs, linux.rs, windows.rs), and the whole conversation
-# with the person, tested against a fake host (cli.rs). What is exempt only runs the tools of a
-# host, and none of it can run here: this is an unprivileged Linux process, with no diskutil, no
-# kernel32, and no block device it may erase as root. Each arm is run for real on its own host
-# instead, by helpers/stick-maker-proof.sh (macOS) and .github/workflows/stick-maker-hosts.yml
-# (Linux on a loop device, and Windows), which is where a regression in it would show. src/main.rs
+# what each host says about its disks (linux.rs, windows.rs), and the whole conversation with the
+# person, tested against a fake host (cli.rs). What is exempt only runs the tools of a host, and
+# none of it can run here: this is an unprivileged Linux process, with no kernel32, and no block
+# device it may erase as root. Each arm is run for real on its own host instead, by
+# .github/workflows/stick-maker-hosts.yml (Linux on a loop device, and Windows), which is where a
+# regression in it would show. src/main.rs
 # is the dozen lines that hand cli::run the real machine; a test never executes the main of a
 # binary, in the same structural sense that a successful build never executes the failure paths of
 # a build script. Mirrored in .cargo/mutants.toml exclude_globs; change the two together.

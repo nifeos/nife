@@ -1315,10 +1315,10 @@ fn record_milliseconds(ticks: u64) {
 /// §254 (a gate prints what each item cost), Fork 1): one `time <milliseconds> <full test path>` line for every test this image ran,
 /// in the order it ran them, under `test_times::HEADING`.
 ///
-/// It comes after the other reports and before `test result:`, so every line `xtask`,
-/// `script/falsifications` and the HVF leg already parse is where it was. `xtask` reads it, checks
-/// that it names every test the transcript names, and cross-checks its sum against the host's
-/// clock; `crates/test_times` holds the grammar both sides use.
+/// It comes after the other reports and before `test result:`, so every line `xtask` and
+/// `script/falsifications` already parse is where it was. `xtask` reads it, checks that it names
+/// every test the transcript names, and cross-checks its sum against the host's clock;
+/// `crates/test_times` holds the grammar both sides use.
 fn report_test_times(tests: &[&dyn Testable], filter: &str) {
     println!("{}", test_times::HEADING);
     for (index, test) in tests.iter().enumerate() {

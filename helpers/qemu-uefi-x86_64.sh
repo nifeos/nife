@@ -27,9 +27,9 @@
 # `fat:rw:` rather than read-only because OVMF writes its own boot-order bookkeeping.
 #
 # BOUNDED, ALWAYS. The kernel halts with `hlt` rather than exiting, so QEMU never exits on its own.
-# `timeout(1)` does not exist on macOS and `perl -e 'alarm N'` does not work on QEMU (it installs its
-# own SIGALRM handler and swallows it, which once leaked eleven emulators). NIFE_UEFI_TIMEOUT moves
-# the bound; it is a bound rather than a choice.
+# `helpers/qemu-bounded.sh` owns the limit: `perl -e 'alarm N'` does not work on QEMU (it installs
+# its own SIGALRM handler and swallows it, which once leaked eleven emulators). NIFE_UEFI_TIMEOUT
+# moves the bound; it is a bound rather than a choice.
 
 set -e
 cd "$(dirname "$0")/.."
@@ -42,12 +42,11 @@ if [ -z "$ESP" ] || [ ! -d "$ESP" ]; then
 fi
 shift
 
-# OVMF, wherever this machine keeps it. On macOS it ships WITH QEMU rather than beside it, which is
-# the fact that decided milestone 87's fork: nothing had to be installed for this to work.
-# **That is a Homebrew fact and not a universal one**, learned when this gate first ran in CI:
-# Debian packages the firmware separately, so `script/bootstrap` installs `ovmf` on Linux, and
-# Ubuntu 24.04 and 26.04 name the file `OVMF_CODE_4M.fd` rather than `OVMF_CODE.fd`, which is why both
-# spellings are searched. NIFE_OVMF_CODE names it explicitly on a machine that puts it elsewhere.
+# OVMF, wherever this machine keeps it. Some QEMU builds ship it under `<prefix>/share/qemu`, while
+# Debian packages the firmware separately, which is why `script/bootstrap` installs `ovmf` on Linux
+# and why both spellings of the firmware file are searched. Ubuntu 24.04 and 26.04 name the file
+# `OVMF_CODE_4M.fd` rather than `OVMF_CODE.fd`. NIFE_OVMF_CODE names it explicitly on a machine that
+# puts it elsewhere.
 #
 # **The variable store is `edk2-i386-vars.fd` even for x86_64**, which is QEMU's own naming and not
 # a mistake: the vars template is architecture-shared across the i386/x86_64 pair. Same prefix-first
@@ -58,7 +57,7 @@ shift
 # a cached prefix (`script/ci-qemu`, `$HOME/.cache/nife-qemu`), so no absolute path in a list can
 # ever name it, and the hardcoded list is exactly why this gate failed on its first CI run while
 # passing on every developer machine. `<prefix>/share/qemu/edk2-x86_64-code.fd` is where QEMU's own
-# build puts it, which is also what makes the Homebrew entry below work.
+# build puts it.
 qemu_bin="$(command -v qemu-system-x86_64 2>/dev/null || true)"
 qemu_prefix=""
 [ -n "$qemu_bin" ] && qemu_prefix="$(dirname "$(dirname "$qemu_bin")")"
@@ -74,8 +73,6 @@ if [ -z "$NIFE_OVMF_CODE" ]; then
 fi
 if [ -z "$NIFE_OVMF_CODE" ]; then
     for candidate in \
-        /opt/homebrew/share/qemu/edk2-x86_64-code.fd \
-        /usr/local/share/qemu/edk2-x86_64-code.fd \
         /usr/share/OVMF/OVMF_CODE_4M.fd \
         /usr/share/OVMF/OVMF_CODE.fd \
         /usr/share/edk2/x64/OVMF_CODE.fd
@@ -90,7 +87,7 @@ fi
 
 # The variable store has to be WRITABLE (the firmware records its boot order in it), so the pristine
 # one is copied rather than used in place. It is `edk2-i386-vars.fd` even for an x86_64 build,
-# because upstream edk2 builds one variable store for both and Homebrew keeps that name.
+# because upstream edk2 builds one variable store for both.
 # **Where this boot's firmware variables live**, and why it is a knob (milestone 198 (a package
 # manager, and the trivial install that makes a second customer possible), rung 2a). The default is
 # one file that persists across every run in this checkout, which is what a real machine's firmware
@@ -103,8 +100,6 @@ if [ ! -f "$VARS" ]; then
         "$NIFE_OVMF_VARS" \
         "$qemu_prefix/share/qemu/edk2-i386-vars.fd" \
         "$qemu_prefix/share/edk2-i386-vars.fd" \
-        /opt/homebrew/share/qemu/edk2-i386-vars.fd \
-        /usr/local/share/qemu/edk2-i386-vars.fd \
         /usr/share/OVMF/OVMF_VARS.fd \
         /usr/share/OVMF/OVMF_VARS_4M.fd \
         /usr/share/edk2/x64/OVMF_VARS.fd

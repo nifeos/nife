@@ -28,9 +28,9 @@ What counts as pinned, and so is never touched:
   - anything that is not a dated `nightly-*`: `stable`, a numbered release such as `1.98.1`, and
     the `nife-dev-*` links, which are each worktree's std farm (nifeos/record:notes/std.md) and not installs.
 
-It runs on this Mac, at prune time (briefs/merge-and-cleanup.md). It cannot live in the CI
-toolchain-bump workflow: that runs on a GitHub runner, whose `~/.rustup` is thrown away after every
-job, and it never sees this machine's.
+It runs on the maintenance machine, at prune time (briefs/merge-and-cleanup.md). It cannot live in
+the CI toolchain-bump workflow: that runs on a GitHub runner, whose `~/.rustup` is thrown away
+after every job, and it never sees this machine's.
 
 BUGS
   - A worktree is the only pin it knows. A branch that is not checked out, or a `cargo +nightly-...`
@@ -93,7 +93,7 @@ def kani_pins(home):
 
 
 def pinned_by(name, pins):
-    """A toolchain `nightly-2026-10-06-aarch64-apple-darwin` is pinned by channel `nightly-2026-10-06`."""
+    """A toolchain `nightly-2026-10-06-aarch64-unknown-linux-gnu` is pinned by channel `nightly-2026-10-06`."""
     return [who for ch, holders in pins.items() if name == ch or name.startswith(ch + "-") for who in holders]
 
 

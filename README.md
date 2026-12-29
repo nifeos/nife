@@ -29,7 +29,7 @@ The CI badge under the title is green only when every check `script/ci-build --l
 ```
 git clone https://github.com/nifeos/nife && cd nife
 script/setup               # install the pinned toolchain, build the pinned QEMU, then build
-script/console             # boot to an interactive shell (add --hvf on Apple Silicon)
+script/console             # boot to an interactive shell
 script/test                # host tests, then the kernel under QEMU on all three ISAs
 script/catch-up            # what changed since you last looked
 ```

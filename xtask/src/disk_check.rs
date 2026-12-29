@@ -211,8 +211,8 @@ pub(crate) fn file_disk_check_after_run() -> bool {
 ///
 /// # BUGS
 ///
-/// - **`e2fsck` and `debugfs` must be on `PATH`.** On macOS, Homebrew's `e2fsprogs` is keg-only,
-///   so its `sbin` directory has to be added by hand; without it every check here fails.
+/// - **`e2fsck` and `debugfs` must be on `PATH`.** Debian and Ubuntu package them in `e2fsprogs`;
+///   without them every check here fails.
 ///
 /// Name: provisional, minted 2026-12-08 (UTC) by lane/1131-ext4-cut-over.
 pub(crate) fn file_disk_check_copy() -> Option<String> {

@@ -19,8 +19,8 @@ then events to the end of the file, each:
     0x01  u32 little-endian length, that many bytes   one keystroke the user sent
 ```
 
-A keystroke event carries the input bytes so a session can be re-recorded. The harness never
-feeds them to the engine. Each keystroke's checkpoint is the grid after every output byte
+A keystroke event carries the input bytes the session received. The harness never feeds them to
+the engine. Each keystroke's checkpoint is the grid after every output byte
 written before that keystroke. That is the screen the user was looking at when they pressed
 it. The screen after the program exits carries no keystroke, so it is never graded. A row of
 an expected file never begins with `@ checkpoint `, which is what marks the next block.
@@ -64,13 +64,9 @@ session with the recipe above loses its corrections, so apply them again.
 
 ## Recording a session again
 
-`cargo xtask vt-replay --record <name>` runs the session's keystroke schedule in an 80x24 pty
-through macOS's `script(1)` (no dependency). It uses an empty home, a fixed locale, and TERM
-from the manifest. The ten census programs are the versions the manifest rows name. The
-ncurses test compiles from `ncurses_screen_test.c` against Homebrew's ncursesw 6.6
-(`NIFE_NCURSES_HOME` overrides the prefix). Then generate the expected screens by the recipe
-above and set the row's `checkpoints` and `matches`. A recording, its expected screens and its
-row move together, and a session that is re-recorded produces a different byte stream.
+The tree carries no recorder: the capture used a platform pty helper and the census's Homebrew
+programs. The recordings, their expected screens and their manifest rows move together as
+committed artifacts. `ncurses_screen_test.c` is the source of the `ncurses-test` recording.
 
 ## BUGS
 

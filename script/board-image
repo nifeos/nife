@@ -12,7 +12,7 @@
 #   script/board-image --tftp --extra-features disk_read_bench   # the read-only NVMe bench boot (163)
 #   NIFE_BENCH_DRIVER_UNDER_TEST=designware_ethernet script/board-image --tftp --extra-features bench_driver_under_test
 #                                             # a driver's first bench run: it counts as bench-proven (§86)
-#   script/board-image --card /Volumes/NIFE   # and copy the matched set onto an already-formatted card
+#   script/board-image --card /mnt/nife      # and copy the matched set onto an already-formatted card
 #   script/board-image --tftp                 # a boot script that fetches over the network first (257)
 #   script/board-image --tftp --server 10.0.0.5   # ...from an address you name rather than one read here
 #   script/board-image --th1520               # Scaleway's EM-RV1 instead of radon: a FIT source (89)
@@ -25,7 +25,7 @@
 # See nifeos/record:notes/visionfive2.md for the boot path, the DTB caveat, and the bench runbook.
 #
 # **What it will and will not do to a disk** (milestone 217 answered this deliberately). Formatting
-# is still yours: `dd` and `diskutil eraseDisk` name a whole device, they destroy everything on it,
+# is still yours: `dd` and a partition tool name a whole device, they destroy everything on it,
 # and the person at the bench is the one looking at the device name. Copying three files onto a
 # filesystem you have already mounted and named is not that, and treating the two the same had a
 # cost: the printed steps used to copy the kernel without the archive and call the archive
@@ -283,7 +283,7 @@ cp target/initial-ramdisk-riscv64.img.loader-digests "$OUT/nife-initial-ramdisk.
 cargo build -p kernel --release --target "$TARGET" --features "$FEATURES"
 
 # llvm-objcopy from the pinned toolchain's llvm-tools component, found the same way xtask finds it
-# (rustc --print sysroot). The Homebrew/system objcopy is deliberately not a fallback: a silent
+# (rustc --print sysroot). The system objcopy is deliberately not a fallback: a silent
 # tool substitution is how a subtly different image gets flashed.
 SYSROOT="$(rustc --print sysroot)"
 HOST="$(rustc -vV | sed -n 's/^host: //p')"
@@ -306,7 +306,7 @@ if [ "$MAGIC" != "05435352" ]; then
 fi
 
 # The RV1's payload stops here: a FIT source naming the kernel and the archive, which `mkimage`
-# turns into `boot.itb` on the RV1 itself (a stock macOS host has no `mkimage`; the RV1's Debian does).
+# turns into `boot.itb` on the RV1 itself (a stock host has no `mkimage`; the RV1's Debian does).
 # The device tree and OpenSBI come out of Scaleway's own `boot.itb` on that machine, so this tree
 # guesses neither. The runbook is milestone 89's block, "Rented, hour one".
 if [ "$TH1520" = yes ]; then
@@ -436,7 +436,7 @@ echo "  $OUT/nife-initial-ramdisk.img  ($ARCHIVE_SIZE bytes, the userspace archi
 if [ "$TFTP" = yes ]; then
     echo "  $OUT/nife-network-boot.scr.uimg  (the served boot script: this archive's digests, never copied to a card)"
     echo "  boot.scr.uimg fetches the served script over the network first and falls back to the card (257)"
-    echo "  serve them:  script/board-netboot"
+    echo "  serve them:  sudo script/board-netboot"
 fi
 echo
 echo "The kernel and the archive are ONE pair. The kernel compiles in a hash of the archive it was"
@@ -480,29 +480,32 @@ if [ -n "$CARD" ]; then
     cargo xtask card-check "$CARD"
     echo
     echo "Eject before pulling the card, then power the board; it needs nothing typed at it:"
-    echo "  diskutil eject \"$CARD\"    # macOS; umount elsewhere"
+    echo "  sudo umount \"$CARD\""
     echo "  script/board-console --until banner --for 120s --log target/board/boot.log"
     echo
     exit 0
 fi
 
 cat <<'EOF'
-To prepare a microSD card (macOS). Steps 1 and 2 are yours: they name a whole device and destroy
+To prepare a microSD card (Linux). Steps 1 and 2 are yours: they name a whole device and destroy
 everything on it. Step 3 is this script's, so the kernel and the archive cannot be copied apart.
 
   1. Find the card, and be certain of the name; dd to the wrong disk destroys it:
-       diskutil list
+       lsblk
   2. One FAT32 partition is all U-Boot needs (this erases the card):
-       diskutil eraseDisk FAT32 NIFE MBR /dev/diskN
-  3. Copy the matched set, and eject:
-       script/board-image --card /Volumes/NIFE
-       diskutil eject /dev/diskN
+       sudo parted -s /dev/sdX mklabel msdos mkpart primary fat32 1MiB 100%
+       sudo mkfs.vfat -F 32 /dev/sdX1
+  3. Create the mount point, mount with your user id, copy the matched set, and eject:
+       sudo mkdir -p /mnt/nife
+       sudo mount -o uid=$(id -u),gid=$(id -g) /dev/sdX1 /mnt/nife
+       script/board-image --card /mnt/nife
+       sudo umount /mnt/nife
 
 If the card came from somewhere else, or was written by hand, or has been sitting in a drawer,
 ask whether its kernel and archive are still one pair BEFORE you walk to the board. It reads the
 card and writes nothing; 0 means it boots, 1 means it would halt at MEASURED BOOT REFUSED:
 
-     script/card-check /Volumes/NIFE
+     script/card-check /mnt/nife
 
 Then power the board with a terminal already attached. Nothing has to be typed at U-Boot: the
 boot script on the card runs the sequence below by itself.
@@ -531,7 +534,7 @@ It fetches the served boot script, which carries the digests of the archive serv
 write the card once and leave it in the board: a rebuild needs no new card. On the serving machine,
 in another terminal:
 
-  script/board-netboot                # serves target/board on udp/69, no sudo needed
+  sudo script/board-netboot   # serves target/board on udp/69, which Linux refuses to an ordinary user
 
 The board announces which address it will ask, before it asks:
 
@@ -543,7 +546,7 @@ U-Boot prompt and no card at all:
   StarFive # setenv nife_boot_server <address>
   StarFive # source ${scriptaddr}
 
-...and rebuilding the card's script with `script/board-image --tftp --card /Volumes/NIFE` is
+...and rebuilding the card's script with `script/board-image --tftp --card /mnt/nife` is
 what makes it stick.
 EOF
 fi

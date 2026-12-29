@@ -401,8 +401,8 @@ impl HostLoad {
 /// crate, and §46 makes a dependency a decision rather than a convenience: this is one number, read
 /// once every five seconds, on a machine that is already running an emulator. `script/repeat-under-load`
 /// parses the same command with the same trick, and this is deliberately the same parse in Rust:
-/// macOS prints `load averages: 4.14 4.86 4.29` and Linux prints `load average: 0.50, 0.40, 0.30`,
-/// so stripping commas first lets one scan serve both.
+/// Linux prints `load average: 0.50, 0.40, 0.30`, and stripping commas first lets one scan serve
+/// it.
 fn one_minute_load_average() -> Option<f64> {
     let out = Command::new("uptime").output().ok()?;
     if !out.status.success() {
@@ -414,13 +414,13 @@ fn one_minute_load_average() -> Option<f64> {
 /// The pure half of [`one_minute_load_average`], split out so it can be tested on the host without
 /// an `uptime` to run.
 ///
-/// **The two formats are not both reachable from one machine**, which is what makes the test worth
-/// having rather than filler: development is macOS and CI is `ubuntu-26.04-arm`, so a parse that
-/// only understood the shape in front of its author would keep working here and quietly report
-/// "unavailable" on every CI run, which is exactly the silence this whole feature exists to end.
+/// **The real shape is tested rather than reconstructed**, which is what makes the test worth
+/// having rather than filler: a parse that guessed the shape would keep working here and quietly
+/// report "unavailable" on every CI run, which is exactly the silence this whole feature exists to
+/// end.
 fn parse_load_average(uptime_output: &str) -> Option<f64> {
-    // Commas out first: Linux separates the three figures with them and macOS does not, so one
-    // scan serves both once they are gone. This is `script/repeat-under-load`'s `load_now` in Rust.
+    // Commas out first: Linux separates the three figures with them, so one scan serves it once
+    // they are gone. This is `script/repeat-under-load`'s `load_now` in Rust.
     let text = uptime_output.replace(',', " ");
     let mut fields = text.split_whitespace();
     while let Some(f) = fields.next() {
@@ -602,8 +602,8 @@ impl ScanoutReferee {
         // SAFETY: `set_var`/`remove_var` became unsafe in edition 2024 because they race other
         // threads. xtask is single-threaded here: this runs on the main thread before the child
         // that reads it is spawned, and the threads xtask ever starts (the transcript reader in
-        // swish_check_leg, and this referee's driver in hvf_kernel_leg) copy pipe bytes and poll a
-        // socket, and neither touches the environment.
+        // swish_check_leg, and this referee's driver in watch_the_scanout) copy pipe bytes and
+        // poll a socket, and neither touches the environment.
         unsafe { std::env::set_var("NIFE_GPU_MON", &sock) };
 
         Self {
@@ -844,17 +844,12 @@ impl Seen<'_> {
 mod tests {
     use super::*;
 
-    /// **Both operating systems' `uptime`, because only one of them is ever in front of you.**
-    /// Development happens on macOS and CI runs on `ubuntu-26.04-arm`, so the format not under the
-    /// author's nose is the one that breaks silently: a failed parse reports "unavailable" rather
-    /// than erroring, which is right at run time and useless as a signal.
-    ///
-    /// The real strings, copied from each system rather than reconstructed.
+    /// **The real `uptime` shape**, copied from a run rather than reconstructed: a failed parse
+    /// reports "unavailable" rather than erroring, which is right at run time and useless as a
+    /// signal.
     #[test]
-    fn the_load_average_parse_serves_macos_and_linux() {
-        let macos = "11:07  up 5 days, 22:33, 3 users, load averages: 4.14 4.86 4.29";
+    fn the_load_average_parse_serves_linux() {
         let linux = " 18:02:11 up 12 days,  3:41,  2 users,  load average: 0.50, 0.40, 0.30";
-        assert_eq!(parse_load_average(macos), Some(4.14));
         assert_eq!(parse_load_average(linux), Some(0.50));
         // A shape nothing here recognises is `None`, not a wrong number: the report says so out
         // loud, and a made-up load average would be worse than no line at all.

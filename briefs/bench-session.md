@@ -54,7 +54,7 @@ Send the maintainer a one-line message naming the action, and wait for the go, b
 - Media: writing a card, a stick, or a disk, including `script/board-image --card`;
 - The network boot server: starting or stopping `script/board-netboot`, or changing what it
   serves;
-- The serial port: opening it, after checking nobody holds it (`lsof /dev/cu.usbmodem*`). Two
+- The serial port: opening it, after checking nobody holds it (`lsof /dev/ttyACM*`). Two
   readers split the byte stream silently.
 
 Reading an open log and building on the host need no go.
@@ -93,11 +93,12 @@ if the same tree does not reproduce it here (fatal risk 5). In a fresh worktree 
 
 ## Step 3: serve, watch, then ask for power
 
-With the maintainer's go:
+With the maintainer's go (run `sudo -v` first, because a background `sudo` cannot ask for a
+password):
 
-    lsof -i UDP:69; lsof /dev/cu.usbmodem*                  # both must be free
-    script/board-netboot                                      # from the worktree, backgrounded
-    script/board-console --port /dev/cu.usbmodem<id> --board radon \
+    sudo lsof -i UDP:69; lsof /dev/ttyACM*                  # both must be free
+    sudo script/board-netboot                               # from the worktree, backgrounded
+    script/board-console --port /dev/ttyACM<id> --board radon \
         --for <duration> --until none --log <worktree>/target/bench/radon-<what>-<UTC stamp>.log
 
 Start both with `nohup ... &` so they outlive the lane itself, not only one tool call. On

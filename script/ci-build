@@ -181,7 +181,6 @@ base-image|ci|cargo xtask basalt-fetch && cargo xtask base-packages aarch64 --te
 release-uefi-boot|ci|cargo xtask uefi-boot --release
 acpi-boot|ci|cargo xtask acpi-boot
 netboot-rehearsal|ci|cargo xtask uefi-image --release && script/netboot-rehearsal --check && script/netboot-rehearsal && script/netboot-rehearsal --mac 02:00:00:00:00:01
-hvf|local|hvf_leg
 fastpath-footprint|ci|script/fastpath-footprint
 boot-file-size-check|ci|script/boot-file-size-check
 stack-frame-check|ci|script/stack-frame-check
@@ -317,60 +316,6 @@ TABLE
 # checks `ci.yml` runs. Naming them here without running them would be a fourth kind of prose that
 # nothing keeps true. See nifeos/record:notes/check-inventory.md for the whole surface.
 
-# The silicon leg (milestone 81), a check rather than a line because everything else here is a row.
-#
-# Everything above it runs under TCG, which emulates every instruction: a machine with no real
-# caches, no real reordering, and a scheduler QEMU round-robins between vCPUs. Hypervisor.framework
-# runs the same kernel at guest EL1 on the physical Apple Silicon core, four vCPUs on four host
-# threads at once, and that is a genuinely different machine to be correct on. It found a scheduler
-# test asserting against a yield count on its first run.
-#
-# It is `local` and has no CI job because GitHub's hosted macOS arm64 runners are themselves virtual
-# machines with no nested virtualization, so HVF does not exist there. This is the one command a
-# person runs before pushing, so this is where the leg reaches a real core.
-#
-# aarch64 only, and that is the honest name for it: HVF runs the host's own ISA, and riscv64 has no
-# equivalent until the board lands.
-hvf_missing=""
-hvf_leg() {
-    if [ "$(uname -s)" != "Darwin" ]; then
-        hvf_missing="this host is not macOS"
-    elif [ "$(uname -m)" != "arm64" ]; then
-        hvf_missing="this host is not Apple Silicon"
-    elif [ "$(sysctl -n kern.hv_support 2>/dev/null)" != "1" ]; then
-        hvf_missing="Hypervisor.framework is unavailable (kern.hv_support is not 1; a VM, or entitlements)"
-    elif ! qemu-system-aarch64 -accel help 2>/dev/null | grep -q '^hvf$'; then
-        hvf_missing="the QEMU on PATH was built without the hvf accelerator"
-    else
-        # The four conditions above ask whether HVF exists. This one asks whether QEMU will start the
-        # machine the runner actually configures, which is a different question and the one that was
-        # being answered by a crash (milestone 222). On QEMU 11.1.1 HVF refuses GICv2; the kernel has
-        # driven GICv3 too since milestone 227 and the runner asks for it under HVF, so today the probe
-        # passes. It stays because the answer is QEMU's to change. Asking the runner rather than
-        # testing a QEMU version keeps the machine string in one place; see the probe in
-        # helpers/qemu-runner-aarch64.sh.
-        if ! hvf_refusal="$(NIFE_PROBE=1 NIFE_ACCEL=hvf helpers/qemu-runner-aarch64.sh 2>/dev/null)"; then
-            hvf_missing="QEMU will not start the machine this leg needs. It said: $hvf_refusal. The kernel drives GICv2 and GICv3 and the runner asks HVF for a GICv3, so this refusal is about something else; nifeos/record:notes/hvf-leg.md has the history"
-        fi
-    fi
-
-    # **Skip LOUDLY.** A silent omission would let a transcript from a Linux CI runner read exactly
-    # like one from this laptop, and the whole point of the leg is that those two are not the same
-    # evidence. One line, naming what did not run and why, so nobody has to infer it from an absence.
-    if [ -n "$hvf_missing" ]; then
-        echo "ci-build: SKIPPED the HVF leg ($hvf_missing). NO code in this run executed on a physical core; everything else in this run was TCG emulation."
-    else
-        # It named one known HVF-only flake here from milestone 227 (a GICv3 driver, because GICv2
-        # boots and silently loses every interrupt) until milestone 514 (the HVF std listener hangs
-        # in some full runs) closed it on 2026-10-12. A red here is now yours until shown
-        # otherwise.
-        if ! script/test --hvf; then
-            echo "ci-build: the HVF leg failed; no HVF-only failure is known."
-            return 1
-        fi
-    fi
-}
-
 # --- the machinery ----------------------------------------------------------------------------
 
 command_for() {
@@ -445,11 +390,7 @@ if [ $# -gt 0 ]; then
         run_one "$name"
     done
     echo
-    if [ -n "$hvf_missing" ]; then
-        echo "ci-build: $* all pass (TCG only; the HVF leg was skipped)"
-    else
-        echo "ci-build: $* all pass"
-    fi
+    echo "ci-build: $* all pass"
     exit 0
 fi
 
@@ -515,8 +456,4 @@ for name in $(names_in_tier local); do
 done
 
 echo
-if [ -n "$hvf_missing" ]; then
-    echo "ci-build:$ran all pass (TCG only; the HVF leg was skipped)"
-else
-    echo "ci-build:$ran all pass, the aarch64 suite twice (TCG and the physical core)"
-fi
+echo "ci-build:$ran all pass"
