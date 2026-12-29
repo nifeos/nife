@@ -119,19 +119,7 @@ const CHANNEL: &str = "rolling";
 /// architecture: the asset's target triple and the SHA-256 its `.sha256` file published, read
 /// 2026-10-13 (UTC). A host not listed has no reference `rg`, and the walk's expected answer falls
 /// back to whatever `rg` is on `PATH`, whose version the staging line prints.
-const HOST_RIPGREP: [(&str, &str, &str, &str); 4] = [
-    (
-        "macos",
-        "aarch64",
-        "aarch64-apple-darwin",
-        "24ad76777745fbff131c8fbc466742b011f925bfa4fffa2ded6def23b5b937be",
-    ),
-    (
-        "macos",
-        "x86_64",
-        "x86_64-apple-darwin",
-        "fc87e78f7cb3fea12d69072e7ef3b21509754717b746368fd40d88963630e2b3",
-    ),
+const HOST_RIPGREP: [(&str, &str, &str, &str); 2] = [
     (
         "linux",
         "aarch64",
