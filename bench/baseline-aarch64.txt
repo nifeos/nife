@@ -1,8 +1,7 @@
-# toolchain: nightly-2026-12-28
+# toolchain: nightly-2026-12-29
 # qemu: 11.1.2
-# date: 2026-12-27
-# why: nightly-2026-12-27: re-recorded from nightly-2026-12-26 because the restamp job could not carry it; compiler term on one tree (restamp A/B): yield_switch -3.614%, ctx_switch -2.526%, relay_rtt and ipc_rtt -1.771/-1.770%, call_reply and broker_rtt -1.751%, ipc_rtt_el0 -1.363%, sink_throughput -0.928%, spawn_reap -0.092%, spawn_el0 -0.044%, the rest under 0.5%. Against the saved floor: spawn_reap +1.10%, spawn_el0 +0.20%, map_el0 -0.08%, call_reply and broker_rtt -0.07%, map_new +0.05%, the rest under 0.01%
-# why: 2026-12-28: restamped from nightly-2026-12-27 to nightly-2026-12-28 by `cargo xtask bench --restamp`, rows unchanged; compiler term on one machine, largest: spawn_reap -0.018% (bounds 0.5% per row, 2% cumulative); cumulative since the last --save: spawn_reap -0.018%
+# date: 2026-12-29
+# why: nightly-2026-12-29: re-recorded from nightly-2026-12-28 because the restamp job could not carry it; compiler term on one tree (restamp A/B): relay_rtt and ipc_rtt +1.804/+1.803%, call_reply and broker_rtt +1.114%, sink_throughput +0.859%, ipc_rtt_el0 +0.731%, spawn_reap -0.217%, spawn_el0 -0.040%, map_el0 -0.003%, the rest unchanged. Against the saved floor: ipc_rtt and relay_rtt +1.80%, call_reply and broker_rtt +1.11%, sink_throughput +0.86%, ipc_rtt_el0 +0.73%, spawn_el0 +0.20%, map_new +0.05%, spawn_reap +0.01%, map_el0 -0.003%, the rest unchanged
 # bench/baseline-aarch64.txt: deterministic icount tick counts (cargo xtask bench --save).
 # Recorded against the QEMU pinned in .qemu-version. icount counts guest instructions, so the
 # emulator version is part of what these numbers mean: script/qemu-check fails when the QEMU on
@@ -16,16 +15,16 @@
              # understood; do it in the commit that causes the change. Checked by --check, a coarse
              # 10% tripwire (icount counts drift across builds; see nifeos/record:notes/benchmarks.md).
 yield_switch 80000 2000
-ipc_rtt 83188 1000
-relay_rtt 166313 1000
-call_reply 84188 1000
-broker_rtt 168313 1000
-spawn_reap 65263 64
-map_new 7370 64
+ipc_rtt 84687 1000
+relay_rtt 169312 1000
+call_reply 85125 1000
+broker_rtt 170187 1000
+spawn_reap 65269 64
+map_new 7374 64
 coremark 1451164 256
 null_system_call 243750 20000
 ctx_switch 289375 5000
-ipc_rtt_el0 1025581 5000
-sink_throughput 400156 80000
-map_el0 39155 500
-spawn_el0 324038 100
+ipc_rtt_el0 1033088 5000
+sink_throughput 403594 80000
+map_el0 39154 500
+spawn_el0 324694 100
