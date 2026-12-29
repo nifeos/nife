@@ -51,7 +51,7 @@ const SWAP_SLOT: u64 = 8;
 static mut ELF_MAPS: [Mapping; MAXIMUM_WINDOWS] = [const {
     Mapping {
         va: 0,
-        phys: 0,
+        phys: PhysicalMemoryAddress::new(0),
         flags: Flags::user_read_only_data(),
     }
 }; MAXIMUM_WINDOWS];
@@ -110,7 +110,7 @@ impl Reserve {
 ///    start and paint.
 ///
 /// The held reply slot stays in the stand-in's capability table until the test retires it.
-fn controlled_display() -> (sched::RendezvousId, u64, u64) {
+fn controlled_display() -> (sched::RendezvousId, PhysicalMemoryAddress, u64) {
     let frames = driver_process_contract::display::SURFACE_PAGE_FRAMES as u64;
     let region = crate::memory_region::create(frames + 1)
         .expect("no contiguous screen frames for the test's display");
@@ -168,12 +168,16 @@ fn controlled_display() -> (sched::RendezvousId, u64, u64) {
         }
     })
     .expect("could not spawn the test's display stand-in");
-    (ep, screen, region)
+    (ep, PhysicalMemoryAddress::new(screen), region)
 }
 
 /// The scanout's witness, the screen half of `display_service::TerminalWiring` with the terminal's
 /// endpoint and output page this test made.
-fn wiring(term: sched::RendezvousId, out: u64, surface: u64) -> display_service::TerminalWiring {
+fn wiring(
+    term: sched::RendezvousId,
+    out: PhysicalMemoryAddress,
+    surface: PhysicalMemoryAddress,
+) -> display_service::TerminalWiring {
     display_service::TerminalWiring {
         // Not read by `print` or `assert_screen_is`; the supervisor takes the terminal's reports.
         driver_report: term,
@@ -300,7 +304,7 @@ fn swap_and_check(
 /// requester sees it.
 struct Rig {
     sink: sched::RendezvousId,
-    sink_page: u64,
+    sink_page: PhysicalMemoryAddress,
     swap: sched::RendezvousId,
     budget: u64,
     held: Holding,
@@ -309,7 +313,7 @@ struct Rig {
 impl Rig {
     /// Build the supervisor in display mode with all three images, on the driver's display endpoint
     /// and scanout.
-    fn start(display_ep: sched::RendezvousId, surface: u64) -> Self {
+    fn start(display_ep: sched::RendezvousId, surface: PhysicalMemoryAddress) -> Self {
         let supervisor_image =
             program("terminal_supervisor").expect("no terminal_supervisor in the initial ramdisk");
         let editor_image = program("line_editor").expect("no line_editor in the initial ramdisk");
@@ -329,11 +333,7 @@ impl Rig {
             .sum();
         let frames = crate::memory_region::create((image_pages + EXTRA_STACK_PAGES + 3) as u64)
             .expect("no frame region");
-        let alloc = || {
-            crate::memory_region::retype_page(frames)
-                .expect("frame region exhausted")
-                .get()
-        };
+        let alloc = || crate::memory_region::retype_page(frames).expect("frame region exhausted");
         let (sink_page, app_out, app_in) = (alloc(), alloc(), alloc());
         let windows = copy_the_images_into_frames(
             [
@@ -363,14 +363,14 @@ impl Rig {
                     arg1: lengths,
                     arg2: SWAP_SLOT,
                     grants: &[
-                        memory_region_root_capability(budget),         // BUDGET
-                        rendezvous_capability(term, Rights::ALL),      // TERMINAL
+                        memory_region_root_capability(budget),               // BUDGET
+                        rendezvous_capability(term, Rights::ALL),            // TERMINAL
                         rendezvous_capability(sink, Rights::ALL), // SINK: display_terminal serves it
-                        page_frame_capability(sink_page, Rights::ALL), // SINK_PAGE
-                        page_frame_capability(app_out, Rights::ALL), // CLIENT_OUT
-                        page_frame_capability(app_in, Rights::ALL), // CLIENT_IN
+                        page_frame_capability(sink_page.get(), Rights::ALL), // SINK_PAGE
+                        page_frame_capability(app_out.get(), Rights::ALL), // CLIENT_OUT
+                        page_frame_capability(app_in.get(), Rights::ALL), // CLIENT_IN
                         rendezvous_capability(display_ep, Rights::WRITE.union(Rights::GRANT)), // PRESENT
-                        page_frame_run_capability(surface, surface_run, Rights::ALL), // SURFACE
+                        page_frame_run_capability(surface.get(), surface_run, Rights::ALL), // SURFACE
                         rendezvous_capability(swap, Rights::READ), // the swap endpoint
                     ],
                     maps: &maps[..windows],
@@ -602,7 +602,7 @@ fn a_hang_on_the_way_home_from_the_reserve_is_reported_as_replaced_hung() {
 
     WEDGE_NEXT_FLUSH.store(true, Ordering::Release);
     sched::spawn(move || {
-        let at = mmu::phys_to_virt(PhysicalMemoryAddress::new(sink_page)).get();
+        let at = mmu::phys_to_virt(sink_page).get();
         // SAFETY: inside the output page this test allocated and shares with the terminal.
         unsafe { core::ptr::write_volatile(at as *mut u8, b'X') };
         core::sync::atomic::fence(Ordering::SeqCst);
@@ -667,7 +667,10 @@ fn a_hang_on_the_way_home_from_the_reserve_is_reported_as_replaced_hung() {
 
 /// Copy each image into fresh frames from `alloc` at its address in the supervisor, and add the
 /// extra stack pages, into [`ELF_MAPS`]. Returns how many of its entries are in use.
-fn copy_the_images_into_frames(images: [(&[u8], u64); 3], alloc: impl Fn() -> u64) -> usize {
+fn copy_the_images_into_frames(
+    images: [(&[u8], u64); 3],
+    alloc: impl Fn() -> PhysicalMemoryAddress,
+) -> usize {
     let maps_p = &raw mut ELF_MAPS;
     // SAFETY: this test is its only user, and the supervisor it is written for has not started.
     let maps: &mut [Mapping; MAXIMUM_WINDOWS] = unsafe { &mut *maps_p };
@@ -684,7 +687,7 @@ fn copy_the_images_into_frames(images: [(&[u8], u64); 3], alloc: impl Fn() -> u6
             unsafe {
                 core::ptr::copy_nonoverlapping(
                     chunk.as_ptr(),
-                    mmu::phys_to_virt(PhysicalMemoryAddress::new(phys)).get() as *mut u8,
+                    mmu::phys_to_virt(phys).get() as *mut u8,
                     chunk.len(),
                 );
             }

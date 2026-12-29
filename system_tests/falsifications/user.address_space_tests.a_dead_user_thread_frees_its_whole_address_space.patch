@@ -26,4 +26,4 @@ index a47b631316..2a1b7b7331 100644
 +        let _ = self.current_cpu_page.take();
          for (k, &addr) in self.thread_pages.iter().enumerate() {
              if self.thread_pages_made & (1 << k) != 0 {
-                 let addr = PhysicalMemoryAddress::new(addr);
+                 crate::memory::free(PageFrame::from_physical_address(addr));

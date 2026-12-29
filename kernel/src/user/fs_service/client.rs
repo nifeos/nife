@@ -6,6 +6,8 @@
 //! Name: provisional (lane `maintainer/last-three-over-2000`, 2026-10-12 UTC), for the module and
 //! the file.
 
+use memory_address_kinds::PhysicalMemoryAddress;
+
 use super::*;
 
 /// The most extra stack pages [`spawn_fs_client`] will map below the one `run` gives every
@@ -36,7 +38,7 @@ pub(super) const GRANT_ENDPOINT_PAGES: u64 = 4;
 pub(crate) fn spawn_fs_client(
     client_image: &'static [u8],
     file_ep: RendezvousId,
-    file_shared: u64,
+    file_shared: PhysicalMemoryAddress,
     role: u64,
     arg: u64,
     arg2: u64,
@@ -51,7 +53,7 @@ pub(crate) fn spawn_fs_client(
     crate::sched::spawn(move || {
         let mut maps = [Mapping {
             va: 0,
-            phys: 0,
+            phys: PhysicalMemoryAddress::new(0),
             flags: Flags::user_data(),
         }; FILE_PAGES + CLIENT_EXTRA_STACK];
         // The whole channel: the throughput benchmark comes through here, and a client may not ask

@@ -154,6 +154,8 @@ fn a_backing_outside_the_grant_is_refused_by_the_iommu() {
     let Some((report, victim)) = display_service::start_backing_escape(gpu_driver) else {
         crate::testing::skip!("no virtio-gpu-pci function on the bus (NIFE_GPU not set?)");
     };
+    // A fault's address is a `u64`, which this is compared with.
+    let victim = victim.get();
     assert!(
         crate::iommu::is_active(),
         "a virtio-gpu is present but the IOMMU is not active: nothing would refuse this escape, \
@@ -624,9 +626,9 @@ fn a_firmware_screen_shows_the_terminal_through_the_framebuffer_driver() {
     // screen are frames rather than regions, and are freed only after both are gone.
     w.held
         .release_or_fail("the framebuffer driver and its terminal");
-    let surface = (0..w.surface_frames).map(|k| w.surface + k * FRAME_BYTES);
+    let surface = (0..w.surface_frames).map(|k| w.surface.get() + k * FRAME_BYTES);
     let pretend_screen = (0..frames as u64).map(|k| phys + k * FRAME_BYTES);
-    for address in surface.chain([w.out]).chain(pretend_screen) {
+    for address in surface.chain([w.out.get()]).chain(pretend_screen) {
         let page = PhysicalMemoryAddress::new(address);
         crate::memory::free(PageFrame::from_physical_address(page));
     }

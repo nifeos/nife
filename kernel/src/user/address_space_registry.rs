@@ -181,7 +181,7 @@ pub fn user_address_space_create(region: u64) -> Result<u64, moho_abi::Error> {
         // Attached when a TCB binds the space (`bind_user_address_space`): most callers of this
         // system call never run a thread, and some are sized to the page.
         current_cpu_page: None,
-        thread_pages: [0; moho_abi::current_cpu::THREAD_PAGE_SLOTS],
+        thread_pages: [PhysicalMemoryAddress::new(0); moho_abi::current_cpu::THREAD_PAGE_SLOTS],
         thread_pages_made: 0,
         thread_pages_in_use: 0,
         live: false,
@@ -315,7 +315,7 @@ pub(crate) fn take_thread_page(name: u64) -> Option<(u8, u64, u64)> {
         space.attach_current_cpu_page();
         space.current_cpu_page?.1
     } else if space.thread_pages_made & (1 << k) != 0 {
-        mmu::phys_to_virt(PhysicalMemoryAddress::new(space.thread_pages[k])).get()
+        mmu::phys_to_virt(space.thread_pages[k]).get()
     } else {
         let frame = crate::memory::alloc_zeroed()?;
         let kernel_va = mmu::phys_to_virt(frame.physical_address()).get();
@@ -331,7 +331,7 @@ pub(crate) fn take_thread_page(name: u64) -> Option<(u8, u64, u64)> {
             crate::memory::free(frame);
             return None;
         }
-        space.thread_pages[k] = frame.physical_address().get();
+        space.thread_pages[k] = frame.physical_address();
         space.thread_pages_made |= 1 << k;
         kernel_va
     };
@@ -473,7 +473,8 @@ mod tests {
                 asid: 0,
                 backing: Backing::Lent(PLACEHOLDER_REGION),
                 current_cpu_page: None,
-                thread_pages: [0; moho_abi::current_cpu::THREAD_PAGE_SLOTS],
+                thread_pages: [PhysicalMemoryAddress::new(0);
+                    moho_abi::current_cpu::THREAD_PAGE_SLOTS],
                 thread_pages_made: 0,
                 thread_pages_in_use: 0,
                 live: false,

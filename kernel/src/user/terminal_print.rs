@@ -13,12 +13,12 @@ use super::*;
 /// Returns when the reply arrives, which the contract says means the bytes are on the console's
 /// side, so a test needs no polling between writes.
 #[cfg_attr(not(any(test, feature = "system_tests")), allow(dead_code))] // the milestone-29 tests are the callers
-pub(super) fn term_print(out: u64, ep: crate::sched::RendezvousId, text: &[u8]) {
+pub(super) fn term_print(out: PhysicalMemoryAddress, ep: crate::sched::RendezvousId, text: &[u8]) {
     assert!(
         text.len() <= FRAME_BYTES as usize,
         "an OPERATION_WRITE past its output page",
     );
-    let base = mmu::phys_to_virt(PhysicalMemoryAddress::new(out)).get();
+    let base = mmu::phys_to_virt(out).get();
     for (i, &b) in text.iter().enumerate() {
         // SAFETY: inside the output frame this kernel allocated and shares with the terminal.
         unsafe { core::ptr::write_volatile((base + i as u64) as *mut u8, b) };

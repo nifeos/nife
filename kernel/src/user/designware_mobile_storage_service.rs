@@ -11,6 +11,7 @@ use driver_process_contract::designware_mobile_storage::{
     Handoff, REGISTER_VIRTUAL_ADDRESS, TRANSFER_VIRTUAL_ADDRESS, Window,
 };
 use machine_discovery::jh7110::designware_mobile_storage::Slot;
+use memory_address_kinds::PhysicalMemoryAddress;
 use moho_abi::block;
 
 use super::*;
@@ -31,10 +32,10 @@ pub(crate) const PROVEN_ON_SILICON: bool = true;
 const EXTRA_STACK_PAGES: usize = 4;
 
 /// The mappings for [`EXTRA_STACK_PAGES`] pages, the first directly below `USER_STACK_VA`.
-fn stack_maps(frames: [u64; EXTRA_STACK_PAGES]) -> [Mapping; EXTRA_STACK_PAGES] {
+fn stack_maps(frames: [PhysicalMemoryAddress; EXTRA_STACK_PAGES]) -> [Mapping; EXTRA_STACK_PAGES] {
     let mut maps = [Mapping {
         va: 0,
-        phys: 0,
+        phys: PhysicalMemoryAddress::new(0),
         flags: Flags::user_data(),
     }; EXTRA_STACK_PAGES];
     for (k, m) in maps.iter_mut().enumerate() {
@@ -52,7 +53,7 @@ pub(crate) struct Wiring {
     /// One message when the server is up, or which step stopped it.
     pub ready: RendezvousId,
     /// The transfer region, [`block::TRANSFER_BLOCKS`] pages.
-    pub transfer_phys: u64,
+    pub transfer_phys: PhysicalMemoryAddress,
     /// What the DMA gate (`unconfined_device`) decided: on this chip, always the owner's opt-in on
     /// a proven board, since no IOMMU fronts the SD/MMC host.
     #[allow(dead_code)] // carried so no `Wiring` exists without passing the gate
@@ -113,16 +114,14 @@ pub(crate) fn start(
     }
     let transfer_phys = crate::memory::alloc_contiguous_zeroed(block::TRANSFER_BLOCKS)
         .ok_or(NotStarted::NoMemory)?
-        .physical_address()
-        .get();
+        .physical_address();
 
-    let mut frames = [0u64; EXTRA_STACK_PAGES];
+    let mut frames = [PhysicalMemoryAddress::new(0); EXTRA_STACK_PAGES];
     for f in &mut frames {
         // Zeroed, as every stack page is: nothing of a previous owner sits in the server's frames.
         *f = crate::memory::alloc_zeroed()
             .ok_or(NotStarted::NoMemory)?
-            .physical_address()
-            .get();
+            .physical_address();
     }
     let stack = stack_maps(frames);
 
@@ -132,7 +131,7 @@ pub(crate) fn start(
     crate::sched::spawn(move || {
         let mut maps = [Mapping {
             va: 0,
-            phys: 0,
+            phys: PhysicalMemoryAddress::new(0),
             flags: Flags::user_data(),
         }; block::TRANSFER_BLOCKS + 1 + EXTRA_STACK_PAGES];
         super::fs_service::map_channel(
@@ -144,7 +143,7 @@ pub(crate) fn start(
         // One page of the controller: every register the driver touches and the data FIFO.
         maps[block::TRANSFER_BLOCKS] = Mapping {
             va: REGISTER_VIRTUAL_ADDRESS,
-            phys: base,
+            phys: PhysicalMemoryAddress::new(base),
             flags: Flags::user_device(),
         };
         maps[block::TRANSFER_BLOCKS + 1..].copy_from_slice(&stack);
@@ -192,10 +191,10 @@ mod tests {
     /// outgrows one page lands on a mapped frame and not on the unmapped page the write bench hit.
     #[test_case]
     fn the_extra_stack_pages_are_contiguous_below_the_stack_page() {
-        let maps = stack_maps([1, 2, 3, 4]);
+        let maps = stack_maps([1, 2, 3, 4].map(PhysicalMemoryAddress::new));
         for (k, m) in maps.iter().enumerate() {
             assert_eq!(m.va, USER_STACK_VA - (k as u64 + 1) * FRAME_BYTES);
-            assert_eq!(m.phys, k as u64 + 1);
+            assert_eq!(m.phys, PhysicalMemoryAddress::new(k as u64 + 1));
         }
     }
 

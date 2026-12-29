@@ -34,14 +34,17 @@ pub(super) static WINDOW_TAKEN: core::sync::atomic::AtomicU64 =
 /// [`CLIENT_WINDOWS`] are in use, which is this service's live-client ceiling. The badge a client is
 /// granted IS its window index, so the FS server reads the right frame for its request.
 #[cfg_attr(not(any(test, feature = "system_tests")), allow(dead_code))]
-pub(super) fn claim_window() -> Option<(u64, u64)> {
+pub(super) fn claim_window() -> Option<(u64, PhysicalMemoryAddress)> {
     use core::sync::atomic::Ordering;
     // Never the last: that one is `login`'s, for its durable sessions ([`durable_window`]).
     let pool = login_contract::DURABLE_WINDOW as usize;
     for (w, window) in WINDOWS.iter().enumerate().take(pool).skip(1) {
         let bit = 1u64 << w;
         if WINDOW_TAKEN.fetch_or(bit, Ordering::Relaxed) & bit == 0 {
-            return Some((w as u64, window.load(Ordering::Relaxed)));
+            return Some((
+                w as u64,
+                PhysicalMemoryAddress::new(window.load(Ordering::Relaxed)),
+            ));
         }
     }
     None
@@ -52,13 +55,13 @@ pub(super) fn claim_window() -> Option<(u64, u64)> {
 /// way the progenitor reserves it. The physical base of its frame run, or `None` when the service is
 /// not wired.
 #[cfg_attr(not(any(test, feature = "system_tests")), allow(dead_code))]
-pub fn durable_window() -> Option<u64> {
+pub fn durable_window() -> Option<PhysicalMemoryAddress> {
     use core::sync::atomic::Ordering;
     // [`claim_window`] never hands this one out, so it is always free for `login`.
     let w = login_contract::DURABLE_WINDOW as usize;
     WINDOW_TAKEN.fetch_or(1u64 << w, Ordering::Relaxed);
     let phys = WINDOWS[w].load(Ordering::Relaxed);
-    (phys != 0).then_some(phys)
+    (phys != 0).then_some(PhysicalMemoryAddress::new(phys))
 }
 
 /// [`release_window`] for a test that bound a grant and holds no program.

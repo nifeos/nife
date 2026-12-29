@@ -22,6 +22,7 @@ use ::driver_process_contract::e1000e::{
     CONTROL_REGISTER_VIRTUAL_ADDRESS, DATA_PLANE_VIRTUAL_ADDRESS, INTERRUPT_CAUSE_VIRTUAL_ADDRESS,
     RECEIVE_QUEUE_VIRTUAL_ADDRESS, TRANSMIT_QUEUE_VIRTUAL_ADDRESS,
 };
+use memory_address_kinds::PhysicalMemoryAddress;
 
 use super::*;
 use crate::capability_object::{
@@ -226,33 +227,33 @@ const SERVER_MAPS: usize = PLANE + 4 + NET_SERVER_STACK_PAGES as usize;
 /// Name: provisional (the lane of milestone 1183 (a receive window that does not cap TCP below the
 /// link rate), 2026-11-28 UTC).
 fn server_maps(
-    plane: u64,
+    plane: PhysicalMemoryAddress,
     bar0: u64,
-    stack: &[u64; NET_SERVER_STACK_PAGES as usize],
+    stack: &[PhysicalMemoryAddress; NET_SERVER_STACK_PAGES as usize],
     interrupt_routed: bool,
 ) -> ([Mapping; SERVER_MAPS], usize) {
     let mut maps = [Mapping {
         va: 0,
-        phys: 0,
+        phys: PhysicalMemoryAddress::new(0),
         flags: Flags::user_data(),
     }; SERVER_MAPS];
     super::fs_service::map_channel(&mut maps[..PLANE], DATA_PLANE_VIRTUAL_ADDRESS, plane, PLANE);
     // Device-typed, because a cached or reordered tail write is a frame the device never hears of.
     maps[PLANE] = Mapping {
         va: RECEIVE_QUEUE_VIRTUAL_ADDRESS,
-        phys: bar0 + u64::from(::e1000e_ethernet::RECEIVE_QUEUE_PAGE),
+        phys: PhysicalMemoryAddress::new(bar0 + u64::from(::e1000e_ethernet::RECEIVE_QUEUE_PAGE)),
         flags: Flags::user_device(),
     };
     maps[PLANE + 1] = Mapping {
         va: TRANSMIT_QUEUE_VIRTUAL_ADDRESS,
-        phys: bar0 + u64::from(::e1000e_ethernet::TRANSMIT_QUEUE_PAGE),
+        phys: PhysicalMemoryAddress::new(bar0 + u64::from(::e1000e_ethernet::TRANSMIT_QUEUE_PAGE)),
         flags: Flags::user_device(),
     };
     // The device control, status, receive control and transmit control registers, which the data
     // plane writes to start the rings and to stop the device.
     maps[PLANE + 2] = Mapping {
         va: CONTROL_REGISTER_VIRTUAL_ADDRESS,
-        phys: bar0,
+        phys: PhysicalMemoryAddress::new(bar0),
         flags: Flags::user_device(),
     };
     for (k, &phys) in stack.iter().enumerate() {
@@ -266,7 +267,7 @@ fn server_maps(
     // listing tells the server it holds the interrupt.
     maps[SERVER_MAPS - 1] = Mapping {
         va: INTERRUPT_CAUSE_VIRTUAL_ADDRESS,
-        phys: bar0,
+        phys: PhysicalMemoryAddress::new(bar0),
         flags: Flags::user_device_read_only(),
     };
     let held = if interrupt_routed {
@@ -311,13 +312,12 @@ fn spawn_server(image: &'static [u8], listen_grant: u64, found: crate::e1000e::F
     let stack_region = crate::memory_region::create(NET_SERVER_STACK_PAGES)
         .expect("no stack region for net_stack");
 
-    let plane = found.handoff.data_plane_physical_address;
+    let plane = PhysicalMemoryAddress::new(found.handoff.data_plane_physical_address);
     let bar0 = found.bar0;
-    let mut stack_frames = [0u64; NET_SERVER_STACK_PAGES as usize];
+    let mut stack_frames = [PhysicalMemoryAddress::new(0); NET_SERVER_STACK_PAGES as usize];
     for frame in &mut stack_frames {
-        *frame = crate::memory_region::retype_page(stack_region)
-            .expect("no frame for the net stack")
-            .get();
+        *frame =
+            crate::memory_region::retype_page(stack_region).expect("no frame for the net stack");
     }
     let windows_held = match interrupt {
         Some(_) => SERVER_WINDOWS.len(),

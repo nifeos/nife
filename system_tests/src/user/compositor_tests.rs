@@ -38,7 +38,7 @@ static REFUSE_FLUSHES: AtomicU32 = AtomicU32::new(0);
 /// `region`, which the test reclaims last ([`retire_kernel_display`]): that revokes every
 /// capability and mapping of the screen (§13 (capability revocation and untyped reclamation)), so
 /// the compositor left parked loses it, and it ends the stand-in, whose receive comes back aborted.
-pub(super) fn kernel_display() -> (sched::RendezvousId, u64, u64) {
+pub(super) fn kernel_display() -> (sched::RendezvousId, PhysicalMemoryAddress, u64) {
     let frames = display::SURFACE_PAGE_FRAMES as u64;
     let region = crate::memory_region::create(frames + 1)
         .expect("no contiguous screen frames for the compositor");
@@ -83,7 +83,7 @@ pub(super) fn kernel_display() -> (sched::RendezvousId, u64, u64) {
         }
     })
     .expect("could not spawn the display stand-in");
-    (ep, screen, region)
+    (ep, PhysicalMemoryAddress::new(screen), region)
 }
 
 /// The size both display stand-ins answer the size query with: the framebuffer contract's.
@@ -130,7 +130,7 @@ fn wait_until_input_is_taken(w: &Wiring, i: usize) {
 /// Write one byte into terminal `i`'s input ring through the kernel's direct map and signal its
 /// notification, as the compositor's `deliver` does.
 fn type_into_terminal(w: &Wiring, i: usize, byte: u8) {
-    let base = mmu::phys_to_virt(PhysicalMemoryAddress::new(w.input_ring[i])).get();
+    let base = mmu::phys_to_virt(w.input_ring[i]).get();
     // SAFETY: inside the input-ring frame this kernel allocated for client `i`.
     let consumed = unsafe {
         core::ptr::read_volatile(
@@ -255,7 +255,7 @@ fn a_client_holds_no_capability_for_its_neighbors_pixels_or_the_screen() {
     // degenerate into poking an empty hole and still "pass".
     assert_eq!(
         w.neighbor_probe_phys(ATTACKER),
-        w.client[VICTIM] + FRAME_BYTES,
+        PhysicalMemoryAddress::new(w.client[VICTIM].get() + FRAME_BYTES),
         "the probe address is not the victim's first pixel frame: the allocation is not adjacent, \
          so this test would prove nothing about a neighbour",
     );
@@ -426,7 +426,7 @@ fn a_client_cannot_read_any_page_of_its_neighbors_it_can_name() {
     let own_frames = compositor::SCENE[ATTACKER].page_frames() as u64;
     assert_eq!(
         w.client[VICTIM],
-        w.client[ATTACKER] + (1 + own_frames) * FRAME_BYTES,
+        PhysicalMemoryAddress::new(w.client[ATTACKER].get() + (1 + own_frames) * FRAME_BYTES),
         "the clients are not adjacent, so these probes would prove nothing about a neighbour",
     );
     let victim_frames = compositor::SCENE[VICTIM].page_frames() as u64;
@@ -973,8 +973,7 @@ fn input_reaches_only_the_focused_client_and_focus_is_the_compositors_call() {
         1,
         "the compositor did not move focus, or did not publish that it had",
     );
-    let record = mmu::phys_to_virt(PhysicalMemoryAddress::new(w.wlist)).get()
-        + window_list::COUNT_OFFSET_BYTES as u64;
+    let record = mmu::phys_to_virt(w.wlist).get() + window_list::COUNT_OFFSET_BYTES as u64;
     // SAFETY: the window-list frame this kernel allocated, through the direct map.
     assert_eq!(unsafe { core::ptr::read_volatile(record as *const u32) }, 2);
 

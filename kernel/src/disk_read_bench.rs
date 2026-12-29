@@ -23,7 +23,6 @@
 //! - Sequential only, from block 0, one pass, no warm-up and no repeats.
 
 use driver_process_contract::non_volatile_memory_express::{BringUpError, DISK_TREE_WINDOW};
-use memory_address_kinds::PhysicalMemoryAddress;
 use moho_abi::block;
 
 use crate::non_volatile_memory_express::{Absent, BLOCK_SIZE};
@@ -286,10 +285,7 @@ fn window(disk: &Wiring) -> &'static mut [u8] {
     // direct map covers, and the server touches it only inside a CALL this thread is not making.
     unsafe {
         core::slice::from_raw_parts_mut(
-            crate::arch::mmu::phys_to_virt(PhysicalMemoryAddress::new(
-                disk.window_phys(DISK_TREE_WINDOW),
-            ))
-            .get() as *mut u8,
+            crate::arch::mmu::phys_to_virt(disk.window_phys(DISK_TREE_WINDOW)).get() as *mut u8,
             BLOCKS_PER_READ as usize * BLOCK_SIZE,
         )
     }

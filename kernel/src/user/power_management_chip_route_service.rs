@@ -24,6 +24,7 @@ use driver_process_contract::power_management_chip_route::{
     self as wire, CONTROLLER_KIND, CONTROLLER_VIRTUAL_ADDRESS, POWER_MANAGEMENT_CHIP_RESET_BIT,
     POWER_MANAGEMENT_CHIP_RESET_REGISTER, REQUEST_SLOT, Status, Target,
 };
+use memory_address_kinds::PhysicalMemoryAddress;
 
 use super::*;
 use crate::capability_object::{Rights, rendezvous_capability};
@@ -89,7 +90,7 @@ fn start() -> Option<crate::sched::RendezvousId> {
                 grants: &[rendezvous_capability(request, Rights::READ)],
                 maps: &[Mapping {
                     va: CONTROLLER_VIRTUAL_ADDRESS,
-                    phys: controller,
+                    phys: PhysicalMemoryAddress::new(controller),
                     flags: Flags::user_device(),
                 }],
                 windows: &[startup_page_contract::Window {

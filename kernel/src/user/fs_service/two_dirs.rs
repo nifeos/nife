@@ -3,6 +3,8 @@
 //! Name: provisional (lane `maintainer/last-three-over-2000`, 2026-10-12 UTC), for the module and
 //! the file.
 
+use memory_address_kinds::PhysicalMemoryAddress;
+
 use super::*;
 
 /// The last pair [`start_granted_two_dirs`] built: both grants as asked for, both narrowed
@@ -14,7 +16,7 @@ static TWO_DIRS: test_and_set_lock::SpinLock<
         (&'static str, u64),
         RendezvousId,
         RendezvousId,
-        u64,
+        PhysicalMemoryAddress,
     )>,
 > = test_and_set_lock::SpinLock::new(None);
 
@@ -83,7 +85,7 @@ pub fn start_granted_two_dirs(
     crate::sched::spawn(move || {
         let mut maps = [Mapping {
             va: 0,
-            phys: 0,
+            phys: PhysicalMemoryAddress::new(0),
             flags: Flags::user_data(),
         }; FILE_PAGES + CLIENT_EXTRA_STACK];
         let n = map_channel(&mut maps, FILE_VA_CLIENT, file_shared, FILE_PAGES);

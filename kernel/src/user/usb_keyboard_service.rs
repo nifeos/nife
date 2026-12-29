@@ -15,6 +15,7 @@ use driver_process_contract::extensible_host_controller_interface::{
     self as report, MAXIMUM_REGISTER_PAGES, WORK_PAGES,
 };
 use extensible_host_controller_interface::PortSpeed;
+use memory_address_kinds::PhysicalMemoryAddress;
 
 use super::*;
 use crate::capability_object::{
@@ -128,21 +129,20 @@ pub(crate) fn spawn_with_settle(
 
     let (bar0, dma_phys, registers) = (
         found.bar0,
-        found.handoff.data_plane_physical_address,
+        PhysicalMemoryAddress::new(found.handoff.data_plane_physical_address),
         found.handoff.registers,
     );
     let intid = found.intid;
-    let mut stack = [0u64; EXTRA_STACK_PAGES];
+    let mut stack = [PhysicalMemoryAddress::new(0); EXTRA_STACK_PAGES];
     for frame in &mut stack {
         *frame = crate::memory::alloc_zeroed()
             .expect("no frame for the USB keyboard driver's stack")
-            .physical_address()
-            .get();
+            .physical_address();
     }
     let driver = crate::sched::spawn(move || {
         let mut maps = [Mapping {
             va: 0,
-            phys: 0,
+            phys: PhysicalMemoryAddress::new(0),
             flags: Flags::user_data(),
         }; MAXIMUM_MAPS];
         // The work pages, contiguous, normal memory: the controller and the driver share ordinary
@@ -160,7 +160,7 @@ pub(crate) fn spawn_with_settle(
             if registers & (1 << page) != 0 {
                 maps[n] = Mapping {
                     va: REGS_VA + page * FRAME_BYTES,
-                    phys: bar0 + page * FRAME_BYTES,
+                    phys: PhysicalMemoryAddress::new(bar0 + page * FRAME_BYTES),
                     flags: Flags::user_device(),
                 };
                 n += 1;

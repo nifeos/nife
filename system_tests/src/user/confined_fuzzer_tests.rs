@@ -1419,7 +1419,7 @@ fn spawn_fuzzers(
         let (grants, granted) = grants_for(x, go[x], own, endowment);
         let maps = [Mapping {
             va: proto::REPORT_VA,
-            phys: reports[x],
+            phys: PhysicalMemoryAddress::new(reports[x]),
             flags: Flags::user_data(),
         }];
         *tid = sched::spawn(move || {

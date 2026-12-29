@@ -102,7 +102,7 @@ fn a_suspended_user_thread_stands_still_and_resumes_with_its_registers() {
     let region = crate::memory_region::create(16).expect("no region");
     let name = user_address_space_create(region).expect("no address space");
     let none = crate::revoke::PageMapSource::NoCapability;
-    let code = memory_address_kinds::PhysicalMemoryAddress::new(code_page(region, SPINNER));
+    let code = code_page(region, SPINNER);
     user_address_space_map(name, CODE_VA, code, Flags::user_code(), none).expect("map code");
     let stack = crate::memory_region::retype_page(region).expect("no stack frame");
     user_address_space_map(name, STACK_VA, stack, Flags::user_data(), none).expect("map stack");
