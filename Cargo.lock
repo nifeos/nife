@@ -777,8 +777,8 @@ source = "git+https://github.com/partsfoundry/intrusive_queue?rev=d6724834611b9a
 
 [[package]]
 name = "jh7110_audio_output"
-version = "0.1.0-pre.2"
-source = "git+https://github.com/partsfoundry/jh7110_audio_output?tag=v0.1.0-pre.2#b8f4e21c01fc5de5afe380a8bd0454a0cdfa78e1"
+version = "0.1.0-pre.3"
+source = "git+https://github.com/partsfoundry/jh7110_audio_output?tag=v0.1.0-pre.3#3cea3ae7edfb3583f220816f695a04f051a91c6c"
 
 [[package]]
 name = "jh7110_clock_and_reset"

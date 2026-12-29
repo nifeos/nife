@@ -114,7 +114,7 @@ pub(crate) fn start() -> Option<()> {
 type Sample = [u64; 4];
 
 /// Read the engine register at `offset`.
-fn engine_read(offset: usize) -> u64 {
+fn engine_read(offset: u32) -> u64 {
     let address = phys_to_virt(PhysicalMemoryAddress::new(
         engine::BASE_PHYSICAL_ADDRESS + offset as u64,
     ))
@@ -150,9 +150,9 @@ fn watch(deadline: u64, frequency: u64) {
             }
             samples[taken] = [
                 now - first,
-                engine_read(engine::channel_source_physical_address(CHANNEL)),
-                engine_read(engine::channel_link_pointer(CHANNEL)),
-                engine_read(engine::CHANNEL_ENABLE),
+                engine_read(engine::channel_source_address_register(CHANNEL)),
+                engine_read(engine::channel_link_pointer_register(CHANNEL)),
+                engine_read(engine::CHANNEL_ENABLE_REGISTER),
             ];
             seen_clear |= descriptors_clear();
             taken += 1;
@@ -177,9 +177,9 @@ fn hung() -> ! {
     if REGION.load(Ordering::Acquire) != 0 {
         println!(
             "audio-bench: engine now: source {:#x} link {:#x} enable {:#x}",
-            engine_read(engine::channel_source_physical_address(CHANNEL)),
-            engine_read(engine::channel_link_pointer(CHANNEL)),
-            engine_read(engine::CHANNEL_ENABLE)
+            engine_read(engine::channel_source_address_register(CHANNEL)),
+            engine_read(engine::channel_link_pointer_register(CHANNEL)),
+            engine_read(engine::CHANNEL_ENABLE_REGISTER)
         );
     }
     println!("audio-bench: done, halting.");
