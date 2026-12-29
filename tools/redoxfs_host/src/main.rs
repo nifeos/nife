@@ -20,8 +20,8 @@
 //! key, on Linux. `PATH` is relative to the filesystem root; `..` is refused. A `VOLUME` is an
 //! image, or with `--partition N` or `--partition-type GUID` (both PROVISIONAL) a partition of a
 //! device, which `partitions` lists. The read-write verbs `mkfs`, `put` and `import` refuse a
-//! selector: opening a device read-write by accident is the worse mistake. `xattr` has no `NAME`
-//! to list an entry's attributes, and a `NAME` writes its bytes to stdout.
+//! selector: opening a device read-write by accident is the worse mistake. `xattr` without a `NAME`
+//! lists an entry's attributes, and with a `NAME` writes its bytes to stdout.
 
 use std::path::Path;
 use std::process::ExitCode;

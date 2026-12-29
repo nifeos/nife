@@ -343,8 +343,7 @@ fn a_client_obtains_unpredictable_bytes_from_rndrrs_with_no_device_at_all() {
             "no instruction-mode entropy source on this build (aarch64: ID_AA64ISAR0_EL1.RNDR is \
              clear, so no FEAT_RNG. riscv64: the ISA has neither instruction, refused on purpose \
              in nifeos/record:design/roadmap/0162-cpu-instruction-entropy.md). --cpu neoverse-n2 reaches the \
-             passing path under TCG only, no CI leg takes it, and the HVF leg cannot boot this \
-             kernel at all today (milestone 227). Read this test's doc comment first"
+             passing path under TCG only, and no CI leg takes it. Read this test's doc comment first"
         );
     };
     assert!(
