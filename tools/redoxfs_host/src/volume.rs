@@ -70,7 +70,7 @@ impl<'a> From<&'a Path> for Volume<'a> {
 /// The window keeps the engine inside the partition by construction: its addresses are relative to
 /// block zero, `size` reports the partition's length, and an address past the end is `EIO`. A
 /// whole-file volume has `first_block: 0` and no length, and must not become a block count: a raw
-/// device on macOS reports length zero. See nifeos/record:notes/host-recovery/the-library.md.
+/// device reports length zero. See nifeos/record:notes/host-recovery/the-library.md.
 pub struct PartitionDisk {
     file: DiskFile,
     /// Where the window starts, in RedoxFS blocks from the start of the file.
@@ -120,7 +120,7 @@ impl Volume<'_> {
     /// RedoxFS blocks, with `None` for "the whole file".
     ///
     /// Refuses a partition whose first byte is off a 4096-byte boundary, one that runs past the end
-    /// of a regular file (not a raw device, which reports length zero on macOS), and one shorter
+    /// of a regular file (not a raw device, which reports length zero), and one shorter
     /// than a block. The length is floored to whole blocks. nifeos/record:notes/host-recovery/the-library.md has
     /// why.
     fn window(&self, file: &File, path: &Path) -> Result<(u64, Option<u64>), String> {
@@ -193,8 +193,8 @@ impl Volume<'_> {
             ));
         }
 
-        // Only for a regular file: a raw device's metadata length is zero on macOS, and a bound of
-        // zero would refuse every disk this feature exists for.
+        // Only for a regular file: a raw device's metadata length is zero, and a bound of zero
+        // would refuse every disk this feature exists for.
         if let Ok(meta) = file.metadata()
             && meta.is_file()
             && start + blocks * BLOCK_SIZE > meta.len()

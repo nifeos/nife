@@ -1,20 +1,15 @@
 //! Putting an extended attribute back onto a **host** file, the last step of a recovery (milestone
 //! 57 (partitioning and formatting a real drive, and extended attributes)). `std` wraps none of it:
-//! `setxattr` with `XATTR_NOFOLLOW` on macOS, `lsetxattr` on Linux, and an arm that refuses on any
-//! other platform. Links are never followed, since an extracted symlink's target on the host is
-//! somebody else's file. A failure carries the platform's errno, because it decides what the person
-//! recovering does next. Names are bytes, passed with a NUL terminator and never given a namespace
-//! prefix. See nifeos/record:notes/host-recovery/the-library.md.
+//! `lsetxattr` on Linux, and an arm that refuses on any other platform. Links are never followed,
+//! since an extracted symlink's target on the host is somebody else's file. A failure carries the
+//! platform's errno, because it decides what the person recovering does next. Names are bytes,
+//! passed with a NUL terminator and never given a namespace prefix. See
+//! nifeos/record:notes/host-recovery/the-library.md.
 
 use std::ffi::CString;
 use std::io;
 use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
-
-/// macOS's "operate on the link itself" flag (`sys/xattr.h`). Linux spells the same intent as a
-/// separate function, which is why this constant is macOS-only.
-#[cfg(target_os = "macos")]
-const XATTR_NOFOLLOW: libc::c_int = 0x0001;
 
 /// A path and an attribute name as C strings, or an error naming which one could not be one.
 ///
@@ -39,40 +34,17 @@ fn c_args(path: &Path, name: &[u8]) -> io::Result<(CString, CString)> {
 /// **The type code cannot come along.** No host filesystem has a per-attribute type word, so
 /// [`moho_abi::file_system::extended_attribute`]'s `kind` is dropped here and the caller reports it (nifeos/record:notes/host-recovery.md).
 /// The bytes are what a reader needs; the codes remain readable in the extracted `.extended-attributes`
-/// blobs, which is why those are still copied out.
-#[cfg(target_os = "macos")]
-pub fn set(path: &Path, name: &[u8], value: &[u8]) -> io::Result<()> {
-    let (c_path, c_name) = c_args(path, name)?;
-    // SAFETY: both pointers are NUL-terminated for the length libc will read, and `value` is a live
-    // slice whose length is passed alongside it. The call reads and does not retain either.
-    let rc = unsafe {
-        libc::setxattr(
-            c_path.as_ptr(),
-            c_name.as_ptr(),
-            value.as_ptr().cast(),
-            value.len(),
-            0,
-            XATTR_NOFOLLOW,
-        )
-    };
-    if rc == 0 {
-        Ok(())
-    } else {
-        Err(io::Error::last_os_error())
-    }
-}
-
-/// Set one extended attribute on `path` itself, not following a symlink.
-///
-/// See the macOS arm for what "not following" buys and for why the type code is dropped. Linux adds
-/// one refusal of its own that a recovering human meets immediately: attributes in the `user.`
-/// namespace are not permitted on symlinks or on any non-regular file, so those come back `EPERM`
-/// and are counted as skipped rather than swallowed.
+/// blobs, which is why those are still copied out. Linux adds one refusal of its own that a
+/// recovering human meets immediately: attributes in the `user.` namespace are not permitted on
+/// symlinks or on any non-regular file, so those come back `EPERM` and are counted as skipped
+/// rather than swallowed.
 #[cfg(target_os = "linux")]
 pub fn set(path: &Path, name: &[u8], value: &[u8]) -> io::Result<()> {
     let (c_path, c_name) = c_args(path, name)?;
-    // SAFETY: as the macOS arm. `flags` is 0, which is set-or-replace, matching the store's own
-    // semantics (there is no XATTR_CREATE/XATTR_REPLACE in this contract).
+    // SAFETY: both pointers are NUL-terminated for the length libc will read, and `value` is a live
+    // slice whose length is passed alongside it. The call reads and does not retain either. `flags`
+    // is 0, which is set-or-replace, matching the store's own semantics (there is no
+    // XATTR_CREATE/XATTR_REPLACE in this contract).
     let rc = unsafe {
         libc::lsetxattr(
             c_path.as_ptr(),
@@ -92,7 +64,7 @@ pub fn set(path: &Path, name: &[u8], value: &[u8]) -> io::Result<()> {
 /// The platforms this tool has not been taught. It refuses rather than compiling to a silent
 /// success, and the message says what the reader still has: the raw store, extracted beside the
 /// files.
-#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+#[cfg(not(target_os = "linux"))]
 pub fn set(_path: &Path, _name: &[u8], _value: &[u8]) -> io::Result<()> {
     Err(io::Error::new(
         io::ErrorKind::Unsupported,
@@ -104,50 +76,11 @@ pub fn set(_path: &Path, _name: &[u8], _value: &[u8]) -> io::Result<()> {
 /// Read one extended attribute back off a host file, for the tests and for nothing else.
 ///
 /// It exists so the round trip can be closed *here*, in the same run that wrote it, instead of
-/// asking a reader to trust that `setxattr` returned zero. The recovery paths never call it.
-#[cfg(target_os = "macos")]
-pub fn get(path: &Path, name: &[u8]) -> io::Result<Vec<u8>> {
-    let (c_path, c_name) = c_args(path, name)?;
-    // SAFETY: a null buffer with a zero length is how both platforms are asked for the size.
-    let len = unsafe {
-        libc::getxattr(
-            c_path.as_ptr(),
-            c_name.as_ptr(),
-            std::ptr::null_mut(),
-            0,
-            0,
-            XATTR_NOFOLLOW,
-        )
-    };
-    if len < 0 {
-        return Err(io::Error::last_os_error());
-    }
-    let mut buf = vec![0u8; len as usize];
-    // SAFETY: `buf` is exactly the length just measured. A racing writer could have grown the value
-    // in between, which the second call reports as ERANGE rather than overrunning.
-    let got = unsafe {
-        libc::getxattr(
-            c_path.as_ptr(),
-            c_name.as_ptr(),
-            buf.as_mut_ptr().cast(),
-            buf.len(),
-            0,
-            XATTR_NOFOLLOW,
-        )
-    };
-    if got < 0 {
-        return Err(io::Error::last_os_error());
-    }
-    buf.truncate(got as usize);
-    Ok(buf)
-}
-
-/// Read one extended attribute back off a host file, for the tests and for nothing else. See the
-/// macOS arm.
+/// asking a reader to trust that `lsetxattr` returned zero. The recovery paths never call it.
 #[cfg(target_os = "linux")]
 pub fn get(path: &Path, name: &[u8]) -> io::Result<Vec<u8>> {
     let (c_path, c_name) = c_args(path, name)?;
-    // SAFETY: a null buffer with a zero length is how both platforms are asked for the size.
+    // SAFETY: a null buffer with a zero length asks the kernel for the value's size.
     let len = unsafe { libc::lgetxattr(c_path.as_ptr(), c_name.as_ptr(), std::ptr::null_mut(), 0) };
     if len < 0 {
         return Err(io::Error::last_os_error());
@@ -170,7 +103,7 @@ pub fn get(path: &Path, name: &[u8]) -> io::Result<Vec<u8>> {
 }
 
 /// See [`set`]'s fallback arm.
-#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+#[cfg(not(target_os = "linux"))]
 pub fn get(_path: &Path, _name: &[u8]) -> io::Result<Vec<u8>> {
     Err(io::Error::new(
         io::ErrorKind::Unsupported,
