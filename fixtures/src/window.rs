@@ -290,7 +290,7 @@ fn commit(seq: &mut u32, damage: compositor::Rect) {
     }
 }
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 fn start(role: u64, neighbor_va: u64, _arg2: u64) -> ! {
     // `HELLO` first, for one reason: its reply cannot arrive until the compositor is serving the

@@ -3,8 +3,8 @@
 //! (`components/src/designware_mobile_storage.rs`) answers `moho_abi::block`, the four
 //! verbs the virtio and NVMe block servers answer, so the FS server cannot tell which disk it has.
 //! Its blocks are 4096 bytes; the card's are 512. A request names blocks inside a window the kernel
-//! chose at spawn, never a card address, and [`Window::translate`] is the one place a block becomes
-//! a sector; a Kani harness proves no request reaches outside it. Which window radon's filesystem
+//! chose at spawn, never a card address, and `partition_window`'s [`Window::translate`] is the one
+//! place a block becomes a sector; its Kani harness proves no request reaches outside it. Which window radon's filesystem
 //! gets is a fact two programs must agree on, so an architect's call (`designware_mobile_storage`'s
 //! BUGS and the block of milestone 53 (the board's own peripherals: network and storage on real
 //! silicon)).
@@ -13,7 +13,7 @@
 //! serves; the module was `designware_mobile_storage::serve` until the process layout left that
 //! crate.
 
-use moho_abi::block;
+pub use partition_window::{SECTORS_PER_BLOCK, Window};
 use startup_page_contract::WindowKind;
 
 /// Where the spawner maps the controller's first page, device-typed, and lists it on the startup
@@ -26,7 +26,8 @@ pub const REGISTER_VIRTUAL_ADDRESS: u64 = moho_abi::layout::PAIR_PAGES
     .start()
     .get();
 /// Where the spawner maps the transfer region the server shares with its client,
-/// [`block::TRANSFER_BLOCKS`] pages, and lists it on the startup page, where the server reads it.
+/// `moho_abi::block::TRANSFER_BLOCKS` pages, and lists it on the startup page, where the server
+/// reads it.
 ///
 /// Name: provisional, minted 2026-10-25 (UTC) by lane crates-stand-alone-cuts. It was the
 /// driver crate's `TRANSFER_VA`, renamed to spell out the address as `nifeos/record:design/naming.md` asks.
@@ -43,64 +44,6 @@ pub const REGISTER_KIND: WindowKind = WindowKind(8);
 ///
 /// Name: provisional, minted 2026-11-10 (UTC) by lane/startup-page-spawners.
 pub const TRANSFER_KIND: WindowKind = WindowKind(9);
-
-/// Card sectors in one `blk` block. An SD card's sector is 512 bytes, fixed by the SD specification.
-///
-/// Name: provisional, carried 2026-10-25 (UTC) by lane crates-stand-alone-cuts from the driver
-/// crate, where the name had no block.
-pub const SECTORS_PER_BLOCK: u64 = (block::BLOCK_BYTES as u64) / 512;
-
-/// **The part of the card a server may touch**, in card sectors.
-///
-/// Name: provisional, carried 2026-10-25 (UTC) by lane crates-stand-alone-cuts from the driver
-/// crate, where the name had no block.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Window {
-    /// The first sector.
-    pub first: u64,
-    /// How many sectors. A whole number of `blk` blocks; [`Handoff::unpack`] refuses anything else.
-    pub sectors: u64,
-    /// Whether `WRITE` is served. A read-only window answers it `EROFS`.
-    pub writable: bool,
-}
-
-impl Window {
-    /// How many `blk` blocks the window holds.
-    ///
-    /// Name: provisional, carried 2026-10-25 (UTC) by lane crates-stand-alone-cuts from the driver
-    /// crate, where the name had no block.
-    #[must_use]
-    pub const fn blocks(&self) -> u64 {
-        self.sectors / SECTORS_PER_BLOCK
-    }
-
-    /// **The first card sector of `count` blocks from `block`**, or `None` if any of them is
-    /// outside the window (or `count` is 0).
-    ///
-    /// ```
-    /// use driver_process_contract::designware_mobile_storage::Window;
-    ///
-    /// let w = Window { first: 2048, sectors: 64, writable: false };
-    /// assert_eq!(w.translate(1, 2), Some(2056));
-    /// assert_eq!(w.translate(7, 1), Some(2104));
-    /// assert_eq!(w.translate(7, 2), None);
-    /// ```
-    ///
-    /// Name: provisional, carried 2026-10-25 (UTC) by lane crates-stand-alone-cuts from the driver
-    /// crate, where the name had no block.
-    #[must_use]
-    pub const fn translate(&self, block: u64, count: u64) -> Option<u64> {
-        let Some(end) = block.checked_add(count) else {
-            return None;
-        };
-        if count == 0 || end > self.blocks() {
-            return None;
-        }
-        // `block * SECTORS_PER_BLOCK` is at most `sectors` here; the sum is checked so a window
-        // that was never through `Handoff::unpack` still cannot wrap.
-        self.first.checked_add(block * SECTORS_PER_BLOCK)
-    }
-}
 
 /// The spawn words' tag, so a server handed some other program's words refuses them.
 ///
@@ -189,9 +132,6 @@ impl Handoff {
     }
 }
 
-#[cfg(kani)]
-mod proofs;
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -224,18 +164,5 @@ mod tests {
         assert_eq!(Handoff::unpack([w0, u64::MAX, b]), None);
         let three = Handoff { bus_width: 3, ..h };
         assert_eq!(Handoff::unpack(three.pack()), None);
-    }
-
-    #[test]
-    fn a_blk_block_is_eight_card_sectors() {
-        assert_eq!(SECTORS_PER_BLOCK, 8);
-        let w = Window {
-            first: 0,
-            sectors: 16,
-            writable: true,
-        };
-        assert_eq!(w.blocks(), 2);
-        assert_eq!(w.translate(0, 0), None);
-        assert_eq!(w.translate(u64::MAX, 2), None);
     }
 }

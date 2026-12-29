@@ -47,7 +47,7 @@ const REPORT: u64 = 0;
 /// Slot 1: the budget the timer and notification come from.
 const BUDGET: u64 = 1;
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 fn start(_a0: u64, milliseconds: u64, _a2: u64) -> ! {
     // Slots 0 and 1 are held, which is what `retype_sleeper` checks before it retypes.

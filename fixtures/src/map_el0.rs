@@ -63,7 +63,7 @@ const TIMED_BASE: u64 = moho_abi::layout::PAIR_PAGES
     .start()
     .get();
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 fn start(startup_word: u64, _a1: u64, _a2: u64) -> ! {
     let space = retype_into_kernel_object(BUDGET, moho_abi::object_type::ADDRESS_SPACE);

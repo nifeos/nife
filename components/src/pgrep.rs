@@ -112,7 +112,7 @@ fn rows() -> &'static mut [ps::Row] {
     unsafe { &mut *p }
 }
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 /// `a1` is the state mask, in `program_table::spawn_protocol`'s integer-argument position: the progenitor starts every
 /// child `start_child(child, 0, arg, 0)`, so the endowment's `arg` is the second register and the first

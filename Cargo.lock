@@ -254,9 +254,11 @@ dependencies = [
  "network_time_protocol",
  "nifefs",
  "non_volatile_memory_express",
+ "partition_window",
  "pgrep",
  "pmap",
  "process_builder",
+ "program_coverage",
  "program_table",
  "ps",
  "screen_console",
@@ -298,6 +300,10 @@ dependencies = [
 
 [[package]]
 name = "coremark"
+version = "0.1.0"
+
+[[package]]
+name = "coverage_wire"
 version = "0.1.0"
 
 [[package]]
@@ -477,6 +483,7 @@ dependencies = [
  "memory_address_kinds",
  "moho_abi",
  "non_volatile_memory_express",
+ "partition_window",
  "pci_configuration_space",
  "startup_page_contract",
 ]
@@ -586,6 +593,7 @@ dependencies = [
  "painter_fixture",
  "primitive_benchmark_contract",
  "process_builder",
+ "program_coverage",
  "program_table",
  "soak_page",
  "socket_fixture",
@@ -861,6 +869,7 @@ dependencies = [
  "caretaker_start_conventions",
  "compositor",
  "coremark",
+ "coverage_wire",
  "cpu_set",
  "credential_contract",
  "designware_inter_integrated_circuit",
@@ -1192,6 +1201,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "partition_window"
+version = "0.1.0"
+dependencies = [
+ "globally_unique_id_partition_table",
+ "moho_abi",
+ "partition_window",
+]
+
+[[package]]
 name = "pci_configuration_space"
 version = "0.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1276,6 +1294,15 @@ dependencies = [
  "package_archive",
  "program_table",
  "static_elf",
+]
+
+[[package]]
+name = "program_coverage"
+version = "0.1.0"
+dependencies = [
+ "coverage_wire",
+ "minicov",
+ "user_mode_runtime",
 ]
 
 [[package]]
@@ -1672,6 +1699,7 @@ dependencies = [
  "driver_process_contract",
  "e1000e_ethernet",
  "file_system_fixture",
+ "globally_unique_id_partition_table",
  "grant_plan",
  "jiff",
  "kernel",
@@ -2073,6 +2101,7 @@ dependencies = [
  "boot_slot",
  "c_program_fixture",
  "compositor",
+ "coverage_wire",
  "documentation",
  "driver_process_contract",
  "ext4_server",

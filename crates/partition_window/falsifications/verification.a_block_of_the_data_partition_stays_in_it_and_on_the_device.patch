@@ -1,0 +1,21 @@
+Falsifies `partition_window::verification::a_block_of_the_data_partition_stays_in_it_and_on_the_device`.
+
+The defect: the lookup's past-device-end check is off by one sector, so a partition ending one
+sector past the device is accepted. The window then ends past the disk's last sector, and a
+translated block reaches a sector the device does not have.
+
+Expected to fail: `assert!(w.first + w.sectors <= device_sectors)`, on a partition ending one
+sector past the device.
+
+diff --git a/src/lookup.rs b/src/lookup.rs
+--- a/src/lookup.rs
++++ b/src/lookup.rs
+@@ -104,7 +104,7 @@ pub(crate) fn window(
+     let past = LookupError::PastDeviceEnd;
+     let first = first.checked_mul(sectors_per_logical_block).ok_or(past)?;
+     let sectors = blocks.checked_mul(sectors_per_logical_block).ok_or(past)?;
+-    if first.checked_add(sectors).ok_or(past)? > device_sectors {
++    if first.checked_add(sectors).ok_or(past)? > device_sectors + 1 {
+         return Err(past);
+     }
+     if !first.is_multiple_of(SECTORS_PER_BLOCK) || !sectors.is_multiple_of(SECTORS_PER_BLOCK) {

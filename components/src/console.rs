@@ -156,7 +156,7 @@ const UART_VA: u64 = moho_abi::layout::PAIR_PAGES
     .start()
     .get();
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 fn start(mode: u64, uart_shape: u64, _x2: u64) -> ! {
     #[cfg(target_arch = "riscv64")]

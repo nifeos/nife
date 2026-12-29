@@ -33,7 +33,7 @@ const SOURCE: u64 = 1;
 /// Slot 8: the head stage's source, through the manifest's declared second stream.
 const HEAD: u64 = moho_abi::grant::DIAGNOSTICS_SLOT;
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 fn start(_a0: u64, _a1: u64, _a2: u64) -> ! {
     if !relay::is_go(receive(SOURCE)) {

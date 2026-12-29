@@ -150,7 +150,7 @@ const _: () = assert!(moho_abi::grant::ENTROPY_SLOT == 9);
 const _: () = assert!(moho_abi::grant::DOMAIN_SLOT == 7);
 const _: () = assert!(moho_abi::grant::REBOOT_SLOT == 13);
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 fn start(_a0: u64, _a1: u64, _a2: u64) -> ! {
     // A kernel refusal comes back in the first word as a negative `moho_abi::Error`; a service's reply

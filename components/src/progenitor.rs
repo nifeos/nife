@@ -93,7 +93,7 @@ const GRANTS: BootEndowment = BootEndowment {
     for_test_roles: &[],
 };
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 fn start(uart_shape: u64, initial_ramdisk_len: u64, fs_rights: u64, kernel_version: u64) -> ! {
     // `uart_shape` is the console UART's register shape as `moho_abi::uart` encodes it, read from the

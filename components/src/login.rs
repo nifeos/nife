@@ -244,7 +244,7 @@ const DURABLE_PAGE_STRIDE: u64 = 0x1_0000;
 /// already running finishes first, and a scheduled job is short-lived by design.
 const END_WAIT_SECONDS: u64 = 5;
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 fn start(caretaker_len: u64, table_len: u64, schedule_len: u64) -> ! {
     // First, before anything is allocated: see [`HOLDS_RUN_UNVOUCHED`].

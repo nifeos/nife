@@ -448,6 +448,10 @@ fn worst_spender_name() -> Option<&'static str> {
 /// Print the ledger, and fail the run if the boot ends with no usable contiguous run
 /// ([`SUITE_MINIMUM_FREE_RUN`]) or with more kept than is accounted for
 /// ([`SUITE_PAGE_FRAME_BUDGET`]).
+///
+/// Under the `coverage` feature the ledger reports and returns instead of exiting, because
+/// instrumented programs and their dump threads spend more frames than an ordinary suite and the
+/// coverage boot is a report rather than a gate.
 fn report_page_frame_ledger() {
     if !FRAMES_STAMPED.load(Ordering::Relaxed) {
         return; // no test ran; nothing was spent
@@ -479,6 +483,12 @@ fn report_page_frame_ledger() {
              test happened to be next rather than in the one that spent the memory. Read the \
              `[that test kept N frames]` lines above for who grew. See nifeos/record:notes/frames.md."
         );
+        #[cfg(feature = "coverage")]
+        {
+            println!("coverage: the frame ledger failed and coverage continues under the feature");
+            return;
+        }
+        #[cfg(not(feature = "coverage"))]
         semihosting::exit(semihosting::EXIT_FAILURE);
     }
     if spent > SUITE_PAGE_FRAME_BUDGET {
@@ -490,6 +500,12 @@ fn report_page_frame_ledger() {
              `kill_thread` + `sched::reclaim_region`, wrapped as `user::holding::Holding`. Do not \
              raise the budget without an account of what is permanent and why. See nifeos/record:notes/frames.md."
         );
+        #[cfg(feature = "coverage")]
+        {
+            println!("coverage: the frame ledger failed and coverage continues under the feature");
+            return;
+        }
+        #[cfg(not(feature = "coverage"))]
         semihosting::exit(semihosting::EXIT_FAILURE);
     }
 }
@@ -1412,6 +1428,8 @@ pub fn runner(tests: &[&dyn Testable]) {
     #[cfg(any(test, feature = "system_tests"))]
     // the runner itself is compiled in every build; the instrument only exists in test
     crate::stack::report_high_water();
+    #[cfg(feature = "coverage")]
+    crate::coverage::dump_live_programs();
     report_page_frame_ledger();
     report_thread_peak();
     report_region_peak();

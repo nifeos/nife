@@ -43,7 +43,7 @@ fn digest_in_c(seq: u64) -> u64 {
     unsafe { cx_digest(seq) }
 }
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 fn start(a0: u64, log_base: u64, a2: u64) -> ! {
     hot_swap_server::start(hot_swap_contract::V2, digest_in_c, a0, log_base, a2)

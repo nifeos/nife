@@ -37,6 +37,8 @@ interfaces = [
     # The archive writer: the host composer and the device updater pack the same bytes (milestone 976 (an OS update through a slot), part 4).
     "initial_ramdisk_writer",
     "moho_partition_types",
+    # The part of a disk a block server may touch, shared by the disk drivers.
+    "partition_window",
     # `file_allocation_table` lives in the repository `partsfoundry/file_allocation_table` and is not
     # listed here; the system installer and xtask link it by revision.
     "grant_plan",
@@ -54,4 +56,7 @@ interfaces = [
     # driver component both link it (milestone 857 (crates released on their own)).
     "driver_process_contract",
     "system_log_contract",
+    # The coverage marker, dump start word and profile file-name grammar shared by the kernel,
+    # EL0 programs and `xtask`.
+    "coverage_wire",
 ]

@@ -173,6 +173,8 @@ pub fn configure_thread_control_block_joining(
             return Err(moho_abi::Error::WrongState); // only an unconfigured embryo joins
         }
         let bound = super::process::join(sched, tid, pid)?;
+        #[cfg(feature = "coverage")]
+        super::process::record_first_entry(sched, pid, entry, user_sp);
         let t = sched
             .threads
             .get_mut(tid)

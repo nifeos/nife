@@ -88,7 +88,7 @@ const _: () = assert!(
 /// The same net `components/src/timetable.rs` keeps, for the same reason.
 const ATTEMPTS: usize = 1024;
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 /// Build and start the timetable, then hold it until it dies.
 ///

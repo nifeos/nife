@@ -48,7 +48,7 @@ fn store(off: usize, v: u64) {
     WINDOW.write_volatile(off as u64, v);
 }
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 fn start(_x0: u64, _x1: u64, _x2: u64) -> ! {
     let mut beats: u64 = 0;

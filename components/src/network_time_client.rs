@@ -99,7 +99,7 @@ const PAGE_FRAME_VA: u64 = moho_abi::layout::PAIR_PAGES
 // mapped one page read/write at PAGE_FRAME_VA before any access through `SHARED_FRAME` (milestone 139 (drive the unsafe count down)).
 static SHARED_FRAME: Frame = unsafe { Frame::new(PAGE_FRAME_VA) };
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 /// `a0` is the server's IPv4 packed big-endian, `a1` its UDP port.
 fn start(server_ip: u64, server_port: u64, _arg2: u64) -> ! {

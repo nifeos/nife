@@ -11,7 +11,17 @@ use std::path::Path;
 fn main() {
     let manifest_dir = std::env::var("CARGO_MANIFEST_DIR").unwrap();
     link_el0();
+    forward_program_coverage_directory();
     carry_jh7110_entropy_identity(Path::new(&manifest_dir));
+}
+
+/// Forward `NIFE_PROGRAM_COVERAGE_DIRECTORY` to the programs as `option_env!` sees it, only when
+/// it is set: an unset variable must stay `None` so an ordinary build carries no host path.
+fn forward_program_coverage_directory() {
+    println!("cargo::rerun-if-env-changed=NIFE_PROGRAM_COVERAGE_DIRECTORY");
+    if let Ok(directory) = std::env::var("NIFE_PROGRAM_COVERAGE_DIRECTORY") {
+        println!("cargo::rustc-env=NIFE_PROGRAM_COVERAGE_DIRECTORY={directory}");
+    }
 }
 
 /// Point the linker at the shared EL0 script and keep the output an ELF.
@@ -22,6 +32,10 @@ fn main() {
 /// `user_mode_runtime`'s build script puts it on the search path.
 fn link_el0() {
     println!("cargo::rustc-link-arg-bins=-Tlink.ld");
+    if std::env::var_os("CARGO_FEATURE_COVERAGE").is_some() {
+        // `crates/program_coverage/coverage.ld` places the LLVM coverage sections before `.bss`.
+        println!("cargo::rustc-link-arg-bins=-Tcoverage.ld");
+    }
 
     // Keep the ELF an ELF. The kernel's loader wants program headers, not a flat blob.
     println!("cargo::rustc-link-arg-bins=--build-id=none");

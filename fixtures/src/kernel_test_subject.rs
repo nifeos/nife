@@ -75,7 +75,7 @@ const READ_KERNEL: u64 = 1;
 /// because there is nothing there.
 const BUILD_WITH_NOTHING: u64 = 2;
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 fn start(role: u64, addr: u64, _arg2: u64) -> ! {
     match role {

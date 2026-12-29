@@ -109,7 +109,7 @@ moho_abi::carry_interfaces!(&[
     },
 ]);
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 fn start(fmt: u64, offset_minutes: u64, provenance: u64) -> ! {
     // **Is there a second stream to write to?** Probed once, before anything is said, because every

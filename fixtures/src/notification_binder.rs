@@ -27,7 +27,7 @@ const MYSELF: u64 = 1;
 const ENDPOINT: u64 = 2;
 const REPORT: u64 = 3;
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 fn start(_arg0: u64, _arg1: u64, _arg2: u64) -> ! {
     let n = retype_into_kernel_object(MEMORY_REGION, moho_abi::object_type::NOTIFICATION);

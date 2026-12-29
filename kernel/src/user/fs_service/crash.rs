@@ -127,6 +127,7 @@ pub fn start_crash(
         FsServer {
             slot: disk.slots().0,
             blk_ep,
+            blk_badge: 0,
             blk_shared,
             file_ep,
             file_shared,
@@ -185,6 +186,7 @@ pub fn recover_crash(
         FsServer {
             slot: disk.slots().1,
             blk_ep: blk_ep.load(Ordering::Relaxed),
+            blk_badge: 0,
             blk_shared: blk_shared.load(Ordering::Relaxed),
             file_ep,
             file_shared,

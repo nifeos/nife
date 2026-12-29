@@ -16,7 +16,7 @@
 #![allow(missing_docs)]
 #![no_main]
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 fn start(_a0: u64, _a1: u64, _a2: u64) -> ! {
     user_mode_runtime::trap();

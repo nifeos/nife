@@ -108,7 +108,7 @@ static mut DISC: LineEditor = LineEditor::new();
 static mut LINE_QUEUE: LineQueue = LineQueue::new();
 static mut RAW_QUEUE: RawQueue = RawQueue::new();
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 fn start(mode: u64, control: u64, start: u64) -> ! {
     // A raw pointer first, then one dereference: taking `&mut DISC` directly is what

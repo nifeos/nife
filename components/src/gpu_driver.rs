@@ -507,7 +507,7 @@ fn run_backing_escape(direct_memory_access_phys: u64, victim: u64) -> ! {
     exit();
 }
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 fn start(arg0: u64, _arg1: u64, arg2: u64) -> ! {
     // A direct grant's device handoff record names the role.
