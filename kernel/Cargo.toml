@@ -142,7 +142,7 @@ file_system_fixture = { version = "0.1.0", git = "https://github.com/nifeos/file
 # for its register names only: the self-test hand-over reads the status bit that says a 256-bit
 # result is ready, and `entropy_service` maps the window those registers live in. Finding the TRNG
 # in the device tree is `machine_discovery`'s.
-jh7110_entropy = { version = "0.3.0-pre.4", git = "https://github.com/partsfoundry/jh7110_entropy", tag = "v0.3.0-pre.4" }
+jh7110_entropy = { version = "0.3.0-pre.5", git = "https://github.com/partsfoundry/jh7110_entropy", tag = "v0.3.0-pre.5" }
 
 # The JH7110's clock and reset generator (milestone 220), for `drivers::jh7110_clock_and_reset` and for
 # `memory::initialize`'s discovery of the controller's window. Pure logic; the volatile half is the
