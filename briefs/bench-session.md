@@ -93,16 +93,16 @@ if the same tree does not reproduce it here (fatal risk 5). In a fresh worktree 
 
 ## Step 3: serve, watch, then ask for power
 
-With the maintainer's go:
+With the maintainer's go (run `sudo -v` first, because a background `sudo` cannot ask for a
+password):
 
-    lsof -i UDP:69; lsof /dev/ttyACM*                       # both must be free
-    sudo script/board-netboot                                 # from the worktree, backgrounded
+    sudo lsof -i UDP:69; lsof /dev/ttyACM*                  # both must be free
+    sudo script/board-netboot                               # from the worktree, backgrounded
     script/board-console --port /dev/ttyACM<id> --board radon \
         --for <duration> --until none --log <worktree>/target/bench/radon-<what>-<UTC stamp>.log
 
-Start both with `nohup ... &` so they outlive the lane itself, not only one tool call. Run
-`sudo -v` first, because a background `sudo` cannot ask for a password. On 2026-09-25 the lane was
-stopped twice by usage limits during an 8-hour soak, and the detached
+Start both with `nohup ... &` so they outlive the lane itself, not only one tool call. On
+2026-09-25 the lane was stopped twice by usage limits during an 8-hour soak, and the detached
 watcher logged straight through both. Write the log under your own worktree's `target/`: not the
 main checkout's (the maintainer may delete it), not a session scratch directory (it goes when the
 session does), and not `bench/` (the log needs cleaning first, step 6). Start the console before power, so the boot is captured. An empty log
