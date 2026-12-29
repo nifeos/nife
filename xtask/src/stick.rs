@@ -226,9 +226,7 @@ fn build_label() -> String {
 fn download_name(triple: &str) -> String {
     let cpu = triple.split('-').next().unwrap_or("unknown");
     let cpu = if cpu == "aarch64" { "arm64" } else { cpu };
-    let (operating_system, suffix) = if triple.contains("apple") {
-        ("macos", "")
-    } else if triple.contains("windows") {
+    let (operating_system, suffix) = if triple.contains("windows") {
         ("windows", ".exe")
     } else if triple.contains("linux") {
         ("linux", "")
@@ -332,30 +330,8 @@ pub(super) fn stick() -> bool {
 
     let label = build_label();
     let mut ok = true;
-    let mut apple = Vec::new();
     for triple in &hosts {
-        match build_program(triple, &label) {
-            Some(path) if triple.contains("apple") => apple.push(path),
-            Some(_) => {}
-            None => ok = false,
-        }
-    }
-    // Both macOS builds present: one universal binary is the download, the way a Mac app ships.
-    if apple.len() == 2 {
-        let universal = workspace_root().join("target/stick-maker/stick_maker-macos");
-        let status = Command::new("lipo")
-            .arg("-create")
-            .args(&apple)
-            .arg("-output")
-            .arg(&universal)
-            .status();
-        if status.is_ok_and(|s| s.success()) {
-            eprintln!(
-                "stick: {} (universal: arm64 and x86_64)",
-                universal.display()
-            );
-        } else {
-            eprintln!("stick: lipo could not join the two macOS builds");
+        if build_program(triple, &label).is_none() {
             ok = false;
         }
     }
@@ -553,14 +529,6 @@ mod tests {
 
     #[test]
     fn downloads_are_named_by_operating_system_and_cpu() {
-        assert_eq!(
-            download_name("aarch64-apple-darwin"),
-            "stick_maker-macos-arm64"
-        );
-        assert_eq!(
-            download_name("x86_64-apple-darwin"),
-            "stick_maker-macos-x86_64"
-        );
         assert_eq!(
             download_name("x86_64-unknown-linux-musl"),
             "stick_maker-linux-x86_64"

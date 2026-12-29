@@ -19,13 +19,9 @@ pub mod cli;
 pub mod disk;
 pub mod host;
 pub mod payload;
-pub mod plist;
 pub mod write;
 
-#[cfg(any(target_os = "macos", test))]
-pub mod macos;
-
-#[cfg(any(target_os = "linux", all(test, unix)))]
+#[cfg(target_os = "linux")]
 pub mod linux;
 
 pub mod windows;
