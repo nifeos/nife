@@ -16,9 +16,7 @@ use crate::archive::{
 use crate::board::{open_capture, parse_duration};
 use crate::disk::mkdisk;
 use crate::host::workspace_root;
-use crate::{
-    RELEASE, RISCV64_TARGET, TARGET, X86_TARGET, cargo_profiled, maybe_hvf, profile_dir, user,
-};
+use crate::{RELEASE, RISCV64_TARGET, TARGET, X86_TARGET, cargo_profiled, profile_dir, user};
 
 /// **The QEMU rehearsal of milestone 168's multi-tasking workload sweep.** Boot a
 /// `--features job_mix` kernel, echo its lines, stop when it says it is done, and kill it.
@@ -26,7 +24,7 @@ use crate::{
 /// Returns `script/board-console`'s exit statuses, judged by `serial_console` (milestone 324 (the
 /// bench console cannot speak to any of the three boards), part 2), so a sweep that wedges
 /// mid-subrun ends with status 2 rather than hanging. This is a rehearsal, not the measurement: TCG
-/// models no caches and HVF puts the host scheduler under every guest thread, so the number
+/// models no caches, so the number
 /// DECISIONS §96 (process kernel or event kernel, and how to decide it) waits for is taken on radon
 /// by `nifeos/record:notes/job-mix.md`'s procedure. It proves the workload runs, the sweep completes and the
 /// output has the shape the bench evening reads. See `script/job-mix`.
@@ -56,10 +54,8 @@ pub(crate) fn job_mix_sweep() -> ExitCode {
         // An emulator has no firmware prologue to climb; see `boot_check`'s note.
         board: &serial_console::board::EMULATOR,
     };
-    // `--hvf` and `--release` (for the HVF cross-check in nifeos/record:notes/job-mix.md): the
-    // two flags the tree already spells this way, `run`'s and `bench`'s, rather than new ones. HVF
-    // is aarch64 on an Apple host only, and release is what `script/board-image` builds for radon,
-    // so the cross-check runs the optimisation level the board does.
+    // `--release` is what `script/board-image` builds for radon, so the rehearsal runs the same
+    // optimisation level the board does.
     //
     // `--lock-wait` (2026-10-04, fatal risk 4; provisional): build `--features lock_wait`, the job
     // mix plus kernel/src/lock_wait.rs's count of contended lock acquisitions, which prints
@@ -67,28 +63,20 @@ pub(crate) fn job_mix_sweep() -> ExitCode {
     // script's flags are.
     let run = match RunArgs::parse(
         "job-mix",
-        &["--hvf", "--lock-wait", "--release"],
+        &["--lock-wait", "--release"],
         "usage: cargo xtask job-mix [--arch aarch64|riscv64|x86_64] [--smp <n>] \
-         [--hvf] [--release] [--for <duration>] [--quiet-after <duration>] \
+         [--release] [--for <duration>] [--quiet-after <duration>] \
          [--log <file>]",
         policy,
     ) {
         Ok(run) => run,
         Err(code) => return code,
     };
-    let (hvf, lock_wait) = (run.has("--hvf"), run.has("--lock-wait"));
+    let lock_wait = run.has("--lock-wait");
     if run.has("--release") {
         RELEASE.store(true, Ordering::Relaxed);
     }
     let arch = run.arch.as_str();
-
-    if hvf && arch != "aarch64" {
-        eprintln!("job-mix: --hvf runs the Apple core, so it is aarch64 only");
-        return ExitCode::from(4);
-    }
-    if hvf {
-        maybe_hvf();
-    }
 
     let Some((target, runner, initial_ramdisk)) = kernel_leg("job-mix", arch) else {
         return ExitCode::from(4);
@@ -173,8 +161,8 @@ fn report_sweep(session: &serial_console::watch::Session, log_path: &std::path::
     // Said on every clean run, on purpose, for `soak_test`'s reason: this is the sentence that gets
     // dropped when a number is quoted.
     eprintln!(
-        "job-mix: these magnitudes are NOT the measurement. TCG models no cache and HVF puts a \
-         host scheduler under every guest thread; DECISIONS \u{a7}96's number is taken on radon."
+        "job-mix: these magnitudes are NOT the measurement. TCG models no cache; DECISIONS \
+         \u{a7}96's number is taken on radon."
     );
 }
 

@@ -44,7 +44,6 @@ body:
       description: The boundaries are not the same under emulation as on a board.
       options:
         - "script/test (QEMU)"
-        - "script/test --hvf (Apple Silicon, physical core)"
         - "script/console or script/server"
         - "On real hardware"
         - "Host crate tests only (cargo test)"

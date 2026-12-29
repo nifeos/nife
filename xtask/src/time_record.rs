@@ -31,10 +31,8 @@
 
 //! # BUGS
 //!
-//! - **Under `--hvf` nothing is recorded.** That leg reads its own transcript (`hvf_kernel_leg`)
-//!   and never runs in CI.
-//! - **A filtered run (`--test`) is not recorded either**, apart from x86_64's one-test root-port
-//!   boot, part of every unfiltered run. The person chasing one test has the figure on screen.
+//! - **A filtered run (`--test`) is not recorded**, apart from x86_64's one-test root-port boot,
+//!   part of every unfiltered run. The person chasing one test has the figure on screen.
 //! - **The phases are host wall time on a shared runner**, so one run is a premise check and not a
 //!   baseline. Milestone 808's daily record takes medians.
 //! - **`build` includes QEMU's start-up**, under a second against tens of seconds of cargo.
@@ -71,7 +69,6 @@ pub(crate) struct Stamped {
 /// taken".
 /// # BUGS
 /// - **`build` is not bounded**: a cold build is minutes, so only CI's `timeout-minutes` covers it.
-/// - **The `--hvf` leg is not watched.** It trusts the guest's watchdogs, by hand on a laptop.
 pub(crate) const HOST_GRACE_SECONDS: u64 = 60;
 
 /// **Where a booted image's transcript has got to**, as the host watchdog reads it.

@@ -1,4 +1,4 @@
-//! **The command line**: which subcommand runs, and the HVF choice the QEMU ones read.
+//! **The command line**: which subcommand runs.
 //!
 //! Name: provisional (lane maintainer/split-parents-to-zero, 2026-10-13 UTC).
 
@@ -11,14 +11,12 @@ pub(crate) fn main() -> ExitCode {
     let ok = match cmd.as_str() {
         "build" => build(),
         "run" => {
-            maybe_hvf();
             // Build the disk and the initial ramdisk first: the kernel boots with them, and `cargo
             // run` would not rebuild them on its own (the kernel does not depend on them in cargo).
             mkdisk() && user() && cargo(&["run", "-p", "kernel", "--target", TARGET])
         }
         "shell" => {
             // The default kernel, with the devices and fixture a person at the prompt wants.
-            maybe_hvf();
             eprintln!("--- booting nife to an interactive shell (type `help`, Ctrl-C to quit) ---");
             // A virtio-rng device (DECISIONS §120's 2026-08-26 amendment: "grant the QEMU-only
             // virtio-rng stopgap"): this is the interactive boot, not the bench boot sharing its
@@ -200,21 +198,6 @@ pub(crate) fn main() -> ExitCode {
         ExitCode::SUCCESS
     } else {
         ExitCode::FAILURE
-    }
-}
-
-/// If `--hvf` was passed, boot under Apple's Hypervisor.framework instead of TCG.
-///
-/// How the aarch64 kernel finds the initial ramdisk the runner passes as `-initrd` is in
-/// nifeos/record:notes/adding-a-program/the-archives.md.
-pub(crate) fn maybe_hvf() {
-    if std::env::args().any(|a| a == "--hvf") {
-        // SAFETY: `set_var`/`remove_var` became unsafe in edition 2024 because they race other
-        // threads. xtask is single-threaded here: this runs on the main thread before the child
-        // that reads it is spawned, and the only thread xtask ever starts (the transcript reader
-        // in swish_check_leg) copies pipe bytes into a String and never touches the environment.
-        unsafe { std::env::set_var("NIFE_ACCEL", "hvf") };
-        eprintln!("--- on the real Apple Silicon core via Hypervisor.framework ---");
     }
 }
 
