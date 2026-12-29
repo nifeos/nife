@@ -134,7 +134,7 @@ pub(crate) fn core_clock_hertz() -> Option<u64> {
             phase_locked_loop_2_post_divider_1_word: syscon(0x30),
             phase_locked_loop_2_pre_divider_word: syscon(0x34),
         });
-    converter::core_clock_hertz(phase_locked_loop_2, divider(0x40), divider(0x278))
+    converter::core_clock_hertz(phase_locked_loop_2, divider(0x40), divider(0x278)).ok()
 }
 
 /// No JH7110 outside riscv64, so no rate to read.

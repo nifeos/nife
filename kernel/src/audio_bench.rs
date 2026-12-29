@@ -104,7 +104,7 @@ pub fn run() -> ! {
 fn route_pins() {
     for store in converter::pin_routing(converter::VISIONFIVE_2_JACK) {
         let address = phys_to_virt(PhysicalMemoryAddress::new(
-            converter::PIN_MULTIPLEXER_BASE_PHYSICAL_ADDRESS + store.offset as u64,
+            converter::PIN_MULTIPLEXER_BASE_PHYSICAL_ADDRESS + store.offset() as u64,
         ))
         .get() as *mut u32;
         // SAFETY: `mmu::map_everything` maps the pin mux's first page device-typed in this build
@@ -118,7 +118,7 @@ fn route_pins() {
         };
         println!(
             "audio-bench: pin mux {:#x} {before:#010x} -> {after:#010x}",
-            store.offset
+            store.offset()
         );
     }
 }
@@ -208,7 +208,7 @@ fn play() -> &'static str {
         opened.block_frames(),
         format_args!(
             "divider {}",
-            converter::nearest_divider(w.core_clock_hertz, u64::from(WANTED_RATE_HERTZ))
+            converter::nearest_divider(w.core_clock_hertz, u64::from(WANTED_RATE_HERTZ)).get()
         )
     );
     watch::step(Step::Starting, 0);
