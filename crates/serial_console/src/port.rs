@@ -1,10 +1,11 @@
 //! **Finding the board's serial port and putting it in the right mode**, with no dependency.
 //!
 //! [`open`] opens a device under `/dev`, runs `stty` on it, then reads the speed back, in that
-//! order: opening the port resets its termios, and the setting reverts when the last holder
-//! closes. `stty(1)` stands in for a serial crate, and `O_NONBLOCK` is not used because `watch`
-//! reads on a worker thread; `nifeos/record:notes/board-console/design.md` has why, and the
-//! hazard left over.
+//! order. Linux restores a tty's saved termios at the next open unless the driver sets
+//! `TTY_DRIVER_RESET_TERMIOS` (`cdc-acm` does not), so `stty` runs after the open that may restore
+//! them and the read confirms the result. `stty(1)` stands in for a serial crate, and `O_NONBLOCK`
+//! is not used because `watch` reads on a worker thread; `nifeos/record:notes/board-console/design.md`
+//! has why, and the hazard left over.
 
 use std::fs::{File, OpenOptions};
 use std::io;

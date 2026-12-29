@@ -189,10 +189,10 @@ DEBUG_EXIT="-device isa-debug-exit,iobase=0xf4,iosize=0x04"
 #
 # **`kernel-irqchip=split` is NOT required here, and that is measured rather than inherited.** The
 # advice that pairs the two is real, and it is a KVM constraint: QEMU refuses `intremap=on` with an
-# in-kernel irqchip. A host with no KVM, so `q35` under TCG (and under HVF, which does not apply
-# to this runner) emulates the whole irqchip in the QEMU process and the check never fires. Against
-# QEMU 11.1.1, `-machine q35 -device intel-iommu,intremap=on` starts with no diagnostic, and so
-# does the same line with `kernel-irqchip=on`. A Linux host running these tests under KVM WOULD
+# in-kernel irqchip. A host with no KVM has none, so `q35` under TCG (and under HVF, which does not
+# apply to this runner) emulates the whole irqchip in the QEMU process and the check never fires.
+# Against QEMU 11.1.1, `-machine q35 -device intel-iommu,intremap=on` starts with no diagnostic,
+# and so does the same line with `kernel-irqchip=on`. A Linux host running these tests under KVM WOULD
 # need the split irqchip; this runner does not add it because adding a flag that is a no-op here
 # would be asserting a machine fact nobody on this machine can check.
 #
