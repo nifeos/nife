@@ -518,7 +518,7 @@ fn report_console_session(
         // The runbook's first triage row, said here so nobody starts by suspecting the kernel.
         eprintln!(
             "board-console: not one byte arrived. Check TX/RX are crossed, that the board has \
-             power, that the DIP switches are on QSPI, and that this is the cu.* device."
+             power, that the DIP switches are on QSPI, and that this is the ttyACM* or ttyUSB* device."
         );
     }
     eprintln!("board-console: log at {}", log_path.display());
@@ -1358,10 +1358,9 @@ mod tests {
     /// right. The sample below is a real `ip -4 -o addr show` line, rather than one written to
     /// suit the parser.
     ///
-    /// The `wg0` row is the whole reason this function exists. patagonia's default route belongs to
-    /// Tailscale, so the first version of this discovery asked the routing table and got an address
-    /// radon has no path to. The private-space filter is what drops it, and the test asserts the
-    /// drop rather than only asserting the keeps.
+    /// The `wg0` row is the whole reason this function exists: a default route can belong to
+    /// Tailscale, whose CGNAT address radon has no path to. The private-space filter drops it, and
+    /// the test asserts the drop rather than only asserting the keeps.
     #[test]
     fn the_hosts_own_local_area_network_addresses_are_read_from_ip() {
         let ip_addr = "\

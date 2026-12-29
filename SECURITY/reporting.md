@@ -2,7 +2,7 @@
 
 - The commit sha you were looking at. `main` moves.
 - Which architecture (aarch64 or riscv64) and how you ran it (`script/test`, `script/console`,
-  `--hvf`, or on a board). Several boundaries differ between the two ISAs, and one working and the
+  or on a board). Several boundaries differ between the two ISAs, and one working and the
   other not is itself a finding (DECISIONS §19 (architectural parity is a tenet)). Say if you were
   on hardware, because the boundaries are not the same there: see [the scope note](../SECURITY.md#in-scope).
 - Which boundary you believe a report crosses, in [the terms of In scope](../SECURITY.md#in-scope). "A process read another process's

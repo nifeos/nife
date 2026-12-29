@@ -4,12 +4,9 @@
  * The census's ncurses test was a throwaway program that is not kept; this is the replacement,
  * drawing the same subjects on one screen: a box and its line-drawing characters, 256-color
  * fills, a scrolling window, insert and delete in place, and a flash. It draws once, waits for
- * one key, and exits on it, so the session's one checkpoint is the drawn screen. Record it with:
- *
- *     cargo xtask vt-replay --record ncurses-test
- *
- * which compiles this file against Homebrew's ncursesw 6.6 (NIFE_NCURSES_HOME overrides the
- * prefix). Name provisional.
+ * one key, and exits on it, so the session's one checkpoint is the drawn screen. The committed
+ * `ncurses-test` recording was captured from this source; see `recordings/README.md`. Name
+ * provisional.
  */
 
 #include <ncurses.h>
