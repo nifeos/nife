@@ -436,7 +436,7 @@ echo "  $OUT/nife-initial-ramdisk.img  ($ARCHIVE_SIZE bytes, the userspace archi
 if [ "$TFTP" = yes ]; then
     echo "  $OUT/nife-network-boot.scr.uimg  (the served boot script: this archive's digests, never copied to a card)"
     echo "  boot.scr.uimg fetches the served script over the network first and falls back to the card (257)"
-    echo "  serve them:  script/board-netboot"
+    echo "  serve them:  sudo script/board-netboot"
 fi
 echo
 echo "The kernel and the archive are ONE pair. The kernel compiles in a hash of the archive it was"
@@ -534,7 +534,7 @@ It fetches the served boot script, which carries the digests of the archive serv
 write the card once and leave it in the board: a rebuild needs no new card. On the serving machine,
 in another terminal:
 
-  script/board-netboot                # serves target/board on udp/69, no sudo needed
+  sudo script/board-netboot   # serves target/board on udp/69, which Linux refuses to an ordinary user
 
 The board announces which address it will ask, before it asks:
 
