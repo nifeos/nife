@@ -110,7 +110,7 @@ const PAGE_FRAME_VA: u64 = moho_abi::layout::PAIR_PAGES
 // the first request the client makes, before any access through `SHARED_FRAME` (milestone 139 (drive the unsafe count down)).
 static SHARED_FRAME: Frame = unsafe { Frame::new(PAGE_FRAME_VA) };
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 /// `a0` selects an [`srv`] variant, `a1` is the wall-clock time in nanoseconds this server claims.
 fn start(variant: u64, claimed_nanoseconds: u64, _arg2: u64) -> ! {

@@ -49,7 +49,7 @@ pub(crate) const HEAP_MAXIMUM: u64 = 352 * 4096;
 pub(crate) static HEAP: memory_region_heap::MemoryRegionHeap =
     memory_region_heap::MemoryRegionHeap::new();
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 /// Entry role 0 is the net server; the NIC handoff roles are servers on other cards, and any other
 /// role runs a socket-contract client in the same binary (nifeos/record:notes/net.md, "One binary, one archive

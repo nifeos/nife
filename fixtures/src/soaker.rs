@@ -76,7 +76,7 @@ const ROLE_WAITER: u64 = 3;
 const PAGE_BYTES: MappedWindow =
     unsafe { MappedWindow::new(soak_page::VA, mapped_window::PAGE_BYTES) };
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 /// The soaker's entry.
 ///

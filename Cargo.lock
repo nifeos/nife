@@ -258,6 +258,7 @@ dependencies = [
  "pgrep",
  "pmap",
  "process_builder",
+ "program_coverage",
  "program_table",
  "ps",
  "screen_console",
@@ -299,6 +300,10 @@ dependencies = [
 
 [[package]]
 name = "coremark"
+version = "0.1.0"
+
+[[package]]
+name = "coverage_wire"
 version = "0.1.0"
 
 [[package]]
@@ -588,6 +593,7 @@ dependencies = [
  "painter_fixture",
  "primitive_benchmark_contract",
  "process_builder",
+ "program_coverage",
  "program_table",
  "soak_page",
  "socket_fixture",
@@ -863,6 +869,7 @@ dependencies = [
  "caretaker_start_conventions",
  "compositor",
  "coremark",
+ "coverage_wire",
  "cpu_set",
  "credential_contract",
  "designware_inter_integrated_circuit",
@@ -1287,6 +1294,15 @@ dependencies = [
  "package_archive",
  "program_table",
  "static_elf",
+]
+
+[[package]]
+name = "program_coverage"
+version = "0.1.0"
+dependencies = [
+ "coverage_wire",
+ "minicov",
+ "user_mode_runtime",
 ]
 
 [[package]]
@@ -2085,6 +2101,7 @@ dependencies = [
  "boot_slot",
  "c_program_fixture",
  "compositor",
+ "coverage_wire",
  "documentation",
  "driver_process_contract",
  "ext4_server",

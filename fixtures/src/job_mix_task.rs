@@ -323,7 +323,7 @@ fn run_job(job: u8, seed: u64, code_frame: u64) -> Result<(u64, u64), Refused> {
     Ok((value, 0))
 }
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 /// The task's entry.
 ///

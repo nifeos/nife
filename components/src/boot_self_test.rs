@@ -44,7 +44,7 @@ use user_mode_runtime::{
     send, survey, timer_arm, timer_cancel, yield_now,
 };
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 /// **The heads of this system's boot lines**, of which this program prints the verdict and the
 /// subject lines; the kernel and `serial_console` build the same heads from the same name.

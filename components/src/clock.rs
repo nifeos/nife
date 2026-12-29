@@ -53,7 +53,7 @@ const RTC_VA: u64 = driver_process_contract::clock::REGISTERS_VIRTUAL_ADDRESS;
 /// The startup report's first word, so a reader of the endpoint knows this is the clock speaking.
 const RPT_READY: u64 = driver_process_contract::clock::READY;
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 fn start(rtc_kind: u64, _a1: u64, _a2: u64) -> ! {
     // SAFETY: the wiring maps the clock page read/write at CLOCK_VA before this program runs, and

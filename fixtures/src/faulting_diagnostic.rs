@@ -17,7 +17,7 @@
 /// The declared second stream: slot 8 is `moho_abi::grant::DIAGNOSTICS_SLOT`.
 const DIAG_SLOT: u64 = moho_abi::grant::DIAGNOSTICS_SLOT;
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 fn start(_a0: u64, _a1: u64, _a2: u64) -> ! {
     let chunk = b"about to fault\n";

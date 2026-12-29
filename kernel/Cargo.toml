@@ -248,6 +248,9 @@ thread_wake_handshake = { version = "0.1.0", path = "../crates/thread_wake_hands
 # serializer behind `-C instrument-coverage`. Optional, behind `coverage`, so no shipping build links
 # it. Pinned exactly. Audit and bar: nifeos/record:notes/kernel-coverage.md.
 minicov = { version = "=0.3.9", default-features = false, optional = true }
+# The dump magic and the marker the kernel looks for in an instrumented EL0 program's segments
+# (milestone 781, part 2). Optional, behind `coverage`, like minicov.
+coverage_wire = { version = "0.1.0", path = "../crates/coverage_wire", optional = true }
 
 [build-dependencies]
 # The measured-boot digest parser, shared with the kernel proper so the manifest the build writes and
@@ -262,10 +265,11 @@ measured_boot = { version = "0.1.0", git = "https://github.com/nifeos/measured_b
 soak_page = { version = "0.1.0", path = "../crates/soak_page" }
 
 [features]
-# Instrumented test image: counters dumped through semihosting at exit. Built by `cargo xtask
-# coverage` with `-C instrument-coverage` and never by any gate. aarch64 only so far. Name
-# provisional. See kernel/src/coverage.rs.
-coverage = ["dep:minicov"]
+# Instrumented test image: the kernel marks every instrumented EL0 program and dumps its own and
+# their counters through semihosting at the end of the boot. Built by `cargo xtask coverage` with
+# `-C instrument-coverage` and never by any gate. aarch64 only so far. Name provisional. See
+# kernel/src/coverage.rs.
+coverage = ["dep:minicov", "dep:coverage_wire"]
 # **This kernel is the system-test image's** (milestone 609 (the system tests leave the kernel
 # crate)). Only `system_tests/` turns it on. It makes the boot a test boot, the way `cfg(test)` does
 # for `cargo test -p kernel`, exposes `system_test_access` (lib.rs), and calls the suite that crate

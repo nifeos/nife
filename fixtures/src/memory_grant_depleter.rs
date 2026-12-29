@@ -53,7 +53,7 @@ const SPEND_BASE: u64 = moho_abi::layout::RUNTIME_WINDOWS
     .start()
     .get();
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 fn start(_x0: u64, _x1: u64, _x2: u64) -> ! {
     let mut mapped: u64 = 0;

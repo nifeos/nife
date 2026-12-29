@@ -134,7 +134,7 @@ const SHARES: [Share; 3] = [
 const IMPOSTOR: &[u8] = b"impostor";
 const IMPOSTOR_SECRET: &[u8] = b"let me in";
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 fn start(role: u64, _a1: u64, _a2: u64) -> ! {
     match role {

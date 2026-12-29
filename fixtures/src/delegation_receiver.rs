@@ -24,7 +24,7 @@ const CHANNEL: u64 = 0;
 const REPORT: u64 = 1;
 const LOOPBACK: u64 = 2;
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 fn start(_arg0: u64, _arg1: u64, _arg2: u64) -> ! {
     // Receive the delegated capability. It lands in a fresh slot of our own capability table;

@@ -55,6 +55,10 @@ pub(super) struct ProcessPage {
     ///
     /// Name: provisional, minted 2026-12-09 (UTC) by lane fix/process-lifecycle-refusals.
     thread_pages_to_give_back: u16,
+    /// **The first member's entry and stack pointer for the coverage dump**, recorded once when
+    /// its entry is configured. Provisional field name.
+    #[cfg(feature = "coverage")]
+    first_entry: Option<(u64, u64)>,
 }
 
 /// Where the shared table lives in the page.
@@ -109,6 +113,8 @@ pub fn create_process_from(region: u64, space: u64) -> Result<ProcessId, moho_ab
                 ended: false,
                 ended_by: [0; 3],
                 thread_pages_to_give_back: 0,
+                #[cfg(feature = "coverage")]
+                first_entry: None,
             });
             crate::thread::write_empty_capability_table(table_at(phys).cast_mut());
         }
@@ -208,6 +214,33 @@ pub(super) fn join(
     }
     process.members += 1;
     Ok(space)
+}
+
+/// **Remember the first member's entry and stack pointer for the coverage dump**, only while the
+/// process has one member and has none recorded yet. Provisional name.
+///
+/// Name: provisional, minted 2026-12-27 (UTC) by lane/5360-el0-program-coverage.
+#[cfg(feature = "coverage")]
+pub(super) fn record_first_entry(
+    sched: &IpcTables,
+    pid: ProcessId,
+    entry: memory_address_kinds::VirtualCpuAddress,
+    user_sp: memory_address_kinds::VirtualCpuAddress,
+) {
+    if let Some(process) = process_of(sched, pid)
+        && process.members == 1
+        && process.first_entry.is_none()
+    {
+        process.first_entry = Some((entry.get(), user_sp.get()));
+    }
+}
+
+/// **The first member's entry and stack pointer**, when one was recorded. Provisional name.
+///
+/// Name: provisional, minted 2026-12-27 (UTC) by lane/5360-el0-program-coverage.
+#[cfg(feature = "coverage")]
+pub(super) fn first_entry_of(sched: &IpcTables, pid: ProcessId) -> Option<(u64, u64)> {
+    process_of(sched, pid).and_then(|process| process.first_entry)
 }
 
 /// The registry's name for `pid`'s space, while the process may still be joined: what a joining
@@ -540,6 +573,7 @@ pub(super) fn reap_corpse(guard: super::InterProcessCommunicationTablesGuard<'_>
 
 /// [`reap_corpse`], calling `between` after `prev` has left its process and `IPC_TABLES` has been
 /// released, and before `prev` leaves the thread table: where a test stages another core's work.
+/// A coverage dump thread borrows its program's space and leaves the registry entry alone.
 fn reap_corpse_around(
     mut guard: super::InterProcessCommunicationTablesGuard<'_>,
     prev: ThreadId,
@@ -561,6 +595,13 @@ fn reap_corpse_around(
     } else {
         space.map(|bound| bound.name())
     };
+    #[cfg(feature = "coverage")]
+    let space = space.filter(|_| {
+        sched
+            .threads
+            .get(prev)
+            .is_none_or(|t| t.releases_space_on_reap)
+    });
     drop(guard);
     between();
 

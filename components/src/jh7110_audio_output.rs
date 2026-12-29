@@ -120,7 +120,7 @@ struct Driver {
 /// The channel did not read idle within `IDLE_WAIT_MICROSECONDS` of its disable.
 struct StillRunning;
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 fn start(arg0: u64, arg1: u64, _arg2: u64) -> ! {
     let Some(handoff) = Handoff::unpack([arg0, arg1]) else {

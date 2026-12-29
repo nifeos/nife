@@ -1,0 +1,20 @@
+[package]
+name = "program_coverage"
+version = "0.1.0"
+edition = "2024"
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+# The runtime's `ProgramEntry` trait and `exit`, which every program already links.
+user_mode_runtime = { version = "0.1.0", git = "https://github.com/nifeos/user_mode_runtime", rev = "320b51ef48315adacb82cfd2443e8229566aaaf1" }
+coverage_wire = { version = "0.1.0", path = "../coverage_wire", optional = true }
+minicov = { version = "=0.3.9", default-features = false, optional = true }
+
+[features]
+# Arms the coverage marker, the EL0 dump and the LLVM profiling runtime. Only `build_programs`
+# under coverage enables it (lane/5360-el0-program-coverage). Feature name provisional.
+coverage = ["dep:coverage_wire", "dep:minicov"]

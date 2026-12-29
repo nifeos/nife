@@ -185,6 +185,8 @@ pub fn user_address_space_create(region: u64) -> Result<u64, moho_abi::Error> {
         thread_pages_made: 0,
         thread_pages_in_use: 0,
         live: false,
+        #[cfg(feature = "coverage")]
+        instrumented: false,
     };
 
     // No timebase page either: the userspace loader (`process_builder::build_child_space`)
@@ -353,6 +355,32 @@ pub(crate) fn give_back_thread_page(name: u64, slot: u8) {
     }
 }
 
+/// **Whether the space `name` carries an instrumented image**: false when the name does not
+/// resolve, else the marker flag `map_segments_in_band` recorded. Provisional name.
+///
+/// Name: provisional, minted 2026-12-27 (UTC) by lane/5360-el0-program-coverage.
+#[cfg(feature = "coverage")]
+pub(crate) fn space_is_instrumented(name: u64) -> bool {
+    USER_SPACES
+        .lock()
+        .get(space_entry(name))
+        .is_some_and(|entry| entry.space.instrumented)
+}
+
+/// **A copy of the bound space `name`, for a dump thread to borrow**, or `None` when the name does
+/// not resolve or the space has no holder. Provisional name.
+///
+/// Name: provisional, minted 2026-12-27 (UTC) by lane/5360-el0-program-coverage.
+#[cfg(feature = "coverage")]
+pub(crate) fn bound_space_copy(name: u64) -> Option<BoundSpace> {
+    let spaces = USER_SPACES.lock();
+    let entry = spaces.get(space_entry(name))?;
+    entry
+        .bound
+        .is_some()
+        .then(|| BoundSpace::of(name, &entry.space))
+}
+
 /// **Put a space the kernel built into the registry, already bound to `tid`** (`sched::adopt_address_space`'s
 /// half, §249; name provisional), and return the copy the thread keeps.
 ///
@@ -478,6 +506,8 @@ mod tests {
                 thread_pages_made: 0,
                 thread_pages_in_use: 0,
                 live: false,
+                #[cfg(feature = "coverage")]
+                instrumented: false,
             },
             bound: None,
         }
