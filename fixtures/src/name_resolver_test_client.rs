@@ -68,7 +68,7 @@ const RESOLVER_PAGE: MappedWindow = unsafe { MappedWindow::new(RESOLVER_VA, PAGE
 // SAFETY: as above.
 const SOCKET_PAGE: MappedWindow = unsafe { MappedWindow::new(SOCKET_VA, PAGE_BYTES) };
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 fn start(mode: u64, _a1: u64, _a2: u64) -> ! {
     // A page the resolver refuses (no grant for this badge) is deleted on its side; this client

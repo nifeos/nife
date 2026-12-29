@@ -3,7 +3,7 @@ Falsifies `system_tests::user::elf_loader_tests::a_real_elf_from_the_initial_ram
 Architecture: x86_64
 
 The defect is a program entered without the stack its ABI promises: `image_self_checker` writes
-its own `extern "C" fn _start` instead of `user_mode_runtime::program_entry!`. The kernel enters
+its own `extern "C" fn _start` instead of `program_coverage::program_entry!`. The kernel enters
 with `rsp % 16 == 0`, the psABI expects 8, and `loaded_image_check`'s alignment check traps before
 the program's system_call. aarch64 and riscv64 push nothing on a call, so the same edit is harmless
 there and this record names x86_64 alone.
@@ -16,7 +16,7 @@ index ec952cd45..934ae8605 100644
  #![allow(missing_docs)]
  #![no_main]
  
--user_mode_runtime::program_entry!(start);
+-program_coverage::program_entry!(start);
 -
 -fn start(_arg0: u64, _arg1: u64, _arg2: u64) -> ! {
 +#[unsafe(no_mangle)]

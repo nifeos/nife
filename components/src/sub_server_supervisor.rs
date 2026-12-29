@@ -44,7 +44,7 @@ const REPORT: u64 = 1; // WRITE: what we saw and what we decided
 /// broken child does not spin the machine.
 const MAXIMUM_RESTARTS: u64 = 2;
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 fn start(_a0: u64, _a1: u64, _a2: u64) -> ! {
     // SAFETY: root_supervisor copied its plan page in at PLAN_VIRTUAL_ADDRESS, read-only, for our

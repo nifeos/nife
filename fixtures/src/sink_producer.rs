@@ -42,7 +42,7 @@ use user_mode_runtime::{exit, send};
 /// Slot 0: the pipe into the consumer.
 const OUTPUT: u64 = 0;
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 fn start(_a0: u64, _a1: u64, _a2: u64) -> ! {
     let payload = [b'x'; moho_abi::byte_sink::MAXIMUM_INLINE_BYTES];

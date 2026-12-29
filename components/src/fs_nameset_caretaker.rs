@@ -344,7 +344,7 @@ fn list(set: &[u8], cursor: usize) -> i64 {
     off as i64
 }
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 fn start(name_lo: u64, name_hi: u64, spec: u64) -> ! {
     // **Copy the grant page before anything else runs.** It arrives read-only, and this process

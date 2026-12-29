@@ -32,7 +32,7 @@
 // a crate, so this file needs no dead-code allow under §38 (a suppression is scoped to an item
 // and carries a reason).
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 /// `a0` says whether the operator endowed us with a device, and `a1` where our entries start in the
 /// shared witness page. Both come from the operator, because both are facts about the wiring rather

@@ -151,7 +151,7 @@ moho_abi::carry_interfaces!(&[
     },
 ]);
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 fn start(role: u64, _a1: u64, _a2: u64) -> ! {
     // The shared page is a `PageFrame` we hold, mapped here out of our own budget (milestone 108).

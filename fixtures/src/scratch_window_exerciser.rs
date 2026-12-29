@@ -136,7 +136,7 @@ fn forge(out: &mut [u8; EHDR + 2 * PHDR + BODY]) {
 /// `PROGENITOR_STACK_PAGES`, for the same reason: it builds whole ELFs.
 const EXTRA_STACK_PAGES: u64 = 7;
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 fn start(_arg0: u64, _arg1: u64, _arg2: u64) -> ! {
     // Before anything deep runs. Retyped from the budget ahead of every carve, so they sit under

@@ -57,7 +57,7 @@ struct Wiring {
     log_page_frame: u64,
 }
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 fn start(role: u64, initial_ramdisk_len: u64, _a2: u64) -> ! {
     // SAFETY: forwarded from user_mode_runtime::initial_ramdisk::bytes's own contract.

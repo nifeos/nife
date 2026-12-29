@@ -24,7 +24,7 @@ use user_mode_runtime::{counter_hertz, counter_ticks, exit, send};
 /// The endpoint init grants us (slot 0): we SEND `[crc, ticks, freq]` here, then exit.
 const RESULT: u64 = 0;
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 fn start(_x0: u64, _x1: u64, _x2: u64) -> ! {
     let start = counter_ticks();

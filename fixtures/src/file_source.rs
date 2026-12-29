@@ -86,7 +86,7 @@ fn fs_call(w0: u64, w1: u64) -> i64 {
     call(FS, w0, w1).0 as i64
 }
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 /// Open what `file_sink` wrote and stream it out over the sink contract, so the bytes that reach the
 /// test have been through a real filesystem and back.

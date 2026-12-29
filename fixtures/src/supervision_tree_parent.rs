@@ -42,7 +42,7 @@ const CRASHER_INSTANCE_PAGES: u64 = 48;
 /// pages back; every restart the supervisor's limit allows fits in this.
 const CRASHER_BUDGET_PAGES: u64 = CRASHER_INSTANCE_PAGES + 32;
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 fn start(_a0: u64, initial_ramdisk_len: u64, _a2: u64) -> ! {
     // SAFETY: forwarded from user_mode_runtime::initial_ramdisk::bytes's own contract.

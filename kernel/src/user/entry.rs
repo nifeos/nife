@@ -422,6 +422,9 @@ fn enter_at(entry: u64, arg0: u64, arg1: u64, arg2: u64) -> ! {
 /// because a callee or a trap builds below it. Both are asserted. See nifeos/record:notes/userspace.md and
 /// nifeos/record:notes/riscv-port.md.
 fn enter_frame(entry: u64, user_sp: u64, args: [u64; 4]) -> ! {
+    #[cfg(feature = "coverage")]
+    crate::sched::record_current_entry(entry, user_sp);
+
     // Not a local: `enter_userspace` does `mov sp, x0`, and the next trap's `SAVE_CONTEXT` rebuilds
     // the frame at exactly this address, so it must be writable stack, never `.rodata`.
     let top = crate::sched::current_kernel_stack_top()

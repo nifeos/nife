@@ -131,7 +131,7 @@ impl Echo {
     }
 }
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 fn start(arm: u64, _a1: u64, _a2: u64) -> ! {
     match arm {
