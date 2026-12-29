@@ -12,7 +12,7 @@
 # the file name the board's network-first boot script asks for (nife-vf2.img) and a placeholder
 # beside it under the archive's name, because that script falls back to the card unless both
 # transfers succeed. The payload ignores the placeholder. Serve the directory with
-# `script/board-netboot --root target/jh7110-clock-board-check/serve`.
+# `sudo script/board-netboot --root target/jh7110-clock-board-check/serve`.
 #
 # --crate-commit clones partsfoundry/jh7110_clock_and_reset at that commit under target/ and builds
 # against the clone through a one-build `[patch]`. Cargo rewrites Cargo.lock during that build (it
@@ -122,4 +122,4 @@ printf 'jh7110_clock board check: a placeholder so the boot script takes both fi
 if command -v shasum >/dev/null 2>&1; then SUM="$(shasum -a 256 "$IMG")"; else SUM="$(sha256sum "$IMG")"; fi
 echo "build.sh: crate commit $RESOLVED"
 echo "build.sh: payload $SUM"
-echo "build.sh: serve it with: script/board-netboot --root $OUT/serve"
+echo "build.sh: serve it with: sudo script/board-netboot --root $OUT/serve"

@@ -9,8 +9,9 @@
 #
 #   * `ci.yml` said of `script/icount` "it is not in script/test and it is not in script/gates".
 #     It had been in `script/gates` since milestone 62.
-#   * `notes/scripts.md` listed `gates` as "`script/fmt --check`, `script/lint`, `script/test`",
-#     three milestones after `image-permissions`, `icount` and `swish-check` joined it.
+#   * `notes/scripts.md` listed `gates` as "`script/fmt --check`, `script/lint`, `script/test`,
+#     then `script/test --hvf`", three milestones after `image-permissions`, `icount` and
+#     `swish-check` joined it.
 #   * `CONTRIBUTING.md` and `.github/pull_request_template.md` both said "the five checks". There
 #     were six, and `script/gates` itself printed six names on every run.
 #

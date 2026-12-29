@@ -602,7 +602,8 @@ impl ScanoutReferee {
         // SAFETY: `set_var`/`remove_var` became unsafe in edition 2024 because they race other
         // threads. xtask is single-threaded here: this runs on the main thread before the child
         // that reads it is spawned, and the threads xtask ever starts (the transcript reader in
-        // swish_check_leg) copy pipe bytes and poll a socket, and neither touches the environment.
+        // swish_check_leg, and this referee's driver in watch_the_scanout) copy pipe bytes and
+        // poll a socket, and neither touches the environment.
         unsafe { std::env::set_var("NIFE_GPU_MON", &sock) };
 
         Self {
