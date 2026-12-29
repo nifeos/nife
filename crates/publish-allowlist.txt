@@ -7,6 +7,7 @@
 # what keeps the file honest while the crates are here.
 capability_table
 device_tree_blob
+domain_name_stub_resolver
 file_allocation_table
 generational_table
 intrusive_queue
