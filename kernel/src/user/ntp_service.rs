@@ -5,6 +5,8 @@
 //! `an_ntp_client_holds_no_writable_clock_page` tests the client's real capability set. Do not grow
 //! a second list of grants here. See nifeos/record:notes/ntp.md.
 
+use memory_address_kinds::PhysicalMemoryAddress;
+
 use super::*;
 use crate::capability_object::{
     Rights, memory_region_capability, memory_region_lending_capability, rendezvous_capability,
@@ -80,14 +82,13 @@ pub struct Server {
 fn stack_pages() -> [Mapping; STACK_PAGES as usize] {
     let mut maps = [Mapping {
         va: 0,
-        phys: 0,
+        phys: PhysicalMemoryAddress::new(0),
         flags: Flags::user_data(),
     }; STACK_PAGES as usize];
     for (k, m) in maps.iter_mut().enumerate() {
         let phys = crate::memory::alloc_zeroed()
             .expect("no frame for a network time program's stack")
-            .physical_address()
-            .get();
+            .physical_address();
         m.va = USER_STACK_VA - (k as u64 + 1) * FRAME_BYTES;
         m.phys = phys;
     }

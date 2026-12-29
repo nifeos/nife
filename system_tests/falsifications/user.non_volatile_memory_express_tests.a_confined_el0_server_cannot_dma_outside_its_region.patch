@@ -27,7 +27,7 @@ diff --git a/kernel/src/user/non_volatile_memory_express_service.rs b/kernel/src
      // replayable falsification inserts a store of `victim` into `ESCAPE_TARGET` right here, which
      // widens the domain to cover it; that one line is the whole patch.
 +    crate::non_volatile_memory_express::ESCAPE_TARGET
-+        .store(victim, core::sync::atomic::Ordering::Relaxed);
++        .store(victim.get(), core::sync::atomic::Ordering::Relaxed);
      let found = crate::non_volatile_memory_express::find_and_confine().ok()?;
      let rid = found.rid;
      let scope = crate::iommu::scope_of(rid);

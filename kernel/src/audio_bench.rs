@@ -158,9 +158,11 @@ fn started(image: &'static [u8]) -> Result<service::Wiring, &'static str> {
     };
     println!(
         "audio-bench: core clock {} Hz, DMA region {:#x}, transfer region {:#x}",
-        w.core_clock_hertz, w.region_phys, w.transfer_phys
+        w.core_clock_hertz,
+        w.region_phys.get(),
+        w.transfer_phys.get()
     );
-    watch::driver_started(w.region_phys);
+    watch::driver_started(w.region_phys.get());
     let ready = crate::sched::ipc_receive(w.ready);
     if ready[0] != caretaker_start_conventions::READY {
         println!(
@@ -221,7 +223,7 @@ fn play() -> &'static str {
     // thread now is; the direct map covers them, and the driver reads them only inside a WRITE.
     let transfer = unsafe {
         core::slice::from_raw_parts_mut(
-            phys_to_virt(PhysicalMemoryAddress::new(w.transfer_phys)).get() as *mut u32,
+            phys_to_virt(w.transfer_phys).get() as *mut u32,
             audio::TRANSFER_BYTES / 4,
         )
     };

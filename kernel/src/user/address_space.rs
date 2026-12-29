@@ -48,7 +48,7 @@ pub struct AddressSpace {
     /// take the slot, and freed with the space. Physical addresses, valid where
     /// [`Self::thread_pages_made`] has the bit: an `Option<(PageFrame, u64)>` per slot was 384 bytes
     /// in every `AddressSpace`, which pushed `load`'s frame past the 4 KiB guard page on riscv64.
-    pub(crate) thread_pages: [u64; moho_abi::current_cpu::THREAD_PAGE_SLOTS],
+    pub(crate) thread_pages: [PhysicalMemoryAddress; moho_abi::current_cpu::THREAD_PAGE_SLOTS],
 
     /// Which slots (bit `k`) have a frame in [`Self::thread_pages`].
     pub(crate) thread_pages_made: u16,
@@ -138,7 +138,7 @@ impl AddressSpace {
             asid,
             backing: Backing::Owned(region),
             current_cpu_page: None,
-            thread_pages: [0; moho_abi::current_cpu::THREAD_PAGE_SLOTS],
+            thread_pages: [PhysicalMemoryAddress::new(0); moho_abi::current_cpu::THREAD_PAGE_SLOTS],
             thread_pages_made: 0,
             thread_pages_in_use: 0,
             live: false,
@@ -429,7 +429,6 @@ impl Drop for AddressSpace {
         }
         for (k, &addr) in self.thread_pages.iter().enumerate() {
             if self.thread_pages_made & (1 << k) != 0 {
-                let addr = PhysicalMemoryAddress::new(addr);
                 crate::memory::free(PageFrame::from_physical_address(addr));
             }
         }

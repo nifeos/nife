@@ -52,7 +52,7 @@ pub struct Wiring {
     /// The terminal rendezvous the shell `CALL`s. The test serves it.
     pub term: RendezvousId,
     /// Where the shell's printed bytes land, so the test can read them out.
-    pub out_phys: u64,
+    pub out_phys: PhysicalMemoryAddress,
 }
 
 /// The collected transcript. A static because the terminal service and the assertions are the
@@ -117,7 +117,7 @@ pub fn start() -> Option<Wiring> {
 /// mapping, so the shell answers without touching the address a clock would be at). `READ` and no
 /// `GRANT`, as the progenitor hands it: a witness with wider rights than the boot wiring would be
 /// proving something about a shell nobody runs.
-pub fn start_timing(clock: Option<u64>) -> Option<Wiring> {
+pub fn start_timing(clock: Option<PhysicalMemoryAddress>) -> Option<Wiring> {
     start_with(ROLE_TIMING, 0, None, clock)
 }
 
@@ -144,7 +144,10 @@ const SH_CLOCK_VA: u64 = moho_abi::layout::PAIR_PAGES
 ///
 /// `dir` is `(the narrowed directory rendezvous, the physical frame it shares with the FS server)`,
 /// which is what `fs_service::narrow_dir` hands back.
-pub fn start_redirecting(dir: (RendezvousId, u64), rights: u64) -> Option<Wiring> {
+pub fn start_redirecting(
+    dir: (RendezvousId, PhysicalMemoryAddress),
+    rights: u64,
+) -> Option<Wiring> {
     start_with(ROLE_REDIRECT, rights, Some(dir), None)
 }
 
@@ -163,8 +166,8 @@ const FS_VA: u64 = moho_abi::layout::PAIR_PAGES
 fn start_with(
     role: u64,
     arg: u64,
-    dir: Option<(RendezvousId, u64)>,
-    clock: Option<u64>,
+    dir: Option<(RendezvousId, PhysicalMemoryAddress)>,
+    clock: Option<PhysicalMemoryAddress>,
 ) -> Option<Wiring> {
     let Some(image) = program("swish") else {
         crate::println!("start_with: no swish in the archive");
@@ -199,8 +202,7 @@ fn start_with(
             return None;
         }
     }
-    .physical_address()
-    .get();
+    .physical_address();
     let line_phys = match crate::memory::alloc_zeroed() {
         Some(f) => f,
         None => {
@@ -208,8 +210,7 @@ fn start_with(
             return None;
         }
     }
-    .physical_address()
-    .get();
+    .physical_address();
     WRITTEN.store(0, Ordering::SeqCst);
     SCRIPT_RUNNING.store(true, Ordering::Release);
     if crate::sched::spawn(watch_for_a_killed_stage).is_none() {
@@ -262,10 +263,10 @@ fn start_with(
 /// The shell's mappings: its output and line pages, its extra stack, then the FS page and the
 /// clock page when this wiring has them. Returns the array and how many entries are in use.
 fn shell_mappings(
-    out_phys: u64,
-    line_phys: u64,
-    dir: Option<(RendezvousId, u64)>,
-    clock: Option<u64>,
+    out_phys: PhysicalMemoryAddress,
+    line_phys: PhysicalMemoryAddress,
+    dir: Option<(RendezvousId, PhysicalMemoryAddress)>,
+    clock: Option<PhysicalMemoryAddress>,
 ) -> ([Mapping; 4 + SHELL_EXTRA_STACK], usize) {
     // The extra stack goes in as ordinary mappings below the one `run` maps, which is the
     // shape `spawn_fs_client` uses and for the same measured reason: a shell carries a path
@@ -284,8 +285,7 @@ fn shell_mappings(
         m.va = USER_STACK_VA - (k as u64 + 1) * FRAME_BYTES;
         m.phys = crate::memory::alloc()
             .expect("no frame for the shell's stack")
-            .physical_address()
-            .get();
+            .physical_address();
         m.flags = Flags::user_data();
     }
     // The optional pages last, so a shell wired without either maps exactly what it did before
@@ -320,8 +320,8 @@ fn shell_grants(
     spawn_ep: RendezvousId,
     result: RendezvousId,
     budget: u64,
-    dir: Option<(RendezvousId, u64)>,
-    clock: Option<u64>,
+    dir: Option<(RendezvousId, PhysicalMemoryAddress)>,
+    clock: Option<PhysicalMemoryAddress>,
 ) -> ([Capability; 6], usize, u64) {
     // Filled in the order the shell's own constants name, because a `Spawn` fills a capability
     // table from zero: slot 0 the terminal, 1 the spawn channel, 2 the result channel, 3 the
@@ -341,7 +341,7 @@ fn shell_grants(
     // Zero means none, and zero can never be a clock because slot 0 is the terminal everywhere.
     let mut clock_slot = 0u64;
     if let Some(phys) = clock {
-        grants[g] = page_frame_capability(phys, Rights::READ);
+        grants[g] = page_frame_capability(phys.get(), Rights::READ);
         clock_slot = g as u64;
         g += 1;
     }
@@ -373,8 +373,7 @@ pub fn transcript(w: &Wiring, sentinel: &[u8], out: &mut [u8]) -> usize {
                 // through the direct map; `n` is bounded by the page and by the buffer.
                 buf[at + i] = unsafe {
                     core::ptr::read_volatile(
-                        (mmu::phys_to_virt(PhysicalMemoryAddress::new(w.out_phys)).get() + i as u64)
-                            as *const u8,
+                        (mmu::phys_to_virt(w.out_phys).get() + i as u64) as *const u8,
                     )
                 };
             }

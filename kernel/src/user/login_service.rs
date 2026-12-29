@@ -172,9 +172,9 @@ fn map_blob(space: &mut AddressSpace, base: u64, bytes: &[u8]) {
 pub fn start(
     image: &'static [u8],
     verify: RendezvousId,
-    verify_page_frame: u64,
+    verify_page_frame: PhysicalMemoryAddress,
     fs_ep: RendezvousId,
-    fs_page_frame: u64,
+    fs_page_frame: PhysicalMemoryAddress,
     construction_pages: u64,
     schedule: bool,
 ) -> Wiring {
@@ -290,7 +290,11 @@ fn read_login_blobs(schedule: bool) -> LoginBlobs {
 
 /// Build `login`'s address space (segments, stack, blobs and the credential-relay page) and
 /// register it.
-fn build_login_space(elf: &Elf<'_>, blobs: &LoginBlobs, verify_page_frame: u64) -> u64 {
+fn build_login_space(
+    elf: &Elf<'_>,
+    blobs: &LoginBlobs,
+    verify_page_frame: PhysicalMemoryAddress,
+) -> u64 {
     let &LoginBlobs {
         caretaker,
         measurements,
@@ -341,7 +345,7 @@ fn build_login_space(elf: &Elf<'_>, blobs: &LoginBlobs, verify_page_frame: u64) 
     space
         .map_physical(
             CRED_VA,
-            PhysicalMemoryAddress::new(cred_page),
+            cred_page,
             Flags::user_data(),
             crate::revoke::PageMapSource::NoCapability,
         )
@@ -356,7 +360,7 @@ struct LoginSlots {
     result: RendezvousId,
     verify: RendezvousId,
     fs_ep: RendezvousId,
-    fs_page_frame: u64,
+    fs_page_frame: PhysicalMemoryAddress,
     construction: u64,
     audit: RendezvousId,
     term_ep: RendezvousId,
@@ -401,7 +405,7 @@ fn grant_in_slot_order(tid: crate::thread::ThreadId, slots: &LoginSlots) {
         "fs_page_frame",
         // GRANT too: `login` delegates this frame to every authenticated client (`SEND_CAPABILITY`).
         page_frame_capability(
-            fs_page_frame,
+            fs_page_frame.get(),
             Rights::READ.union(Rights::WRITE).union(Rights::GRANT),
         ),
     );
@@ -430,7 +434,7 @@ fn grant_named_slots(tid: crate::thread::ThreadId) -> RendezvousId {
     let landed = sched::thread_control_block_insert_capability(
         tid,
         page_frame_capability(
-            window,
+            window.get(),
             Rights::READ.union(Rights::WRITE).union(Rights::GRANT),
         ),
         Some(login_contract::DURABLE_WINDOW_SLOT),

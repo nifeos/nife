@@ -100,7 +100,7 @@ fn a_user_client_moves_data_through_shared_memory() {
                 ],
                 maps: &[Mapping {
                     va: SHARED_VA,
-                    phys: shared,
+                    phys: PhysicalMemoryAddress::new(shared),
                     flags: Flags::user_data(),
                 }],
                 windows: &[],

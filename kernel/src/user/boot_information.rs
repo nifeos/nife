@@ -9,7 +9,6 @@
 //! Name: provisional, minted 2026-11-29 (UTC) by lane/1190-boot-information-page.
 
 use boot_information_contract::{Kind, Record, Role, Writer};
-use memory_address_kinds::PhysicalMemoryAddress;
 
 use crate::capability_object::{CAPABILITY_TABLE_SLOTS, Capability, Rights, page_frame_capability};
 
@@ -210,13 +209,12 @@ impl BootInformation {
     pub(super) fn grant(self, tid: crate::thread::ThreadId) {
         let phys = crate::memory::alloc_zeroed()
             .expect("no frame for the boot information page")
-            .physical_address()
-            .get();
+            .physical_address();
         // SAFETY: `phys` names that frame, direct-mapped, zeroed and owned by nobody else yet, and
         // the slice is exactly one frame long.
         let page = unsafe {
             core::slice::from_raw_parts_mut(
-                crate::arch::mmu::phys_to_virt(PhysicalMemoryAddress::new(phys)).get() as *mut u8,
+                crate::arch::mmu::phys_to_virt(phys).get() as *mut u8,
                 boot_information_contract::PAGE_BYTES,
             )
         };
@@ -239,7 +237,7 @@ impl BootInformation {
         }
         grant_fixed(
             tid,
-            page_frame_capability(phys, Rights::READ),
+            page_frame_capability(phys.get(), Rights::READ),
             FixedSlot::BOOT_INFORMATION_PAGE,
             "the boot information page",
         );

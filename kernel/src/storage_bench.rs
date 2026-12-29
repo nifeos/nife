@@ -37,7 +37,6 @@ use designware_mobile_storage::sd::{
 };
 use machine_discovery::jh7110::designware_mobile_storage::Slot;
 use machine_discovery::unconfined_direct_memory_access::Refusal;
-use memory_address_kinds::PhysicalMemoryAddress;
 
 use crate::designware_mobile_storage::{Region, Window};
 use crate::storage_bench_steps::{
@@ -549,8 +548,7 @@ fn through_el0(slot: &Slot, r: &ReadOnlyProbeReport, write: bool) -> El0 {
     // thread now is; the direct map covers them, and the server touches them only inside a call.
     let shared = unsafe {
         core::slice::from_raw_parts_mut(
-            crate::arch::mmu::phys_to_virt(PhysicalMemoryAddress::new(w.transfer_phys)).get()
-                as *mut u8,
+            crate::arch::mmu::phys_to_virt(w.transfer_phys).get() as *mut u8,
             block::BLOCK_BYTES,
         )
     };

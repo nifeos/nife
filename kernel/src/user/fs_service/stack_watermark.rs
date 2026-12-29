@@ -38,20 +38,19 @@ pub(super) const FS_SERVERS: usize = 6;
 
 /// A fresh frame filled with [`STACK_POISON`], for one of the FS server's stack pages, and
 /// remembered in [`FS_STACK_PHYS`] so the depth actually reached can be read back afterwards.
-pub(super) fn poisoned_stack_page_frame(server: usize, index: usize) -> u64 {
+pub(super) fn poisoned_stack_page_frame(server: usize, index: usize) -> PhysicalMemoryAddress {
     let p = crate::memory::alloc()
         .expect("no frame for the fs server's stack")
-        .physical_address()
-        .get();
+        .physical_address();
     // SAFETY: fresh frame, reachable through the direct map, exactly FRAME_BYTES bytes.
     let words = unsafe {
         core::slice::from_raw_parts_mut(
-            mmu::phys_to_virt(PhysicalMemoryAddress::new(p)).get() as *mut u64,
+            mmu::phys_to_virt(p).get() as *mut u64,
             FRAME_BYTES as usize / 8,
         )
     };
     words.fill(STACK_POISON);
-    FS_STACK_PHYS[server][index].store(p, core::sync::atomic::Ordering::Relaxed);
+    FS_STACK_PHYS[server][index].store(p.get(), core::sync::atomic::Ordering::Relaxed);
     p
 }
 

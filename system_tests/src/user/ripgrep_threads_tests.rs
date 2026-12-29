@@ -56,10 +56,10 @@ fn run_rg_as_process(rights: u64, line: &str, out: &mut [u8]) -> Option<(usize, 
         &Setup {
             maps: &[
                 (std_runtime_contract::FS_PAGE, file_page, true),
-                (std_runtime_contract::ARGS_PAGE, args.get(), false),
+                (std_runtime_contract::ARGS_PAGE, args, false),
             ],
             endpoints: &[(std_runtime_contract::FS_DIR_SLOT, dir_ep)],
-            read_pages: &[(std_runtime_contract::ARGS_SLOT, args.get())],
+            read_pages: &[(std_runtime_contract::ARGS_SLOT, args)],
             report: Some(report),
             heap_pages: RG_HEAP_PAGES,
             asleep_before_output: false,

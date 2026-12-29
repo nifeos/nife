@@ -135,7 +135,7 @@ fn word(page: u64, offset: u64) -> u64 {
 fn start_waiter(region: u64) -> (u64, u64, u64) {
     let none = crate::revoke::PageMapSource::NoCapability;
     let name = user_address_space_create(region).expect("no address space");
-    let code = PhysicalMemoryAddress::new(code_page(region, WAITER));
+    let code = code_page(region, WAITER);
     user_address_space_map(name, CODE_VA, code, Flags::user_code(), none).expect("map code");
     let stack = crate::memory_region::retype_page(region).expect("no stack frame");
     user_address_space_map(name, STACK_VA, stack, Flags::user_data(), none).expect("map stack");

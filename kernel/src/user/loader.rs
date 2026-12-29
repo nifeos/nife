@@ -171,7 +171,7 @@ fn map_fixed_pages(
         space
             .map_physical(
                 moho_abi::counter_frequency::PAGE_VIRTUAL_ADDRESS.get(),
-                memory_address_kinds::PhysicalMemoryAddress::new(phys),
+                phys,
                 Flags::user_read_only_data(),
                 crate::revoke::PageMapSource::NoCapability,
             )
@@ -194,19 +194,19 @@ const STARTUP_PAGE_COST: u64 = 3;
 /// `None` only if the frame allocator is out of memory. If the rate has not resolved yet the frame
 /// stays zeroed, which [`moho_abi::counter_frequency::CounterFrequencyPage::hertz`] reads as unknown.
 #[cfg(any(target_arch = "x86_64", target_arch = "riscv64"))]
-fn timebase_page_phys() -> Option<u64> {
+fn timebase_page_phys() -> Option<PhysicalMemoryAddress> {
     use core::sync::atomic::{AtomicU64, Ordering};
     static PAGE_PHYS: AtomicU64 = AtomicU64::new(0);
 
     let cached = PAGE_PHYS.load(Ordering::Acquire);
     if cached != 0 {
-        return Some(cached);
+        return Some(PhysicalMemoryAddress::new(cached));
     }
 
     // `alloc_zeroed`: only the first bytes are written, and the whole frame is mapped into every
     // process on this architecture.
-    let phys = crate::memory::alloc_zeroed()?.physical_address().get();
-    let dst = mmu::phys_to_virt(PhysicalMemoryAddress::new(phys)).get() as *mut u8;
+    let phys = crate::memory::alloc_zeroed()?.physical_address();
+    let dst = mmu::phys_to_virt(phys).get() as *mut u8;
     // `build_page` refuses a rate outside the plausible band, which `frequency_checked` never
     // answers; a refusal would leave the frame zeroed, as an unmeasured rate does.
     match crate::arch::timer::frequency_checked().map(moho_abi::counter_frequency::build_page) {
@@ -224,7 +224,7 @@ fn timebase_page_phys() -> Option<u64> {
         },
     }
 
-    PAGE_PHYS.store(phys, Ordering::Release);
+    PAGE_PHYS.store(phys.get(), Ordering::Release);
     Some(phys)
 }
 
@@ -239,7 +239,7 @@ pub fn map_timebase_page(space: &mut AddressSpace) -> Result<(), MapError> {
     if let Some(phys) = timebase_page_phys() {
         space.map_physical(
             moho_abi::counter_frequency::PAGE_VIRTUAL_ADDRESS.get(),
-            memory_address_kinds::PhysicalMemoryAddress::new(phys),
+            phys,
             Flags::user_read_only_data(),
             crate::revoke::PageMapSource::NoCapability,
         )?;

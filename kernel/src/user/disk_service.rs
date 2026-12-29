@@ -78,7 +78,7 @@ pub struct Wiring {
     pub ready: RendezvousId,
     /// The roster's physical frame, so the kernel's own tests can read the same bytes the surveyor
     /// sees without holding a mapping of their own.
-    pub roster_phys: u64,
+    pub roster_phys: PhysicalMemoryAddress,
     /// How many devices the kernel put in the roster.
     pub devices: usize,
 }
@@ -144,18 +144,17 @@ fn devices(out: &mut [block_roster::Device]) -> Result<usize, RosterOverflow> {
 
 /// Allocate and fill the roster page. Returns its physical frame and how many devices it names,
 /// or the overflow when the devices do not fit on one page.
-fn roster_page() -> Result<(u64, usize), RosterOverflow> {
+fn roster_page() -> Result<(PhysicalMemoryAddress, usize), RosterOverflow> {
     let mut devs = [block_roster::Device::new(Transport::VIRTUAL_IO_MEMORY_MAPPED_IO, 0);
         block_roster::entry_capacity(FRAME_BYTES as usize)];
     let n = devices(&mut devs)?;
     let phys = crate::memory::alloc()
         .expect("no frame for the block-device roster")
-        .physical_address()
-        .get();
+        .physical_address();
     // SAFETY: a freshly allocated frame, reachable through the direct map, owned by nobody yet.
     let page = unsafe {
         core::slice::from_raw_parts_mut(
-            mmu::phys_to_virt(PhysicalMemoryAddress::new(phys)).get() as *mut u8,
+            mmu::phys_to_virt(phys).get() as *mut u8,
             FRAME_BYTES as usize,
         )
     };
@@ -191,15 +190,14 @@ pub fn start(blk_image: &'static [u8], surveyor_image: &'static [u8]) -> Option<
         // would map it.
         let mut stack = [Mapping {
             va: 0,
-            phys: 0,
+            phys: PhysicalMemoryAddress::new(0),
             flags: Flags::user_data(),
         }; SURVEY_EXTRA_STACK];
         for (k, m) in stack.iter_mut().enumerate() {
             m.va = USER_STACK_VA - (k as u64 + 1) * FRAME_BYTES;
             m.phys = crate::memory::alloc()
                 .expect("no frame for the surveyor's stack")
-                .physical_address()
-                .get();
+                .physical_address();
         }
         crate::sched::grant_at(
             SURVEY_SLOT_REPORT,
@@ -216,13 +214,13 @@ pub fn start(blk_image: &'static [u8], surveyor_image: &'static [u8]) -> Option<
         // `WRITE`, because a read is a round trip through the shared page in both directions.
         crate::sched::grant_at(
             SURVEY_SLOT_BLK_PAGE,
-            page_frame_capability(blk_shared, Rights::READ.union(Rights::WRITE)),
+            page_frame_capability(blk_shared.get(), Rights::READ.union(Rights::WRITE)),
         )
         .expect("surveyor slot 3 was occupied");
         // `READ` alone: `PageFrame::MAP` refuses a writable mapping of it ([`start_probe`]).
         crate::sched::grant_at(
             SURVEY_SLOT_ROSTER,
-            page_frame_capability(roster_phys, Rights::READ),
+            page_frame_capability(roster_phys.get(), Rights::READ),
         )
         .expect("surveyor slot 4 was occupied");
         run(
@@ -268,7 +266,7 @@ pub fn start_probe(surveyor_image: &'static [u8]) -> RendezvousId {
             .expect("probe slot 2 was occupied");
         crate::sched::grant_at(
             SURVEY_SLOT_ROSTER,
-            page_frame_capability(roster_phys, Rights::READ),
+            page_frame_capability(roster_phys.get(), Rights::READ),
         )
         .expect("probe slot 4 was occupied");
         run(
@@ -296,7 +294,7 @@ pub struct HolderWiring {
     pub resume: RendezvousId,
     /// The roster's physical frame, so the test can revoke exactly the page the program holds and
     /// can read the same bytes back through the direct map.
-    pub roster_phys: u64,
+    pub roster_phys: PhysicalMemoryAddress,
 }
 
 /// Spawn a program that holds the roster as a `PageFrame` and is about to lose it to
@@ -321,7 +319,7 @@ pub fn start_holder(surveyor_image: &'static [u8]) -> HolderWiring {
             .expect("holder slot 2 was occupied");
         crate::sched::grant_at(
             SURVEY_SLOT_ROSTER,
-            page_frame_capability(roster_phys, Rights::READ),
+            page_frame_capability(roster_phys.get(), Rights::READ),
         )
         .expect("holder slot 4 was occupied");
         crate::sched::grant_at(
@@ -355,11 +353,7 @@ impl HolderWiring {
     /// program's report against, belonging to no process in userspace.
     pub fn first_word(&self) -> u64 {
         // SAFETY: a frame this module allocated and still owns, named through the direct map.
-        unsafe {
-            core::ptr::read_volatile(
-                mmu::phys_to_virt(PhysicalMemoryAddress::new(self.roster_phys)).get() as *const u64,
-            )
-        }
+        unsafe { core::ptr::read_volatile(mmu::phys_to_virt(self.roster_phys).get() as *const u64) }
     }
 }
 
@@ -415,7 +409,7 @@ static LAST_BUDGET: AtomicU64 = AtomicU64::new(0);
 /// server, and (only for the caller that wired it) the server's readiness endpoint.
 pub struct BlankDisk {
     pub blk_ep: RendezvousId,
-    pub blk_shared: u64,
+    pub blk_shared: PhysicalMemoryAddress,
     /// `None` for every caller after the first, because the readiness word is sent once.
     pub blk_ready: Option<RendezvousId>,
 }
@@ -428,14 +422,14 @@ pub fn blank_disk(blk_image: &'static [u8]) -> Option<BlankDisk> {
     if BLANK_WIRED.load(Ordering::Acquire) {
         return Some(BlankDisk {
             blk_ep: BLANK_BLK_EP.load(Ordering::Relaxed),
-            blk_shared: BLANK_SHARED.load(Ordering::Relaxed),
+            blk_shared: PhysicalMemoryAddress::new(BLANK_SHARED.load(Ordering::Relaxed)),
             blk_ready: None,
         });
     }
     let dev = crate::virtual_io::find_block_device_n(BLANK_DISK)?;
     let (blk_ep, ready, blk_shared) = fs_service::spawn_block_server(blk_image, dev)?;
     BLANK_BLK_EP.store(blk_ep, Ordering::Relaxed);
-    BLANK_SHARED.store(blk_shared, Ordering::Relaxed);
+    BLANK_SHARED.store(blk_shared.get(), Ordering::Relaxed);
     BLANK_WIRED.store(true, Ordering::Release);
     Some(BlankDisk {
         blk_ep,
@@ -465,15 +459,14 @@ pub fn start_partitioner(
     crate::sched::spawn(move || {
         let mut stack = [Mapping {
             va: 0,
-            phys: 0,
+            phys: PhysicalMemoryAddress::new(0),
             flags: Flags::user_data(),
         }; PARTITION_EXTRA_STACK];
         for (k, m) in stack.iter_mut().enumerate() {
             m.va = USER_STACK_VA - (k as u64 + 1) * FRAME_BYTES;
             m.phys = crate::memory::alloc()
                 .expect("no frame for the partitioner's stack")
-                .physical_address()
-                .get();
+                .physical_address();
         }
         crate::sched::grant_at(
             PARTITION_SLOT_REPORT,
@@ -496,7 +489,7 @@ pub fn start_partitioner(
             .expect("partitioner slot 3 was occupied");
         crate::sched::grant_at(
             PARTITION_SLOT_BLK_PAGE,
-            page_frame_capability(blk_shared, Rights::READ.union(Rights::WRITE)),
+            page_frame_capability(blk_shared.get(), Rights::READ.union(Rights::WRITE)),
         )
         .expect("partitioner slot 4 was occupied");
         run(
@@ -541,18 +534,17 @@ pub fn start_maker(
     let blk_shared = disk.blk_shared;
     let has_entropy = entropy.is_some();
     let ep = entropy.unwrap_or_default();
-    let mut stack = [0u64; MAKER_STACK_PAGES as usize];
+    let mut stack = [PhysicalMemoryAddress::new(0); MAKER_STACK_PAGES as usize];
     for f in stack.iter_mut() {
         *f = crate::memory::alloc()
             .expect("no frame for the mkfs stack")
-            .physical_address()
-            .get();
+            .physical_address();
     }
 
     crate::sched::spawn(move || {
         let mut maps = [Mapping {
             va: 0,
-            phys: 0,
+            phys: PhysicalMemoryAddress::new(0),
             flags: Flags::user_data(),
         }; MAKER_STACK_PAGES as usize];
         for (i, &phys) in stack.iter().enumerate() {
@@ -583,7 +575,7 @@ pub fn start_maker(
         // refusal. Its tables come out of slot 0, the program's own heap budget.
         crate::sched::grant_at(
             MAKER_SLOT_BLK_PAGE,
-            page_frame_capability(blk_shared, Rights::READ.union(Rights::WRITE)),
+            page_frame_capability(blk_shared.get(), Rights::READ.union(Rights::WRITE)),
         )
         .expect("mkfs slot 4 was occupied");
         run(
@@ -611,7 +603,7 @@ impl Wiring {
         // SAFETY: a frame this module allocated and still owns, named through the direct map.
         unsafe {
             core::slice::from_raw_parts(
-                mmu::phys_to_virt(PhysicalMemoryAddress::new(self.roster_phys)).get() as *const u8,
+                mmu::phys_to_virt(self.roster_phys).get() as *const u8,
                 FRAME_BYTES as usize,
             )
         }

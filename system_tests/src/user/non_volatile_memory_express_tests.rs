@@ -10,8 +10,6 @@
 //! risk 6's prerequisite, not its experiment, and a number measured under QEMU is about QEMU; see
 //! the note's "What the test proves, and where".
 
-use memory_address_kinds::PhysicalMemoryAddress;
-
 use super::*;
 
 /// Wire the server, or `None` when this machine has no NVMe controller (a bare board boot, or a
@@ -656,8 +654,7 @@ fn a_client_stages_in_the_window_its_badge_names() {
         // SAFETY: each window is a block or more of the server's transfer buffer, which the direct
         // map covers, and the server touches it only inside a CALL this thread is not making.
         unsafe {
-            &mut *(crate::arch::mmu::phys_to_virt(PhysicalMemoryAddress::new(disk.window_phys(w)))
-                .get()
+            &mut *(crate::arch::mmu::phys_to_virt(disk.window_phys(w)).get()
                 as *mut [u8; crate::non_volatile_memory_express::BLOCK_SIZE])
         }
     };
@@ -787,18 +784,18 @@ fn a_confined_el0_server_cannot_dma_outside_its_region() {
             "an EL0 server aimed a PRP at {:#x}, outside its DMA region (read status {rd:#x}, \
              write status {wr:#x}), and the IOMMU recorded no fault: it is not confining the \
              controller in hardware",
-            esc.victim,
+            esc.victim.get(),
         )
     });
     match f.addr {
         Some(addr) => assert_eq!(
             addr & !0xfff,
-            esc.victim & !0xfff,
+            esc.victim.get() & !0xfff,
             "the IOMMU faulted, but on {addr:#x} (code {:#x}, rid {:#x}), not the victim frame \
              {:#x}",
             f.code,
             f.rid,
-            esc.victim,
+            esc.victim.get(),
         ),
         // **AMD-Vi under QEMU 11.1.1 reports no address** (`arch/x86_64/iommu.rs`'s
         // `Fault::addr`). The fault is tied to the controller by its requester id instead, and the
@@ -818,7 +815,7 @@ fn a_confined_el0_server_cannot_dma_outside_its_region() {
         esc.is_canary_intact(),
         "the victim frame at {:#x} was overwritten: the controller's DMA reached a frame outside \
          its region",
-        esc.victim,
+        esc.victim.get(),
     );
 
     // Leave the fault queue as we found it: the RISC-V IOMMU's queue holds records a later test

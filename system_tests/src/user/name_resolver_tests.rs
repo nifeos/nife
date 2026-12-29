@@ -16,6 +16,7 @@
 //! would have to bind a host port (nifeos/record:notes/name-resolution.md, "Why DNS over TCP in the test").
 
 use domain_name_resolution_fixture::{self as fixture, CASES};
+use memory_address_kinds::PhysicalMemoryAddress;
 use moho_abi::domain_name_resolution::{
     MAXIMUM_GRANTS, MAXIMUM_IPV4_ADDRESSES, Outcome, Refusal, control_answer, endowment,
     forget_message, grant_messages, status,
@@ -84,13 +85,11 @@ fn stack_pages(pages: u64, held: &mut Holding) -> [Mapping; STACK_PAGES_MAXIMUM]
     let region = crate::memory_region::create(pages).expect("no stack region");
     let mut maps = [Mapping {
         va: 0,
-        phys: 0,
+        phys: PhysicalMemoryAddress::new(0),
         flags: Flags::user_data(),
     }; STACK_PAGES_MAXIMUM];
     for (k, m) in maps.iter_mut().take(pages as usize).enumerate() {
-        m.phys = crate::memory_region::retype_page(region)
-            .expect("no stack page")
-            .get();
+        m.phys = crate::memory_region::retype_page(region).expect("no stack page");
         m.va = USER_STACK_VA - (k as u64 + 1) * FRAME_BYTES;
     }
     held.add_region_after_death(region);

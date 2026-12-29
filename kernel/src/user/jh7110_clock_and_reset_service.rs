@@ -25,6 +25,7 @@ use driver_process_contract::jh7110_clock_and_reset::{
     SYSTEM_CONTROLLER_VIRTUAL_ADDRESS, SYSTEM_KIND, SYSTEM_TOP_GROUP_KIND,
     SYSTEM_TOP_GROUP_VIRTUAL_ADDRESS, SYSTEM_VIRTUAL_ADDRESS,
 };
+use memory_address_kinds::PhysicalMemoryAddress;
 use moho_abi::jh7110_clock_and_reset::{Operation, Status, Summary, request};
 
 use super::*;
@@ -77,7 +78,7 @@ fn start() -> Option<crate::sched::RendezvousId> {
     let always_on = crate::memory::jh7110_ethernet().map(|e| e.aon);
     let mut maps = [Mapping {
         va: 0,
-        phys: 0,
+        phys: PhysicalMemoryAddress::new(0),
         flags: Flags::user_device(),
     }; 4];
     let mut windows = [startup_page_contract::Window {
@@ -87,7 +88,11 @@ fn start() -> Option<crate::sched::RendezvousId> {
     }; 4];
     let mut count = 0;
     let mut add = |va: u64, phys: u64, flags: Flags, kind| {
-        maps[count] = Mapping { va, phys, flags };
+        maps[count] = Mapping {
+            va,
+            phys: PhysicalMemoryAddress::new(phys),
+            flags,
+        };
         windows[count] = startup_page_contract::Window {
             kind,
             virtual_address: va,

@@ -18,7 +18,7 @@ const CONFIG_VA: u64 = moho_abi::layout::PAIR_PAGES
 /// `crates/system_initializer`'s real wiring grants a child that declares
 /// [`moho_abi::grant::Manifest::configuration`]. `None` grants no capability at all, which is the other
 /// "nothing to print" cause and a different message.
-fn spawn_printenv(endpoints: u64, page: Option<u64>) -> RendezvousId {
+fn spawn_printenv(endpoints: u64, page: Option<PhysicalMemoryAddress>) -> RendezvousId {
     let image = program("printenv").expect("no printenv program in the initial ramdisk");
     let out = crate::sched::create_rendezvous_from(endpoints).expect("no stdout rendezvous");
     crate::sched::spawn(move || match page {
@@ -30,7 +30,7 @@ fn spawn_printenv(endpoints: u64, page: Option<u64>) -> RendezvousId {
                 arg2: 0,
                 grants: &[
                     rendezvous_capability(out, Rights::WRITE), // slot 0: stdout
-                    page_frame_capability(phys, Rights::READ), // slot 1: a READER, and nothing more
+                    page_frame_capability(phys.get(), Rights::READ), // slot 1: a READER, and nothing more
                 ],
                 maps: &[Mapping {
                     va: CONFIG_VA,
@@ -92,28 +92,26 @@ fn finish(out: RendezvousId, endpoints: u64) {
 
 /// A page nobody assembled: allocated and left zeroed, exactly `date_tests`'s unpublished-clock
 /// shape and `moho_abi::environment`'s own `a_zeroed_frame_is_refused`.
-fn blank_page() -> u64 {
+fn blank_page() -> PhysicalMemoryAddress {
     crate::memory::alloc_zeroed()
         .expect("no frame for a blank config page")
         .physical_address()
-        .get()
 }
 
 /// Assemble a page with `builder`, into a fresh frame, and return its physical address.
 fn assembled_page(
     builder: impl FnOnce(moho_abi::environment::PageBuilder) -> moho_abi::environment::PageBuilder,
-) -> u64 {
+) -> PhysicalMemoryAddress {
     let bytes = builder(moho_abi::environment::PageBuilder::new()).build();
     let phys = crate::memory::alloc_zeroed()
         .expect("no frame for a config page")
-        .physical_address()
-        .get();
+        .physical_address();
     // SAFETY: `phys` is that fresh frame, named through the direct map and owned by nobody else,
     // and `bytes` is a `PageBuilder`'s output, far under `FRAME_BYTES`.
     unsafe {
         core::ptr::copy_nonoverlapping(
             bytes.as_ptr(),
-            mmu::phys_to_virt(PhysicalMemoryAddress::new(phys)).get() as *mut u8,
+            mmu::phys_to_virt(phys).get() as *mut u8,
             bytes.len(),
         );
     }
