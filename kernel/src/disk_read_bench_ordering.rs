@@ -72,7 +72,7 @@ impl Rings {
     fn of(disk: &Wiring) -> Self {
         let frame = page_frames::FRAME_BYTES;
         // The data plane's run starts `FIRST_TRANSFER_PAGE` pages before window 0.
-        let run = disk.transfer_phys - FIRST_TRANSFER_PAGE * frame;
+        let run = disk.transfer_phys.get() - FIRST_TRANSFER_PAGE * frame;
         let at = |page: u64| {
             crate::arch::mmu::phys_to_virt(PhysicalMemoryAddress::new(run + page * frame)).get()
                 as usize

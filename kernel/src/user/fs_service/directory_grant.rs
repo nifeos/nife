@@ -4,6 +4,8 @@
 //! Name: provisional (lane `maintainer/last-three-over-2000`, 2026-10-12 UTC), for the module and
 //! the file.
 
+use memory_address_kinds::PhysicalMemoryAddress;
+
 use super::*;
 
 /// A per-directory grant and the program confined to it, as [`start_granted_dir`] wires them: the
@@ -49,7 +51,7 @@ pub struct DirGrant {
 pub fn root_directory(
     blk_image: &'static [u8],
     fs_server_image: &'static [u8],
-) -> Option<(RendezvousId, u64)> {
+) -> Option<(RendezvousId, PhysicalMemoryAddress)> {
     let (file_ep, file_shared, readiness) = ensure(blk_image, fs_server_image)?;
     wait_for_service(readiness);
     Some((file_ep, file_shared))
@@ -68,7 +70,7 @@ pub fn narrow_dir(
     caretaker_image: &'static [u8],
     name: &'static str,
     rights: u64,
-) -> Option<(RendezvousId, u64)> {
+) -> Option<(RendezvousId, PhysicalMemoryAddress)> {
     let narrow_ep = crate::sched::create_rendezvous();
     let caretaker_ready = crate::sched::create_rendezvous();
     let (file_shared, _caretaker) = spawn_caretaker(
@@ -95,7 +97,12 @@ pub fn narrow_dir_held(
     caretaker_image: &'static [u8],
     name: &'static str,
     rights: u64,
-) -> Option<(RendezvousId, u64, RendezvousId, super::holding::Holding)> {
+) -> Option<(
+    RendezvousId,
+    PhysicalMemoryAddress,
+    RendezvousId,
+    super::holding::Holding,
+)> {
     let (narrow_ep, file_shared, report, _, held) =
         narrow_dir_in_region(blk_image, fs_server_image, caretaker_image, name, rights)?;
     Some((narrow_ep, file_shared, report, held))
@@ -112,7 +119,7 @@ fn narrow_dir_in_region(
     rights: u64,
 ) -> Option<(
     RendezvousId,
-    u64,
+    PhysicalMemoryAddress,
     RendezvousId,
     u64,
     super::holding::Holding,
@@ -152,7 +159,7 @@ fn spawn_caretaker(
     rights: u64,
     narrow_ep: RendezvousId,
     caretaker_ready: RendezvousId,
-) -> Option<(u64, crate::thread::ThreadId)> {
+) -> Option<(PhysicalMemoryAddress, crate::thread::ThreadId)> {
     let (file_ep, file_shared, readiness) = ensure(blk_image, fs_server_image)?;
 
     // The name travels on the caretaker's read-only grant page and the rights in its START words.

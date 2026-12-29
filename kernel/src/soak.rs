@@ -158,7 +158,7 @@ fn spawn_workers(
                         grants: &[grant],
                         maps: &[Mapping {
                             va: soak_page::VA,
-                            phys: shared,
+                            phys: PhysicalMemoryAddress::new(shared),
                             flags: Flags::user_data(),
                         }],
                         windows: &[],

@@ -180,7 +180,7 @@ pub(super) fn lay_out(region: u64, programs: &[&[u32]]) -> (u64, u64) {
     let none = crate::revoke::PageMapSource::NoCapability;
     let name = user_address_space_create(region).expect("no address space");
     for (i, program) in programs.iter().enumerate() {
-        let code = PhysicalMemoryAddress::new(code_page(region, program));
+        let code = code_page(region, program);
         let va = CODE_VA + i as u64 * page_frames::FRAME_BYTES;
         user_address_space_map(name, va, code, Flags::user_code(), none).expect("map code");
     }

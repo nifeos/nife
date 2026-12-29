@@ -1,7 +1,5 @@
 //! The kernel test harness installs a package as an installer would.
 
-use memory_address_kinds::PhysicalMemoryAddress;
-
 use super::*;
 
 /// Install `bytes` as the one program of package `name` at `version`, as an installer would: the
@@ -22,7 +20,7 @@ pub fn install_for_test(program: &str, name: &str, version: &str, bytes: &[u8]) 
     // SAFETY: as in `set_file`: the file service's own shared page, idle between logins.
     let page = unsafe {
         core::slice::from_raw_parts_mut(
-            mmu::phys_to_virt(PhysicalMemoryAddress::new(fs_page_frame)).get() as *mut u8,
+            mmu::phys_to_virt(fs_page_frame).get() as *mut u8,
             PAGE_BYTES,
         )
     };

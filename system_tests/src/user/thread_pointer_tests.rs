@@ -103,7 +103,7 @@ fn call6(slot: u64, method: u64, a: [u64; 3], sixth: u64) -> Result<i64, Error> 
 /// A spinner's space: code, stack, and the page of words, returned as that page's physical address.
 fn lay_out(region: u64, name: u64) -> u64 {
     let none = crate::revoke::PageMapSource::NoCapability;
-    let code = memory_address_kinds::PhysicalMemoryAddress::new(code_page(region, SPINNER));
+    let code = code_page(region, SPINNER);
     user_address_space_map(name, CODE_VA, code, Flags::user_code(), none).expect("map code");
     let stack = crate::memory_region::retype_page(region).expect("no stack frame");
     user_address_space_map(name, STACK_VA, stack, Flags::user_data(), none).expect("map stack");

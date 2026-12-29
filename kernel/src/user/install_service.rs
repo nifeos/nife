@@ -293,7 +293,7 @@ fn spawn_system_installer(
             .expect("system_installer slot 3 was occupied");
         crate::sched::grant_at(
             SLOT_BLK_PAGE,
-            page_frame_capability(blk_shared, Rights::READ.union(Rights::WRITE)),
+            page_frame_capability(blk_shared.get(), Rights::READ.union(Rights::WRITE)),
         )
         .expect("system_installer slot 4 was occupied");
         run(
@@ -326,29 +326,24 @@ fn system_installer_maps(boot_file_len: u64) -> &'static [Mapping] {
     let bytes = total * core::mem::size_of::<Mapping>();
     let scratch = crate::memory::alloc_contiguous_zeroed(bytes.div_ceil(FRAME_BYTES as usize))
         .expect("no scratch for the installer's mappings")
-        .physical_address()
-        .get();
+        .physical_address();
     // SAFETY: `total` `Mapping`s fit in the run of frames just allocated, which nothing else holds;
     // the direct map reaches them, and `Mapping` is a plain `Copy` struct of integers, so the
     // zeroed frames are already a valid initialised slice of them.
     let maps: &'static mut [Mapping] = unsafe {
-        core::slice::from_raw_parts_mut(
-            mmu::phys_to_virt(PhysicalMemoryAddress::new(scratch)).get() as *mut Mapping,
-            total,
-        )
+        core::slice::from_raw_parts_mut(mmu::phys_to_virt(scratch).get() as *mut Mapping, total)
     };
 
     for (k, m) in maps[..SYSTEM_INSTALLER_STACK_PAGES].iter_mut().enumerate() {
         m.va = USER_STACK_VA - (k as u64 + 1) * FRAME_BYTES;
         m.phys = crate::memory::alloc()
             .expect("no frame for the installer's stack")
-            .physical_address()
-            .get();
+            .physical_address();
         m.flags = Flags::user_data();
     }
     for (i, m) in maps[SYSTEM_INSTALLER_STACK_PAGES..].iter_mut().enumerate() {
         m.va = BOOT_FILE_VA + i as u64 * FRAME_BYTES;
-        m.phys = boot_file_phys + i as u64 * FRAME_BYTES;
+        m.phys = PhysicalMemoryAddress::new(boot_file_phys + i as u64 * FRAME_BYTES);
         // Read-only: the whole of what keeps a program holding a disk from rewriting the image.
         m.flags = Flags::user_read_only_data();
     }

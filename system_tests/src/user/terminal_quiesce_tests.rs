@@ -57,24 +57,17 @@ fn settle() {
     }
 }
 
-fn page_byte(phys: u64, i: u64) -> u8 {
+fn page_byte(phys: PhysicalMemoryAddress, i: u64) -> u8 {
     // SAFETY: a frame the harness allocated and mapped into `line_editor`; the read is ordered
     // after the exchange that wrote it by the IPC the test just completed.
-    unsafe {
-        core::ptr::read_volatile(
-            (mmu::phys_to_virt(PhysicalMemoryAddress::new(phys)).get() + i) as *const u8,
-        )
-    }
+    unsafe { core::ptr::read_volatile((mmu::phys_to_virt(phys).get() + i) as *const u8) }
 }
 
-fn fill(phys: u64, bytes: &[u8]) {
+fn fill(phys: PhysicalMemoryAddress, bytes: &[u8]) {
     for (i, &b) in bytes.iter().enumerate() {
         // SAFETY: as `page_byte`; no request naming this page is in flight.
         unsafe {
-            core::ptr::write_volatile(
-                (mmu::phys_to_virt(PhysicalMemoryAddress::new(phys)).get() + i as u64) as *mut u8,
-                b,
-            );
+            core::ptr::write_volatile((mmu::phys_to_virt(phys).get() + i as u64) as *mut u8, b);
         };
     }
 }

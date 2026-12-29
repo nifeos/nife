@@ -1,3 +1,5 @@
+use memory_address_kinds::PhysicalMemoryAddress;
+
 use super::*;
 use crate::capability_object::{Rights, memory_region_capability, rendezvous_capability};
 use crate::sched::RendezvousId;
@@ -22,7 +24,7 @@ pub fn start(image: &'static [u8], endpoints: u64) -> RendezvousId {
 
     let mut stack = [Mapping {
         va: 0,
-        phys: 0,
+        phys: PhysicalMemoryAddress::new(0),
         flags: Flags::user_data(),
     }; EXTRA_STACK_PAGES as usize];
     for (k, m) in stack.iter_mut().enumerate() {
@@ -32,7 +34,7 @@ pub fn start(image: &'static [u8], endpoints: u64) -> RendezvousId {
             .physical_address()
             .get();
         m.va = USER_STACK_VA - (k as u64 + 1) * FRAME_BYTES;
-        m.phys = phys;
+        m.phys = PhysicalMemoryAddress::new(phys);
     }
 
     crate::sched::spawn(move || {

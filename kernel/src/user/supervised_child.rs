@@ -135,7 +135,7 @@ pub const REPORT_STUB: &[u32] = &x86_programs::report(REPORT_WORD as u32);
 /// spent or `code` does not fit one page.
 ///
 /// Name: provisional, minted 2026-10-24 (UTC) by milestone/944-self-test-supervision-and-teardown.
-pub fn code_page(region: u64, code: &[u32]) -> Option<u64> {
+pub fn code_page(region: u64, code: &[u32]) -> Option<PhysicalMemoryAddress> {
     if size_of_val(code) > FRAME_BYTES as usize {
         return None;
     }
@@ -148,7 +148,7 @@ pub fn code_page(region: u64, code: &[u32]) -> Option<u64> {
     };
     page[..code.len()].copy_from_slice(code);
     sync_icache(va, size_of_val(code));
-    Some(phys.get())
+    Some(phys)
 }
 
 /// **Build a child from `stub` with its whole world in `region`, and start it.** [`build`], then
@@ -191,7 +191,7 @@ pub fn build(
     user_address_space_map(
         aspace,
         CODE_ADDRESS,
-        PhysicalMemoryAddress::new(code_phys),
+        code_phys,
         Flags::user_code(),
         crate::revoke::PageMapSource::NoCapability,
     )

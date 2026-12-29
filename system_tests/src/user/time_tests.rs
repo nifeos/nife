@@ -1,3 +1,4 @@
+use memory_address_kinds::PhysicalMemoryAddress;
 use pipeline_service::answer;
 
 use super::*;
@@ -10,7 +11,7 @@ const DONE: &[u8] = b"== timings done\n";
 /// Not cached, unlike [`pipeline_tests`]'s and [`redirection_tests`]'s transcripts, because the
 /// whole point here is to run the **same script** under three different capability tables: caching would make
 /// the second and third runs the first one's answer.
-fn transcript(clock: Option<u64>, out: &mut [u8; 2048]) -> usize {
+fn transcript(clock: Option<PhysicalMemoryAddress>, out: &mut [u8; 2048]) -> usize {
     let Some(w) = pipeline_service::start_timing(clock) else {
         panic!("no swish program in the initial ramdisk, or no memory to wire one");
     };
@@ -146,8 +147,7 @@ fn a_shell_with_no_usable_clock_times_the_command_anyway() {
     // holds. Zeroed, which `moho_abi::clock`'s `a_zeroed_page_reads_as_unknown` pins as UNKNOWN.
     let blank = crate::memory::alloc_zeroed()
         .expect("no frame for a blank clock page")
-        .physical_address()
-        .get();
+        .physical_address();
 
     // Ten seconds, the sibling test's bound and for its reason: this proves a stopwatch exists,
     // it does not benchmark one.

@@ -5,6 +5,8 @@
 //! Name: provisional (lane `maintainer/last-three-over-2000`, 2026-10-12 UTC), for the module and
 //! the file.
 
+use memory_address_kinds::PhysicalMemoryAddress;
+
 use super::*;
 
 /// What [`start_crash`] hands back: the two readiness endpoints, and the endpoint the driver
@@ -117,7 +119,7 @@ pub fn start_crash(
     )?;
     let [ep, shared] = disk.block();
     ep.store(blk_ep, Ordering::Relaxed);
-    shared.store(blk_shared, Ordering::Relaxed);
+    shared.store(blk_shared.get(), Ordering::Relaxed);
 
     let file_shared = file_channel();
     let file_ep = crate::sched::create_rendezvous();
@@ -187,7 +189,7 @@ pub fn recover_crash(
             slot: disk.slots().1,
             blk_ep: blk_ep.load(Ordering::Relaxed),
             blk_badge: 0,
-            blk_shared: blk_shared.load(Ordering::Relaxed),
+            blk_shared: PhysicalMemoryAddress::new(blk_shared.load(Ordering::Relaxed)),
             file_ep,
             file_shared,
             ready,
