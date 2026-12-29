@@ -201,8 +201,8 @@ if [ -n "$NIFE_PROBE" ]; then
 fi
 
 # And the same question asked on the way in, so that a person whose bench run set `NIFE_ACCEL=hvf`
-# is told what is wrong rather than left to read a bare QEMU line. Before milestone 222 that line
-# was all they got, and it does not say whether the breakage is theirs.
+# is told what is wrong rather than left to read a bare QEMU line. Before this probe, that line was
+# all they got, and it does not say whether the breakage is theirs.
 if [ "$NIFE_ACCEL" = "hvf" ] && ! probe_machine >&2; then
     explain_probe_failure
     exit 1

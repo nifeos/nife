@@ -51,9 +51,9 @@
 # the standard met without anyone having to remember to break the code by hand.
 #
 # **Loom models C11, not ARM and not RISC-V.** It narrows the gap rather than closing it: a bug it
-# finds is real, and a clean run is not a proof about the silicon. Milestone 81's HVF leg was the
-# complementary evidence before decision 345 removed it. The note says this at more length; it is
-# the caveat to repeat.
+# finds is real, and a clean run is not a proof about the silicon. The old HVF leg was the
+# complementary evidence; it is no longer in the tree. The note says this at more length; it is the
+# caveat to repeat.
 #
 # Not in script/test and not in script/ci-build's table, on purpose, for the same reason as
 # script/undefined-behavior-check: this searches a state space where the host tests check a value.
