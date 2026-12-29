@@ -3,6 +3,7 @@
 //! Name: provisional (lane maintainer/split-parents-to-zero, 2026-10-13 UTC).
 
 use super::*;
+use crate::arguments::Words;
 
 pub(crate) fn main() -> ExitCode {
     let cmd = std::env::args().nth(1).unwrap_or_default();
@@ -10,32 +11,46 @@ pub(crate) fn main() -> ExitCode {
 
     let ok = match cmd.as_str() {
         "build" => build(),
-        "run" => {
-            // Build the disk and the initial ramdisk first: the kernel boots with them, and `cargo
-            // run` would not rebuild them on its own (the kernel does not depend on them in cargo).
-            mkdisk() && user() && cargo(&["run", "-p", "kernel", "--target", TARGET])
-        }
-        "shell" => {
-            // The default kernel, with the devices and fixture a person at the prompt wants.
-            eprintln!("--- booting nife to an interactive shell (type `help`, Ctrl-C to quit) ---");
-            // A virtio-rng device (DECISIONS §120's 2026-08-26 amendment: "grant the QEMU-only
-            // virtio-rng stopgap"): this is the interactive boot, not the bench boot sharing its
-            // runner, so no icount-drift reason keeps it to the test legs.
-            // SAFETY: `set_var` became unsafe in edition 2024 because it races other threads.
-            // xtask is single-threaded up to this point in `main`, before `cargo(&[..])` spawns
-            // its child, so there is no concurrent reader to race.
-            unsafe { std::env::set_var("NIFE_RNG", "1") };
-            // **The filesystem the prompt's `>` and `<` need** (milestone 50). The FS server first,
-            // because `user()` packs the initial ramdisk and the boot loads it out of there by
-            // name, and the RedoxFS image because the runner attaches it only when the file exists.
-            // Both are rebuilt per boot, so the prompt always meets a fresh fixture rather than
-            // whatever the last session wrote.
-            file_servers_build(TARGET)
-                && make_file_disk()
-                && mkdisk()
-                && user()
-                && cargo(&["run", "-p", "kernel", "--target", TARGET])
-        }
+        "run" => match Words::of_this_run("run", &[]) {
+            Ok(_) => {
+                // Build the disk and the initial ramdisk first: the kernel boots with them, and `cargo
+                // run` would not rebuild them on its own (the kernel does not depend on them in cargo).
+                mkdisk() && user() && cargo(&["run", "-p", "kernel", "--target", TARGET])
+            }
+            Err(why) => {
+                eprintln!("{why}");
+                false
+            }
+        },
+        "shell" => match Words::of_this_run("shell", &[]) {
+            Ok(_) => {
+                // The default kernel, with the devices and fixture a person at the prompt wants.
+                eprintln!(
+                    "--- booting nife to an interactive shell (type `help`, Ctrl-C to quit) ---"
+                );
+                // A virtio-rng device (DECISIONS §120's 2026-08-26 amendment: "grant the QEMU-only
+                // virtio-rng stopgap"): this is the interactive boot, not the bench boot sharing its
+                // runner, so no icount-drift reason keeps it to the test legs.
+                // SAFETY: `set_var` became unsafe in edition 2024 because it races other threads.
+                // xtask is single-threaded up to this point in `main`, before `cargo(&[..])` spawns
+                // its child, so there is no concurrent reader to race.
+                unsafe { std::env::set_var("NIFE_RNG", "1") };
+                // **The filesystem the prompt's `>` and `<` need** (milestone 50). The FS server first,
+                // because `user()` packs the initial ramdisk and the boot loads it out of there by
+                // name, and the RedoxFS image because the runner attaches it only when the file exists.
+                // Both are rebuilt per boot, so the prompt always meets a fresh fixture rather than
+                // whatever the last session wrote.
+                file_servers_build(TARGET)
+                    && make_file_disk()
+                    && mkdisk()
+                    && user()
+                    && cargo(&["run", "-p", "kernel", "--target", TARGET])
+            }
+            Err(why) => {
+                eprintln!("{why}");
+                false
+            }
+        },
         // `has_initial_ramdisk_aarch64` only packs, so this calls `user()` (build, then pack), as its
         // two siblings build and pack in one call.
         "initial-ramdisk-aarch64" => user(),
