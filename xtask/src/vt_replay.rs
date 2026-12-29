@@ -104,7 +104,7 @@ struct Keystroke {
 
 /// A recorded session: the bytes a program wrote, plus the offsets of its keystrokes.
 ///
-/// [`Recording::to_bytes`] and [`Recording::from_bytes`] are the file format of the module doc.
+/// [`Recording::from_bytes`] reads the file format of the module doc.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Recording {
     /// The session's name, as the manifest names it.
@@ -132,7 +132,8 @@ impl Recording {
         }
     }
 
-    /// The recording as the file format's bytes.
+    /// The recording as the file format's bytes, for the round-trip test.
+    #[cfg(test)]
     fn to_bytes(&self) -> Vec<u8> {
         let mut out = Vec::with_capacity(self.output.len() + 16 * self.keystrokes.len() + 6);
         out.extend_from_slice(MAGIC);
@@ -184,7 +185,8 @@ impl Recording {
     }
 }
 
-/// Append one tagged event.
+/// Append one tagged event, for the round-trip test.
+#[cfg(test)]
 fn write_event(out: &mut Vec<u8>, tag: u8, body: &[u8]) {
     out.push(tag);
     out.extend_from_slice(&(body.len() as u32).to_le_bytes());
