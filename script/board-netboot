@@ -8,9 +8,9 @@
 # Read-only, one directory, one transfer at a time. It exists to answer three files:
 # nife-vf2.img, nife-initial-ramdisk.img, and whatever else a bench session wants to hand the board.
 #
-# **Port 69 binds without root**, checked on patagonia on 2026-09-04, so there is no `sudo` in the
-# runbook. If a machine refuses it, `--port` plus `setenv tftpdstp <port>` at the U-Boot prompt is
-# the way out, and the board's script does not know about it.
+# **Port 69 needs root on Linux**, which refuses it to an ordinary user (`net.ipv4.ip_unprivileged_port_start`
+# is 1024). Run it with `sudo`, or use `--port 6969` and set `tftpdstp` to 6969 at the U-Boot prompt
+# (`setenv tftpdstp 6969`); the board's script does not know about that variable unless told.
 #
 # **Why this and not dnsmasq**, which is the other obvious answer and was considered properly
 # (DECISIONS §46: taking a dependency is a decision, not a convenience). Three reasons, and the
@@ -243,7 +243,7 @@ def main():
     except PermissionError:
         sys.exit(
             f"board-netboot: udp/{port} needs privileges on this machine.\n"
-            f"            --port 6969, plus `setenv tftpdstp 6969` at the U-Boot prompt."
+            f"            run it with `sudo`, or use `--port 6969` plus `setenv tftpdstp 6969`."
         )
 
     print(f"board-netboot: serving {root} on udp/{port}", flush=True)

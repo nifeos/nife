@@ -480,7 +480,7 @@ if [ -n "$CARD" ]; then
     cargo xtask card-check "$CARD"
     echo
     echo "Eject before pulling the card, then power the board; it needs nothing typed at it:"
-    echo "  umount \"$CARD\""
+    echo "  sudo umount \"$CARD\""
     echo "  script/board-console --until banner --for 120s --log target/board/boot.log"
     echo
     exit 0
@@ -495,8 +495,9 @@ everything on it. Step 3 is this script's, so the kernel and the archive cannot 
   2. One FAT32 partition is all U-Boot needs (this erases the card):
        sudo parted -s /dev/sdX mklabel msdos mkpart primary fat32 1MiB 100%
        sudo mkfs.vfat -F 32 /dev/sdX1
-  3. Mount, copy the matched set, and eject:
-       sudo mount /dev/sdX1 /mnt/nife
+  3. Create the mount point, mount with your user id, copy the matched set, and eject:
+       sudo mkdir -p /mnt/nife
+       sudo mount -o uid=$(id -u),gid=$(id -g) /dev/sdX1 /mnt/nife
        script/board-image --card /mnt/nife
        sudo umount /mnt/nife
 
