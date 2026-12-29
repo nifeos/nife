@@ -4772,15 +4772,10 @@ crates/stick_maker/src/host/linux.rs::unmount
 
 crates/stick_maker/src/host/machine.rs::Machine
 
-crates/stick_maker/src/host/macos.rs
 
-crates/stick_maker/src/host/macos.rs::discover
 
-crates/stick_maker/src/host/macos.rs::eject
 
-crates/stick_maker/src/host/macos.rs::erase
 
-crates/stick_maker/src/host/macos.rs::mount
 
 crates/stick_maker/src/host/mod.rs
 
@@ -4808,9 +4803,7 @@ crates/stick_maker/src/linux.rs::first_partition
 
 crates/stick_maker/src/linux.rs::mounted
 
-crates/stick_maker/src/macos.rs
 
-crates/stick_maker/src/macos.rs::assemble
 
 crates/stick_maker/src/main.rs
 
@@ -4826,23 +4819,14 @@ crates/stick_maker/src/payload.rs::note
 
 crates/stick_maker/src/payload.rs::total
 
-crates/stick_maker/src/plist.rs
 
-crates/stick_maker/src/plist.rs::Error
 
-crates/stick_maker/src/plist.rs::Value
 
-crates/stick_maker/src/plist.rs::array
 
-crates/stick_maker/src/plist.rs::boolean
 
-crates/stick_maker/src/plist.rs::get
 
-crates/stick_maker/src/plist.rs::parse
 
-crates/stick_maker/src/plist.rs::string
 
-crates/stick_maker/src/plist.rs::unsigned
 
 crates/stick_maker/src/windows.rs
 
@@ -8352,13 +8336,11 @@ tools/redoxfs_host/src/host_xattr.rs::get
 
 tools/redoxfs_host/src/host_xattr.rs::get
 
-tools/redoxfs_host/src/host_xattr.rs::get
 
 tools/redoxfs_host/src/host_xattr.rs::set
 
 tools/redoxfs_host/src/host_xattr.rs::set
 
-tools/redoxfs_host/src/host_xattr.rs::set
 
 tools/redoxfs_host/src/lib.rs
 
