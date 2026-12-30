@@ -180,6 +180,35 @@ fn contract_pins_agree_refuses_a_mismatch_at_the_exception_revision() {
             && error.contains("ea82da26fd9e8637c3383afd7e53127662044762"),
         "{error}"
     );
+    // A differing display `user_mode_runtime` alone turns the exception off, so the `moho_abi`
+    // pair, compared first, is named.
+    let display_exception_runtime =
+        contract_lock("a48dd443513375ebfe03098032bb13c4cc964dec", OLD_REVISION);
+    let nife_exception = contract_lock(
+        "52748df97b435160190471de1953a2e4d713f0d1",
+        "ea82da26fd9e8637c3383afd7e53127662044762",
+    );
+    let error =
+        contract_pins_agree(revision, &display_exception_runtime, &nife_exception).unwrap_err();
+    assert!(
+        error.contains("a48dd443513375ebfe03098032bb13c4cc964dec")
+            && error.contains("52748df97b435160190471de1953a2e4d713f0d1"),
+        "{error}"
+    );
+    // A differing nife `user_mode_runtime` alone turns the exception off the same way.
+    let display_exception = contract_lock(
+        "a48dd443513375ebfe03098032bb13c4cc964dec",
+        "320b51ef48315adacb82cfd2443e8229566aaaf1",
+    );
+    let nife_exception_runtime =
+        contract_lock("52748df97b435160190471de1953a2e4d713f0d1", OLD_REVISION);
+    let error =
+        contract_pins_agree(revision, &display_exception, &nife_exception_runtime).unwrap_err();
+    assert!(
+        error.contains("a48dd443513375ebfe03098032bb13c4cc964dec")
+            && error.contains("52748df97b435160190471de1953a2e4d713f0d1"),
+        "{error}"
+    );
 }
 
 /// At the exception revision, the exception is refused when either nife revision is another,
