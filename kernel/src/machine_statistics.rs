@@ -66,7 +66,7 @@ pub fn publish() -> PhysicalMemoryAddress {
     // Release: a core that sees the new pointer sees the header written above.
     PAGE.store(base, Ordering::Release);
     if let Some(s) = crate::memory::stats() {
-        frames(s.frames, s.frames - s.used_frames);
+        frames(s.frames(), s.frames() - s.used_frames());
     }
     phys
 }

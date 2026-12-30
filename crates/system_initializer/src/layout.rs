@@ -123,9 +123,7 @@ pub(super) const FS_CLIENT_PAGE_VA: u64 = moho_abi::layout::PAIR_PAGES
 /// **Where a caretaker reads its grant page, read-only**: the granted directory's name and, for
 /// `fs_nameset_caretaker`, the name set (`caretaker_start_conventions::grant::write_page`).
 pub(super) const GRANT_PAGE_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(memory_address_kinds::VirtualCpuAddress::new(
-        caretaker_start_conventions::grant::PAGE_VIRTUAL_ADDRESS,
-    ))
+    .page(caretaker_start_conventions::grant::PAGE_VIRTUAL_ADDRESS)
     .start()
     .get();
 
