@@ -76,20 +76,29 @@ fn badged_call(
     )[0] as i64
 }
 
-/// Read device block `at` unbadged into `shared_block`, and answer its bytes.
-fn read_block(disk: &disk_service::BlankDisk, at: u64) -> [u8; block::BLOCK_BYTES] {
+/// Read device block `at` unbadged into `shared_block`.
+fn read_block(disk: &disk_service::BlankDisk, at: u64) {
     shared_block(disk).fill(0xaa);
     assert_eq!(
         call(disk, block::Operation::READ, 1, at),
         0,
         "reading device block {at} unbadged failed"
     );
-    *shared_block(disk)
 }
 
-/// Save device block `at`'s bytes for restoring it after the test.
-fn save_block(disk: &disk_service::BlankDisk, at: u64) -> [u8; block::BLOCK_BYTES] {
-    read_block(disk, at)
+/// The blocks the tests save for restoring, in `.bss` so they do not sit on the boot stack.
+fn saved() -> &'static mut [[u8; block::BLOCK_BYTES]; 5] {
+    static mut SAVED: [[u8; block::BLOCK_BYTES]; 5] = [[0; block::BLOCK_BYTES]; 5];
+    let p = &raw mut SAVED;
+    // SAFETY: the harness runs test cases one at a time, and only this module's save and restore
+    // touch the array.
+    unsafe { &mut *p }
+}
+
+/// Save device block `at`'s bytes into `slot` for restoring it after the test.
+fn save_block(disk: &disk_service::BlankDisk, at: u64, slot: &mut [u8; block::BLOCK_BYTES]) {
+    read_block(disk, at);
+    *slot = *shared_block(disk);
 }
 
 /// Write `saved` back to device block `at` unbadged.
@@ -200,7 +209,8 @@ fn a_client_held_to_a_missing_data_partition_is_refused_on_virtio() {
         );
     };
     let disk_size_bytes = call(&disk, Operation::GET_SIZE_BYTES, 1, 0) as u64;
-    let saved_block_0 = save_block(&disk, 0);
+    let saved = saved();
+    save_block(&disk, 0, &mut saved[0]);
     let boot_only = [partition_entry(MOHO_BOOT, 0x20, 2048, 4095)];
     let two_data = [
         partition_entry(MOHO_DATA, 0x21, 2048, 4095),
@@ -216,13 +226,14 @@ fn a_client_held_to_a_missing_data_partition_is_refused_on_virtio() {
         let expected = block_checksum(shared_block(&disk));
         write_block(&disk, 0);
         assert_badged_refused(&disk);
+        read_block(&disk, 0);
         assert_eq!(
-            block_checksum(&read_block(&disk, 0)),
+            block_checksum(shared_block(&disk)),
             expected,
             "device block 0 changed while the client was refused"
         );
     }
-    restore_block(&disk, 0, &saved_block_0);
+    restore_block(&disk, 0, &saved[0]);
 }
 
 /// **A client held to the data partition reaches nothing else.** The one data partition covers
@@ -243,13 +254,10 @@ fn a_client_held_to_the_data_partition_reaches_nothing_else_on_virtio() {
         );
     };
     let whole_size = call(&disk, Operation::GET_SIZE_BYTES, 1, 0) as u64;
-    let saved = [
-        save_block(&disk, 0),
-        save_block(&disk, 255),
-        save_block(&disk, 256),
-        save_block(&disk, 511),
-        save_block(&disk, 512),
-    ];
+    let saved = saved();
+    for (slot, at) in saved.iter_mut().zip([0u64, 255, 256, 511, 512]) {
+        save_block(&disk, at, slot);
+    }
     let entry = [partition_entry(MOHO_DATA, 0x31, 2048, 4095)];
     stage_partition_table(&disk, whole_size, &entry);
     let table_checksum = block_checksum(shared_block(&disk));
@@ -301,8 +309,9 @@ fn a_client_held_to_the_data_partition_reaches_nothing_else_on_virtio() {
         0,
         "badged WRITE 255 was refused"
     );
+    read_block(&disk, 511);
     assert!(
-        read_block(&disk, 511).iter().all(|&b| b == 0x33),
+        shared_block(&disk).iter().all(|&b| b == 0x33),
         "badged WRITE 255 did not land on device block 511"
     );
 
@@ -324,8 +333,9 @@ fn a_client_held_to_the_data_partition_reaches_nothing_else_on_virtio() {
         whole_size,
         "unbadged GET_SIZE_BYTES is no longer the whole disk"
     );
+    read_block(&disk, 0);
     assert_eq!(
-        block_checksum(&read_block(&disk, 0)),
+        block_checksum(shared_block(&disk)),
         table_checksum,
         "device block 0 changed during the marked requests"
     );
@@ -335,8 +345,9 @@ fn a_client_held_to_the_data_partition_reaches_nothing_else_on_virtio() {
     restore_block(&disk, 256, &saved[2]);
     restore_block(&disk, 511, &saved[3]);
     restore_block(&disk, 512, &saved[4]);
+    read_block(&disk, 0);
     assert_eq!(
-        block_checksum(&read_block(&disk, 0)),
+        block_checksum(shared_block(&disk)),
         block_checksum(&saved[0]),
         "device block 0 was not restored"
     );
