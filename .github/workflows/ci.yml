@@ -2344,9 +2344,11 @@ jobs:
         if: always()
         run: python3 vendor/crate-workflows/helpers/job_budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
 
-  # Provisional job id and name, minted 2026-12-30 UTC by lane/5520-arm-own-code-on-green. This is
-  # not a required check: it tells a reader and the shepherd what is missing, and `arm-gate` in
-  # nifeos/nife#5539 is what holds the arming.
+  # Provisional job id and name, minted 2026-12-30 UTC by lane/5520-arm-own-code-on-green. It is
+  # not a required check. It fails on a Dependabot pull request when the evidence is missing, which
+  # sends the update to a lane, and on any other pull request it prints the same message as a
+  # `::warning::` and passes, since the merge queue runs and requires both evidence checks;
+  # `arm-gate` in nifeos/nife#5539 is what holds the arming.
   dependency-evidence:
     name: kernel dependency evidence (a kernel-linked update carries its icount table and boot file size)
     runs-on: ubuntu-26.04
@@ -2373,6 +2375,7 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           BASE_REF: ${{ github.event.pull_request.base.ref }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
           BENCH_RESULT: ${{ needs.bench.result }}
           BOOT_RESULT: ${{ needs.boot-file-size-check.result }}
         run: |
@@ -2388,7 +2391,23 @@ jobs:
               base="$(sh vendor/crate-workflows/helpers/scope-merge-base.sh "$BASE_REF" "$BASE_SHA")"
               ;;
           esac
-          python3 helpers/kernel_dependency_update.py evidence --base "$base" --bench-result "$BENCH_RESULT" --boot-result "$BOOT_RESULT"
+          err="$(mktemp)"
+          status=0
+          python3 helpers/kernel_dependency_update.py evidence --base "$base" --bench-result "$BENCH_RESULT" --boot-result "$BOOT_RESULT" 2>"$err" || status=$?
+          if [ "$status" -eq 0 ]; then
+            rm -f "$err"
+            exit 0
+          fi
+          if [ "$EVENT_NAME" = "pull_request" ] && [ "$PR_AUTHOR" != "dependabot[bot]" ]; then
+            while IFS= read -r line; do
+              echo "::warning::$line"
+            done < "$err"
+            rm -f "$err"
+            exit 0
+          fi
+          cat "$err" >&2
+          rm -f "$err"
+          exit "$status"
       - name: Check the job's wall time against its budget
         if: always()
         run: python3 vendor/crate-workflows/helpers/job_budget.py check "${{ github.job }}" "$JOB_STARTED_AT"

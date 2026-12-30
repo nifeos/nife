@@ -11,8 +11,10 @@ A change to the root `Cargo.lock` that changes a package the kernel links needs 
 checks green at the pull request's head: `bench (icount regression tripwire)` and `boot file size
 (the release BOOTX64.EFI against its slot budget)`. `evidence` is the pull request check in
 `ci.yml`, which fails while either is not green. `arm-gate` is the arming decision: it prints
-`withhold: true` when the update lacks both checks and writes `withhold=true|false` to
-`--github-output` for the caller workflow (`nifeos/nife#5539`).
+`withhold: true` when either check is not green and writes `withhold=true|false` to
+`--github-output` for the caller workflow (`nifeos/nife#5539`). `evidence` judges the union of the
+merge-base crate list and the working-tree crate list, so a pull request that makes the kernel link
+a new crate is judged too.
 
 `--kernel-crates` names the generated list of every external crate the kernel links,
 `notes/kernel-dependency-unsafe/crates.tsv`; its names come from
@@ -293,14 +295,18 @@ def evidence(base, crates_path, bench_result, boot_result, git):
         if new_text is None:
             raise Failure('Cargo.lock: not found in the working tree')
         changed = changed_package_names(old_text, new_text)
+    linked = set()
+    present = False
     if git.listed(merge_base, crates_path):
-        crates_text = git.show(merge_base, crates_path)
-    else:
-        crates_text = git.working_tree(crates_path)
-        if crates_text is None:
-            print('kernel dependency update: none (no kernel crate list)')
-            return 0
-    linked = _linked_names_or_failure(crates_text, crates_path)
+        present = True
+        linked |= _linked_names_or_failure(git.show(merge_base, crates_path), crates_path)
+    working_text = git.working_tree(crates_path)
+    if working_text is not None:
+        present = True
+        linked |= _linked_names_or_failure(working_text, crates_path)
+    if not present:
+        print('kernel dependency update: none (no kernel crate list)')
+        return 0
     linked_changed = kernel_linked(changed, linked)
     if not linked_changed:
         print('kernel dependency update: none')
@@ -586,18 +592,18 @@ def selftest():
                code == 0 and 'kernel dependency evidence: present' in out
                and pathlib.Path(output).read_text() == 'withhold=false\n')
 
-        output, argv = arm_args('skipped.out')
-        skipped = {EVIDENCE_CHECKS[0]: {'conclusion': 'success',
-                                        'started_at': '2026-12-30T01:00:00Z'},
-                   EVIDENCE_CHECKS[1]: {'conclusion': 'skipped',
-                                        'started_at': '2026-12-30T02:00:00Z'}}
-        reader = _FixtureReader('base', 'head', 'mb', ['Cargo.lock'],
-                                {('Cargo.lock', 'mb'): old_lock, ('Cargo.lock', 'head'): new_lock},
-                                skipped)
-        code, out, err = _capture(argv, reader=reader)
-        expect('a skipped check run is not evidence',
-               code == 0 and 'withhold: true' in out
-               and pathlib.Path(output).read_text() == 'withhold=true\n')
+        for index, skipped_name in enumerate(EVIDENCE_CHECKS):
+            output, argv = arm_args(f'skipped-{index}.out')
+            skipped = {name: {'conclusion': 'skipped' if name == skipped_name else 'success',
+                              'started_at': '2026-12-30T01:00:00Z'}
+                       for name in EVIDENCE_CHECKS}
+            reader = _FixtureReader('base', 'head', 'mb', ['Cargo.lock'],
+                                    {('Cargo.lock', 'mb'): old_lock,
+                                     ('Cargo.lock', 'head'): new_lock}, skipped)
+            code, out, err = _capture(argv, reader=reader)
+            expect(f'a skipped {skipped_name} check run is not evidence',
+                   code == 0 and 'withhold: true' in out
+                   and pathlib.Path(output).read_text() == 'withhold=true\n')
 
         output, argv = arm_args('other.out')
         reader = _FixtureReader('base', 'head', 'mb', ['Cargo.lock'],
@@ -697,6 +703,25 @@ def selftest():
             ['evidence', '--base', 'origin/main', '--kernel-crates', crates_path], git=git)
         expect('evidence passes a non-kernel update',
                code == 0 and 'kernel dependency update: none' in out)
+
+        newcrate_lock = _lock((KERNEL_ENTROPY, '0.1.0', REGISTRY),
+                              ('other_crate', '1.0.0', REGISTRY),
+                              ('newcrate', '1.0.0', REGISTRY))
+        git = _FixtureGit(lock_changed=True,
+                          show_texts={('mb', 'Cargo.lock'): old_lock,
+                                      ('mb', crates_path): _crates(KERNEL_ENTROPY)},
+                          listed_paths={crates_path},
+                          working_texts={'Cargo.lock': newcrate_lock,
+                                         crates_path: _crates(KERNEL_ENTROPY, 'newcrate')})
+        code, out, err = _capture(
+            ['evidence', '--base', 'origin/main', '--kernel-crates', crates_path], git=git)
+        expect('evidence refuses a crate new to the working-tree list without results',
+               code == 1 and 'newcrate' in err)
+        code, out, err = _capture(
+            ['evidence', '--base', 'origin/main', '--kernel-crates', crates_path,
+             '--bench-result', 'success', '--boot-result', 'success'], git=git)
+        expect('evidence passes a crate new to the working-tree list with both results',
+               code == 0 and 'kernel dependency evidence: present' in out)
 
         git = _FixtureGit(lock_changed=True, fail={'show'},
                           show_texts={('mb', 'Cargo.lock'): old_lock},
