@@ -22,7 +22,7 @@
 //! successful bit is set, so choosing slot 1 means reading a bit boot 2 wrote, with only the disk
 //! between two QEMU processes. One try, so priority alone cannot pass a machine whose confirmation
 //! did nothing. Boot 2 must choose slot 1 and be told so (`boot_slot::cmdline`), reach a shell, read
-//! the file `mkfs` wrote (`install_service::confirm`'s criterion) and write `slot 1 confirmed`; boot
+//! the file `ext4_formatter` wrote (`install_service::confirm`'s criterion) and write `slot 1 confirmed`; boot
 //! 3 must choose slot 1 without mentioning slot 0 and, the write being idempotent, write nothing.
 //! The disk must then show slot 1 at `tries = 0, successful = 1`, priority untouched, slot 0 as
 //! installed.
@@ -67,7 +67,7 @@ const BOOT_THREE_WANTS: [&str; 3] = [
 
 /// What a shell is asked to do on a boot that is allowed to come all the way up, and the marker
 /// each answer is keyed on. `rollback`'s boot 3 does the same thing for the same reason: reaching a
-/// prompt is the claim, and reading a file `mkfs` wrote is what makes it one.
+/// prompt is the claim, and reading a file `ext4_formatter` wrote is what makes it one.
 fn the_prompt_answers() -> [(&'static str, &'static str); 3] {
     let [banner, ls] = install::ls_at_the_prompt();
     [banner, ls, ("made-on-target", "wc made-on-target\r")]

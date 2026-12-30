@@ -8,7 +8,7 @@
 #
 # **The list is the image's decision, not a package's.** A package releases together; an image
 # carries what it boots, and the two differ. The `boot` package's `uefi_loader` is a disk image no
-# initial ramdisk carries, the `redoxfs` package also builds host tools, and `fixtures` is a test
+# initial ramdisk carries, the `ext4` package also builds host tools, and `fixtures` is a test
 # package no release image carries. So this names programs, and the package definitions name
 # memberships.
 #
@@ -83,11 +83,6 @@ programs = [
     # make the data partition's file system.
     "ext4_server_program",
     "ext4_formatter",
-
-    # redoxfs: its file server, for RedoxFS's own tests and a disk a person formats, and `mkfs`,
-    # which formats one.
-    "redoxfs_server",
-    "mkfs",
 
     # system_installer: the kernel enters it on a boot a chooser started, to confirm the slot
     # (milestone 554 (a good upgrade sticks)), and on a stick, to install. An image without it

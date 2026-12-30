@@ -2665,7 +2665,7 @@ REPO_TOP_LEVEL = frozenset((
     'SECURITY.md', 'art', 'bench', 'briefs', 'c_library', 'components', 'crates',
     'cryptography_exerciser', 'cryptography_provider', 'design', 'entropy_backend', 'fixtures',
     'fuzz', 'helpers', 'jig', 'kernel', 'notes', 'packages', 'patches', 'pinned_tls_client',
-    'pinned_tls_exerciser', 'redoxfs_server', 'script', 'std_exerciser', 'system_tests', 'targets',
+    'pinned_tls_exerciser', 'script', 'std_exerciser', 'system_tests', 'targets',
     'tools', 'uefi_loader', 'vendor', 'xtask'))
 
 PATH_TEXT_RE = re.compile(r'[\w.\-/]+(?:#[\w.\-]*)?')

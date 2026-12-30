@@ -35,3 +35,7 @@ crates/stick_maker/tests/fixtures/macos/usb-hard-disk-info.plist	2026-12-29	289f
 crates/stick_maker/tests/fixtures/macos/usb-hard-disk-volume-info.plist	2026-12-29	289f9a8322a6bd5221f51a2619402d1394c15d35	macOS support removed outside decision 345's bench surface (nife#5507)
 crates/stick_maker/tests/fixtures/macos/usb-portable-disk-info.plist	2026-12-29	289f9a8322a6bd5221f51a2619402d1394c15d35	macOS support removed outside decision 345's bench surface (nife#5507)
 helpers/stick-maker-proof.sh	2026-12-29	289f9a8322a6bd5221f51a2619402d1394c15d35	macOS support removed outside decision 345's bench surface (nife#5507)
+redoxfs_server/Cargo.toml	2026-12-30	5bf4130aed74273b2dd1b1c20614e0df4f481e35	the RedoxFS server, host tool, package and fuzz target left the tree in nifeos/nife#5355
+tools/redoxfs_host/Cargo.toml	2026-12-30	5bf4130aed74273b2dd1b1c20614e0df4f481e35	the RedoxFS server, host tool, package and fuzz target left the tree in nifeos/nife#5355
+packages/redoxfs.package.toml	2026-12-30	5bf4130aed74273b2dd1b1c20614e0df4f481e35	the RedoxFS server, host tool, package and fuzz target left the tree in nifeos/nife#5355
+fuzz/fuzz_targets/redoxfs_server_session.rs	2026-12-30	5bf4130aed74273b2dd1b1c20614e0df4f481e35	the RedoxFS server, host tool, package and fuzz target left the tree in nifeos/nife#5355

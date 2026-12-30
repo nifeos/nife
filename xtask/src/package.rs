@@ -105,8 +105,8 @@ enum Source {
     /// refuses instead ([`Unbuilt::Refuse`]). Key name provisional.
     StdProgram(String),
     /// A path relative to the repository root, read stripped as a program: for a program built by
-    /// a workspace of its own (`jig`, `mdr`, the RedoxFS server), whose build does not put it in
-    /// `target/<triple>/<profile>/`. Milestone 909 (basalt composes the bootable image from its
+    /// a workspace of its own (`jig`, `mdr`, the ext4 server program), whose build does not put it
+    /// in `target/<triple>/<profile>/`. Milestone 909 (basalt composes the bootable image from its
     /// packages) added it so one verb can pack a package from the tree's own build. Key name
     /// provisional.
     Elf(String),
@@ -379,10 +379,10 @@ fn parse_definition(text: &str) -> Result<Vec<String>, String> {
 
 /// **Where this tree's build put the program `name` for `arch`**, as a recipe member line.
 ///
-/// The five places a program of the base packages is built, in the order the image has always
+/// The four places a program of the base packages is built, in the order the image has always
 /// looked: cargo's own target directory, the `std` farm, the TLS graph (where `jig` and `mdr`
-/// build), the RedoxFS server's workspace and the ext4 server program's. Naming the place rather than searching the tree is
-/// what makes a program that moved here a refusal that names the paths it tried.
+/// build) and the ext4 server program's workspace. Naming the place rather than searching the tree
+/// is what makes a program that moved here a refusal that names the paths it tried.
 fn program_path(
     root: &std::path::Path,
     arch: &str,
@@ -403,10 +403,6 @@ fn program_path(
                 "target/tls-graph/{arch}-unknown-nife/release/{name}"
             )),
             format!("target/tls-graph/{arch}-unknown-nife/release/{name}"),
-        ),
-        (
-            Source::Elf(format!("redoxfs_server/target/{triple}/release/{name}")),
-            format!("redoxfs_server/target/{triple}/release/{name}"),
         ),
     ];
     let mut tried = Vec::new();
@@ -465,7 +461,7 @@ fn definition_recipe(
 
 /// **Build the programs the base packages contain**, for one architecture (milestone 909 (basalt
 /// composes the bootable image from its packages)): `components`, the two `std` programs every
-/// image ships, and the file servers with `mkfs`; under `test`, also `fixtures` and the
+/// image ships, and the ext4 file servers; under `test`, also `fixtures` and the
 /// `std_exerciser` workspace, which only a test image carries.
 ///
 /// The three places are the three builds that put a base program where [`program_path`] looks,

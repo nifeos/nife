@@ -457,18 +457,18 @@ mod tests {
     #[test]
     fn an_archive_missing_a_listed_program_is_refused_naming_each() {
         let blobs = fixture();
-        let listed = ["progenitor", "redoxfs_server", "jig", "mkfs"];
+        let listed = ["progenitor", "ext4_server_program", "jig", "ext4_formatter"];
         let Err(Error::MissingListedPrograms { arch, missing }) =
             compose("x86_64", &blobs, &listed, "", "")
         else {
-            panic!("an archive without redoxfs_server or mkfs was packed");
+            panic!("an archive without ext4_server_program or ext4_formatter was packed");
         };
         assert_eq!(arch, "x86_64");
-        assert_eq!(missing, ["redoxfs_server", "mkfs"]);
+        assert_eq!(missing, ["ext4_server_program", "ext4_formatter"]);
         let e = Error::MissingListedPrograms { arch, missing };
         assert_eq!(
             e.to_string(),
-            "the x86_64 archive has no `redoxfs_server`, `mkfs`, which it is declared to carry"
+            "the x86_64 archive has no `ext4_server_program`, `ext4_formatter`, which it is declared to carry"
         );
     }
 
@@ -489,12 +489,11 @@ mod tests {
         ));
     }
 
-    /// A program linked where the map says passes, and one linked at lld's default base, where
-    /// `mkfs` was, is named.
+    /// A program linked where the map says passes, and one linked at lld's default base is named.
     #[test]
     fn an_archive_program_outside_the_image_band_is_named() {
         let good = elf_at(moho_abi::layout::IMAGE_BASE_VIRTUAL_ADDRESS.get());
-        let mkfs_as_it_was = elf_at(0x20_0000);
+        let formatter_as_it_was = elf_at(0x20_0000);
         assert_eq!(
             image_span(&good),
             Some((
@@ -506,12 +505,12 @@ mod tests {
             programs_fit_the_address_space_map(&[("good", &good), ("catalog", b"text")]).is_ok()
         );
         let Err(Error::OutsideImageBand(misfits)) =
-            programs_fit_the_address_space_map(&[("mkfs", &mkfs_as_it_was)])
+            programs_fit_the_address_space_map(&[("ext4_formatter", &formatter_as_it_was)])
         else {
             panic!("a program at 0x200000 fits the band");
         };
         assert_eq!(misfits.len(), 1);
-        assert_eq!(misfits[0].name, "mkfs");
+        assert_eq!(misfits[0].name, "ext4_formatter");
     }
 
     /// A name `nifefs` cannot hold is carried out with the file count and size, which are what a
@@ -533,7 +532,8 @@ mod tests {
     #[test]
     fn a_refusal_reads_one_line_per_misfit() {
         let low = elf_at(0x20_0000);
-        let Err(refusal) = programs_fit_the_address_space_map(&[("mkfs", &low), ("other", &low)])
+        let Err(refusal) =
+            programs_fit_the_address_space_map(&[("ext4_formatter", &low), ("other", &low)])
         else {
             panic!("programs at 0x200000 fit the band");
         };
@@ -545,14 +545,14 @@ mod tests {
         let line = |name: &str| format!("`{name}` does not fit the address-space map: {placement}");
         assert_eq!(
             refusal.to_string(),
-            format!("{}\n{}", line("mkfs"), line("other"))
+            format!("{}\n{}", line("ext4_formatter"), line("other"))
         );
         let Error::OutsideImageBand(misfits) = &refusal else {
             panic!("not a band refusal");
         };
-        assert_eq!(misfits[0].to_string(), line("mkfs"));
+        assert_eq!(misfits[0].to_string(), line("ext4_formatter"));
         let one = Error::OutsideImageBand(misfits[..1].to_vec());
-        assert_eq!(one.to_string(), line("mkfs"));
+        assert_eq!(one.to_string(), line("ext4_formatter"));
     }
 
     /// An archive larger than the address-space map's initial ramdisk window is refused, and the

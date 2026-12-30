@@ -514,7 +514,7 @@ impl Layout {
         let data_first = ALIGN;
         let data_last = above - 1;
 
-        // `mkfs` refuses a partition that is not 4096-aligned at both ends rather than rounding one
+        // `ext4_formatter` refuses a partition that is not 4096-aligned at both ends rather than rounding one
         // in, so this must not hand it one. Both bounds are multiples of `ALIGN`, which is a
         // multiple of eight sectors, so this cannot fail; it is checked anyway, because the day it
         // can is the day somebody changes `ALIGN`.

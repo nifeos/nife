@@ -57,8 +57,7 @@ case "$1" in
 esac
 
 # Every workspace boundary but `c_library/` (the paragraph above). The engine always skips
-# `vendor/`, and it names one manifest at a time, so the vendored RedoxFS engine underneath
-# `redoxfs_server` and `tools/redoxfs_host` is never offered to this gate.
+# `vendor/` and names one manifest at a time.
 sh vendor/crate-workflows/helpers/fmt.sh ${args:+"$args"} --exclude c_library/
 
 # `c_library` (milestone 835 (a C library, stage 1: files, clock and memory)): nife's own files.

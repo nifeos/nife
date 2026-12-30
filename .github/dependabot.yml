@@ -84,8 +84,7 @@ updates:
   #
   # Each directory below is its own workspace with its own lockfile, so the root entry above never
   # sees it. The test of §81 (a dependency stays upgradable) is "if a newer version exists, does
-  # anything here ever tell us?", and for these eleven graphs this entry is what tells us (the three
-  # that build vendored RedoxFS have the two entries after this one).
+  # anything here ever tell us?", and for these eleven graphs this entry is what tells us.
   # `script/lint` keeps this list complete: every committed Cargo.lock that `script/supply-chain`
   # checks must appear here or in the root entry, so a new workspace cannot join the tree unwatched.
   #
@@ -93,8 +92,7 @@ updates:
   # not an `ignore`: no upgrade is foreclosed, because neither lockfile is ours to move.
   #   - vendor/redoxfs carries upstream's own Cargo.lock byte for byte, and
   #     `script/vendor-verify` fails on any change to it. `script/vendor-watch` watches those
-  #     upstreams instead, and the workspaces that build them (redoxfs_server, tools/redoxfs_host
-  #     and the rest) resolve their own graphs, which have entries here and below.
+  #     upstreams instead.
   #   - nifeos/record:notes/packages/container-format-measurements/fuzz is a measuring harness kept as
   #     `Cargo.toml.in`, so nothing can parse it, and it pins exact versions because they are what
   #     its note measured.
@@ -143,22 +141,6 @@ updates:
         group-by: dependency-name
 
   # --- The fuzz workspace -----------------------------------------------------------------------
-  #
-  # fuzz takes vendor/redoxfs as a path dependency beside the crates of its other targets, and
-  # Dependabot follows a path dependency into its manifest, so without the list below it proposes
-  # updates of what vendor/redoxfs declares.
-  #
-  # EXCEPTION (§81): no version update of a crate that reaches this workspace only through RedoxFS.
-  # ext4 replaces RedoxFS, which takes no more version updates and leaves the tree (nifeos/record
-  # milestone 1132 (RedoxFS leaves the tree)). The list is every direct dependency that
-  # vendor/redoxfs/Cargo.toml and redoxfs_server/Cargo.toml take from crates.io (normal, dev and
-  # per-target); none of the crates that the other fuzz targets build declares one of them. If one
-  # comes to, take its name off the list. `update-types` limits an `ignore` to version updates, so
-  # security updates stay on; one past the range vendor/redoxfs/Cargo.toml asks for rewrites that
-  # file, which `script/vendor-verify` refuses, so it needs a lane. The list goes when RedoxFS
-  # leaves the tree.
-  #
-  # Its own entry, because an `ignore` applies to every directory of its entry.
   - package-ecosystem: cargo
     directory: "/fuzz"
     schedule:
@@ -170,7 +152,6 @@ updates:
         - "byte_glob"
         - "designware_ethernet_quality_of_service"
         - "device_tree_blob"
-        - "globally_unique_id_partition_table"
         - "jh7110_clock_and_reset"
         - "jh7110_entropy"
         - "jh7110_pci_express"
@@ -182,73 +163,6 @@ updates:
       fuzz-minor-patch:
         patterns: ["*"]
         update-types: ["minor", "patch"]
-    ignore:
-      - dependency-name: "aes"
-        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
-      - dependency-name: "argon2"
-        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
-      - dependency-name: "base64ct"
-        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
-      - dependency-name: "bitflags"
-        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
-      - dependency-name: "endian-num"
-        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
-      - dependency-name: "env_logger"
-        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
-      - dependency-name: "getrandom"
-        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
-      - dependency-name: "humansize"
-        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
-      - dependency-name: "libc"
-        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
-      - dependency-name: "log"
-        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
-      - dependency-name: "lz4_flex"
-        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
-      - dependency-name: "parse-size"
-        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
-      - dependency-name: "range-tree"
-        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
-      - dependency-name: "redox_syscall"
-        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
-      - dependency-name: "seahash"
-        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
-      - dependency-name: "smallvec"
-        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
-      - dependency-name: "termion"
-        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
-      - dependency-name: "uuid"
-        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
-      - dependency-name: "xts-mode"
-        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
-      - dependency-name: "zerocopy"
-        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
-      - dependency-name: "assert_cmd"
-        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
-      - dependency-name: "fuser"
-        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
-      - dependency-name: "libredox"
-        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
-      - dependency-name: "redox-path"
-        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
-      - dependency-name: "redox-scheme"
-        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
-
-  # --- The two workspaces that exist only for RedoxFS -------------------------------------------
-  #
-  # EXCEPTION (§81): `open-pull-requests-limit: 0` stops every version update here, for the reason
-  # above, and leaves security updates on, which have a limit of their own. No `cooldown`, since
-  # there is no version update to delay. The entry goes when RedoxFS leaves the tree
-  # (nifeos/record milestone 1132).
-  - package-ecosystem: cargo
-    directories:
-      - "/redoxfs_server"
-      - "/tools/redoxfs_host"
-    schedule:
-      interval: weekly
-    open-pull-requests-limit: 0
-    commit-message:
-      prefix: "deps"
 
   # --- GitHub Actions used by .github/workflows/ci.yml ----------------------------------------
   - package-ecosystem: github-actions

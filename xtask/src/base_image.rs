@@ -8,7 +8,7 @@
 //! and crate belongs to a package) owns the other direction: which package a program belongs to).
 //! The list is the image's decision, not a package's: a package releases together, while an image
 //! carries what it boots, and the two differ (the `boot` package's `uefi_loader` is a disk image
-//! no initial ramdisk carries, and the `redoxfs` package also builds host tools).
+//! no initial ramdisk carries, and the `ext4` package also builds host tools).
 //!
 //! One-way, as every archive build already is: `base-packages` composes the archive, writes its
 //! measurement manifest, builds and packs the kernel, and `base-image` composes the archive and
@@ -1530,7 +1530,7 @@ fn granted_name(grant: &installed_programs::Granted<'_>) -> String {
 ///
 /// The programs' builds come first, because a package is packed from what the tree built:
 /// `components` for the native programs, the `std` farm's TLS graph for `jig` and `mdr`, and the
-/// RedoxFS server's workspace for the file server and `mkfs`. `test` adds the test image's own
+/// ext4 server program's workspace for the file server and `ext4_formatter`. `test` adds the test image's own
 /// packages ([`with_test_programs`]) and the `std_exerciser` build, which the release image does
 /// without. The `kernel` package is packed last, against the archive composed from the packages
 /// this run wrote.

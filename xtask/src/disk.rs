@@ -70,21 +70,21 @@ pub(crate) fn nifefs_disk() -> Option<Vec<u8>> {
 }
 
 // ===========================================================================================
-// The file servers and the file disk.
+// The ext4 server program and its formatter, and the file disk.
 //
-// Each server binary is out-of-workspace, built for the bare targets, release so the initial
+// The server binary is out-of-workspace, built for the bare targets, release so the initial
 // ramdisk stays small. The file disk is made HOST-side by `ext4_from_tree` with `rsext4`, the
 // implementation the ext4 server opens it with; the server never formats. See notes/fs-server.md.
 // ===========================================================================================
 
-/// Build the file servers' ELFs for `triple`: the ext4 server program, which serves every boot
-/// disk (milestone 1131 (ext4 becomes the launch store, and Linux reads the image)), and the
-/// RedoxFS server with `mkfs`. Each is its own workspace, so each takes `--manifest-path` and its
+/// Build the ext4 server program and its formatter for `triple`: the server program, which serves
+/// every boot disk (milestone 1131 (ext4 becomes the launch store, and Linux reads the image)), and
+/// `ext4_formatter`. The package is its own workspace, so it takes `--manifest-path` and its
 /// artifacts land under its own `target/`.
 ///
 /// Name: provisional, minted 2026-12-08 (UTC) by lane/1131-ext4-cut-over.
 pub(crate) fn file_servers_build(triple: &str) -> bool {
-    ext4_server_program_build(triple) && redoxfs_server_only_build(triple)
+    ext4_server_program_build(triple)
 }
 
 /// The root of the `nifeos/ext4` checkout Cargo fetched for the pin.
@@ -450,48 +450,6 @@ pub(crate) fn compositor_program_elf(target: &str) -> Result<String, String> {
         .join("compositor")
         .display()
         .to_string())
-}
-
-/// The FS server's own build, which [`file_servers_build`] wraps.
-fn redoxfs_server_only_build(triple: &str) -> bool {
-    run(
-        "cargo",
-        &[
-            "build",
-            "--manifest-path",
-            "redoxfs_server/Cargo.toml",
-            // Both binaries out of the one package: the server that opens an image and never
-            // creates, and `mkfs` (milestone 57), which creates one and never serves.
-            "--bin",
-            "redoxfs_server",
-            "--bin",
-            "mkfs",
-            "--no-default-features",
-            "--features",
-            "el0",
-            "--release",
-            "--target",
-            triple,
-        ],
-    )
-}
-
-/// The FS-server ELF path for a target triple (always the release profile; see `file_servers_build`).
-pub(crate) fn redoxfs_server_elf(triple: &str) -> String {
-    workspace_root()
-        .join(format!(
-            "redoxfs_server/target/{triple}/release/redoxfs_server"
-        ))
-        .display()
-        .to_string()
-}
-
-/// The `mkfs` ELF path for a target triple. Same package, same profile, same build.
-pub(crate) fn mkfs_elf(triple: &str) -> String {
-    workspace_root()
-        .join(format!("redoxfs_server/target/{triple}/release/mkfs"))
-        .display()
-        .to_string()
 }
 
 /// **Where the file disk is written**: the ext4 volume at block slot 1 that the file server

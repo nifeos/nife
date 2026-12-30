@@ -100,13 +100,11 @@ members = [
     "crates/program_coverage",
 ]
 
-# The vendored RedoxFS engine (vendor/redoxfs) and the host tool that wraps it (tools/redoxfs_host)
-# are deliberately kept OUT of this workspace: each is its own workspace root (an empty [workspace]
-# in its Cargo.toml) and both are excluded here. This is what keeps our `-D warnings` clippy gate
-# and `cargo fmt` off upstream code we do not own, and keeps redoxfs's default features (which pull
-# `fuser`, whose build script panics on macOS) out of our builds. They are still gated, just on
-# their own: script/lint, script/fmt, and cargo xtask test each drive them by --manifest-path. See
-# vendor/README.md. Nothing in the kernel depends on redoxfs yet; that is milestone 32 phase 2.
+# The vendored RedoxFS engine (vendor/redoxfs) is deliberately kept OUT of this workspace: it is its
+# own workspace root (an empty [workspace] in its Cargo.toml) and is excluded here. This is what
+# keeps our `-D warnings` clippy gate and `cargo fmt` off upstream code we do not own. It is checked
+# by script/vendor-verify and built for its bare targets by `cargo xtask test`'s host pass, until it
+# leaves in nifeos/nife#5356. See vendor/README.md.
 #
 # `fuzz` is excluded for a different reason (milestone 42): its targets link libFuzzer's `main`, are
 # built with a sanitizer and `-Zbuild-std`, and are meaningless to `cargo build`. It is its own
@@ -118,7 +116,6 @@ members = [
 # builds from it are pinned as git dependencies in `xtask/Cargo.toml`.
 exclude = [
     "vendor/redoxfs",
-    "tools/redoxfs_host",
     "fuzz",
 ]
 

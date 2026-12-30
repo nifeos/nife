@@ -24,10 +24,8 @@
 # lockfiles for its external-packages trigger, so the two read one set. One is skipped for a stated
 # reason, and a lockfile beside no Cargo.toml that is not it fails the run:
 #
-#   - **vendor/** is somebody else's graph. vendor/redoxfs enters our builds only through
-#     redoxfs_server and tools/redoxfs_host, at the feature sets we actually build; checking it
-#     standalone would evaluate its default features (`fuse`, which wants macFUSE) and report on
-#     code nothing here ever compiles.
+#   - **vendor/** is somebody else's graph. Checking it standalone would evaluate its default
+#     features (`fuse`, which wants macFUSE) and report on code nothing here ever compiles.
 #
 # See notes/scripts.md.
 #
