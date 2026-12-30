@@ -35,17 +35,29 @@
 //! `direct_memory_access_validator`, so no driver can aim device DMA. See
 //! nifeos/record:design/roadmap/0784-reuse-what-the-tree-wrote/the-virtio-drivers-stay-ours.md.
 //!
+//! # BUGS
+//!
+//! - The table is read 512 bytes at a time through page 0, so a virtio disk that refuses transfers
+//!   smaller than its 4096-byte logical block is refused on the marked endpoint, and a raw disk of
+//!   that kind has no file service.
+//!
 //! Name: provisional. The module holds the one program's roles, so it takes the program's name
 //! (`block_driver`) and says what it holds. The name `virtio` stays reserved for a library cut later
 //! from what the six copies of the virtio-mmio handshake share.
 
+use driver_process_contract::block::DATA_PARTITION_BADGE;
+use driver_process_contract::virtual_io::BLOCK_READY_HAS_PARTITION_TABLE;
 use moho_abi::block;
 use moho_abi::service_error::Code;
+use partition_window::{TABLE_BLOCKS, Window};
 use user_mode_runtime::virtual_io::{read_register, virtual_io_ring_barrier, write_register};
 use user_mode_runtime::{
     exit, interrupt_acknowledge, interrupt_wait, receive_request, reply, send,
 };
 
+use crate::block_server_window::{
+    data_partition_window, disk_has_partition_table, window_for_badge, window_size_bytes_i64,
+};
 use crate::virtual_io_direct_transport as direct;
 pub(crate) use crate::virtual_io_net_registers::{
     CONFIGURATION_GENERATION_REGISTER, DEVICE_CONFIGURATION_REGISTER,
@@ -1677,10 +1689,90 @@ const BLOCK_SERVER_DATA_OFFSET_BYTES: u64 = 0x1000;
 /// Name: provisional, minted 2026-11-22 (UTC) by lane 1113-finish-review.
 const BLOCK_READY_ENDPOINT: u64 = 3;
 
+/// The partition table buffer, in `.bss`.
+static mut TABLE: [u8; TABLE_BLOCKS * block::BLOCK_BYTES] = [0; TABLE_BLOCKS * block::BLOCK_BYTES];
+
+/// The partition table buffer.
+///
+/// # Safety
+/// This program has one thread and cannot be given a second, so there is no second reference.
+/// Taking the raw pointer first is what `static_mut_refs` asks for.
+fn table() -> &'static mut [u8] {
+    let p = &raw mut TABLE;
+    // SAFETY: see above.
+    unsafe { &mut *p }
+}
+
+/// How many 512-byte sectors hold the table's [`TABLE_BLOCKS`] filesystem blocks.
+const TABLE_SECTORS: usize = TABLE_BLOCKS * block::BLOCK_BYTES / SECTOR_BYTES as usize;
+
+/// Read one 512-byte sector into the page-0 data buffer, through the same block request the server
+/// uses for its clients. `true` if the device reported success.
+fn read_table_sector(direct_memory_access_physical_address: u64, sector: u64) -> bool {
+    let used_before = submit_block_request(
+        direct_memory_access_physical_address,
+        BLOCK_REQUEST_READ,
+        sector,
+        Some((DATA_OFFSET_BYTES, DATA_BUFFER_BYTES as u32)),
+    )
+    .expect("the kernel refused a block-server table read, a server bug");
+    complete_block_server_request(used_before)
+}
+
+/// Copy `dst.len()` bytes from `offset` in the page-0 DMA buffer. The accessor asserts the access
+/// stays inside page 0, which is where the table reads land.
+fn copy_from_direct_memory_access(offset: u64, dst: &mut [u8]) {
+    for (i, byte) in dst.iter_mut().enumerate() {
+        *byte = direct_memory_access_read::<u8>(offset + i as u64);
+    }
+}
+
+/// **The window of the Moho data partition**, read into the private table buffer the first time a
+/// client asks and kept once found. A refusal is never kept, so the next request reads the table
+/// again. `None` when a read fails or the table has no unique data partition.
+fn data_partition(
+    direct_memory_access_physical_address: u64,
+    capacity_sectors: u64,
+    logical_block_size: usize,
+    cached: &mut Option<Window>,
+) -> Option<Window> {
+    if let Some(window) = *cached {
+        return Some(window);
+    }
+    for sector in 0..TABLE_SECTORS {
+        if !read_table_sector(direct_memory_access_physical_address, sector as u64) {
+            return None;
+        }
+        let start = sector * SECTOR_BYTES as usize;
+        copy_from_direct_memory_access(
+            DATA_OFFSET_BYTES,
+            &mut table()[start..start + SECTOR_BYTES as usize],
+        );
+    }
+    let whole = Window {
+        first: 0,
+        sectors: capacity_sectors,
+        writable: true,
+    };
+    let window = data_partition_window(
+        &table()[..TABLE_BLOCKS * block::BLOCK_BYTES],
+        logical_block_size,
+        capacity_sectors.saturating_mul(SECTOR_BYTES),
+        whole,
+    )?;
+    *cached = Some(window);
+    Some(window)
+}
+
 /// **The block server.** Bring the device up, then serve blk IPC forever. Every request is a CALL
 /// answered through the kernel-minted Reply, so this server can answer a client it was never wired
 /// to, exactly once each. The transfer unit is one filesystem block; the bulk rides in the shared
 /// page, the control (opcode, block index, result) rides in the message, the §10 split.
+///
+/// The unbadged endpoint serves the whole disk and the `DATA_PARTITION_BADGE` endpoint the Moho
+/// data partition only, reading the table into a private buffer and refusing `BadState` when the
+/// disk has no unique data partition. The ready word's word 1 is `BLOCK_READY_HAS_PARTITION_TABLE`
+/// or 0, and a failed read of the first sectors reports one.
 ///
 /// Name: provisional, minted 2026-11-19 (UTC) by lane 1113-names-qemu-test. Renamed from
 /// `run_blk_server`, because `blk` is a failing abbreviation (nifeos/record:design/naming.md).
@@ -1695,17 +1787,49 @@ pub fn run_block_server(direct_memory_access_physical_address: u64) -> ! {
     // The logical block size, read once: the device's `blk_size`, or 512 when it reports none.
     let logical_block_size_bytes =
         logical_block_size_bytes(negotiated.block_size.then(read_block_size));
+    let logical_block_size = usize::try_from(logical_block_size_bytes).unwrap_or(0);
+    // Read the first sectors that can carry a partition table signature, so the ready word says
+    // whether the disk has one; a failed read reports one, never a raw disk.
+    const SIGNATURE_BYTES: usize = block::BLOCK_BYTES + 8;
+    let signature_sectors =
+        (SIGNATURE_BYTES.div_ceil(SECTOR_BYTES as usize) as u64).min(capacity_sectors);
+    let signature_len = signature_sectors as usize * SECTOR_BYTES as usize;
+    table()[..signature_len].fill(0);
+    let mut all_reads_succeeded = true;
+    let mut read_bytes = 0;
+    for sector in 0..signature_sectors {
+        if !read_table_sector(direct_memory_access_physical_address, sector) {
+            all_reads_succeeded = false;
+            break;
+        }
+        let start = sector as usize * SECTOR_BYTES as usize;
+        copy_from_direct_memory_access(
+            DATA_OFFSET_BYTES,
+            &mut table()[start..start + SECTOR_BYTES as usize],
+        );
+        read_bytes = start + SECTOR_BYTES as usize;
+    }
+    let has_table = disk_has_partition_table(
+        all_reads_succeeded,
+        &table()[..read_bytes],
+        logical_block_size,
+    );
     // The device is up: signal readiness, so a hang here (bring-up) is distinct from a hang in the
     // first read completion. SEND rendezvous, so this also paces the test past bring-up.
     send(
         BLOCK_READY_ENDPOINT,
         caretaker_start_conventions::READY,
-        0,
+        if has_table {
+            BLOCK_READY_HAS_PARTITION_TABLE
+        } else {
+            0
+        },
         0,
     );
     // How many device flushes have completed. Answered back on every successful `block::Operation::FLUSH`, so a
     // client can tell a real round trip from a constant yes: see `moho_abi::block::Operation::FLUSH`.
     let mut flushes: i64 = 0;
+    let mut cached_data_partition: Option<Window> = None;
     loop {
         // RECEIVE_CAPABILITY: (first word, the Reply, second word = the starting block index). The Reply is
         // typed by the kernel's `x4` (milestone 706 (a `CALL` server can tell a Reply from a
@@ -1713,6 +1837,7 @@ pub fn run_block_server(direct_memory_access_physical_address: u64) -> ! {
         // with nobody to answer.
         let request = receive_request(BLOCK_REQUEST_ENDPOINT);
         let (first_word, block) = (request.w0, request.w1);
+        let badge = request.badge;
         let to = request.delivered.into_reply();
         // Refuse a count past the shared region: a request is never trusted to stay inside it just
         // because its packing could spell a larger count, and a clamped transfer would move fewer
@@ -1725,27 +1850,55 @@ pub fn run_block_server(direct_memory_access_physical_address: u64) -> ! {
         };
         let count = count as u64;
         let operation = block::operation(first_word);
+        let data = if badge == DATA_PARTITION_BADGE {
+            data_partition(
+                direct_memory_access_physical_address,
+                capacity_sectors,
+                logical_block_size,
+                &mut cached_data_partition,
+            )
+        } else {
+            None
+        };
+        let whole = Window {
+            first: 0,
+            sectors: capacity_sectors,
+            writable: true,
+        };
+        let window = match window_for_badge(badge, whole, data) {
+            Ok(window) => window,
+            Err(code) => {
+                if let Some(to) = to {
+                    reply(to, code.word() as u64, 0);
+                }
+                continue;
+            }
+        };
         let answer: i64 = match operation {
             block::Operation::READ | block::Operation::WRITE => {
-                match transfer_first_sector(block, count, capacity_sectors) {
-                    // InvalidInput: some block of the request lies past the end of the disk.
+                match window.translate(block, count) {
+                    // InvalidInput: some block of the request lies outside the window.
                     None => Code::InvalidInput.word(),
                     Some(sector) => {
-                        let done = if operation == block::Operation::READ {
-                            block_read(direct_memory_access_physical_address, sector, count)
+                        if operation == block::Operation::WRITE && !window.writable {
+                            Code::ReadOnlyFilesystem.word()
                         } else {
-                            block_write(direct_memory_access_physical_address, sector, count)
-                        };
-                        // InputOutputError: the device took the request and completed it with a non-OK status.
-                        if done {
-                            0
-                        } else {
-                            Code::InputOutputError.word()
+                            let done = if operation == block::Operation::READ {
+                                block_read(direct_memory_access_physical_address, sector, count)
+                            } else {
+                                block_write(direct_memory_access_physical_address, sector, count)
+                            };
+                            // InputOutputError: the device took the request and completed it with a non-OK status.
+                            if done {
+                                0
+                            } else {
+                                Code::InputOutputError.word()
+                            }
                         }
                     }
                 }
             }
-            block::Operation::GET_SIZE_BYTES => disk_size_bytes(capacity_sectors),
+            block::Operation::GET_SIZE_BYTES => window_size_bytes_i64(window),
             block::Operation::GET_LOGICAL_BLOCK_BYTES => logical_block_size_bytes,
             // The one verb that can refuse for a reason outside this program. A device that never
             // offered the feature gets Unsupported rather than a zero, because a zero here is a lie
@@ -1767,15 +1920,6 @@ pub fn run_block_server(direct_memory_access_physical_address: u64) -> ! {
             reply(to, answer as u64, 0);
         }
     }
-}
-
-/// The first sector of a `count`-block transfer starting at filesystem block `block`, or `None`
-/// when any block of it lies past a disk of `capacity_sectors` sectors, or when the arithmetic
-/// would overflow. The block index arrives from a client, so nothing about it is trusted.
-fn transfer_first_sector(block: u64, count: u64, capacity_sectors: u64) -> Option<u64> {
-    let first = block.checked_mul(SECTORS_PER_BLOCK)?;
-    let end = first.checked_add(count.checked_mul(SECTORS_PER_BLOCK)?)?;
-    (count >= 1 && end <= capacity_sectors).then_some(first)
 }
 
 /// Complete a block-server request by waiting on the completion interrupt, not by polling the used
@@ -1800,7 +1944,7 @@ fn complete_block_server_request(used_before: u16) -> bool {
 /// straight into the data pages, which are the FS server's shared region: no per-block loop and no
 /// copy (milestone 138 (close the read gap: a 4 KiB request must stop moving 128 KiB) step 4),
 /// since a device round trip costs far more than the transfer. The caller has checked the range
-/// with [`transfer_first_sector`]. `true` if the device reported success.
+/// with [`Window::translate`]. `true` if the device reported success.
 fn block_read(direct_memory_access_physical_address: u64, sector: u64, count: u64) -> bool {
     let used_before = submit_block_server_transfer(
         direct_memory_access_physical_address,
