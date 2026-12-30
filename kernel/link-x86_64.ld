@@ -196,9 +196,10 @@ SECTIONS
      * mutated (the first zeroed and filled with page-table entries by boot.s before any Rust runs,
      * the second written into as threads use their stacks), so a trampoline whose *source* bytes
      * landed there would read back corrupted the moment `prepare` tries to copy them, on every boot
-     * after the first `CPU_ON`-equivalent call. Placed instead right after `__llvm_prf_names`,
-     * the last read-only section: ordinary, file-backed, and never written by anything at runtime. */
-    __ap_trampoline_lma = ADDR(__llvm_prf_names) - KERNEL_VA_BASE + SIZEOF(__llvm_prf_names);
+     * after the first `CPU_ON`-equivalent call. Placed instead right after `__rodata_end`, the
+     * page-aligned end after `__llvm_prf_names`, the last read-only section: ordinary, file-backed,
+     * and never written by anything at runtime. */
+    __ap_trampoline_lma = __rodata_end - KERNEL_VA_BASE;
     __resume_after_ap_trampoline = .;
     .ap_trampoline AP_TRAMPOLINE_PHYS : AT(__ap_trampoline_lma) ALIGN(16) {
         __ap_trampoline_start = .;
