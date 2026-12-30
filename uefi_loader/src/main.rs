@@ -25,13 +25,17 @@
 //! # BUGS (each one's full account is in nifeos/record:notes/x86-uefi-boot/limitations.md)
 //!
 //! - **Secure Boot must be off**: nothing signs this image (nifeos/record:notes/turning-secure-boot-off.md).
-//! - **The kernel is embedded rather than loaded from the filesystem**, so it rebuilds with it.
+//! - **The kernel and archive are embedded for a stick and a fallback boot, and read from the slot
+//!   for a version 2 slot**, so the embedded copy rebuilds with it.
 //! - **Nothing checks the UEFI table CRCs or what it hands over**: firmware and build are trusted.
 //! - **AP bring-up under UEFI is proved on OVMF only** (milestone 195 (finish the UEFI boot path)).
 //! - **The command line is what this binary decided** (`handoff::cmdline`: screen, slot key,
-//!   `boot_slot::medium::NVME`, `SCREEN_HOLD`, the settle token), with one narrow exception: on
-//!   `x86_64` the loader reads a digits only `\EFI\BOOT\usb_settle_microseconds.txt` off the boot volume and
-//!   forwards the number it names. Every other input is decided here, not read off the stick.
+//!   `boot_slot::medium::NVME`, `SCREEN_HOLD`, the settle token, the two loader digests), with one
+//!   narrow exception: on `x86_64` the loader reads a digits only
+//!   `\EFI\BOOT\usb_settle_microseconds.txt` off the boot volume, or through the chooser for a
+//!   version 2 slot, and forwards the number it names. The two digests come from the embedded pair
+//!   for a stick or fallback boot and from the version 2 header for a slot boot. Every other input
+//!   is decided here, not read off the stick.
 //! - **The screen is taken as the firmware left it**, and aarch64 and riscv64 do not hand it over.
 //! - **A `PixelBitMask` or `PixelBltOnly` adapter gets no screen** on `x86_64`; the loader says so.
 
