@@ -114,9 +114,12 @@ fn a_budget_without_enumerate_is_refused_and_an_unknown_record_is_refused_first(
 #[test_case]
 fn the_machine_statistics_page_is_published_and_its_counters_move() {
     let phys = crate::machine_statistics::page_phys();
-    assert_ne!(phys, 0, "sched::initialize did not publish the page");
-    let va =
-        crate::arch::mmu::phys_to_virt(PhysicalMemoryAddress::new(phys)).get() as usize as *const _;
+    assert_ne!(
+        phys,
+        PhysicalMemoryAddress::new(0),
+        "sched::initialize did not publish the page"
+    );
+    let va = crate::arch::mmu::phys_to_virt(phys).get() as usize as *const _;
     // SAFETY: the frame `publish` allocated and never frees, reached through the direct map.
     let before = unsafe { moho_abi::machine_statistics::Snapshot::read(va) }
         .expect("the page carries its magic");
@@ -178,10 +181,8 @@ fn the_pages_switch_count_is_each_cpus_exact_count_as_of_its_last_tick() {
 
     use moho_abi::machine_statistics::PROCESSOR_LINES;
 
-    let va = crate::arch::mmu::phys_to_virt(PhysicalMemoryAddress::new(
-        crate::machine_statistics::page_phys(),
-    ))
-    .get() as usize as *const _;
+    let va = crate::arch::mmu::phys_to_virt(crate::machine_statistics::page_phys()).get() as usize
+        as *const _;
     // SAFETY: the frame `publish` allocated and never frees, reached through the direct map.
     let read = || unsafe { moho_abi::machine_statistics::Snapshot::read(va) }.unwrap();
     let count = |c: usize| crate::cpu::of(c).switches.load(Ordering::Relaxed);

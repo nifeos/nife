@@ -151,7 +151,7 @@ fn a_frame_revoke_whose_capability_was_revoked_spares_a_later_holder() {
     let region = crate::memory_region::create(2).expect("no region");
     let phys = crate::memory_region::retype_page(region).expect("no page");
     let frame = crate::capability_object::page_frame_run_capability(
-        phys.get(),
+        phys,
         crate::capability_object::page_frame_run_len(1),
         Rights::ALL,
     );

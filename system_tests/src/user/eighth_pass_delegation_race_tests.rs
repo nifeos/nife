@@ -50,7 +50,7 @@ fn a_revocation_landing_inside_the_delegation_window_is_still_seen() {
 
     sched::spawn(move || {
         let frame_slot = sched::grant(page_frame_run_capability(
-            phys.get(),
+            phys,
             page_frame_run_len(1),
             Rights::ALL,
         ))
@@ -122,7 +122,7 @@ fn the_same_seam_without_a_revoke_delivers(region: u64, ep: sched::RendezvousId)
     let phys_b = crate::memory_region::retype_page(region).expect("no control page");
     sched::spawn(move || {
         let frame_slot = sched::grant(page_frame_run_capability(
-            phys_b.get(),
+            phys_b,
             page_frame_run_len(1),
             Rights::ALL,
         ))
@@ -161,7 +161,7 @@ fn the_same_seam_without_a_revoke_delivers(region: u64, ep: sched::RendezvousId)
     let delivered = sched::current_capability(slot).expect("the delivered slot is empty");
     assert_eq!(
         *delivered.object(),
-        Object::PageFrame(phys_b.get(), page_frame_run_len(1)),
+        Object::PageFrame(phys_b, page_frame_run_len(1)),
         "the control delivery was not the delegated frame",
     );
     let _ = sched::delete_current_capability(slot);

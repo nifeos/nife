@@ -433,10 +433,8 @@ fn the_pair_is_refused_through_page_frame_map_in_either_order() {
         let tables_slot = sched::grant(memory_region_capability(tables)).expect("grant tables");
         let rights = Rights::READ.union(Rights::WRITE);
         let one = page_frame_run_len(1);
-        let f1 =
-            sched::grant(page_frame_run_capability(first.get(), one, rights)).expect("grant f1");
-        let f2 =
-            sched::grant(page_frame_run_capability(second.get(), one, rights)).expect("grant f2");
+        let f1 = sched::grant(page_frame_run_capability(first, one, rights)).expect("grant f1");
+        let f2 = sched::grant(page_frame_run_capability(second, one, rights)).expect("grant f2");
         let page = page_tables::PAGE_SIZE;
         let base = 0x40_0000;
         let (code, writable) = (address_space::MAP_CODE, address_space::MAP_READ_WRITE);

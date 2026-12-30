@@ -214,13 +214,13 @@ pub fn start(blk_image: &'static [u8], surveyor_image: &'static [u8]) -> Option<
         // `WRITE`, because a read is a round trip through the shared page in both directions.
         crate::sched::grant_at(
             SURVEY_SLOT_BLK_PAGE,
-            page_frame_capability(blk_shared.get(), Rights::READ.union(Rights::WRITE)),
+            page_frame_capability(blk_shared, Rights::READ.union(Rights::WRITE)),
         )
         .expect("surveyor slot 3 was occupied");
         // `READ` alone: `PageFrame::MAP` refuses a writable mapping of it ([`start_probe`]).
         crate::sched::grant_at(
             SURVEY_SLOT_ROSTER,
-            page_frame_capability(roster_phys.get(), Rights::READ),
+            page_frame_capability(roster_phys, Rights::READ),
         )
         .expect("surveyor slot 4 was occupied");
         run(
@@ -266,7 +266,7 @@ pub fn start_probe(surveyor_image: &'static [u8]) -> RendezvousId {
             .expect("probe slot 2 was occupied");
         crate::sched::grant_at(
             SURVEY_SLOT_ROSTER,
-            page_frame_capability(roster_phys.get(), Rights::READ),
+            page_frame_capability(roster_phys, Rights::READ),
         )
         .expect("probe slot 4 was occupied");
         run(
@@ -319,7 +319,7 @@ pub fn start_holder(surveyor_image: &'static [u8]) -> HolderWiring {
             .expect("holder slot 2 was occupied");
         crate::sched::grant_at(
             SURVEY_SLOT_ROSTER,
-            page_frame_capability(roster_phys.get(), Rights::READ),
+            page_frame_capability(roster_phys, Rights::READ),
         )
         .expect("holder slot 4 was occupied");
         crate::sched::grant_at(
@@ -489,7 +489,7 @@ pub fn start_partitioner(
             .expect("partitioner slot 3 was occupied");
         crate::sched::grant_at(
             PARTITION_SLOT_BLK_PAGE,
-            page_frame_capability(blk_shared.get(), Rights::READ.union(Rights::WRITE)),
+            page_frame_capability(blk_shared, Rights::READ.union(Rights::WRITE)),
         )
         .expect("partitioner slot 4 was occupied");
         run(
@@ -575,7 +575,7 @@ pub fn start_maker(
         // refusal. Its tables come out of slot 0, the program's own heap budget.
         crate::sched::grant_at(
             MAKER_SLOT_BLK_PAGE,
-            page_frame_capability(blk_shared.get(), Rights::READ.union(Rights::WRITE)),
+            page_frame_capability(blk_shared, Rights::READ.union(Rights::WRITE)),
         )
         .expect("mkfs slot 4 was occupied");
         run(

@@ -44,7 +44,7 @@ fn spawn_date(
                 arg2: provenance,
                 grants: &[
                     rendezvous_capability(out, Rights::WRITE), // slot 0: stdout
-                    page_frame_capability(phys.get(), Rights::READ), // slot 1: a READER, and nothing more
+                    page_frame_capability(phys, Rights::READ), // slot 1: a READER, and nothing more
                 ],
                 maps: &[Mapping {
                     va: CLOCK_VA,

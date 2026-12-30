@@ -115,7 +115,7 @@ fn address_space_layout_into(
                         page_tables::Flags::user_read_only_data()
                     }
                 };
-                (phys, count.get(), flags)
+                (phys.get(), count.get(), flags)
             }
             _ => return Err(Error::WrongObject),
         };

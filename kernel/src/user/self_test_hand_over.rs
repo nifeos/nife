@@ -80,7 +80,7 @@ pub(super) fn grant_self_test(
     }
     grant_fixed(
         tid,
-        page_frame_capability(phys.get(), Rights::READ.union(Rights::GRANT)),
+        page_frame_capability(phys, Rights::READ.union(Rights::GRANT)),
         FixedSlot::SELF_TEST_PAGE,
         "the self-test page",
     );

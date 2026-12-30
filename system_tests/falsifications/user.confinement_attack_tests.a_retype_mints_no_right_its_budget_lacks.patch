@@ -17,8 +17,8 @@ index d2f7ec3dab..99e808d564 100644
      // to one).
      let count = core::num::NonZeroU64::new(run.count).ok_or(Error::OutOfMemory)?;
      // `mint_child`, the inheriting mint `split_never_widens_rights` proves.
--    let slot = sched::grant(capability.mint_child(Object::PageFrame(run.phys, count)))
-+    let slot = sched::grant(Capability::new(Object::PageFrame(run.phys, count), Rights::ALL))
+-    let slot = sched::grant(capability.mint_child(Object::PageFrame(phys, count)))
++    let slot = sched::grant(Capability::new(Object::PageFrame(phys, count), Rights::ALL))
          .map_err(|_| Error::TableFull)?;
      drop(run);
      Ok(slot as i64)

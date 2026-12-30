@@ -341,7 +341,7 @@ fn shell_grants(
     // Zero means none, and zero can never be a clock because slot 0 is the terminal everywhere.
     let mut clock_slot = 0u64;
     if let Some(phys) = clock {
-        grants[g] = page_frame_capability(phys.get(), Rights::READ);
+        grants[g] = page_frame_capability(phys, Rights::READ);
         clock_slot = g as u64;
         g += 1;
     }

@@ -305,7 +305,7 @@ fn grant_boot_slots(
     grant_fixed(
         tid,
         page_frame_capability(
-            boot_clock_page().get(),
+            boot_clock_page(),
             Rights::READ.union(Rights::WRITE).union(Rights::GRANT),
         ),
         FixedSlot::CLOCK_PAGE,
@@ -313,7 +313,7 @@ fn grant_boot_slots(
     );
     grant_fixed(
         tid,
-        page_frame_capability(boot_config_page().get(), Rights::READ.union(Rights::GRANT)),
+        page_frame_capability(boot_config_page(), Rights::READ.union(Rights::GRANT)),
         FixedSlot::CONFIGURATION_PAGE,
         "the config page",
     );
@@ -592,7 +592,7 @@ fn grant_file_system_disk(
             )),
             Some((
                 page_frame_run_capability(
-                    dma.get(),
+                    dma,
                     page_frame_run_len(pages as u64),
                     Rights::READ.union(Rights::WRITE).union(Rights::GRANT),
                 ),
@@ -695,7 +695,7 @@ pub(super) fn stage_direct(
                 0,
             )),
             Some((
-                page_frame_run_capability(hand_over.region.get(), page_frame_run_len(pages), all),
+                page_frame_run_capability(hand_over.region, page_frame_run_len(pages), all),
                 pages as u32,
             )),
         ],
@@ -711,7 +711,7 @@ pub(super) fn stage_direct(
             ),
             hand_over.register_pages as u32,
         ),
-        page_frame_capability(hand_over.record.get(), Rights::READ.union(Rights::GRANT)),
+        page_frame_capability(hand_over.record, Rights::READ.union(Rights::GRANT)),
     );
     crate::println!("  {}: direct grant", stage.name);
     Ok(hand_over.region)
@@ -727,7 +727,7 @@ fn grant_file_client_windows(tid: crate::thread::ThreadId) -> PhysicalMemoryAddr
     grant_fixed(
         tid,
         page_frame_run_capability(
-            pool.get(),
+            pool,
             page_frame_run_len(fs_service::FILE_POOL_PAGES),
             Rights::WRITE.union(Rights::GRANT),
         ),
@@ -774,14 +774,14 @@ fn grant_non_volatile_memory_express_disk(
         found.admission.confined_by_iommu(),
     );
     write_run_word(
-        PhysicalMemoryAddress::new(found.dma),
+        found.dma,
         PHYSICAL_BASE_PAGE,
         DIRECT_MEMORY_ACCESS_REGION_BASE_PHYSICAL_ADDRESS_WORD_OFFSET,
-        found.dma,
+        found.dma.get(),
     );
     let boot_slot = crate::memory::boot_slot().map_or(0, |slot| u64::from(slot) + 1);
     write_run_word(
-        PhysicalMemoryAddress::new(found.dma),
+        found.dma,
         PHYSICAL_BASE_PAGE,
         BOOT_SLOT_WORD_OFFSET,
         boot_slot,
@@ -827,7 +827,7 @@ fn grant_non_volatile_memory_express_disk(
     let grants = [
         (
             page_frame_run_capability(
-                pool.get(),
+                pool,
                 page_frame_run_len(fs_service::FILE_POOL_PAGES),
                 Rights::WRITE.union(Rights::GRANT),
             ),
@@ -835,7 +835,7 @@ fn grant_non_volatile_memory_express_disk(
         ),
         (
             page_frame_run_capability(
-                tree_pool.get(),
+                tree_pool,
                 page_frame_run_len(super::disk_tree_service::POOL_PAGES as u64),
                 Rights::WRITE.union(Rights::GRANT),
             ),
@@ -882,7 +882,7 @@ fn grant_mounted_file_service(
             grant_fixed(
                 tid,
                 page_frame_run_capability(
-                    file_shared.get(),
+                    file_shared,
                     page_frame_run_len(fs_service::FILE_POOL_PAGES),
                     Rights::WRITE.union(Rights::GRANT),
                 ),
@@ -1049,7 +1049,7 @@ fn grant_display(information: &mut BootInformation) -> Option<()> {
                 information,
                 Kind::VIRTUAL_IO_GRAPHICS,
                 (g.vid, g.intid),
-                page_frame_run_capability(g.dma.get(), run, all),
+                page_frame_run_capability(g.dma, run, all),
                 run.get() as u32,
             );
             g.surface
@@ -1062,7 +1062,7 @@ fn grant_display(information: &mut BootInformation) -> Option<()> {
             None,
             None,
             Some((
-                page_frame_run_capability(surface.get(), surface_run, all),
+                page_frame_run_capability(surface, surface_run, all),
                 surface_run.get() as u32,
             )),
         ],
@@ -1106,7 +1106,7 @@ fn grant_keyboard(information: &mut BootInformation) -> Option<()> {
             information,
             Kind::VIRTUAL_IO_KEYBOARD,
             (k.vid, k.intid),
-            page_frame_capability(k.dma.get(), all),
+            page_frame_capability(k.dma, all),
             1,
         );
     }
@@ -1206,7 +1206,7 @@ fn grant_disk_tree(
     grant_fixed(
         tid,
         page_frame_run_capability(
-            tree.pool.get(),
+            tree.pool,
             page_frame_run_len(super::disk_tree_service::POOL_PAGES as u64),
             Rights::WRITE.union(Rights::GRANT),
         ),
@@ -1243,7 +1243,7 @@ fn grant_base_digest(tid: crate::thread::ThreadId) {
     }
     grant_fixed(
         tid,
-        page_frame_capability(phys.get(), Rights::READ),
+        page_frame_capability(phys, Rights::READ),
         FixedSlot::BASE_DIGEST_PAGE,
         "the base digest page",
     );
@@ -1343,7 +1343,7 @@ fn grant_screen_terminal(tid: crate::thread::ThreadId, no_gpu: bool) {
         grant_fixed(
             tid,
             page_frame_capability(
-                t.out.get(),
+                t.out,
                 Rights::READ.union(Rights::WRITE).union(Rights::GRANT),
             ),
             FixedSlot::SCREEN_TERMINAL_OUTPUT,
@@ -1425,7 +1425,7 @@ pub(super) fn virtual_io_trio(
         )),
         Some((
             page_frame_capability(
-                g.dma.get(),
+                g.dma,
                 Rights::READ.union(Rights::WRITE).union(Rights::GRANT),
             ),
             1,

@@ -252,7 +252,7 @@ fn admin_maps(
 fn start_admin(image: &'static [u8], found: &Found) -> Result<Admin, Absent> {
     let report = crate::sched::create_rendezvous();
     let control = crate::sched::create_rendezvous();
-    let (bar0, dma) = (found.bar0, PhysicalMemoryAddress::new(found.dma));
+    let (bar0, dma) = (found.bar0, found.dma);
     let stack = allocate_stack();
     let thread = crate::sched::spawn(move || {
         let maps = admin_maps(bar0, dma, &stack);
@@ -330,7 +330,9 @@ fn spawn_data_plane(
     use contract::data_plane_slots;
     let (bar0, run_phys) = (
         found.bar0,
-        PhysicalMemoryAddress::new(found.dma + ADMINISTRATION_PAGES * page_frames::FRAME_BYTES),
+        PhysicalMemoryAddress::new(
+            found.dma.get() + ADMINISTRATION_PAGES * page_frames::FRAME_BYTES,
+        ),
     );
     crate::sched::spawn(move || {
         let mut maps = [Mapping {
@@ -431,13 +433,13 @@ fn start(image: &'static [u8]) -> Result<Wiring, Absent> {
         RUNNING.data_plane.store(_data_plane, Ordering::Relaxed);
         RUNNING.control.store(admin.control, Ordering::Relaxed);
         RUNNING.bar0.store(found.bar0, Ordering::Relaxed);
-        RUNNING.dma.store(found.dma, Ordering::Relaxed);
+        RUNNING.dma.store(found.dma.get(), Ordering::Relaxed);
     }
 
     Ok(Wiring {
         ready: Some(ready),
         request,
-        transfer_phys: transfer_phys_of(PhysicalMemoryAddress::new(found.dma)),
+        transfer_phys: transfer_phys_of(found.dma),
         confined_by_iommu: found.admission.confined_by_iommu(),
         scope,
         rid,
@@ -503,7 +505,7 @@ pub fn restart_data_plane(image: &'static [u8], wiring: &Wiring) -> Option<[u64;
     let found = Found {
         bar0: RUNNING.bar0.load(Ordering::Relaxed),
         rid: wiring.rid,
-        dma: RUNNING.dma.load(Ordering::Relaxed),
+        dma: PhysicalMemoryAddress::new(RUNNING.dma.load(Ordering::Relaxed)),
         admission: (*RUNNING.admission.lock())?,
     };
     let ready = crate::sched::create_rendezvous();
@@ -652,7 +654,7 @@ impl DmaEscape {
         {
             return false;
         }
-        crate::non_volatile_memory_express::free_retired_run(self.dma.get());
+        crate::non_volatile_memory_express::free_retired_run(self.dma);
         free_stack(&self.admin.stack);
         free_stack(&self.stack);
         let page = self.victim;
@@ -692,7 +694,7 @@ pub fn start_dma_escape(image: &'static [u8]) -> Option<DmaEscape> {
     let found = crate::non_volatile_memory_express::find_and_confine().ok()?;
     let rid = found.rid;
     let scope = crate::iommu::scope_of(rid);
-    let transfer_phys = transfer_phys_of(PhysicalMemoryAddress::new(found.dma));
+    let transfer_phys = transfer_phys_of(found.dma);
 
     // `[ESCAPE_MAGIC, victim]` at the start of the transfer buffer, before either process exists.
     // No fence: the `crate::sched::spawn`s below are the happens-before edge to the reader.
@@ -732,7 +734,7 @@ pub fn start_dma_escape(image: &'static [u8]) -> Option<DmaEscape> {
         ep_region,
         admin,
         stack,
-        dma: PhysicalMemoryAddress::new(found.dma),
+        dma: found.dma,
     })
 }
 

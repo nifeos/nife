@@ -84,7 +84,7 @@ const _: () = {
 fn grant_run(slot: u64, base: PhysicalMemoryAddress, count: NonZeroU64, what: &str) {
     crate::sched::grant_at(
         slot,
-        page_frame_run_capability(base.get(), count, Rights::READ.union(Rights::WRITE)),
+        page_frame_run_capability(base, count, Rights::READ.union(Rights::WRITE)),
     )
     .unwrap_or_else(|_| panic!("{what}: slot {slot} was occupied"));
 }

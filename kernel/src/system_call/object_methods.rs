@@ -334,7 +334,7 @@ pub(super) fn frame_or_device_invoke(
                 if !capability.rights().allows(Rights::GRANT) {
                     return Err(Error::NotPermitted);
                 }
-                page_frame_revoke(slot, phys, count)
+                page_frame_revoke(slot, phys.get(), count)
             }
             moho_abi::page_frame::SLICE => page_frame_slice(slot, a0, a1),
             _ => Err(Error::WrongObject),
