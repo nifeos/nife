@@ -96,6 +96,23 @@ pub(crate) fn spawn_dump_thread(
             return;
         };
         adopt_borrowed_address_space(bound);
+        // The grant is only for the dump thread, only under `coverage`, and only for port 0xe9:
+        // the ring-3 dump writes its framed profile stream there.
+        #[cfg(all(feature = "coverage", target_arch = "x86_64"))]
+        {
+            let mut guard = IPC_TABLES.lock();
+            let current = current_thread_id();
+            if let Some(t) = guard
+                .as_mut()
+                .and_then(|sched| sched.threads.get_mut(current))
+            {
+                t.port_range_grant = Some((coverage_wire::X86_64_COVERAGE_PORT, 1));
+                crate::arch::segments::set_port_range_grant(Some((
+                    coverage_wire::X86_64_COVERAGE_PORT,
+                    1,
+                )));
+            }
+        }
         crate::user::enter_at_on_current(entry, user_sp, args)
     })
 }

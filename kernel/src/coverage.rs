@@ -5,9 +5,10 @@
 //! and service coverage under QEMU)). The kernel and every crate it links are compiled with
 //! `-C instrument-coverage`; this module hands the kernel's counters to `minicov`, the LLVM
 //! profiling runtime without a libc, which serializes them in the `.profraw` format. The sink is a
-//! file the host opens through ARM semihosting, so no allocator and no filesystem is involved. The
-//! host side (`llvm-profdata`, `llvm-cov`) is in `xtask/src/coverage.rs`. See
-//! nifeos/record:notes/kernel-coverage.md.
+//! file the host opens through semihosting on aarch64 and riscv64, or the chunked stream on x86_64
+//! written to port `coverage_wire::X86_64_COVERAGE_PORT` and split by `cargo xtask coverage`, so no
+//! allocator and no filesystem is involved. The host side (`llvm-profdata`, `llvm-cov`) is in
+//! `xtask/src/coverage.rs`. See nifeos/record:notes/kernel-coverage.md.
 //!
 //! At the end of the boot [`dump_live_programs`] starts one dump thread for each live instrumented
 //! EL0 program, one at a time. Start word 0 is [`coverage_wire::DUMP_MAGIC`] and start word 1 is
@@ -20,26 +21,26 @@
 //!
 //! - EL0-built `process_builder` programs are unmarked and are not measured.
 //! - Programs that exited before the end of the boot are not measured.
-//! - Std programs and the server programs built without instrumentation are not measured.
+//! - The std programs, `redoxfs_server` and `ext4_server` are built without instrumentation and
+//!   are not measured.
 //! - Foreign and C programs are not measured.
-//! - The other two architectures are not measured.
 //! - The dump thread borrows the address space and never releases it: the boot ends by semihosting
 //!   exit after the dump.
 //! - No boot today gives an instrumented space a process, so `ProcessPage::first_entry` and the
 //!   dump of a multi-thread process have not run.
-
-#[cfg(not(target_arch = "aarch64"))]
-compile_error!(
-    "the coverage feature writes through aarch64 semihosting; riscv64 and x86_64 follow"
-);
 
 use core::sync::atomic::{AtomicBool, Ordering};
 
 use crate::arch::semihosting::HostFile;
 
 /// The host path of the profile, NUL-terminated for semihosting. `build.rs` sets it from
-/// `NIFE_COVERAGE_PROFILE`, which `cargo xtask coverage` makes absolute.
+/// `NIFE_COVERAGE_PROFILE`, which `cargo xtask coverage` makes absolute. On x86_64 the guest
+/// writes a framed stream to the debug console port and names the kernel record by file name,
+/// which `build.rs` derives as `NIFE_COVERAGE_PROFILE_NAME`.
+#[cfg(not(target_arch = "x86_64"))]
 const PROFILE_PATH: &str = concat!(env!("NIFE_COVERAGE_PROFILE"), "\0");
+#[cfg(target_arch = "x86_64")]
+const PROFILE_PATH: &str = concat!(env!("NIFE_COVERAGE_PROFILE_NAME"), "\0");
 
 /// Set by the first dump. A panic while dumping exits again, and must not dump again.
 static DUMPED: AtomicBool = AtomicBool::new(false);

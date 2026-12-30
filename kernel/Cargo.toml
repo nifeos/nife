@@ -266,9 +266,9 @@ soak_page = { version = "0.1.0", path = "../crates/soak_page" }
 
 [features]
 # Instrumented test image: the kernel marks every instrumented EL0 program and dumps its own and
-# their counters through semihosting at the end of the boot. Built by `cargo xtask coverage` with
-# `-C instrument-coverage` and never by any gate. aarch64 only so far. Name provisional. See
-# kernel/src/coverage.rs.
+# their counters at the end of the boot, through semihosting on aarch64 and riscv64 and the chunked
+# debug console stream on x86_64. Built by `cargo xtask coverage` with `-C instrument-coverage`
+# and never by any gate. Name provisional. See kernel/src/coverage.rs.
 coverage = ["dep:minicov", "dep:coverage_wire"]
 # **This kernel is the system-test image's** (milestone 609 (the system tests leave the kernel
 # crate)). Only `system_tests/` turns it on. It makes the boot a test boot, the way `cfg(test)` does

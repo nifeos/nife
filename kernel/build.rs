@@ -27,11 +27,21 @@ fn main() {
 
     // Without `rerun-if-env-changed` a new filter would silently reuse the last binary.
     // Only the coverage build reads this; it names the host file the counters land in.
+    let coverage_profile = std::env::var("NIFE_COVERAGE_PROFILE").unwrap_or_default();
+    // The x86_64 guest frames its stream on the debug console and names records by file name, so
+    // it needs the name without the host directory, with `.bin` replaced by `.profraw`.
+    let coverage_profile_name = std::path::Path::new(&coverage_profile)
+        .file_name()
+        .and_then(|name| name.to_str())
+        .map(|name| match name.strip_suffix(".bin") {
+            Some(stem) => format!("{stem}.profraw"),
+            None => name.to_string(),
+        })
+        .unwrap_or_default();
     println!("cargo::rerun-if-env-changed=NIFE_COVERAGE_PROFILE");
-    println!(
-        "cargo::rustc-env=NIFE_COVERAGE_PROFILE={}",
-        std::env::var("NIFE_COVERAGE_PROFILE").unwrap_or_default()
-    );
+    println!("cargo::rustc-env=NIFE_COVERAGE_PROFILE={coverage_profile}");
+    println!("cargo::rerun-if-env-changed=NIFE_COVERAGE_PROFILE_NAME");
+    println!("cargo::rustc-env=NIFE_COVERAGE_PROFILE_NAME={coverage_profile_name}");
 
     println!("cargo::rerun-if-env-changed=NIFE_TEST_FILTER");
     println!(
