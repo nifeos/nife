@@ -253,7 +253,10 @@ fn spawn_timetable_with(
         // `READ` to read it and `GRANT` to hand it to a job whose manifest declares a clock.
         crate::sched::thread_control_block_insert_capability(
             tid,
-            page_frame_capability(phys, Rights::READ.union(Rights::GRANT)),
+            page_frame_capability(
+                PhysicalMemoryAddress::new(phys),
+                Rights::READ.union(Rights::GRANT),
+            ),
             Some(timetable::contract::CLOCK_SLOT),
         )
         .expect("insert the clock page");

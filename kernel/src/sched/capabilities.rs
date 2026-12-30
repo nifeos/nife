@@ -6,6 +6,8 @@
 //! Name: provisional (milestone 840's lane, 2026-10-11 UTC; §271 (the scheduler file splits into
 //! submodules of `sched`)).
 
+use memory_address_kinds::PhysicalMemoryAddress;
+
 use super::*;
 
 /// **The capability a revoke was invoked through**: the invoker's slot and the object the system call
@@ -70,7 +72,8 @@ pub(crate) fn delete_page_frame_capabilities(
     let Some(count) = core::num::NonZeroU64::new(count) else {
         return Ok(());
     };
-    let target = crate::capability_object::Object::PageFrame(phys, count);
+    let target =
+        crate::capability_object::Object::PageFrame(PhysicalMemoryAddress::new(phys), count);
     delete_page_frame_capabilities_where(|object| *object == target, authority)
 }
 
@@ -88,9 +91,10 @@ pub(crate) fn delete_page_frame_capabilities_overlapping(base: u64, size: u64) {
     let swept = delete_page_frame_capabilities_where(
         |object| match object {
             crate::capability_object::Object::PageFrame(phys, count) => {
-                let run_end =
-                    phys.saturating_add(count.get().saturating_mul(page_frames::FRAME_BYTES));
-                *phys < end && base < run_end
+                let run_end = phys
+                    .get()
+                    .saturating_add(count.get().saturating_mul(page_frames::FRAME_BYTES));
+                phys.get() < end && base < run_end
             }
             _ => false,
         },

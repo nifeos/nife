@@ -17,6 +17,7 @@
 
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
+use memory_address_kinds::PhysicalMemoryAddress;
 use moho_abi::Error;
 
 use super::wait_for;
@@ -39,7 +40,7 @@ fn holds_frame_in(tid: crate::thread::ThreadId, base: u64, pages: u64) -> bool {
     sched::with_capability_table(tid, |table| {
         table.iter().any(|(_, c)| {
             matches!(*c.object(), Object::PageFrame(p, n)
-                if p < end && base < p + n.get() * page_frames::FRAME_BYTES)
+                if p.get() < end && base < p.get() + n.get() * page_frames::FRAME_BYTES)
         })
     })
     .unwrap_or(false)
@@ -78,7 +79,7 @@ fn a_revoke_inside_a_send_capability_leaves_the_receiver_no_copy() {
         ))
         .expect("grant ep");
         let frame_slot = sched::grant(page_frame_run_capability(
-            phys.get(),
+            phys,
             page_frame_run_len(1),
             Rights::ALL,
         ))
@@ -135,7 +136,7 @@ fn a_revoke_inside_a_send_capability_leaves_the_receiver_no_copy() {
         "the revoke did not reach the sender's own table, so this test's premise is false",
     );
     assert!(
-        !matches!(delivered, Some(c) if *c.object() == Object::PageFrame(phys.get(), page_frame_run_len(1))),
+        !matches!(delivered, Some(c) if *c.object() == Object::PageFrame(phys, page_frame_run_len(1))),
         "a PageFrame revoked while its SEND_CAPABILITY was in progress reached the receiver: the send read \
          its source before the sweep and filed the copy after it (answer {:#x})",
         ANSWER.load(Ordering::SeqCst),
@@ -169,7 +170,7 @@ fn a_revoke_inside_a_capability_insert_leaves_the_embryo_no_copy() {
         ))
         .expect("grant the tcb");
         let frame_slot = sched::grant(page_frame_run_capability(
-            phys.get(),
+            phys,
             page_frame_run_len(1),
             Rights::ALL,
         ))
@@ -238,7 +239,7 @@ fn a_reclamation_inside_a_slice_leaves_the_slicer_no_slice() {
     delegation_pause::disarm();
     sched::spawn(move || {
         let run_slot = sched::grant(page_frame_run_capability(
-            base,
+            PhysicalMemoryAddress::new(base),
             page_frame_run_len(2),
             Rights::ALL,
         ))

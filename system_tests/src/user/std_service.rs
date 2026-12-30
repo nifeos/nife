@@ -259,14 +259,11 @@ fn grant_std_clock_config_entropy(
     config_phys: PhysicalMemoryAddress,
     entropy_request: RendezvousId,
 ) {
-    crate::sched::grant_at(
-        CLOCK_SLOT,
-        page_frame_capability(clock_page.get(), Rights::READ),
-    )
-    .expect("the std clock slot was already occupied");
+    crate::sched::grant_at(CLOCK_SLOT, page_frame_capability(clock_page, Rights::READ))
+        .expect("the std clock slot was already occupied");
     crate::sched::grant_at(
         CONFIG_SLOT,
-        page_frame_capability(config_phys.get(), Rights::READ),
+        page_frame_capability(config_phys, Rights::READ),
     )
     .expect("the std config slot was already occupied");
     crate::sched::grant_at(

@@ -188,9 +188,9 @@ impl Terminal {
                         memory_region_root_capability(budget),    // BUDGET
                         rendezvous_capability(term, Rights::ALL), // TERMINAL
                         rendezvous_capability(conreq, Rights::WRITE.union(Rights::GRANT)), // SINK
-                        page_frame_capability(console_page.get(), Rights::ALL), // SINK_PAGE
-                        page_frame_capability(app_out.get(), Rights::ALL), // CLIENT_OUT
-                        page_frame_capability(app_in.get(), Rights::ALL), // CLIENT_IN
+                        page_frame_capability(console_page, Rights::ALL), // SINK_PAGE
+                        page_frame_capability(app_out, Rights::ALL), // CLIENT_OUT
+                        page_frame_capability(app_in, Rights::ALL), // CLIENT_IN
                         rendezvous_capability(conrep, Rights::READ.union(Rights::GRANT)), // SINK_REPLY
                         rendezvous_capability(swap, Rights::READ), // the swap endpoint
                     ],

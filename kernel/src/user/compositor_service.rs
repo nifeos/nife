@@ -220,7 +220,7 @@ pub fn start(
     grants[1] = rendezvous_capability(display, Rights::WRITE);
     grants[2] = rendezvous_capability(doorbell, Rights::READ);
     grants[3] = page_frame_run_capability(
-        screen.get(),
+        screen,
         SCREEN_PAGE_FRAMES,
         Rights::READ.union(Rights::WRITE),
     );
@@ -405,7 +405,7 @@ impl Wiring {
             if let Some(budget) = capture_budget {
                 crate::sched::grant_at(
                     3,
-                    page_frame_run_capability(screen.get(), SCREEN_PAGE_FRAMES, Rights::READ),
+                    page_frame_run_capability(screen, SCREEN_PAGE_FRAMES, Rights::READ),
                 )
                 .expect("client slot 3 was occupied");
                 crate::sched::grant_at(4, memory_region_capability(budget))

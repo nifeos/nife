@@ -470,7 +470,7 @@ pub(super) fn spawn_fs_server(fs_server_image: &'static [u8], cfg: FsServer) {
         ];
         let mut granted_count = 4;
         if let Some(phys) = cfg.clock_page {
-            granted[4] = page_frame_capability(phys.get(), Rights::READ);
+            granted[4] = page_frame_capability(phys, Rights::READ);
             granted_count = 5;
         }
         run(

@@ -122,9 +122,9 @@ fn a_destroyed_region_takes_no_live_spaces_page_tables_with_it() {
                 .expect("grant R2");
             let rights = Rights::ALL;
             let one = page_frame_run_len(1);
-            let f1 = sched::grant(page_frame_run_capability(first_frame.get(), one, rights))
+            let f1 = sched::grant(page_frame_run_capability(first_frame, one, rights))
                 .expect("grant f1");
-            let f2 = sched::grant(page_frame_run_capability(second_frame.get(), one, rights))
+            let f2 = sched::grant(page_frame_run_capability(second_frame, one, rights))
                 .expect("grant f2");
 
             let writable = moho_abi::address_space::MAP_READ_WRITE;

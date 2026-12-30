@@ -70,7 +70,7 @@ fn holds_frame(tid: crate::thread::ThreadId, phys: u64) -> bool {
     sched::with_capability_table(tid, |table| {
         table.iter().any(|(_, c)| {
             matches!(*c.object(), Object::PageFrame(p, n)
-                if p <= phys && phys < p + n.get() * page_frames::FRAME_BYTES)
+                if p.get() <= phys && phys < p.get() + n.get() * page_frames::FRAME_BYTES)
         })
     })
     .unwrap_or(false)
@@ -156,7 +156,7 @@ fn a_sweep_inside_a_page_frame_map_leaves_no_mapping() {
         let mapper = sched::spawn(move || {
             sched::adopt_address_space(crate::user::AddressSpace::new(2).expect("no space"));
             let frame_slot = sched::grant(page_frame_run_capability(
-                phys.get(),
+                phys,
                 page_frame_run_len(1),
                 Rights::ALL,
             ))
@@ -249,7 +249,7 @@ fn a_sweep_inside_a_map_into_leaves_no_mapping() {
             ))
             .expect("grant the space");
             let frame_slot = sched::grant(page_frame_run_capability(
-                phys.get(),
+                phys,
                 page_frame_run_len(1),
                 Rights::ALL,
             ))

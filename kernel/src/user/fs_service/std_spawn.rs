@@ -98,7 +98,7 @@ pub(super) fn spawn_std(
         ];
         for (slot, phys) in pages {
             if let Some(phys) = phys {
-                crate::sched::grant_at(slot, page_frame_capability(phys.get(), Rights::READ))
+                crate::sched::grant_at(slot, page_frame_capability(phys, Rights::READ))
                     .expect("a std page slot was already occupied");
             }
         }
