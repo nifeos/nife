@@ -196,9 +196,9 @@ fn assert_badged_refused(disk: &disk_service::BlankDisk) {
 /// every verb called with `DATA_PARTITION_BADGE` answers `Code::BadState`, and device block 0 reads
 /// back as it was written. A missing partition serves nothing, never the whole disk.
 ///
-/// Falsification: replayable `system_tests/falsifications/user.data_partition_tests.a_client_held_to_a_missing_data_partition_is_refused_on_virtio.patch`
+/// Falsification: replayable `system_tests/falsifications/user.data_partition_tests.a_client_held_to_a_missing_data_partition_is_refused_on_virtual_io.patch`
 #[test_case]
-fn a_client_held_to_a_missing_data_partition_is_refused_on_virtio() {
+fn a_client_held_to_a_missing_data_partition_is_refused_on_virtual_io() {
     use moho_abi::block::Operation;
     use moho_abi::partition_type::{MOHO_BOOT, MOHO_DATA};
 
@@ -241,9 +241,9 @@ fn a_client_held_to_a_missing_data_partition_is_refused_on_virtio() {
 /// every request past them answers `Code::InvalidInput`. The unbadged connection still sees the
 /// whole disk.
 ///
-/// Falsification: replayable `system_tests/falsifications/user.data_partition_tests.a_client_held_to_the_data_partition_reaches_nothing_else_on_virtio.patch`
+/// Falsification: replayable `system_tests/falsifications/user.data_partition_tests.a_client_held_to_the_data_partition_reaches_nothing_else_on_virtual_io.patch`
 #[test_case]
-fn a_client_held_to_the_data_partition_reaches_nothing_else_on_virtio() {
+fn a_client_held_to_the_data_partition_reaches_nothing_else_on_virtual_io() {
     use moho_abi::block::Operation;
     use moho_abi::partition_type::MOHO_DATA;
 
