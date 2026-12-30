@@ -21,6 +21,19 @@ const TIMETABLE_BUDGET_PAGES: u64 = 768;
 /// red.
 const FIRES: u64 = 4;
 
+/// A jobs budget that fills during an eight-fire run of the compiled-in document with two
+/// heartbeats outstanding on an ordinary build, so a fire after it fills must collect every
+/// outstanding child before its retry can be backed.
+///
+/// Name: provisional, minted 2026-12-30 (UTC) by lane/5544-aarch64-coverage-image.
+const TIGHT_BUDGET_PAGES: u64 = 176;
+
+/// Four fires never leave two children outstanding at a refused fire, because the `--mem` entry
+/// drains.
+///
+/// Name: provisional, minted 2026-12-30 (UTC) by lane/5544-aarch64-coverage-image.
+const TIGHT_BUDGET_FIRES: u64 = 8;
+
 /// Stack pages for the timetable, tracking `timetable::contract::STACK_PAGES`, which carries the
 /// measurement.
 ///
@@ -102,7 +115,14 @@ fn narrowed_archive(programs: &[&'static str]) -> &'static [u8] {
 /// `components/src/timetable.rs`'s header states and the reason a scheduled `date` in the shipped
 /// document is refused.
 fn spawn_timetable(fires: u64) -> Spawned {
-    spawn_timetable_with(&PLANNED_PROGRAMS, fires, false, false, false)
+    spawn_timetable_with(
+        &PLANNED_PROGRAMS,
+        fires,
+        false,
+        false,
+        false,
+        TIMETABLE_BUDGET_PAGES,
+    )
 }
 
 /// **One spawned timetable**: the endpoints it is wired to, the registration page when it has one,
@@ -205,6 +225,7 @@ fn spawn_timetable_with(
     registration: bool,
     run_unvouched: bool,
     clock: bool,
+    budget_pages: u64,
 ) -> Spawned {
     // **Not the initial ramdisk.** The archive this process is handed holds exactly the programs
     // its own document will ever build; see [`narrowed_archive`] for why the spawn site is the only
@@ -242,7 +263,7 @@ fn spawn_timetable_with(
     let child_report =
         crate::sched::create_rendezvous_from(endpoints).expect("no child report rendezvous");
     let deaths = crate::sched::create_rendezvous_from(endpoints).expect("no deaths rendezvous");
-    let budget = crate::memory_region::create(TIMETABLE_BUDGET_PAGES).expect("no budget");
+    let budget = crate::memory_region::create(budget_pages).expect("no budget");
     let thread_control_block_region = crate::memory_region::create(2).expect("no tcb region");
     let tid =
         crate::sched::create_thread_control_block(thread_control_block_region).expect("no tcb");
@@ -429,24 +450,63 @@ fn line(ep: RendezvousId, buf: &mut [u8; 256]) -> Option<usize> {
 fn a_scheduled_entry_holds_what_the_plan_said_and_a_refused_one_never_runs() {
     let t = spawn_timetable(FIRES);
     let out = t.out;
-    let mut buf = [0u8; 256];
 
     the_plan_is_complete_before_the_first_tick(out);
 
-    only_the_admitted_entries_fired(&t);
+    only_the_admitted_entries_fired(&t, FIRES);
 
-    // ---- the summary, after every corpse has been collected ----
-    //
-    // The clean-exit count is the supervision half of the claim: a scheduler that leaked a region
-    // per fire would still print the fire count, and would run out of budget instead of finishing.
+    the_summary_accounts_for_every_child(&t, FIRES);
+    t.reclaim();
+}
+
+/// **A jobs budget that fills still backs the next fire: a refused fire collects every
+/// outstanding child before its retry** (nifeos/nife#5549).
+///
+/// The eight-fire run on the shipped document leaves two heartbeats outstanding when the 176-page
+/// budget fills; `fire_row` must drain both before the retry, because a region freed under a live
+/// sibling is not reused.
+///
+/// Falsification: replayable `system_tests/falsifications/user.timetable_tests.a_full_jobs_budget_drains_every_child_before_the_next_fire.patch`
+#[test_case]
+fn a_full_jobs_budget_drains_every_child_before_the_next_fire() {
+    let t = spawn_timetable_with(
+        &PLANNED_PROGRAMS,
+        TIGHT_BUDGET_FIRES,
+        false,
+        false,
+        false,
+        TIGHT_BUDGET_PAGES,
+    );
+    the_plan_is_complete_before_the_first_tick(t.out);
+    only_the_admitted_entries_fired(&t, TIGHT_BUDGET_FIRES);
+    the_summary_accounts_for_every_child(&t, TIGHT_BUDGET_FIRES);
+    t.reclaim();
+}
+
+/// The summary, the end of the stream and the verdict word: every child it started is accounted
+/// for and it finished cleanly.
+///
+/// The clean-exit count is the supervision half of the claim: a scheduler that leaked a region per
+/// fire would still print the fire count, and would run out of budget instead of finishing. The
+/// kernel has no `format!`, so each fire count the tests use has its own sentence.
+fn the_summary_accounts_for_every_child(t: &Spawned, fires: u64) {
+    let out = t.out;
+    let mut buf = [0u8; 256];
     let Some(n) = line(out, &mut buf) else {
         panic!("the timetable ended its stream without a summary");
     };
     let s = core::str::from_utf8(&buf[..n]).expect("non-UTF-8 summary");
-    assert_eq!(
-        s, "timetable: 4 fires, 4 clean exits, 0 faults",
-        "the summary must account for every child it started",
-    );
+    match fires {
+        4 => assert_eq!(
+            s, "timetable: 4 fires, 4 clean exits, 0 faults",
+            "the summary must account for every child it started",
+        ),
+        8 => assert_eq!(
+            s, "timetable: 8 fires, 8 clean exits, 0 faults",
+            "the summary must account for every child it started",
+        ),
+        _ => panic!("the tests have no summary sentence for {fires} fires"),
+    }
 
     // The stream ends rather than stopping, and the verdict says it finished cleanly.
     assert!(
@@ -458,7 +518,6 @@ fn a_scheduled_entry_holds_what_the_plan_said_and_a_refused_one_never_runs() {
         0,
         "the timetable's verdict word must be a clean finish",
     );
-    t.reclaim();
 }
 
 /// The shipped document's plan, read from `out` up to the arming line: every grant, every
@@ -549,8 +608,8 @@ fn the_plan_is_complete_before_the_first_tick(out: RendezvousId) {
     );
 }
 
-/// The [`FIRES`] reports that follow the plan: each one from an entry the plan admitted.
-fn only_the_admitted_entries_fired(t: &Spawned) {
+/// The next `fires` reports that follow the plan: each one from an entry the plan admitted.
+fn only_the_admitted_entries_fired(t: &Spawned, fires: u64) {
     // ---- what actually fired ----
     //
     // `least_authority_demo` squares its argument: 49 for `least_authority_demo 7`, 9 for
@@ -560,7 +619,7 @@ fn only_the_admitted_entries_fired(t: &Spawned) {
     let mut nines = 0;
     let mut forty_nines = 0;
     let mut depleter_reports = 0;
-    for _ in 0..FIRES {
+    for _ in 0..fires {
         let answer = report(t);
         match answer {
             9 => nines += 1,
@@ -584,7 +643,7 @@ fn only_the_admitted_entries_fired(t: &Spawned) {
     );
     assert_eq!(
         forty_nines,
-        FIRES - 2,
+        fires - 2,
         "the rest must be the repeating `least_authority_demo 7` heartbeat",
     );
 }
@@ -675,7 +734,14 @@ const STORED_SCHEDULE_CONTROL: &str =
 #[test_case]
 fn a_registrar_replaces_the_document_whole_and_a_failed_replacement_changes_nothing() {
     use timetable::registration as r;
-    let mut t = spawn_timetable_with(&["least_authority_demo"], 0, true, false, false);
+    let mut t = spawn_timetable_with(
+        &["least_authority_demo"],
+        0,
+        true,
+        false,
+        false,
+        TIMETABLE_BUDGET_PAGES,
+    );
     let page = t.page.take().expect("a registrar-mode spawn maps a page");
 
     the_stored_shape_is_accepted_as_it_is(&t, page);
@@ -826,7 +892,14 @@ fn an_edit_keeps_a_resent_line_and_fires_a_new_one(t: &Spawned, page: &mut [u8])
 /// would otherwise fire, so an absent refusal fails on the verdict rather than passing quietly.
 #[test_case]
 fn a_timetable_holding_the_run_unvouched_capability_schedules_nothing() {
-    let t = spawn_timetable_with(&PLANNED_PROGRAMS, FIRES, false, true, false);
+    let t = spawn_timetable_with(
+        &PLANNED_PROGRAMS,
+        FIRES,
+        false,
+        true,
+        false,
+        TIMETABLE_BUDGET_PAGES,
+    );
     let out = t.out;
     let mut buf = [0u8; 256];
     let n = line(out, &mut buf).expect("the timetable must say why it refuses");
@@ -931,7 +1004,14 @@ fn fires_at_two(t: &Spawned, set: bool) -> u64 {
 #[test_case]
 fn a_calendar_entry_keeps_time_by_its_granted_clock_and_a_step_moves_it_by_s3() {
     use timetable::registration as r;
-    let mut t = spawn_timetable_with(&["least_authority_demo", "date"], 0, true, false, true);
+    let mut t = spawn_timetable_with(
+        &["least_authority_demo", "date"],
+        0,
+        true,
+        false,
+        true,
+        TIMETABLE_BUDGET_PAGES,
+    );
     let page = t.page.take().expect("a registrar-mode spawn maps a page");
 
     // ---- 1. registered with the clock unknown ----

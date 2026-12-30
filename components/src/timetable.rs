@@ -19,6 +19,7 @@
 //!   the compiled-in document is audited.
 //! - In store mode a skipped beat is recorded nowhere, and a job has nowhere to write output.
 //! - In store mode an oversized program's refusal is unnamed, and a fire failure is only `E_BUDGET`.
+//! - A full jobs budget waits for every running job, so one long job delays all later fires.
 //!
 //! Name: ratified 2026-09-13 (calef), with `crates/timetable` and `components/timetable.conf`.
 
@@ -357,7 +358,9 @@ impl Tally {
             return;
         }
 
-        // A full budget waits for one corpse and tries once more; a second failure is wiring.
+        // A full budget drains every outstanding child and tries once more; a second failure is
+        // wiring. A region freed under a live sibling is not reused (`memory_regions`), so every
+        // outstanding child must be collected before its pages come back.
         let clock = self.holds_clock && e.manifest.clock;
         if !fire(elf, e.program_argument, self.held.report, clock) {
             if self.outstanding == 0 {
@@ -365,8 +368,7 @@ impl Tally {
                 say(b"timetable: the budget cannot back one instance\n");
                 done(E_BUDGET)
             }
-            collect(&mut self.exits, &mut self.faults);
-            self.outstanding -= 1;
+            self.drain();
             if !fire(elf, e.program_argument, self.held.report, clock) {
                 say(b"timetable: the budget cannot back one instance\n");
                 done(E_BUDGET)

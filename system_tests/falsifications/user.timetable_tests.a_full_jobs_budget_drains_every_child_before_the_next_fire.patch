@@ -1,0 +1,24 @@
+Falsifies `system_tests::user::timetable_tests::a_full_jobs_budget_drains_every_child_before_the_next_fire`.
+
+Architecture: aarch64, riscv64, x86_64
+
+The defect is `fire_row` collecting one child, not every outstanding one, before it retries, so
+the region it frees lies under a live sibling and the retry is refused.
+
+Expected to fail: "the timetable said instead: timetable: the budget cannot back one instance".
+Confirmed red on 2026-12-30 (UTC) on aarch64, riscv64 and x86_64 with `script/test --arch <arch>
+--no-host --test a_full_jobs_budget_drains_every_child_before_the_next_fire`.
+
+diff --git a/components/src/timetable.rs b/components/src/timetable.rs
+--- a/components/src/timetable.rs
++++ b/components/src/timetable.rs
+@@ -368,7 +368,8 @@
+                 say(b"timetable: the budget cannot back one instance\n");
+                 done(E_BUDGET)
+             }
+-            self.drain();
++            collect(&mut self.exits, &mut self.faults);
++            self.outstanding -= 1;
+             if !fire(elf, e.program_argument, self.held.report, clock) {
+                 say(b"timetable: the budget cannot back one instance\n");
+                 done(E_BUDGET)
