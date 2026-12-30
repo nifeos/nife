@@ -10,6 +10,8 @@
 
 use core::num::NonZeroU64;
 
+use memory_address_kinds::PhysicalMemoryAddress;
+
 /// Every kind of thing a process can be handed: the kernel's set of nouns. Each variant is a
 /// decision, and nifeos/record:notes/capability-objects.md says why each is here.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -40,7 +42,7 @@ pub enum Object {
     /// deletes every capability naming it (§102 (a Frame names a run of pages)). The count is
     /// `NonZeroU64` because a zero-page run would underflow every end address derived from it. See
     /// nifeos/record:notes/capability-objects.md and nifeos/record:notes/frames.md.
-    PageFrame(u64, NonZeroU64),
+    PageFrame(PhysicalMemoryAddress, NonZeroU64),
 
     /// A contiguous run of a device's MMIO pages, by base address and page count: the authority to
     /// map one device's register window with device memory attributes (uncacheable, unreordered),
@@ -698,7 +700,7 @@ pub fn device_frame_run_capability(phys: u64, count: NonZeroU64, rights: Rights)
 ///
 /// Name: provisional, minted 2026-10-27 (UTC) by lane capability-sweep-3. Spelled out from
 /// `page_frame_capability` under the capability ruling of 2026-10-06 (UTC).
-pub fn page_frame_capability(phys: u64, rights: Rights) -> Capability {
+pub fn page_frame_capability(phys: PhysicalMemoryAddress, rights: Rights) -> Capability {
     Capability::new(Object::PageFrame(phys, NonZeroU64::MIN), rights)
 }
 
@@ -709,7 +711,11 @@ pub fn page_frame_capability(phys: u64, rights: Rights) -> Capability {
 ///
 /// Name: provisional, minted 2026-10-27 (UTC) by lane capability-sweep-3. Spelled out from
 /// `page_frame_run_capability` under the capability ruling of 2026-10-06 (UTC).
-pub fn page_frame_run_capability(phys: u64, count: NonZeroU64, rights: Rights) -> Capability {
+pub fn page_frame_run_capability(
+    phys: PhysicalMemoryAddress,
+    count: NonZeroU64,
+    rights: Rights,
+) -> Capability {
     Capability::new(Object::PageFrame(phys, count), rights)
 }
 

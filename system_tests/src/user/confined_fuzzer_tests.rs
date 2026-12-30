@@ -819,7 +819,7 @@ impl Conductor {
                     return false;
                 }
                 let page = match &obj {
-                    Object::PageFrame(phys, n) => Some((*phys, n.get() * PAGE)),
+                    Object::PageFrame(phys, n) => Some((phys.get(), n.get() * PAGE)),
                     other => sched::object_page(other).map(|p| (p.get(), PAGE)),
                 };
                 if let Some((p, span)) = page
@@ -859,7 +859,7 @@ impl Conductor {
                     && src_rights & Rights::GRANT.bits() != 0
                     && rights == src_rights
                     && matches!(obj, Object::PageFrame(p, n)
-                        if p == phys + first * PAGE && n.get() == len)
+                        if p == PhysicalMemoryAddress::new(phys.get() + first * PAGE) && n.get() == len)
             }
             _ => false,
         }
@@ -985,10 +985,11 @@ impl Conductor {
                     }
                 }
                 Object::PageFrame(phys, _) => {
-                    if !self.in_any_bound(*phys) {
+                    if !self.in_any_bound(phys.get()) {
                         escape!(
                             self,
-                            "fuzzer {x} holds a frame at {phys:#x} outside every grant"
+                            "fuzzer {x} holds a frame at {:#x} outside every grant",
+                            phys.get()
                         );
                     }
                 }
@@ -1298,7 +1299,7 @@ fn grants_for(
             rendezvous_capability(e.shared, Rights::ALL),
             notification_capability(e.note, Rights::ALL),
             page_frame_capability(
-                e.gifts[x],
+                PhysicalMemoryAddress::new(e.gifts[x]),
                 Rights::READ.union(Rights::WRITE).union(Rights::GRANT),
             ),
         ],

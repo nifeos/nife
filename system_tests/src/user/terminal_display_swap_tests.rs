@@ -363,14 +363,14 @@ impl Rig {
                     arg1: lengths,
                     arg2: SWAP_SLOT,
                     grants: &[
-                        memory_region_root_capability(budget),               // BUDGET
-                        rendezvous_capability(term, Rights::ALL),            // TERMINAL
+                        memory_region_root_capability(budget),         // BUDGET
+                        rendezvous_capability(term, Rights::ALL),      // TERMINAL
                         rendezvous_capability(sink, Rights::ALL), // SINK: display_terminal serves it
-                        page_frame_capability(sink_page.get(), Rights::ALL), // SINK_PAGE
-                        page_frame_capability(app_out.get(), Rights::ALL), // CLIENT_OUT
-                        page_frame_capability(app_in.get(), Rights::ALL), // CLIENT_IN
+                        page_frame_capability(sink_page, Rights::ALL), // SINK_PAGE
+                        page_frame_capability(app_out, Rights::ALL), // CLIENT_OUT
+                        page_frame_capability(app_in, Rights::ALL), // CLIENT_IN
                         rendezvous_capability(display_ep, Rights::WRITE.union(Rights::GRANT)), // PRESENT
-                        page_frame_run_capability(surface.get(), surface_run, Rights::ALL), // SURFACE
+                        page_frame_run_capability(surface, surface_run, Rights::ALL), // SURFACE
                         rendezvous_capability(swap, Rights::READ), // the swap endpoint
                     ],
                     maps: &maps[..windows],

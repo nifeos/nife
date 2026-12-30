@@ -75,7 +75,7 @@ pub(super) fn page_frame_map(
     let mut batch = mmu::UserMapBatch::new();
     for k in 0..count {
         let (page_phys, page_va) = (
-            phys + k * page_tables::PAGE_SIZE,
+            phys.get() + k * page_tables::PAGE_SIZE,
             run_page_virtual_address(va, k),
         );
         // Recorded before the leaf, and refused there when the space already maps the page
@@ -87,11 +87,11 @@ pub(super) fn page_frame_map(
             root,
             page_va,
             flags,
-            crate::revoke::PageMapSource::Capability(phys),
+            crate::revoke::PageMapSource::Capability(phys.get()),
         ) {
             Ok(recorded) => recorded,
             Err(e) => {
-                unmap_run_prefix(&mut hold, root, PhysicalMemoryAddress::new(phys), va, k);
+                unmap_run_prefix(&mut hold, root, phys, va, k);
                 return Err(map_refusal(e));
             }
         };
@@ -108,7 +108,7 @@ pub(super) fn page_frame_map(
         ) {
             // All or nothing, as `MAP_INTO`.
             hold.forget_recorded(root, recorded);
-            unmap_run_prefix(&mut hold, root, PhysicalMemoryAddress::new(phys), va, k);
+            unmap_run_prefix(&mut hold, root, phys, va, k);
             return Err(map_refusal(e));
         }
     }
@@ -139,7 +139,7 @@ pub(super) fn page_frame_slice(slot: u64, first: u64, len: u64) -> Result<i64, E
         if end > count.get() {
             return Err(Error::InvalidArgument);
         }
-        let base = phys + first * page_frames::FRAME_BYTES;
+        let base = PhysicalMemoryAddress::new(phys.get() + first * page_frames::FRAME_BYTES);
         Ok(crate::capability_object::page_frame_run_capability(
             base,
             len,
@@ -167,7 +167,7 @@ pub(super) fn page_frame_revoke(
     crate::delegation_pause::here(); // no lock held
     let authority = crate::sched::RevokeAuthority {
         slot,
-        object: Object::PageFrame(phys, count),
+        object: Object::PageFrame(PhysicalMemoryAddress::new(phys), count),
     };
     crate::revoke::revoke_page_frame_run(phys, count.get(), Some(authority))?;
     Ok(0)

@@ -6,6 +6,8 @@
 
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
+use memory_address_kinds::PhysicalMemoryAddress;
+
 use crate::sched::tests::{spin_until, wait_for};
 
 /// **A thread blocked on a rendezvous wakes with an error when the rendezvous is revoked.**
@@ -1523,7 +1525,7 @@ fn a_full_table_is_refused_only_while_every_sender_needs_a_slot() {
 #[test_case]
 fn a_delegation_revoked_while_queued_reaches_a_full_receiver() {
     /// A page no test maps: the sweep below deletes every capability naming it, in every table.
-    const PHYS: u64 = 0xffff_f000_0000;
+    const PHYS: PhysicalMemoryAddress = PhysicalMemoryAddress::new(0xffff_f000_0000);
     static SENT: AtomicU64 = AtomicU64::new(0);
     SENT.store(0, Ordering::SeqCst);
     let region = crate::memory_region::create(1).expect("no region for the test rendezvous");

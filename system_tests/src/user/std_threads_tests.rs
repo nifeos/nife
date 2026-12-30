@@ -230,7 +230,7 @@ fn fill_the_runtime_slots(
     for &(slot, phys) in setup.read_pages {
         insert(
             slot,
-            capabilities::page_frame_capability(phys.get(), Rights::READ),
+            capabilities::page_frame_capability(phys, Rights::READ),
         );
     }
 }

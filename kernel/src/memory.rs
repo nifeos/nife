@@ -1324,10 +1324,10 @@ pub(crate) fn record_boot_file(start: u64, size: u64) {
 /// than a `cfg` that would make a portable fact look like an x86 detail, which is
 /// [`record_initial_ramdisk`]'s own reasoning for the same attribute.
 #[cfg_attr(not(target_arch = "x86_64"), allow(dead_code))]
-pub(crate) fn boot_file_region() -> Option<(u64, u64)> {
+pub(crate) fn boot_file_region() -> Option<(PhysicalMemoryAddress, u64)> {
     let start = BOOT_FILE_START.load(core::sync::atomic::Ordering::Relaxed) as u64;
     let size = BOOT_FILE_SIZE.load(core::sync::atomic::Ordering::Relaxed) as u64;
-    (size > 0).then_some((start, size))
+    (size > 0).then_some((PhysicalMemoryAddress::new(start), size))
 }
 
 /// **Which boot slot started this image** (`arch::x86_64::machine::boot_slot`), recorded at memory

@@ -293,7 +293,7 @@ fn spawn_system_installer(
             .expect("system_installer slot 3 was occupied");
         crate::sched::grant_at(
             SLOT_BLK_PAGE,
-            page_frame_capability(blk_shared.get(), Rights::READ.union(Rights::WRITE)),
+            page_frame_capability(blk_shared, Rights::READ.union(Rights::WRITE)),
         )
         .expect("system_installer slot 4 was occupied");
         run(
@@ -319,7 +319,8 @@ fn spawn_system_installer(
 /// A ten-megabyte boot file is a few thousand entries, too many for a stack or `.bss`, so they go
 /// in frames allocated here and never freed: about sixty kilobytes for the rest of the boot.
 fn system_installer_maps(boot_file_len: u64) -> &'static [Mapping] {
-    let boot_file_phys = crate::memory::boot_file_region().map_or(0, |(at, _)| at);
+    let boot_file_phys =
+        crate::memory::boot_file_region().map_or(PhysicalMemoryAddress::new(0), |(at, _)| at);
     let pages = boot_file_len.div_ceil(FRAME_BYTES) as usize;
     let total = SYSTEM_INSTALLER_STACK_PAGES + pages;
 
@@ -343,7 +344,7 @@ fn system_installer_maps(boot_file_len: u64) -> &'static [Mapping] {
     }
     for (i, m) in maps[SYSTEM_INSTALLER_STACK_PAGES..].iter_mut().enumerate() {
         m.va = BOOT_FILE_VA + i as u64 * FRAME_BYTES;
-        m.phys = PhysicalMemoryAddress::new(boot_file_phys + i as u64 * FRAME_BYTES);
+        m.phys = PhysicalMemoryAddress::new(boot_file_phys.get() + i as u64 * FRAME_BYTES);
         // Read-only: the whole of what keeps a program holding a disk from rewriting the image.
         m.flags = Flags::user_read_only_data();
     }

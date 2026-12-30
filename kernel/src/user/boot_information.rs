@@ -237,7 +237,7 @@ impl BootInformation {
         }
         grant_fixed(
             tid,
-            page_frame_capability(phys.get(), Rights::READ),
+            page_frame_capability(phys, Rights::READ),
             FixedSlot::BOOT_INFORMATION_PAGE,
             "the boot information page",
         );

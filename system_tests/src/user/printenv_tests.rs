@@ -30,7 +30,7 @@ fn spawn_printenv(endpoints: u64, page: Option<PhysicalMemoryAddress>) -> Rendez
                 arg2: 0,
                 grants: &[
                     rendezvous_capability(out, Rights::WRITE), // slot 0: stdout
-                    page_frame_capability(phys.get(), Rights::READ), // slot 1: a READER, and nothing more
+                    page_frame_capability(phys, Rights::READ), // slot 1: a READER, and nothing more
                 ],
                 maps: &[Mapping {
                     va: CONFIG_VA,

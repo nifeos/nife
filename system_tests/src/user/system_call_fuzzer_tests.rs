@@ -33,6 +33,7 @@
 
 use core::sync::atomic::{AtomicU64, Ordering};
 
+use memory_address_kinds::PhysicalMemoryAddress;
 use moho_abi::Error;
 
 use crate::arch::exceptions::TrapFrame;
@@ -1087,7 +1088,7 @@ fn abstract_capability(
         Object::Rendezvous(id, _) => Obj::Ep(w.eps.iter().position(|&e| e == id)?),
         Object::Notification(id) if id == w.note => Obj::Note,
         Object::PageFrame(phys, n) if n.get() == 1 => {
-            Obj::Frame(w.frames.iter().position(|&f| f == phys)?)
+            Obj::Frame(w.frames.iter().position(|&f| f == phys.get())?)
         }
         Object::Reply(tid, _) => Obj::Reply(tids.iter().position(|&t| t == tid)?),
         _ => return None,
@@ -1110,7 +1111,10 @@ fn real_capability(m: ModelCapability, w: &World) -> Capability {
             crate::capability_object::rendezvous_capability_badged(w.eps[e], rights, m.badge)
         }
         Obj::Note => crate::capability_object::notification_capability(w.note, rights),
-        Obj::Frame(f) => crate::capability_object::page_frame_capability(w.frames[f], rights),
+        Obj::Frame(f) => crate::capability_object::page_frame_capability(
+            PhysicalMemoryAddress::new(w.frames[f]),
+            rights,
+        ),
         Obj::Reply(_) => unreachable!("a Reply is never endowed"),
     }
 }

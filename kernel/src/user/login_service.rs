@@ -405,7 +405,7 @@ fn grant_in_slot_order(tid: crate::thread::ThreadId, slots: &LoginSlots) {
         "fs_page_frame",
         // GRANT too: `login` delegates this frame to every authenticated client (`SEND_CAPABILITY`).
         page_frame_capability(
-            fs_page_frame.get(),
+            fs_page_frame,
             Rights::READ.union(Rights::WRITE).union(Rights::GRANT),
         ),
     );
@@ -434,7 +434,7 @@ fn grant_named_slots(tid: crate::thread::ThreadId) -> RendezvousId {
     let landed = sched::thread_control_block_insert_capability(
         tid,
         page_frame_capability(
-            window.get(),
+            window,
             Rights::READ.union(Rights::WRITE).union(Rights::GRANT),
         ),
         Some(login_contract::DURABLE_WINDOW_SLOT),

@@ -973,7 +973,7 @@ mod tests {
         .expect("map B");
 
         let slot = crate::sched::grant(page_frame_run_capability(
-            run[0],
+            PhysicalMemoryAddress::new(run[0]),
             page_frame_run_len(3),
             INTERFACE_RIGHTS,
         ))
@@ -1014,13 +1014,13 @@ mod tests {
         // `INTERFACE_RIGHTS` carries the `GRANT` `PageFrame::REVOKE` requires, which no run
         // capability in the shipping tree has; minting it here is what makes this path reachable.
         let window = crate::sched::grant(page_frame_run_capability(
-            run[0],
+            PhysicalMemoryAddress::new(run[0]),
             page_frame_run_len(4),
             INTERFACE_RIGHTS,
         ))
         .expect("grant the whole window");
         let surface = crate::sched::grant(page_frame_run_capability(
-            run[1],
+            PhysicalMemoryAddress::new(run[1]),
             page_frame_run_len(3),
             INTERFACE_RIGHTS,
         ))
@@ -1135,13 +1135,13 @@ mod tests {
             .expect("map");
 
         let run_slot = crate::sched::grant(page_frame_run_capability(
-            run[0],
+            PhysicalMemoryAddress::new(run[0]),
             page_frame_run_len(3),
             INTERFACE_RIGHTS,
         ))
         .expect("grant the run");
         let lone_slot = crate::sched::grant(crate::capability_object::page_frame_capability(
-            unmapped.get(),
+            unmapped,
             INTERFACE_RIGHTS,
         ))
         .expect("grant the unmapped page");

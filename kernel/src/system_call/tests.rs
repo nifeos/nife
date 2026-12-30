@@ -37,7 +37,7 @@ fn a_partly_mapped_run_is_rolled_all_the_way_back() {
         "run must be contiguous"
     );
     let frame_slot = sched::grant(crate::capability_object::page_frame_run_capability(
-        base.get(),
+        base,
         crate::capability_object::page_frame_run_len(3),
         crate::capability_object::INTERFACE_RIGHTS,
     ))
@@ -128,7 +128,7 @@ fn a_slice_maps_only_its_window() {
     assert_eq!(
         *capability.object(),
         Object::PageFrame(
-            base + 2 * page_tables::PAGE_SIZE,
+            PhysicalMemoryAddress::new(base.get() + 2 * page_tables::PAGE_SIZE),
             crate::capability_object::page_frame_run_len(1)
         ),
         "a slice names exactly the pages asked for",
@@ -148,7 +148,7 @@ fn a_slice_maps_only_its_window() {
     assert_eq!(
         mmu::translate_at(root, va).map(|(phys, _)| phys),
         Some(PhysicalMemoryAddress::new(
-            base + 2 * page_tables::PAGE_SIZE
+            base.get() + 2 * page_tables::PAGE_SIZE
         )),
         "the slice mapped its own page",
     );
@@ -213,9 +213,7 @@ fn retype_mints_a_run_and_a_refused_run_moves_nothing() {
     let zeroed = (0..3 * page_tables::PAGE_SIZE)
         .step_by(512)
         .all(|off| unsafe {
-            core::ptr::read_volatile(
-                (mmu::phys_to_virt(PhysicalMemoryAddress::new(phys)).get() + off) as *const u64,
-            ) == 0
+            core::ptr::read_volatile((mmu::phys_to_virt(phys).get() + off) as *const u64) == 0
         });
     assert!(
         zeroed,
@@ -243,7 +241,7 @@ fn retype_mints_a_run_and_a_refused_run_moves_nothing() {
     assert_eq!(one_count.get(), 1, "0 means one page");
     assert_eq!(
         last,
-        phys + 3 * page_tables::PAGE_SIZE,
+        PhysicalMemoryAddress::new(phys.get() + 3 * page_tables::PAGE_SIZE),
         "the watermark is contiguous"
     );
 
@@ -546,7 +544,7 @@ fn map_into_a_space_whose_region_is_spent_is_out_of_memory() {
     let frame_region = crate::memory_region::create(1).expect("no frame region");
     let page = crate::memory_region::retype_page(frame_region).expect("no frame");
     let frame_slot = sched::grant(crate::capability_object::page_frame_capability(
-        page.get(),
+        page,
         crate::capability_object::INTERFACE_RIGHTS,
     ))
     .expect("grant the frame");
@@ -605,7 +603,7 @@ fn a_rolled_back_run_leaves_no_record_past_its_first_page() {
         "run must be contiguous"
     );
     let frame_slot = sched::grant(crate::capability_object::page_frame_run_capability(
-        base.get(),
+        base,
         crate::capability_object::page_frame_run_len(3),
         crate::capability_object::INTERFACE_RIGHTS,
     ))
@@ -681,7 +679,7 @@ fn page_frame_map_refuses_a_run_that_ends_past_the_user_half() {
         "run must be contiguous"
     );
     let frame_slot = sched::grant(crate::capability_object::page_frame_run_capability(
-        base.get(),
+        base,
         crate::capability_object::page_frame_run_len(2),
         crate::capability_object::INTERFACE_RIGHTS,
     ))
