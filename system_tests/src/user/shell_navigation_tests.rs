@@ -36,8 +36,8 @@ pub(super) const ALWAYS: u64 = nb::PWD_IS_ROOT
     | nb::TOUCH_MODIFICATION_TIME_ADVANCED
     | nb::TOUCH_AT_ROUND_TRIPPED
     // The two-right split, proven against one freshly-minted handle rather than assumed from
-    // `ext4_server_program`'s own host tests: `WRITE` alone is enough for bare `touch`, and it is not enough
-    // for `touch -t`.
+    // `ext4_server`'s own host tests (`write_tests.rs` in nifeos/ext4): `WRITE` alone is enough
+    // for bare `touch`, and it is not enough for `touch -t`.
     | nb::TOUCH_NOW_NEEDS_ONLY_WRITE
     | nb::TOUCH_AT_REFUSED_WITHOUT_SETTIME
     // `bind` (milestone 47, "blocked on a second grant"; milestone 154 supplied it): a bound

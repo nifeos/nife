@@ -13,10 +13,10 @@ use super::*;
 /// Extra stack pages for the FS server, below the single page `run` maps, so the process gets
 /// `1 + FS_STACK_PAGES` pages in one contiguous run down from [`USER_STACK_TOP`].
 ///
-/// Against a measured high-water of 87872 bytes on aarch64 and 87704 bytes on riscv64, 2026-12-30,
-/// `1 + 96` pages (397,312 bytes). [`fs_stack_used`] measures the high-water across every FS
-/// server a boot starts, and `the_ext4_servers_stack_still_has_headroom` fails when under a
-/// quarter is left.
+/// The measured high-water is 87,872 bytes on aarch64 and 87,704 bytes on riscv64 (2026-12-30), of
+/// `1 + 96` pages (397,312 bytes). [`fs_stack_used`] measures the high-water across every FS server
+/// a boot starts, and `the_file_servers_stack_still_has_headroom` fails when under a quarter is
+/// left.
 pub(super) const FS_STACK_PAGES: u64 = 96;
 
 /// The pattern every FS-server stack page is filled with before the process starts. Nothing but

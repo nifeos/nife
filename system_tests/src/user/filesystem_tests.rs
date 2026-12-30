@@ -318,19 +318,19 @@ fn describe_escape(v: u64) -> &'static str {
 /// It prints the number and fails if less than a quarter of the grant is left. An overflow kills
 /// the server mid-request and leaves its client blocked, which only the per-test ceiling
 /// notices. See nifeos/record:notes/fs-server.md and nifeos/record:notes/fs-server/stack-sizing.md.
-// RISC-V twin: `riscv64_virtual_io_tests::the_ext4_servers_stack_still_has_headroom`; gated to aarch64, see the module doc.
-/// Falsification: replayable `system_tests/falsifications/user.filesystem_tests.the_ext4_servers_stack_still_has_headroom.patch`
+// RISC-V twin: `riscv64_virtual_io_tests::the_file_servers_stack_still_has_headroom`; gated to aarch64, see the module doc.
+/// Falsification: replayable `system_tests/falsifications/user.filesystem_tests.the_file_servers_stack_still_has_headroom.patch`
 #[cfg(target_arch = "aarch64")]
 #[test_case]
-fn the_ext4_servers_stack_still_has_headroom() {
+fn the_file_servers_stack_still_has_headroom() {
     let Some((used, total)) = fs_service::fs_stack_used() else {
         crate::testing::skip!("no FS service wired this boot");
     };
     crate::println!("    (FS server stack high-water: {used} of {total} bytes) ");
     assert!(
         used * 4 <= total * 3,
-        "the FS server used {used} of {total} stack bytes: under a quarter left. The ext4 \
-         server's stack is measured, so the next verb that deepens its work will overflow and \
-         the server will die mid-request. Raise FS_STACK_PAGES.",
+        "the FS server used {used} of {total} stack bytes: under a quarter left. The next verb \
+         that deepens the ext4 server's stack may overflow it and the server will die \
+         mid-request. Raise FS_STACK_PAGES.",
     );
 }

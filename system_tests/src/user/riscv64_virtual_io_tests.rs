@@ -311,18 +311,18 @@ fn attack_a_grant(rights: u64, writable: bool) -> Option<u64> {
 /// **The FS server's stack headroom, on the second ISA** (the parity gate). The aarch64 twin
 /// carries the reasoning; the number is worth having on both because the two ISAs do not use the
 /// same amount of stack for the same work, and a size proven on one proves nothing on the other.
-/// Falsification: replayable `system_tests/falsifications/user.riscv64_virtual_io_tests.the_ext4_servers_stack_still_has_headroom.patch`
+/// Falsification: replayable `system_tests/falsifications/user.riscv64_virtual_io_tests.the_file_servers_stack_still_has_headroom.patch`
 #[test_case]
-fn the_ext4_servers_stack_still_has_headroom() {
+fn the_file_servers_stack_still_has_headroom() {
     let Some((used, total)) = fs_service::fs_stack_used() else {
         crate::testing::skip!("no FS service wired this boot");
     };
     crate::println!("    (FS server stack high-water: {used} of {total} bytes) ");
     assert!(
         used * 4 <= total * 3,
-        "the FS server used {used} of {total} stack bytes: under a quarter left. The ext4 \
-         server's stack is measured, so the next verb that deepens its work will overflow and \
-         the server will die mid-request. Raise FS_STACK_PAGES.",
+        "the FS server used {used} of {total} stack bytes: under a quarter left. The next verb \
+         that deepens the ext4 server's stack may overflow it and the server will die \
+         mid-request. Raise FS_STACK_PAGES.",
     );
 }
 
