@@ -9,12 +9,12 @@
 
 A change to the root `Cargo.lock` that changes a package the kernel links needs both kernel-class
 checks green at the pull request's head: `bench (icount regression tripwire)` and `boot file size
-(the release BOOTX64.EFI against its slot budget)`. `evidence` is the pull request check in
-`ci.yml`, which fails while either is not green. `arm-gate` is the arming decision: it prints
-`withhold: true` when either check is not green and writes `withhold=true|false` to
-`--github-output` for the caller workflow (`nifeos/nife#5539`). `evidence` judges the union of the
-merge-base crate list and the working-tree crate list, so a pull request that makes the kernel link
-a new crate is judged too.
+(the release BOOTX64.EFI against its slot budget)`. The `evidence` command exits 1 while either
+check is not green, and the `ci.yml` job turns this into a warning on a pull request that Dependabot
+did not open. `arm-gate` is the arming decision: it prints `withhold: true` when either check is not
+green and writes `withhold=true|false` to `--github-output` for the caller workflow
+(`nifeos/nife#5539`). `evidence` judges the union of the merge-base crate list and the working-tree
+crate list, so a pull request that makes the kernel link a new crate is judged too.
 
 `--kernel-crates` names the generated list of every external crate the kernel links,
 `notes/kernel-dependency-unsafe/crates.tsv`; its names come from
@@ -581,7 +581,8 @@ def selftest():
                code == 0 and 'withhold: true' in out
                and pathlib.Path(output).read_text() == 'withhold=true\n')
         expect('arm-gate checks both evidence check names',
-               {r[2] for r in reader.requests if r[0] == 'check_run'} == set(EVIDENCE_CHECKS))
+               {r[1:] for r in reader.requests if r[0] == 'check_run'}
+               == {('head', name) for name in EVIDENCE_CHECKS})
 
         output, argv = arm_args('present.out')
         reader = _FixtureReader('base', 'head', 'mb', ['Cargo.lock'],
@@ -722,6 +723,20 @@ def selftest():
              '--bench-result', 'success', '--boot-result', 'success'], git=git)
         expect('evidence passes a crate new to the working-tree list with both results',
                code == 0 and 'kernel dependency evidence: present' in out)
+
+        merge_only_lock = _lock((KERNEL_ENTROPY, '0.1.0', REGISTRY),
+                                ('other_crate', '1.0.0', REGISTRY),
+                                ('merge_only', '1.0.0', REGISTRY))
+        git = _FixtureGit(lock_changed=True,
+                          show_texts={('mb', 'Cargo.lock'): old_lock,
+                                      ('mb', crates_path): _crates(KERNEL_ENTROPY, 'merge_only')},
+                          listed_paths={crates_path},
+                          working_texts={'Cargo.lock': merge_only_lock,
+                                         crates_path: _crates(KERNEL_ENTROPY)})
+        code, out, err = _capture(
+            ['evidence', '--base', 'origin/main', '--kernel-crates', crates_path], git=git)
+        expect('evidence refuses a crate only in the merge-base list without results',
+               code == 1 and 'merge_only' in err)
 
         git = _FixtureGit(lock_changed=True, fail={'show'},
                           show_texts={('mb', 'Cargo.lock'): old_lock},
