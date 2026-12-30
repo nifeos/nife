@@ -17,5 +17,5 @@ diff --git a/kernel/src/user/fs_service/stack_watermark.rs b/kernel/src/user/fs_
          }
      }
 -    wired.then_some((deepest, total))
-+    wired.then_some((total, total))
++    Some((total, total))
  }
