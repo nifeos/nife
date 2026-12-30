@@ -106,9 +106,10 @@ if [ -n "$NIFE_DISK" ]; then
     if [ -n "$NIFE_FILE_DISK_PCI" ] && [ -f "$FILE_DISK" ]; then
         FILE_MMIO="-drive file=$FILE_DISK,if=none,format=raw,id=hd2 -device virtio-blk-pci,drive=hd2,disable-legacy=on,iommu_platform=on,addr=0xe.0"
     fi
-    # The GPT-partitioned image (milestone 57), the third mmio block device, at slot 2, and first on
-    # the command line for the same reversal reason. The twin of the aarch64 runner's block; see it
-    # for why the bytes come from the `sgdisk` fixture rather than from our own writer. `virt` here
+    # The GPT-partitioned image (milestone 57 (partitioning and formatting a real drive and extended
+    # attributes)), the third mmio block device, at slot 2, and first on the command line for the
+    # same reversal reason. The twin of the aarch64 runner's block; see it for why the bytes come
+    # from the `sgdisk` fixture rather than from our own writer. `virt` here
     # has eight mmio transports and this run uses six of them (four disks, a NIC, an RNG), and the
     # ext4 leg's disk below is the seventh, which is worth knowing before adding a ninth: QEMU
     # silently drops a virtio-mmio device past the last transport, and the symptom is a test

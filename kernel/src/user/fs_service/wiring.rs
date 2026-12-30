@@ -115,8 +115,7 @@ fn wire_servers(
             (ep, Some(ready), shared, 0)
         }
         // Only when the boot came from that disk: the ext4 server writes on mount, so a stick
-        // booted on an installed machine must not mount it (`boot_slot::medium`, calef, PR #1652,
-        // 2026-10-04).
+        // booted on an installed machine must not mount it (`boot_slot::medium`, calef, PR #1652, 2026-10-04).
         None if crate::virtual_io::find_block_device_n(0).is_none()
             && crate::memory::booted_from_nvme() =>
         {

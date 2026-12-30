@@ -1,5 +1,6 @@
 //! The disks a boot is given: the virtio image, the file disk the FS server opens, the GPT and
-//! NVMe fixtures, and the blank disk milestone 57 writes a table onto.
+//! NVMe fixtures, and the blank disk milestone 57 (partitioning and formatting a real drive and
+//! extended attributes) writes a table onto.
 //!
 //! Every one is remade per boot, so a run meets a fresh fixture rather than whatever the last
 //! one wrote.
@@ -1804,9 +1805,9 @@ pub(crate) fn mknvmedisk() -> bool {
 ///
 /// It carries no table, no filesystem and no fixture, because what the guest is going to do to it is
 /// write both. Regenerated every run and never shared, for milestone 37 (crash consistency)'s
-/// reason (DECISIONS §27): a test that partitions a disk cannot be pointed at an image another
-/// test reads, and a test whose starting state is last run's damage is not reproducible on its
-/// own.
+/// reason (DECISIONS §27 (the filesystem service)): a test that partitions a disk cannot be
+/// pointed at an image another test reads, and a test whose starting state is last run's damage
+/// is not reproducible on its own.
 pub(crate) fn mkblankdisk() -> bool {
     let path = blank_disk_path();
     let bytes = std::vec![0u8; (moho_abi::blank_disk::DISK_BLOCKS * moho_abi::blank_disk::LOGICAL_BLOCK_BYTES) as usize];
