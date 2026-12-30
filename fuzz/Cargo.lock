@@ -142,12 +142,12 @@ dependencies = [
 
 [[package]]
 name = "designware_ethernet_quality_of_service"
-version = "0.1.0-pre.8"
-source = "git+https://github.com/partsfoundry/designware_ethernet_quality_of_service?tag=v0.1.0-pre.8#2554e852baa5fa62e7ff7626ba06470a98433d74"
+version = "0.1.0-pre.9"
+source = "git+https://github.com/partsfoundry/designware_ethernet_quality_of_service?tag=v0.1.0-pre.9#55af591580f97e48aae6716d009809e36d81389e"
 dependencies = [
  "ethernet_link_state",
  "ethernet_physical_layer_device",
- "memory_address_kinds",
+ "memory_address_kinds 0.1.0-pre.1 (git+https://github.com/partsfoundry/memory_address_kinds?tag=v0.1.0-pre.1)",
 ]
 
 [[package]]
@@ -208,12 +208,12 @@ dependencies = [
 [[package]]
 name = "ethernet_link_state"
 version = "0.1.0-pre.1"
-source = "git+https://github.com/partsfoundry/ethernet_link_state?rev=d608c86cd4e83bc9c24069e0b15bbb4b4295e133#d608c86cd4e83bc9c24069e0b15bbb4b4295e133"
+source = "git+https://github.com/partsfoundry/ethernet_link_state?tag=v0.1.0-pre.1#d608c86cd4e83bc9c24069e0b15bbb4b4295e133"
 
 [[package]]
 name = "ethernet_physical_layer_device"
 version = "0.1.0-pre.1"
-source = "git+https://github.com/partsfoundry/ethernet_physical_layer_device?rev=d43779e1ba9a5c2d91fb624ee869cce999e189b3#d43779e1ba9a5c2d91fb624ee869cce999e189b3"
+source = "git+https://github.com/partsfoundry/ethernet_physical_layer_device?rev=11ede980509bc0f3c9327f87ef9edb7386b5bf76#11ede980509bc0f3c9327f87ef9edb7386b5bf76"
 dependencies = [
  "ethernet_link_state",
 ]
@@ -446,6 +446,11 @@ checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 [[package]]
 name = "memory_address_kinds"
 version = "0.1.0-pre.1"
+source = "git+https://github.com/partsfoundry/memory_address_kinds?tag=v0.1.0-pre.1#708ac40ed8bbff77d27d8727938f4d90e5e0404d"
+
+[[package]]
+name = "memory_address_kinds"
+version = "0.1.0-pre.1"
 source = "git+https://github.com/partsfoundry/memory_address_kinds?rev=708ac40ed8bbff77d27d8727938f4d90e5e0404d#708ac40ed8bbff77d27d8727938f4d90e5e0404d"
 
 [[package]]
@@ -453,7 +458,7 @@ name = "memory_region_heap"
 version = "0.1.0"
 source = "git+https://github.com/nifeos/memory_region_heap?rev=4f64dcddd5e724ae1d0f744998b472d68b66d952#4f64dcddd5e724ae1d0f744998b472d68b66d952"
 dependencies = [
- "memory_address_kinds",
+ "memory_address_kinds 0.1.0-pre.1 (git+https://github.com/partsfoundry/memory_address_kinds?rev=708ac40ed8bbff77d27d8727938f4d90e5e0404d)",
  "moho_abi",
  "talc",
  "user_mode_runtime",
@@ -465,7 +470,7 @@ version = "0.1.0-pre.2"
 source = "git+https://github.com/nifeos/moho_abi?rev=a48dd443513375ebfe03098032bb13c4cc964dec#a48dd443513375ebfe03098032bb13c4cc964dec"
 dependencies = [
  "domain_name_stub_resolver",
- "memory_address_kinds",
+ "memory_address_kinds 0.1.0-pre.1 (git+https://github.com/partsfoundry/memory_address_kinds?rev=708ac40ed8bbff77d27d8727938f4d90e5e0404d)",
 ]
 
 [[package]]
@@ -597,7 +602,7 @@ dependencies = [
  "caretaker_start_conventions",
  "file_system_fixture",
  "globally_unique_id_partition_table",
- "memory_address_kinds",
+ "memory_address_kinds 0.1.0-pre.1 (git+https://github.com/partsfoundry/memory_address_kinds?rev=708ac40ed8bbff77d27d8727938f4d90e5e0404d)",
  "memory_region_heap",
  "moho_abi",
  "redox_syscall",
@@ -744,7 +749,7 @@ name = "user_mode_runtime"
 version = "0.1.0"
 source = "git+https://github.com/nifeos/user_mode_runtime?rev=320b51ef48315adacb82cfd2443e8229566aaaf1#320b51ef48315adacb82cfd2443e8229566aaaf1"
 dependencies = [
- "memory_address_kinds",
+ "memory_address_kinds 0.1.0-pre.1 (git+https://github.com/partsfoundry/memory_address_kinds?rev=708ac40ed8bbff77d27d8727938f4d90e5e0404d)",
  "moho_abi",
 ]
 
@@ -768,7 +773,7 @@ name = "video_terminal"
 version = "0.1.0"
 dependencies = [
  "glyph_atlas",
- "memory_address_kinds",
+ "memory_address_kinds 0.1.0-pre.1 (git+https://github.com/partsfoundry/memory_address_kinds?rev=708ac40ed8bbff77d27d8727938f4d90e5e0404d)",
  "moho_abi",
 ]
 
