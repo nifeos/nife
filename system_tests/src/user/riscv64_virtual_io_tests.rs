@@ -2,8 +2,8 @@ use core::sync::atomic::Ordering;
 
 // Shared with the aarch64 module so both ISAs assert a std transcript the same way.
 use super::std_tests::{
-    assert_a_kill_mid_transaction_recovers, assert_attrs, assert_fs_service_ready,
-    assert_std_transcript, assert_std_transcript_from, std_fs_expected,
+    assert_attrs, assert_fs_service_ready, assert_std_transcript, assert_std_transcript_from,
+    std_fs_expected,
 };
 use super::*;
 use crate::sched;
@@ -174,13 +174,15 @@ fn a_userspace_driver_reads_a_file_from_a_virtual_io_disk() {
     );
 }
 
-/// **The RedoxFS filesystem service, end to end, on the second ISA** (milestone 32 phase 2).
-/// The aarch64 twin's contract, proven identically on riscv by the same suite (the parity gate):
-/// a block server, an FS server over blk IPC, and a client that opens a file through a granted
-/// directory capability, reads it, round-trips a write, and reports. The block-server role rides
-/// the portable `block_driver` binary here instead of hello.
+/// **The ext4 filesystem service, end to end, on the second ISA** (milestone 32 (a real filesystem
+/// behind a capability FS server) phase 2). The aarch64 twin's contract, proven identically on
+/// riscv by the same suite (the parity gate): a block server, the ext4 server over blk IPC, and a
+/// client that opens a file through a granted directory capability, reads it, round-trips a write,
+/// and reports. The block-server role rides the portable `block_driver` binary here instead of
+/// hello.
+/// Falsification: replayable `system_tests/falsifications/user.riscv64_virtual_io_tests.the_file_server_serves_ext4_over_a_capability_contract.patch`
 #[test_case]
-fn the_redoxfs_server_serves_redoxfs_over_a_capability_contract() {
+fn the_file_server_serves_ext4_over_a_capability_contract() {
     let Some((readiness, report)) = fs_service::start(
         blk_image(),
         crate::user::fs_service::fs_server_image()
@@ -188,7 +190,7 @@ fn the_redoxfs_server_serves_redoxfs_over_a_capability_contract() {
         program("fs_test_client").expect("no fs_test_client program in the initial ramdisk"),
         0, // the end-to-end proof role, not the benchmark loop
     ) else {
-        crate::testing::skip!("no RedoxFS disk attached");
+        crate::testing::skip!("no file disk attached");
     };
 
     assert_fs_service_ready(readiness);
@@ -201,7 +203,7 @@ fn the_redoxfs_server_serves_redoxfs_over_a_capability_contract() {
     assert_eq!(
         &head.to_le_bytes()[..],
         &file_system_fixture::MOTD[..8],
-        "the client read the wrong motd bytes off the RedoxFS image",
+        "the client read the wrong motd bytes off the file disk",
     );
     // Milestone 57: the same attribute witness, the same exact expected set. The layer is the
     // FS server's own logic rather than anything arch-specific, so what this leg adds is the
@@ -211,7 +213,7 @@ fn the_redoxfs_server_serves_redoxfs_over_a_capability_contract() {
 
 /// **`std::fs` over the FS-service contract, on the second ISA** (milestone 27 phase two, the
 /// parity gate). The aarch64 twin's proof, same binary, same contract, same transcript: a std
-/// program granted one directory capability reads the file the RedoxFS image ships and is
+/// program granted one directory capability reads the file the ext4 image ships and is
 /// refused every path that would leave that directory. See the aarch64 twin for what it proves.
 #[test_case]
 fn std_fs_reads_a_file_through_a_granted_directory_capability() {
@@ -221,7 +223,7 @@ fn std_fs_reads_a_file_through_a_granted_directory_capability() {
             .expect("no file server program in the initial ramdisk"),
         program("std_exerciser").expect("no std_exerciser program in the initial ramdisk"),
     ) else {
-        crate::testing::skip!("no RedoxFS disk attached");
+        crate::testing::skip!("no file disk attached");
     };
     assert_fs_service_ready(readiness);
 
@@ -241,7 +243,7 @@ fn std_fs_reads_a_file_through_a_granted_directory_capability() {
 fn a_read_only_per_file_grant_survives_an_attacker() {
     let Some(verdict) = attack_a_grant(caretaker_start_conventions::grant::rights::READ, false)
     else {
-        crate::testing::skip!("no RedoxFS disk attached");
+        crate::testing::skip!("no file disk attached");
     };
     assert_eq!(
         verdict, 0,
@@ -259,7 +261,7 @@ fn a_writable_per_file_grant_writes_that_file_and_still_only_that_file() {
             | caretaker_start_conventions::grant::rights::WRITE,
         true,
     ) else {
-        crate::testing::skip!("no RedoxFS disk attached");
+        crate::testing::skip!("no file disk attached");
     };
     assert_eq!(
         verdict,
@@ -308,35 +310,19 @@ fn attack_a_grant(rights: u64, writable: bool) -> Option<u64> {
 
 /// **The FS server's stack headroom, on the second ISA** (the parity gate). The aarch64 twin
 /// carries the reasoning; the number is worth having on both because the two ISAs do not use the
-/// same amount of stack for the same recursion, and a size proven on one proves nothing on the
-/// other.
-/// **A kill mid-transaction, on the real device, on the second ISA** (milestone 37, the §19
-/// parity twin of the aarch64 test). Same six steps, same property, same words.
+/// same amount of stack for the same work, and a size proven on one proves nothing on the other.
+/// Falsification: replayable `system_tests/falsifications/user.riscv64_virtual_io_tests.the_file_servers_stack_still_has_headroom.patch`
 #[test_case]
-fn a_kill_mid_transaction_leaves_the_filesystem_consistent() {
-    if !fs_service::is_crash_disk_present() {
-        crate::testing::skip!("no crash disk attached");
-    }
-    assert_a_kill_mid_transaction_recovers(
-        fs_service::CrashDisk::RedoxFs,
-        blk_image(),
-        fs_service::redoxfs_server_image()
-            .expect("no RedoxFS server program in the initial ramdisk"),
-        program("fs_test_client").expect("no fs_test_client program in the initial ramdisk"),
-    );
-}
-
-#[test_case]
-fn the_redoxfs_servers_stack_still_has_headroom() {
+fn the_file_servers_stack_still_has_headroom() {
     let Some((used, total)) = fs_service::fs_stack_used() else {
         crate::testing::skip!("no FS service wired this boot");
     };
     crate::println!("    (FS server stack high-water: {used} of {total} bytes) ");
     assert!(
         used * 4 <= total * 3,
-        "the FS server used {used} of {total} stack bytes: under a quarter left. RedoxFS \
-         recurses in 8 KiB frames, so the next verb that deepens a tree walk will overflow and \
-         the server will die mid-request. Raise FS_STACK_PAGES.",
+        "the FS server used {used} of {total} stack bytes: under a quarter left. The next verb \
+         that deepens the ext4 server's stack may overflow it and the server will die \
+         mid-request. Raise FS_STACK_PAGES.",
     );
 }
 

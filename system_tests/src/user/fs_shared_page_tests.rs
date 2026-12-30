@@ -67,7 +67,7 @@ fn a_second_client_cannot_substitute_the_name_on_its_own_window() {
         crate::testing::skip!(fs_service::NO_FS_SERVER);
     }
     let Some(control) = witness(true) else {
-        crate::testing::skip!("no RedoxFS disk attached");
+        crate::testing::skip!("no file disk attached");
     };
     assert_eq!(
         control,

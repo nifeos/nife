@@ -106,19 +106,12 @@ if [ -n "$NIFE_DISK" ]; then
     if [ -n "$NIFE_FILE_DISK_PCI" ] && [ -f "$FILE_DISK" ]; then
         FILE_MMIO="-drive file=$FILE_DISK,if=none,format=raw,id=hd2 -device virtio-blk-pci,drive=hd2,disable-legacy=on,iommu_platform=on,addr=0xe.0"
     fi
-    # The crash test's own RedoxFS image (milestone 37), the third mmio block device, at slot 2, and
-    # FIRST on the command line because slots are assigned in reverse of it. The twin of the aarch64
-    # runner's block; see it for why the crash test gets a disk of its own.
-    CRASH_DISK="${NIFE_DISK%.img}-redoxfs-crash.img"
-    CRASH_MMIO=""
-    if [ -f "$CRASH_DISK" ]; then
-        CRASH_MMIO="-drive file=$CRASH_DISK,if=none,format=raw,id=hd3 -device virtio-blk-device,drive=hd3"
-    fi
-    # The GPT-partitioned image (milestone 57), the fourth mmio block device, at slot 3, and first on
-    # the command line for the same reversal reason. The twin of the aarch64 runner's block; see it
-    # for why the bytes come from the `sgdisk` fixture rather than from our own writer. `virt` here
-    # has eight mmio transports and this run uses SEVEN of them (five disks, a NIC, an RNG), and the
-    # ext4 leg's disk below is the eighth, which is worth knowing before adding a ninth: QEMU
+    # The GPT-partitioned image (milestone 57 (partitioning and formatting a real drive and extended
+    # attributes)), the third mmio block device, at slot 2, and first on the command line for the
+    # same reversal reason. The twin of the aarch64 runner's block; see it for why the bytes come
+    # from the `sgdisk` fixture rather than from our own writer. `virt` here
+    # has eight mmio transports and this run uses six of them (four disks, a NIC, an RNG), and the
+    # ext4 leg's disk below is the seventh, which is worth knowing before adding a ninth: QEMU
     # silently drops a virtio-mmio device past the last transport, and the symptom is a test
     # skipping because `find_block_device_n` came back empty rather than an error from the emulator.
     GPT_DISK_IMG="${NIFE_DISK%.img}-gpt.img"
@@ -126,9 +119,9 @@ if [ -n "$NIFE_DISK" ]; then
     if [ -f "$GPT_DISK_IMG" ]; then
         GPT_MMIO="-drive file=$GPT_DISK_IMG,if=none,format=raw,id=hd4 -device virtio-blk-device,drive=hd4"
     fi
-    # The blank image (milestone 57's write half), the FIFTH mmio block device, at slot 4. It goes
+    # The blank image (milestone 57's write half), the fourth mmio block device, at slot 3. It goes
     # FIRST on the command line for the same reason as the others: slot assignment is the reverse of
-    # command-line order, so the five land at nifefs=0, file=1, crash=2, gpt=3, blank=4, which
+    # command-line order, so the four land at nifefs=0, file=1, gpt=2, blank=3, which
     # is what `find_block_device_n` counts and what `disk_service::BLANK_DISK` asks for. This one
     # arrives as 64 MiB of ZEROS: the guest writes the partition table and then the filesystem
     # inside it, and the post-run host check reads both back. Its own disk, regenerated every run,
@@ -139,8 +132,8 @@ if [ -n "$NIFE_DISK" ]; then
     if [ -f "$BLANK_DISK_IMG" ]; then
         BLANK_MMIO="-drive file=$BLANK_DISK_IMG,if=none,format=raw,id=hd5 -device virtio-blk-device,drive=hd5"
     fi
-    # The ext4 disk (milestone 190 (ext4, read and write)), the SIXTH mmio block device, at slot 5,
-    # FIRST on the command line for the reversal reason above. Unlike the five fixtures it is not
+    # The ext4 disk (milestone 190 (ext4, read and write)), the fifth mmio block device, at slot 4,
+    # FIRST on the command line for the reversal reason above. Unlike the four fixtures it is not
     # derived from NIFE_DISK: it is attached only when NIFE_EXT4_DISK names it, which only the
     # ext4 leg (`tools/ext4_oracle/qemu_round_trip.py`) sets, since Linux's `mkfs.ext4` made it and
     # Linux's tools judge it after the run. A named file that is missing is an error. Name
@@ -154,9 +147,9 @@ if [ -n "$NIFE_DISK" ]; then
         EXT4_MMIO="-drive file=$NIFE_EXT4_DISK,if=none,format=raw,id=hd6 -device virtio-blk-device,drive=hd6"
     fi
     if [ -n "$NIFE_FILE_DISK_PCI" ]; then
-        CRASH_MMIO="" GPT_MMIO="" BLANK_MMIO="" EXT4_MMIO=""
+        GPT_MMIO="" BLANK_MMIO="" EXT4_MMIO=""
     fi
-    DISK="$EXT4_MMIO $BLANK_MMIO $GPT_MMIO $CRASH_MMIO $FILE_MMIO -drive file=$NIFE_DISK,if=none,format=raw,id=hd0 -device virtio-blk-device,drive=hd0 -drive file=$PCI_DISK,if=none,format=raw,id=hd1 -device virtio-blk-pci,drive=hd1,disable-legacy=on,iommu_platform=on,addr=0x10.0"
+    DISK="$EXT4_MMIO $BLANK_MMIO $GPT_MMIO $FILE_MMIO -drive file=$NIFE_DISK,if=none,format=raw,id=hd0 -device virtio-blk-device,drive=hd0 -drive file=$PCI_DISK,if=none,format=raw,id=hd1 -device virtio-blk-pci,drive=hd1,disable-legacy=on,iommu_platform=on,addr=0x10.0"
 fi
 
 # **Modern virtio-mmio is a property of the BUS, not of the disks, so the switch that selects it

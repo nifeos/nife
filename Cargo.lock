@@ -182,8 +182,9 @@ dependencies = [
 [[package]]
 name = "caretaker_start_conventions"
 version = "0.1.0"
-source = "git+https://github.com/nifeos/caretaker_start_conventions?rev=1c26147fc511516a603aa35c1f5bf8e0e459fb20#1c26147fc511516a603aa35c1f5bf8e0e459fb20"
+source = "git+https://github.com/nifeos/caretaker_start_conventions?rev=42b2fbee395430136ed53aa0b1b5534afaccd890#42b2fbee395430136ed53aa0b1b5534afaccd890"
 dependencies = [
+ "memory_address_kinds",
  "moho_abi",
 ]
 
@@ -391,8 +392,8 @@ dependencies = [
 
 [[package]]
 name = "designware_ethernet_quality_of_service"
-version = "0.1.0-pre.8"
-source = "git+https://github.com/partsfoundry/designware_ethernet_quality_of_service?tag=v0.1.0-pre.8#2554e852baa5fa62e7ff7626ba06470a98433d74"
+version = "0.1.0-pre.9"
+source = "git+https://github.com/partsfoundry/designware_ethernet_quality_of_service?tag=v0.1.0-pre.9#55af591580f97e48aae6716d009809e36d81389e"
 dependencies = [
  "ethernet_link_state",
  "ethernet_physical_layer_device",
@@ -405,8 +406,8 @@ version = "0.1.0"
 
 [[package]]
 name = "designware_mobile_storage"
-version = "0.1.0-pre.10"
-source = "git+https://github.com/partsfoundry/designware_mobile_storage?tag=v0.1.0-pre.10#fb81539ebd38075dab1312fb2a654082d26ffa2f"
+version = "0.1.0-pre.11"
+source = "git+https://github.com/partsfoundry/designware_mobile_storage?tag=v0.1.0-pre.11#15fd695679f148e448b4a4e1fa5be1a59e76b5a3"
 dependencies = [
  "memory_address_kinds",
 ]
@@ -469,7 +470,7 @@ dependencies = [
 [[package]]
 name = "domain_name_stub_resolver"
 version = "0.1.0-pre.4"
-source = "git+https://github.com/partsfoundry/domain_name_stub_resolver?rev=cea54e8a05958281f0b17e2c198af90e7c2d5e17#cea54e8a05958281f0b17e2c198af90e7c2d5e17"
+source = "git+https://github.com/partsfoundry/domain_name_stub_resolver?tag=v0.1.0-pre.4#cea54e8a05958281f0b17e2c198af90e7c2d5e17"
 
 [[package]]
 name = "driver_process_contract"
@@ -490,8 +491,8 @@ dependencies = [
 
 [[package]]
 name = "e1000e_ethernet"
-version = "0.1.0-pre.9"
-source = "git+https://github.com/partsfoundry/e1000e_ethernet?tag=v0.1.0-pre.9#f33a364ab1fddef378fee1c1e2de66d60ce6c439"
+version = "0.1.0-pre.10"
+source = "git+https://github.com/partsfoundry/e1000e_ethernet?tag=v0.1.0-pre.10#1834234f7847d1b2bdf157b270339d34efe50c24"
 dependencies = [
  "ethernet_link_state",
  "ethernet_physical_layer_device",
@@ -507,12 +508,12 @@ checksum = "877a4ace8713b0bcf2a4e7eec82529c029f1d0619886d18145fea96c3ffe5c0f"
 [[package]]
 name = "ethernet_link_state"
 version = "0.1.0-pre.1"
-source = "git+https://github.com/partsfoundry/ethernet_link_state?rev=d608c86cd4e83bc9c24069e0b15bbb4b4295e133#d608c86cd4e83bc9c24069e0b15bbb4b4295e133"
+source = "git+https://github.com/partsfoundry/ethernet_link_state?tag=v0.1.0-pre.1#d608c86cd4e83bc9c24069e0b15bbb4b4295e133"
 
 [[package]]
 name = "ethernet_physical_layer_device"
 version = "0.1.0-pre.1"
-source = "git+https://github.com/partsfoundry/ethernet_physical_layer_device?rev=d43779e1ba9a5c2d91fb624ee869cce999e189b3#d43779e1ba9a5c2d91fb624ee869cce999e189b3"
+source = "git+https://github.com/partsfoundry/ethernet_physical_layer_device?rev=11ede980509bc0f3c9327f87ef9edb7386b5bf76#11ede980509bc0f3c9327f87ef9edb7386b5bf76"
 dependencies = [
  "ethernet_link_state",
 ]
@@ -520,7 +521,7 @@ dependencies = [
 [[package]]
 name = "ext4_server"
 version = "0.0.0"
-source = "git+https://github.com/nifeos/ext4?rev=40046f131205f75c9f9e6609f70e437bb352cbc7#40046f131205f75c9f9e6609f70e437bb352cbc7"
+source = "git+https://github.com/nifeos/ext4?rev=bff248185bd8b27b2df5222bfe0ae2d0b4c33a35#bff248185bd8b27b2df5222bfe0ae2d0b4c33a35"
 dependencies = [
  "moho_abi",
  "subtree_scope",
@@ -529,7 +530,7 @@ dependencies = [
 [[package]]
 name = "extensible_host_controller_interface"
 version = "0.1.0-pre.10"
-source = "git+https://github.com/partsfoundry/extensible_host_controller_interface?rev=2ae91133576c43cb04a7e8564a0ebbcb1e2a36f8#2ae91133576c43cb04a7e8564a0ebbcb1e2a36f8"
+source = "git+https://github.com/partsfoundry/extensible_host_controller_interface?tag=v0.1.0-pre.10#83affb092a935ca4d302d86c2d6cc904973ab956"
 dependencies = [
  "memory_address_kinds",
 ]
@@ -543,7 +544,7 @@ checksum = "783bcd55af8cb11f4340a2d9e9e1408d838bede278092007e6cd4cddfb04b97b"
 [[package]]
 name = "file_system_fixture"
 version = "0.1.0"
-source = "git+https://github.com/nifeos/file_system_fixture?rev=1d2a1b93a6a7866ba240b12e6cd0525e1019c42a#1d2a1b93a6a7866ba240b12e6cd0525e1019c42a"
+source = "git+https://github.com/nifeos/file_system_fixture?rev=19ddd81ae959ab58d5a415b557887612ff54e6cf#19ddd81ae959ab58d5a415b557887612ff54e6cf"
 dependencies = [
  "moho_abi",
 ]
@@ -1053,7 +1054,7 @@ checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 [[package]]
 name = "memory_address_kinds"
 version = "0.1.0-pre.1"
-source = "git+https://github.com/partsfoundry/memory_address_kinds?rev=708ac40ed8bbff77d27d8727938f4d90e5e0404d#708ac40ed8bbff77d27d8727938f4d90e5e0404d"
+source = "git+https://github.com/partsfoundry/memory_address_kinds?tag=v0.1.0-pre.1#708ac40ed8bbff77d27d8727938f4d90e5e0404d"
 
 [[package]]
 name = "memory_corruption_canary_gate"
@@ -1065,7 +1066,7 @@ dependencies = [
 [[package]]
 name = "memory_region_heap"
 version = "0.1.0"
-source = "git+https://github.com/nifeos/memory_region_heap?rev=4f64dcddd5e724ae1d0f744998b472d68b66d952#4f64dcddd5e724ae1d0f744998b472d68b66d952"
+source = "git+https://github.com/nifeos/memory_region_heap?rev=1c30ee8b4620def92cb088576dca7aea2551bb94#1c30ee8b4620def92cb088576dca7aea2551bb94"
 dependencies = [
  "memory_address_kinds",
  "moho_abi",
@@ -1093,8 +1094,8 @@ dependencies = [
 
 [[package]]
 name = "moho_abi"
-version = "0.1.0-pre.2"
-source = "git+https://github.com/nifeos/moho_abi?rev=a48dd443513375ebfe03098032bb13c4cc964dec#a48dd443513375ebfe03098032bb13c4cc964dec"
+version = "0.1.0-pre.4"
+source = "git+https://github.com/nifeos/moho_abi?tag=v0.1.0-pre.4#52748df97b435160190471de1953a2e4d713f0d1"
 dependencies = [
  "domain_name_stub_resolver",
  "memory_address_kinds",
@@ -1125,8 +1126,8 @@ source = "git+https://github.com/nifeos/nifefs?rev=01062b2a6a2a61a6c51d5c7763703
 
 [[package]]
 name = "non_volatile_memory_express"
-version = "0.1.0-pre.9"
-source = "git+https://github.com/partsfoundry/non_volatile_memory_express?tag=v0.1.0-pre.9#c54b130746f08b19fac460f7e9aff1b5af37b548"
+version = "0.1.0-pre.10"
+source = "git+https://github.com/partsfoundry/non_volatile_memory_express?tag=v0.1.0-pre.10#f165d12583aa0099e76d73022aa5f42af45ce705"
 dependencies = [
  "memory_address_kinds",
 ]
@@ -1179,16 +1180,16 @@ dependencies = [
 
 [[package]]
 name = "page_frames"
-version = "0.1.0"
-source = "git+https://github.com/partsfoundry/page_frames?rev=6584a26b2ab8b6706f221cea7879dfffcf9bcae8#6584a26b2ab8b6706f221cea7879dfffcf9bcae8"
+version = "0.1.0-pre.1"
+source = "git+https://github.com/partsfoundry/page_frames?tag=v0.1.0-pre.1#dc33b99802069db94c9b0f4e48b903cc732052f7"
 dependencies = [
  "memory_address_kinds",
 ]
 
 [[package]]
 name = "page_tables"
-version = "0.1.0"
-source = "git+https://github.com/partsfoundry/page_tables?rev=fd8d02f50f50210e55615143373e44531b13be77#fd8d02f50f50210e55615143373e44531b13be77"
+version = "0.1.0-pre.1"
+source = "git+https://github.com/partsfoundry/page_tables?tag=v0.1.0-pre.1#6832f2562d100ce4989dcf93562a7d7de8d4e2b9"
 dependencies = [
  "memory_address_kinds",
 ]
@@ -1579,7 +1580,7 @@ checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 [[package]]
 name = "subtree_scope"
 version = "0.1.0"
-source = "git+https://github.com/nifeos/subtree_scope?rev=96dc8b4c96db104757110a1a90682458e84fdcc3#96dc8b4c96db104757110a1a90682458e84fdcc3"
+source = "git+https://github.com/nifeos/subtree_scope?rev=2d3e93f071be012e447b94b1e2a51f7a950572d9#2d3e93f071be012e447b94b1e2a51f7a950572d9"
 dependencies = [
  "moho_abi",
 ]
@@ -1992,7 +1993,7 @@ dependencies = [
 [[package]]
 name = "user_mode_runtime"
 version = "0.1.0"
-source = "git+https://github.com/nifeos/user_mode_runtime?rev=320b51ef48315adacb82cfd2443e8229566aaaf1#320b51ef48315adacb82cfd2443e8229566aaaf1"
+source = "git+https://github.com/nifeos/user_mode_runtime?rev=ea82da26fd9e8637c3383afd7e53127662044762#ea82da26fd9e8637c3383afd7e53127662044762"
 dependencies = [
  "memory_address_kinds",
  "moho_abi",

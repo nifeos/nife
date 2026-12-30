@@ -61,9 +61,9 @@ fn roster_message_names_every_disk(w: &disk_service::Wiring) {
         },
         u64::from(NON_VOLATILE_MEMORY_EXPRESS_ATTACHED),
     );
-    // The two shapes the same five fixtures take. On riscv64 they are still five mmio slots and
+    // The two shapes the same four fixtures take. On riscv64 they are still four mmio slots and
     // one PCI function; on `q35` there is no virtio-mmio bus at all, so since milestone 420 (x86_64
-    // has one fixture of five and no NIC, GPU, keyboard or RNG) all five are PCI functions, in the
+    // has one fixture of five and no NIC, GPU, keyboard or RNG) all four are PCI functions, in the
     // same ordinal order, and since milestone 1203 (the aarch64 and riscv64 runners move virtio to
     // PCI behind their IOMMU) so they are on aarch64, whose one remaining mmio device is an entropy
     // source. Either way the kernel's own read of the same frame, below, must agree with the
@@ -76,10 +76,8 @@ fn roster_message_names_every_disk(w: &disk_service::Wiring) {
     } else {
         assert!(
             mmio >= 4,
-            "at least four mmio disks are attached when this test runs (nifefs, RedoxFS, the \
-             crash image, the GPT image, and since milestone 57 (partitioning and formatting a \
-             real drive and extended attributes)'s write half the blank one); the \
-             roster names {mmio}",
+            "at least four mmio disks are attached when this test runs (nifefs, file, GPT and \
+             blank); the roster names {mmio}",
         );
         assert_eq!(
             pci, 1,
@@ -92,11 +90,11 @@ fn roster_message_names_every_disk(w: &disk_service::Wiring) {
     let here = Roster::read(w.roster()).expect("the kernel wrote a roster it cannot read");
     assert_eq!(here.len(), w.devices);
     if PCI_FIXTURES_REQUIRED {
-        for (i, d) in here.devices().take(5).enumerate() {
+        for (i, d) in here.devices().take(4).enumerate() {
             assert_eq!(
                 (d.transport(), d.ordinal() as usize),
                 (Transport::VIRTUAL_IO_PCI, i),
-                "roster entry {i} is not PCI function {i}: the five fixtures ride in ordinal order"
+                "roster entry {i} is not PCI function {i}: the four fixtures ride in ordinal order"
             );
         }
     }
@@ -139,7 +137,7 @@ fn roster_message_names_every_disk(w: &disk_service::Wiring) {
 #[test_case]
 fn the_disk_surveyor_reads_a_table_gptfdisk_wrote() {
     let Some(w) = disk_service::start(fs_service::blk_server_image(), surveyor_image()) else {
-        // No fourth mmio block device: this boot did not build the GPT image. A fact about the
+        // No third mmio block device: this boot did not build the GPT image. A fact about the
         // machine, which the final line must carry as a skip (milestone 214 (a test that prints
         // "skipping" and returns is counted as passed),
         // nifeos/record:design/roadmap/0214-print-and-return-skips.md).
@@ -148,16 +146,16 @@ fn the_disk_surveyor_reads_a_table_gptfdisk_wrote() {
             "no GPT disk attached (this boot did not build the GPT image)"
         );
     };
-    // **On the PVH x86_64 leg the roster is exactly the five fixtures, no more and no fewer**
+    // **On the PVH x86_64 leg the roster is exactly the four fixtures, no more and no fewer**
     // (milestone 420 (x86_64 has one fixture of five and no NIC, GPU, keyboard or RNG)). The runner
-    // attaches the crash, GPT and blank disks softly (`[ -f img ]`) and the assertions below hold
+    // attaches the GPT and blank disks softly (`[ -f img ]`) and the assertions below hold
     // for any count, so this names them: a lost fixture slides every ordinal above it down.
     if PCI_FIXTURES_REQUIRED {
         assert_eq!(
             w.devices,
-            5 + usize::from(NON_VOLATILE_MEMORY_EXPRESS_ATTACHED),
-            "the x86_64 roster names {} block devices; the runner owes five virtio functions \
-             (nifefs=0, redoxfs=1, crash=2, gpt=3, blank=4) and one NVMe controller when \
+            4 + usize::from(NON_VOLATILE_MEMORY_EXPRESS_ATTACHED),
+            "the x86_64 roster names {} block devices; the runner owes four virtio functions \
+             (nifefs=0, file=1, gpt=2, blank=3) and one NVMe controller when \
              NIFE_NVME is set. A fixture is missing from helpers/qemu-runner-x86_64.sh, and \
              ordinals above the missing one have slid down",
             w.devices,
@@ -304,7 +302,8 @@ const PF_NIFE: u64 = 1 << 3;
 const PF_NAMES: u64 = 1 << 4;
 const PF_UNIQUE: u64 = 1 << 5;
 
-// `mkfs`'s roles and verdicts. Must match redoxfs_server/src/bin/mkfs.rs.
+// `ext4_formatter`'s roles and verdicts. Must match nifeos/ext4's
+// `ext4/ext4_server_program/src/bin/ext4_formatter.rs`.
 const ROLE_MAKE: u64 = 0;
 const ROLE_CHECK: u64 = 1;
 const R_MADE: u64 = 0x_4D_4B_46_53_44;
@@ -340,10 +339,10 @@ pub(super) fn entropy_rendezvous() -> Option<crate::sched::RendezvousId> {
 /// capability that makes an identifier unique.**
 ///
 /// ```text
-///   1  partition, no entropy   -> refused          5  mkfs, no disk       -> refused
+///   1  partition, no entropy   -> refused          5  ext4_formatter, no disk -> refused
 ///   2  read the table          -> nothing there    6  read the partition  -> still no filesystem
-///   3  partition, with entropy -> three partitions 7  mkfs, both          -> a filesystem
-///   4  mkfs, no entropy        -> refused          8  read the partition  -> the file is in it
+///   3  partition, with entropy -> three partitions 7  ext4_formatter, both    -> a filesystem
+///   4  ext4_formatter, no entropy -> refused       8  read the partition  -> the file is in it
 /// ```
 ///
 /// Milestone 57's write half, on one disk and in order, because only a later read shows that a
@@ -351,11 +350,8 @@ pub(super) fn entropy_rendezvous() -> Option<crate::sched::RendezvousId> {
 /// separately necessary; why entropy is a real need is in nifeos/record:notes/block-devices.md, "The disk tests".
 #[test_case]
 fn the_write_half_needs_a_disk_and_an_entropy_rendezvous_and_holds_nothing_else() {
-    if fs_service::mkfs_image().is_none() {
-        crate::testing::skip!(fs_service::NO_MKFS);
-    }
     let Some(disk) = disk_service::blank_disk(fs_service::blk_server_image()) else {
-        // No fifth mmio block device: this boot did not build the blank image. A fact about the
+        // No fourth mmio block device: this boot did not build the blank image. A fact about the
         // machine, not a failure (milestone 145: reported as skipped rather than a silent "ok").
         skip_unless_required!(
             PCI_FIXTURES_REQUIRED,
@@ -373,7 +369,8 @@ fn the_write_half_needs_a_disk_and_an_entropy_rendezvous_and_holds_nothing_else(
             "no virtio-rng device on the bus this fixture asks for (NIFE_RNG not set?)"
         );
     };
-    let maker = program("mkfs").expect("no mkfs program in the initial ramdisk");
+    let maker =
+        program("ext4_formatter").expect("no ext4_formatter program in the initial ramdisk");
     partition_phase(&disk, entropy);
     mkfs_phase(maker, &disk, entropy);
 }
@@ -439,10 +436,9 @@ pub(super) fn partition_phase(disk: &disk_service::BlankDisk, entropy: crate::sc
     );
 }
 
-/// Steps 4 to 8 of the write half: `mkfs` refuses without entropy or without a disk, neither
-/// refusal creates anything, and with both it makes a filesystem another process can open.
-/// `maker` is `mkfs` or `ext4_formatter`, which share the capability table, the roles and the
-/// report words (`ext4_server_tests`).
+/// Steps 4 to 8 of the write half: `ext4_formatter` refuses without entropy or without a disk,
+/// neither refusal creates anything, and with both it makes a filesystem another process can open.
+/// `maker` is `ext4_formatter`.
 pub(super) fn mkfs_phase(
     maker: &'static [u8],
     disk: &disk_service::BlankDisk,
@@ -450,13 +446,14 @@ pub(super) fn mkfs_phase(
 ) {
     use moho_abi::blank_disk as blank;
 
-    // 4. `mkfs` with the disk and no entropy. The same refusal one layer up: a filesystem's uuid has
-    //    the GPT's problem, and the engine now takes it as an argument for exactly this reason.
+    // 4. `ext4_formatter` with the disk and no entropy. The same refusal one layer up: a
+    //    filesystem's uuid has the GPT's problem, and the engine now takes it as an argument for
+    //    exactly this reason.
     let report = disk_service::start_maker(maker, disk, ROLE_MAKE, None, true);
     let [verdict, ..] = crate::sched::ipc_receive(report);
     assert_eq!(
         verdict, M_NO_ENTROPY,
-        "mkfs with no entropy rendezvous reported {verdict:#x}; it must refuse",
+        "ext4_formatter with no entropy rendezvous reported {verdict:#x}; it must refuse",
     );
 
     // 5. And with entropy and no disk: nothing to read a table off, nothing to write to.
@@ -464,7 +461,7 @@ pub(super) fn mkfs_phase(
     let [verdict, ..] = crate::sched::ipc_receive(report);
     assert_eq!(
         verdict, M_NO_DISK,
-        "mkfs with no block rendezvous reported {verdict:#x}; there is nothing it can write to",
+        "ext4_formatter with no block rendezvous reported {verdict:#x}; there is nothing it can write to",
     );
 
     // 6. Neither refusal created anything. A partition that has been *described* is not a partition
@@ -481,7 +478,7 @@ pub(super) fn mkfs_phase(
     let [verdict, blocks, first, ..] = crate::sched::ipc_receive(report);
     assert_eq!(
         verdict, R_MADE,
-        "mkfs failed at step {blocks} with errno {first}",
+        "ext4_formatter failed at step {blocks} with errno {first}",
     );
     let want_blocks = (blank::DATA.1 - blank::DATA.0 + 1) * blank::LOGICAL_BLOCK_BYTES
         / moho_abi::block::BLOCK_BYTES as u64;
@@ -499,7 +496,7 @@ pub(super) fn mkfs_phase(
     let [verdict, n, ..] = crate::sched::ipc_receive(report);
     assert_eq!(
         verdict, R_FOUND,
-        "the filesystem mkfs created does not hold the file it wrote",
+        "the filesystem ext4_formatter created does not hold the file it wrote",
     );
     assert_eq!(n, blank::MADE_BODY.len() as u64);
 }

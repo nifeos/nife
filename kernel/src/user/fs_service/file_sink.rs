@@ -29,7 +29,7 @@ pub struct FileSink {
 ///
 /// `sink` is the whole of what a redirected writer holds, with `WRITE`. Both endpoints are retyped
 /// from `endpoints`, a region of [`FILE_SINK_PAGES`] the caller reclaims once the sink has reported
-/// `DONE` and exited. `None` when no RedoxFS disk is attached.
+/// `DONE` and exited. `None` when no file disk is attached.
 #[cfg_attr(not(any(test, feature = "system_tests")), allow(dead_code))]
 pub fn start_file_sink(
     blk_image: &'static [u8],

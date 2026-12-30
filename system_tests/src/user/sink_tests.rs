@@ -106,7 +106,7 @@ fn wc_counts(out: RendezvousId, what: &str) -> (u64, u64, u64) {
 /// The indifference claim on the input side, where a source is the sink contract received rather
 /// than sent. One `wc` ELF is spawned twice with identical grants except slot 1: a pipe (this test
 /// sends the transcript sixteen bytes at a time, then `Operation::END_OF_STREAM`) and a file (`file_sink`
-/// writes it to the RedoxFS image and `file_source` streams it back, `wc < report.txt` without the
+/// writes it to the file disk and `file_source` streams it back, `wc < report.txt` without the
 /// shell). `wc` holds nothing that could tell which. The answers must be equal and must equal the
 /// transcript, because two arms broken the same way would satisfy equality alone.
 #[test_case]
@@ -121,8 +121,8 @@ fn one_reader_two_sources_and_the_same_answer() {
     // The block server, whichever binary carries it on this architecture: the binary differs per
     // ISA, and `fs_service::blk_server_image()` is the one place that records which.
     let blk = fs_service::blk_server_image();
-    let Some(redoxfs_server) = crate::user::fs_service::fs_server_image() else {
-        crate::testing::skip!("no redoxfs_server program in this archive");
+    let Some(file_server) = crate::user::fs_service::fs_server_image() else {
+        crate::testing::skip!("no file server program in this archive");
     };
 
     // Arm one: a pipe. The kernel is the producer, which is the same position the shell is in
@@ -156,15 +156,14 @@ fn one_reader_two_sources_and_the_same_answer() {
     );
 
     // Arm two: the same bytes, through a real filesystem. Write them first.
-    let Some(file_sink) =
-        fs_service::start_file_sink(blk, redoxfs_server, file_sink_image, endpoints)
+    let Some(file_sink) = fs_service::start_file_sink(blk, file_server, file_sink_image, endpoints)
     else {
         // The pipe arm ran and asserted; the file arm is missing. A skip, not a pass, because the
         // test's name claims two sources agree and one cannot agree with anything. The reason says
         // which half ran.
         crate::sched::reclaim_region(endpoints).expect("the endpoint region did not come back");
         crate::testing::skip!(
-            "no RedoxFS disk attached: the pipe arm ran, the file arm did not, so the two \
+            "no file disk attached: the pipe arm ran, the file arm did not, so the two \
              sources were never compared"
         );
     };
@@ -190,7 +189,7 @@ fn one_reader_two_sources_and_the_same_answer() {
 
     // Then read them back into `wc`, which is `<`.
     let Some((source, verify_report)) =
-        fs_service::start_file_source(blk, redoxfs_server, file_source_image, endpoints)
+        fs_service::start_file_source(blk, file_server, file_source_image, endpoints)
     else {
         panic!("the FS service vanished between the file sink and its source");
     };
@@ -219,7 +218,7 @@ fn one_reader_two_sources_and_the_same_answer() {
 ///
 /// `std_exerciser` is spawned twice with identical grants except slot 1: an endpoint this test
 /// receives on (the pipe shape), and one served by `file_sink`, which appends every message to a
-/// file on the RedoxFS image; a third process reads the file back over the sink contract. The
+/// file on the file disk; a third process reads the file back over the sink contract. The
 /// second arm is compared against what the first actually received, and the first against the
 /// pinned transcript, since a constant would pass two arms broken alike. Byte counts are asserted
 /// on both sides, since an empty file would satisfy "equal" if the program printed nothing.
@@ -237,8 +236,8 @@ fn a_program_cannot_tell_what_its_output_slot_holds() {
     let entropy = program("entropy").expect("no entropy program in the initial ramdisk");
     let file_sink_image = program("file_sink").expect("no file_sink in the initial ramdisk");
     let file_source_image = program("file_source").expect("no file_source in the initial ramdisk");
-    let Some(redoxfs_server) = crate::user::fs_service::fs_server_image() else {
-        crate::testing::skip!("no redoxfs_server program in this archive");
+    let Some(file_server) = crate::user::fs_service::fs_server_image() else {
+        crate::testing::skip!("no file server program in this archive");
     };
 
     // Arm one: the kernel receives. Everything here is what the existing std test does, which
@@ -268,11 +267,10 @@ fn a_program_cannot_tell_what_its_output_slot_holds() {
     // The sink's endpoints and the verifier's, reclaimed at the end once both have exited.
     let endpoints =
         crate::memory_region::create(2 * fs_service::FILE_SINK_PAGES).expect("no endpoint region");
-    let Some(file_sink) =
-        fs_service::start_file_sink(blk, redoxfs_server, file_sink_image, endpoints)
+    let Some(file_sink) = fs_service::start_file_sink(blk, file_server, file_sink_image, endpoints)
     else {
         crate::sched::reclaim_region(endpoints).expect("the endpoint region did not come back");
-        crate::testing::skip!("no RedoxFS disk attached");
+        crate::testing::skip!("no file disk attached");
     };
     let (sink_ep, sink_report) = (file_sink.sink, file_sink.report);
     fs_service::wait_for_service(file_sink.readiness);
@@ -299,7 +297,7 @@ fn a_program_cannot_tell_what_its_output_slot_holds() {
     // The read-back, in a third process with its own FS session, and only now that the sink has
     // closed the file: the two share the FS server's one file page.
     let Some((out, verify_report)) =
-        fs_service::start_file_source(blk, redoxfs_server, file_source_image, endpoints)
+        fs_service::start_file_source(blk, file_server, file_source_image, endpoints)
     else {
         panic!("the FS service vanished between the file sink and its verifier");
     };
@@ -322,7 +320,7 @@ fn a_program_cannot_tell_what_its_output_slot_holds() {
         "the same program printed different bytes into a file than into an endpoint, so its \
          output destination is something it can tell apart",
     );
-    crate::println!("    ({n1} bytes, identical through an endpoint and through RedoxFS)");
+    crate::println!("    ({n1} bytes, identical through an endpoint and through the file server)");
     crate::sched::reclaim_region(endpoints).expect("the endpoint region did not come back");
 }
 

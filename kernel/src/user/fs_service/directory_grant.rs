@@ -45,7 +45,7 @@ pub struct DirGrant {
 /// It brings up the block server and the FS server and drains both readiness sentinels, so the
 /// service is running before the progenitor exists. Returns `(the file-service endpoint, the
 /// physical frame its clients map)`; the endpoint is the directory capability at the image root
-/// (§27 (the filesystem service)), handed to the shell unnarrowed. `None` means no RedoxFS disk is
+/// (§27 (the filesystem service)), handed to the shell unnarrowed. `None` means no file disk is
 /// attached, the normal case for a plain `cargo xtask run`.
 #[cfg_attr(not(any(test, feature = "system_tests")), allow(dead_code))]
 pub fn root_directory(

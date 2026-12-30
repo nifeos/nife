@@ -715,7 +715,7 @@ startup_page_contract = { version = "0.1.0", path = "../crates/startup_page_cont
 # radon's audio-out driver (milestone 1172): the converter's words, the DMA engine's descriptors and
 # the ring's accounting, which jh7110_audio_output.rs stores.
 jh7110_audio_output = { version = "0.1.0-pre.3", git = "https://github.com/partsfoundry/jh7110_audio_output", tag = "v0.1.0-pre.3" }
-designware_mobile_storage = { version = "0.1.0-pre.10", git = "https://github.com/partsfoundry/designware_mobile_storage", tag = "v0.1.0-pre.10" }
+designware_mobile_storage = { version = "0.1.0-pre.11", git = "https://github.com/partsfoundry/designware_mobile_storage", tag = "v0.1.0-pre.11" }
 # The JH7110 facts `designware_ethernet_control` needs and the driver crate does not hold: the
 # board's bus configuration and the always-on syscon's interface-select field.
 machine_discovery = { version = "0.1.0", path = "../crates/machine_discovery" }
@@ -728,8 +728,8 @@ self_test_contract = { version = "0.1.0", path = "../crates/self_test_contract" 
 # `unstable` builds the reboot object, whose reasons `reboot` prints (decision 1128 step 10). A
 # program's manifest is carried in its own bytes with `moho_abi::carry!` (milestone 597 (a program
 # carries its manifest in an ELF note), provisional).
-moho_abi = { version = "0.1.0-pre.2", git = "https://github.com/nifeos/moho_abi", rev = "a48dd443513375ebfe03098032bb13c4cc964dec", features = ["unstable"] }
-caretaker_start_conventions = { version = "0.1.0", git = "https://github.com/nifeos/caretaker_start_conventions", rev = "1c26147fc511516a603aa35c1f5bf8e0e459fb20" }
+moho_abi = { version = "0.1.0-pre.4", git = "https://github.com/nifeos/moho_abi", tag = "v0.1.0-pre.4", features = ["unstable"] }
+caretaker_start_conventions = { version = "0.1.0", git = "https://github.com/nifeos/caretaker_start_conventions", rev = "42b2fbee395430136ed53aa0b1b5534afaccd890" }
 # Named here so the first cut's `carry_interfaces!` lists can read these interfaces' ids and
 # versions (milestone 956 (the linked interfaces carry checkable versions)); each program already
 # links them through `user_mode_runtime` or `grant_plan`.
@@ -749,7 +749,7 @@ network_stack = { version = "0.1.0", path = "../crates/network_stack" }
 http_response = { version = "0.1.0", path = "../crates/http_response" }
 # Milestone 384 (in a capability system the resolver is a grant): the DNS exchange in
 # `net_stack`'s socket-contract client, against the runners' name server peer.
-domain_name_stub_resolver = { version = "0.1.0-pre.4", git = "https://github.com/partsfoundry/domain_name_stub_resolver", rev = "cea54e8a05958281f0b17e2c198af90e7c2d5e17" }
+domain_name_stub_resolver = { version = "0.1.0-pre.4", git = "https://github.com/partsfoundry/domain_name_stub_resolver", tag = "v0.1.0-pre.4" }
 globally_unique_id_partition_table = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/globally_unique_id_partition_table", tag = "v0.1.0-pre.1" }
 # RFC 9562's UUID: what `uuid` prints and what `disk_partitioner` and `system_installer` stamp
 # before the partition table stores it mixed-endian. Taken, not written: ruled A on #2548
@@ -803,25 +803,25 @@ measured_boot = { version = "0.1.0", git = "https://github.com/nifeos/measured_b
 # and it brings only `measured_boot`, already above.
 installed_programs = { version = "0.1.0", path = "../crates/installed_programs" }
 disk_tree = { version = "0.1.0", path = "../crates/disk_tree" }
-file_system_fixture = { version = "0.1.0", git = "https://github.com/nifeos/file_system_fixture", rev = "1d2a1b93a6a7866ba240b12e6cd0525e1019c42a" }
+file_system_fixture = { version = "0.1.0", git = "https://github.com/nifeos/file_system_fixture", rev = "19ddd81ae959ab58d5a415b557887612ff54e6cf" }
 # The NVMe queue arithmetic (milestone 53's crate, milestone 261's consumer):
 # non_volatile_memory_express.rs is the volatile shell of ring copies and doorbell writes over it,
 # the crate/program pair this tree already uses for `jh7110_entropy` and `line_editor`.
-non_volatile_memory_express = { version = "0.1.0-pre.9", git = "https://github.com/partsfoundry/non_volatile_memory_express", tag = "v0.1.0-pre.9" }
+non_volatile_memory_express = { version = "0.1.0-pre.10", git = "https://github.com/partsfoundry/non_volatile_memory_express", tag = "v0.1.0-pre.10" }
 # The `e1000e` NIC's ring logic (milestone 494 (a driver for the network card a PC actually has)):
 # `net_stack`'s e1000e_transport.rs is the volatile shell of tail writes and window copies over it.
-e1000e_ethernet = { version = "0.1.0-pre.9", git = "https://github.com/partsfoundry/e1000e_ethernet", tag = "v0.1.0-pre.9" }
+e1000e_ethernet = { version = "0.1.0-pre.10", git = "https://github.com/partsfoundry/e1000e_ethernet", tag = "v0.1.0-pre.10" }
 # radon's Ethernet port's ring logic (milestone 53 (the board's own peripherals: network and storage
 # on real silicon)): `net_stack`'s designware_ethernet_transport.rs is the volatile shell over it.
-designware_ethernet_quality_of_service = { version = "0.1.0-pre.8", git = "https://github.com/partsfoundry/designware_ethernet_quality_of_service", tag = "v0.1.0-pre.8" }
+designware_ethernet_quality_of_service = { version = "0.1.0-pre.9", git = "https://github.com/partsfoundry/designware_ethernet_quality_of_service", tag = "v0.1.0-pre.9" }
 # The processor-address type `moho_abi::layout` takes and returns, and the bus address the device crates
 # (`e1000e`, `designware_ethernet_quality_of_service`, `non_volatile_memory_express`) ask a DMA region for.
-memory_address_kinds = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/memory_address_kinds", rev = "708ac40ed8bbff77d27d8727938f4d90e5e0404d" }
+memory_address_kinds = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/memory_address_kinds", tag = "v0.1.0-pre.1" }
 # usb_keyboard_driver is the volatile shell over these two (milestone 242 (USB host and HID)):
 # descriptors and boot reports, and the xHCI ring and context arithmetic. What it agrees on with the
 # kernel (the handoff, the register window and the bring-up report) is in `driver_process_contract`.
 universal_serial_bus_host = "0.2.0"
-extensible_host_controller_interface = { version = "0.1.0-pre.10", git = "https://github.com/partsfoundry/extensible_host_controller_interface", rev = "2ae91133576c43cb04a7e8564a0ebbcb1e2a36f8" }
+extensible_host_controller_interface = { version = "0.1.0-pre.10", git = "https://github.com/partsfoundry/extensible_host_controller_interface", tag = "v0.1.0-pre.10" }
 # The aperture arithmetic `framebuffer_driver` copies through: the clipped geometry, the stride and
 # the byte order, host-tested there because this program has no harness of its own.
 screen_console = { version = "0.1.0", path = "../crates/screen_console" }
@@ -847,9 +847,9 @@ timetable_store = { version = "0.1.0", path = "../crates/timetable_store" }
 # The entry wrapper and EL0 coverage dump every program in this package enters through
 # (milestone 781 (measure kernel and service coverage under QEMU), part 2). Its `coverage` feature is off except under `cargo xtask coverage`.
 program_coverage = { version = "0.1.0", path = "../crates/program_coverage" }
-user_mode_runtime = { version = "0.1.0", git = "https://github.com/nifeos/user_mode_runtime", rev = "320b51ef48315adacb82cfd2443e8229566aaaf1" }
+user_mode_runtime = { version = "0.1.0", git = "https://github.com/nifeos/user_mode_runtime", rev = "ea82da26fd9e8637c3383afd7e53127662044762" }
 # The heap, for the programs that name one (a program that names none links neither it nor `alloc`).
-memory_region_heap = { version = "0.1.0", git = "https://github.com/nifeos/memory_region_heap", rev = "4f64dcddd5e724ae1d0f744998b472d68b66d952" }
+memory_region_heap = { version = "0.1.0", git = "https://github.com/nifeos/memory_region_heap", rev = "1c30ee8b4620def92cb088576dca7aea2551bb94" }
 video_terminal = { version = "0.1.0", path = "../crates/video_terminal" }
 # The register-block idiom milestone 139 (drive the unsafe count down) round 5 brought to `user` (ruled 2026-08-24: take the
 # dependency for user): compile-time-checked device register layouts for the fixed-layout blocks

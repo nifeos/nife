@@ -25,13 +25,13 @@ pub struct Ext4Run {
     file_ep: RendezvousId,
 }
 
-/// The mmio slot (PCI ordinal on x86_64) the ext4 disk arrives on: after the five fixtures, which
-/// take 0 to 4.
-pub(super) const EXT4_DISK_INDEX: usize = 5;
+/// The mmio slot (PCI ordinal on x86_64) the ext4 disk arrives on: after the four fixtures, which
+/// take 0 to 3.
+pub(super) const EXT4_DISK_INDEX: usize = 4;
 
 /// The bank of `FS_STACK_PHYS` and the mapping list this server takes: after the ordinary
-/// service's and the crash test's two.
-const EXT4_SLOT: usize = 3;
+/// service's.
+const EXT4_SLOT: usize = 1;
 
 /// The `fs_test_client` role that runs the script: `fixtures/src/fs_test_client/ext4_workload.rs`.
 const EXT4_WORKLOAD_ROLE: u64 = 15;

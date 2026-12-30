@@ -36,8 +36,8 @@ pub(super) const ALWAYS: u64 = nb::PWD_IS_ROOT
     | nb::TOUCH_MODIFICATION_TIME_ADVANCED
     | nb::TOUCH_AT_ROUND_TRIPPED
     // The two-right split, proven against one freshly-minted handle rather than assumed from
-    // `redoxfs_server`'s own host tests: `WRITE` alone is enough for bare `touch`, and it is not enough
-    // for `touch -t`.
+    // `ext4_server`'s own host tests (`write_tests.rs` in nifeos/ext4): `WRITE` alone is enough
+    // for bare `touch`, and it is not enough for `touch -t`.
     | nb::TOUCH_NOW_NEEDS_ONLY_WRITE
     | nb::TOUCH_AT_REFUSED_WITHOUT_SETTIME
     // `bind` (milestone 47, "blocked on a second grant"; milestone 154 supplied it): a bound
@@ -57,7 +57,7 @@ pub(super) const ALWAYS: u64 = nb::PWD_IS_ROOT
 /// because nothing on this wire reports what a handle holds, and `OPENDIR` refuses a request
 /// wider than the parent rather than narrowing it (nifeos/record:notes/shell-navigation.md).
 ///
-/// `None` when no RedoxFS disk is attached.
+/// `None` when no file disk is attached.
 pub(super) fn navigate(root: &'static str, run: u64) -> Option<u64> {
     let (report, _, held) = fs_service::start_granted_dir(
         dir_capability_tests::blk_server_image(),
@@ -147,7 +147,7 @@ fn a_shell_navigates_its_own_subtree_and_clamps_at_its_root() {
         crate::testing::skip!(fs_service::NO_FS_SERVER);
     }
     let Some(v) = navigate(tree::SUB, 4) else {
-        crate::testing::skip!("no RedoxFS disk attached");
+        crate::testing::skip!("no file disk attached");
     };
     assert_report(
         v,
@@ -177,7 +177,7 @@ fn two_shells_with_different_roots_cannot_name_each_others_files() {
         crate::testing::skip!(fs_service::NO_FS_SERVER);
     }
     let Some(a) = navigate(tree::SUB, 5) else {
-        crate::testing::skip!("no RedoxFS disk attached");
+        crate::testing::skip!("no file disk attached");
     };
     let b = navigate(tree::OTHER, 6).expect("the service was wired for the first shell");
 

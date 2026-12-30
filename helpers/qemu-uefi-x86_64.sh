@@ -183,8 +183,8 @@ fi
 # BUGS
 #
 # - **The fixture set here is the two-disk one, and it stayed that way when the PVH runner got all
-#   five** (milestone 420 (x86_64 has one fixture of five and no NIC, GPU, keyboard or RNG)). The
-#   crash, GPT and blank disks are the PVH runner's alone, and they stay so for a reason that is
+#   four** (milestone 420 (x86_64 has one fixture of five and no NIC, GPU, keyboard or RNG)). The
+#   GPT and blank disks are the PVH runner's alone, and they stay so for a reason that is
 #   not a `-device` line: they ride behind the file disk in the ordinal order
 #   `find_block_device_n` counts, the file disk is opt-in here (above, a recorded defect), and
 #   `uefi_test` builds only the nifefs and NVMe images. Under OVMF the tests that want them skip on

@@ -33,7 +33,7 @@ fn a_grant_that_drops_one_right_loses_exactly_that_right() {
         directory::rights::DESCEND | directory::rights::READ | directory::rights::ENUMERATE,
         1,
     ) else {
-        crate::testing::skip!("no RedoxFS disk attached");
+        crate::testing::skip!("no file disk attached");
     };
     assert_verdict(
         read_only,
@@ -80,7 +80,7 @@ fn each_shell_running_the_others_script_names_nothing_of_it() {
         crate::testing::skip!(fs_service::NO_FS_SERVER);
     }
     let Some(other_running_the_sub_script) = navigate(tree::OTHER, 5) else {
-        crate::testing::skip!("no RedoxFS disk attached");
+        crate::testing::skip!("no file disk attached");
     };
     let sub_running_the_other_script =
         navigate(tree::SUB, 6).expect("the service was wired for the first shell");

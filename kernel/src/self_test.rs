@@ -340,17 +340,19 @@ fn frames(tally: &mut Checks) {
         return;
     };
     let addr = frame.physical_address().get();
-    let held = memory::stats().map(|s| s.used_frames);
+    let held = memory::stats().map(|s| s.used_frames());
     memory::free(frame);
-    let after = memory::stats().map(|s| s.used_frames);
+    let after = memory::stats().map(|s| s.used_frames());
 
-    let ok = held == Some(before.used_frames + 1) && after == Some(before.used_frames);
+    let ok = held == Some(before.used_frames() + 1) && after == Some(before.used_frames());
     tally.record(
         check!("frames"),
         ok,
         format_args!(
             "one frame out and back at {addr:#x}; used {} -> {:?} -> {:?}",
-            before.used_frames, held, after
+            before.used_frames(),
+            held,
+            after
         ),
     );
 }

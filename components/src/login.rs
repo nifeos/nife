@@ -145,7 +145,7 @@ const CARETAKER_FS_VA: u64 = moho_abi::layout::PAIR_PAGES
 
 /// Where a built caretaker reads its grant page, read-only: the directory it narrows to
 /// (`caretaker_start_conventions::grant::write_page`).
-const CARETAKER_GRANT_VA: u64 = caretaker_start_conventions::grant::PAGE_VIRTUAL_ADDRESS;
+const CARETAKER_GRANT_VA: u64 = caretaker_start_conventions::grant::PAGE_VIRTUAL_ADDRESS.get();
 
 /// **Write a caretaker's grant page naming directory `name`**, on a page retyped from `region`, so
 /// it goes when the caretaker's region does. `None` when the region cannot pay for the page, the

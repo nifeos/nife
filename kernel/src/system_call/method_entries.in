@@ -136,6 +136,8 @@
         moho_abi::system_call::timer::CANCEL_DEFINED_BITS,
         moho_abi::system_call::timer::CANCEL_DEFINED_VALUES,
     ),
+    // `moho_abi::process::CAPABILITY_INSERT` is left out until nifeos/nife#5413 adds the kernel's
+    // side; a call to it faults the caller.
     (
         moho_abi::process::DESTROY,
         moho_abi::system_call::process::DESTROY_DEFINED_BITS,

@@ -33,7 +33,7 @@ fn what_a_shell_shows_is_what_a_set_grant_takes_away() {
         crate::testing::skip!(fs_service::NO_FS_SERVER);
     }
     let Some(shown) = shell_expanded() else {
-        crate::testing::skip!("no RedoxFS disk attached");
+        crate::testing::skip!("no file disk attached");
     };
     assert_shell_agreed(shown);
     a_name_in_the_start_words_is_refused();
@@ -171,7 +171,7 @@ fn a_name_in_the_start_words_is_refused() {
 /// **And the grant works**, which is what stops the refusal above being equally true of a
 /// capability that reaches nothing. Two names in, two names removed, and the two the pattern did
 /// not match are still on the disk, asserted from the host by
-/// `xtask::redoxfs_glob_grant_took_exactly_the_match`.
+/// `xtask::glob_grant_took_exactly_the_match`.
 fn the_set_grant_removes_exactly_the_match() {
     let (status, removed) = run_rm(0, 0, 0);
     assert_eq!(status, rr::OK, "the set grant reported a failure");
