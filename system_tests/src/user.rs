@@ -63,8 +63,8 @@ pub(crate) const PCI_RNG_ATTACHED: bool = !env!("NIFE_RNG_ATTACHED").is_empty();
 /// Name: provisional, minted 2026-12-09 (UTC) by milestone/1203-runners-virtio-pci.
 pub(crate) const MMIO_RNG_KEPT: bool =
     cfg!(target_arch = "aarch64") && !env!("NIFE_RNG_ATTACHED").is_empty();
-/// True only on the PVH leg, whose runner attaches all five block fixtures (the OVMF leg attaches
-/// one and unsets the variable, so its smaller set is not graded against five).
+/// True only on the PVH leg, whose runner attaches all four block fixtures (the OVMF leg attaches
+/// one and unsets the variable, so its smaller set is not graded against four).
 pub(crate) const X86_FIXTURES_REQUIRED: bool =
     cfg!(target_arch = "x86_64") && !env!("NIFE_X86_FIXTURES_REQUIRED").is_empty();
 

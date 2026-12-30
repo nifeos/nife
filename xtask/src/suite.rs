@@ -961,10 +961,11 @@ fn x86_64_suite(filtered: bool, machines: X86Machines) -> bool {
     // spawned, and the only thread xtask ever starts (the transcript reader in
     // swish_check_leg) copies pipe bytes into a String and never touches the environment.
     unsafe { std::env::set_var("NIFE_NET", "1") };
-    // **This leg's runner owes all five block fixtures, and the system suite is told so**
-    // (milestone 420). The runner attaches the crash, GPT and blank disks softly because a bench or
-    // a boot-check has none, so a runner that lost those lines boots a smaller machine and every
-    // test that wants them skips green. `system_tests/build.rs` bakes this in and the roster test
+    // **This leg's runner owes all four block fixtures, and the system suite is told so**
+    // (milestone 420 (x86_64 has one fixture of five and no NIC, GPU, keyboard or RNG)). The runner
+    // attaches the GPT and blank disks softly because a bench or a boot-check has none, so a
+    // runner that lost those lines boots a smaller machine and every test that wants them skips
+    // green. `system_tests/build.rs` bakes this in and the roster test
     // fails by name when it is set and a fixture is missing. Name provisional. `uefi_test` unsets
     // it: the OVMF runner attaches the nifefs disk alone.
     //
