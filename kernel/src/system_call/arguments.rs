@@ -83,8 +83,9 @@ const ROOM: u64 = ((KINDS as u64 - 1) << 8) | (INDEXES as u64 - 1);
 /// One method's number and the two tables `moho_abi::system_call` gives it.
 type Entry = (u64, [u64; 4], [&'static [u64]; 4]);
 
-/// **Every method the interface defines**, in `moho_abi`'s numbering. A method missing here faults
-/// every caller; `method_entries.in` holds the list, which the confined fuzzer shares.
+/// **Every method the interface defines**, except what `method_entries.in` names as left out, in
+/// `moho_abi`'s numbering. A method missing here faults every caller; `method_entries.in` holds
+/// the list, which the confined fuzzer shares.
 const ENTRIES: &[Entry] = &include!("method_entries.in");
 
 /// Lay `entries` out by kind and index. Two methods with one number, or a number past the table,

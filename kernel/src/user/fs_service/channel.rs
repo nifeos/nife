@@ -46,7 +46,8 @@ pub(super) fn page_frame() -> PhysicalMemoryAddress {
 }
 
 /// Where every caretaker maps its read-only grant page.
-pub(super) const GRANT_VA_CARETAKER: u64 = caretaker_start_conventions::grant::PAGE_VIRTUAL_ADDRESS;
+pub(super) const GRANT_VA_CARETAKER: u64 =
+    caretaker_start_conventions::grant::PAGE_VIRTUAL_ADDRESS.get();
 
 /// A caretaker's grant page, written before anything can see it: `name` at offset 0 and `names`,
 /// the set, after it ([`caretaker_start_conventions::grant::write_page`]). Returns its frame, which the

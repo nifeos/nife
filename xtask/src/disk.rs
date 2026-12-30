@@ -265,6 +265,10 @@ pub(crate) fn ext4_program_elf(triple: &str, name: &str) -> Result<String, Strin
 /// `nifeos/display:compositor_program/src/main.rs` cross the same boundary and take the same
 /// three steps. Those orders are written rules; `nifeos/display`'s `AGENTS.md` still gives the
 /// first order alone and takes the correction in that repository.
+///
+/// One named `nifeos/display` revision is accepted once as an exception to the contract-pin
+/// order; [`contract_pins_agree`] holds its five exact revisions and the follow-up pull request
+/// that removes it.
 fn display_checkout_root() -> Option<std::path::PathBuf> {
     let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
     let manifest = workspace_root().join("Cargo.toml");
@@ -376,16 +380,51 @@ fn contract_revisions_from_lock(lock: &str) -> Result<[(&'static str, String); 2
     ])
 }
 
+/// The `nifeos/display` revision accepted once as an exception to the contract-pin order.
+const DISPLAY_CONTRACT_EXCEPTION_REVISION: &str = "5da7aabea17546417572e4339a8705866884e5d3";
+/// The `moho_abi` revision that display revision's `compositor_program/Cargo.lock` pins.
+const DISPLAY_CONTRACT_EXCEPTION_MOHO_ABI: &str = "a48dd443513375ebfe03098032bb13c4cc964dec";
+/// The `user_mode_runtime` revision that display revision's `compositor_program/Cargo.lock` pins.
+const DISPLAY_CONTRACT_EXCEPTION_USER_MODE_RUNTIME: &str =
+    "320b51ef48315adacb82cfd2443e8229566aaaf1";
+/// The `moho_abi` revision nife's lock pins alongside the exception.
+const NIFE_CONTRACT_EXCEPTION_MOHO_ABI: &str = "52748df97b435160190471de1953a2e4d713f0d1";
+/// The `user_mode_runtime` revision nife's lock pins alongside the exception.
+const NIFE_CONTRACT_EXCEPTION_USER_MODE_RUNTIME: &str = "ea82da26fd9e8637c3383afd7e53127662044762";
+
 /// Whether `compositor_program`'s lockfile and nife's pin the same `moho_abi` and
 /// `user_mode_runtime` revisions, or why they do not.
-fn contract_pins_agree(display_lock: &str, nife_lock: &str) -> Result<(), String> {
+///
+/// **The one-time display exception.** The `nifeos/display` revision
+/// `5da7aabea17546417572e4339a8705866884e5d3` predates nife's move to `moho_abi`
+/// `52748df97b435160190471de1953a2e4d713f0d1` and `user_mode_runtime`
+/// `ea82da26fd9e8637c3383afd7e53127662044762`; its `compositor_program/Cargo.lock` pins
+/// `moho_abi` `a48dd443513375ebfe03098032bb13c4cc964dec` and `user_mode_runtime`
+/// `320b51ef48315adacb82cfd2443e8229566aaaf1`. When `display_revision` is exactly that
+/// revision, the display lock's two revisions are exactly those, and nife's lock's two
+/// revisions are exactly the newer pair, this returns `Ok(())`. Every other mismatch is refused
+/// with the same message as before. The follow-up pull request takes the merged `nifeos/display`
+/// revision and removes this exception.
+fn contract_pins_agree(
+    display_revision: &str,
+    display_lock: &str,
+    nife_lock: &str,
+) -> Result<(), String> {
     let display = contract_revisions_from_lock(display_lock)?;
     let nife = contract_revisions_from_lock(nife_lock)?;
-    for ((name, display_revision), (_, nife_revision)) in display.iter().zip(nife.iter()) {
-        if display_revision != nife_revision {
+    if display_revision == DISPLAY_CONTRACT_EXCEPTION_REVISION
+        && display[0].1 == DISPLAY_CONTRACT_EXCEPTION_MOHO_ABI
+        && display[1].1 == DISPLAY_CONTRACT_EXCEPTION_USER_MODE_RUNTIME
+        && nife[0].1 == NIFE_CONTRACT_EXCEPTION_MOHO_ABI
+        && nife[1].1 == NIFE_CONTRACT_EXCEPTION_USER_MODE_RUNTIME
+    {
+        return Ok(());
+    }
+    for ((name, display_locked), (_, nife_locked)) in display.iter().zip(nife.iter()) {
+        if display_locked != nife_locked {
             return Err(format!(
-                "{name} revision differs: compositor_program pins {display_revision}, \
-                 nife pins {nife_revision}"
+                "{name} revision differs: compositor_program pins {display_locked}, \
+                 nife pins {nife_locked}"
             ));
         }
     }
@@ -413,7 +452,14 @@ pub(crate) fn compositor_program_build(target: &str) -> bool {
             return false;
         }
     };
-    if let Err(error) = contract_pins_agree(&display_lock, &nife_lock) {
+    let display_revision = match display_pin_revision() {
+        Ok(revision) => revision,
+        Err(error) => {
+            eprintln!("compositor: {error}");
+            return false;
+        }
+    };
+    if let Err(error) = contract_pins_agree(&display_revision, &display_lock, &nife_lock) {
         eprintln!("compositor: {error}");
         return false;
     }

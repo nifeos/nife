@@ -51,7 +51,7 @@ const PAGE_VA: u64 = moho_abi::layout::PAIR_PAGES
 /// The read-only grant page: the granted directory's name at offset 0 and the encoded name set at
 /// [`grant::PAGE_NAME_SET_OFFSET_BYTES`]. Both are copied into locals at startup and never read again, so
 /// nothing that happens to this page afterwards can widen the namespace.
-const SET_VA: u64 = grant::PAGE_VIRTUAL_ADDRESS;
+const SET_VA: u64 = grant::PAGE_VIRTUAL_ADDRESS.get();
 /// The shared page's size, the contract's transfer unit.
 const PAGE: usize = moho_abi::file_system::PAGE_BYTES;
 

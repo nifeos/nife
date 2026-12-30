@@ -429,7 +429,7 @@ fn a_finished_thread_is_reaped_and_its_memory_returned() {
     // leaves the table, so reading `used` the instant the Tids are gone races the first
     // batch's own frees. Two agreeing samples a yield apart mean nothing is in flight, and
     // `wait_for`'s deadline keeps a genuinely unstable allocator a failure rather than a spin.
-    let used = || crate::memory::stats().unwrap().used_frames;
+    let used = || crate::memory::stats().unwrap().used_frames();
     let mut last = used();
     assert!(
         wait_for(|| {

@@ -66,7 +66,7 @@ const PAGE: usize = moho_abi::file_system::PAGE_BYTES;
 const WINDOW: MappedWindow = unsafe { MappedWindow::new(PAGE_VA, PAGE as u64) };
 /// The read-only grant page: the granted file's name at offset 0, as [`grant::write_page`] lays it
 /// out. Read once at startup.
-const GRANT_VA: u64 = grant::PAGE_VIRTUAL_ADDRESS;
+const GRANT_VA: u64 = grant::PAGE_VIRTUAL_ADDRESS.get();
 // SAFETY: the wiring maps one page read-only at GRANT_VA before this program runs, and
 // grant::PAGE_USED_BYTES is less than a page.
 const GRANT_WINDOW: MappedWindow =
