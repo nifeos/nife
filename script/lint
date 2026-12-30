@@ -426,7 +426,7 @@ done
 python3 helpers/clippy_record.py host cargo clippy --workspace --exclude kernel --exclude system_tests $bare_excludes \
     --all-targets -- -D warnings
 
-# The fuzz workspace (milestone 42). `cargo clippy` is `cargo check` semantics, so this
+# The fuzz workspace (milestone 42 (Supply chain and fuzzing in CI)). `cargo clippy` is `cargo check` semantics, so this
 # does NOT link libFuzzer or need a sanitizer; it type-checks four fuzz targets and the four crates
 # under test, which are already built by the pass above. A fuzz target is ordinary Rust that nothing
 # else compiles, which makes it exactly the kind of code that rots: it is the one place in the tree
