@@ -533,6 +533,11 @@ def selftest():
     expect('a path package change is ignored', changed_package_names(path_old, path_new) == [])
     expect('a malformed lock is a failure',
            _raises_failure(lambda: changed_package_names('not = [valid toml', old_lock)))
+    git = 'git+https://github.com/partsfoundry/jh7110_entropy?rev='
+    expect('a change of git revision alone names its package',
+           changed_package_names(_lock((KERNEL_ENTROPY, '0.1.0', git + 'a#a')),
+                                 _lock((KERNEL_ENTROPY, '0.1.0', git + 'b#b')))
+           == [KERNEL_ENTROPY])
 
     for name in EVIDENCE_CHECKS:
         reader = _CheckRunReader([
