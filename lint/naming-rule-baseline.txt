@@ -291,23 +291,14 @@ notes/ipc-naming.md::ipc-naming spelled-out
 
 
 
-redoxfs_server/src/crash.rs::MemIo spelled-out
 
-redoxfs_server/src/memo.rs::would_keep question-shape
 
-redoxfs_server/src/server.rs::make_dir spelled-out
 
-redoxfs_server/src/server.rs::mtime spelled-out
 
-redoxfs_server/src/server.rs::open_dir spelled-out
 
-redoxfs_server/src/server.rs::read_dir spelled-out
 
-redoxfs_server/src/server.rs::scoped question-shape
 
-redoxfs_server/src/server.rs::set_mtime_at spelled-out
 
-redoxfs_server/src/server.rs::set_mtime_now spelled-out
 
 system_tests/src/user/dir_capability_tests.rs::dir_capability_tests spelled-out
 

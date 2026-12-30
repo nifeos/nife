@@ -1,6 +1,6 @@
 # The fuzz workspace (milestone 42's second leg).
 #
-# **Its own workspace, deliberately**, the same shape as vendor/redoxfs and redoxfs_server. A fuzz target
+# **Its own workspace, deliberately**, the same shape as vendor/redoxfs. A fuzz target
 # links libFuzzer's `main`, is built with a sanitizer and `-Zbuild-std`, and is not something
 # `cargo build --workspace` should ever try to produce. Keeping it out of the main workspace is what
 # lets `script/test`, `script/lint` and `script/coverage` stay exactly as fast as they were.
@@ -37,7 +37,7 @@
 # It was `nife_fuzz` until 2026-08-18, minted by milestone 120's `cricker` sweep rather than chosen.
 # calef retired the prefix on the evidence: of fifty-odd package names in this tree none carries
 # `nife` as a prefix, and `nifefs` (a filesystem format, like `redoxfs`) is a proper noun rather than
-# a prefix. The root-level packages are `kernel`, `user`, `xtask` and `redoxfs_server`: inside a
+# a prefix. The root-level packages are `kernel`, `user` and `xtask`: inside a
 # repository called nife, prefixing a package with `nife` is what the context already supplies.
 #
 # **Do not "improve" this to something more distinctive.** A generic word is right here for the reason
@@ -73,17 +73,8 @@ video_terminal = { path = "../crates/video_terminal" }
 machine_discovery = { path = "../crates/machine_discovery" }
 
 # **The services' request handlers** (proposal #1592 part a, `lane/fuzz-service-handlers`). Path
-# dependencies on servers rather than parsers: each target replays a session of requests against the
-# server built on the host. `redoxfs_server`'s default feature is `hosttest`, which brings std RedoxFS
-# (the format a target needs once) and nothing else; its `fuse` default stays off because
-# `redoxfs_server` depends on the engine with `default-features = false`. `redoxfs` is named
-# here only so a target can spell the `Disk` trait and format an image; the two
-# resolve to the same vendored engine `redoxfs_server` already uses, so no crate enters this graph
-# that `script/supply-chain` does not already check through `redoxfs_server`. The engine's error type
-# comes through `redoxfs_server`'s re-export rather than a `redox_syscall` line here, so this manifest
-# names no registry crate beyond `libfuzzer-sys`.
-redoxfs_server = { path = "../redoxfs_server" }
-redoxfs = { path = "../vendor/redoxfs", default-features = false, features = ["std"] }
+# dependencies on servers rather than parsers: `system_log_session` replays a session of requests
+# against the log server built on the host.
 system_log = { path = "../crates/system_log" }
 system_log_contract = { path = "../crates/system_log_contract" }
 moho_abi = { version = "0.1.0-pre.4", git = "https://github.com/nifeos/moho_abi", tag = "v0.1.0-pre.4" }
@@ -139,13 +130,6 @@ bench = false
 [[bin]]
 name = "system_log_session"
 path = "fuzz_targets/system_log_session.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
-name = "redoxfs_server_session"
-path = "fuzz_targets/redoxfs_server_session.rs"
 test = false
 doc = false
 bench = false

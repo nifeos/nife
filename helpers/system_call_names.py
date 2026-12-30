@@ -70,31 +70,8 @@ CEILING = 0
 
 # The identifiers and paths that keep `syscall`, by file, each group with whose word it is. See the
 # header before adding one.
-_REDOX = ("the `redox_syscall` crate's own name, and `syscall`, the name its library is imported "
-          "under")
 _LINUX = "the C library's `syscall` function, Linux's `syscall(2)` and its macOS twin"
 KEPT = {
-    # RedoxFS's error type comes from `redox_syscall`, whose library is imported as `syscall`.
-    'redoxfs_server/src/bin/mkfs.rs': ({'syscall'}, _REDOX),
-    'redoxfs_server/src/bin/redoxfs_server.rs': ({'syscall'}, _REDOX),
-    'redoxfs_server/src/bin/second_mount.rs': ({'syscall'}, _REDOX),
-    'redoxfs_server/src/block.rs': ({'syscall'}, _REDOX),
-    'redoxfs_server/src/crash.rs': ({'syscall'}, _REDOX),
-    'redoxfs_server/src/dispatch.rs': ({'syscall'}, _REDOX),
-    'redoxfs_server/src/error_number.rs': ({'syscall'}, _REDOX),
-    'redoxfs_server/src/lib.rs': ({'syscall'}, _REDOX),
-    'redoxfs_server/src/server.rs': ({'syscall'}, _REDOX),
-    'redoxfs_server/src/tests/directory_capability.rs': ({'syscall'}, _REDOX),
-    'redoxfs_server/src/tests/entries.rs': ({'syscall'}, _REDOX),
-    'redoxfs_server/src/tests/extended_attributes.rs': ({'syscall'}, _REDOX),
-    'redoxfs_server/src/tests/handles.rs': ({'syscall'}, _REDOX),
-    'redoxfs_server/src/tests/name_window.rs': ({'syscall'}, _REDOX),
-    'redoxfs_server/src/tests/sync_and_time.rs': ({'syscall'}, _REDOX),
-    'redoxfs_server/src/walk_model.rs': ({'syscall'}, _REDOX),
-    'redoxfs_server/tests/crash_consistency.rs': ({'syscall'}, _REDOX),
-    'tools/redoxfs_host/src/attributes.rs': ({'syscall'}, _REDOX),
-    'tools/redoxfs_host/src/lib.rs': ({'syscall'}, _REDOX),
-    'tools/redoxfs_host/src/volume.rs': ({'syscall'}, _REDOX),
     # The host benchmarks call the C library's `syscall` function, which Linux and macOS name.
     'bench/host/linux_all.rs': ({'syscall'}, _LINUX),
     'bench/host/linux_fs.rs': ({'syscall'}, _LINUX),

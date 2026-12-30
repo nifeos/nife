@@ -25,7 +25,7 @@
 //! - Boot 2 says `starting boot slot 1`: **priority chose the upgrade over the running image**.
 //! - Boot 3 says `starting boot slot 0` and never mentions slot 1: **the decrement reached the
 //!   disk and survived a power cycle**.
-//! - Boot 3 reaches a shell and reads the file `mkfs` wrote: the fallback is a working machine.
+//! - Boot 3 reaches a shell and reads the file `ext4_formatter` wrote: the fallback is a working machine.
 //! - The disk, read afterwards by this gate, shows slot 1 at `tries=0, successful=0` with its
 //!   **priority untouched**.
 

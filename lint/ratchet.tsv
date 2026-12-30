@@ -185,8 +185,6 @@ typos	packages/noteless.recipe.toml	1
 typos	packages/uptime-riscv64.recipe.toml	1
 typos	packages/uptime-x86_64.recipe.toml	1
 typos	packages/uptime.recipe.toml	1
-typos	redoxfs_server/src/bin/mkfs.rs	1
-typos	redoxfs_server/src/tests/block_writes.rs	1
 typos	rust-toolchain.toml	1
 typos	rustfmt.toml	2
 typos	script/board-console	2
@@ -251,11 +249,6 @@ typos	system_tests/src/user/system_log_tests.rs	2
 typos	system_tests/src/user/timer_tests.rs	1
 typos	system_tests/src/user/timetable_tests.rs	2
 typos	system_tests/src/user/unmap_tests.rs	3
-typos	tools/redoxfs_host/src/attributes.rs	1
-typos	tools/redoxfs_host/src/extract.rs	1
-typos	tools/redoxfs_host/src/main.rs	2
-typos	tools/redoxfs_host/src/partition_table.rs	1
-typos	tools/redoxfs_host/tests/partition.rs	1
 typos	uefi_loader/src/arch/x86_64/mod.rs	2
 typos	uefi_loader/src/handoff.rs	2
 typos	uefi_loader/src/image.rs	1

@@ -140,7 +140,7 @@ pub(crate) fn install_boot() -> bool {
         "nife: handing the system to the userspace progenitor.",
         // A prompt.
         SHELL_UP.as_str(),
-        // The file `mkfs` wrote before the reboot, listed and then read.
+        // The file `ext4_formatter` wrote before the reboot, listed and then read.
         "made-on-target",
         // `wc`'s answer for `moho_abi::blank_disk::MADE_BODY`: one line, eight words,
         // forty-nine bytes. Written out rather than derived, because a gate that computed the
@@ -347,11 +347,13 @@ pub(crate) fn prepare() -> bool {
     // installer to type at. The debug default is for fast rebuilds in the test paths, none of
     // which install anything.
     crate::RELEASE.store(true, std::sync::atomic::Ordering::Relaxed);
-    // `mkfs` and the FS server, which the archive packs only if something built them for this
-    // target. Without `mkfs` the install partitions the disk and leaves the data partition empty,
-    // and the second boot then has nothing to read back.
+    // `ext4_formatter` and the FS server, which the archive packs only if something built them for
+    // this target. Without `ext4_formatter` the install partitions the disk and leaves the data
+    // partition empty, and the second boot then has nothing to read back.
     if !file_servers_build(X86_TARGET) {
-        eprintln!("install-boot: could not build the FS server and mkfs for {X86_TARGET}");
+        eprintln!(
+            "install-boot: could not build the FS server and ext4_formatter for {X86_TARGET}"
+        );
         return false;
     }
     // `uefi_kernel` packs the archive first and then builds the kernel, which is the order the
