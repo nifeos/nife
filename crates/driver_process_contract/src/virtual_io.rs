@@ -46,6 +46,15 @@ const PAGE_BYTES: u64 = moho_abi::layout::PAGE_BYTES;
 /// Name: provisional, minted 2026-11-11 (UTC) by lane/1062-virtio-direct-contract.
 pub const MAXIMUM_REGISTER_PAGES: usize = 8;
 
+/// **Word 1 of the virtio block server's readiness message**: [`BLOCK_READY_HAS_PARTITION_TABLE`]
+/// when the disk's first sectors carry a partition table signature (a master boot record
+/// signature or a GPT header), so the file server may be given the endpoint badged
+/// `DATA_PARTITION_BADGE`; zero when the disk has no partition table (a raw test disk), which keeps
+/// the unbadged endpoint. Word 0 is always `caretaker_start_conventions::READY`.
+///
+/// Name: provisional, minted 2026-12-30 (UTC) by lane/5453-data-partition-virtio-sd.
+pub const BLOCK_READY_HAS_PARTITION_TABLE: u64 = 1;
+
 /// The register window's size in bytes. Every structure offset in a [`HandOff`] lies below it.
 const WINDOW_BYTES: u64 = MAXIMUM_REGISTER_PAGES as u64 * PAGE_BYTES;
 

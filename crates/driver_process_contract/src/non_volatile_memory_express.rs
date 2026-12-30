@@ -370,14 +370,7 @@ pub const INSTALLER_WINDOW: u64 = 1;
 /// Name: provisional, minted 2026-10-18 (UTC) by lane/ioping-direct-io.
 pub const DISK_TREE_WINDOW: u64 = 2;
 
-/// **The badge on the endpoint that means "the Moho data partition only"**. A client that calls
-/// the data plane with it sees the Moho data partition as the whole device, or is refused; the
-/// lookup is staged in [`PRIVATE_PAGE`] and a request stages in [`FILESYSTEM_WINDOW`]. It is no
-/// window number, so a window added later cannot take its value, and it fits a tree plan's badge
-/// field (`u32`).
-///
-/// Name: provisional, minted 2026-12-28 (UTC) by lane/5450-installed-ext4-partition.
-pub const DATA_PARTITION_BADGE: u64 = 1 << 8;
+pub use crate::block::DATA_PARTITION_BADGE;
 
 const _: () = assert!(
     DATA_PARTITION_BADGE >= CLIENT_WINDOWS as u64 && DATA_PARTITION_BADGE <= u32::MAX as u64
