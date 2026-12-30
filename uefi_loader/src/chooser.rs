@@ -196,7 +196,7 @@ pub fn choose(handle: Handle, table: &SystemTable, services: &BootServices) {
 
     let mut tried = 0u64;
     while let Some(slot) = select_excluding(&disk.states[..disk.slots], tried) {
-        let inspected = disk.inspect(table, services, slot, scratch);
+        let inspected = disk.inspect(table, slot, scratch);
         if matches!(inspected, Inspected::Refused) {
             tried |= 1 << slot;
             continue;
@@ -531,13 +531,7 @@ impl Disk {
     }
 
     /// Read and parse the slot's 4096-byte header block. Writes nothing to the disk.
-    fn inspect(
-        &self,
-        table: &SystemTable,
-        services: &BootServices,
-        slot: usize,
-        scratch: &mut Scratch,
-    ) -> Inspected {
+    fn inspect(&self, table: &SystemTable, slot: usize, scratch: &mut Scratch) -> Inspected {
         let part = &self.parts[self.at[slot]];
         let first = part.first_logical_block_address;
         let header_block = &mut scratch.header.0;
