@@ -19,7 +19,7 @@ Architecture: x86_64
 diff --git a/src/arch/x86_64/iommu.rs b/src/arch/x86_64/iommu.rs
 --- a/src/arch/x86_64/iommu.rs
 +++ b/src/arch/x86_64/iommu.rs
-@@ -433,7 +433,7 @@ const ENTRY_VECTOR_SHIFT: u64 = 16;
+@@ -453,7 +453,7 @@ const ENTRY_VECTOR_SHIFT: u64 = 16;
  const ENTRY_XAPIC_DESTINATION_SHIFT: u64 = 40;
  // High qword: the source id in 15:0, `SQ` in 17:16 (00: compare all sixteen bits) and `SVT` in
  // 19:18 (01: verify the requester id against the source id).

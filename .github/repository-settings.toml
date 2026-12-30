@@ -1,0 +1,12 @@
+profile = "program"
+description = "A capability microkernel in Rust for aarch64, riscv64 and x86_64, with machine-checked proofs of the capability core. Built from the first instruction; benchmarked against Linux, macOS, and seL4."
+topics = ["aarch64", "capability-based-security", "microkernel", "operating-system", "osdev", "riscv", "x86-64"]
+[[actions_allowed]]
+pattern = "nifeos/nife/.github/workflows/*@*"
+reason = "the repository runs its own reusable workflows"
+[[actions_allowed]]
+pattern = "nifeos/agent_workflow/.github/workflows/*@*"
+reason = "the repository calls one reusable workflow of nifeos/agent_workflow"
+[[actions_allowed]]
+pattern = "Swatinem/rust-cache@*"
+reason = "the repository caches Rust builds with this action"

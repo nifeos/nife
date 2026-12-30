@@ -17,7 +17,7 @@ Architecture: aarch64
 diff --git a/src/arch/riscv64/iommu.rs b/src/arch/riscv64/iommu.rs
 --- a/src/arch/riscv64/iommu.rs
 +++ b/src/arch/riscv64/iommu.rs
-@@ -328,7 +328,7 @@ fn directory_position(rid: u32, dc_size_bytes: u64) -> Option<DirectoryPosition>
+@@ -348,7 +348,7 @@ fn directory_position(rid: u32, dc_size_bytes: u64) -> Option<DirectoryPosition>
  ///
  /// Name: provisional.
  fn non_leaf_entry(leaf: u64) -> u64 {

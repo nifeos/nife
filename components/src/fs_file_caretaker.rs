@@ -178,7 +178,7 @@ fn serve(handle: u64, name: &[u8], writable: bool) -> ! {
     }
 }
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 fn start(name_lo: u64, name_hi: u64, spec: u64) -> ! {
     // The name is copied off the read-only grant page before anything else, and START words that

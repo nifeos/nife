@@ -20,6 +20,6 @@ index 48679ce..9316416 100644
              for e in page.used_mut() {
 -                if e.is_mapping() && e.va >= base && e.va.get() - base.get() < span {
 +                if e.is_mapping() && e.va >= base && e.va.get() - base.get() <= span {
-                     e.phys = 0;
+                     e.phys = PhysicalMemoryAddress::new(0);
                  }
              }

@@ -144,6 +144,8 @@ impl Program {
             Program::MapEl0 => map_el0_manifest(),
             Program::Swish => swish_manifest(),
             Program::FaultingDiagnostic => faulting_diagnostic_manifest(),
+            Program::FeedRelay => feed_relay_manifest(),
+            Program::FaultingReader => faulting_reader_manifest(),
         }
     }
 }
@@ -313,6 +315,52 @@ const fn faulting_diagnostic_manifest() -> Manifest {
         activation_directory: false,
         console_input: false,
         startup: StartupContract::Native,
+    }
+}
+
+/// The manifest of `feed_relay`, [`Program::FeedRelay`]: a second stream at `DIAGNOSTICS_SLOT`
+/// for the head stage's source, a required input from the shell, and no other authority. The
+/// delegated forwarding endpoint goes at [`crate::DIAGNOSTICS_SLOT`] because this manifest declares
+/// `BytesAndDiagnostics`.
+const fn feed_relay_manifest() -> Manifest {
+    Manifest {
+        program_argument: ProgramArgumentDeclaration::Forbidden,
+        memory_grant: MemoryGrantDeclaration::Forbidden,
+        file: FileGrantDeclaration::Forbidden,
+        directory: DirectoryGrantDeclaration::Forbidden,
+        short_options: NO_SHORT_OPTIONS,
+        output: OutputDeclaration::BytesAndDiagnostics,
+        input: InputDeclaration::Required {
+            writes_while_reading: false,
+        },
+        reports: true,
+        interruptible: false,
+        clock: false,
+        domain: false,
+        configuration: false,
+        entropy: false,
+        network: false,
+        machine_statistics: false,
+        reboot: false,
+        sync: false,
+        installer: false,
+        catalog: false,
+        index_store: IndexStoreDeclaration::Forbidden,
+        activation_directory: false,
+        console_input: false,
+        startup: StartupContract::Native,
+    }
+}
+
+/// The manifest of `faulting_reader`, [`Program::FaultingReader`]: `faulting_diagnostic`'s fields
+/// except one byte stream and a required input, so it can head a fed line and trap before reading.
+const fn faulting_reader_manifest() -> Manifest {
+    Manifest {
+        output: OutputDeclaration::Bytes,
+        input: InputDeclaration::Required {
+            writes_while_reading: false,
+        },
+        ..faulting_diagnostic_manifest()
     }
 }
 

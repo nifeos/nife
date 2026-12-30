@@ -13,7 +13,6 @@
 //! - Whole disk only: the partition table is replaced wholesale.
 //! - Not crash-atomic, and the copy shows no progress.
 //! - It writes no firmware boot entry, only the removable-media path.
-//! - The installed filesystem server holds the whole disk, bounded only by `mkfs`'s extent.
 //! - The logical block size is assumed to be 512; a 4096-byte NVMe namespace gets a bad table.
 //! - The slots cost 128 MiB, and nothing writes slot 1 yet (`cargo xtask rollback-boot` does).
 //! - Disks under about 700 MiB are refused, untested.
@@ -152,7 +151,7 @@ static mut ARRAY: [u8; ENTRY_ARRAY_BYTES] = [0; ENTRY_ARRAY_BYTES];
 /// blocks. Also `.bss`, for the same reason.
 static mut PRIMARY: [u8; 5 * block::BLOCK_BYTES] = [0; 5 * block::BLOCK_BYTES];
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 fn start(role: u64, a1: u64, _a2: u64) -> ! {
     // The page shared with the block server, mapped out of this program's own budget

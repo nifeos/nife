@@ -42,7 +42,7 @@ const REPORT: u64 = 1; // WRITE|GRANT, so each instance gets its own narrowed vi
 /// into. Each instance is reaped before the next is built, so this is a peak, not a total.
 const INSTANCE_PAGES: u64 = 96;
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 /// One death notice: the event, the thread, the program counter and the faulting address.
 fn receive_death(faultep: u64) -> (u64, u64, u64, u64) {

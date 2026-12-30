@@ -41,7 +41,7 @@ const SINK: u64 = 0;
 /// delegated onward**, and that is what a caretaker is for.
 const TERM: u64 = 1;
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 fn start(_x0: u64, _x1: u64, _x2: u64) -> ! {
     loop {

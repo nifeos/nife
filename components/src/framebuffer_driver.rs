@@ -84,7 +84,7 @@ fn die(code: u64) -> ! {
     exit();
 }
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 fn start(size: u64, layout: u64, offset: u64) -> ! {
     // The geometry arrived in registers from the kernel; it is checked here rather than believed,

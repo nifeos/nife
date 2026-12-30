@@ -44,7 +44,7 @@ fn run_rg_as_process(rights: u64, line: &str, out: &mut [u8]) -> Option<(usize, 
         // SAFETY: a frame just retyped for this page alone, direct-mapped, which nothing else
         // holds until the program is given it read-only.
         let page =
-            unsafe { &mut *(mmu::phys_to_virt(args.get()) as *mut [u8; FRAME_BYTES as usize]) };
+            unsafe { &mut *(mmu::phys_to_virt(args).get() as *mut [u8; FRAME_BYTES as usize]) };
         page.fill(0);
         grant_plan::write_argument_page(line.as_bytes(), page)
             .expect("the test's line is not an argv");
@@ -56,10 +56,10 @@ fn run_rg_as_process(rights: u64, line: &str, out: &mut [u8]) -> Option<(usize, 
         &Setup {
             maps: &[
                 (std_runtime_contract::FS_PAGE, file_page, true),
-                (std_runtime_contract::ARGS_PAGE, args.get(), false),
+                (std_runtime_contract::ARGS_PAGE, args, false),
             ],
             endpoints: &[(std_runtime_contract::FS_DIR_SLOT, dir_ep)],
-            read_pages: &[(std_runtime_contract::ARGS_SLOT, args.get())],
+            read_pages: &[(std_runtime_contract::ARGS_SLOT, args)],
             report: Some(report),
             heap_pages: RG_HEAP_PAGES,
             asleep_before_output: false,

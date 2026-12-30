@@ -3,6 +3,8 @@
 #
 #   tools/jh7110_clock_board_check/build.sh                         # the release Cargo.lock names
 #   tools/jh7110_clock_board_check/build.sh --crate-commit <sha>    # another commit, for one build
+#   tools/jh7110_clock_board_check/build.sh --self-reset            # resets the board when done or hung
+#   tools/jh7110_clock_board_check/build.sh --clock-rate-probe      # measured rates, the UART3 divider and the identification words
 #   tools/jh7110_clock_board_check/build.sh --model                 # the QEMU rehearsal build
 #   tools/jh7110_clock_board_check/build.sh --model --rehearse      # ...and run it under QEMU virt
 #
@@ -10,7 +12,7 @@
 # the file name the board's network-first boot script asks for (nife-vf2.img) and a placeholder
 # beside it under the archive's name, because that script falls back to the card unless both
 # transfers succeed. The payload ignores the placeholder. Serve the directory with
-# `script/board-netboot --root target/jh7110-clock-board-check/serve`.
+# `sudo script/board-netboot --root target/jh7110-clock-board-check/serve`.
 #
 # --crate-commit clones partsfoundry/jh7110_clock_and_reset at that commit under target/ and builds
 # against the clone through a one-build `[patch]`. Cargo rewrites Cargo.lock during that build (it
@@ -33,6 +35,8 @@ TARGET=riscv64imac-unknown-none-elf
 COMMIT=""
 MODEL=no
 REHEARSE=no
+SELF_RESET=no
+CLOCK_RATE_PROBE=no
 while [ $# -gt 0 ]; do
     case "$1" in
         --crate-commit)
@@ -40,7 +44,9 @@ while [ $# -gt 0 ]; do
             COMMIT="$2"; shift 2 ;;
         --model) MODEL=yes; shift ;;
         --rehearse) REHEARSE=yes; shift ;;
-        *) echo "build.sh: unknown argument $1 (--crate-commit <sha>, --model, --rehearse)" >&2; exit 2 ;;
+        --self-reset) SELF_RESET=yes; shift ;;
+        --clock-rate-probe) CLOCK_RATE_PROBE=yes; shift ;;
+        *) echo "build.sh: unknown argument $1 (--crate-commit <sha>, --model, --rehearse, --self-reset, --clock-rate-probe)" >&2; exit 2 ;;
     esac
 done
 if [ "$REHEARSE" = yes ] && [ "$MODEL" = no ]; then
@@ -82,6 +88,8 @@ GIT_COMMIT="$(git rev-parse HEAD)"
 
 FEATURES=""
 [ "$MODEL" = yes ] && FEATURES="--features model"
+[ "$SELF_RESET" = yes ] && FEATURES="$FEATURES --features self_reset"
+[ "$CLOCK_RATE_PROBE" = yes ] && FEATURES="$FEATURES --features clock_rate_probe"
 # shellcheck disable=SC2086 # FEATURES is empty or one flag and its value
 BOARD_CHECK_CRATE_COMMIT="$RESOLVED" BOARD_CHECK_GIT_COMMIT="$GIT_COMMIT" cargo build --quiet --release --target "$TARGET" \
     --manifest-path "$TOOL/Cargo.toml" $FEATURES "$@"
@@ -114,4 +122,4 @@ printf 'jh7110_clock board check: a placeholder so the boot script takes both fi
 if command -v shasum >/dev/null 2>&1; then SUM="$(shasum -a 256 "$IMG")"; else SUM="$(sha256sum "$IMG")"; fi
 echo "build.sh: crate commit $RESOLVED"
 echo "build.sh: payload $SUM"
-echo "build.sh: serve it with: script/board-netboot --root $OUT/serve"
+echo "build.sh: serve it with: sudo script/board-netboot --root $OUT/serve"

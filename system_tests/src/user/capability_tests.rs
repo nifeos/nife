@@ -6,6 +6,8 @@
 
 use core::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
 
+use memory_address_kinds::PhysicalMemoryAddress;
+
 use super::*;
 use crate::arch::exceptions::USER_FAULTS;
 use crate::sched;
@@ -59,7 +61,8 @@ fn a_user_client_moves_data_through_shared_memory() {
             let m = sched::ipc_receive(request);
             let len = m[0].min(128);
             if !CAPTURED.load(Ordering::SeqCst) {
-                let src = crate::arch::mmu::phys_to_virt(shared) as *const u8;
+                let src = crate::arch::mmu::phys_to_virt(PhysicalMemoryAddress::new(shared)).get()
+                    as *const u8;
                 for (i, byte) in BUF.iter().enumerate().take(len as usize) {
                     // SAFETY: the shared frame is ours via the direct map and `i < len <= 128`, inside
                     // it; the client wrote `len` bytes before sending.
@@ -97,7 +100,7 @@ fn a_user_client_moves_data_through_shared_memory() {
                 ],
                 maps: &[Mapping {
                     va: SHARED_VA,
-                    phys: shared,
+                    phys: PhysicalMemoryAddress::new(shared),
                     flags: Flags::user_data(),
                 }],
                 windows: &[],

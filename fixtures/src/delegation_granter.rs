@@ -24,7 +24,7 @@
 const CHANNEL: u64 = 0;
 const RESOURCE: u64 = 1;
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 fn start(_arg0: u64, _arg1: u64, _arg2: u64) -> ! {
     // Delegate RESOURCE, narrowed to WRITE (dropping GRANT), over CHANNEL.

@@ -247,7 +247,7 @@ fn refuse(word: i64) -> ! {
     exit();
 }
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 fn start(name_lo: u64, name_hi: u64, spec: u64) -> ! {
     // The name is read off the grant page into a local, so nothing that touches the page later can

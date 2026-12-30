@@ -66,7 +66,7 @@ fn a_destroy_inside_a_retype_leaves_no_frame_over_freed_pages() {
             && let Ok(c) = sched::current_capability(slot as u64)
             && let Object::PageFrame(phys, _) = *c.object()
         {
-            FRAME_PHYS.store(phys, Ordering::SeqCst);
+            FRAME_PHYS.store(phys.get(), Ordering::SeqCst);
         }
         RETURNED.store(true, Ordering::SeqCst);
         // Wait for the test's own `DESTROY`, then say whether the frame still resolves.

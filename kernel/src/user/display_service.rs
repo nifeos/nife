@@ -81,7 +81,7 @@ const _: () = {
 
 /// Grant one capability naming the `count`-frame run at `base`, read/write, at `slot`; the program
 /// maps it with one `MAP` call (§102). Panics, naming `what`, if `slot` is occupied.
-fn grant_run(slot: u64, base: u64, count: NonZeroU64, what: &str) {
+fn grant_run(slot: u64, base: PhysicalMemoryAddress, count: NonZeroU64, what: &str) {
     crate::sched::grant_at(
         slot,
         page_frame_run_capability(base, count, Rights::READ.union(Rights::WRITE)),
@@ -148,15 +148,16 @@ pub fn start(
 /// victim frame, passes it (in `arg2` on a mediated grant, in the device handoff record on a direct
 /// one), and never frees it, since a device has been told to read it.
 /// See nifeos/record:notes/framebuffer-contract/kernel-wiring.md.
-pub fn start_backing_escape(driver_image: &'static [u8]) -> Option<(RendezvousId, u64)> {
+pub fn start_backing_escape(
+    driver_image: &'static [u8],
+) -> Option<(RendezvousId, PhysicalMemoryAddress)> {
     let victim = crate::memory::alloc()
         .expect("no victim frame for the backing-escape test")
-        .physical_address()
-        .get();
+        .physical_address();
     let (report, _, _) = wire_driver(
         driver_image,
         DisplayRole::BackingEscape(BackingEscapeBlock {
-            victim: VictimFrame::at(victim),
+            victim: VictimFrame::at(victim.get()),
         }),
     )?;
     Some((report, victim))
@@ -179,12 +180,12 @@ pub struct GpuDevice {
     pub interrupt_ep: crate::sched::RendezvousId,
     /// The DMA region's physical base: [`DMA_PAGE_FRAMES`] contiguous frames, the rings and
     /// control buffers in the first and the surface after it.
-    pub dma: u64,
+    pub dma: PhysicalMemoryAddress,
     /// The surface's physical base, `dma` plus one frame: [`SURFACE_PAGE_FRAMES`] frames, the part
     /// of the region a client also maps.
     ///
     /// [`SURFACE_PAGE_FRAMES`]: display::SURFACE_PAGE_FRAMES
-    pub surface: u64,
+    pub surface: PhysicalMemoryAddress,
 }
 
 /// The run lengths a holder of a [`GpuDevice`] grants, so `kernel::user::boot_progenitor` mints the
@@ -210,17 +211,17 @@ pub(crate) fn wire_device() -> Option<GpuDevice> {
         crate::println!("  display: REFUSED, no contiguous DMA region is free");
         return None;
     };
-    let dma = dma.physical_address().get();
+    let dma = dma.physical_address();
     // A progenitor-built driver has no other way to learn the region's physical base.
     super::write_dma_phys(dma);
-    let surface = dma + FRAME_BYTES; // page 1 onward: the frames the client also maps
+    let surface = PhysicalMemoryAddress::new(dma.get() + FRAME_BYTES); // page 1 onward: the frames the client also maps
 
     // Register the transport: the kernel keeps the registers and the two DMA-critical powers,
     // and confines the device in hardware to exactly this region plus the shadow page. Before the
     // line is routed, so a refusal here leaves no route behind (milestone 1065 step 1).
     let Some(vid) = crate::virtual_io::register(
         crate::virtual_io::Transport::pci(&d),
-        PhysicalMemoryAddress::new(dma),
+        dma,
         DMA_PAGE_FRAMES * FRAME_BYTES,
         Some(d.rid), // the PCIe requester id the IOMMU keys its tables on
     ) else {
@@ -250,9 +251,9 @@ pub(crate) fn wire_device() -> Option<GpuDevice> {
 }
 
 /// Give back [`wire_device`]'s DMA run, on a path that wires nothing.
-fn free_dma(dma: u64) {
+fn free_dma(dma: PhysicalMemoryAddress) {
     for k in 0..DMA_PAGE_FRAMES {
-        let page = PhysicalMemoryAddress::new(dma + k * FRAME_BYTES);
+        let page = PhysicalMemoryAddress::new(dma.get() + k * FRAME_BYTES);
         crate::memory::free(page_frames::PageFrame::from_physical_address(page));
     }
 }
@@ -270,7 +271,7 @@ static LAST_GPU_DRIVER: core::sync::atomic::AtomicU64 = core::sync::atomic::Atom
 fn wire_driver(
     driver_image: &'static [u8],
     role: DisplayRole,
-) -> Option<(RendezvousId, RendezvousId, u64)> {
+) -> Option<(RendezvousId, RendezvousId, PhysicalMemoryAddress)> {
     // One GPU: a driver this function started earlier and left serving is replaced, not refused
     // (milestone 1065 step 1). A line held for the boot, by a progenitor's driver, stays held.
     let last = LAST_GPU_DRIVER.swap(0, core::sync::atomic::Ordering::Relaxed);
@@ -374,10 +375,10 @@ fn wire_direct_driver(
     d: &crate::pci::PciVirtualIoDevice,
     window: &driver_process_contract::virtual_io::RegisterWindow,
     role: DisplayRole,
-) -> Option<(RendezvousId, RendezvousId, u64)> {
+) -> Option<(RendezvousId, RendezvousId, PhysicalMemoryAddress)> {
     let (direct, dma) =
         super::virtual_io_grant::carve_unmapped(d, window, role, DMA_PAGE_FRAMES as usize)?;
-    let surface = dma + FRAME_BYTES; // page 1 onward: the frames the client also maps
+    let surface = PhysicalMemoryAddress::new(dma.get() + FRAME_BYTES); // page 1 onward: the frames the client also maps
     let interrupt_ep = crate::sched::create_rendezvous();
     // A line that already has a driver is refused (milestone 1065 step 1). The carved run stays
     // the function's, as it does across grants.
@@ -443,7 +444,9 @@ fn wire_direct_driver(
 ///
 /// The caller must receive `FLUSHED` on the report endpoint after the client's first flush, or
 /// the driver never serves a second one; see [`start_terminal`].
-pub fn start_driver(driver_image: &'static [u8]) -> Option<(RendezvousId, RendezvousId, u64)> {
+pub fn start_driver(
+    driver_image: &'static [u8],
+) -> Option<(RendezvousId, RendezvousId, PhysicalMemoryAddress)> {
     wire_driver(driver_image, DisplayRole::Serve)
 }
 
@@ -457,10 +460,10 @@ pub struct TerminalWiring {
     /// of sender: an application (`Operation::WRITE`) and an input source (`Operation::BYTES`).
     pub term: RendezvousId,
     /// The application's output page, so the kernel can put the bytes of an `Operation::WRITE` there.
-    pub out: u64,
+    pub out: PhysicalMemoryAddress,
     /// The scanout frames, so the kernel can read the picture back through the direct map and
     /// grade it against a value it computed itself.
-    pub surface: u64,
+    pub surface: PhysicalMemoryAddress,
     /// How many frames [`Self::surface`] is, which a caller that frees them needs: the contract's
     /// [`display::SURFACE_PAGE_FRAMES`] on the virtio path, and on a firmware screen
     /// whatever covers that screen (see [`start_screen_terminal`]).
@@ -532,13 +535,12 @@ fn spawn_terminal(
     surface_run: NonZeroU64,
     term_image: &'static [u8],
     display_ep: RendezvousId,
-    surface: u64,
+    surface: PhysicalMemoryAddress,
     endpoint: &dyn Fn() -> RendezvousId,
 ) -> SpawnedTerminal {
     let out = crate::memory::alloc_zeroed()
         .expect("no output-page frame for the display terminal")
-        .physical_address()
-        .get();
+        .physical_address();
 
     let term_report = endpoint();
     let term = endpoint();
@@ -594,7 +596,7 @@ fn spawn_terminal(
 struct SpawnedTerminal {
     term_report: RendezvousId,
     term: RendezvousId,
-    out: u64,
+    out: PhysicalMemoryAddress,
     tid: crate::thread::ThreadId,
     budget: u64,
 }
@@ -701,8 +703,7 @@ pub fn start_screen_terminal(
     let surface_run = NonZeroU64::new(surface_frames)?;
     let surface = crate::memory::alloc_contiguous_zeroed(surface_frames as usize)
         .expect("no contiguous surface for the framebuffer driver")
-        .physical_address()
-        .get();
+        .physical_address();
 
     // The endpoints come out of a region of their own: both programs park in `RECEIVE` for good,
     // and reclaiming that region is the only thing that wakes them to die (`user::holding`). One
@@ -720,7 +721,7 @@ pub fn start_screen_terminal(
     let (size, layout) = aperture.to_words();
     let device = DeviceRun {
         va: SCREEN_APERTURE_VA,
-        phys: screen.base - offset,
+        phys: PhysicalMemoryAddress::new(screen.base - offset),
         pages,
         // A framebuffer, written and never read (`Aperture::copy_wide` reads the surface, in
         // RAM): the mapping `page_tables::Flags::user_write_combining` exists for.
@@ -813,7 +814,7 @@ impl TerminalWiring {
     /// A scanout pixel, read by the **kernel** through the direct map: a witness that belongs to
     /// no process in userspace.
     pub(crate) fn screen_pixel(&self, x: u32, y: u32) -> u32 {
-        let at = mmu::phys_to_virt(self.surface) + (y * display::WIDTH + x) as u64 * 4;
+        let at = mmu::phys_to_virt(self.surface).get() + (y * display::WIDTH + x) as u64 * 4;
         // SAFETY: inside the scanout frames this kernel allocated.
         unsafe { core::ptr::read_volatile(at as *const u32) }
     }

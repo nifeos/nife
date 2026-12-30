@@ -167,7 +167,11 @@ pub(super) fn wait_for(seconds: u64, cond: impl FnMut() -> bool) -> bool {
 
 fn word(page: u64, offset: u64) -> u64 {
     // SAFETY: a data frame retyped for this test, through the direct map.
-    unsafe { core::ptr::read_volatile((mmu::phys_to_virt(page) + offset) as *const u64) }
+    unsafe {
+        core::ptr::read_volatile(
+            (mmu::phys_to_virt(PhysicalMemoryAddress::new(page)).get() + offset) as *const u64,
+        )
+    }
 }
 
 /// A space in `region` with each of `programs` at its own code page from [`CODE_VA`], two stacks
@@ -176,7 +180,7 @@ pub(super) fn lay_out(region: u64, programs: &[&[u32]]) -> (u64, u64) {
     let none = crate::revoke::PageMapSource::NoCapability;
     let name = user_address_space_create(region).expect("no address space");
     for (i, program) in programs.iter().enumerate() {
-        let code = PhysicalMemoryAddress::new(code_page(region, program));
+        let code = code_page(region, program);
         let va = CODE_VA + i as u64 * page_frames::FRAME_BYTES;
         user_address_space_map(name, va, code, Flags::user_code(), none).expect("map code");
     }
@@ -188,7 +192,7 @@ pub(super) fn lay_out(region: u64, programs: &[&[u32]]) -> (u64, u64) {
     for offset in (0..32).step_by(8) {
         // SAFETY: a frame retyped for this test alone, through the direct map.
         unsafe {
-            core::ptr::write_volatile((mmu::phys_to_virt(page.get()) + offset) as *mut u64, 0);
+            core::ptr::write_volatile((mmu::phys_to_virt(page).get() + offset) as *mut u64, 0);
         }
     }
     user_address_space_map(name, VA, page, Flags::user_data(), none).expect("map the page");
@@ -536,7 +540,7 @@ fn page_of(space: u64, va: u64) -> (u64, moho_abi::current_cpu::CurrentCpuPage) 
     // SAFETY: a frame the space maps read-only for its thread, read here through the direct map;
     // the kernel is its only writer.
     let page = unsafe {
-        moho_abi::current_cpu::CurrentCpuPage::new(mmu::phys_to_virt(phys.get()) as *const _)
+        moho_abi::current_cpu::CurrentCpuPage::new(mmu::phys_to_virt(phys).get() as *const _)
     };
     (phys.get(), page)
 }
@@ -1634,7 +1638,11 @@ fn one_of_two_threads_holding_one_reply_answers_and_the_other_has_no_such_slot()
         let store = |offset: u64, value: u64| {
             // SAFETY: a data frame retyped for this test, through the direct map.
             unsafe {
-                core::ptr::write_volatile((mmu::phys_to_virt(page) + offset) as *mut u64, value);
+                core::ptr::write_volatile(
+                    (mmu::phys_to_virt(PhysicalMemoryAddress::new(page)).get() + offset)
+                        as *mut u64,
+                    value,
+                );
             }
         };
         store(GO, 0);
@@ -1823,7 +1831,10 @@ fn a_member_ending_alone_leaves_the_call_a_sibling_serves() {
     let (space, page) = lay_out(region, &[REPLIER, THREAD_EXITER]);
     // SAFETY: a data frame retyped for this test, through the direct map.
     let store = |offset: u64, value: u64| unsafe {
-        core::ptr::write_volatile((mmu::phys_to_virt(page) + offset) as *mut u64, value);
+        core::ptr::write_volatile(
+            (mmu::phys_to_virt(PhysicalMemoryAddress::new(page)).get() + offset) as *mut u64,
+            value,
+        );
     };
     store(GO, 0);
     let (process, pid) = create_process(region, space);

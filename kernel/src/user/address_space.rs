@@ -48,7 +48,7 @@ pub struct AddressSpace {
     /// take the slot, and freed with the space. Physical addresses, valid where
     /// [`Self::thread_pages_made`] has the bit: an `Option<(PageFrame, u64)>` per slot was 384 bytes
     /// in every `AddressSpace`, which pushed `load`'s frame past the 4 KiB guard page on riscv64.
-    pub(crate) thread_pages: [u64; moho_abi::current_cpu::THREAD_PAGE_SLOTS],
+    pub(crate) thread_pages: [PhysicalMemoryAddress; moho_abi::current_cpu::THREAD_PAGE_SLOTS],
 
     /// Which slots (bit `k`) have a frame in [`Self::thread_pages`].
     pub(crate) thread_pages_made: u16,
@@ -58,6 +58,12 @@ pub struct AddressSpace {
 
     /// Whether a hart may have walked these tables.
     pub(super) live: bool,
+
+    /// **Whether this space's image carries the coverage marker** (milestone 781 (measure kernel and service coverage under QEMU), part 2): set by
+    /// `map_segments_in_band` when a segment holds `coverage_wire::MARKER`, and read by the dump at
+    /// the end of the boot. Provisional field name.
+    #[cfg(feature = "coverage")]
+    pub(super) instrumented: bool,
 }
 
 /// **Who returns the region an [`AddressSpace`] spends.**
@@ -132,10 +138,12 @@ impl AddressSpace {
             asid,
             backing: Backing::Owned(region),
             current_cpu_page: None,
-            thread_pages: [0; moho_abi::current_cpu::THREAD_PAGE_SLOTS],
+            thread_pages: [PhysicalMemoryAddress::new(0); moho_abi::current_cpu::THREAD_PAGE_SLOTS],
             thread_pages_made: 0,
             thread_pages_in_use: 0,
             live: false,
+            #[cfg(feature = "coverage")]
+            instrumented: false,
         };
 
         // Here rather than at each hand-built spawn: every space this returns is one a thread will
@@ -166,7 +174,7 @@ impl AddressSpace {
             core::num::NonZeroU64::new(u64::from(crate::smp::online_harts_mask().count_ones())),
             core::num::NonZeroU64::new(crate::arch::timer::TICK_HERTZ),
         );
-        let kernel_va = mmu::phys_to_virt(frame.physical_address().get());
+        let kernel_va = mmu::phys_to_virt(frame.physical_address()).get();
         // SAFETY: `frame` is freshly allocated and owned by nobody else yet, the direct map is
         // valid for it, and `PAGE_CONTENT_BYTES` (32) is far under `FRAME_BYTES`, so the copy stays inside
         // the frame.
@@ -251,7 +259,7 @@ impl AddressSpace {
         // use of this slice, because the region is freed only at `Drop`.
         let page = unsafe {
             core::slice::from_raw_parts_mut(
-                mmu::phys_to_virt(frame.get()) as *mut u8,
+                mmu::phys_to_virt(frame).get() as *mut u8,
                 FRAME_BYTES as usize,
             )
         };
@@ -421,7 +429,6 @@ impl Drop for AddressSpace {
         }
         for (k, &addr) in self.thread_pages.iter().enumerate() {
             if self.thread_pages_made & (1 << k) != 0 {
-                let addr = PhysicalMemoryAddress::new(addr);
                 crate::memory::free(PageFrame::from_physical_address(addr));
             }
         }

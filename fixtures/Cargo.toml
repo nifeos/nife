@@ -91,6 +91,15 @@ path = "src/faulting_diagnostic.rs"
 test = false
 bench = false
 
+# The faulting reader (provisional, nifeos/nife#5385): a fixture that traps before reading its
+# input, so `swish-check --fault-relay` proves a fed head stage's fault ends the line. Name:
+# provisional, minted 2026-12-27 (UTC) by lane/5385-swish-feed-relay.
+[[bin]]
+name = "faulting_reader"
+path = "src/faulting_reader.rs"
+test = false
+bench = false
+
 # The memory grant depleter (milestone 31): spends exactly the untyped budget `--mem N` grants it
 # and reports how many pages it could map. The program that makes the memory grant real, not
 # parsed-and-ignored.
@@ -415,6 +424,12 @@ path = "src/file_source.rs"
 test = false
 bench = false
 
+[features]
+# **Arms the coverage marker, the EL0 dump and the LLVM profiling runtime for every program in this
+# package.** Only `cargo xtask coverage` enables it (lane/5360-el0-program-coverage). Feature name
+# provisional.
+coverage = ["program_coverage/coverage"]
+
 [lints]
 workspace = true
 
@@ -691,7 +706,9 @@ login_contract = { version = "0.1.0", path = "../crates/login_contract" }
 # The registration page's layout (milestone 152 (durable delegation)): `login_test_client` opens and empties a durable
 # session's schedule through it.
 timetable = { version = "0.1.0", path = "../crates/timetable" }
-compositor = { version = "0.1.0", path = "../crates/compositor" }
+# The compositor contract, pinned from nifeos/display: a window client paints and reads the scene
+# through the same definition the compositor program serves.
+compositor = { version = "0.1.0", git = "https://github.com/nifeos/display", rev = "5da7aabea17546417572e4339a8705866884e5d3" }
 coremark = { version = "0.1.0", path = "../crates/coremark" }
 nifefs = { version = "0.1.0", git = "https://github.com/nifeos/nifefs", rev = "01062b2a6a2a61a6c51d5c776370327ee22267c4" }
 static_elf = "0.1.0"
@@ -703,13 +720,16 @@ primitive_benchmark_contract = { version = "0.1.0", path = "../crates/primitive_
 # store) and §125 (which identities have pending work)): the schedule file's name, which
 # `login_test_client.rs` writes and `login.rs` reads back.
 timetable_store = { version = "0.1.0", path = "../crates/timetable_store" }
+# The entry wrapper and EL0 coverage dump every program in this package enters through
+# (milestone 781 (measure kernel and service coverage under QEMU), part 2). Its `coverage` feature is off except under `cargo xtask coverage`.
+program_coverage = { version = "0.1.0", path = "../crates/program_coverage" }
 user_mode_runtime = { version = "0.1.0", git = "https://github.com/nifeos/user_mode_runtime", rev = "320b51ef48315adacb82cfd2443e8229566aaaf1" }
 # The heap, for the programs that name one (a program that names none links neither it nor `alloc`).
 memory_region_heap = { version = "0.1.0", git = "https://github.com/nifeos/memory_region_heap", rev = "4f64dcddd5e724ae1d0f744998b472d68b66d952" }
 # The three crates `network_time_test_server` and `unwritable_clock_witness` need (milestone 290),
 # which arrived with them when the `ntp` binary's test-only roles moved out of `components/`. All
 # three are already in the shipping graph through `components`; nothing external was taken.
-network_time_protocol = { version = "0.1.0", git = "https://github.com/partsfoundry/network_time_protocol", rev = "85f872623e5a05e98b628c482b716108b141b5a9" }
+network_time_protocol = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/network_time_protocol", tag = "v0.1.0-pre.1" }
 socket_fixture = { version = "0.1.0", path = "../crates/socket_fixture" }
 # The boot test's cases, which `name_resolver_test_client` and the kernel's test must agree on
 # (milestone 384, provisional names).

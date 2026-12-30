@@ -7,5 +7,12 @@
 name = "runtime"
 kind = "sdk"
 home = { repo = "runtime", status = "provisional" }
-interfaces = ["process_builder", "hot_swap_server", "allocation_cache", "entropy_backend"]
+interfaces = [
+    "process_builder",
+    "hot_swap_server",
+    "allocation_cache",
+    "entropy_backend",
+    # The coverage entry wrapper `components` and `fixtures` link.
+    "program_coverage",
+]
 paths = ["patches/", "targets/"]

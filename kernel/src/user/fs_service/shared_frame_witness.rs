@@ -4,6 +4,8 @@
 //! Name: provisional (lane `maintainer/last-three-over-2000`, 2026-10-12 UTC), for the module and
 //! the file.
 
+use memory_address_kinds::PhysicalMemoryAddress;
+
 use super::*;
 
 /// Wire two live clients on one file service for the shared-frame witness
@@ -48,11 +50,15 @@ pub fn start_shared_frame_witness(
 
     // A client that mints its own badge gets an unbadged endpoint with `GRANT` and its window in
     // `arg1`; otherwise it is handed a pre-badged endpoint, the shape the progenitor builds.
-    let spawn_witness = move |role: u64, report: RendezvousId, win: u64, phys: u64, mint: bool| {
+    let spawn_witness = move |role: u64,
+                              report: RendezvousId,
+                              win: u64,
+                              phys: PhysicalMemoryAddress,
+                              mint: bool| {
         crate::sched::spawn(move || {
             let mut maps = [Mapping {
                 va: 0,
-                phys: 0,
+                phys: PhysicalMemoryAddress::new(0),
                 flags: Flags::user_data(),
             }; FILE_PAGES];
             let n = map_channel(&mut maps, FILE_VA_CLIENT, phys, FILE_PAGES);

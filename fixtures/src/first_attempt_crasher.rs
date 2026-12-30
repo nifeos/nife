@@ -51,7 +51,7 @@ const REPORT: u64 = 0;
 /// supervisor's message is visibly real rather than a zero placeholder.
 const BAD_ADDR: u64 = 0x00A5_0000;
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 fn start(_a0: u64, attempt: u64, _a2: u64) -> ! {
     send(REPORT, REPORT_SERVER_RAN, attempt, 0);

@@ -1,0 +1,33 @@
+Falsifies `system_tests::user::non_volatile_memory_express_tests::a_client_held_to_a_missing_data_partition_is_refused`.
+
+Architecture: aarch64
+
+The defect: a client badged `DATA_PARTITION_BADGE` whose disk has no readable data partition gets
+`None` as its limit instead of a refusal, which is the fall-back to the whole disk that the ruling
+forbids. The lookup still refuses, the server still answers, and every verb reaches the whole
+device.
+
+The test needs an NVMe controller attached, which `cargo xtask test` does on every test leg
+(`NIFE_NVME`), so this replays with no extra setup.
+
+Expected to fail: "GET_SIZE_BYTES with DATA_PARTITION_BADGE was not refused BadState", the first
+badged call on the all-zero block.
+
+diff --git a/components/src/non_volatile_memory_express_data_plane.rs b/components/src/non_volatile_memory_express_data_plane.rs
+--- a/components/src/non_volatile_memory_express_data_plane.rs
++++ b/components/src/non_volatile_memory_express_data_plane.rs
+@@ -402,12 +402,8 @@ fn serve(mut plane: Plane) -> ! {
+             reply(reply_to, Code::ReadOnlyFilesystem.word() as u64, 0);
+             continue;
+         }
+-        let limit = if req.badge == DATA_PARTITION_BADGE {
+-            let Some(limit) = plane.data_partition() else {
+-                reply(reply_to, Code::BadState.word() as u64, 0);
+-                continue;
+-            };
+-            Some(limit)
++        let limit = if req.badge == DATA_PARTITION_BADGE {
++            plane.data_partition()
+         } else {
+             None
+         };

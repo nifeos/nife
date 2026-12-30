@@ -25,7 +25,7 @@
 #![allow(missing_docs)]
 #![no_main]
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 fn start(_x0: u64, _x1: u64, _x2: u64) -> ! {
     loop {

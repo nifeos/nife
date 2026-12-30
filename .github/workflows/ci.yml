@@ -2344,6 +2344,74 @@ jobs:
         if: always()
         run: python3 vendor/crate-workflows/helpers/job_budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
 
+  # Provisional job id and name, minted 2026-12-30 UTC by lane/5520-arm-own-code-on-green. It is
+  # not a required check. It fails on a Dependabot pull request when the evidence is missing, which
+  # sends the update to a lane, and on any other pull request it prints the same message as a
+  # `::warning::` and passes, since the merge queue runs and requires both evidence checks;
+  # `arm-gate` in nifeos/nife#5539 is what holds the arming.
+  dependency-evidence:
+    name: kernel dependency evidence (a kernel-linked update carries its icount table and boot file size)
+    runs-on: ubuntu-26.04
+    needs: [gate, bench, boot-file-size-check]
+    if: ${{ !cancelled() && needs.gate.outputs.run != 'false' && needs.gate.outputs.prose != 'true' }}
+    timeout-minutes: 10
+    steps:
+      - name: Start the job wall-time clock
+        run: echo "JOB_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        id: checkout_first_1
+        timeout-minutes: 2
+        continue-on-error: true  # outcome: re-raised
+        with:
+          fetch-depth: 0
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        timeout-minutes: 3
+        if: steps.checkout_first_1.outcome != 'success'
+        with:
+          fetch-depth: 0
+      - name: dependency evidence
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          BENCH_RESULT: ${{ needs.bench.result }}
+          BOOT_RESULT: ${{ needs.boot-file-size-check.result }}
+        run: |
+          case "$EVENT_NAME" in
+            merge_group|push|schedule)
+              echo "not a pull request; the evidence check runs on the pull request"
+              exit 0
+              ;;
+            workflow_dispatch)
+              base="$(git merge-base origin/main HEAD)"
+              ;;
+            *)
+              base="$(sh vendor/crate-workflows/helpers/scope-merge-base.sh "$BASE_REF" "$BASE_SHA")"
+              ;;
+          esac
+          err="$(mktemp)"
+          status=0
+          python3 helpers/kernel_dependency_update.py evidence --base "$base" --bench-result "$BENCH_RESULT" --boot-result "$BOOT_RESULT" 2>"$err" || status=$?
+          if [ "$status" -eq 0 ]; then
+            rm -f "$err"
+            exit 0
+          fi
+          if [ "$EVENT_NAME" = "pull_request" ] && [ "$PR_AUTHOR" != "dependabot[bot]" ]; then
+            while IFS= read -r line; do
+              echo "::warning::$line"
+            done < "$err"
+            rm -f "$err"
+            exit 0
+          fi
+          cat "$err" >&2
+          rm -f "$err"
+          exit "$status"
+      - name: Check the job's wall time against its budget
+        if: always()
+        run: python3 vendor/crate-workflows/helpers/job_budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
+
   interleavings:
     name: interleavings (loom, every thread interleaving of the atomic protocols)
     runs-on: ubuntu-26.04
@@ -2665,7 +2733,7 @@ jobs:
     needs: gate
     if: ${{ !cancelled() && needs.gate.outputs.run != 'false' && needs.gate.outputs.prose != 'true' }}
     # Two cold builds of everything that ships (milestone 1193 (every shipped artifact builds the
-    # same bytes twice)): about 4 minutes each on a macOS dev machine with the heavy slot shared.
+    # same bytes twice)): about 4 minutes each on a dev machine with the heavy slot shared.
     # The limit is the 20-minute job budget plus five (vendor/crate-workflows/helpers/job_budget.py), so a hung build fails
     # loudly rather than sitting on the runner's 6-hour default. No path filter: nearly every
     # source file reaches some shipped artifact, and the prose gate below already skips the rest.
@@ -3090,7 +3158,7 @@ jobs:
         id: deny
         run: echo "version=$(cat .cargo-deny-version)" >> "$GITHUB_OUTPUT"
       - if: steps.merge-group-gate.outputs.skip != 'true'
-        uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
+        uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
         with:
           tool: cargo-deny@${{ steps.deny.outputs.version }}
       # The published .crate tarballs script/vendor-verify hashes. Keyed on the pin files, so
@@ -3328,7 +3396,7 @@ jobs:
         name: Install the pinned toolchain
         run: helpers/rustup-retry.sh toolchain install
       - if: steps.merge-group-gate.outputs.skip != 'true'
-        uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
+        uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
         with:
           tool: cargo-llvm-cov
       # No rust-cache in this job (calef, #1814, 2026-10-07 UTC): a hit gained under half a minute,

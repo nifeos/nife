@@ -8,7 +8,7 @@
 # `needs-architect` has an open `Ask:` comment; an ask without the label is waiting for the
 # repository owner's review. Two readers splice it in front of their
 # own program, the way helpers/queue-eligible.jq is spliced (jq cannot compose `-f` with an inline
-# program): helpers/needs-maintainer.jq's two architect causes, and script/architect-queue.
+# program): helpers/needs-orchestrator.jq's two architect causes, and script/architect-queue.
 #
 # An ASK is a comment whose body starts with `Ask:`, in one of the forms
 # [Asking for a ruling](https://github.com/nifeos/agent_workflow/blob/main/skills/writing/SKILL.md#asking-for-a-ruling)

@@ -18,6 +18,7 @@
 use core::sync::atomic::{AtomicBool, Ordering};
 
 use line_editor_component::supervisor as s;
+use memory_address_kinds::PhysicalMemoryAddress;
 use moho_abi::terminal as proto;
 
 use super::*;
@@ -45,7 +46,7 @@ const MAXIMUM_WINDOWS: usize = 2 * MAXIMUM_ELF_PAGES + EXTRA_STACK_PAGES;
 static mut ELF_MAPS: [Mapping; MAXIMUM_WINDOWS] = [const {
     Mapping {
         va: 0,
-        phys: 0,
+        phys: PhysicalMemoryAddress::new(0),
         flags: Flags::user_read_only_data(),
     }
 }; MAXIMUM_WINDOWS];
@@ -84,12 +85,14 @@ fn settle() {
     }
 }
 
-fn line_at(phys: u64, len: usize) -> [u8; 8] {
+fn line_at(phys: PhysicalMemoryAddress, len: usize) -> [u8; 8] {
     let mut out = [0u8; 8];
     for (i, b) in out.iter_mut().take(len.min(8)).enumerate() {
         // SAFETY: the client input page, mapped into `line_editor` read/write; the read is ordered
         // after the reply that says the line is there.
-        *b = unsafe { core::ptr::read_volatile((mmu::phys_to_virt(phys) + i as u64) as *const u8) };
+        *b = unsafe {
+            core::ptr::read_volatile((mmu::phys_to_virt(phys).get() + i as u64) as *const u8)
+        };
     }
     out
 }
@@ -124,7 +127,7 @@ struct Terminal {
     term: sched::RendezvousId,
     swap: sched::RendezvousId,
     report: sched::RendezvousId,
-    app_in: u64,
+    app_in: PhysicalMemoryAddress,
     budget: u64,
     held: Holding,
 }
@@ -153,11 +156,7 @@ impl Terminal {
         // suite.
         let frames =
             crate::memory_region::create(MAXIMUM_WINDOWS as u64 + 3).expect("no frame region");
-        let alloc = || {
-            crate::memory_region::retype_page(frames)
-                .expect("frame region exhausted")
-                .get()
-        };
+        let alloc = || crate::memory_region::retype_page(frames).expect("frame region exhausted");
         let (console_page, app_out, app_in) = (alloc(), alloc(), alloc());
 
         let (maps_ro, windows) = copy_the_images_into_frames(editor_image, supervisor_image, alloc);
@@ -363,7 +362,7 @@ fn a_hung_terminal_is_noticed_within_the_bound_and_replaced_without_its_state() 
 fn copy_the_images_into_frames(
     editor_image: &[u8],
     own_image: &[u8],
-    alloc: impl Fn() -> u64,
+    alloc: impl Fn() -> PhysicalMemoryAddress,
 ) -> (&'static [Mapping; MAXIMUM_WINDOWS], usize) {
     // The supervisor's spawn closure borrows this static because a closure that captured the array
     // itself would be over the 1 KiB `spawn` allows.
@@ -388,7 +387,7 @@ fn copy_the_images_into_frames(
             unsafe {
                 core::ptr::copy_nonoverlapping(
                     chunk.as_ptr(),
-                    mmu::phys_to_virt(phys) as *mut u8,
+                    mmu::phys_to_virt(phys).get() as *mut u8,
                     chunk.len(),
                 );
             }
@@ -418,7 +417,7 @@ fn copy_the_images_into_frames(
 fn the_replacement_finishes_the_line_and_recalls_history(
     term: sched::RendezvousId,
     report: sched::RendezvousId,
-    app_in: u64,
+    app_in: PhysicalMemoryAddress,
 ) {
     // The replacement finishes the line the incumbent started.
     bytes_call(term, b"ho\r");

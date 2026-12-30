@@ -4,6 +4,8 @@
 //! Name: provisional (lane `maintainer/last-three-over-2000`, 2026-10-12 UTC), for the module and
 //! the file.
 
+use memory_address_kinds::PhysicalMemoryAddress;
+
 use super::*;
 
 /// Stack pages the caretaker gets beyond the one `run` maps: the progenitor's
@@ -84,7 +86,7 @@ pub fn start_granted_set(
     let caretaker = crate::sched::spawn(move || {
         let mut maps = [Mapping {
             va: 0,
-            phys: 0,
+            phys: PhysicalMemoryAddress::new(0),
             flags: Flags::user_data(),
         }; 2 + CARETAKER_EXTRA_STACK];
         maps[0] = Mapping {

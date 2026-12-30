@@ -576,8 +576,9 @@ fn transcript_failures(leg: &Leg, console: &Console, failed: &mut Vec<String>) -
         failed.extend(rg_walk_failure(arch, &transcript));
     }
     // Under a restart probe a kernel-reported kill is the point; what is checked instead is that
-    // the tree saw it and rebuilt the program; under the fault-relay probe three kills are the
-    // point, one for each faulting line, and the verdict counts them.
+    // the tree saw it and rebuilt the program; under the fault-relay probe a kill after each
+    // faulting line (held job, held head stage, builtin-fed head, file-fed head, declaring stage)
+    // is the point, and the verdict counts them.
     failed.extend(match probe() {
         Probe::FileServiceRestart => restart_failure(&transcript, CRASHING_LINE),
         Probe::BlockDriverRestart => restart_failure(&transcript, DRIVER_CRASHING_LINE),
@@ -1683,9 +1684,9 @@ fn resolver_refusal_failure(transcript: &str) -> Option<String> {
 /// boot is also what can shuffle a console line. A deliberate trap was measured against this
 /// check (milestone 230 (`script/shell-check` is red on `main`) named it); nifeos/record:notes/swish-check-boot.md
 /// records the measurement that made this check. A deliberate trap now runs only in the
-/// `--fault-relay` boot, whose verdict ([`fault_relay_failure`]) wants exactly three kills, one for
-/// each of the three faulting lines. The self-test's named subjects are already out of `transcript`
-/// ([`after_hand_over`]).
+/// `--fault-relay` boot, whose verdict ([`fault_relay_failure`]) wants one kill after each faulting
+/// line (held job, held head stage, builtin-fed head, file-fed head, declaring stage). The
+/// self-test's named subjects are already out of `transcript` ([`after_hand_over`]).
 pub(super) fn kernel_fault_failure(transcript: &str) -> Option<String> {
     let at = transcript.find(KERNEL_FAULT_TOKENS[0])?;
     if !transcript[at..].contains(KERNEL_FAULT_TOKENS[1]) {

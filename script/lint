@@ -333,10 +333,11 @@ echo "==> script/crate-move stages a move as the runbook says"
 # fills the template pins. The selftest drives those transforms on fixtures, with no tree and no
 # network.
 python3 helpers/crate_move.py --selftest >/dev/null
-# The board-check checker (nifeos/record:notes/jh7110-entropy-board-check.md) judges a log no gate here can produce,
-# so its selftest is what keeps summarize, fill and check right between bench sessions, and it holds
-# results-template.md to the code.
+# The board-check checkers (nifeos/record:notes/jh7110-entropy-board-check.md and the clock board
+# check) judge logs no gate here can produce, so their selftests are what keep summarize, fill and
+# check right between bench sessions, and they hold results-template.md to the code.
 python3 -I tools/jh7110_entropy_board_check/results.py --selftest >/dev/null
+python3 -I tools/jh7110_clock_board_check/results.py --selftest >/dev/null
 # The judge of a crate's hardware run (milestone 1035 (a crate names the version that ran on hardware)) reads logs only a board produces, so its
 # selftest is what keeps the six conditions right between bench sessions.
 python3 -I helpers/crate_hardware_run.py --selftest >/dev/null
@@ -751,11 +752,12 @@ for tgt in aarch64-unknown-none-softfloat riscv64imac-unknown-none-elf; do
 done
 
 # `storage_bench` (milestone 53 (the board's own peripherals: network and storage on real silicon)'s
-# microSD bench boot) and its read matrix, on riscv64 only because the JH7110 board is the machine
-# they are for, and for `network_bench`'s reason: no gate builds the image. A contract pin that
-# changed `block::request` broke this build unseen. `audio_bench` (milestone 1172 (audio on radon: a
-# tone out of the 3.5 mm jack, then I2S)'s jack boot) joins them for the same two reasons.
-for feat in storage_bench storage_read_matrix audio_bench; do
+# microSD bench boot), its read matrix and its self-reset, on riscv64 only because the JH7110 board
+# is the machine they are for, and for `network_bench`'s reason: no gate builds the image. A
+# contract pin that changed `block::request` broke this build unseen. `audio_bench` (milestone 1172
+# (audio on radon: a tone out of the 3.5 mm jack, then I2S)'s jack boot) joins them for the same two
+# reasons.
+for feat in storage_bench storage_bench_self_reset storage_read_matrix audio_bench; do
     echo "==> clippy: kernel --features $feat (riscv64, the binary only)"
     cargo clippy -p kernel --features "$feat" --target riscv64imac-unknown-none-elf -- -D warnings
 done
@@ -1067,17 +1069,27 @@ fi
 rm -f "/tmp/nife-rule-1.$$"
 echo "rule 1: no asm outside kernel/src/arch/"
 
-# A program enters through `user_mode_runtime::program_entry!`, never a hand-written `_start`. On
-# x86_64 the kernel enters a thread with `rsp % 16 == 0` and the psABI promises `rsp % 16 == 8`, so
-# a plain `extern "C" fn _start` misplaces every 16-byte-aligned local; the macro's one-`call` shim
-# is the fix (the `user_mode_runtime` crate's design notes, "Entering a process"). `loaded_image_check` proves the
-# alignment at run time for one program; this holds every other one to the same entry. `$$` for
-# the reason rule 1 gives above.
+# A program in `components` or `fixtures` enters through `program_coverage::program_entry!`, which
+# wraps the runtime's macro so an instrumented program can dump its coverage; `redoxfs_server`
+# keeps `user_mode_runtime::program_entry!`. Neither may write its own `_start`. On x86_64 the
+# kernel enters a thread with `rsp % 16 == 0` and the psABI promises `rsp % 16 == 8`, so a plain
+# `extern "C" fn _start` misplaces every 16-byte-aligned local; the macro's one-`call` shim is the
+# fix (the `user_mode_runtime` crate's design notes, "Entering a process"). `loaded_image_check`
+# proves the alignment at run time for one program; this holds every other one to the same entry.
+# `$$` for the reason rule 1 gives above.
 echo "==> programs enter through program_entry!"
 # lint-scope: code
 if git grep -nE 'extern "C" fn _start' -- 'components/src' 'fixtures/src' 'redoxfs_server/src' \
     > "/tmp/nife-program-entry.$$" 2>/dev/null; then
-    echo "lint: a program writes its own _start; use user_mode_runtime::program_entry!(start):" >&2
+    echo "lint: a program writes its own _start; use program_coverage::program_entry!(start) in components and fixtures, and user_mode_runtime::program_entry!(start) in redoxfs_server:" >&2
+    cat "/tmp/nife-program-entry.$$" >&2
+    rm -f "/tmp/nife-program-entry.$$"
+    exit 1
+fi
+rm -f "/tmp/nife-program-entry.$$"
+if git grep -n 'user_mode_runtime::program_entry!' -- 'components/src' 'fixtures/src' \
+    > "/tmp/nife-program-entry.$$" 2>/dev/null; then
+    echo "lint: components and fixtures programs enter through program_coverage::program_entry!:" >&2
     cat "/tmp/nife-program-entry.$$" >&2
     rm -f "/tmp/nife-program-entry.$$"
     exit 1
@@ -1633,9 +1645,9 @@ echo "==> crate reviews keep one closed set of finding states"
 # there were TEN, including a whole crate's worth in `moho_abi` where nested modules linked crate-root
 # items without a path, plus `name[24]` in a comment that markdown read as a link.
 #
-# Split three ways because the workspace is not one target: the bare crates document for aarch64
-# (riscv64 would refuse `xtask`, which needs std), `xtask` is a host tool, and redoxfs_server is its
-# own workspace.
+# Split four ways because the workspace is not one target: the bare crates document for aarch64
+# (riscv64 would refuse `xtask`, which needs std), `xtask` is a host tool, redoxfs_server is its own
+# workspace, and the kernel documents its private items on a pass of its own (below).
 #
 # `serial_console` (milestone 216 (nothing in this tree can read a board)) is the second host-only
 # member and joins `xtask` on the host line. It opens a serial port and spawns `stty`, so it is
@@ -1644,7 +1656,7 @@ echo "==> crate reviews keep one closed set of finding states"
 # skipping them.
 #
 # `stick_maker` (the stick program, 2026-09-19) is the third, and for the same reason: it is a
-# host program that runs `diskutil` and reads sysfs. This list is typed out where `script/drift`
+# host program that runs its host's disk tools and reads sysfs. This list is typed out where `script/drift`
 # derives the same set from each crate's `no_std` attribute; the next host-only crate will fail
 # here exactly as this one did, and deriving it would make that unrepresentable.
 #
@@ -2008,6 +2020,8 @@ echo "==> the unsafe listing of the crates the kernel links matches Cargo.lock"
 command -v cargo >/dev/null || { echo "lint: the kernel dependency unsafe check needs cargo" >&2; exit 1; }
 python3 helpers/kernel_dependency_unsafe.py --selftest
 python3 helpers/kernel_dependency_unsafe.py --check
+# The test proves a kernel-linked update without evidence is refused and one with it passes.
+python3 helpers/kernel_dependency_update.py --selftest
 
 # The same failure one level down: a TARGET the host build never selects.
 #
@@ -3467,6 +3481,14 @@ ours = sorted(n for n in live if n.startswith(('NIFE_', 'CRICKER_')))
 print(f'environment names: {len(ours)} live, and every one named in prose is read or assigned '
       f'({len(RETIRED)} retired on the record)')
 PY
+
+# The retired merge-drain label name. The helper holds the literal, so this file and a search of it
+# stay clean; the ordinary word maintainer is not refused.
+echo "==> the retired label name is refused"
+# lint-scope: both
+# lint-quick
+python3 helpers/retired_label_names.py --selftest
+python3 helpers/retired_label_names.py --check
 
 # 10. **No tracked file is one `.gitignore` says not to track** (2026-09-24 security audit). The
 #     tree ignores `__pycache__/` and `*.pyc`, and on 2026-09-18 a lane committed

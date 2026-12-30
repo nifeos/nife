@@ -18,6 +18,7 @@ base_digest_contract	shared	components,fixtures,kernel
 bitfont	shared	retired
 bitmap_font	shared	components,fixtures,kernel,uefi_loader
 block_roster_contract	shared	retired
+board_check_watchdog	host	-
 boot_information_contract	shared	components,fixtures,kernel
 boot_ladder	shared	components,fixtures,kernel
 boot_slot	shared	components,fixtures,kernel,uefi_loader
@@ -42,12 +43,13 @@ clock_contract	shared	retired
 clock_proto	shared	retired
 clock_protocol	shared	retired
 component_plan	shared	retired
-compositor	shared	components,fixtures,kernel
+compositor	shared	retired
 confined_fuzz_protocol	userspace	retired
 confined_system_call_fuzzer_contract	userspace	fixtures
 coremark	shared	fixtures,kernel
 counter_frequency_contract	shared	retired
 counter_frequency_protocol	shared	retired
+coverage_wire	shared	components,fixtures,kernel
 cpu_set	kernel	kernel
 cred	userspace	retired
 cred_proto	shared	retired
@@ -161,6 +163,7 @@ package_index	userspace	components,fixtures,jig,pinned_tls_client,pinned_tls_exe
 page_frames	kernel	retired
 page_tables	kernel	retired
 painter_fixture	userspace	fixtures
+partition_window	shared	components,fixtures,kernel
 pci_configuration_space	shared	retired
 periodic_deadline	shared	components,fixtures,kernel
 pgrep	userspace	components,fixtures
@@ -170,6 +173,7 @@ primitive_benchmark_contract	shared	fixtures,kernel
 process_builder	userspace	components,fixtures
 program_argument_contract	shared	retired
 program_asks	userspace	components,fixtures
+program_coverage	userspace	components,fixtures
 program_table	shared	components,fixtures,jig,kernel,std_exerciser
 ps	userspace	components,fixtures
 queue_lock	kernel	kernel

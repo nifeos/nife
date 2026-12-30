@@ -45,7 +45,7 @@ const FILE_PAGE: u64 = BLK_PAGE + block::MAXIMUM_TRANSFER_BYTES as u64;
 const EIO: Code = Code::InputOutputError;
 const EINVAL: Code = Code::InvalidInput;
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 /// Name: provisional, minted 2026-10-18 (UTC) by lane/ioping-direct-io.
 fn start(_: u64, _: u64, _: u64) -> ! {

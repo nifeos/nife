@@ -1,3 +1,5 @@
+use memory_address_kinds::PhysicalMemoryAddress;
+
 use super::*;
 use crate::capability_object::{Rights, rendezvous_capability};
 use crate::sched::{self, RendezvousId};
@@ -28,12 +30,12 @@ pub struct Wiring {
     pub term: RendezvousId,
     /// The console's shared page, physical, which `line_editor` echoes into. A test
     /// sentinel-fills it before an exchange and checks it after, so "no echo happened" is proven.
-    pub console_phys: u64,
+    pub console_phys: PhysicalMemoryAddress,
     /// The client output page: a test writes an `Operation::READ_LINE` prompt or an `Operation::WRITE` payload
     /// here before the request that names it.
-    pub app_out_phys: u64,
+    pub app_out_phys: PhysicalMemoryAddress,
     /// The client input page: `line_editor` writes a completed line here for `Operation::READ_LINE`.
-    pub app_in_phys: u64,
+    pub app_in_phys: PhysicalMemoryAddress,
     /// `line_editor`'s control endpoint, when [`start_replaceable`] built it with one: the test
     /// plays the supervisor and `SEND`s `Control::RESUME` or `Control::QUIT` here after an `OPERATION_QUIESCE`.
     /// `None` from [`start`], which wires `line_editor` with no supervisor.
@@ -73,16 +75,13 @@ fn start_with(replaceable: bool) -> (Wiring, Holding) {
 
     let console_phys = crate::memory::alloc_zeroed()
         .expect("no frame for the fake console's shared page")
-        .physical_address()
-        .get();
+        .physical_address();
     let app_out_phys = crate::memory::alloc_zeroed()
         .expect("no frame for line_editor's app-output page")
-        .physical_address()
-        .get();
+        .physical_address();
     let app_in_phys = crate::memory::alloc_zeroed()
         .expect("no frame for line_editor's app-input page")
-        .physical_address()
-        .get();
+        .physical_address();
 
     let console_tid = sched::spawn(move || {
         loop {

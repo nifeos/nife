@@ -88,7 +88,7 @@ fn forge(out: &mut [u8; EHDR + PHDR + BODY]) {
     ph[48..56].copy_from_slice(&PAGE.to_le_bytes());
 }
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 fn start(_arg0: u64, _arg1: u64, _arg2: u64) -> ! {
     // Before anything deep runs, and from the budget ahead of the child's carve, so they never sit

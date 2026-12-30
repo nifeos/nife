@@ -1,3 +1,5 @@
+use memory_address_kinds::PhysicalMemoryAddress;
+
 use super::*;
 use crate::capability_object::{Rights, memory_region_capability, rendezvous_capability};
 use crate::sched::RendezvousId;
@@ -58,10 +60,10 @@ pub struct Wiring {
     pub provision: RendezvousId,
     /// The physical frame behind the verify page, for this instance: a boot may wire more than
     /// one credential service, so the frame travels with its `Wiring` rather than a global.
-    pub verify_page_frame: u64,
+    pub verify_page_frame: PhysicalMemoryAddress,
     /// The physical frame behind the provision page, for this instance. Same reason as
     /// [`verify_page_frame`](Wiring::verify_page_frame).
-    pub provision_page_frame: u64,
+    pub provision_page_frame: PhysicalMemoryAddress,
 }
 
 /// Wire and spawn the credential service. It blocks on its provision endpoint immediately, so
@@ -79,7 +81,7 @@ pub fn start(image: &'static [u8], entropy: RendezvousId) -> Wiring {
 
     let mut maps = [Mapping {
         va: 0,
-        phys: 0,
+        phys: PhysicalMemoryAddress::new(0),
         flags: Flags::user_data(),
     }; CRED_STACK_PAGES as usize + 2];
     maps[0] = Mapping {
@@ -97,8 +99,7 @@ pub fn start(image: &'static [u8], entropy: RendezvousId) -> Wiring {
         // Zeroed, so no one else's bytes sit where key material will go.
         let phys = crate::memory::alloc_zeroed()
             .expect("no frame for the credential service's stack")
-            .physical_address()
-            .get();
+            .physical_address();
         maps[k + 2] = Mapping {
             va: USER_STACK_VA - (k as u64 + 1) * FRAME_BYTES,
             phys,
@@ -166,7 +167,7 @@ fn spawn_cli(
     role: u64,
     endpoint: RendezvousId,
     va: u64,
-    phys: u64,
+    phys: PhysicalMemoryAddress,
 ) -> [u64; 5] {
     let report = crate::sched::create_rendezvous();
     let maps = [Mapping {
@@ -196,11 +197,10 @@ fn spawn_cli(
 
 /// Allocate one fresh, zeroed shared frame. The caller keeps it, in its `Wiring` or `Mapping`,
 /// since this module may wire more than one service.
-fn page_frame() -> u64 {
+fn page_frame() -> PhysicalMemoryAddress {
     crate::memory::alloc_zeroed()
         .expect("no frame for a credential page")
         .physical_address()
-        .get()
 }
 
 /// Unpack the `k`th reply code from a `credentialer_test_client` report's second word. One byte per code; see

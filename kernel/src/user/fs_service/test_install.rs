@@ -19,7 +19,10 @@ pub fn install_for_test(program: &str, name: &str, version: &str, bytes: &[u8]) 
     .expect("wired() already brought the file service up");
     // SAFETY: as in `set_file`: the file service's own shared page, idle between logins.
     let page = unsafe {
-        core::slice::from_raw_parts_mut(mmu::phys_to_virt(fs_page_frame) as *mut u8, PAGE_BYTES)
+        core::slice::from_raw_parts_mut(
+            mmu::phys_to_virt(fs_page_frame).get() as *mut u8,
+            PAGE_BYTES,
+        )
     };
     let call = |w: [u64; 2]| crate::sched::ipc_call(fs_ep, w)[0] as i64;
     let named = |page: &mut [u8], verb: file_system::Operation, at: u64, name: &str, w1: u64| {

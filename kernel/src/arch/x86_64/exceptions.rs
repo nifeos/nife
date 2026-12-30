@@ -1034,7 +1034,7 @@ fn report_walk(address: u64) {
     }
     let walk = super::mmu::walk_user(live, address);
     for (level, step) in walk.steps().iter().enumerate() {
-        let frame = match crate::memory::frame_is_allocated(step.table.get()) {
+        let frame = match crate::memory::frame_is_allocated(step.table) {
             Some(true) => "allocated",
             Some(false) => "FREE",
             None => "unmanaged",

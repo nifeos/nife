@@ -150,17 +150,11 @@ impl KernelStack {
             };
             let va = bottom + i as u64 * FRAME_BYTES;
 
-            if mmu::map_page(
-                VirtualCpuAddress::new(va),
-                PhysicalMemoryAddress::new(phys),
-                Flags::kernel_data(),
-            )
-            .is_err()
-            {
+            if mmu::map_page(VirtualCpuAddress::new(va), phys, Flags::kernel_data()).is_err() {
                 crate::kmem::recycle(phys); // never mapped: straight back to the budget
                 return None; // Drop handles the earlier, mapped pages
             }
-            *slot = phys;
+            *slot = phys.get();
         }
 
         // Paint the whole stack for the high-water report; no thread has run on it yet.
@@ -215,7 +209,7 @@ impl Drop for KernelStack {
             // thread's stack next, and a stale entry would expose the dead thread's saved registers
             // (nifeos/record:notes/page-tables.md).
             if mmu::unmap_page(VirtualCpuAddress::new(va)).is_ok() {
-                crate::kmem::recycle(phys); // home to the kernel budget, not the frame allocator
+                crate::kmem::recycle(PhysicalMemoryAddress::new(phys)); // home to the kernel budget, not the frame allocator
             }
         }
 
@@ -387,6 +381,13 @@ pub struct Thread {
     /// The reaper takes the space out of the registry by this name unless the region sweep took it
     /// first.
     pub space: Option<crate::user::BoundSpace>, // [T]
+
+    /// **Whether the reaper takes this thread's space out of the registry on death** (milestone
+    /// 781, part 2). True for every ordinary thread, false for a coverage dump thread that borrows
+    /// a live program's space and must drop its copy without removing the owner's entry.
+    /// Provisional field name.
+    #[cfg(feature = "coverage")]
+    pub(crate) releases_space_on_reap: bool, // [T]
 
     // The capability table is not a field: it lives past this struct in the same page, behind its
     // own lock. See [`capability_table_of`].
@@ -820,6 +821,8 @@ impl Thread {
             context: core::ptr::null_mut(),
             stack: None,
             space: None,
+            #[cfg(feature = "coverage")]
+            releases_space_on_reap: true,
             mailbox: [0; 5],
             call: CallId::FIRST,
             quota: None,
@@ -878,6 +881,8 @@ impl Thread {
                 context: core::ptr::null_mut(),
                 stack: None,
                 space: None,
+                #[cfg(feature = "coverage")]
+                releases_space_on_reap: true,
                 mailbox: [0; 5],
                 call: CallId::FIRST,
                 quota: None,
@@ -1005,6 +1010,8 @@ impl Thread {
                 context,
                 stack: Some(stack),
                 space: None, // a kernel thread until it calls `user::exec`
+                #[cfg(feature = "coverage")]
+                releases_space_on_reap: true,
                 mailbox: [0; 5],
                 call: CallId::FIRST,
                 quota: None,
@@ -1055,6 +1062,8 @@ impl Thread {
             context: core::ptr::null_mut(),
             stack: None,
             space: None,
+            #[cfg(feature = "coverage")]
+            releases_space_on_reap: true,
             mailbox: [0; 5],
             call: CallId::FIRST,
             quota: None,

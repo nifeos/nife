@@ -3,6 +3,8 @@
 //! Name: provisional (milestone 872's lane, 2026-10-11 UTC; §281 (the kernel's user-mode file
 //! splits into child modules of `user`)).
 
+use memory_address_kinds::PhysicalMemoryAddress;
+
 use super::*;
 
 /// Where [`boot_virtual_io_mmio_device`](super::device_starters), [`display_service`] and
@@ -18,16 +20,16 @@ const _: () =
 /// Write the DMA region `dma`'s own physical base into its first page, at
 /// [`DIRECT_MEMORY_ACCESS_REGION_BASE_PHYSICAL_ADDRESS_WORD_OFFSET`].
 /// The one place every boot virtio device's region learns where it is; see that constant.
-pub(crate) fn write_dma_phys(dma: u64) {
+pub(crate) fn write_dma_phys(dma: PhysicalMemoryAddress) {
     // SAFETY: `dma` is a fresh frame the caller just allocated, direct-mapped and owned by nobody
     // else yet, and `DIRECT_MEMORY_ACCESS_REGION_BASE_PHYSICAL_ADDRESS_WORD_OFFSET + 8` is inside
     // `FRAME_BYTES` (the assertion above), so the write stays in the frame.
     unsafe {
         core::ptr::write_unaligned(
-            (mmu::phys_to_virt(dma) as *mut u8)
+            (mmu::phys_to_virt(dma).get() as *mut u8)
                 .add(DIRECT_MEMORY_ACCESS_REGION_BASE_PHYSICAL_ADDRESS_WORD_OFFSET as usize)
                 .cast::<u64>(),
-            dma,
+            dma.get(),
         );
     }
 }

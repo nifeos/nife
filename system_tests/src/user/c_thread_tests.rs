@@ -39,7 +39,7 @@ fn run_hackbench(line: &str, out: &mut [u8]) -> usize {
         // SAFETY: a frame just retyped for this page alone, direct-mapped, which nothing else
         // holds until the program is given it read-only.
         let page = unsafe {
-            &mut *(crate::arch::mmu::phys_to_virt(args.get()) as *mut [u8; FRAME_BYTES as usize])
+            &mut *(crate::arch::mmu::phys_to_virt(args).get() as *mut [u8; FRAME_BYTES as usize])
         };
         page.fill(0);
         grant_plan::write_argument_page(line.as_bytes(), page)
@@ -52,11 +52,11 @@ fn run_hackbench(line: &str, out: &mut [u8]) -> usize {
         out,
         &super::std_threads_tests::Setup {
             maps: &[
-                (std_runtime_contract::ARGS_PAGE, args.get(), false),
+                (std_runtime_contract::ARGS_PAGE, args, false),
                 (std_runtime_contract::CLOCK_PAGE, clock_page, false),
             ],
             read_pages: &[
-                (std_runtime_contract::ARGS_SLOT, args.get()),
+                (std_runtime_contract::ARGS_SLOT, args),
                 (std_runtime_contract::CLOCK_SLOT, clock_page),
             ],
             heap_pages: HEAP_PAGES,
@@ -114,7 +114,7 @@ pub(super) fn run_in_grant(
         // SAFETY: a frame just retyped for this page alone, direct-mapped, which nothing else
         // holds until the program is given it read-only.
         let page = unsafe {
-            &mut *(crate::arch::mmu::phys_to_virt(args.get()) as *mut [u8; FRAME_BYTES as usize])
+            &mut *(crate::arch::mmu::phys_to_virt(args).get() as *mut [u8; FRAME_BYTES as usize])
         };
         page.fill(0);
         grant_plan::write_argument_page(line.as_bytes(), page)
@@ -127,12 +127,12 @@ pub(super) fn run_in_grant(
         &super::std_threads_tests::Setup {
             maps: &[
                 (std_runtime_contract::FS_PAGE, file_page, true),
-                (std_runtime_contract::ARGS_PAGE, args.get(), false),
+                (std_runtime_contract::ARGS_PAGE, args, false),
                 (std_runtime_contract::CLOCK_PAGE, clock.page_phys, false),
             ],
             endpoints: &[(std_runtime_contract::FS_DIR_SLOT, dir_ep)],
             read_pages: &[
-                (std_runtime_contract::ARGS_SLOT, args.get()),
+                (std_runtime_contract::ARGS_SLOT, args),
                 (std_runtime_contract::CLOCK_SLOT, clock.page_phys),
             ],
             report: Some(report),

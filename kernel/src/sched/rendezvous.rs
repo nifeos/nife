@@ -42,13 +42,15 @@ pub(super) fn try_create_rendezvous_from(region: u64) -> Result<RendezvousId, Re
     // The page arrives zeroed, and an all-zero Rendezvous happens to be valid; write it explicitly
     // anyway, because "happens to be" is the kind of truth that stops being one silently.
     // SAFETY: fresh page, exclusively ours, direct-mapped.
-    unsafe { (crate::arch::mmu::phys_to_virt(phys) as *mut Rendezvous).write(Rendezvous::new()) };
+    unsafe {
+        (crate::arch::mmu::phys_to_virt(phys).get() as *mut Rendezvous).write(Rendezvous::new());
+    };
 
     // The check above counts live entries, so a table with no free slot can still refuse the
     // insert. Then the count the retype took goes back; the page stays spent.
     let Some(name) = sched
         .rendezvous_table
-        .insert_with_key(|_| RendezvousPageAddress::new(phys))
+        .insert_with_key(|_| RendezvousPageAddress::new(phys.get()))
         .ok()
         .map(Key::to_bits)
     else {

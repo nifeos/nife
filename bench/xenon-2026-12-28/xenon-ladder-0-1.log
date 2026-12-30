@@ -1,0 +1,423 @@
+  screen      : 2160 rows, using 2116: writes past byte 0x1f00hci-jxhci-probe: speed ids   this controller defines 3 speed ids that are not default ids 1 to 5 as xHCI 1.2 Table 7-13 gives them
+xhci-probe: firmware's  USBSTS=0x00000001 IMAN=0x00000000 ERDP=0xcb90ed50
+xhci-probe: firmware's  port  1 PORTSC=0x000006e1 CCS=1 PED=0 PP=1 PLS=7 speed=1 CSC=0 PRC=0 PLC=0
+xhci-probe: firmware's  port  2 PORTSC=0x000002a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=0 PRC=0 PLC=0
+xhci-probe: firmware's  port  3 PORTSC=0x000002a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=0 PRC=0 PLC=0
+xhci-probe: firmware's  port  4 PORTSC=0x00000ae1 CCS=1 PED=0 PP=1 PLS=7 speed=2 CSC=0 PRC=0 PLC=0
+xhci-probe: firmware's  port  5 PORTSC=0x000002a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=0 PRC=0 PLC=0
+xhci-probe: firmware's  port  6 PORTSC=0x000002a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=0 PRC=0 PLC=0
+xhci-probe: firmware's  port  7 PORTSC=0x000006e1 CCS=1 PED=0 PP=1 PLS=7 speed=1 CSC=0 PRC=0 PLC=0
+xhci-probe: firmware's  port  8 PORTSC=0x000002a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=0 PRC=0 PLC=0
+xhci-probe: firmware's  port  9 PORTSC=0x000006e1 CCS=1 PED=0 PP=1 PLS=7 speed=1 CSC=0 PRC=0 PLC=0
+xhci-probe: firmware's  port 10 PORTSC=0x000002a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=0 PRC=0 PLC=0
+xhci-probe: firmware's  port 11 PORTSC=0x000002a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=0 PRC=0 PLC=0
+xhci-probe: firmware's  port 12 PORTSC=0x000002a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=0 PRC=0 PLC=0
+xhci-probe: firmware's  port 13 PORTSC=0x000002a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=0 PRC=0 PLC=0
+xhci-probe: firmware's  port 14 PORTSC=0x000002a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=0 PRC=0 PLC=0
+xhci-probe: firmware's  port 15 PORTSC=0x000002a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=0 PRC=0 PLC=0
+xhci-probe: firmware's  port 16 PORTSC=0x000002a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=0 PRC=0 PLC=0
+xhci-probe: firmware's  port 17 PORTSC=0x000002a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=0 PRC=0 PLC=0
+xhci-probe: firmware's  port 18 PORTSC=0x000002a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=0 PRC=0 PLC=0
+xhci-probe: firmware's  port 19 PORTSC=0x000002a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=0 PRC=0 PLC=0
+xhci-probe: firmware's  port 20 PORTSC=0x000002a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=0 PRC=0 PLC=0
+xhci-probe: firmware's  port 21 PORTSC=0x000002a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=0 PRC=0 PLC=0
+xhci-probe: firmware's  port 22 PORTSC=0x000002a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=0 PRC=0 PLC=0
+xhci-probe: firmware's  port 23 PORTSC=0x000002a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=0 PRC=0 PLC=0
+xhci-probe: firmware's  port 24 PORTSC=0x000002a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=0 PRC=0 PLC=0
+xhci-probe: firmware's  port 25 PORTSC=0x000002a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=0 PRC=0 PLC=0
+xhci-probe: firmware's  port 26 PORTSC=0x000002a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=0 PRC=0 PLC=0
+xhci-probe: firmware's  4 of 26 connected
+usb-probe: controller ports 26 settled true
+usb-probe: root-port 1 status 0x000206e1
+usb-probe: device 1 speed high speed controller-port 1
+usb-probe: slot 1 1
+usb-probe: bytes 1 device-first-bytes at 0 of 8: 12 01 00 02 00 00 00 40
+usb-probe: address 1 1 control-packet 64
+usb-probe: bytes 1 device at 0 of 18: 12 01 00 02 00 00 00 40 81 07 6c 55 26 01 01 02 03 01
+usb-probe: bytes 1 configuration-header 0 at 0 of 9: 09 02 20 00 01 01 00 80 64
+usb-probe: bytes 1 configuration 0 at 0 of 32: 09 02 20 00 01 01 00 80 64 09 04 00 00 02 08 06 50 00 07 05 81 02 00 02 00 07 05 02 02 00 02 01
+usb-probe: bytes 1 languages at 0 of 4: 04 03 09 04
+usb-probe: string 1 manufacturer index 1 length 16 "SanDisk"
+usb-probe: string 1 product index 2 length 12 "Ultra"
+usb-probe: string 1 serial-number index 3 length 42 withheld
+usb-probe: enumeration 1 ok EnumeratedDevice { bus_address: BusAddress(1), control_maximum_packet_size_bytes: 64, device_descriptor: DeviceDescriptor { usb_release_binary_coded_decimal: 512, class: 0, subclass: 0, protocol: 0, control_packet_size_code: 64, vendor: 1921, product: 21868, device_release_binary_coded_decimal: 294, manufacturer_string_index: 1, product_string_index: 2, serial_number_string_index: 3, configurations: 1 }, configuration_header: ConfigurationHeader { total_length: 32, interfaces: 1, value: 1, attributes: 128, maximum_power_code: 100 }, language: Some(1033) }
+usb-probe: result 1 configuration 0 find_boot_keyboard refused NoBootKeyboard
+usb-probe: result 1 configuration 0 find_boot_mouse refused NoBootMouse
+usb-probe: result 1 configuration 0 find_mass_storage ok MassStorage { configuration: 1, interface: 0, subclass: 6, bulk_in_endpoint: 129, bulk_in_maximum_packet_size_bytes: 512, bulk_out_endpoint: 2, bulk_out_maximum_packet_size_bytes: 512 }
+usb-probe: result 1 configuration 0 find_human_interface_device refused NoHumanInterfaceDevice
+usb-probe: result 1 configuration 0 find_abstract_control_model refused NoAbstractControlModel
+usb-probe: result 1 configuration 0 find_hub refused NoHub
+usb-probe: exchange 1 mass_storage waited 0 us
+usb-probe: exchange 1 mass_storage get_max_lun Ok(LogicalUnit(0))
+usb-probe: bytes 1 inquiry at 0 of 36: 00 80 05 12 1f 00 00 00 53 61 6e 44 69 73 6b 20 55 6c 74 72 61 20 20 20 20 20 20 20 20 20 20 20
+usb-probe: bytes 1 inquiry at 32 of 36: 31 2e 32 36
+usb-probe: exchange 1 mass_storage inquiry peripheral 0x00 vendor "SanDisk " product "Ultra           " revision "1.26"
+usb-probe: exchange 1 mass_storage inquiry ended Passed
+usb-probe: root-port 4 status 0x00020ae1
+usb-probe: device 4 speed low speed controller-port 4
+usb-probe: slot 4 2
+usb-probe: bytes 4 device-first-bytes at 0 of 8: 12 01 10 01 00 00 00 08
+usb-probe: address 4 2 control-packet 8
+usb-probe: bytes 4 device at 0 of 18: 12 01 10 01 00 00 00 08 f4 c0 f5 08 00 01 01 02 00 01
+usb-probe: bytes 4 configuration-header 0 at 0 of 9: 09 02 3b 00 02 01 00 a0 32
+usb-probe: bytes 4 configuration 0 at 0 of 59: 09 02 3b 00 02 01 00 a0 32 09 04 00 00 01 03 01 01 00 09 21 11 01 00 01 22 41 00 07 05 81 03 08
+usb-probe: bytes 4 configuration 0 at 32 of 59: 00 08 09 04 01 00 01 03 01 01 00 09 21 11 01 00 01 22 73 00 07 05 82 03 08 00 08
+usb-probe: bytes 4 languages at 0 of 4: 04 03 09 04
+usb-probe: string 4 manufacturer index 1 length 26 "Usb KeyBoard"
+usb-probe: string 4 product index 2 length 26 "Usb KeyBoard"
+usb-probe: enumeration 4 ok EnumeratedDevice { bus_address: BusAddress(2), control_maximum_packet_size_bytes: 8, device_descriptor: DeviceDescriptor { usb_release_binary_coded_decimal: 272, class: 0, subclass: 0, protocol: 0, control_packet_size_code: 8, vendor: 49396, product: 2293, device_release_binary_coded_decimal: 256, manufacturer_string_index: 1, product_string_index: 2, serial_number_string_index: 0, configurations: 1 }, configuration_header: ConfigurationHeader { total_length: 59, interfaces: 2, value: 1, attributes: 160, maximum_power_code: 50 }, language: Some(1033) }
+usb-probe: result 4 configuration 0 find_boot_keyboard ok BootKeyboard { configuration: 1, interface: 0, endpoint: 129, maximum_packet_size_bytes: 8, interval: 8 }
+usb-probe: result 4 configuration 0 find_boot_mouse refused NoBootMouse
+usb-probe: result 4 configuration 0 find_mass_storage refused NoBulkOnlyInterface
+usb-probe: result 4 configuration 0 find_human_interface_device ok HumanInterfaceDevice { configuration: 1, interface: 0, subclass: 1, protocol: 1, report_descriptor_length_bytes: 65, endpoint: 129, maximum_packet_size_bytes: 8, interval: 8 }
+usb-probe: result 4 configuration 0 find_abstract_control_model refused NoAbstractControlModel
+usb-probe: result 4 configuration 0 find_hub refused NoHub
+usb-probe: bytes 4 report-descriptor interface 0 at 0 of 65: 05 01 09 06 a1 01 05 07 19 e0 29 e7 15 00 25 01 75 01 95 08 81 02 95 01 75 08 81 01 95 05 75 01
+usb-probe: bytes 4 report-descriptor interface 0 at 32 of 65: 05 08 19 01 29 05 91 02 95 01 75 03 91 01 95 06 75 08 15 00 26 ff 00 05 07 19 00 2a ff 00 81 00
+usb-probe: bytes 4 report-descriptor interface 0 at 64 of 65: c0
+usb-probe: result 4 items ok 32
+usb-probe: result 4 main_items ok Collection { collection_type: 1, usage: Some(Usage { page: 1, id: 6 }) }
+usb-probe: result 4 main_items ok Field(ReportField { kind: Input, flags: 2, report_id: None, report_size_bits: 1, report_count: 8, logical_minimum: 0, logical_maximum: 1, physical_minimum: 0, physical_maximum: 0, unit_exponent: 0, unit: 0, local_items: [25, 224, 41, 231, 21, 0, 37, 1, 117, 1, 149, 8], usage_page: 7, usage_count: 8 })
+usb-probe: result 4 main_items ok Field(ReportField { kind: Input, flags: 1, report_id: None, report_size_bits: 8, report_count: 1, logical_minimum: 0, logical_maximum: 1, physical_minimum: 0, physical_maximum: 0, unit_exponent: 0, unit: 0, local_items: [], usage_page: 7, usage_count: 0 })
+usb-probe: result 4 main_items ok Field(ReportField { kind: Output, flags: 2, report_id: None, report_size_bits: 1, report_count: 5, logical_minimum: 0, logical_maximum: 1, physical_minimum: 0, physical_maximum: 0, unit_exponent: 0, unit: 0, local_items: [25, 1, 41, 5], usage_page: 8, usage_count: 5 })
+usb-probe: result 4 main_items ok Field(ReportField { kind: Output, flags: 1, report_id: None, report_size_bits: 3, report_count: 1, logical_minimum: 0, logical_maximum: 1, physical_minimum: 0, physical_maximum: 0, unit_exponent: 0, unit: 0, local_items: [], usage_page: 8, usage_count: 0 })
+usb-probe: result 4 main_items ok Field(ReportField { kind: Input, flags: 0, report_id: None, report_size_bits: 8, report_count: 6, logical_minimum: 0, logical_maximum: 255, physical_minimum: 0, physical_maximum: 0, unit_exponent: 0, unit: 0, local_items: [25, 0, 42, 255, 0], usage_page: 7, usage_count: 256 })
+usb-probe: result 4 main_items ok EndCollection
+usb-probe: exchange 4 boot_keyboard set_protocol Ok(())
+usb-probe: exchange 4 boot_keyboard set_idle Ok(())
+usb-probe: exchange 4 boot_keyboard window open: use it now, for ten seconds
+usb-probe: bytes 4 boot-report at 0 of 8: 00 00 19 00 00 00 00 00
+usb-probe: result 4 BootReport ok BootReport { modifiers: 0, keys: [25, 0, 0, 0, 0, 0] }
+usb-probe: result 4 changes KeyChange { usage: 25, action: Press }
+usb-probe: bytes 4 boot-report at 0 of 8: 00 00 19 0d 00 00 00 00
+usb-probe: result 4 BootReport ok BootReport { modifiers: 0, keys: [25, 13, 0, 0, 0, 0] }
+usb-probe: result 4 changes KeyChange { usage: 13, action: Press }
+usb-probe: bytes 4 boot-report at 0 of 8: 00 00 19 0d 1b 00 00 00
+usb-probe: result 4 BootReport ok BootReport { modifiers: 0, keys: [25, 13, 27, 0, 0, 0] }
+usb-probe: result 4 changes KeyChange { usage: 27, action: Press }
+usb-probe: bytes 4 boot-report at 0 of 8: 02 00 0d 1b 00 00 00 00
+usb-probe: result 4 BootReport ok BootReport { modifiers: 2, keys: [13, 27, 0, 0, 0, 0] }
+usb-probe: result 4 changes KeyChange { usage: 225, action: Press }
+usb-probe: result 4 changes KeyChange { usage: 25, action: Release }
+usb-probe: bytes 4 boot-report at 0 of 8: 02 00 0d 0b 36 00 00 00
+usb-probe: result 4 BootReport ok BootReport { modifiers: 2, keys: [13, 11, 54, 0, 0, 0] }
+usb-probe: result 4 changes KeyChange { usage: 27, action: Release }
+usb-probe: result 4 changes KeyChange { usage: 11, action: Press }
+usb-probe: result 4 changes KeyChange { usage: 54, action: Press }
+usb-probe: bytes 4 boot-report at 0 of 8: 00 00 0b 0a 00 00 00 00
+usb-probe: result 4 BootReport ok BootReport { modifiers: 0, keys: [11, 10, 0, 0, 0, 0] }
+usb-probe: result 4 changes KeyChange { usage: 225, action: Release }
+usb-probe: result 4 changes KeyChange { usage: 13, action: Release }
+usb-probe: result 4 changes KeyChange { usage: 54, action: Release }
+usb-probe: result 4 changes KeyChange { usage: 10, action: Press }
+usb-probe: bytes 4 boot-report at 0 of 8: 00 00 0a 00 00 00 00 00
+usb-probe: result 4 BootReport ok BootReport { modifiers: 0, keys: [10, 0, 0, 0, 0, 0] }
+usb-probe: result 4 changes KeyChange { usage: 11, action: Release }
+usb-probe: bytes 4 boot-report at 0 of 8: 00 00 16 0d 0b 07 00 00
+usb-probe: result 4 BootReport ok BootReport { modifiers: 0, keys: [22, 13, 11, 7, 0, 0] }
+usb-probe: result 4 changes KeyChange { usage: 10, action: Release }
+usb-probe: result 4 changes KeyChange { usage: 22, action: Press }
+usb-probe: result 4 changes KeyChange { usage: 13, action: Press }
+usb-probe: result 4 changes KeyChange { usage: 11, action: Press }
+usb-probe: result 4 changes KeyChange { usage: 7, action: Press }
+usb-probe: bytes 4 boot-report at 0 of 8: 00 00 0d 0b 07 00 00 00
+usb-probe: result 4 BootReport ok BootReport { modifiers: 0, keys: [13, 11, 7, 0, 0, 0] }
+usb-probe: result 4 changes KeyChange { usage: 22, action: Release }
+usb-probe: bytes 4 boot-report at 0 of 8: 00 00 0b 05 09 00 00 00
+usb-probe: result 4 BootReport ok BootReport { modifiers: 0, keys: [11, 5, 9, 0, 0, 0] }
+usb-probe: result 4 changes KeyChange { usage: 13, action: Release }
+usb-probe: result 4 changes KeyChange { usage: 7, action: Release }
+usb-probe: result 4 changes KeyChange { usage: 5, action: Press }
+usb-probe: result 4 changes KeyChange { usage: 9, action: Press }
+usb-probe: bytes 4 boot-report at 0 of 8: 00 00 16 04 00 00 00 00
+usb-probe: result 4 BootReport ok BootReport { modifiers: 0, keys: [22, 4, 0, 0, 0, 0] }
+usb-probe: result 4 changes KeyChange { usage: 11, action: Release }
+usb-probe: result 4 changes KeyChange { usage: 5, action: Release }
+usb-probe: result 4 changes KeyChange { usage: 9, action: Release }
+usb-probe: result 4 changes KeyChange { usage: 22, action: Press }
+usb-probe: result 4 changes KeyChange { usage: 4, action: Press }
+usb-probe: bytes 4 boot-report at 0 of 8: 00 00 16 36 07 10 00 00
+usb-probe: result 4 BootReport ok BootReport { modifiers: 0, keys: [22, 54, 7, 16, 0, 0] }
+usb-probe: result 4 changes KeyChange { usage: 4, action: Release }
+usb-probe: result 4 changes KeyChange { usage: 54, action: Press }
+usb-probe: result 4 changes KeyChange { usage: 7, action: Press }
+usb-probe: result 4 changes KeyChange { usage: 16, action: Press }
+usb-probe: bytes 4 boot-report at 0 of 8: 00 00 10 11 00 00 00 00
+usb-probe: result 4 BootReport ok BootReport { modifiers: 0, keys: [16, 17, 0, 0, 0, 0] }
+usb-probe: result 4 changes KeyChange { usage: 22, action: Release }
+usb-probe: result 4 changes KeyChange { usage: 54, action: Release }
+usb-probe: result 4 changes KeyChange { usage: 7, action: Release }
+usb-probe: result 4 changes KeyChange { usage: 17, action: Press }
+usb-probe: bytes 4 boot-report at 0 of 8: 00 00 06 05 19 00 00 00
+usb-probe: result 4 BootReport ok BootReport { modifiers: 0, keys: [6, 5, 25, 0, 0, 0] }
+usb-probe: result 4 changes KeyChange { usage: 16, action: Release }
+usb-probe: result 4 changes KeyChange { usage: 17, action: Release }
+usb-probe: result 4 changes KeyChange { usage: 6, action: Press }
+usb-probe: result 4 changes KeyChange { usage: 5, action: Press }
+usb-probe: result 4 changes KeyChange { usage: 25, action: Press }
+usb-probe: bytes 4 boot-report at 0 of 8: 00 00 16 36 04 00 00 00
+usb-probe: result 4 BootReport ok BootReport { modifiers: 0, keys: [22, 54, 4, 0, 0, 0] }
+usb-probe: result 4 changes KeyChange { usage: 6, action: Release }
+usb-probe: result 4 changes KeyChange { usage: 5, action: Release }
+usb-probe: result 4 changes KeyChange { usage: 25, action: Release }
+usb-probe: result 4 changes KeyChange { usage: 22, action: Press }
+usb-probe: result 4 changes KeyChange { usage: 54, action: Press }
+usb-probe: result 4 changes KeyChange { usage: 4, action: Press }
+usb-probe: bytes 4 boot-report at 0 of 8: 00 00 16 04 07 10 00 00
+usb-probe: result 4 BootReport ok BootReport { modifiers: 0, keys: [22, 4, 7, 16, 0, 0] }
+usb-probe: result 4 changes KeyChange { usage: 54, action: Release }
+usb-probe: result 4 changes KeyChange { usage: 7, action: Press }
+usb-probe: result 4 changes KeyChange { usage: 16, action: Press }
+usb-probe: bytes 4 boot-report at 0 of 8: 00 00 16 07 0a 00 00 00
+usb-probe: result 4 BootReport ok BootReport { modifiers: 0, keys: [22, 7, 10, 0, 0, 0] }
+usb-probe: result 4 changes KeyChange { usage: 4, action: Release }
+usb-probe: result 4 changes KeyChange { usage: 16, action: Release }
+usb-probe: result 4 changes KeyChange { usage: 10, action: Press }
+usb-probe: bytes 4 boot-report at 0 of 8: 00 00 09 19 00 00 00 00
+usb-probe: result 4 BootReport ok BootReport { modifiers: 0, keys: [9, 25, 0, 0, 0, 0] }
+usb-probe: result 4 changes KeyChange { usage: 22, action: Release }
+usb-probe: result 4 changes KeyChange { usage: 7, action: Release }
+usb-probe: result 4 changes KeyChange { usage: 10, action: Release }
+usb-probe: result 4 changes KeyChange { usage: 9, action: Press }
+usb-probe: result 4 changes KeyChange { usage: 25, action: Press }
+usb-probe: bytes 4 boot-report at 0 of 8: 00 00 00 00 00 00 00 00
+usb-probe: result 4 BootReport ok BootReport { modifiers: 0, keys: [0, 0, 0, 0, 0, 0] }
+usb-probe: result 4 changes KeyChange { usage: 9, action: Release }
+usb-probe: result 4 changes KeyChange { usage: 25, action: Release }
+usb-probe: bytes 4 boot-report at 0 of 8: 00 00 2c 00 00 00 00 00
+usb-probe: result 4 BootReport ok BootReport { modifiers: 0, keys: [44, 0, 0, 0, 0, 0] }
+usb-probe: result 4 changes KeyChange { usage: 44, action: Press }
+usb-probe: bytes 4 boot-report at 0 of 8: 00 00 2c 1b 00 00 00 00
+usb-probe: result 4 BootReport ok BootReport { modifiers: 0, keys: [44, 27, 0, 0, 0, 0] }
+usb-probe: result 4 changes KeyChange { usage: 27, action: Press }
+usb-probe: bytes 4 boot-report at 0 of 8: 00 00 2c 1b 1d 00 00 00
+usb-probe: result 4 BootReport ok BootReport { modifiers: 0, keys: [44, 27, 29, 0, 0, 0] }
+usb-probe: result 4 changes KeyChange { usage: 29, action: Press }
+usb-probe: bytes 4 boot-report at 0 of 8: 00 00 1b 1d 00 00 00 00
+usb-probe: result 4 BootReport ok BootReport { modifiers: 0, keys: [27, 29, 0, 0, 0, 0] }
+usb-probe: result 4 changes KeyChange { usage: 44, action: Release }
+usb-probe: bytes 4 boot-report at 0 of 8: 00 00 1b 1d 06 00 00 00
+usb-probe: result 4 BootReport ok BootReport { modifiers: 0, keys: [27, 29, 6, 0, 0, 0] }
+usb-probe: result 4 changes KeyChange { usage: 6, action: Press }
+usb-probe: bytes 4 boot-report at 0 of 8: 00 00 1b 06 2c 00 00 00
+usb-probe: result 4 BootReport ok BootReport { modifiers: 0, keys: [27, 6, 44, 0, 0, 0] }
+usb-probe: result 4 changes KeyChange { usage: 29, action: Release }
+usb-probe: result 4 changes KeyChange { usage: 44, action: Press }
+usb-probe: bytes 4 boot-report at 0 of 8: 00 00 06 2c 00 00 00 00
+usb-probe: result 4 BootReport ok BootReport { modifiers: 0, keys: [6, 44, 0, 0, 0, 0] }
+usb-probe: result 4 changes KeyChange { usage: 27, action: Release }
+usb-probe: bytes 4 boot-report at 0 of 8: 00 00 2c 00 00 00 00 00
+usb-probe: result 4 BootReport ok BootReport { modifiers: 0, keys: [44, 0, 0, 0, 0, 0] }
+usb-probe: result 4 changes KeyChange { usage: 6, action: Release }
+usb-probe: bytes 4 boot-report at 0 of 8: 00 00 00 00 00 00 00 00
+usb-probe: result 4 BootReport ok BootReport { modifiers: 0, keys: [0, 0, 0, 0, 0, 0] }
+usb-probe: result 4 changes KeyChange { usage: 44, action: Release }
+usb-probe: bytes 4 boot-report at 0 of 8: 00 00 0d 00 00 00 00 00
+usb-probe: result 4 BootReport ok BootReport { modifiers: 0, keys: [13, 0, 0, 0, 0, 0] }
+usb-probe: result 4 changes KeyChange { usage: 13, action: Press }
+usb-probe: bytes 4 boot-report at 0 of 8: 00 00 0d 0b 00 00 00 00
+usb-probe: result 4 BootReport ok BootReport { modifiers: 0, keys: [13, 11, 0, 0, 0, 0] }
+usb-probe: result 4 changes KeyChange { usage: 11, action: Press }
+usb-probe: bytes 4 boot-report at 0 of 8: 00 00 0b 00 00 00 00 00
+usb-probe: result 4 BootReport ok BootReport { modifiers: 0, keys: [11, 0, 0, 0, 0, 0] }
+usb-probe: result 4 changes KeyChange { usage: 13, action: Release }
+usb-probe: bytes 4 boot-report at 0 of 8: 00 00 0b 1a 00 00 00 00
+usb-probe: result 4 BootReport ok BootReport { modifiers: 0, keys: [11, 26, 0, 0, 0, 0] }
+usb-probe: result 4 changes KeyChange { usage: 26, action: Press }
+usb-probe: exchange 4 boot_keyboard window closed reports 32
+usb-probe: root-port 7 status 0x000206e1
+usb-probe: device 7 speed high speed controller-port 7
+usb-probe: slot 7 3
+usb-probe: bytes 7 device-first-bytes at 0 of 8: 12 01 00 02 00 00 00 40
+usb-probe: address 7 3 control-packet 64
+usb-probe: bytes 7 device at 0 of 18: 12 01 00 02 00 00 00 40 30 09 45 65 00 01 01 02 03 01
+usb-probe: bytes 7 configuration-header 0 at 0 of 9: 09 02 20 00 01 01 00 80 64
+usb-probe: bytes 7 configuration 0 at 0 of 32: 09 02 20 00 01 01 00 80 64 09 04 00 00 02 08 06 50 00 07 05 81 02 00 02 00 07 05 02 02 00 02 00
+usb-probe: bytes 7 languages at 0 of 4: 04 03 09 04
+usb-probe: string 7 manufacturer index 1 length 18 "Kingston"
+usb-probe: string 7 product index 2 length 20 "DT 101 G2"
+usb-probe: string 7 serial-number index 3 length 50 withheld
+usb-probe: enumeration 7 ok EnumeratedDevice { bus_address: BusAddress(3), control_maximum_packet_size_bytes: 64, device_descriptor: DeviceDescriptor { usb_release_binary_coded_decimal: 512, class: 0, subclass: 0, protocol: 0, control_packet_size_code: 64, vendor: 2352, product: 25925, device_release_binary_coded_decimal: 256, manufacturer_string_index: 1, product_string_index: 2, serial_number_string_index: 3, configurations: 1 }, configuration_header: ConfigurationHeader { total_length: 32, interfaces: 1, value: 1, attributes: 128, maximum_power_code: 100 }, language: Some(1033) }
+usb-probe: result 7 configuration 0 find_boot_keyboard refused NoBootKeyboard
+usb-probe: result 7 configuration 0 find_boot_mouse refused NoBootMouse
+usb-probe: result 7 configuration 0 find_mass_storage ok MassStorage { configuration: 1, interface: 0, subclass: 6, bulk_in_endpoint: 129, bulk_in_maximum_packet_size_bytes: 512, bulk_out_endpoint: 2, bulk_out_maximum_packet_size_bytes: 512 }
+usb-probe: result 7 configuration 0 find_human_interface_device refused NoHumanInterfaceDevice
+usb-probe: result 7 configuration 0 find_abstract_control_model refused NoAbstractControlModel
+usb-probe: result 7 configuration 0 find_hub refused NoHub
+usb-probe: exchange 7 mass_storage waited 0 us
+usb-probe: exchange 7 mass_storage get_max_lun Ok(LogicalUnit(0))
+usb-probe: bytes 7 inquiry at 0 of 36: 00 80 04 02 1f 00 00 00 4b 69 6e 67 73 74 6f 6e 44 54 20 31 30 31 20 47 32 20 20 20 20 20 20 20
+usb-probe: bytes 7 inquiry at 32 of 36: 50 4d 41 50
+usb-probe: exchange 7 mass_storage inquiry peripheral 0x00 vendor "Kingston" product "DT 101 G2       " revision "PMAP"
+usb-probe: exchange 7 mass_storage inquiry ended Passed
+usb-probe: root-port 9 status 0x000206e1
+usb-probe: device 9 speed full speed controller-port 9
+usb-probe: slot 9 4
+usb-probe: bytes 9 device-first-bytes at 0 of 8: 12 01 00 02 e0 01 01 40
+usb-probe: address 9 4 control-packet 64
+usb-probe: bytes 9 device at 0 of 18: 12 01 00 02 e0 01 01 40 87 80 2b 0a 10 00 00 00 00 01
+usb-probe: bytes 9 configuration-header 0 at 0 of 9: 09 02 b1 00 02 01 00 e0 32
+usb-probe: bytes 9 configuration 0 at 0 of 177: 09 02 b1 00 02 01 00 e0 32 09 04 00 00 03 e0 01 01 00 07 05 81 03 40 00 01 07 05 02 02 40 00 01
+usb-probe: bytes 9 configuration 0 at 32 of 177: 07 05 82 02 40 00 01 09 04 01 00 02 e0 01 01 00 07 05 03 01 00 00 01 07 05 83 01 00 00 01 09 04
+usb-probe: bytes 9 configuration 0 at 64 of 177: 01 01 02 e0 01 01 00 07 05 03 01 09 00 01 07 05 83 01 09 00 01 09 04 01 02 02 e0 01 01 00 07 05
+usb-probe: bytes 9 configuration 0 at 96 of 177: 03 01 11 00 01 07 05 83 01 11 00 01 09 04 01 03 02 e0 01 01 00 07 05 03 01 19 00 01 07 05 83 01
+usb-probe: bytes 9 configuration 0 at 128 of 177: 19 00 01 09 04 01 04 02 e0 01 01 00 07 05 03 01 21 00 01 07 05 83 01 21 00 01 09 04 01 05 02 e0
+usb-probe: bytes 9 configuration 0 at 160 of 177: 01 01 00 07 05 03 01 31 00 01 07 05 83 01 31 00 01
+usb-probe: bytes 9 languages at 0 of 4: 04 03 09 04
+usb-probe: enumeration 9 ok EnumeratedDevice { bus_address: BusAddress(4), control_maximum_packet_size_bytes: 64, device_descriptor: DeviceDescriptor { usb_release_binary_coded_decimal: 512, class: 224, subclass: 1, protocol: 1, control_packet_size_code: 64, vendor: 32903, product: 2603, device_release_binary_coded_decimal: 16, manufacturer_string_index: 0, product_string_index: 0, serial_number_string_index: 0, configurations: 1 }, configuration_header: ConfigurationHeader { total_length: 177, interfaces: 2, value: 1, attributes: 224, maximum_power_code: 50 }, language: Some(1033) }
+usb-probe: result 9 configuration 0 find_boot_keyboard refused NoBootKeyboard
+usb-probe: result 9 configuration 0 find_boot_mouse refused NoBootMouse
+usb-probe: result 9 configuration 0 find_mass_storage refused NoBulkOnlyInterface
+usb-probe: result 9 configuration 0 find_human_interface_device refused NoHumanInterfaceDevice
+usb-probe: result 9 configuration 0 find_abstract_control_model refused NoAbstractControlModel
+usb-probe: result 9 configuration 0 find_hub refused NoHub
+usb-probe: end
+xhci-probe: at report   USBSTS=0x00000019 IMAN=0x00000003 ERDP=0x0040a790
+xhci-probe: at report   port  1 PORTSC=0x000006e1 CCS=1 PED=0 PP=1 PLS=7 speed=1 CSC=0 PRC=0 PLC=0
+xhci-probe: at report   port  2 PORTSC=0x000002a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=0 PRC=0 PLC=0
+xhci-probe: at report   port  3 PORTSC=0x000002a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=0 PRC=0 PLC=0
+xhci-probe: at report   port  4 PORTSC=0x00000ae1 CCS=1 PED=0 PP=1 PLS=7 speed=2 CSC=0 PRC=0 PLC=0
+xhci-probe: at report   port  5 PORTSC=0x000002a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=0 PRC=0 PLC=0
+xhci-probe: at report   port  6 PORTSC=0x000002a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=0 PRC=0 PLC=0
+xhci-probe: at report   port  7 PORTSC=0x000006e1 CCS=1 PED=0 PP=1 PLS=7 speed=1 CSC=0 PRC=0 PLC=0
+xhci-probe: at report   port  8 PORTSC=0x000002a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=0 PRC=0 PLC=0
+xhci-probe: at report   port  9 PORTSC=0x000006e1 CCS=1 PED=0 PP=1 PLS=7 speed=1 CSC=0 PRC=0 PLC=0
+xhci-probe: at report   port 10 PORTSC=0x000002a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=0 PRC=0 PLC=0
+xhci-probe: at report   port 11 PORTSC=0x000002a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=0 PRC=0 PLC=0
+xhci-probe: at report   port 12 PORTSC=0x000002a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=0 PRC=0 PLC=0
+xhci-probe: at report   port 13 PORTSC=0x000002a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=0 PRC=0 PLC=0
+xhci-probe: at report   port 14 PORTSC=0x000002a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=0 PRC=0 PLC=0
+xhci-probe: at report   port 15 PORTSC=0x000002a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=0 PRC=0 PLC=0
+xhci-probe: at report   port 16 PORTSC=0x000002a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=0 PRC=0 PLC=0
+xhci-probe: at report   port 17 PORTSC=0x000802a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=0 PRC=0 PLC=0
+xhci-probe: at report   port 18 PORTSC=0x000802a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=0 PRC=0 PLC=0
+xhci-probe: at report   port 19 PORTSC=0x000802a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=0 PRC=0 PLC=0
+xhci-probe: at report   port 20 PORTSC=0x000802a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=0 PRC=0 PLC=0
+xhci-probe: at report   port 21 PORTSC=0x000802a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=0 PRC=0 PLC=0
+xhci-probe: at report   port 22 PORTSC=0x000802a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=0 PRC=0 PLC=0
+xhci-probe: at report   port 23 PORTSC=0x000802a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=0 PRC=0 PLC=0
+xhci-probe: at report   port 24 PORTSC=0x000802a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=0 PRC=0 PLC=0
+xhci-probe: at report   port 25 PORTSC=0x000802a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=0 PRC=0 PLC=0
+xhci-probe: at report   port 26 PORTSC=0x000802a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=0 PRC=0 PLC=0
+xhci-probe: at report   4 of 26 connected
+xhci-probe: +1ms        USBSTS=0x00000019 IMAN=0x00000003 ERDP=0x0040a790
+xhci-probe: +1ms        4 of 26 connected
+xhci-probe: +10ms       USBSTS=0x00000019 IMAN=0x00000003 ERDP=0x0040a790
+xhci-probe: +10ms       4 of 26 connected
+xhci-probe: +50ms       USBSTS=0x00000019 IMAN=0x00000003 ERDP=0x0040a790
+xhci-probe: +50ms       4 of 26 connected
+xhci-probe: +100ms      USBSTS=0x00000019 IMAN=0x00000003 ERDP=0x0040a790
+xhci-probe: +100ms      4 of 26 connected
+xhci-probe: +250ms      USBSTS=0x00000019 IMAN=0x00000003 ERDP=0x0040a790
+xhci-probe: +250ms      4 of 26 connected
+xhci-probe: +500ms      USBSTS=0x00000019 IMAN=0x00000003 ERDP=0x0040a790
+xhci-probe: +500ms      port  4 PORTSC=0x000006e1 CCS=1 PED=0 PP=1 PLS=7 speed=1 CSC=0 PRC=0 PLC=0
+xhci-probe: +500ms      4 of 26 connected
+xhci-probe: +1000ms     USBSTS=0x00000019 IMAN=0x00000003 ERDP=0x0040a790
+xhci-probe: +1000ms     port  4 PORTSC=0x00000ae1 CCS=1 PED=0 PP=1 PLS=7 speed=2 CSC=0 PRC=0 PLC=0
+xhci-probe: +1000ms     4 of 26 connected
+xhci-probe: +2000ms     USBSTS=0x00000019 IMAN=0x00000003 ERDP=0x0040a790
+xhci-probe: +2000ms     4 of 26 connected
+xhci-probe: +5000ms     USBSTS=0x00000019 IMAN=0x00000003 ERDP=0x0040a790
+xhci-probe: +5000ms     port  4 PORTSC=0x000006e1 CCS=1 PED=0 PP=1 PLS=7 speed=1 CSC=0 PRC=0 PLC=0
+xhci-probe: +5000ms     4 of 26 connected
+  screen    : handed to a userspace terminal; the kernel writes the UART alone
+  screen    : 3840x2116 pixels of it at scale 2 served by framebuffer_driver, a 137x40 terminal on it
+  e1000e: pass 1 of 3: initialize_physical_layer_device_workarounds
+  e1000e: ManagementEngineUltraLowPowerExit { cleared: true }
+  e1000e: PhysicalLayerDeviceReached { at: Directly, id: 0x015400a0 }
+  e1000e: pass 2 of 3: global_reset
+  capability slots: 10 of 64 at peak
+  e1000e: LocalAreaNetworkConnectedDeviceConfigured { pairs: 22 }
+  e1000e: pass 3 of 3: initialize_hardware
+  e1000e: the three passes returned
+  e1000e: LatencyToleranceReported { encoded: 0x0000, high_water_mark_kibibytes: 0 }
+  e1000e: LatencyToleranceReported { encoded: 0x0000, high_water_mark_kibibytes: 0 }
+  e1000e: LatencyToleranceReported { encoded: 0x0000, high_water_mark_kibibytes: 0 }
+  e1000e: LatencyToleranceReported { encoded: 0x0000, high_water_mark_kibibytes: 0 }
+  e1000e: LatencyToleranceReported { encoded: 0x0000, high_water_mark_kibibytes: 0 }
+  e1000e: LatencyToleranceReported { encoded: 0x0000, high_water_mark_kibibytes: 0 }
+  e1000e: LatencyToleranceReported { encoded: 0x0000, high_water_mark_kibibytes: 0 }
+  e1000e: LatencyToleranceReported { encoded: 0x0000, high_water_mark_kibibytes: 0 }
+  e1000e: LatencyToleranceReported { encoded: 0x0000, high_water_mark_kibibytes: 0 }
+  e1000e: LatencyToleranceReported { encoded: 0x0000, high_water_mark_kibibytes: 0 }
+  e1000e: link check: Checked(Down)
+  network     : NONE. The e1000e (I219-LM5 (SPT)) has no link, so the kernel started no stack on it
+  capability slots: 16 of 64 at peak
+  progenitor budget: 3334144 pages of 4143995 free (longest run 3334144, kernel keeps 4128)
+  capability slots: 17 of 64 at peak
+  progenitor stack: 28776 of 61440 bytes at peak, 32664 spare
+  capability slots: 23 of 64 at peak
+  capability slots: 19 of 64 at peak
+
+  user thread 14 killed: vector 14 (page fault)
+
+  user thread 14 killed: vector 14 (page fault)
+    rip 0x0000000060000032   addr 0xffffffff82263040   u s  e r rirpsp  0x0x00000000000000060700f0fe0f03f290     a eddrrr  00xx0f0ff0f00ff0f05f82
+2  6 30 c4r0 3  r uosote r 0rx1s0p 0024xd00000000
+00  07  f fe wfaf9l0k  e  ndesrr:  O0tx0he0r00H0al00f5
+
+  the kernel is fine.
+
+  user thread 8589934606 killed: vector 14 (page fault)
+    rip 0x0000000060000032   addr 0x0000000000a50000   user rsp 0x000000007ffeff90   err 0x00000004
+    cr3 root 0x100293000
+      level 0: ta b  l ec 0r3x1 r0o0o29t3 00x001 00(a2l4dl0oc00ate
+d) [0] = 0x0000000100296027
+      level 1: table 0x100 2 96  0 00 l e(avelllo c1:at etad)b le[ 0]0 x1=0 002x90060000000 (01a0ll0o2aca1t00e7d)
+ [  0]    =  0lex0v0el00 02:0 01ta0b02lae 1000x170
+02a1000 (allocated) [5] = 0x0000000000000000
+      walk ends: NotPresent
+  the kernel is fine.
+
+  user thread 12884901902 killed: vector 14 (page fault)
+         r wipa lk0 x0en00d0s:0 00No0t60P0re0s00en3t2 
+  addr 0x0000000000a50000   user rsp 0x000000007ffeff90   err 0x  0 00 0ri0p00 40x0
+0  0 00 0cr0036 0ro0o00t 0032x 10 0 a2d93d0r 000x0
+0 0  0 00 0 l0e00vael5 0000:0 t a  blues er0 x1r0s0p 209x30000000 (0a00ll0o7fcfaeteffd9) 0[  0]  e=rr  0x00x000000000000104002
+96027
+      level 1: table 0x100296000 (allocated) [0] = 0x00000001002a1007
+      level 2: table 0x1002a1000 (allocated) [5] = 0x0000000000000000
+      walk ends: NotPresent
+  the kernel is fine.
+
+  user thread 17179 86  9 19 8 l keivellle 0d::  tvaecblteor  0x114 0(02p9ag30e0 f0 a(ulatll)oc
+ at  e dr) ip[0 ]0x 0= 0000x000000000600001000002329 60 2 a7d
+dr 0x0000000000a50000   user rsp 0x000000007ffeff90   err 0x00000004
+    cr3 root 0x100293000
+      level 0: table 0x100293000 (allocated) [0] = 0x000000010 0  2 96ri0p27 0x
+0 0  00 0  0l00ev6e00l 0100:3 t2 a bl aed 0dxr 1000x020960000000 00(0al0al5oc0a00te0 d )  u[s0e]r  = rs0px0 00x00000000010000020a7f10f0ef7f
+9 0       er rle v0xel0 0020: 00ta0b4le
+ 0x1002a1000 (allocated) [5] = 0x0000000000000000
+      walk ends: NotPresent
+  the kernel is fine.
+  progenitor stack: 35768 of 61440 bytes at peak, 25672 spare
+      level 1: table 0x100296000 (allocated) [0] = 0x00000001002a1007
+progenitor: construction budget dropped; retype answers NoSuchSlot
+progenitor: root region 3334144 pages, remainder pool 1665416 pages held, growth margin 103 pages kept; nothing stranded
+progenitor: session ceilings: console 1665794 pages, of a 3331210-page pool
+nife self-test subject: thread 14, which the userspace check kills on purpose
+  self-test       : userspace  ok      a program at user level read 0xffffffff82263040: killed, and the kernel survived
+  self-test       : budget     ok      a process mapped 23 pages of a 24-page region; free frames 809843 -> 809843
+nife self-test subject: thread 8589934606, which the supervised check kills on purpose
+  self-test       : supervised ok      thread 0x20000000e read 0xa50000; its supervisor received event 1 tid 0x20000000e pc 0x60000032 (in its code) addr 0xa50000, and reaped it
+nife self-test subject: thread 12884901902, which the teardown check kills on purpose
+nife self-test subject: thread 17179869198, which the teardown check kills on purpose
+  self-test       : teardown   ok      two rounds of a supervised child spawned, faulted and reaped: the first cost 0 frame(s), the second 0
+  self-test       : block_device absent  no virtio block device on this machine, over MMIO or PCIe
+  self-test       : clock      absent  no JH7110 on this architecture
+  self-test       : true_random_number_generator absent  no JH7110 on this architecture
+  self-test       : entropy    ok      the CPU's seed instruction served 32+32 bytes to a client, first 1f89f1f2.., the two draws differ: true
+nife self-test: v1 12 of 15 passed, 3 absent: block_device clock true_random_number_generator
+progenitor: every program measured against the archive table
+progenitor: entropy service up; built on the CPU's seed instruction
+progenitor: the boot information page names the CPU's seed instruction, RDSEED
+supervision: root_supervisor dropped its construction budget; retype answers NoSuchSlot
+nife capability shell
+supervision: the clock service is ready
+nife capability shell. naming a resource in a command IS granting it.
+commands: help, echo <text>, caps [command], time <command>, xargs <command>,
+          cd, pwd, ls, mkdir, touch, apropos <word>, rm, wc, mdr, <prog> [--mem N] [arg]
+          and the operators  >  >>  <  |
+          'quote a whole word'   and   ;  &&  ||   with  echo $?  for the status
+$ 

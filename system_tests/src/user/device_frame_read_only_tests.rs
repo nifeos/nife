@@ -44,7 +44,11 @@ const SENTINEL: u64 = 0x1181_0000_5eed_0001;
 /// The word at the start of `page`, read through the direct map.
 fn word(page: u64) -> u64 {
     // SAFETY: `page` is a frame retyped for this test; the direct map names it.
-    unsafe { core::ptr::read_volatile(mmu::phys_to_virt(page) as *const u64) }
+    unsafe {
+        core::ptr::read_volatile(
+            mmu::phys_to_virt(PhysicalMemoryAddress::new(page)).get() as *const u64
+        )
+    }
 }
 
 /// `mmu::translate_at`'s flags at [`VA`] in `root` are device-typed, read-only and name `page`.
@@ -138,7 +142,7 @@ fn a_write_through_a_read_only_device_page_faults() {
     lay_out(region, name, READER_STUB, false);
     let page = crate::memory_region::retype_page(region).expect("no frame");
     // SAFETY: as `word`; nothing maps the frame yet.
-    unsafe { core::ptr::write_volatile(mmu::phys_to_virt(page.get()) as *mut u64, SENTINEL) };
+    unsafe { core::ptr::write_volatile(mmu::phys_to_virt(page).get() as *mut u64, SENTINEL) };
     let space = sched::grant(address_space_capability(name, INTERFACE_RIGHTS)).expect("grant");
     let given = sched::grant(address_space_capability(name, Rights::WRITE)).expect("grant");
     let reader = sched::grant(device_frame_capability(page.get(), Rights::READ)).expect("grant");

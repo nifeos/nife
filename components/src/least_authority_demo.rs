@@ -99,7 +99,7 @@ moho_abi::carry_interfaces!(&[
     },
 ]);
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 /// The `least_authority_demo`'s entry. `START` (milestone 19e) hands it three registers: `x0` is unused here (a
 /// standalone binary needs no role selector), the input `n` arrives in `x1`, `x2` is unused.

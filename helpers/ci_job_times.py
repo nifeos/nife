@@ -105,8 +105,8 @@ job that deserves a look. Closing on one run would flap: the same job on the sam
 about 30% across hosted runners (helpers/verify_times.py measured 455 to 801 seconds for one crate on
 2026-10-06). Three in a row under the line is the hysteresis.
 
-The issue reaches a session through `needs-maintainer` (the `budget` cause in
-helpers/needs-maintainer.jq), as calef ruled on 2026-10-06 (UTC).
+The issue reaches a session through `needs-orchestrator` (the `budget` cause in
+helpers/needs-orchestrator.jq), as calef ruled on 2026-10-06 (UTC).
 
 # BUGS
 
@@ -156,8 +156,8 @@ CHART = "ci-jobs.svg"
 # The smallest daily median an item row is kept at (see the docstring's per-item rows).
 ITEM_FLOOR_MS = 1000
 KIND_ORDER = {"job": 0, "step": 1}
-# The issue's label. helpers/needs-maintainer.jq's `nm_budget_label` and helpers/merge-drain.sh's
-# `NM_BUDGET_LABEL` hold the same string; helpers/needs-maintainer-selftest.sh checks all three.
+# The issue's label. helpers/needs-orchestrator.jq's `nm_budget_label` and helpers/merge-drain.sh's
+# `NM_BUDGET_LABEL` hold the same string; helpers/needs-orchestrator-selftest.sh checks all three.
 # The check sits there and not in this file's selftest (milestone 889 (the tree's gates stop
 # depending on the fleet tooling)): this file's selftest runs in script/lint, which reads no fleet
 # file, and the fleet's selftest may read a tree file.

@@ -6,7 +6,7 @@
 /// `user::supervised_child::code_page`. Panics when the region is spent or `code` does not fit one
 /// page.
 #[cfg(test)]
-pub(super) fn code_page(region: u64, code: &[u32]) -> u64 {
+pub(super) fn code_page(region: u64, code: &[u32]) -> memory_address_kinds::PhysicalMemoryAddress {
     super::supervised_child::code_page(region, code)
         .expect("no code frame, or the code does not fit a page")
 }

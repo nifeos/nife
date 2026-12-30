@@ -495,15 +495,24 @@ fn the_arguments_read_as_flags_and_a_bare_architecture() {
 fn base_packages_arguments_read_as_an_architecture_and_a_test_flag() {
     assert_eq!(
         parse_base_packages_arguments(vec!["aarch64".into()]).unwrap(),
-        ("aarch64".into(), false)
+        ("aarch64".into(), false, false)
     );
     assert_eq!(
         parse_base_packages_arguments(vec!["x86_64".into(), "--test".into()]).unwrap(),
-        ("x86_64".into(), true)
+        ("x86_64".into(), true, false)
     );
     assert_eq!(
         parse_base_packages_arguments(vec!["--test".into(), "riscv64".into()]).unwrap(),
-        ("riscv64".into(), true)
+        ("riscv64".into(), true, false)
+    );
+    assert_eq!(
+        parse_base_packages_arguments(vec!["x86_64".into(), "--release".into()]).unwrap(),
+        ("x86_64".into(), false, true)
+    );
+    assert_eq!(
+        parse_base_packages_arguments(vec!["x86_64".into(), "--test".into(), "--release".into()])
+            .unwrap(),
+        ("x86_64".into(), true, true)
     );
     assert_eq!(
         parse_base_packages_arguments(vec![]).unwrap_err(),
@@ -718,4 +727,396 @@ fn release_is_a_flag_of_the_composer() {
     let parsed = parse_arguments(vec!["x86_64".into(), "--release".into()]).unwrap();
     assert!(parsed.release);
     assert!(!parse_arguments(vec!["x86_64".into()]).unwrap().release);
+}
+
+/// A clean temporary directory for one test, creating it if missing.
+fn test_directory(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("nife-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+/// Write a multi-member package `name` for `version` and `architecture` into `dir`, returning its
+/// stem.
+fn write_multi_member_package(
+    dir: &Path,
+    name: &str,
+    version: &str,
+    architecture: &str,
+    members: &[(&str, &[u8])],
+) -> String {
+    let attributes = package_archive::Attributes {
+        name,
+        version,
+        architecture,
+    };
+    std::fs::create_dir_all(dir).unwrap();
+    let mut file = vec![0u8; package_archive::package_size(members)];
+    package_archive::write_package(&attributes, members, &mut file).unwrap();
+    let stem = format!("{name}-{version}-{architecture}");
+    std::fs::write(dir.join(format!("{stem}.nifepkg")), &file).unwrap();
+    stem
+}
+
+/// A catalog line for the package `stem` in `dir`, with the file's SHA-256.
+fn catalog_line(dir: &Path, stem: &str) -> String {
+    let bytes = std::fs::read(dir.join(format!("{stem}.nifepkg"))).unwrap();
+    let digest = crate::package::digest_label(&package_archive::sha256(&bytes));
+    format!("{stem} {digest}\n")
+}
+
+/// Boot bytes holding `kernel` and `archive` each as one contiguous run, with padding around them.
+fn boot_bytes_carrying(kernel: &[u8], archive: &[u8]) -> Vec<u8> {
+    let mut boot = vec![0x11u8; 16];
+    boot.extend_from_slice(kernel);
+    boot.extend_from_slice(&[0x22u8; 16]);
+    boot.extend_from_slice(archive);
+    boot.extend_from_slice(&[0x33u8; 16]);
+    boot
+}
+
+#[test]
+fn a_kernel_package_is_taken_from_the_directory_with_its_boot_file_on_x86_64() {
+    let dir = test_directory("5441-kernel-taken");
+    let definition = parse_definition(DEFINITION).unwrap();
+    let (kernel, archive) = sealed_pair::test_support::matched_pair();
+    let boot = boot_bytes_carrying(&kernel, &archive);
+
+    let packages = dir.join("packages");
+    let out = dir.join("out");
+    std::fs::create_dir_all(&out).unwrap();
+    let archive_path = out.join("initrd.img");
+    std::fs::write(&archive_path, &archive).unwrap();
+    let stem = write_multi_member_package(
+        &packages,
+        "kernel",
+        "0.1.0",
+        "x86_64",
+        &[
+            ("bin/kernel", &kernel),
+            ("BOOTX64.EFI", &boot),
+            ("doc/LICENSE-MIT", b"license"),
+        ],
+    );
+    let catalog = packages.join("catalog");
+    std::fs::write(&catalog, catalog_line(&packages, &stem)).unwrap();
+    place_kernel(
+        "x86_64",
+        &packages,
+        &catalog,
+        &definition,
+        &out,
+        &archive_path,
+    )
+    .unwrap();
+    assert_eq!(std::fs::read(out.join("kernel")).unwrap(), kernel);
+    assert_eq!(
+        std::fs::read(out.join("esp/EFI/BOOT/BOOTX64.EFI")).unwrap(),
+        boot
+    );
+
+    let packages = dir.join("packages-aarch64");
+    let out = dir.join("out-aarch64");
+    std::fs::create_dir_all(&out).unwrap();
+    let archive_path = out.join("initrd.img");
+    std::fs::write(&archive_path, &archive).unwrap();
+    let stem = write_multi_member_package(
+        &packages,
+        "kernel",
+        "0.1.0",
+        "aarch64",
+        &[("bin/kernel", &kernel), ("doc/LICENSE-MIT", b"license")],
+    );
+    let catalog = packages.join("catalog");
+    std::fs::write(&catalog, catalog_line(&packages, &stem)).unwrap();
+    place_kernel(
+        "aarch64",
+        &packages,
+        &catalog,
+        &definition,
+        &out,
+        &archive_path,
+    )
+    .unwrap();
+    assert_eq!(std::fs::read(out.join("kernel")).unwrap(), kernel);
+    assert!(!out.join("esp").exists());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_directory_without_a_kernel_package_is_refused() {
+    let dir = test_directory("5441-no-kernel");
+    let definition = parse_definition(DEFINITION).unwrap();
+    let packages = dir.join("packages");
+    let out = dir.join("out");
+    std::fs::create_dir_all(&packages).unwrap();
+    std::fs::create_dir_all(&out).unwrap();
+    let catalog = packages.join("catalog");
+    std::fs::write(&catalog, "").unwrap();
+    let archive_path = out.join("initrd.img");
+    std::fs::write(&archive_path, b"archive").unwrap();
+    let refusal = place_kernel(
+        "x86_64",
+        &packages,
+        &catalog,
+        &definition,
+        &out,
+        &archive_path,
+    )
+    .unwrap_err();
+    assert!(
+        refusal.contains("no archive for package `kernel`"),
+        "{refusal}"
+    );
+    assert!(!out.join("kernel").exists());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_kernel_packages_digest_is_checked_against_the_catalog() {
+    let dir = test_directory("5441-kernel-catalog");
+    let definition = parse_definition(DEFINITION).unwrap();
+    let packages = dir.join("packages");
+    let out = dir.join("out");
+    std::fs::create_dir_all(&out).unwrap();
+    let (kernel, archive) = sealed_pair::test_support::matched_pair();
+    let archive_path = out.join("initrd.img");
+    std::fs::write(&archive_path, &archive).unwrap();
+    let stem = write_multi_member_package(
+        &packages,
+        "kernel",
+        "0.1.0",
+        "aarch64",
+        &[("bin/kernel", &kernel)],
+    );
+    // The directory's own catalog vouches for the package; the one handed with `--catalog` does
+    // not.
+    std::fs::write(packages.join("catalog"), catalog_line(&packages, &stem)).unwrap();
+    let outside = dir.join("catalog");
+    std::fs::write(&outside, "").unwrap();
+    let refusal = place_kernel(
+        "aarch64",
+        &packages,
+        &outside,
+        &definition,
+        &out,
+        &archive_path,
+    )
+    .unwrap_err();
+    assert!(refusal.contains("lists no"), "{refusal}");
+    assert!(!out.join("kernel").exists());
+
+    let other = format!("sha256:{}", "0".repeat(64));
+    std::fs::write(&outside, format!("{stem} {other}\n")).unwrap();
+    let refusal = place_kernel(
+        "aarch64",
+        &packages,
+        &outside,
+        &definition,
+        &out,
+        &archive_path,
+    )
+    .unwrap_err();
+    assert!(refusal.contains("the catalog records"), "{refusal}");
+    assert!(!out.join("kernel").exists());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_x86_64_kernel_package_must_carry_the_boot_file() {
+    let dir = test_directory("5441-no-boot");
+    let definition = parse_definition(DEFINITION).unwrap();
+    let packages = dir.join("packages");
+    let out = dir.join("out");
+    std::fs::create_dir_all(&out).unwrap();
+    let (kernel, archive) = sealed_pair::test_support::matched_pair();
+    let archive_path = out.join("initrd.img");
+    std::fs::write(&archive_path, &archive).unwrap();
+    let stem = write_multi_member_package(
+        &packages,
+        "kernel",
+        "0.1.0",
+        "x86_64",
+        &[("bin/kernel", &kernel)],
+    );
+    let catalog = packages.join("catalog");
+    std::fs::write(&catalog, catalog_line(&packages, &stem)).unwrap();
+    let refusal = place_kernel(
+        "x86_64",
+        &packages,
+        &catalog,
+        &definition,
+        &out,
+        &archive_path,
+    )
+    .unwrap_err();
+    assert!(
+        refusal.contains("carries no `BOOTX64.EFI` member"),
+        "{refusal}"
+    );
+    assert!(!out.join("kernel").exists());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_kernel_package_without_its_kernel_member_is_refused() {
+    let dir = test_directory("5441-no-kernel-member");
+    let definition = parse_definition(DEFINITION).unwrap();
+    let packages = dir.join("packages");
+    let out = dir.join("out");
+    std::fs::create_dir_all(&out).unwrap();
+    let (kernel, archive) = sealed_pair::test_support::matched_pair();
+    let boot = boot_bytes_carrying(&kernel, &archive);
+    let archive_path = out.join("initrd.img");
+    std::fs::write(&archive_path, &archive).unwrap();
+    let stem = write_multi_member_package(
+        &packages,
+        "kernel",
+        "0.1.0",
+        "x86_64",
+        &[("BOOTX64.EFI", &boot)],
+    );
+    let catalog = packages.join("catalog");
+    std::fs::write(&catalog, catalog_line(&packages, &stem)).unwrap();
+    let refusal = place_kernel(
+        "x86_64",
+        &packages,
+        &catalog,
+        &definition,
+        &out,
+        &archive_path,
+    )
+    .unwrap_err();
+    assert!(
+        refusal.contains("carries no `bin/kernel` member"),
+        "{refusal}"
+    );
+    assert!(!out.join("kernel").exists());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_kernel_built_for_another_archive_is_refused() {
+    let dir = test_directory("5441-other-archive");
+    let definition = parse_definition(DEFINITION).unwrap();
+    let packages = dir.join("packages");
+    let out = dir.join("out");
+    std::fs::create_dir_all(&out).unwrap();
+    let (kernel, _) = sealed_pair::test_support::matched_pair();
+    let (_, other_archive) = sealed_pair::test_support::other_pair();
+    let archive_path = out.join("initrd.img");
+    std::fs::write(&archive_path, &other_archive).unwrap();
+    let stem = write_multi_member_package(
+        &packages,
+        "kernel",
+        "0.1.0",
+        "aarch64",
+        &[("bin/kernel", &kernel)],
+    );
+    let catalog = packages.join("catalog");
+    std::fs::write(&catalog, catalog_line(&packages, &stem)).unwrap();
+    let refusal = place_kernel(
+        "aarch64",
+        &packages,
+        &catalog,
+        &definition,
+        &out,
+        &archive_path,
+    )
+    .unwrap_err();
+    assert!(refusal.contains("was not built against"), "{refusal}");
+    assert!(!out.join("kernel").exists());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_bench_kernel_is_refused_in_a_kernel_package() {
+    let dir = test_directory("5441-bench-kernel");
+    let definition = parse_definition(DEFINITION).unwrap();
+    let packages = dir.join("packages");
+    let out = dir.join("out");
+    std::fs::create_dir_all(&out).unwrap();
+    let (mut kernel, archive) = sealed_pair::test_support::matched_pair();
+    kernel.extend_from_slice(
+        machine_discovery::unconfined_direct_memory_access::BENCH_BUILD_MARKER.as_bytes(),
+    );
+    let archive_path = out.join("initrd.img");
+    std::fs::write(&archive_path, &archive).unwrap();
+    let stem = write_multi_member_package(
+        &packages,
+        "kernel",
+        "0.1.0",
+        "aarch64",
+        &[("bin/kernel", &kernel)],
+    );
+    let catalog = packages.join("catalog");
+    std::fs::write(&catalog, catalog_line(&packages, &stem)).unwrap();
+    let refusal = place_kernel(
+        "aarch64",
+        &packages,
+        &catalog,
+        &definition,
+        &out,
+        &archive_path,
+    )
+    .unwrap_err();
+    assert!(refusal.contains("bench build"), "{refusal}");
+    assert!(!out.join("kernel").exists());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_boot_file_for_another_kernel_or_archive_is_refused() {
+    let dir = test_directory("5441-other-boot");
+    let definition = parse_definition(DEFINITION).unwrap();
+    let (kernel, archive) = sealed_pair::test_support::matched_pair();
+    for (case, boot) in [
+        ("no-archive", {
+            let mut boot = vec![0x11u8; 16];
+            boot.extend_from_slice(&kernel);
+            boot
+        }),
+        ("no-kernel", {
+            let mut boot = vec![0x11u8; 16];
+            boot.extend_from_slice(&archive);
+            boot
+        }),
+    ] {
+        let packages = dir.join(format!("packages-{case}"));
+        let out = dir.join(format!("out-{case}"));
+        std::fs::create_dir_all(&out).unwrap();
+        let archive_path = out.join("initrd.img");
+        std::fs::write(&archive_path, &archive).unwrap();
+        let stem = write_multi_member_package(
+            &packages,
+            "kernel",
+            "0.1.0",
+            "x86_64",
+            &[("bin/kernel", &kernel), ("BOOTX64.EFI", &boot)],
+        );
+        let catalog = packages.join("catalog");
+        std::fs::write(&catalog, catalog_line(&packages, &stem)).unwrap();
+        let refusal = place_kernel(
+            "x86_64",
+            &packages,
+            &catalog,
+            &definition,
+            &out,
+            &archive_path,
+        )
+        .unwrap_err();
+        assert!(refusal.contains(&stem), "{refusal}");
+        assert!(refusal.contains("BOOTX64.EFI"), "{refusal}");
+        assert!(!out.join("kernel").exists());
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_image_definition_does_not_list_the_kernel() {
+    let definition = read_definition(&workspace_root()).unwrap();
+    assert!(!definition.programs.iter().any(|p| p == "kernel"));
+    let owners = program_owners(&workspace_root(), false).unwrap();
+    assert_eq!(owners.get("kernel").map(String::as_str), Some("kernel"));
 }

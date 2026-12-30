@@ -41,7 +41,7 @@ fn the_sweep_removes_only_dangling_per_worktree_links() {
     let (dir, live) = (base.join("toolchains"), base.join("live-farm"));
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::create_dir_all(&live).unwrap();
-    std::fs::create_dir_all(dir.join("nightly-2026-10-10-aarch64-apple-darwin")).unwrap();
+    std::fs::create_dir_all(dir.join("nightly-2026-10-10-aarch64-unknown-linux-gnu")).unwrap();
     let gone = base.join("pruned-farm");
     symlink(&live, dir.join("nife-dev-live-00000001")).unwrap();
     symlink(&gone, dir.join("nife-dev-pruned-00000002")).unwrap();
@@ -53,7 +53,7 @@ fn the_sweep_removes_only_dangling_per_worktree_links() {
         "nife-dev-live-00000001",
         "nife-dev",
         "other-dangling",
-        "nightly-2026-10-10-aarch64-apple-darwin",
+        "nightly-2026-10-10-aarch64-unknown-linux-gnu",
     ] {
         assert!(
             std::fs::symlink_metadata(dir.join(kept)).is_ok(),

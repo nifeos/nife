@@ -18,6 +18,7 @@
 use core::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 
 use machine_discovery::acpi::{ISA_INTERRUPT_COUNT, IsaInterruptRouting};
+use memory_address_kinds::PhysicalMemoryAddress;
 
 use super::mmu::phys_to_virt;
 use super::port::{in8, out8};
@@ -192,7 +193,10 @@ pub(crate) unsafe fn initialize_local_apic(base: u64) {
     mask_the_8259s();
 
     LOCAL_APIC_PHYS.store(base, Ordering::Relaxed);
-    LOCAL_APIC.store(phys_to_virt(base), Ordering::Relaxed);
+    LOCAL_APIC.store(
+        phys_to_virt(PhysicalMemoryAddress::new(base)).get(),
+        Ordering::Relaxed,
+    );
 
     // Accept every priority class. The reset value is already zero on every part this has run on,
     // and writing it is one instruction against a failure (interrupts silently dropped by priority)
@@ -592,7 +596,10 @@ fn io_apic_read(index: u32) -> u32 {
 /// `base` must be this machine's real IO APIC address, and the direct map must cover it.
 pub(crate) unsafe fn initialize_io_apic(base: u64, gsi_base: u32) {
     IO_APIC_PHYS.store(base, Ordering::Relaxed);
-    IO_APIC.store(phys_to_virt(base), Ordering::Relaxed);
+    IO_APIC.store(
+        phys_to_virt(PhysicalMemoryAddress::new(base)).get(),
+        Ordering::Relaxed,
+    );
     IO_APIC_GSI_BASE.store(gsi_base, Ordering::Relaxed);
 
     // The version register's bits 23:16 are the entry count *minus one*.

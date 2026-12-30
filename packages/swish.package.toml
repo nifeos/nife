@@ -8,4 +8,4 @@ name = "swish"
 kind = "base"
 home = { repo = "swish", status = "provisional" }
 crates = ["swish"]
-programs = ["swish"]
+programs = ["swish", "feed_relay"]

@@ -1,0 +1,2229 @@
+{
+ "data": {
+  "repository": {
+   "mergeQueue": {
+    "entries": {
+     "nodes": [
+      {
+       "position": 1,
+       "enqueuedAt": "2026-10-03T02:12:50Z",
+       "state": "AWAITING_CHECKS",
+       "pullRequest": {
+        "id": "PR_3",
+        "number": 3,
+        "state": "OPEN",
+        "mergedAt": null,
+        "headRefOid": "4124d6390de36d200e2797616761b584e9dcd850"
+       }
+      },
+      {
+       "position": 2,
+       "enqueuedAt": "2026-10-03T21:10:00Z",
+       "state": "AWAITING_CHECKS",
+       "pullRequest": {
+        "id": "PR_16",
+        "number": 16,
+        "state": "OPEN",
+        "mergedAt": null,
+        "headRefOid": "H16"
+       }
+      },
+      {
+       "position": 3,
+       "enqueuedAt": "2026-10-03T22:23:57Z",
+       "state": "QUEUED",
+       "pullRequest": {
+        "id": "PR_kwDOTWyGnM8AAAABGcCjLw",
+        "number": 1555,
+        "state": "MERGED",
+        "mergedAt": "2026-10-03T22:23:57Z",
+        "headRefOid": "H1555"
+       }
+      },
+      {
+       "position": 4,
+       "enqueuedAt": "2026-10-03T21:20:00Z",
+       "state": "UNMERGEABLE",
+       "pullRequest": {
+        "id": "PR_41",
+        "number": 41,
+        "state": "OPEN",
+        "mergedAt": null,
+        "headRefOid": "H41"
+       }
+      },
+      {
+       "position": 5,
+       "enqueuedAt": "2026-10-03T21:25:00Z",
+       "state": "AWAITING_CHECKS",
+       "pullRequest": {
+        "id": "PR_42",
+        "number": 42,
+        "state": "OPEN",
+        "mergedAt": null,
+        "headRefOid": "H42"
+       }
+      }
+     ]
+    }
+   },
+   "pullRequests": {
+    "nodes": [
+     {
+      "number": 1,
+      "isDraft": false,
+      "baseRefName": "main",
+      "isCrossRepository": false,
+      "headRefOid": "4124d6390de36d200e2797616761b584e9dcd850",
+      "createdAt": "2026-10-03T00:00:00Z",
+      "mergeable": "MERGEABLE",
+      "body": "",
+      "labels": {
+       "nodes": []
+      },
+      "autoMergeRequest": null,
+      "removed": {
+       "nodes": [
+        {
+         "createdAt": "2026-10-03T01:45:00Z",
+         "reason": "failed_checks",
+         "beforeCommit": {
+          "oid": "47d8f11eee8260aa479d3905a50900008694fef2",
+          "parents": {
+           "nodes": [
+            {
+             "oid": "b8fa3b1969897741416d96711e7dc884a52d7efd"
+            },
+            {
+             "oid": "4124d6390de36d200e2797616761b584e9dcd850"
+            }
+           ]
+          }
+         }
+        }
+       ]
+      },
+      "added": {
+       "nodes": [
+        {
+         "createdAt": "2026-10-03T01:11:14Z"
+        }
+       ]
+      },
+      "unarmed": {
+       "nodes": [
+        {
+         "__typename": "RemovedFromMergeQueueEvent",
+         "createdAt": "2026-10-03T01:45:00Z"
+        }
+       ]
+      }
+     },
+     {
+      "number": 2,
+      "isDraft": false,
+      "baseRefName": "main",
+      "isCrossRepository": false,
+      "headRefOid": "cfa72e495b15d03f8c9aa219bceadf156e87ff5f",
+      "createdAt": "2026-10-03T00:00:00Z",
+      "mergeable": "MERGEABLE",
+      "body": "",
+      "labels": {
+       "nodes": [
+        {
+         "name": "needs-orchestrator"
+        }
+       ]
+      },
+      "autoMergeRequest": {
+       "enabledAt": "2026-10-03T21:00:00Z"
+      },
+      "removed": {
+       "nodes": [
+        {
+         "createdAt": "2026-10-03T01:45:00Z",
+         "reason": "failed_checks",
+         "beforeCommit": {
+          "oid": "47d8f11eee8260aa479d3905a50900008694fef2",
+          "parents": {
+           "nodes": [
+            {
+             "oid": "b8fa3b1969897741416d96711e7dc884a52d7efd"
+            },
+            {
+             "oid": "4124d6390de36d200e2797616761b584e9dcd850"
+            }
+           ]
+          }
+         }
+        }
+       ]
+      },
+      "added": {
+       "nodes": [
+        {
+         "createdAt": "2026-10-03T01:11:14Z"
+        }
+       ]
+      },
+      "unarmed": {
+       "nodes": [
+        {
+         "__typename": "RemovedFromMergeQueueEvent",
+         "createdAt": "2026-10-03T01:45:00Z"
+        }
+       ]
+      }
+     },
+     {
+      "number": 3,
+      "isDraft": false,
+      "baseRefName": "main",
+      "isCrossRepository": false,
+      "headRefOid": "4124d6390de36d200e2797616761b584e9dcd850",
+      "createdAt": "2026-10-03T00:00:00Z",
+      "mergeable": "MERGEABLE",
+      "body": "",
+      "labels": {
+       "nodes": [
+        {
+         "name": "needs-orchestrator"
+        }
+       ]
+      },
+      "autoMergeRequest": null,
+      "removed": {
+       "nodes": [
+        {
+         "createdAt": "2026-10-03T01:45:00Z",
+         "reason": "failed_checks",
+         "beforeCommit": {
+          "oid": "47d8f11eee8260aa479d3905a50900008694fef2",
+          "parents": {
+           "nodes": [
+            {
+             "oid": "b8fa3b1969897741416d96711e7dc884a52d7efd"
+            },
+            {
+             "oid": "4124d6390de36d200e2797616761b584e9dcd850"
+            }
+           ]
+          }
+         }
+        }
+       ]
+      },
+      "added": {
+       "nodes": [
+        {
+         "createdAt": "2026-10-03T02:12:50Z"
+        }
+       ]
+      },
+      "unarmed": {
+       "nodes": [
+        {
+         "__typename": "RemovedFromMergeQueueEvent",
+         "createdAt": "2026-10-03T01:45:00Z"
+        }
+       ]
+      }
+     },
+     {
+      "number": 4,
+      "isDraft": false,
+      "baseRefName": "main",
+      "isCrossRepository": false,
+      "headRefOid": "H4",
+      "createdAt": "2026-10-03T00:00:00Z",
+      "mergeable": "CONFLICTING",
+      "body": "",
+      "labels": {
+       "nodes": []
+      },
+      "autoMergeRequest": null,
+      "removed": {
+       "nodes": [
+        {
+         "createdAt": "2026-10-03T06:16:15Z",
+         "reason": "merge_conflict",
+         "beforeCommit": null
+        }
+       ]
+      },
+      "added": {
+       "nodes": [
+        {
+         "createdAt": "2026-10-03T05:54:17Z"
+        }
+       ]
+      },
+      "unarmed": {
+       "nodes": [
+        {
+         "__typename": "RemovedFromMergeQueueEvent",
+         "createdAt": "2026-10-03T06:16:15Z"
+        }
+       ]
+      }
+     },
+     {
+      "number": 5,
+      "isDraft": false,
+      "baseRefName": "main",
+      "isCrossRepository": false,
+      "headRefOid": "H5",
+      "createdAt": "2026-10-03T00:00:00Z",
+      "mergeable": "MERGEABLE",
+      "body": "",
+      "labels": {
+       "nodes": [
+        {
+         "name": "needs-orchestrator"
+        }
+       ]
+      },
+      "autoMergeRequest": {
+       "enabledAt": "2026-10-03T21:00:00Z"
+      },
+      "removed": {
+       "nodes": [
+        {
+         "createdAt": "2026-10-03T06:16:15Z",
+         "reason": "merge_conflict",
+         "beforeCommit": null
+        }
+       ]
+      },
+      "added": {
+       "nodes": [
+        {
+         "createdAt": "2026-10-03T05:54:17Z"
+        }
+       ]
+      },
+      "unarmed": {
+       "nodes": [
+        {
+         "__typename": "RemovedFromMergeQueueEvent",
+         "createdAt": "2026-10-03T06:16:15Z"
+        }
+       ]
+      }
+     },
+     {
+      "number": 6,
+      "isDraft": false,
+      "baseRefName": "main",
+      "isCrossRepository": false,
+      "headRefOid": "H6",
+      "createdAt": "2026-10-03T00:00:00Z",
+      "mergeable": "MERGEABLE",
+      "body": "",
+      "labels": {
+       "nodes": []
+      },
+      "autoMergeRequest": null,
+      "removed": {
+       "nodes": [
+        {
+         "createdAt": "2026-10-03T06:16:15Z",
+         "reason": "merge_conflict",
+         "beforeCommit": null
+        }
+       ]
+      },
+      "added": {
+       "nodes": [
+        {
+         "createdAt": "2026-10-03T05:54:17Z"
+        }
+       ]
+      },
+      "unarmed": {
+       "nodes": [
+        {
+         "__typename": "RemovedFromMergeQueueEvent",
+         "createdAt": "2026-10-03T06:16:15Z"
+        }
+       ]
+      }
+     },
+     {
+      "number": 7,
+      "isDraft": false,
+      "baseRefName": "main",
+      "isCrossRepository": false,
+      "headRefOid": "H7",
+      "createdAt": "2026-10-03T00:00:00Z",
+      "mergeable": "MERGEABLE",
+      "body": "",
+      "labels": {
+       "nodes": []
+      },
+      "autoMergeRequest": null,
+      "removed": {
+       "nodes": [
+        {
+         "createdAt": "2026-10-03T20:47:33Z",
+         "reason": "manual",
+         "beforeCommit": null
+        }
+       ]
+      },
+      "added": {
+       "nodes": [
+        {
+         "createdAt": "2026-10-03T20:17:19Z"
+        }
+       ]
+      },
+      "unarmed": {
+       "nodes": [
+        {
+         "__typename": "RemovedFromMergeQueueEvent",
+         "createdAt": "2026-10-03T20:47:33Z"
+        }
+       ]
+      }
+     },
+     {
+      "number": 8,
+      "isDraft": false,
+      "baseRefName": "main",
+      "isCrossRepository": false,
+      "headRefOid": "H8",
+      "createdAt": "2026-10-03T00:00:00Z",
+      "mergeable": "MERGEABLE",
+      "body": "",
+      "labels": {
+       "nodes": []
+      },
+      "autoMergeRequest": null,
+      "removed": {
+       "nodes": []
+      },
+      "added": {
+       "nodes": []
+      },
+      "unarmed": {
+       "nodes": [
+        {
+         "__typename": "ReadyForReviewEvent",
+         "createdAt": "2026-10-03T21:50:00Z"
+        }
+       ]
+      }
+     },
+     {
+      "number": 9,
+      "isDraft": false,
+      "baseRefName": "main",
+      "isCrossRepository": false,
+      "headRefOid": "H9",
+      "createdAt": "2026-10-03T00:00:00Z",
+      "mergeable": "MERGEABLE",
+      "body": "",
+      "labels": {
+       "nodes": []
+      },
+      "autoMergeRequest": null,
+      "removed": {
+       "nodes": []
+      },
+      "added": {
+       "nodes": []
+      },
+      "unarmed": {
+       "nodes": [
+        {
+         "__typename": "ReadyForReviewEvent",
+         "createdAt": "2026-10-03T21:00:00Z"
+        }
+       ]
+      }
+     },
+     {
+      "number": 10,
+      "isDraft": false,
+      "baseRefName": "main",
+      "isCrossRepository": false,
+      "headRefOid": "H10",
+      "createdAt": "2026-10-03T00:00:00Z",
+      "mergeable": "MERGEABLE",
+      "body": "",
+      "labels": {
+       "nodes": [
+        {
+         "name": "needs-architect"
+        }
+       ]
+      },
+      "autoMergeRequest": null,
+      "removed": {
+       "nodes": []
+      },
+      "added": {
+       "nodes": []
+      },
+      "unarmed": {
+       "nodes": [
+        {
+         "__typename": "ReadyForReviewEvent",
+         "createdAt": "2026-10-03T21:00:00Z"
+        }
+       ]
+      },
+      "comments": {
+       "nodes": [
+        {
+         "createdAt": "2026-10-02T00:00:00Z",
+         "url": "https://example.invalid/ask",
+         "body": "Ask: An open ask, so the hold is honest (added with the architect causes, 2026-10-06)."
+        }
+       ]
+      }
+     },
+     {
+      "number": 11,
+      "isDraft": false,
+      "baseRefName": "main",
+      "isCrossRepository": false,
+      "headRefOid": "H11",
+      "createdAt": "2026-10-03T00:00:00Z",
+      "mergeable": "MERGEABLE",
+      "body": "Blocked-by: #20, #21",
+      "labels": {
+       "nodes": []
+      },
+      "autoMergeRequest": null,
+      "removed": {
+       "nodes": []
+      },
+      "added": {
+       "nodes": []
+      },
+      "unarmed": {
+       "nodes": [
+        {
+         "__typename": "ReadyForReviewEvent",
+         "createdAt": "2026-10-03T21:00:00Z"
+        }
+       ]
+      }
+     },
+     {
+      "number": 12,
+      "isDraft": false,
+      "baseRefName": "main",
+      "isCrossRepository": false,
+      "headRefOid": "H12",
+      "createdAt": "2026-10-03T00:00:00Z",
+      "mergeable": "MERGEABLE",
+      "body": "Blocked-by: #22",
+      "labels": {
+       "nodes": []
+      },
+      "autoMergeRequest": null,
+      "removed": {
+       "nodes": []
+      },
+      "added": {
+       "nodes": []
+      },
+      "unarmed": {
+       "nodes": [
+        {
+         "__typename": "ReadyForReviewEvent",
+         "createdAt": "2026-10-03T21:00:00Z"
+        }
+       ]
+      }
+     },
+     {
+      "number": 13,
+      "isDraft": true,
+      "baseRefName": "main",
+      "isCrossRepository": false,
+      "headRefOid": "H13",
+      "createdAt": "2026-10-03T00:00:00Z",
+      "mergeable": "CONFLICTING",
+      "body": "",
+      "labels": {
+       "nodes": []
+      },
+      "autoMergeRequest": null,
+      "removed": {
+       "nodes": []
+      },
+      "added": {
+       "nodes": []
+      },
+      "unarmed": {
+       "nodes": []
+      }
+     },
+     {
+      "number": 14,
+      "isDraft": false,
+      "baseRefName": "main",
+      "isCrossRepository": false,
+      "headRefOid": "H14",
+      "createdAt": "2026-10-03T00:00:00Z",
+      "mergeable": "CONFLICTING",
+      "body": "",
+      "labels": {
+       "nodes": []
+      },
+      "autoMergeRequest": null,
+      "removed": {
+       "nodes": []
+      },
+      "added": {
+       "nodes": []
+      },
+      "unarmed": {
+       "nodes": [
+        {
+         "__typename": "ReadyForReviewEvent",
+         "createdAt": "2026-10-03T21:00:00Z"
+        }
+       ]
+      }
+     },
+     {
+      "number": 15,
+      "isDraft": false,
+      "baseRefName": "main",
+      "isCrossRepository": true,
+      "headRefOid": "H15",
+      "createdAt": "2026-10-03T00:00:00Z",
+      "mergeable": "CONFLICTING",
+      "body": "",
+      "labels": {
+       "nodes": []
+      },
+      "autoMergeRequest": null,
+      "removed": {
+       "nodes": []
+      },
+      "added": {
+       "nodes": []
+      },
+      "unarmed": {
+       "nodes": [
+        {
+         "__typename": "ReadyForReviewEvent",
+         "createdAt": "2026-10-03T21:00:00Z"
+        }
+       ]
+      }
+     },
+     {
+      "number": 16,
+      "isDraft": false,
+      "baseRefName": "main",
+      "isCrossRepository": false,
+      "headRefOid": "H16",
+      "createdAt": "2026-10-03T00:00:00Z",
+      "mergeable": "MERGEABLE",
+      "body": "",
+      "labels": {
+       "nodes": [
+        {
+         "name": "needs-orchestrator"
+        }
+       ]
+      },
+      "autoMergeRequest": null,
+      "removed": {
+       "nodes": []
+      },
+      "added": {
+       "nodes": [
+        {
+         "createdAt": "2026-10-03T21:10:00Z"
+        }
+       ]
+      },
+      "unarmed": {
+       "nodes": [
+        {
+         "__typename": "ReadyForReviewEvent",
+         "createdAt": "2026-10-03T21:00:00Z"
+        }
+       ]
+      }
+     },
+     {
+      "number": 17,
+      "isDraft": true,
+      "baseRefName": "main",
+      "isCrossRepository": false,
+      "headRefOid": "4124d6390de36d200e2797616761b584e9dcd850",
+      "createdAt": "2026-10-03T00:00:00Z",
+      "mergeable": "MERGEABLE",
+      "body": "",
+      "labels": {
+       "nodes": []
+      },
+      "autoMergeRequest": null,
+      "removed": {
+       "nodes": [
+        {
+         "createdAt": "2026-10-03T01:45:00Z",
+         "reason": "failed_checks",
+         "beforeCommit": {
+          "oid": "47d8f11eee8260aa479d3905a50900008694fef2",
+          "parents": {
+           "nodes": [
+            {
+             "oid": "b8fa3b1969897741416d96711e7dc884a52d7efd"
+            },
+            {
+             "oid": "4124d6390de36d200e2797616761b584e9dcd850"
+            }
+           ]
+          }
+         }
+        }
+       ]
+      },
+      "added": {
+       "nodes": [
+        {
+         "createdAt": "2026-10-03T01:11:14Z"
+        }
+       ]
+      },
+      "unarmed": {
+       "nodes": [
+        {
+         "__typename": "RemovedFromMergeQueueEvent",
+         "createdAt": "2026-10-03T01:45:00Z"
+        }
+       ]
+      }
+     },
+     {
+      "number": 18,
+      "isDraft": false,
+      "baseRefName": "main",
+      "isCrossRepository": false,
+      "headRefOid": "H18",
+      "createdAt": "2026-10-03T00:00:00Z",
+      "mergeable": "MERGEABLE",
+      "body": "",
+      "labels": {
+       "nodes": []
+      },
+      "autoMergeRequest": {
+       "enabledAt": "2026-10-03T21:00:00Z"
+      },
+      "removed": {
+       "nodes": []
+      },
+      "added": {
+       "nodes": []
+      },
+      "unarmed": {
+       "nodes": [
+        {
+         "__typename": "ReadyForReviewEvent",
+         "createdAt": "2026-10-03T21:00:00Z"
+        }
+       ]
+      }
+     },
+     {
+      "number": 19,
+      "isDraft": false,
+      "baseRefName": "main",
+      "isCrossRepository": false,
+      "headRefOid": "H19",
+      "createdAt": "2026-10-03T21:45:00Z",
+      "mergeable": "MERGEABLE",
+      "body": "",
+      "labels": {
+       "nodes": []
+      },
+      "autoMergeRequest": null,
+      "removed": {
+       "nodes": []
+      },
+      "added": {
+       "nodes": []
+      },
+      "unarmed": {
+       "nodes": []
+      }
+     },
+     {
+      "number": 20,
+      "isDraft": false,
+      "baseRefName": "lane/case-9",
+      "isCrossRepository": false,
+      "headRefName": "lane/case-20",
+      "headRefOid": "H20",
+      "createdAt": "2026-10-03T00:00:00Z",
+      "mergeable": "MERGEABLE",
+      "body": "",
+      "labels": {
+       "nodes": []
+      },
+      "autoMergeRequest": null,
+      "removed": {
+       "nodes": []
+      },
+      "added": {
+       "nodes": []
+      },
+      "unarmed": {
+       "nodes": [
+        {
+         "__typename": "ReadyForReviewEvent",
+         "createdAt": "2026-10-03T21:00:00Z"
+        }
+       ]
+      },
+      "labelEvents": {
+       "nodes": []
+      }
+     },
+     {
+      "number": 21,
+      "isDraft": false,
+      "baseRefName": "lane/case-9",
+      "isCrossRepository": false,
+      "headRefName": "lane/case-21",
+      "headRefOid": "H21",
+      "createdAt": "2026-10-03T00:00:00Z",
+      "mergeable": "MERGEABLE",
+      "body": "",
+      "labels": {
+       "nodes": []
+      },
+      "autoMergeRequest": null,
+      "removed": {
+       "nodes": []
+      },
+      "added": {
+       "nodes": []
+      },
+      "unarmed": {
+       "nodes": [
+        {
+         "__typename": "ReadyForReviewEvent",
+         "createdAt": "2026-10-03T21:50:00Z"
+        }
+       ]
+      },
+      "labelEvents": {
+       "nodes": []
+      }
+     },
+     {
+      "number": 22,
+      "isDraft": false,
+      "baseRefName": "lane/case-9",
+      "isCrossRepository": false,
+      "headRefName": "lane/case-22",
+      "headRefOid": "H22",
+      "createdAt": "2026-10-03T00:00:00Z",
+      "mergeable": "MERGEABLE",
+      "body": "Blocked-by: #9",
+      "labels": {
+       "nodes": []
+      },
+      "autoMergeRequest": null,
+      "removed": {
+       "nodes": []
+      },
+      "added": {
+       "nodes": []
+      },
+      "unarmed": {
+       "nodes": [
+        {
+         "__typename": "ReadyForReviewEvent",
+         "createdAt": "2026-10-03T21:00:00Z"
+        }
+       ]
+      },
+      "labelEvents": {
+       "nodes": []
+      }
+     },
+     {
+      "number": 23,
+      "isDraft": false,
+      "baseRefName": "lane/case-9",
+      "isCrossRepository": false,
+      "headRefName": "lane/case-23",
+      "headRefOid": "H23",
+      "createdAt": "2026-10-03T00:00:00Z",
+      "mergeable": "MERGEABLE",
+      "body": "",
+      "labels": {
+       "nodes": []
+      },
+      "autoMergeRequest": {
+       "enabledAt": "2026-10-03T21:00:00Z"
+      },
+      "removed": {
+       "nodes": []
+      },
+      "added": {
+       "nodes": []
+      },
+      "unarmed": {
+       "nodes": [
+        {
+         "__typename": "ReadyForReviewEvent",
+         "createdAt": "2026-10-03T21:00:00Z"
+        }
+       ]
+      },
+      "labelEvents": {
+       "nodes": []
+      }
+     },
+     {
+      "number": 24,
+      "isDraft": false,
+      "baseRefName": "main",
+      "isCrossRepository": false,
+      "headRefName": "lane/case-24",
+      "headRefOid": "H24",
+      "createdAt": "2026-10-03T00:00:00Z",
+      "mergeable": "MERGEABLE",
+      "body": "",
+      "labels": {
+       "nodes": [
+        {
+         "name": "ci-failing"
+        }
+       ]
+      },
+      "autoMergeRequest": {
+       "enabledAt": "2026-10-03T21:00:00Z"
+      },
+      "removed": {
+       "nodes": []
+      },
+      "added": {
+       "nodes": []
+      },
+      "unarmed": {
+       "nodes": [
+        {
+         "__typename": "ReadyForReviewEvent",
+         "createdAt": "2026-10-03T21:00:00Z"
+        }
+       ]
+      },
+      "labelEvents": {
+       "nodes": [
+        {
+         "createdAt": "2026-10-03T21:00:00Z",
+         "label": {
+          "name": "ci-failing"
+         }
+        },
+        {
+         "createdAt": "2026-10-03T21:40:00Z",
+         "label": {
+          "name": "architect-ruled"
+         }
+        }
+       ]
+      }
+     },
+     {
+      "number": 25,
+      "isDraft": false,
+      "baseRefName": "main",
+      "isCrossRepository": false,
+      "headRefName": "lane/case-25",
+      "headRefOid": "H25",
+      "createdAt": "2026-10-03T00:00:00Z",
+      "mergeable": "MERGEABLE",
+      "body": "",
+      "labels": {
+       "nodes": [
+        {
+         "name": "ci-failing"
+        }
+       ]
+      },
+      "autoMergeRequest": {
+       "enabledAt": "2026-10-03T21:00:00Z"
+      },
+      "removed": {
+       "nodes": []
+      },
+      "added": {
+       "nodes": []
+      },
+      "unarmed": {
+       "nodes": [
+        {
+         "__typename": "ReadyForReviewEvent",
+         "createdAt": "2026-10-03T21:00:00Z"
+        }
+       ]
+      },
+      "labelEvents": {
+       "nodes": [
+        {
+         "createdAt": "2026-10-03T21:50:00Z",
+         "label": {
+          "name": "ci-failing"
+         }
+        }
+       ]
+      }
+     },
+     {
+      "number": 26,
+      "isDraft": false,
+      "baseRefName": "main",
+      "isCrossRepository": false,
+      "headRefName": "lane/case-26",
+      "headRefOid": "H26",
+      "createdAt": "2026-10-03T00:00:00Z",
+      "mergeable": "MERGEABLE",
+      "body": "",
+      "labels": {
+       "nodes": [
+        {
+         "name": "ci-failing"
+        },
+        {
+         "name": "needs-architect"
+        }
+       ]
+      },
+      "autoMergeRequest": null,
+      "removed": {
+       "nodes": []
+      },
+      "added": {
+       "nodes": []
+      },
+      "unarmed": {
+       "nodes": [
+        {
+         "__typename": "ReadyForReviewEvent",
+         "createdAt": "2026-10-03T21:00:00Z"
+        }
+       ]
+      },
+      "labelEvents": {
+       "nodes": [
+        {
+         "createdAt": "2026-10-03T21:00:00Z",
+         "label": {
+          "name": "ci-failing"
+         }
+        }
+       ]
+      },
+      "comments": {
+       "nodes": [
+        {
+         "createdAt": "2026-10-02T00:00:00Z",
+         "url": "https://example.invalid/ask",
+         "body": "Ask: An open ask, so the hold is honest (added with the architect causes, 2026-10-06)."
+        }
+       ]
+      }
+     },
+     {
+      "number": 27,
+      "isDraft": false,
+      "baseRefName": "main",
+      "isCrossRepository": false,
+      "headRefName": "lane/case-27",
+      "headRefOid": "H27",
+      "createdAt": "2026-10-03T00:00:00Z",
+      "mergeable": "MERGEABLE",
+      "body": "",
+      "labels": {
+       "nodes": [
+        {
+         "name": "ci-failing"
+        }
+       ]
+      },
+      "autoMergeRequest": null,
+      "removed": {
+       "nodes": []
+      },
+      "added": {
+       "nodes": []
+      },
+      "unarmed": {
+       "nodes": [
+        {
+         "__typename": "ReadyForReviewEvent",
+         "createdAt": "2026-10-03T21:00:00Z"
+        }
+       ]
+      },
+      "labelEvents": {
+       "nodes": [
+        {
+         "createdAt": "2026-10-03T21:00:00Z",
+         "label": {
+          "name": "ci-failing"
+         }
+        }
+       ]
+      }
+     },
+     {
+      "number": 28,
+      "isDraft": true,
+      "baseRefName": "main",
+      "isCrossRepository": false,
+      "headRefName": "lane/case-28",
+      "headRefOid": "H28",
+      "createdAt": "2026-10-03T00:00:00Z",
+      "mergeable": "MERGEABLE",
+      "body": "",
+      "labels": {
+       "nodes": [
+        {
+         "name": "ci-failing"
+        }
+       ]
+      },
+      "autoMergeRequest": null,
+      "removed": {
+       "nodes": []
+      },
+      "added": {
+       "nodes": []
+      },
+      "unarmed": {
+       "nodes": [
+        {
+         "__typename": "ReadyForReviewEvent",
+         "createdAt": "2026-10-03T21:00:00Z"
+        }
+       ]
+      },
+      "labelEvents": {
+       "nodes": [
+        {
+         "createdAt": "2026-10-03T21:00:00Z",
+         "label": {
+          "name": "ci-failing"
+         }
+        }
+       ]
+      }
+     },
+     {
+      "number": 29,
+      "isDraft": false,
+      "baseRefName": "lane/case-9",
+      "isCrossRepository": false,
+      "headRefName": "lane/case-29",
+      "headRefOid": "H29",
+      "createdAt": "2026-10-03T00:00:00Z",
+      "mergeable": "MERGEABLE",
+      "body": "",
+      "labels": {
+       "nodes": [
+        {
+         "name": "ci-failing"
+        }
+       ]
+      },
+      "autoMergeRequest": {
+       "enabledAt": "2026-10-03T21:00:00Z"
+      },
+      "removed": {
+       "nodes": []
+      },
+      "added": {
+       "nodes": []
+      },
+      "unarmed": {
+       "nodes": [
+        {
+         "__typename": "ReadyForReviewEvent",
+         "createdAt": "2026-10-03T21:00:00Z"
+        }
+       ]
+      },
+      "labelEvents": {
+       "nodes": []
+      }
+     },
+     {
+      "number": 30,
+      "isDraft": true,
+      "baseRefName": "lane/case-9",
+      "isCrossRepository": false,
+      "headRefName": "lane/case-30",
+      "headRefOid": "H30",
+      "createdAt": "2026-10-03T00:00:00Z",
+      "mergeable": "MERGEABLE",
+      "body": "",
+      "labels": {
+       "nodes": []
+      },
+      "autoMergeRequest": null,
+      "removed": {
+       "nodes": []
+      },
+      "added": {
+       "nodes": []
+      },
+      "unarmed": {
+       "nodes": []
+      },
+      "labelEvents": {
+       "nodes": []
+      },
+      "commits": {
+       "nodes": [
+        {
+         "commit": {
+          "committedDate": "2026-10-03T12:00:00Z"
+         }
+        }
+       ]
+      }
+     },
+     {
+      "number": 31,
+      "isDraft": true,
+      "baseRefName": "main",
+      "isCrossRepository": false,
+      "headRefName": "lane/case-31",
+      "headRefOid": "H31",
+      "createdAt": "2026-10-03T00:00:00Z",
+      "mergeable": "MERGEABLE",
+      "body": "",
+      "labels": {
+       "nodes": []
+      },
+      "autoMergeRequest": null,
+      "removed": {
+       "nodes": []
+      },
+      "added": {
+       "nodes": []
+      },
+      "unarmed": {
+       "nodes": []
+      },
+      "labelEvents": {
+       "nodes": []
+      },
+      "commits": {
+       "nodes": [
+        {
+         "commit": {
+          "committedDate": "2026-10-03T18:00:00Z"
+         }
+        }
+       ]
+      }
+     },
+     {
+      "number": 32,
+      "isDraft": true,
+      "baseRefName": "main",
+      "isCrossRepository": false,
+      "headRefName": "lane/case-32",
+      "headRefOid": "H32",
+      "createdAt": "2026-10-03T00:00:00Z",
+      "mergeable": "MERGEABLE",
+      "body": "",
+      "labels": {
+       "nodes": []
+      },
+      "autoMergeRequest": null,
+      "removed": {
+       "nodes": []
+      },
+      "added": {
+       "nodes": []
+      },
+      "unarmed": {
+       "nodes": []
+      },
+      "labelEvents": {
+       "nodes": []
+      },
+      "commits": {
+       "nodes": [
+        {
+         "commit": {
+          "committedDate": "2026-10-03T00:00:00Z"
+         }
+        }
+       ]
+      }
+     },
+     {
+      "number": 33,
+      "isDraft": true,
+      "baseRefName": "main",
+      "isCrossRepository": false,
+      "headRefName": "lane/case-33",
+      "headRefOid": "H33",
+      "createdAt": "2026-10-03T00:00:00Z",
+      "mergeable": "MERGEABLE",
+      "body": "Blocked-by: #9",
+      "labels": {
+       "nodes": []
+      },
+      "autoMergeRequest": null,
+      "removed": {
+       "nodes": []
+      },
+      "added": {
+       "nodes": []
+      },
+      "unarmed": {
+       "nodes": []
+      },
+      "labelEvents": {
+       "nodes": []
+      },
+      "commits": {
+       "nodes": [
+        {
+         "commit": {
+          "committedDate": "2026-10-03T12:00:00Z"
+         }
+        }
+       ]
+      }
+     },
+     {
+      "number": 34,
+      "isDraft": true,
+      "baseRefName": "main",
+      "isCrossRepository": false,
+      "headRefName": "lane/case-34",
+      "headRefOid": "H34",
+      "createdAt": "2026-10-03T00:00:00Z",
+      "mergeable": "MERGEABLE",
+      "body": "",
+      "labels": {
+       "nodes": [
+        {
+         "name": "needs-architect"
+        }
+       ]
+      },
+      "autoMergeRequest": null,
+      "removed": {
+       "nodes": []
+      },
+      "added": {
+       "nodes": []
+      },
+      "unarmed": {
+       "nodes": []
+      },
+      "labelEvents": {
+       "nodes": []
+      },
+      "commits": {
+       "nodes": [
+        {
+         "commit": {
+          "committedDate": "2026-10-03T12:00:00Z"
+         }
+        }
+       ]
+      },
+      "comments": {
+       "nodes": [
+        {
+         "createdAt": "2026-10-02T00:00:00Z",
+         "url": "https://example.invalid/ask",
+         "body": "Ask: An open ask, so the hold is honest (added with the architect causes, 2026-10-06)."
+        }
+       ]
+      }
+     },
+     {
+      "number": 35,
+      "isDraft": true,
+      "baseRefName": "main",
+      "isCrossRepository": true,
+      "headRefName": "lane/case-35",
+      "headRefOid": "H35",
+      "createdAt": "2026-10-03T00:00:00Z",
+      "mergeable": "MERGEABLE",
+      "body": "",
+      "labels": {
+       "nodes": []
+      },
+      "autoMergeRequest": null,
+      "removed": {
+       "nodes": []
+      },
+      "added": {
+       "nodes": []
+      },
+      "unarmed": {
+       "nodes": []
+      },
+      "labelEvents": {
+       "nodes": []
+      },
+      "commits": {
+       "nodes": [
+        {
+         "commit": {
+          "committedDate": "2026-10-03T12:00:00Z"
+         }
+        }
+       ]
+      }
+     },
+     {
+      "number": 36,
+      "isDraft": true,
+      "baseRefName": "main",
+      "isCrossRepository": false,
+      "headRefName": "lane/case-36",
+      "headRefOid": "H36",
+      "createdAt": "2026-10-03T00:00:00Z",
+      "mergeable": "MERGEABLE",
+      "body": "",
+      "labels": {
+       "nodes": [
+        {
+         "name": "needs-orchestrator"
+        }
+       ]
+      },
+      "autoMergeRequest": null,
+      "removed": {
+       "nodes": []
+      },
+      "added": {
+       "nodes": []
+      },
+      "unarmed": {
+       "nodes": []
+      },
+      "labelEvents": {
+       "nodes": []
+      },
+      "commits": {
+       "nodes": [
+        {
+         "commit": {
+          "committedDate": "2026-10-03T12:00:00Z"
+         }
+        }
+       ]
+      }
+     },
+     {
+      "number": 37,
+      "isDraft": false,
+      "baseRefName": "main",
+      "isCrossRepository": false,
+      "headRefName": "lane/case-37",
+      "headRefOid": "H37",
+      "createdAt": "2026-10-03T00:00:00Z",
+      "mergeable": "MERGEABLE",
+      "body": "",
+      "labels": {
+       "nodes": []
+      },
+      "autoMergeRequest": {
+       "enabledAt": "2026-10-03T00:00:00Z"
+      },
+      "removed": {
+       "nodes": []
+      },
+      "added": {
+       "nodes": []
+      },
+      "unarmed": {
+       "nodes": [
+        {
+         "__typename": "ReadyForReviewEvent",
+         "createdAt": "2026-10-03T00:00:00Z"
+        }
+       ]
+      },
+      "labelEvents": {
+       "nodes": []
+      },
+      "commits": {
+       "nodes": [
+        {
+         "commit": {
+          "committedDate": "2026-10-03T12:00:00Z"
+         }
+        }
+       ]
+      }
+     },
+     {
+      "number": 38,
+      "isDraft": true,
+      "baseRefName": "main",
+      "isCrossRepository": false,
+      "headRefName": "lane/case-38",
+      "headRefOid": "H38",
+      "createdAt": "2026-10-03T00:00:00Z",
+      "mergeable": "MERGEABLE",
+      "body": "",
+      "labels": {
+       "nodes": [
+        {
+         "name": "parked"
+        }
+       ]
+      },
+      "autoMergeRequest": null,
+      "removed": {
+       "nodes": []
+      },
+      "added": {
+       "nodes": []
+      },
+      "unarmed": {
+       "nodes": []
+      },
+      "commits": {
+       "nodes": [
+        {
+         "commit": {
+          "committedDate": "2026-10-03T12:00:00Z"
+         }
+        }
+       ]
+      }
+     },
+     {
+      "number": 39,
+      "isDraft": true,
+      "baseRefName": "main",
+      "isCrossRepository": false,
+      "headRefName": "lane/case-39",
+      "headRefOid": "H39",
+      "createdAt": "2026-10-03T00:00:00Z",
+      "mergeable": "MERGEABLE",
+      "body": "",
+      "labels": {
+       "nodes": [
+        {
+         "name": "parked"
+        },
+        {
+         "name": "needs-orchestrator"
+        }
+       ]
+      },
+      "autoMergeRequest": null,
+      "removed": {
+       "nodes": []
+      },
+      "added": {
+       "nodes": []
+      },
+      "unarmed": {
+       "nodes": []
+      },
+      "commits": {
+       "nodes": [
+        {
+         "commit": {
+          "committedDate": "2026-10-03T12:00:00Z"
+         }
+        }
+       ]
+      }
+     },
+     {
+      "number": 48,
+      "isDraft": true,
+      "baseRefName": "main",
+      "isCrossRepository": false,
+      "headRefName": "lane/case-48",
+      "headRefOid": "H48",
+      "createdAt": "2026-10-03T00:00:00Z",
+      "mergeable": "MERGEABLE",
+      "body": "",
+      "labels": {
+       "nodes": [
+        {
+         "name": "needs-bench"
+        }
+       ]
+      },
+      "autoMergeRequest": null,
+      "removed": {
+       "nodes": []
+      },
+      "added": {
+       "nodes": []
+      },
+      "unarmed": {
+       "nodes": []
+      },
+      "commits": {
+       "nodes": [
+        {
+         "commit": {
+          "committedDate": "2026-10-03T12:00:00Z"
+         }
+        }
+       ]
+      }
+     },
+     {
+      "number": 49,
+      "isDraft": true,
+      "baseRefName": "main",
+      "isCrossRepository": false,
+      "headRefName": "lane/case-49",
+      "headRefOid": "H49",
+      "createdAt": "2026-10-03T00:00:00Z",
+      "mergeable": "MERGEABLE",
+      "body": "",
+      "labels": {
+       "nodes": [
+        {
+         "name": "needs-bench"
+        },
+        {
+         "name": "needs-orchestrator"
+        }
+       ]
+      },
+      "autoMergeRequest": null,
+      "removed": {
+       "nodes": []
+      },
+      "added": {
+       "nodes": []
+      },
+      "unarmed": {
+       "nodes": []
+      },
+      "commits": {
+       "nodes": [
+        {
+         "commit": {
+          "committedDate": "2026-10-03T12:00:00Z"
+         }
+        }
+       ]
+      }
+     },
+     {
+      "number": 40,
+      "isDraft": false,
+      "baseRefName": "main",
+      "isCrossRepository": false,
+      "headRefOid": "H40",
+      "createdAt": "2026-10-03T00:00:00Z",
+      "mergeable": "MERGEABLE",
+      "body": "",
+      "labels": {
+       "nodes": [
+        {
+         "name": "held-by-lane"
+        },
+        {
+         "name": "architect-ruled"
+        }
+       ]
+      },
+      "autoMergeRequest": null,
+      "removed": {
+       "nodes": []
+      },
+      "added": {
+       "nodes": []
+      },
+      "unarmed": {
+       "nodes": [
+        {
+         "__typename": "ReadyForReviewEvent",
+         "createdAt": "2026-10-03T21:00:00Z"
+        }
+       ]
+      }
+     },
+     {
+      "number": 41,
+      "isDraft": false,
+      "baseRefName": "main",
+      "isCrossRepository": false,
+      "headRefOid": "H41",
+      "createdAt": "2026-10-03T00:00:00Z",
+      "mergeable": "MERGEABLE",
+      "body": "",
+      "labels": {
+       "nodes": []
+      },
+      "autoMergeRequest": {
+       "enabledAt": "2026-10-03T21:00:00Z"
+      },
+      "removed": {
+       "nodes": []
+      },
+      "added": {
+       "nodes": [
+        {
+         "createdAt": "2026-10-03T21:20:00Z"
+        }
+       ]
+      },
+      "unarmed": {
+       "nodes": [
+        {
+         "__typename": "ReadyForReviewEvent",
+         "createdAt": "2026-10-03T21:00:00Z"
+        }
+       ]
+      }
+     },
+     {
+      "number": 42,
+      "isDraft": false,
+      "baseRefName": "main",
+      "isCrossRepository": false,
+      "headRefOid": "H42",
+      "createdAt": "2026-10-03T00:00:00Z",
+      "mergeable": "MERGEABLE",
+      "body": "",
+      "labels": {
+       "nodes": [
+        {
+         "name": "needs-orchestrator"
+        }
+       ]
+      },
+      "autoMergeRequest": {
+       "enabledAt": "2026-10-03T21:00:00Z"
+      },
+      "removed": {
+       "nodes": []
+      },
+      "added": {
+       "nodes": [
+        {
+         "createdAt": "2026-10-03T21:25:00Z"
+        }
+       ]
+      },
+      "unarmed": {
+       "nodes": [
+        {
+         "__typename": "ReadyForReviewEvent",
+         "createdAt": "2026-10-03T21:00:00Z"
+        }
+       ]
+      }
+     },
+     {
+      "number": 43,
+      "isDraft": false,
+      "baseRefName": "main",
+      "isCrossRepository": false,
+      "headRefOid": "H43",
+      "createdAt": "2026-10-03T00:00:00Z",
+      "mergeable": "MERGEABLE",
+      "body": "",
+      "labels": {
+       "nodes": []
+      },
+      "autoMergeRequest": null,
+      "removed": {
+       "nodes": []
+      },
+      "added": {
+       "nodes": []
+      },
+      "unarmed": {
+       "nodes": [
+        {
+         "__typename": "ReadyForReviewEvent",
+         "createdAt": "2026-10-03T21:00:00Z"
+        }
+       ]
+      },
+      "commits": {
+       "nodes": [
+        {
+         "commit": {
+          "committedDate": "2026-10-03T20:59:00Z",
+          "statusCheckRollup": {
+           "contexts": {
+            "nodes": [
+             {
+              "__typename": "CheckRun",
+              "status": "COMPLETED",
+              "checkSuite": {
+               "workflowRun": {
+                "workflow": {
+                 "name": "architect hold"
+                }
+               }
+              },
+              "completedAt": "2026-10-03T20:00:00Z"
+             },
+             {
+              "__typename": "CheckRun",
+              "status": "IN_PROGRESS",
+              "checkSuite": {
+               "workflowRun": {
+                "workflow": {
+                 "name": "CI"
+                }
+               }
+              }
+             }
+            ]
+           }
+          }
+         }
+        }
+       ]
+      }
+     },
+     {
+      "number": 44,
+      "isDraft": false,
+      "baseRefName": "main",
+      "isCrossRepository": false,
+      "headRefOid": "H44",
+      "createdAt": "2026-10-03T00:00:00Z",
+      "mergeable": "MERGEABLE",
+      "body": "",
+      "labels": {
+       "nodes": []
+      },
+      "autoMergeRequest": null,
+      "removed": {
+       "nodes": []
+      },
+      "added": {
+       "nodes": []
+      },
+      "unarmed": {
+       "nodes": [
+        {
+         "__typename": "ReadyForReviewEvent",
+         "createdAt": "2026-10-03T21:00:00Z"
+        }
+       ]
+      },
+      "commits": {
+       "nodes": [
+        {
+         "commit": {
+          "committedDate": "2026-10-03T20:59:00Z",
+          "statusCheckRollup": {
+           "contexts": {
+            "nodes": [
+             {
+              "__typename": "CheckRun",
+              "status": "COMPLETED",
+              "checkSuite": {
+               "workflowRun": {
+                "workflow": {
+                 "name": "CI"
+                }
+               }
+              },
+              "completedAt": "2026-10-03T20:00:00Z"
+             },
+             {
+              "__typename": "CheckRun",
+              "status": "QUEUED",
+              "checkSuite": {
+               "workflowRun": {
+                "workflow": {
+                 "name": "verify"
+                }
+               }
+              }
+             }
+            ]
+           }
+          }
+         }
+        }
+       ]
+      }
+     },
+     {
+      "number": 45,
+      "isDraft": false,
+      "baseRefName": "main",
+      "isCrossRepository": false,
+      "headRefOid": "H45",
+      "createdAt": "2026-10-03T00:00:00Z",
+      "mergeable": "MERGEABLE",
+      "body": "",
+      "labels": {
+       "nodes": []
+      },
+      "autoMergeRequest": null,
+      "removed": {
+       "nodes": []
+      },
+      "added": {
+       "nodes": []
+      },
+      "unarmed": {
+       "nodes": [
+        {
+         "__typename": "ReadyForReviewEvent",
+         "createdAt": "2026-10-03T21:00:00Z"
+        }
+       ]
+      },
+      "commits": {
+       "nodes": [
+        {
+         "commit": {
+          "committedDate": "2026-10-03T20:59:00Z",
+          "statusCheckRollup": {
+           "contexts": {
+            "nodes": [
+             {
+              "__typename": "CheckRun",
+              "status": "COMPLETED",
+              "checkSuite": {
+               "workflowRun": {
+                "workflow": {
+                 "name": "CI"
+                }
+               }
+              },
+              "completedAt": "2026-10-03T20:00:00Z"
+             },
+             {
+              "__typename": "CheckRun",
+              "status": "COMPLETED",
+              "checkSuite": {
+               "workflowRun": {
+                "workflow": {
+                 "name": "verify"
+                }
+               }
+              },
+              "completedAt": "2026-10-03T20:00:00Z"
+             },
+             {
+              "__typename": "CheckRun",
+              "status": "IN_PROGRESS",
+              "checkSuite": {
+               "workflowRun": {
+                "workflow": {
+                 "name": "architect hold"
+                }
+               }
+              }
+             }
+            ]
+           }
+          }
+         }
+        }
+       ]
+      }
+     },
+     {
+      "number": 46,
+      "isDraft": false,
+      "baseRefName": "main",
+      "isCrossRepository": false,
+      "headRefOid": "H46",
+      "createdAt": "2026-10-03T00:00:00Z",
+      "mergeable": "MERGEABLE",
+      "body": "",
+      "labels": {
+       "nodes": []
+      },
+      "autoMergeRequest": null,
+      "removed": {
+       "nodes": []
+      },
+      "added": {
+       "nodes": []
+      },
+      "unarmed": {
+       "nodes": [
+        {
+         "__typename": "ReadyForReviewEvent",
+         "createdAt": "2026-10-03T21:00:00Z"
+        }
+       ]
+      },
+      "commits": {
+       "nodes": [
+        {
+         "commit": {
+          "committedDate": "2026-10-03T20:59:00Z",
+          "statusCheckRollup": {
+           "contexts": {
+            "nodes": [
+             {
+              "__typename": "CheckRun",
+              "status": "COMPLETED",
+              "checkSuite": {
+               "workflowRun": {
+                "workflow": {
+                 "name": "CI"
+                }
+               }
+              },
+              "completedAt": "2026-10-03T21:50:00Z"
+             },
+             {
+              "__typename": "CheckRun",
+              "status": "COMPLETED",
+              "checkSuite": {
+               "workflowRun": {
+                "workflow": {
+                 "name": "verify"
+                }
+               }
+              },
+              "completedAt": "2026-10-03T21:50:00Z"
+             },
+             {
+              "__typename": "CheckRun",
+              "status": "IN_PROGRESS",
+              "checkSuite": {
+               "workflowRun": {
+                "workflow": {
+                 "name": "architect hold"
+                }
+               }
+              }
+             }
+            ]
+           }
+          }
+         }
+        }
+       ]
+      }
+     },
+     {
+      "number": 47,
+      "isDraft": false,
+      "baseRefName": "main",
+      "isCrossRepository": false,
+      "headRefOid": "H47",
+      "createdAt": "2026-10-03T00:00:00Z",
+      "mergeable": "MERGEABLE",
+      "body": "",
+      "labels": {
+       "nodes": []
+      },
+      "autoMergeRequest": null,
+      "removed": {
+       "nodes": []
+      },
+      "added": {
+       "nodes": []
+      },
+      "unarmed": {
+       "nodes": [
+        {
+         "__typename": "ReadyForReviewEvent",
+         "createdAt": "2026-10-03T21:00:00Z"
+        }
+       ]
+      },
+      "commits": {
+       "nodes": [
+        {
+         "commit": {
+          "committedDate": "2026-10-03T20:59:00Z",
+          "statusCheckRollup": {
+           "contexts": {
+            "nodes": [
+             {
+              "__typename": "CheckRun",
+              "status": "COMPLETED",
+              "checkSuite": {
+               "workflowRun": {
+                "workflow": {
+                 "name": "CI"
+                }
+               }
+              },
+              "completedAt": "2026-10-03T21:20:00Z"
+             },
+             {
+              "__typename": "CheckRun",
+              "status": "COMPLETED",
+              "checkSuite": {
+               "workflowRun": {
+                "workflow": {
+                 "name": "verify"
+                }
+               }
+              },
+              "completedAt": "2026-10-03T21:20:00Z"
+             },
+             {
+              "__typename": "CheckRun",
+              "status": "IN_PROGRESS",
+              "checkSuite": {
+               "workflowRun": {
+                "workflow": {
+                 "name": "architect hold"
+                }
+               }
+              }
+             }
+            ]
+           }
+          }
+         }
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "issues": {
+    "nodes": [
+     {
+      "number": 50,
+      "createdAt": "2026-10-03T06:00:00Z",
+      "url": "https://github.com/o/r/issues/50",
+      "body": "",
+      "title": "cpu-matrix-shard is near its budget",
+      "labels": {
+       "nodes": [
+        {
+         "name": "near-budget"
+        }
+       ]
+      },
+      "comments": {
+       "nodes": []
+      },
+      "labelEvents": {
+       "nodes": []
+      }
+     },
+     {
+      "number": 51,
+      "createdAt": "2026-10-02T06:00:00Z",
+      "url": "https://github.com/o/r/issues/51",
+      "body": "",
+      "title": "test is near its budget",
+      "labels": {
+       "nodes": [
+        {
+         "name": "near-budget"
+        },
+        {
+         "name": "needs-orchestrator"
+        }
+       ]
+      },
+      "comments": {
+       "nodes": []
+      },
+      "labelEvents": {
+       "nodes": []
+      }
+     }
+    ]
+   }
+  },
+  "search": {
+   "nodes": [
+    {
+     "number": 1555,
+     "state": "MERGED",
+     "labels": {
+      "nodes": [
+       {
+        "name": "needs-orchestrator"
+       }
+      ]
+     }
+    },
+    {
+     "number": 1556,
+     "state": "MERGED",
+     "labels": {
+      "nodes": [
+       {
+        "name": "needs-orchestrator"
+       }
+      ]
+     }
+    },
+    {
+     "__typename": "Issue",
+     "number": 52,
+     "state": "CLOSED",
+     "labels": {
+      "nodes": [
+       {
+        "name": "near-budget"
+       },
+       {
+        "name": "needs-orchestrator"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  "budget": {
+   "nodes": [
+    {
+     "number": 50,
+     "state": "OPEN",
+     "createdAt": "2026-10-03T06:00:00Z",
+     "url": "https://github.com/o/r/issues/50",
+     "title": "cpu-matrix-shard is near its budget",
+     "labels": {
+      "nodes": [
+       {
+        "name": "near-budget"
+       }
+      ]
+     }
+    },
+    {
+     "number": 53,
+     "state": "OPEN",
+     "createdAt": "2026-09-20T06:00:00Z",
+     "url": "https://github.com/o/r/issues/53",
+     "title": "bench is near its budget",
+     "labels": {
+      "nodes": [
+       {
+        "name": "near-budget"
+       }
+      ]
+     }
+    }
+   ]
+  }
+ }
+}

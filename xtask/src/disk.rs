@@ -247,6 +247,211 @@ pub(crate) fn ext4_program_elf(triple: &str, name: &str) -> Result<String, Strin
         .to_string())
 }
 
+/// **The root of the pinned `nifeos/display` checkout.**
+///
+/// **The contract pins stay in step with nife.** In `compositor_program`, the `moho_abi` and
+/// `user_mode_runtime` revisions must equal the revisions nife pins for the same crates, and
+/// `startup_page_contract` and `driver_process_contract` come from nife at the nife revision
+/// `compositor_program` names. An incompatible change to `moho_abi` or `user_mode_runtime` lands
+/// in the contract crate first, then its pins in `compositor_program`, then nife's pin of
+/// `nifeos/display`, and then nife's own pins if they move.
+///
+/// BUGS: [`contract_pins_agree`] holds only the first half, the `moho_abi` and `user_mode_runtime`
+/// revisions, and the order above cannot be followed for `startup_page_contract` and
+/// `driver_process_contract`, whose home is nife. A change to either lands in three steps: nife
+/// accepts the new form beside the old one, `nifeos/display` moves its pin and nife takes that
+/// revision, and then nife drops the old form. The addresses and grant slots that
+/// `kernel/src/user/compositor_service.rs` marks "Must match" with
+/// `nifeos/display:compositor_program/src/main.rs` cross the same boundary and take the same
+/// three steps. Those orders are written rules; `nifeos/display`'s `AGENTS.md` still gives the
+/// first order alone and takes the correction in that repository.
+fn display_checkout_root() -> Option<std::path::PathBuf> {
+    let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
+    let manifest = workspace_root().join("Cargo.toml");
+    let out = std::process::Command::new(&cargo)
+        .args(["metadata", "--format-version", "1", "--manifest-path"])
+        .arg(&manifest)
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        eprintln!(
+            "display: cargo metadata failed: {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        );
+        return None;
+    }
+    let text = String::from_utf8(out.stdout).ok()?;
+    match crate::farm::copied::package_directories(&text, &["compositor"]) {
+        Ok(directories) => directories
+            .get("compositor")
+            .and_then(|directory| directory.parent())
+            .and_then(std::path::Path::parent)
+            .map(std::path::Path::to_path_buf),
+        Err(error) => {
+            eprintln!("display: {error}");
+            None
+        }
+    }
+}
+
+/// The `Cargo.lock` text's pinned revision for `name`, with the validation
+/// [`ext4_pin_revision_from_lock`] applies, or `None` when it is a `[patch]` checkout.
+fn pin_revision_from_lock(lock: &str, name: &str) -> Result<Option<String>, String> {
+    let marker = format!("name = \"{name}\"");
+    let mut packages = lock
+        .split("[[package]]")
+        .filter(|block| block.lines().any(|line| line.trim() == marker));
+    match (packages.next(), packages.next()) {
+        (None, _) => Err(format!("Cargo.lock has no {name} package")),
+        (Some(_), Some(_)) => Err(format!("Cargo.lock has more than one {name} package")),
+        (Some(block), None) => {
+            let Some(source) = block
+                .lines()
+                .find_map(|line| line.trim().strip_prefix("source = "))
+            else {
+                return Ok(None);
+            };
+            let source = source.trim().trim_matches('"');
+            let Some((_, revision)) = source.rsplit_once('#') else {
+                return Err(format!("{name} source has no revision: {source}"));
+            };
+            if revision.len() != 40 || !revision.bytes().all(|b| b.is_ascii_hexdigit()) {
+                return Err(format!(
+                    "{name} revision is not 40 hexadecimal digits: {revision}"
+                ));
+            }
+            Ok(Some(revision.to_string()))
+        }
+    }
+}
+
+/// The pinned `compositor` revision from this workspace's `Cargo.lock`, or a hash of the patched
+/// checkout's path.
+fn display_pin_revision() -> Result<String, String> {
+    let lock_path = workspace_root().join("Cargo.lock");
+    let lock =
+        std::fs::read_to_string(&lock_path).map_err(|e| format!("{}: {e}", lock_path.display()))?;
+    if let Some(revision) = pin_revision_from_lock(&lock, "compositor")? {
+        return Ok(revision);
+    }
+    let root = display_checkout_root().ok_or_else(|| {
+        "no compositor checkout root to name the patched target folder".to_string()
+    })?;
+    let digest = measured_boot::sha256(root.as_os_str().as_encoded_bytes());
+    Ok(format!(
+        "patched-{}",
+        String::from_utf8_lossy(&measured_boot::hex(&digest))
+    ))
+}
+
+/// The directory the `nifeos/display` build for `revision` writes under this workspace, relative
+/// to it.
+fn display_target_relative(revision: &str) -> String {
+    format!("target/display-pin/{revision}")
+}
+
+/// Where the pinned `nifeos/display` build puts its artifacts under this workspace.
+pub(crate) fn display_target_dir() -> Result<String, String> {
+    let revision = display_pin_revision()?;
+    Ok(workspace_root()
+        .join(display_target_relative(&revision))
+        .display()
+        .to_string())
+}
+
+/// The git revisions `moho_abi` and `user_mode_runtime` name in a `Cargo.lock`'s text, or why
+/// one of them cannot be compared.
+fn contract_revisions_from_lock(lock: &str) -> Result<[(&'static str, String); 2], String> {
+    let revision = |name: &'static str| -> Result<String, String> {
+        match pin_revision_from_lock(lock, name)? {
+            Some(revision) => Ok(revision),
+            None => Err(format!(
+                "{name} is patched in Cargo.lock, so its revision cannot be compared"
+            )),
+        }
+    };
+    Ok([
+        ("moho_abi", revision("moho_abi")?),
+        ("user_mode_runtime", revision("user_mode_runtime")?),
+    ])
+}
+
+/// Whether `compositor_program`'s lockfile and nife's pin the same `moho_abi` and
+/// `user_mode_runtime` revisions, or why they do not.
+fn contract_pins_agree(display_lock: &str, nife_lock: &str) -> Result<(), String> {
+    let display = contract_revisions_from_lock(display_lock)?;
+    let nife = contract_revisions_from_lock(nife_lock)?;
+    for ((name, display_revision), (_, nife_revision)) in display.iter().zip(nife.iter()) {
+        if display_revision != nife_revision {
+            return Err(format!(
+                "{name} revision differs: compositor_program pins {display_revision}, \
+                 nife pins {nife_revision}"
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Build the compositor program for `target` from the pinned `nifeos/display` checkout.
+pub(crate) fn compositor_program_build(target: &str) -> bool {
+    let Some(root) = display_checkout_root() else {
+        return false;
+    };
+    let display_lock_path = root.join("compositor_program/Cargo.lock");
+    let display_lock = match std::fs::read_to_string(&display_lock_path) {
+        Ok(lock) => lock,
+        Err(error) => {
+            eprintln!("compositor: {}: {error}", display_lock_path.display());
+            return false;
+        }
+    };
+    let nife_lock_path = workspace_root().join("Cargo.lock");
+    let nife_lock = match std::fs::read_to_string(&nife_lock_path) {
+        Ok(lock) => lock,
+        Err(error) => {
+            eprintln!("compositor: {}: {error}", nife_lock_path.display());
+            return false;
+        }
+    };
+    if let Err(error) = contract_pins_agree(&display_lock, &nife_lock) {
+        eprintln!("compositor: {error}");
+        return false;
+    }
+    let manifest = root.join("compositor_program/Cargo.toml");
+    let manifest = manifest.display().to_string();
+    let target_dir = match display_target_dir() {
+        Ok(target_dir) => target_dir,
+        Err(error) => {
+            eprintln!("compositor: {error}");
+            return false;
+        }
+    };
+    run(
+        "cargo",
+        &[
+            "build",
+            "--manifest-path",
+            &manifest,
+            "--target-dir",
+            &target_dir,
+            "--release",
+            "--locked",
+            "--target",
+            target,
+        ],
+    )
+}
+
+/// The compositor program's ELF for `target` in the pinned `nifeos/display` build.
+pub(crate) fn compositor_program_elf(target: &str) -> Result<String, String> {
+    Ok(std::path::Path::new(&display_target_dir()?)
+        .join(target)
+        .join("release")
+        .join("compositor")
+        .display()
+        .to_string())
+}
+
 /// The FS server's own build, which [`file_servers_build`] wraps.
 fn redoxfs_server_only_build(triple: &str) -> bool {
     run(
@@ -1659,106 +1864,4 @@ pub(crate) fn mkblankdisk() -> bool {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    const OLD_REVISION: &str = "f03d95da695d4975b698ace8ad7211b576d5815f";
-    const NEW_REVISION: &str = "40046f131205f75c9f9e6609f70e437bb352cbc7";
-
-    /// A lock with one `ext4_server` package, carrying `source` when given.
-    ///
-    /// Name: provisional.
-    fn ext4_lock(source: Option<&str>) -> String {
-        let mut lock = "[[package]]\nname = \"ext4_server\"\nversion = \"0.0.0\"\n".to_string();
-        if let Some(source) = source {
-            lock.push_str(&format!("source = \"{source}\"\n"));
-        }
-        lock
-    }
-
-    /// Two pins extract their revisions and name different target folders.
-    ///
-    /// Name: provisional.
-    #[test]
-    fn the_pin_revision_names_the_target_folder() {
-        let old = ext4_pin_revision_from_lock(&ext4_lock(Some(&format!(
-            "git+https://github.com/nifeos/ext4?rev={OLD_REVISION}#{OLD_REVISION}"
-        ))))
-        .unwrap()
-        .unwrap();
-        let new = ext4_pin_revision_from_lock(&ext4_lock(Some(&format!(
-            "git+https://github.com/nifeos/ext4?rev={NEW_REVISION}#{NEW_REVISION}"
-        ))))
-        .unwrap()
-        .unwrap();
-        assert_eq!(old, OLD_REVISION);
-        assert_eq!(new, NEW_REVISION);
-        let old_target = ext4_target_relative(&old);
-        let new_target = ext4_target_relative(&new);
-        assert_ne!(old_target, new_target);
-        assert!(old_target.contains(old.as_str()));
-        assert!(new_target.contains(new.as_str()));
-    }
-
-    /// The workspace lock's pinned revision and the paths derived from it agree.
-    ///
-    /// Name: provisional.
-    #[test]
-    fn the_workspace_lock_names_the_ext4_paths() {
-        let lock = std::fs::read_to_string(workspace_root().join("Cargo.lock")).unwrap();
-        let revision = ext4_pin_revision_from_lock(&lock).unwrap().unwrap();
-        assert_eq!(revision.len(), 40);
-        assert!(
-            revision.bytes().all(|b| b.is_ascii_hexdigit()),
-            "{revision}"
-        );
-        assert_eq!(ext4_pin_revision().unwrap(), revision);
-        assert_eq!(
-            ext4_target_dir().unwrap(),
-            workspace_root()
-                .join(ext4_target_relative(&revision))
-                .display()
-                .to_string()
-        );
-        assert_eq!(
-            ext4_program_relative_elf("x86_64-unknown-none", "ext4_server_program").unwrap(),
-            format!(
-                "{}/x86_64-unknown-none/release/ext4_server_program",
-                ext4_target_relative(&revision)
-            )
-        );
-    }
-
-    /// A lock without a single readable revision is refused.
-    ///
-    /// Name: provisional.
-    #[test]
-    fn a_lock_without_one_revision_is_refused() {
-        let no_package = "[[package]]\nname = \"other\"\nversion = \"0.0.0\"\n";
-        let twice = format!("{}{}", ext4_lock(None), ext4_lock(None));
-        let no_hash = ext4_lock(Some("git+https://github.com/nifeos/ext4"));
-        let short = ext4_lock(Some("git+https://github.com/nifeos/ext4#abc"));
-        let not_hex = ext4_lock(Some(&format!(
-            "git+https://github.com/nifeos/ext4#{}",
-            "g".repeat(40)
-        )));
-        for (name, lock) in [
-            ("no ext4_server", no_package.to_string()),
-            ("two ext4_server", twice),
-            ("source without #", no_hash),
-            ("short revision", short),
-            ("non-hex revision", not_hex),
-        ] {
-            let error = ext4_pin_revision_from_lock(&lock).unwrap_err();
-            assert!(!error.is_empty(), "{name}: empty error");
-        }
-    }
-
-    /// A patched ext4 checkout has no source, so no revision is pinned.
-    ///
-    /// Name: provisional.
-    #[test]
-    fn a_patched_ext4_checkout_has_no_revision() {
-        assert_eq!(ext4_pin_revision_from_lock(&ext4_lock(None)).unwrap(), None);
-    }
-}
+mod tests;

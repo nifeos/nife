@@ -7,6 +7,8 @@
 //!
 //! Name: provisional (milestone 876's lane, 2026-10-12 UTC).
 
+use memory_address_kinds::PhysicalMemoryAddress;
+
 use super::*;
 
 /// The physical address of the Device Tree Blob, as handed to us in `x0`.
@@ -32,7 +34,9 @@ pub fn device_tree() -> Result<device_tree_blob::DeviceTreeBlob<'static>, device
     // re-checks the magic before trusting anything else in the blob, which is what makes a wrong
     // pointer survivable rather than fatal.
     unsafe {
-        device_tree_blob::DeviceTreeBlob::from_pointer(arch::mmu::phys_to_virt(phys) as *const u8)
+        device_tree_blob::DeviceTreeBlob::from_pointer(
+            arch::mmu::phys_to_virt(PhysicalMemoryAddress::new(phys)).get() as *const u8,
+        )
     }
 }
 

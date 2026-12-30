@@ -123,7 +123,11 @@ fn wait_for(seconds: u64, cond: impl FnMut() -> bool) -> bool {
 /// The word at `offset` in the waiter's page, through the direct map.
 fn word(page: u64, offset: u64) -> u64 {
     // SAFETY: the waiter's own data frame, retyped for this test, through the direct map.
-    unsafe { core::ptr::read_volatile((mmu::phys_to_virt(page) + offset) as *const u64) }
+    unsafe {
+        core::ptr::read_volatile(
+            (mmu::phys_to_virt(PhysicalMemoryAddress::new(page)).get() + offset) as *const u64,
+        )
+    }
 }
 
 /// **A waiter, started and parked.** Its space, TCB and pages come from `region`; it holds a
@@ -131,7 +135,7 @@ fn word(page: u64, offset: u64) -> u64 {
 fn start_waiter(region: u64) -> (u64, u64, u64) {
     let none = crate::revoke::PageMapSource::NoCapability;
     let name = user_address_space_create(region).expect("no address space");
-    let code = PhysicalMemoryAddress::new(code_page(region, WAITER));
+    let code = code_page(region, WAITER);
     user_address_space_map(name, CODE_VA, code, Flags::user_code(), none).expect("map code");
     let stack = crate::memory_region::retype_page(region).expect("no stack frame");
     user_address_space_map(name, STACK_VA, stack, Flags::user_data(), none).expect("map stack");
@@ -139,7 +143,7 @@ fn start_waiter(region: u64) -> (u64, u64, u64) {
     for offset in [0, 8, 16] {
         // SAFETY: a frame retyped for this test alone, through the direct map.
         unsafe {
-            core::ptr::write_volatile((mmu::phys_to_virt(page.get()) + offset) as *mut u64, 0);
+            core::ptr::write_volatile((mmu::phys_to_virt(page).get() + offset) as *mut u64, 0);
         }
     }
     user_address_space_map(name, VA, page, Flags::user_data(), none).expect("map the word");
@@ -213,7 +217,8 @@ fn a_waiter_sleeps_until_its_word_is_woken() {
     // The waker's half of the protocol: change the word, then wake.
     // SAFETY: the waiter's data frame through the direct map; the waiter only reads this word.
     unsafe {
-        (*(mmu::phys_to_virt(page) as *const core::sync::atomic::AtomicU32))
+        (*(mmu::phys_to_virt(PhysicalMemoryAddress::new(page)).get()
+            as *const core::sync::atomic::AtomicU32))
             .store(1, core::sync::atomic::Ordering::Release);
     }
     assert_eq!(
@@ -295,7 +300,7 @@ fn the_reserved_address_wait_forms_and_foreign_words_are_refused() {
     ))
     .expect("grant");
     let good = PRIVATE | WIDTH_32_BITS;
-    let kernel_half = mmu::phys_to_virt(0);
+    let kernel_half = mmu::phys_to_virt(PhysicalMemoryAddress::new(0)).get();
 
     for method in [
         moho_abi::address_space::ADDRESS_WAIT,
@@ -379,7 +384,7 @@ fn a_word_in_device_memory_is_refused_and_left_alone() {
     for frame in [data, device] {
         // SAFETY: a frame allocated for this test alone, through the direct map.
         unsafe {
-            (*(mmu::phys_to_virt(frame.get()) as *const core::sync::atomic::AtomicU32))
+            (*(mmu::phys_to_virt(frame).get() as *const core::sync::atomic::AtomicU32))
                 .store(1, core::sync::atomic::Ordering::Relaxed);
         }
     }
@@ -417,7 +422,7 @@ fn a_word_in_device_memory_is_refused_and_left_alone() {
     let read = |frame: PhysicalMemoryAddress| {
         // SAFETY: as above.
         unsafe {
-            (*(mmu::phys_to_virt(frame.get()) as *const core::sync::atomic::AtomicU32))
+            (*(mmu::phys_to_virt(frame).get() as *const core::sync::atomic::AtomicU32))
                 .load(core::sync::atomic::Ordering::Relaxed)
         }
     };

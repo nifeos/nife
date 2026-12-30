@@ -1,3 +1,5 @@
+use memory_address_kinds::PhysicalMemoryAddress;
+
 use super::*;
 use crate::capability_object::{Rights, page_frame_capability, rendezvous_capability};
 use crate::sched::RendezvousId;
@@ -25,7 +27,7 @@ const PROVENANCE: u64 = 1;
 /// `date -s` unbuildable rather than merely absent. `None` grants no clock at all, which is the
 /// other unknown-clock cause and a different message.
 fn spawn_date(
-    page: Option<u64>,
+    page: Option<PhysicalMemoryAddress>,
     fmt: u64,
     offset_minutes: i64,
     provenance: u64,
@@ -244,8 +246,7 @@ fn an_unknown_clock_is_said_plainly_rather_than_printed_as_1970() {
     // out and what `moho_abi::clock`'s `a_zeroed_page_reads_as_unknown` pins as UNKNOWN.
     let blank = crate::memory::alloc_zeroed()
         .expect("no frame for a blank clock page")
-        .physical_address()
-        .get();
+        .physical_address();
 
     let (out, region) = spawn_date(Some(blank), FMT_HUMAN, 0, PROVENANCE);
     let n = line(out, &mut buf);

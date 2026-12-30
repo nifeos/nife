@@ -24,12 +24,21 @@ bench = false
 jh7110_entropy = { version = "0.3.0-pre.4", git = "https://github.com/partsfoundry/jh7110_entropy", tag = "v0.3.0-pre.4" }
 jh7110_clock_and_reset = "0.1.0"
 device_tree_blob = "0.2.0"
+# For `self_reset`.
+board_check_watchdog = { path = "../../crates/board_check_watchdog", optional = true }
 
 [features]
 # Replaces the register window with a software model of the block, so the whole run, the log and
 # the checker can be rehearsed under QEMU `virt`, which has no JH7110. A modeled run says so on its
 # first line, and the checker refuses it as a board result.
 model = []
+# Arm the JH7110's watchdog through `board_check_watchdog` (the `jh7110_watchdog` crate the storage
+# bench's self-reset also builds), so the board resets when the run ends or hangs instead of parking.
+# Off for an attended run that wants the board to stay put.
+self_reset = ["dep:board_check_watchdog"]
+# Try to set LFSR_LOCKUP with a host-written seed and see what clears it, instead of checks 4 to 9
+# (src/lockup_probe.rs).
+force_lockup = []
 
 [profile.dev]
 panic = "abort"

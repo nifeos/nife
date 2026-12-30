@@ -40,7 +40,7 @@ const REQUEST: u64 = 0;
 /// Slot 1 receives the ack; the server sends it there.
 const REPLY: u64 = 1;
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 fn start(_arg0: u64, _arg1: u64, _arg2: u64) -> ! {
     loaded_image_check::verify(user_mode_runtime::trap);

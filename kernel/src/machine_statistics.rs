@@ -16,6 +16,7 @@
 
 use core::sync::atomic::{AtomicPtr, AtomicU64, Ordering};
 
+use memory_address_kinds::PhysicalMemoryAddress;
 use moho_abi::machine_statistics::{PAGE_WORDS, build_header, word};
 
 use crate::cpu;
@@ -51,17 +52,17 @@ fn mine(offset: usize) -> &'static AtomicU64 {
 /// Make the page: a zeroed frame, the header and the current frame counts, after which every
 /// counter lands in it. Called once, after the frame allocator and before the scheduler. Returns
 /// the frame's physical address.
-pub fn publish() -> u64 {
+pub fn publish() -> PhysicalMemoryAddress {
     let frame = crate::memory::alloc_zeroed().expect("no frame for the machine statistics page");
-    let phys = frame.physical_address().get();
-    let base = crate::arch::mmu::phys_to_virt(phys) as *mut AtomicU64;
+    let phys = frame.physical_address();
+    let base = crate::arch::mmu::phys_to_virt(phys).get() as *mut AtomicU64;
     let header = build_header(page_frames::FRAME_BYTES, crate::arch::timer::TICK_HERTZ);
     for (i, w) in header.iter().enumerate() {
         // SAFETY: a frame just allocated and zeroed for us alone, reached through the direct map,
         // and the header is one line, far under a frame.
         unsafe { (*base.add(i)).store(*w, Ordering::Relaxed) };
     }
-    PHYS.store(phys, Ordering::Relaxed);
+    PHYS.store(phys.get(), Ordering::Relaxed);
     // Release: a core that sees the new pointer sees the header written above.
     PAGE.store(base, Ordering::Release);
     if let Some(s) = crate::memory::stats() {
@@ -71,8 +72,8 @@ pub fn publish() -> u64 {
 }
 
 /// The page's physical address, or 0 before [`publish`].
-pub fn page_phys() -> u64 {
-    PHYS.load(Ordering::Relaxed)
+pub fn page_phys() -> PhysicalMemoryAddress {
+    PhysicalMemoryAddress::new(PHYS.load(Ordering::Relaxed))
 }
 
 /// The allocator's counts, stored by whoever just changed them, under the allocator's lock.

@@ -24,7 +24,7 @@ use crate::sync::{InterruptSafeGuard, InterruptSafeMutualExclusionLock, rank};
 #[repr(C)]
 #[derive(Clone, Copy)]
 struct LogEntry {
-    phys: u64,
+    phys: PhysicalMemoryAddress,
     va: VirtualCpuAddress,
     /// The base address of the run named by the capability this mapping was made under, or
     /// [`TABLE`] for a page table rather than a mapping.
@@ -45,12 +45,12 @@ const TABLE: u64 = 1;
 impl LogEntry {
     /// A page-table record ([`TABLE`]) rather than a mapping. A tombstone is neither.
     fn is_table(&self) -> bool {
-        self.phys != 0 && self.object == TABLE
+        self.phys.get() != 0 && self.object == TABLE
     }
 
     /// A mapping record: live, and not a table.
     fn is_mapping(&self) -> bool {
-        self.phys != 0 && self.object != TABLE
+        self.phys.get() != 0 && self.object != TABLE
     }
 }
 
@@ -129,7 +129,7 @@ impl SpaceLog {
         for (_, page) in self.log.pages_mut() {
             for e in page.used_mut() {
                 if e.is_mapping() && e.va >= base && e.va.get() - base.get() < span {
-                    e.phys = 0;
+                    e.phys = PhysicalMemoryAddress::new(0);
                 }
             }
         }
@@ -147,14 +147,14 @@ impl SpaceLog {
 ///   just handed this log. A caller-chosen address (`LIST`'s cursor) must be found on the chain by
 ///   walking.
 mod chain {
-    use super::{LOG_ENTRIES, LogEntry, mmu};
+    use super::{LOG_ENTRIES, LogEntry, PhysicalMemoryAddress, mmu};
 
     /// One page of mapping records, retyped from the owning space's region. Exactly one frame.
     #[repr(C)]
     pub(super) struct LogPage {
         /// Physical address of the next (older) log page in this space's chain; 0 ends it.
         /// Private: [`LogChain::grow`] is its only writer.
-        next: u64,
+        next: PhysicalMemoryAddress,
         /// High-water mark of entries ever written here. Slots below it may be tombstones.
         pub(super) used: u64,
         pub(super) entries: [LogEntry; LOG_ENTRIES],
@@ -174,12 +174,14 @@ mod chain {
 
     /// The newest log page's physical address; 0 until the first record needs one. Not `Clone`.
     pub(super) struct LogChain {
-        head: u64,
+        head: PhysicalMemoryAddress,
     }
 
     impl LogChain {
         /// A chain with no pages, for a space that has recorded nothing yet.
-        pub(super) const EMPTY: Self = Self { head: 0 };
+        pub(super) const EMPTY: Self = Self {
+            head: PhysicalMemoryAddress::new(0),
+        };
 
         /// This chain's pages, newest first, each with its physical address.
         pub(super) fn pages_mut(&mut self) -> Pages<'_> {
@@ -198,10 +200,14 @@ mod chain {
         /// once.
         ///
         /// Runs under the `SPACES` borrow this chain lives in; takes `MEMORY_REGION` to retype.
-        pub(super) fn grow(&mut self, region: u64, entry: LogEntry) -> Option<u64> {
+        pub(super) fn grow(
+            &mut self,
+            region: u64,
+            entry: LogEntry,
+        ) -> Option<PhysicalMemoryAddress> {
             let fresh = crate::memory_region::retype_page(region)?;
             let older = self.head;
-            self.head = fresh.get();
+            self.head = fresh;
             // Retyped zeroed, so `used` and `next` start at 0 and the walk stops at the fresh page.
             let Some((_, page)) = self.pages_mut().next() else {
                 unreachable!("the head was set to a nonzero frame one line up");
@@ -209,22 +215,22 @@ mod chain {
             page.next = older;
             page.entries[0] = entry;
             page.used = 1;
-            Some(fresh.get())
+            Some(fresh)
         }
     }
 
     /// One walk of a chain, from [`LogChain::pages_mut`].
     pub(super) struct Pages<'a> {
-        next: u64,
+        next: PhysicalMemoryAddress,
         _chain: core::marker::PhantomData<&'a mut LogChain>,
     }
 
     impl<'a> Iterator for Pages<'a> {
-        type Item = (u64, &'a mut LogPage);
+        type Item = (PhysicalMemoryAddress, &'a mut LogPage);
 
         fn next(&mut self) -> Option<Self::Item> {
             let phys = self.next;
-            if phys == 0 {
+            if phys.get() == 0 {
                 return None;
             }
             // SAFETY: `phys` is `head` or a `next` read from a page on this chain, and only
@@ -234,7 +240,7 @@ mod chain {
             // runs at once. Each page is yielded at most once (the chain is acyclic: pages are only
             // ever prepended fresh), so no two `&mut` this walk yields alias, and `next` is read
             // here before the page is handed out, so a caller cannot redirect the walk.
-            let page = unsafe { &mut *(mmu::phys_to_virt(phys) as *mut LogPage) };
+            let page = unsafe { &mut *(mmu::phys_to_virt(phys).get() as *mut LogPage) };
             self.next = page.next;
             Some((phys, page))
         }
@@ -346,7 +352,7 @@ pub(crate) fn forget_root(root: PhysicalMemoryAddress) {
 /// milestone/969-no-frame-is-writable-and-executable-in-one-space.
 #[must_use = "a leaf that fails to go in must hand its record back to `forget_recorded`"]
 pub(crate) struct Recorded {
-    page: u64,
+    page: PhysicalMemoryAddress,
     index: usize,
 }
 
@@ -413,13 +419,13 @@ impl MappingHold {
         flags: page_tables::Flags,
         under: PageMapSource,
     ) -> Result<Recorded, page_tables::MapError> {
-        let phys = phys.get();
-        let object = under.object(phys);
+        let object = under.object(phys.get());
         // The enum stops a caller swapping the two arguments; this catches a wrongly computed base,
         // which would scope the record to a family it does not belong to.
         debug_assert!(
-            object <= phys && (phys - object).is_multiple_of(page_frames::FRAME_BYTES),
-            "a mapping of {phys:#x} recorded under an object at {object:#x}: not a page of that run",
+            object <= phys.get() && (phys.get() - object).is_multiple_of(page_frames::FRAME_BYTES),
+            "a mapping of {:#x} recorded under an object at {object:#x}: not a page of that run",
+            phys.get(),
         );
         if self.would_make_writable_executable_pair(root, phys, flags) {
             return Err(page_tables::MapError::WritableAndExecutable);
@@ -440,7 +446,7 @@ impl MappingHold {
     fn would_make_writable_executable_pair(
         &mut self,
         root: PhysicalMemoryAddress,
-        phys: u64,
+        phys: PhysicalMemoryAddress,
         flags: page_tables::Flags,
     ) -> bool {
         if !flags.is_writable() && !flags.is_user_executable() && !flags.is_kernel_executable() {
@@ -455,7 +461,7 @@ impl MappingHold {
                     continue;
                 }
                 if let Some((leaf_phys, leaf_flags)) = mmu::translate_at(root, e.va.get())
-                    && leaf_phys.get() == phys
+                    && leaf_phys == phys
                     && leaf_flags.makes_writable_executable_pair(flags)
                 {
                     return true;
@@ -477,7 +483,7 @@ impl MappingHold {
         };
         for (page_phys, page) in space.log.pages_mut() {
             if page_phys == recorded.page {
-                page.entries[recorded.index].phys = 0; // tombstone, exactly as a revoke leaves it
+                page.entries[recorded.index].phys = PhysicalMemoryAddress::new(0); // tombstone, exactly as a revoke leaves it
                 return;
             }
         }
@@ -497,17 +503,17 @@ impl MappingHold {
         region: u64,
         root: PhysicalMemoryAddress,
         va: VirtualCpuAddress,
-    ) -> Option<u64> {
+    ) -> Option<PhysicalMemoryAddress> {
         let table = crate::memory_region::retype_page(region)?;
         self.file(
             root,
             LogEntry {
-                phys: table.get(),
+                phys: table,
                 va,
                 object: TABLE,
             },
         )
-        .map(|_| table.get())
+        .map(|_| table)
     }
 
     /// File `entry` in `root`'s log, paid for by that space's own region: an existing free slot, or
@@ -519,7 +525,7 @@ impl MappingHold {
         let space = self.spaces.live_mut().find(|s| s.root == root)?;
 
         for (page_phys, page) in space.log.pages_mut() {
-            if let Some(index) = page.used_mut().iter().position(|e| e.phys == 0) {
+            if let Some(index) = page.used_mut().iter().position(|e| e.phys.get() == 0) {
                 page.entries[index] = entry;
                 return Some(Recorded {
                     page: page_phys,
@@ -553,14 +559,13 @@ impl MappingHold {
         root: PhysicalMemoryAddress,
         va: VirtualCpuAddress,
     ) {
-        let phys = phys.get();
         let Some(space) = self.spaces.live_mut().find(|s| s.root == root) else {
             return;
         };
         for (_, page) in space.log.pages_mut() {
             for e in page.used_mut() {
                 if e.is_mapping() && e.phys == phys && e.va == va {
-                    e.phys = 0; // tombstone: reusable by the next record, exactly as a revoke leaves it
+                    e.phys = PhysicalMemoryAddress::new(0); // tombstone: reusable by the next record, exactly as a revoke leaves it
                     return;
                 }
             }
@@ -585,8 +590,8 @@ impl MappingHold {
             for e in page.used_mut() {
                 if e.is_mapping() && e.va == va {
                     let phys = e.phys;
-                    e.phys = 0; // tombstone, exactly as a revoke leaves it
-                    return Some(PhysicalMemoryAddress::new(phys));
+                    e.phys = PhysicalMemoryAddress::new(0); // tombstone, exactly as a revoke leaves it
+                    return Some(phys);
                 }
             }
         }
@@ -696,7 +701,7 @@ pub fn tables_built_within(
     for (_, page) in space.log.pages_mut() {
         for e in page.used_mut() {
             if e.is_table() && vas.contains(&e.va) {
-                paid(e.phys);
+                paid(e.phys.get());
             }
         }
     }
@@ -736,9 +741,9 @@ fn unmap_matching(phys: u64, spare: Option<PhysicalMemoryAddress>, object: Optio
         }
         for (_, page) in space.log.pages_mut() {
             for e in page.used_mut() {
-                if e.is_mapping() && e.phys == phys && object.is_none_or(|o| e.object == o) {
+                if e.is_mapping() && e.phys.get() == phys && object.is_none_or(|o| e.object == o) {
                     mmu::unmap_user_at(root, e.va);
-                    e.phys = 0; // tombstone: reusable by the next record
+                    e.phys = PhysicalMemoryAddress::new(0); // tombstone: reusable by the next record
                 }
             }
         }
@@ -878,15 +883,15 @@ pub fn revoke_region(base: u64, size: u64) {
             mmu::unmap_user_pages(root, asid, |unmap| {
                 for (_, page) in log.pages_mut() {
                     for e in page.used_mut() {
-                        if e.phys < base || e.phys >= base + size {
+                        if e.phys.get() < base || e.phys.get() >= base + size {
                             continue;
                         }
                         if !e.is_table() {
                             unmap(e.va);
-                            e.phys = 0;
+                            e.phys = PhysicalMemoryAddress::new(0);
                         } else if table.is_none() {
-                            table = Some((root, asid, e.va, e.phys));
-                            e.phys = 0;
+                            table = Some((root, asid, e.va, e.phys.get()));
+                            e.phys = PhysicalMemoryAddress::new(0);
                         }
                     }
                 }
@@ -968,7 +973,7 @@ mod tests {
         .expect("map B");
 
         let slot = crate::sched::grant(page_frame_run_capability(
-            run[0],
+            PhysicalMemoryAddress::new(run[0]),
             page_frame_run_len(3),
             INTERFACE_RIGHTS,
         ))
@@ -1009,13 +1014,13 @@ mod tests {
         // `INTERFACE_RIGHTS` carries the `GRANT` `PageFrame::REVOKE` requires, which no run
         // capability in the shipping tree has; minting it here is what makes this path reachable.
         let window = crate::sched::grant(page_frame_run_capability(
-            run[0],
+            PhysicalMemoryAddress::new(run[0]),
             page_frame_run_len(4),
             INTERFACE_RIGHTS,
         ))
         .expect("grant the whole window");
         let surface = crate::sched::grant(page_frame_run_capability(
-            run[1],
+            PhysicalMemoryAddress::new(run[1]),
             page_frame_run_len(3),
             INTERFACE_RIGHTS,
         ))
@@ -1130,13 +1135,13 @@ mod tests {
             .expect("map");
 
         let run_slot = crate::sched::grant(page_frame_run_capability(
-            run[0],
+            PhysicalMemoryAddress::new(run[0]),
             page_frame_run_len(3),
             INTERFACE_RIGHTS,
         ))
         .expect("grant the run");
         let lone_slot = crate::sched::grant(crate::capability_object::page_frame_capability(
-            unmapped.get(),
+            unmapped,
             INTERFACE_RIGHTS,
         ))
         .expect("grant the unmapped page");
@@ -1430,8 +1435,8 @@ mod tests {
             (count, last)
         };
         let all = 0..va_b + page_frames::FRAME_BYTES;
-        assert_eq!(reported(a.root(), all.clone()), (1, table_a));
-        assert_eq!(reported(b.root(), all), (1, table_b));
+        assert_eq!(reported(a.root(), all.clone()), (1, table_a.get()));
+        assert_eq!(reported(b.root(), all), (1, table_b.get()));
         assert_eq!(
             reported(a.root(), va_a + page_frames::FRAME_BYTES..va_b),
             (0, 0),

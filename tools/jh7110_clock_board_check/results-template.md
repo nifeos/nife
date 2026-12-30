@@ -29,7 +29,7 @@
 | I3 | camera receiver bring-up 1 over the ISP window, from a gated start (issue 49) | _ | 11 steps taken, up readbacks | _ |
 | I4 | display controller bring-up 1 over the VOUT window, from a gated start (issue 49) | _ | 8 steps taken, up readbacks | _ |
 | I5 | camera receiver teardown over the ISP window (issue 33) | _ | 11 steps taken, down readbacks | _ |
-| I6 | ISP system teardown over SYS (issue 33) | _ | 6 steps taken, down readbacks | _ |
+| I6 | ISP system teardown over SYS (issue 33) | _ | 5 steps taken (network-on-chip reset left released), down readbacks | _ |
 | I7 | display controller teardown over the VOUT window (issue 33) | _ | 8 steps taken, down readbacks | _ |
 | I8 | VOUT system teardown over SYS (issue 33) | _ | 7 steps taken, down readbacks | _ |
 | I9 | ISP system bring-up 2 over SYS, after the teardown (issue 33) | _ | 6 steps taken, up readbacks | _ |
@@ -43,8 +43,8 @@
 | D1 | camera receiver first word at 0x1980_0000 | _ | neither zero nor all ones | _ |
 | D2 | display controller first word at 0x2940_0000 | _ | neither zero nor all ones | _ |
 | T1 | PLL2 rate computed from its syscon words (issue 36) | _ | greater than zero | _ |
-| T2 | clocks priced by clock_hertz with the oscillator and PLL2 supplied (issue 36) | _ | at least 3 of the 14 candidates | _ |
-| T3 | every rate or rate_error record carries the raw word, divider and mux | _ | all 14 records carry all three | _ |
+| T2 | clocks priced by clock_hertz with the oscillator and PLL2 supplied (issue 36) | _ | at least 3 of the 14 candidates (SYS 5, 6, 7, 8, 9, 11; ISP 0, 1, 6, 8; VOUT 0, 1, 4, 5; SYS 4 and 121 when the `clock_rate_probe` feature is built) | _ |
+| T3 | every rate or rate_error record carries the raw word, divider and mux | _ | all priced records carry all three fields, with 14 records, or 16 when the `begin` record reports the `clock_rate_probe` feature | _ |
 | E1 | walk refusals (plan_error records) | _ | none | _ |
 | E2 | refused readbacks and gated starts that fell short | _ | none | _ |
 | A1 | walk writes logged as access records | _ | at least one, count recorded | _ |

@@ -42,7 +42,7 @@ use user_mode_runtime::{cycle_reading, exit, send, yield_now};
 
 const REPORT: u64 = 0;
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 fn start(_arg0: u64, _arg1: u64, _arg2: u64) -> ! {
     let first = cycle_reading();

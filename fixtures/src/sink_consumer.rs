@@ -52,7 +52,7 @@ const OUTPUT: u64 = 0;
 /// Slot 1: the pipe from the producer.
 const INPUT: u64 = 1;
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 fn start(startup_word: u64, _a1: u64, _a2: u64) -> ! {
     let mut bytes = 0u64;

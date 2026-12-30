@@ -21,6 +21,7 @@
 
 use core::sync::atomic::{AtomicBool, AtomicPtr, AtomicU64, Ordering};
 
+use memory_address_kinds::PhysicalMemoryAddress;
 use system_log_contract::kernel_ring::{self, Cursor, DETACHED, Read, Ring};
 use system_log_contract::record::{TEXT_MAXIMUM, flags};
 use system_log_contract::severity;
@@ -102,8 +103,8 @@ pub fn publish() {
     let Ok(n) = crate::sched::create_notification_from(region) else {
         return;
     };
-    let ring_va = crate::arch::mmu::phys_to_virt(frames.physical_address().get()) as *mut AtomicU64;
-    let cursor_va = crate::arch::mmu::phys_to_virt(page.physical_address().get()) as *mut AtomicU64;
+    let ring_va = crate::arch::mmu::phys_to_virt(frames.physical_address()).get() as *mut AtomicU64;
+    let cursor_va = crate::arch::mmu::phys_to_virt(page.physical_address()).get() as *mut AtomicU64;
     // SAFETY: both are fresh frames this function owns, reached through the direct map.
     let words = unsafe { core::slice::from_raw_parts(ring_va, kernel_ring::WORDS) };
     if let Some(r) = Ring::new(words) {
@@ -120,12 +121,16 @@ pub fn publish() {
 
 /// What `boot_progenitor` grants: the ring's first frame, the cursor page and the notification,
 /// or `None` when [`publish`] could not allocate them.
-pub(crate) fn grants() -> Option<(u64, u64, crate::sched::NotificationId)> {
+pub(crate) fn grants() -> Option<(
+    PhysicalMemoryAddress,
+    PhysicalMemoryAddress,
+    crate::sched::NotificationId,
+)> {
     let ring = RING_PHYS.load(Ordering::Relaxed);
     (ring != 0).then(|| {
         (
-            ring,
-            CURSOR_PHYS.load(Ordering::Relaxed),
+            PhysicalMemoryAddress::new(ring),
+            PhysicalMemoryAddress::new(CURSOR_PHYS.load(Ordering::Relaxed)),
             NOTIFY.load(Ordering::Relaxed),
         )
     })

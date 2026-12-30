@@ -1,4 +1,5 @@
 use credential_service as cs;
+use memory_address_kinds::PhysicalMemoryAddress;
 
 use super::*;
 
@@ -52,8 +53,8 @@ pub(super) fn provisioned() -> Option<(cs::Wiring, [u64; 3], [u64; 3])> {
             ready[0],
             ready[1],
             ready[2],
-            w.verify_page_frame,
-            w.provision_page_frame,
+            w.verify_page_frame.get(),
+            w.provision_page_frame.get(),
         ]) {
             slot.store(v, Ordering::Relaxed);
         }
@@ -69,8 +70,8 @@ pub(super) fn provisioned() -> Option<(cs::Wiring, [u64; 3], [u64; 3])> {
             ready: v(0),
             verify: v(1),
             provision: v(2),
-            verify_page_frame: v(9),
-            provision_page_frame: v(10),
+            verify_page_frame: PhysicalMemoryAddress::new(v(9)),
+            provision_page_frame: PhysicalMemoryAddress::new(v(10)),
         },
         [v(3), v(4), v(5)],
         [v(6), v(7), v(8)],

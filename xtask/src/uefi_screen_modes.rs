@@ -88,6 +88,17 @@ fn mode_hands_the_screen_over(esp: &std::path::Path, mode: &Mode) -> bool {
         }
     }
     ok &= !crate::uefi::screen_was_distrusted(&transcript);
+    if !transcript.contains(&serial_console::HEADS.self_test().to_string()) {
+        eprintln!(
+            "uefi-boot: at {name} the boot transcript is missing the self-test verdict head {:?}",
+            serial_console::HEADS.self_test().to_string()
+        );
+    }
+    ok &= transcript.contains(&serial_console::HEADS.self_test().to_string());
+    ok &= crate::boot_check::self_test_verdict_is_green(
+        &format!("uefi-boot: at {name}"),
+        &transcript,
+    );
     if let Some(panic) = transcript.lines().find(|l| l.contains("[PANIC]")) {
         eprintln!("uefi-boot: at {name} the kernel panicked: {panic}");
         ok = false;

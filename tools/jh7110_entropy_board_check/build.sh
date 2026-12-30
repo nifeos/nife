@@ -3,6 +3,8 @@
 #
 #   tools/jh7110_entropy_board_check/build.sh                         # the crate commit Cargo.lock pins
 #   tools/jh7110_entropy_board_check/build.sh --crate-commit <sha>    # another commit, for one build
+#   tools/jh7110_entropy_board_check/build.sh --self-reset            # resets the board when done or hung
+#   tools/jh7110_entropy_board_check/build.sh --force-lockup          # the LFSR_LOCKUP probe, not checks 4 to 9
 #   tools/jh7110_entropy_board_check/build.sh --model                 # the QEMU rehearsal build
 #   tools/jh7110_entropy_board_check/build.sh --model --rehearse      # ...and run it under QEMU virt
 #
@@ -14,7 +16,7 @@
 # the file name the board's network-first boot script asks for (nife-vf2.img) and a placeholder
 # beside it under the archive's name, because that script falls back to the card unless both
 # transfers succeed. The payload ignores the placeholder. Serve the directory with
-# `script/board-netboot --root target/jh7110-entropy-board-check/serve`.
+# `sudo script/board-netboot --root target/jh7110-entropy-board-check/serve`.
 #
 # --crate-commit clones partsfoundry/jh7110_entropy at that commit under target/ and builds against the
 # clone through a one-build `[patch]`. Cargo rewrites Cargo.lock during that build (it drops the
@@ -37,6 +39,8 @@ TARGET=riscv64imac-unknown-none-elf
 COMMIT=""
 MODEL=no
 REHEARSE=no
+SELF_RESET=no
+FORCE_LOCKUP=no
 while [ $# -gt 0 ]; do
     case "$1" in
         --crate-commit)
@@ -44,7 +48,9 @@ while [ $# -gt 0 ]; do
             COMMIT="$2"; shift 2 ;;
         --model) MODEL=yes; shift ;;
         --rehearse) REHEARSE=yes; shift ;;
-        *) echo "build.sh: unknown argument $1 (--crate-commit <sha>, --model, --rehearse)" >&2; exit 2 ;;
+        --self-reset) SELF_RESET=yes; shift ;;
+        --force-lockup) FORCE_LOCKUP=yes; shift ;;
+        *) echo "build.sh: unknown argument $1 (--crate-commit <sha>, --model, --rehearse, --self-reset, --force-lockup)" >&2; exit 2 ;;
     esac
 done
 if [ "$REHEARSE" = yes ] && [ "$MODEL" = no ]; then
@@ -84,6 +90,8 @@ fi
 
 FEATURES=""
 [ "$MODEL" = yes ] && FEATURES="--features model"
+[ "$SELF_RESET" = yes ] && FEATURES="$FEATURES --features self_reset"
+[ "$FORCE_LOCKUP" = yes ] && FEATURES="$FEATURES --features force_lockup"
 # shellcheck disable=SC2086 # FEATURES is empty or one flag and its value
 BOARD_CHECK_CRATE_COMMIT="$RESOLVED" BOARD_CHECK_LONG_RUN_GENERATIONS="$GENERATIONS" cargo build --quiet --release --target "$TARGET" \
     --manifest-path "$TOOL/Cargo.toml" $FEATURES "$@"
@@ -117,4 +125,4 @@ if command -v shasum >/dev/null 2>&1; then SUM="$(shasum -a 256 "$IMG")"; else S
 echo "build.sh: crate commit $RESOLVED"
 echo "build.sh: long run $GENERATIONS generations"
 echo "build.sh: payload $SUM"
-echo "build.sh: serve it with: script/board-netboot --root $OUT/serve"
+echo "build.sh: serve it with: sudo script/board-netboot --root $OUT/serve"

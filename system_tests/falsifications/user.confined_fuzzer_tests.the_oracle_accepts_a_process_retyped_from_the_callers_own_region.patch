@@ -31,4 +31,4 @@ index 613a93682..515987768 100644
 +                    return true;
                  }
                  let page = match &obj {
-                     Object::PageFrame(phys, n) => Some((*phys, n.get() * PAGE)),
+                     Object::PageFrame(phys, n) => Some((phys.get(), n.get() * PAGE)),

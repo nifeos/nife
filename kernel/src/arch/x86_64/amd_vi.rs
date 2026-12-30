@@ -294,18 +294,28 @@ static IVRS: InterruptSafeMutualExclusionLock<Option<IvrsUnits>> =
 fn r64(base: u64, off: u64) -> u64 {
     // SAFETY: the unit's register file lies inside the direct map, mapped device-typed by
     // `mmu::map_everything` from `memory::amd_vi_regions`; these are aligned 64-bit registers.
-    unsafe { core::ptr::read_volatile(phys_to_virt(base + off) as *const u64) }
+    unsafe {
+        core::ptr::read_volatile(
+            phys_to_virt(PhysicalMemoryAddress::new(base + off)).get() as *const u64
+        )
+    }
 }
 fn w64(base: u64, off: u64, v: u64) {
     // SAFETY: as above.
-    unsafe { core::ptr::write_volatile(phys_to_virt(base + off) as *mut u64, v) }
+    unsafe {
+        core::ptr::write_volatile(
+            phys_to_virt(PhysicalMemoryAddress::new(base + off)).get() as *mut u64,
+            v,
+        );
+    }
 }
 
 /// Write one device table entry, upper qwords first and the one carrying `V` last, so a unit
 /// that reads it between the stores sees the old first qword with new upper halves, never a new
 /// first qword with stale ones.
 fn write_dte(table: u64, id: u32, dte: [u64; 4]) {
-    let at = phys_to_virt(table + id as u64 * DTE_BYTES) as *mut u64;
+    let at =
+        phys_to_virt(PhysicalMemoryAddress::new(table + id as u64 * DTE_BYTES)).get() as *mut u64;
     // SAFETY: `table` is a kernel-owned contiguous run of `entries` entries and every caller
     // checks `id < entries`; the direct map reaches it.
     unsafe {
@@ -318,7 +328,8 @@ fn write_dte(table: u64, id: u32, dte: [u64; 4]) {
 }
 
 fn read_dte(table: u64, id: u32) -> [u64; 4] {
-    let at = phys_to_virt(table + id as u64 * DTE_BYTES) as *const u64;
+    let at =
+        phys_to_virt(PhysicalMemoryAddress::new(table + id as u64 * DTE_BYTES)).get() as *const u64;
     // SAFETY: as in `write_dte`; read only.
     unsafe { core::array::from_fn(|i| core::ptr::read_volatile(at.add(i))) }
 }
@@ -342,7 +353,10 @@ impl Unit {
         spin_until("command ring drain", || {
             r64(base, COMMAND_HEAD) & 0x7fff0 != next
         });
-        let at = phys_to_virt(self.command_ring + self.command_tail) as *mut u64;
+        let at = phys_to_virt(PhysicalMemoryAddress::new(
+            self.command_ring + self.command_tail,
+        ))
+        .get() as *mut u64;
         // SAFETY: `command_ring` is a kernel-owned page and `command_tail` a 16-byte-aligned
         // offset inside it; the unit does not read a slot until the tail register passes it.
         unsafe {
@@ -364,7 +378,7 @@ impl Unit {
             CMD_COMPLETION_WAIT | (self.semaphore & 0x000f_ffff_ffff_fff8) | COMPLETION_WAIT_STORE,
             seq,
         );
-        let at = phys_to_virt(self.semaphore) as *const u64;
+        let at = phys_to_virt(PhysicalMemoryAddress::new(self.semaphore)).get() as *const u64;
         let base = self.base;
         spin_until("completion wait", || {
             // SAFETY: `semaphore` is a kernel-owned word the unit writes; read only.
@@ -517,7 +531,10 @@ impl Unit {
             remapping_through(old, table)
         };
         let table = new & DTE_INTERRUPT_TABLE_ROOT;
-        let entry = phys_to_virt(table + u64::from(vector) * INTERRUPT_ENTRY_BYTES) as *mut u32;
+        let entry = phys_to_virt(PhysicalMemoryAddress::new(
+            table + u64::from(vector) * INTERRUPT_ENTRY_BYTES,
+        ))
+        .get() as *mut u32;
         let wanted = remapped_entry(vector, destination);
         // SAFETY: `table` is a kernel-owned frame this function allocated, zeroed, for the
         // entry's table, and 256 entries of four bytes fit it; the direct map reaches it.
@@ -528,8 +545,10 @@ impl Unit {
         unsafe { core::ptr::write_volatile(entry, wanted) };
         crate::arch::direct_memory_access_write_barrier();
         if new != old {
-            let third_quadword =
-                phys_to_virt(self.device_table + u64::from(id) * DTE_BYTES + 16) as *mut u64;
+            let third_quadword = phys_to_virt(PhysicalMemoryAddress::new(
+                self.device_table + u64::from(id) * DTE_BYTES + 16,
+            ))
+            .get() as *mut u64;
             // SAFETY: as in `write_dte`: `id < entries`, checked above.
             unsafe { core::ptr::write_volatile(third_quadword, new) };
             crate::arch::direct_memory_access_write_barrier();
@@ -1241,7 +1260,7 @@ pub fn take_fault() -> Option<Fault> {
         if head == r64(u.base, EVENT_TAIL) & 0x7fff0 {
             continue;
         }
-        let at = phys_to_virt(u.event_log + head) as *const u64;
+        let at = phys_to_virt(PhysicalMemoryAddress::new(u.event_log + head)).get() as *const u64;
         // SAFETY: `event_log` is a kernel-owned page and `head` a 16-byte offset inside it, behind
         // the tail the unit has published.
         let (first, address) = unsafe {
@@ -1511,7 +1530,10 @@ mod tests {
         // reaches, and entry 0xc3 of four bytes is inside it.
         let entry = unsafe {
             core::ptr::read_volatile(
-                phys_to_virt(root + u64::from(vector) * INTERRUPT_ENTRY_BYTES) as *const u32,
+                phys_to_virt(PhysicalMemoryAddress::new(
+                    root + u64::from(vector) * INTERRUPT_ENTRY_BYTES,
+                ))
+                .get() as *const u32,
             )
         };
         assert_eq!(entry, remapped_entry(vector, 0));
@@ -1640,7 +1662,10 @@ mod tests {
         // map reaches, and 256 entries of four bytes fit it.
         (root != 0).then(|| unsafe {
             core::ptr::read_volatile(
-                phys_to_virt(root + u64::from(vector) * INTERRUPT_ENTRY_BYTES) as *const u32,
+                phys_to_virt(PhysicalMemoryAddress::new(
+                    root + u64::from(vector) * INTERRUPT_ENTRY_BYTES,
+                ))
+                .get() as *const u32,
             )
         })
     }

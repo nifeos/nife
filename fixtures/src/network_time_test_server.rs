@@ -110,7 +110,7 @@ const PAGE_FRAME_VA: u64 = moho_abi::layout::PAIR_PAGES
 // the first request the client makes, before any access through `SHARED_FRAME` (milestone 139 (drive the unsafe count down)).
 static SHARED_FRAME: Frame = unsafe { Frame::new(PAGE_FRAME_VA) };
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 /// `a0` selects an [`srv`] variant, `a1` is the wall-clock time in nanoseconds this server claims.
 fn start(variant: u64, claimed_nanoseconds: u64, _arg2: u64) -> ! {
@@ -242,7 +242,7 @@ fn build_reply(request: &Packet, variant: u64, claimed_nanoseconds: u64, out: &m
 }
 
 /// Unix nanoseconds to an NTP timestamp. `None` outside the crate's representable window. The
-/// client carries the same four lines against its own clock; this one is over a number the kernel
+/// client carries the same body against its own clock; this one is over a number the kernel
 /// handed it, so a claimed time far outside the era becomes `Timestamp::ZERO` and the client's
 /// `Query::accept` refuses it, which is the behaviour a test wiring an absurd time wants.
 fn stamp(unix_nanoseconds: u64) -> Option<Timestamp> {
@@ -250,6 +250,7 @@ fn stamp(unix_nanoseconds: u64) -> Option<Timestamp> {
         unix_nanoseconds / moho_abi::clock::NANOSECONDS_PER_SECOND,
         (unix_nanoseconds % moho_abi::clock::NANOSECONDS_PER_SECOND) as u32,
     )
+    .ok()
 }
 
 user_mode_runtime::panic_handler!();

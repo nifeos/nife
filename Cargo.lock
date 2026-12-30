@@ -101,6 +101,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "board_check_watchdog"
+version = "0.1.0"
+dependencies = [
+ "device_tree_blob",
+ "jh7110_clock_and_reset",
+ "jh7110_watchdog",
+]
+
+[[package]]
 name = "boot_information_contract"
 version = "0.1.0"
 
@@ -208,7 +217,6 @@ dependencies = [
  "boot_slot",
  "capability_plan",
  "caretaker_start_conventions",
- "compositor",
  "credential_contract",
  "credentialer",
  "designware_ethernet_quality_of_service",
@@ -246,9 +254,11 @@ dependencies = [
  "network_time_protocol",
  "nifefs",
  "non_volatile_memory_express",
+ "partition_window",
  "pgrep",
  "pmap",
  "process_builder",
+ "program_coverage",
  "program_table",
  "ps",
  "screen_console",
@@ -278,6 +288,7 @@ dependencies = [
 [[package]]
 name = "compositor"
 version = "0.1.0"
+source = "git+https://github.com/nifeos/display?rev=5da7aabea17546417572e4339a8705866884e5d3#5da7aabea17546417572e4339a8705866884e5d3"
 
 [[package]]
 name = "confined_system_call_fuzzer_contract"
@@ -289,6 +300,10 @@ dependencies = [
 
 [[package]]
 name = "coremark"
+version = "0.1.0"
+
+[[package]]
+name = "coverage_wire"
 version = "0.1.0"
 
 [[package]]
@@ -468,6 +483,7 @@ dependencies = [
  "memory_address_kinds",
  "moho_abi",
  "non_volatile_memory_express",
+ "partition_window",
  "pci_configuration_space",
  "startup_page_contract",
 ]
@@ -577,6 +593,7 @@ dependencies = [
  "painter_fixture",
  "primitive_benchmark_contract",
  "process_builder",
+ "program_coverage",
  "program_table",
  "soak_page",
  "socket_fixture",
@@ -628,8 +645,8 @@ dependencies = [
 
 [[package]]
 name = "globally_unique_id_partition_table"
-version = "0.1.0"
-source = "git+https://github.com/partsfoundry/globally_unique_id_partition_table?rev=740a77538f451e20f42a61e49ffd727d284cf8cb#740a77538f451e20f42a61e49ffd727d284cf8cb"
+version = "0.1.0-pre.1"
+source = "git+https://github.com/partsfoundry/globally_unique_id_partition_table?tag=v0.1.0-pre.1#dcf6916bf25d55bc6a97354ae73bf836ded5d039"
 dependencies = [
  "master_boot_record",
  "uuid",
@@ -748,7 +765,7 @@ dependencies = [
 [[package]]
 name = "inter_process_communication"
 version = "0.1.0"
-source = "git+https://github.com/nifeos/inter_process_communication?rev=998fbec1ed17e836a6fc4263a53ad308d040903b#998fbec1ed17e836a6fc4263a53ad308d040903b"
+source = "git+https://github.com/nifeos/inter_process_communication?rev=b49f8781af979d82158b340327bfae585f97d814#b49f8781af979d82158b340327bfae585f97d814"
 dependencies = [
  "intrusive_queue",
 ]
@@ -756,12 +773,12 @@ dependencies = [
 [[package]]
 name = "intrusive_queue"
 version = "0.1.0-pre.2"
-source = "git+https://github.com/partsfoundry/intrusive_queue?rev=d6724834611b9a00f26280f684fbeb7b57eadf13#d6724834611b9a00f26280f684fbeb7b57eadf13"
+source = "git+https://github.com/partsfoundry/intrusive_queue?tag=v0.1.0-pre.2#d6724834611b9a00f26280f684fbeb7b57eadf13"
 
 [[package]]
 name = "jh7110_audio_output"
-version = "0.1.0-pre.2"
-source = "git+https://github.com/partsfoundry/jh7110_audio_output?tag=v0.1.0-pre.2#b8f4e21c01fc5de5afe380a8bd0454a0cdfa78e1"
+version = "0.1.0-pre.3"
+source = "git+https://github.com/partsfoundry/jh7110_audio_output?tag=v0.1.0-pre.3#3cea3ae7edfb3583f220816f695a04f051a91c6c"
 
 [[package]]
 name = "jh7110_clock_and_reset"
@@ -779,8 +796,8 @@ dependencies = [
 
 [[package]]
 name = "jh7110_entropy"
-version = "0.3.0-pre.4"
-source = "git+https://github.com/partsfoundry/jh7110_entropy?tag=v0.3.0-pre.4#d7ec947cdb0634fbf09bb00be4f3af71eed19246"
+version = "0.3.0-pre.5"
+source = "git+https://github.com/partsfoundry/jh7110_entropy?tag=v0.3.0-pre.5#3cd5354cdb25f080817c8555815cfcea430f617e"
 
 [[package]]
 name = "jh7110_pci_express"
@@ -793,8 +810,9 @@ dependencies = [
 
 [[package]]
 name = "jh7110_watchdog"
-version = "0.2.0-pre.1"
-source = "git+https://github.com/partsfoundry/jh7110_watchdog?tag=v0.2.0-pre.1#2cfa193fc20e1cf219e26072a775fd1fdc04f08e"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "dd03f22766a71a0a75987998c3ba22b5ecc90ea0a1d7d6b3150a4876064664eb"
 dependencies = [
  "device_tree_blob",
  "jh7110_clock_and_reset",
@@ -851,6 +869,7 @@ dependencies = [
  "caretaker_start_conventions",
  "compositor",
  "coremark",
+ "coverage_wire",
  "cpu_set",
  "credential_contract",
  "designware_inter_integrated_circuit",
@@ -1004,8 +1023,8 @@ dependencies = [
 
 [[package]]
 name = "master_boot_record"
-version = "0.1.0"
-source = "git+https://github.com/partsfoundry/master_boot_record?rev=5b870d8834351e89cf96aea7ea02fc37e3b05634#5b870d8834351e89cf96aea7ea02fc37e3b05634"
+version = "0.1.0-pre.1"
+source = "git+https://github.com/partsfoundry/master_boot_record?rev=9ba485558990df74ba3cc36176e550cc5a921438#9ba485558990df74ba3cc36176e550cc5a921438"
 
 [[package]]
 name = "matchers"
@@ -1096,8 +1115,8 @@ version = "0.1.0"
 
 [[package]]
 name = "network_time_protocol"
-version = "0.1.0"
-source = "git+https://github.com/partsfoundry/network_time_protocol?rev=85f872623e5a05e98b628c482b716108b141b5a9#85f872623e5a05e98b628c482b716108b141b5a9"
+version = "0.1.0-pre.1"
+source = "git+https://github.com/partsfoundry/network_time_protocol?tag=v0.1.0-pre.1#88920d4e42b18f06d693d311179244405d48a5e9"
 
 [[package]]
 name = "nifefs"
@@ -1179,6 +1198,15 @@ name = "painter_fixture"
 version = "0.1.0"
 dependencies = [
  "driver_process_contract",
+]
+
+[[package]]
+name = "partition_window"
+version = "0.1.0"
+dependencies = [
+ "globally_unique_id_partition_table",
+ "moho_abi",
+ "partition_window",
 ]
 
 [[package]]
@@ -1266,6 +1294,15 @@ dependencies = [
  "package_archive",
  "program_table",
  "static_elf",
+]
+
+[[package]]
+name = "program_coverage"
+version = "0.1.0"
+dependencies = [
+ "coverage_wire",
+ "minicov",
+ "user_mode_runtime",
 ]
 
 [[package]]
@@ -1662,6 +1699,7 @@ dependencies = [
  "driver_process_contract",
  "e1000e_ethernet",
  "file_system_fixture",
+ "globally_unique_id_partition_table",
  "grant_plan",
  "jiff",
  "kernel",
@@ -2063,6 +2101,7 @@ dependencies = [
  "boot_slot",
  "c_program_fixture",
  "compositor",
+ "coverage_wire",
  "documentation",
  "driver_process_contract",
  "ext4_server",

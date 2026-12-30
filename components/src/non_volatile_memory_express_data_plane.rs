@@ -10,8 +10,13 @@
 //! (`moho_abi::block`, as the virtio block server speaks); `READY`, a readiness endpoint;
 //! `CONTROL`, the admin process's control endpoint, badged as this server's, which it calls for
 //! its queue pair ([`QUEUE_PAIR`]); and two windows its spawner maps and names on the startup page,
-//! named by no capability it holds: the data-plane run ([`RUN`]: the two I/O rings and one window of
-//! [`TRANSFER_BLOCKS`] pages per client) and BAR0's doorbell page ([`DOORBELLS`]). Denied, each
+//! named by no capability it holds: the data-plane run ([`RUN`]: the two I/O rings, one window of
+//! [`TRANSFER_BLOCKS`] pages per client, and [`PRIVATE_PAGE`], which only this process maps and
+//! where it reads the partition table) and BAR0's doorbell page ([`DOORBELLS`]). A client whose
+//! endpoint carries [`DATA_PARTITION_BADGE`] sees the Moho data partition as the whole device, or
+//! is refused [`Code::BadState`]; its lookup is staged in [`PRIVATE_PAGE`] and its transfers in
+//! [`FILESYSTEM_WINDOW`](driver_process_contract::non_volatile_memory_express::FILESYSTEM_WINDOW).
+//! Denied, each
 //! by decision: its own address space, so it maps nothing; BAR0's register page (`CC`, `CSTS`, the
 //! admin ring registers), which NVMe 1.4 puts on its own page so this split costs no system call; the
 //! admin pages of the run; every admin command, so where the rings live is the admin process's
@@ -19,6 +24,8 @@
 
 //! # BUGS
 //!
+//! - The limit binds the file server, not this process, which can address the whole disk.
+//! - A table changed after the first lookup is not seen until the driver restarts.
 //! - One command in flight, so measured throughput is a lower bound on the device.
 //! - It polls: no interrupt vector, and nothing would confine one aimed from userspace (§86
 //!   (whether an NVMe driver can leave the kernel)). Milestone 1123 (the NVMe driver learns of a
@@ -32,15 +39,16 @@
 //! module and its file. The program's name is ratified; this module's is not.
 
 use driver_process_contract::non_volatile_memory_express::{
-    DATA_PLANE_KIND, DATA_PLANE_PAGES, DISK_TREE_WINDOW, DOORBELL_KIND, FIRST_TRANSFER_PAGE,
-    Handoff, IO_COMPLETION_QUEUE_PAGE, IO_SUBMISSION_QUEUE_PAGE, QUEUE_PAIR, QueuePairCursors,
-    SUBMISSION_RING_FULL, client_window, data_plane_slots, newest_command_status, next_command_id,
-    refusal_word, take_completion,
+    DATA_PARTITION_BADGE, DATA_PLANE_KIND, DATA_PLANE_PAGES, DISK_TREE_WINDOW, DOORBELL_KIND,
+    FIRST_TRANSFER_PAGE, Handoff, IO_COMPLETION_QUEUE_PAGE, IO_SUBMISSION_QUEUE_PAGE, PRIVATE_PAGE,
+    QUEUE_PAIR, QueuePairCursors, SUBMISSION_RING_FULL, client_window, data_plane_slots,
+    newest_command_status, next_command_id, refusal_word, take_completion,
 };
 use memory_address_kinds::VirtualDeviceAddress;
 use moho_abi::block;
 use moho_abi::service_error::Code;
 use non_volatile_memory_express::{Command, CommandId, Completion, Direction, Doorbell, Namespace};
+use partition_window::{TABLE_BLOCKS, Window, find_data_partition};
 use startup_page_contract::StartupWindow;
 use user_mode_runtime::mapped_window::{MappedWindow, PAGE_BYTES};
 use user_mode_runtime::{call, exit, receive_request, reply, send};
@@ -70,10 +78,27 @@ const TRANSFER_BLOCKS: usize = block::TRANSFER_BLOCKS;
 /// lays the pages out.
 const IO_SQ_OFF: u64 = IO_SUBMISSION_QUEUE_PAGE * PAGE_BYTES;
 const IO_CQ_OFF: u64 = IO_COMPLETION_QUEUE_PAGE * PAGE_BYTES;
+#[cfg(feature = "confinement_attackers")]
 const TRANSFER_OFF: u64 = FIRST_TRANSFER_PAGE * PAGE_BYTES;
 
-/// The data-plane run: two rings and one transfer window per client, window `w` at
-/// `TRANSFER_OFF + w * TRANSFER_BLOCKS` pages.
+/// The partition table buffer, in `.bss`.
+static mut TABLE: [u8; TABLE_BLOCKS * block::BLOCK_BYTES] = [0; TABLE_BLOCKS * block::BLOCK_BYTES];
+
+/// The partition table buffer.
+///
+/// # Safety
+/// This program has one thread and cannot be given a second: it is built without its own process,
+/// so nothing holds the `BIND` that adds a thread to it (milestone 812 (`std::thread::spawn` runs
+/// real threads in one address space)). So there is no second reference. Taking the raw pointer
+/// first is what `static_mut_refs` asks for.
+fn table() -> &'static mut [u8] {
+    let p = &raw mut TABLE;
+    // SAFETY: see above.
+    unsafe { &mut *p }
+}
+
+/// The data-plane run: two rings, one transfer window per client, and the private page, window
+/// `w` at `FIRST_TRANSFER_PAGE + w * TRANSFER_BLOCKS` pages.
 // SAFETY: the spawner lists this window on the startup page and maps all of it read/write normal
 // memory before `_start` runs, for the life of the process.
 static RUN: StartupWindow =
@@ -115,6 +140,8 @@ struct Plane {
     /// A strictly increasing count is what makes that verb's success falsifiable; see the
     /// contract's own argument at `moho_abi::block::Operation::FLUSH`.
     flushes: i64,
+    /// The Moho data partition's window once found, kept so a later request does not look again.
+    data_partition: Option<Window>,
 }
 
 impl Plane {
@@ -134,6 +161,28 @@ impl Plane {
     fn next_cid(&mut self) -> CommandId {
         self.cid = next_command_id(self.cid);
         self.cid
+    }
+
+    /// **The window of the Moho data partition**, looked up the first time a client asks and kept
+    /// once found. A refusal is never kept, so the next request looks again: a table that is being
+    /// rewritten when the driver restarts is found once it is whole.
+    fn data_partition(&mut self) -> Option<Window> {
+        if let Some(window) = self.data_partition {
+            return Some(window);
+        }
+        let block_bytes = self.handoff.logical_block_size_bytes()? as usize;
+        let table = table();
+        for b in 0..TABLE_BLOCKS as u64 {
+            self.transfer(b, PRIVATE_PAGE, false).ok()?;
+            let start = b as usize * block::BLOCK_BYTES;
+            self.data.copy_to_slice(
+                PRIVATE_PAGE * PAGE_BYTES,
+                &mut table[start..start + block::BLOCK_BYTES],
+            );
+        }
+        let window = find_data_partition(table, block_bytes, self.handoff.size_bytes).ok()?;
+        self.data_partition = Some(window);
+        Some(window)
     }
 
     /// **Submit one command on the I/O queue and poll its completion.** The copy into the
@@ -220,17 +269,9 @@ impl Plane {
         }
     }
 
-    /// One whole-filesystem-block transfer into or out of page `slot_index` of client window
-    /// `window`.
-    fn transfer(
-        &mut self,
-        block: u64,
-        window: usize,
-        slot_index: usize,
-        write: bool,
-    ) -> Result<(), u16> {
-        let page = (window * TRANSFER_BLOCKS + slot_index) as u64;
-        let data_phys = self.physical + TRANSFER_OFF + page * PAGE_BYTES;
+    /// One whole-filesystem-block transfer into or out of page `page` of the run.
+    fn transfer(&mut self, block: u64, page: u64, write: bool) -> Result<(), u16> {
+        let data_phys = self.physical + page * PAGE_BYTES;
         let cid = self.next_cid();
         // A refusal from either call means the namespace the handoff describes does not divide
         // into whole transfers, the block is outside it, or the transfer's pages would not close;
@@ -286,13 +327,14 @@ pub(crate) fn run(physical: u64) -> ! {
         pair: QueuePairCursors::new(&handoff),
         cid: CommandId::new(0),
         flushes: 0,
+        data_partition: None,
     };
 
     // **Test-only: the DMA-escape attacker role**, compiled only with `confinement_attackers`,
     // which only `cargo xtask test` turns on. `start_dma_escape` in
     // `kernel/src/user/non_volatile_memory_express_service.rs` writes `[ESCAPE_MAGIC, victim_phys]`
     // into the transfer buffer's first two `u64`s before either process runs; a real boot's is
-    // zeroed. Read before the readiness transfer, which reuses transfer page 0. See
+    // zeroed. The readiness read uses the private page, so it leaves transfer page 0 alone. See
     // nifeos/record:notes/non-volatile-memory-express/the-direct-memory-access-escape-test.md.
     #[cfg(feature = "confinement_attackers")]
     if plane.data.read_volatile::<u64>(TRANSFER_OFF)
@@ -304,7 +346,7 @@ pub(crate) fn run(physical: u64) -> ! {
 
     // **Read one block before reporting ready** (`entropy.rs`'s discipline): "up" means a client
     // that asks is answered. It is also the only end-to-end check here, since `CSTS` is unmapped.
-    let first = plane.transfer(0, 0, 0, false);
+    let first = plane.transfer(0, PRIVATE_PAGE, false);
     let report = if first.is_ok() {
         caretaker_start_conventions::READY
     } else {
@@ -359,10 +401,27 @@ fn serve(mut plane: Plane) -> ! {
             reply(reply_to, Code::ReadOnlyFilesystem.word() as u64, 0);
             continue;
         }
+        let limit = if req.badge == DATA_PARTITION_BADGE {
+            let Some(limit) = plane.data_partition() else {
+                reply(reply_to, Code::BadState.word() as u64, 0);
+                continue;
+            };
+            Some(limit)
+        } else {
+            None
+        };
         let r0: i64 = match op {
-            block::Operation::READ => transfer_range(&mut plane, block, window, count, false),
-            block::Operation::WRITE => transfer_range(&mut plane, block, window, count, true),
-            block::Operation::GET_SIZE_BYTES => plane.handoff.size_bytes as i64,
+            block::Operation::READ => match placed(limit, block, count) {
+                Some(at) => transfer_range(&mut plane, at, window, count, false),
+                None => Code::InvalidInput.word(),
+            },
+            block::Operation::WRITE => match placed(limit, block, count) {
+                Some(at) => transfer_range(&mut plane, at, window, count, true),
+                None => Code::InvalidInput.word(),
+            },
+            block::Operation::GET_SIZE_BYTES => {
+                limit.map_or(plane.handoff.size_bytes, |w| w.size_bytes()) as i64
+            }
             // The namespace's formatted LBA size, from IDENTIFY through the handoff.
             block::Operation::GET_LOGICAL_BLOCK_BYTES => plane
                 .handoff
@@ -422,11 +481,21 @@ fn run_dma_escape(plane: &mut Plane, victim: u64) -> ! {
     exit();
 }
 
+/// Where `count` blocks from `block` start on the device under `limit`, or `block` itself with no
+/// limit. `None` when the request is outside the limit.
+fn placed(limit: Option<Window>, block: u64, count: usize) -> Option<u64> {
+    match limit {
+        Some(window) => window.translate_to_block(block, count as u64),
+        None => Some(block),
+    }
+}
+
 /// `count` contiguous blocks, one command each. See this module's `BUGS` for why it is not one
 /// command: `non_volatile_memory_express::physical_region_page_pair` refuses a transfer needing a PRP list, and a multi-page one does.
 fn transfer_range(plane: &mut Plane, block: u64, window: usize, count: usize, write: bool) -> i64 {
     for i in 0..count {
-        if let Err(status) = plane.transfer(block.saturating_add(i as u64), window, i, write) {
+        let page = FIRST_TRANSFER_PAGE + (window * TRANSFER_BLOCKS + i) as u64;
+        if let Err(status) = plane.transfer(block.saturating_add(i as u64), page, write) {
             return refusal_word(status);
         }
     }

@@ -8,7 +8,7 @@
 
 use designware_mobile_storage::host_controller::RegisterWindowAndClock;
 use designware_mobile_storage::internal_direct_memory_access::DirectMemoryAccessRegion;
-use memory_address_kinds::VirtualDeviceAddress;
+use memory_address_kinds::{PhysicalMemoryAddress, VirtualDeviceAddress};
 
 /// A controller's register window in the direct map, and the counter as a microsecond clock.
 pub(crate) struct Window {
@@ -27,7 +27,7 @@ impl Window {
     /// window is in use.
     pub unsafe fn new(phys: u64) -> Window {
         Window {
-            base: crate::arch::mmu::phys_to_virt(phys) as usize,
+            base: crate::arch::mmu::phys_to_virt(PhysicalMemoryAddress::new(phys)).get() as usize,
             hertz: crate::arch::timer::frequency().max(1),
         }
     }
@@ -81,7 +81,8 @@ impl Region {
 
     fn at(&self, off: u32, len: usize) -> usize {
         assert!(u64::from(off) + len as u64 <= u64::from(self.bytes));
-        crate::arch::mmu::phys_to_virt(self.phys) as usize + off as usize
+        crate::arch::mmu::phys_to_virt(PhysicalMemoryAddress::new(self.phys)).get() as usize
+            + off as usize
     }
 }
 

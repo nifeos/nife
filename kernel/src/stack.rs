@@ -464,7 +464,7 @@ pub(crate) fn report_high_water() {
     // thread limits and their margins are in nifeos/record:notes/stack-high-water.md, "The gate".
     assert!(
         used <= 61440,
-        "boot stack high-water {used} exceeded 61440: the suite's deepest path has grown ~7 KiB \
+        "boot stack high-water {used} exceeded 61440: the suite's deepest path has grown ~28 KiB \
          past its measured depth and is within a page of the guard (nifeos/record:notes/stack-high-water.md)",
     );
     assert!(

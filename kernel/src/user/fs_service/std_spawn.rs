@@ -1,6 +1,8 @@
 //! The `std` program spawn every `start_std*` in [`super`] shares: the heap, the stack, the shared
 //! file page, and the argument and clock pages when the caller gives them.
 
+use memory_address_kinds::PhysicalMemoryAddress;
+
 use super::*;
 
 /// The spawn every `start_std*` shares: a std program whose directory is whatever `file_ep`
@@ -16,16 +18,16 @@ use super::*;
 pub(super) fn spawn_std(
     file_ep: RendezvousId,
     badge: u64,
-    file_shared: u64,
+    file_shared: PhysicalMemoryAddress,
     report: RendezvousId,
     std_image: &'static [u8],
     line: Option<&[u8]>,
-    clock_page: Option<u64>,
+    clock_page: Option<PhysicalMemoryAddress>,
 ) -> (
     u64,
     crate::thread::ThreadId,
-    [u64; STD_FS_STACK_PAGES as usize],
-    Option<u64>,
+    [PhysicalMemoryAddress; STD_FS_STACK_PAGES as usize],
+    Option<PhysicalMemoryAddress>,
 ) {
     let heap =
         crate::memory_region::create(STD_FS_HEAP_PAGES).expect("no untyped for the std fs heap");
@@ -33,7 +35,8 @@ pub(super) fn spawn_std(
         let phys = page_frame();
         // SAFETY: a frame just allocated and zeroed, reached through the direct map, which nothing
         // else holds until the program below is given it read-only.
-        let page = unsafe { &mut *(mmu::phys_to_virt(phys) as *mut [u8; FRAME_BYTES as usize]) };
+        let page =
+            unsafe { &mut *(mmu::phys_to_virt(phys).get() as *mut [u8; FRAME_BYTES as usize]) };
         grant_plan::write_argument_page(line, page)
             .expect("the harness's own command line is not an argv");
         phys
@@ -43,7 +46,7 @@ pub(super) fn spawn_std(
     // the one page `run` maps.
     let mut maps = [Mapping {
         va: 0,
-        phys: 0,
+        phys: PhysicalMemoryAddress::new(0),
         flags: Flags::user_data(),
     }; 3 + STD_FS_STACK_PAGES as usize];
     maps[0] = Mapping {
@@ -51,7 +54,7 @@ pub(super) fn spawn_std(
         phys: file_shared,
         flags: Flags::user_data(),
     };
-    let mut stack = [0u64; STD_FS_STACK_PAGES as usize];
+    let mut stack = [PhysicalMemoryAddress::new(0); STD_FS_STACK_PAGES as usize];
     for ((k, m), phys) in maps[1..=STD_FS_STACK_PAGES as usize]
         .iter_mut()
         .enumerate()

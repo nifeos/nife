@@ -55,7 +55,7 @@ const VIRTUAL_IO_NET: u64 = BlockDriverRole::NetworkRoundTrip as u64;
 /// The block server (milestone 32 phase 2): serves blocks over blk IPC to the FS server.
 const VIRTUAL_IO_BLK_SERVER: u64 = BlockDriverRole::Serve as u64;
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 fn start(arg0: u64, arg1: u64, _arg2: u64) -> ! {
     // A direct grant's device handoff record names the role; a mediated grant's first word is the

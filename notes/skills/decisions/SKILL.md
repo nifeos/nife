@@ -124,7 +124,7 @@ check)'s amendment). A changed word still asks, a renamed identifier included.
   frontmatter names its successor (§298 (a document states what is in force now)).
 
 The merge drain flags an item carrying `needs-architect` with no open `Ask:` comment as
-`hold-no-ask`, and never removes the label itself (helpers/needs-maintainer.jq). It does not add
+`hold-no-ask`, and never removes the label itself (helpers/needs-orchestrator.jq). It does not add
 `needs-architect` to an ask: the repository owner adds it after review, or a surface rule does.
 
 The watchers run unattended as `nife-smelter[bot]` in scheduled Actions workflows (calef,

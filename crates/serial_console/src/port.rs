@@ -1,13 +1,12 @@
 //! **Finding the board's serial port and putting it in the right mode**, with no dependency.
 //!
-//! [`open`] opens a `/dev/cu.*` device, runs `stty` on it, then reads the speed back, in that
-//! order: opening a macOS `cu` device resets its termios, and the setting reverts when the last
-//! holder closes. The dial-in `/dev/tty.*` side blocks in `open` until carrier detect, which a
-//! three-wire cable never asserts. `stty(1)` stands in for a serial crate, and `O_NONBLOCK` is not
-//! used because `watch` reads on a worker thread; `nifeos/record:notes/board-console/design.md` has why, and the
-//! hazard left over.
+//! [`open`] opens a device under `/dev`, runs `stty` on it, then reads the speed back, in that
+//! order. Linux restores a tty's saved termios at the next open unless the driver sets
+//! `TTY_DRIVER_RESET_TERMIOS` (`cdc-acm` does not), so `stty` runs after the open that may restore
+//! them and the read confirms the result. `stty(1)` stands in for a serial crate, and `O_NONBLOCK`
+//! is not used because `watch` reads on a worker thread; `nifeos/record:notes/board-console/design.md`
+//! has why, and the hazard left over.
 
-use std::ffi::OsStr;
 use std::fs::{File, OpenOptions};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -19,20 +18,10 @@ pub const BAUD: u32 = 115_200;
 
 /// The device-name prefixes worth offering, most likely first.
 ///
-/// The rig measured on 2026-09-01 is a WCH CH343 presenting as CDC-ACM, which is why
-/// `cu.usbmodem` leads. The path on that Mac is `/dev/cu.usbmodem5C7B0104661` and the digits are
-/// the adapter's own serial number, so it is **not** written down here: hard-coding it would work
-/// on exactly one machine with exactly one dongle.
-#[cfg(target_os = "macos")]
-const PREFIXES: &[&str] = &[
-    "cu.usbmodem",
-    "cu.usbserial",
-    "cu.SLAB_USBtoUART",
-    "cu.wchusbserial",
-];
-
-/// Linux names the same two classes `ttyACM*` (CDC-ACM, which is the CH343) and `ttyUSB*`.
-#[cfg(not(target_os = "macos"))]
+/// The rig measured on 2026-09-01 is a WCH CH343 presenting as CDC-ACM, which is why `ttyACM`
+/// leads. Linux names the same two classes `ttyACM*` (CDC-ACM, which is the CH343) and `ttyUSB*`.
+/// The device's digits are the adapter's own serial number, so none is written down here:
+/// hard-coding it would work on exactly one machine with exactly one dongle.
 const PREFIXES: &[&str] = &["ttyACM", "ttyUSB"];
 
 /// Every device in `/dev` that looks like a USB serial adapter, sorted.
@@ -87,9 +76,9 @@ pub fn choose(asked: Option<&Path>) -> io::Result<PathBuf> {
 ///
 /// Separate so the three cases can be tested on any machine. They cannot be tested through
 /// `choose`, because which of them fires depends on what happens to be plugged into the machine
-/// running the tests: this lane's own Mac has the CH343 attached and takes the one-candidate
-/// branch, and CI has nothing and takes the zero branch, so neither ever sees the other's message
-/// or the ambiguous one at all.
+/// running the tests: a bench host with the CH343 attached takes the one-candidate branch, and CI
+/// has nothing and takes the zero branch, so neither ever sees the other's message or the
+/// ambiguous one at all.
 fn pick(found: &[PathBuf], asked: Option<&Path>) -> io::Result<PathBuf> {
     if let Some(path) = asked {
         return Ok(path.to_path_buf());
@@ -118,13 +107,8 @@ fn pick(found: &[PathBuf], asked: Option<&Path>) -> io::Result<PathBuf> {
     }
 }
 
-/// `-f` on BSD and macOS, `-F` on GNU. Nothing else about `stty` differs between them, which is
-/// why this is one constant and not two code paths.
-const DEVICE_FLAG: &str = if cfg!(target_os = "linux") {
-    "-F"
-} else {
-    "-f"
-};
+/// `stty` on Linux names the device with `-F`.
+const DEVICE_FLAG: &str = "-F";
 
 /// Open the port and put it in raw mode at [`BAUD`], in that order.
 ///
@@ -134,8 +118,7 @@ const DEVICE_FLAG: &str = if cfg!(target_os = "linux") {
 ///
 /// # Errors
 ///
-/// If the device cannot be opened: an unplugged adapter, a `/dev/tty.*` path, or another program
-/// holding the port.
+/// If the device cannot be opened: an unplugged adapter, or another program holding the port.
 ///
 /// # Examples
 ///
@@ -156,9 +139,6 @@ const DEVICE_FLAG: &str = if cfg!(target_os = "linux") {
 /// # Ok::<(), std::io::Error>(())
 /// ```
 pub fn open(path: &Path) -> io::Result<(File, Option<String>)> {
-    if let Some(warning) = dial_in_warning(path) {
-        eprintln!("board-console: {warning}");
-    }
     let file = OpenOptions::new().read(true).write(true).open(path)?;
     let complaint = configure(path).or_else(|| confirm_speed(path));
     Ok((file, complaint))
@@ -235,25 +215,6 @@ fn speed_complaint(said: &str) -> Option<String> {
     ))
 }
 
-/// The one line a `/dev/tty.*` path deserves, or `None` if the path is fine.
-///
-/// Returned rather than printed so a test can read it. See this module's header for why the
-/// dial-in device is the wrong one: it blocks in `open`, before any deadline of ours exists.
-fn dial_in_warning(path: &Path) -> Option<String> {
-    if !cfg!(target_os = "macos") {
-        return None;
-    }
-    let name = path.file_name().and_then(OsStr::to_str)?;
-    if !name.starts_with("tty.") {
-        return None;
-    }
-    Some(format!(
-        "{} is the dial-in device; open() blocks on carrier detect and a three-wire console \
-         cable never asserts it. Use the cu.* name instead.",
-        path.display()
-    ))
-}
-
 /// Run `stty` and hand back its outcome as plain data.
 ///
 /// The whole IO residue of this module is these five lines, on purpose: everything a host test
@@ -294,13 +255,14 @@ fn confirm_speed(path: &Path) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    use std::ffi::OsStr;
     use std::io::Write;
 
     use super::*;
 
     #[test]
     fn an_explicit_port_is_taken_as_given() {
-        let asked = PathBuf::from("/dev/cu.usbmodemDEADBEEF");
+        let asked = PathBuf::from("/dev/ttyACMDEADBEEF");
         assert_eq!(choose(Some(&asked)).unwrap(), asked);
     }
 
@@ -308,8 +270,8 @@ mod tests {
     /// tool will not start, so they are asserted on rather than left to whoever hits them.
     #[test]
     fn the_candidate_list_decides_and_says_why_when_it_cannot() {
-        let one = PathBuf::from("/dev/cu.usbmodemONE");
-        let two = PathBuf::from("/dev/cu.usbmodemTWO");
+        let one = PathBuf::from("/dev/ttyACMONE");
+        let two = PathBuf::from("/dev/ttyACMTWO");
         assert_eq!(pick(std::slice::from_ref(&one), None).unwrap(), one);
 
         let none = pick(&[], None).unwrap_err();
@@ -322,11 +284,11 @@ mod tests {
 
         let both = pick(&[one, two], None).unwrap_err();
         assert_eq!(both.kind(), io::ErrorKind::InvalidInput);
-        assert!(both.to_string().contains("cu.usbmodemONE"));
-        assert!(both.to_string().contains("cu.usbmodemTWO"));
+        assert!(both.to_string().contains("ttyACMONE"));
+        assert!(both.to_string().contains("ttyACMTWO"));
 
         // An explicit choice wins over an ambiguity, which is the whole point of having one.
-        let asked = PathBuf::from("/dev/cu.usbmodemTHREE");
+        let asked = PathBuf::from("/dev/ttyACMTHREE");
         assert_eq!(
             pick(&[PathBuf::from("a"), PathBuf::from("b")], Some(&asked)).unwrap(),
             asked
@@ -407,9 +369,9 @@ mod tests {
     /// splits on, and nothing would fail, it would just quietly stop seeing U-Boot's countdown.
     #[test]
     fn the_configuration_asks_for_the_mode_the_bench_needs() {
-        let args = set_args("/dev/cu.usbmodemDEADBEEF");
+        let args = set_args("/dev/ttyACMDEADBEEF");
         assert_eq!(args[0], DEVICE_FLAG);
-        assert_eq!(args[1], "/dev/cu.usbmodemDEADBEEF");
+        assert_eq!(args[1], "/dev/ttyACMDEADBEEF");
         for wanted in [
             "115200", "cs8", "-cstopb", "-parenb", "-crtscts", "-icanon", "-echo", "-icrnl",
             "-ixon", "-opost", "min", "0", "time", "1",
@@ -441,24 +403,6 @@ mod tests {
         // A report with no speed line in it is not evidence that the speed is right.
         let silent = speed_complaint("lflags: -icanon -echo\n").unwrap();
         assert!(silent.contains("(no speed reported)"));
-    }
-
-    #[test]
-    fn the_dial_in_device_is_warned_about_and_the_call_out_one_is_not() {
-        assert_eq!(dial_in_warning(Path::new("/dev/cu.usbmodemDEADBEEF")), None);
-        if cfg!(target_os = "macos") {
-            let warning = dial_in_warning(Path::new("/dev/tty.usbmodemDEADBEEF")).unwrap();
-            assert!(warning.contains("carrier detect"));
-            assert!(warning.contains("cu.*"));
-        } else {
-            // Off macOS there is no dial-in twin, so even a `tty.` name gets no warning. The weekly
-            // census runs on Linux, where only this branch runs, and a deleted `!` on the `cfg!`
-            // guard survived it (2026-10-07 census triage).
-            assert_eq!(
-                dial_in_warning(Path::new("/dev/tty.usbmodemDEADBEEF")),
-                None
-            );
-        }
     }
 
     /// **The open path, against something a host actually has.**
@@ -495,13 +439,12 @@ mod tests {
         std::fs::remove_file(&path).ok();
     }
 
-    /// The one genuinely fatal case, and the one a bench hits by unplugging the adapter. The
-    /// second path also drives the dial-in warning, which is printed on the way past.
+    /// The one genuinely fatal case, and the one a bench hits by unplugging the adapter.
     #[test]
     fn a_device_that_is_not_there_is_an_error_and_not_a_complaint() {
-        let e = open(Path::new("/dev/cu.usbmodem-nothing-is-here")).unwrap_err();
+        let e = open(Path::new("/dev/ttyACM-nothing-is-here")).unwrap_err();
         assert_eq!(e.kind(), io::ErrorKind::NotFound);
-        let e = open(Path::new("/dev/tty.usbmodem-nothing-is-here")).unwrap_err();
+        let e = open(Path::new("/dev/ttyUSB-nothing-is-here")).unwrap_err();
         assert_eq!(e.kind(), io::ErrorKind::NotFound);
     }
 
@@ -511,7 +454,7 @@ mod tests {
     #[test]
     fn a_path_that_is_not_utf8_is_a_complaint_rather_than_a_panic() {
         use std::os::unix::ffi::OsStrExt;
-        let bad = Path::new(OsStr::from_bytes(b"/dev/cu.\xff\xfe"));
+        let bad = Path::new(OsStr::from_bytes(b"/dev/ttyACM.\xff\xfe"));
         assert!(
             configure(bad).unwrap().contains("not valid UTF-8"),
             "it has to say which of the several things could be wrong"

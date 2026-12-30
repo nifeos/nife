@@ -4,7 +4,7 @@
 
 use super::*;
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 pub(super) fn start(arg0: u64, arg1: u64, arg2: u64) -> ! {
     let Some(h) = Handoff::unpack([arg0, arg1, arg2]) else {

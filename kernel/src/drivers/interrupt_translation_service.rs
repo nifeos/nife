@@ -36,6 +36,7 @@
 
 use core::sync::atomic::{AtomicU64, Ordering};
 
+use memory_address_kinds::PhysicalMemoryAddress;
 use page_frames::FRAME_BYTES;
 
 use crate::arch::mmu::phys_to_virt;
@@ -254,7 +255,8 @@ impl Its {
     fn run(&mut self, commands: &[[u64; 4]]) {
         assert!(commands.len() < QUEUE_BYTES / COMMAND_BYTES);
         for command in commands {
-            let slot = phys_to_virt(self.queue + self.write as u64) as *mut u64;
+            let slot = phys_to_virt(PhysicalMemoryAddress::new(self.queue + self.write as u64))
+                .get() as *mut u64;
             for (i, word) in command.iter().enumerate() {
                 // SAFETY: the queue is one kernel-owned frame and `write` stays a multiple of 32
                 // below its end, so all four words are inside it.
@@ -285,7 +287,8 @@ impl Its {
     fn configure(&mut self, interrupt: u32, priority: Option<u8>, enabled: bool) {
         let index = interrupt - FIRST_LOCALITY_SPECIFIC_PERIPHERAL_INTERRUPT;
         assert!(index < LOCALITY_SPECIFIC_PERIPHERAL_INTERRUPTS);
-        let at = (phys_to_virt(self.properties) + u64::from(index)) as *mut u8;
+        let at = (phys_to_virt(PhysicalMemoryAddress::new(self.properties)).get()
+            + u64::from(index)) as *mut u8;
         // SAFETY: the configuration table is kernel-owned frames covering every LPI, the assertion
         // keeps `index` inside it, and the ITS lock's holder is its one writer.
         unsafe {
@@ -388,7 +391,7 @@ pub(crate) unsafe fn initialize(base: u64) -> Result<(), &'static str> {
         return Err("the distributor's INTIDs are too narrow for LPIs");
     }
     let mut its = Its {
-        base: phys_to_virt(base),
+        base: phys_to_virt(PhysicalMemoryAddress::new(base)).get(),
         queue: 0,
         write: 0,
         target: 0,

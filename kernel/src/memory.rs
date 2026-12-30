@@ -129,7 +129,10 @@ fn initialize_from_device_tree() {
         }
     };
 
-    claim(Region::new(image_start(), image_end() - image_start()));
+    claim(Region::new(
+        image_start().get(),
+        image_end().get() - image_start().get(),
+    ));
     claim(Region::new(dtb_phys, dtb.total_size_bytes() as u64));
     // The loader's two digests, from `/chosen/bootargs`, read while the tree is the boot map's.
     crate::trust::record_loader_digests(dtb.boot_arguments().expect("cannot read /chosen"));
@@ -274,8 +277,8 @@ fn record_devices(dtb: &device_tree_blob::DeviceTreeBlob<'_>) {
     // The JH7110's SD/MMC controllers, under the same guard: `snps,dw-mshc` names no board.
     record_jh7110_storage(dtb);
     // The JH7110's watchdog (milestone 593 (a wedged kernel resets itself), provisional), only in
-    // a build whose soak arms it. Its own node is the guard, as the Ethernet port's is.
-    #[cfg(all(target_arch = "riscv64", soak_watchdog))]
+    // a build that arms it: the soak or the storage bench's self-reset. Its own node is the guard.
+    #[cfg(jh7110_watchdog_built)]
     record_jh7110_watchdog(dtb);
 
     // The SMMUv3 (milestone 16b), present only when the machine was started with
@@ -489,10 +492,10 @@ fn record_jh7110_ethernet(dtb: &device_tree_blob::DeviceTreeBlob<'_>) {
 /// **Record the JH7110's watchdog and the SYS window its clocks and resets live in** (milestone
 /// 593, provisional). The guard is the watchdog's own node: a tree naming `starfive,jh7110-wdt` or
 /// the vendor's `starfive,dskit-wdt` is a JH7110 by its own statement, so the SYS discovery's
-/// constant fallback is only read once that is established. QEMU's `virt` names neither. Its own
-/// frame for `record_jh7110`'s reason.
+/// constant fallback is only read once that is established. QEMU's `virt` names neither. The
+/// storage bench's self-reset reads it beside the soak. Its own frame for `record_jh7110`'s reason.
 #[inline(never)]
-#[cfg(all(target_arch = "riscv64", soak_watchdog))]
+#[cfg(jh7110_watchdog_built)]
 fn record_jh7110_watchdog(dtb: &device_tree_blob::DeviceTreeBlob<'_>) {
     if let (Ok(Some(watchdog)), Ok(sys)) = (
         jh7110_watchdog::discover(dtb),
@@ -555,7 +558,10 @@ pub(crate) fn bring_up_page_frames(ram: &[Region], forbidden: &[Region]) {
     // `bitmap_start` is a physical address (it names frames). To *write* to it we need the
     // virtual name for the same bytes.
     let bitmap: &'static mut [u8] = unsafe {
-        core::slice::from_raw_parts_mut(phys_to_virt(bitmap_start) as *mut u8, bitmap_size_bytes)
+        core::slice::from_raw_parts_mut(
+            phys_to_virt(PhysicalMemoryAddress::new(bitmap_start)).get() as *mut u8,
+            bitmap_size_bytes,
+        )
     };
 
     // Everything starts USED. Memory is guilty until proven innocent: a frame is only
@@ -720,7 +726,7 @@ fn zero_frames(frame: PageFrame, count: usize) {
     // map, which covers all of RAM, so the destination is writable for the whole run.
     unsafe {
         core::ptr::write_bytes(
-            phys_to_virt(frame.physical_address().get()) as *mut u8,
+            phys_to_virt(frame.physical_address()).get() as *mut u8,
             0,
             count * FRAME_BYTES as usize,
         );
@@ -780,8 +786,8 @@ pub fn free_page_frames() -> usize {
 ///
 /// Name: provisional (lane `maintainer/pipeline-fetch-fault`, 2026-10-14 UTC).
 #[cfg_attr(not(target_arch = "x86_64"), allow(dead_code))] // the x86_64 kill report is the caller
-pub fn frame_is_allocated(pa: u64) -> Option<bool> {
-    let address = PhysicalMemoryAddress::new(pa & !(FRAME_BYTES - 1));
+pub fn frame_is_allocated(pa: PhysicalMemoryAddress) -> Option<bool> {
+    let address = PhysicalMemoryAddress::new(pa.get() & !(FRAME_BYTES - 1));
     ALLOCATOR
         .lock()
         .as_ref()?
@@ -805,13 +811,13 @@ pub(crate) fn largest_free_run() -> usize {
 /// Is this address inside the kernel image?
 #[cfg_attr(not(any(test, feature = "system_tests")), allow(dead_code))] // this file's bootstrap tests are the callers
 pub fn is_in_kernel_image(addr: u64) -> bool {
-    (image_start()..image_end()).contains(&addr)
+    (image_start().get()..image_end().get()).contains(&addr)
 }
 
 /// Where the kernel image begins and ends, per the linker.
 #[cfg_attr(not(any(test, feature = "system_tests")), allow(dead_code))] // this file's bootstrap tests are the callers
 pub fn image_bounds() -> (u64, u64) {
-    (image_start(), image_end())
+    (image_start().get(), image_end().get())
 }
 
 /// Is this frame currently marked used?
@@ -913,7 +919,7 @@ pub(crate) fn jh7110_sys_window()
         .map(|(sys, _)| sys)
         .or_else(|| jh7110_ethernet().map(|e| e.sys))
         .or_else(|| jh7110_pci_express().map(|p| p.sys));
-    #[cfg(all(target_arch = "riscv64", soak_watchdog))]
+    #[cfg(jh7110_watchdog_built)]
     let sys = sys.or_else(|| jh7110_watchdog().map(|(_, sys)| sys));
     sys
 }
@@ -921,7 +927,7 @@ pub(crate) fn jh7110_sys_window()
 /// **The JH7110's watchdog and the SYS window that holds its clocks and resets** (milestone 593,
 /// provisional), or `None` on every machine whose tree names no such watchdog, which is every
 /// machine CI boots. RISC-V's `mmu::initialize` maps both device-typed.
-#[cfg(all(target_arch = "riscv64", soak_watchdog))]
+#[cfg(jh7110_watchdog_built)]
 pub(crate) fn jh7110_watchdog() -> Option<(
     jh7110_watchdog::Discovered,
     jh7110_clock_and_reset::WindowLocation<jh7110_clock_and_reset::System>,
@@ -1318,10 +1324,10 @@ pub(crate) fn record_boot_file(start: u64, size: u64) {
 /// than a `cfg` that would make a portable fact look like an x86 detail, which is
 /// [`record_initial_ramdisk`]'s own reasoning for the same attribute.
 #[cfg_attr(not(target_arch = "x86_64"), allow(dead_code))]
-pub(crate) fn boot_file_region() -> Option<(u64, u64)> {
+pub(crate) fn boot_file_region() -> Option<(PhysicalMemoryAddress, u64)> {
     let start = BOOT_FILE_START.load(core::sync::atomic::Ordering::Relaxed) as u64;
     let size = BOOT_FILE_SIZE.load(core::sync::atomic::Ordering::Relaxed) as u64;
-    (size > 0).then_some((start, size))
+    (size > 0).then_some((PhysicalMemoryAddress::new(start), size))
 }
 
 /// **Which boot slot started this image** (`arch::x86_64::machine::boot_slot`), recorded at memory
@@ -1442,7 +1448,7 @@ static JH7110_PMIC_BUS: InterruptSafeMutualExclusionLock<
 
 /// The JH7110's watchdog and its SYS window (milestone 593). `None` until `initialize`, and on
 /// every machine whose tree names no such watchdog.
-#[cfg(all(target_arch = "riscv64", soak_watchdog))]
+#[cfg(jh7110_watchdog_built)]
 static JH7110_WATCHDOG: InterruptSafeMutualExclusionLock<
     Option<(
         jh7110_watchdog::Discovered,
@@ -1570,18 +1576,18 @@ pub(crate) fn print_summary() {
 /// would reserve frames that don't exist and hand out the ones that hold our code.
 ///
 /// `pub(crate)` because `x86_64` assembles its own forbidden list and needs the image's bounds.
-pub(crate) fn image_start() -> u64 {
+pub(crate) fn image_start() -> PhysicalMemoryAddress {
     unsafe extern "C" {
         static __image_start: core::ffi::c_void;
     }
-    virt_to_phys(VirtualCpuAddress::new((&raw const __image_start) as u64)).get()
+    virt_to_phys(VirtualCpuAddress::new((&raw const __image_start) as u64))
 }
 
-pub(crate) fn image_end() -> u64 {
+pub(crate) fn image_end() -> PhysicalMemoryAddress {
     unsafe extern "C" {
         static __image_end: core::ffi::c_void;
     }
-    virt_to_phys(VirtualCpuAddress::new((&raw const __image_end) as u64)).get()
+    virt_to_phys(VirtualCpuAddress::new((&raw const __image_end) as u64))
 }
 
 fn align_up(value: u64, to: u64) -> u64 {
@@ -1699,7 +1705,7 @@ mod tests {
 
         let frame = crate::memory::alloc().expect("out of memory");
         // The allocator speaks physical; we must name it virtually to touch it.
-        let ptr = crate::arch::mmu::phys_to_virt(frame.physical_address().get()) as *mut u64;
+        let ptr = crate::arch::mmu::phys_to_virt(frame.physical_address()).get() as *mut u64;
         let words = (FRAME_BYTES / 8) as usize;
 
         // SAFETY: the allocator just gave us this frame, so we own it exclusively. The

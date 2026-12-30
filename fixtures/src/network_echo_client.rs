@@ -65,7 +65,7 @@ static WINDOW: MappedWindow = unsafe { MappedWindow::new(PAGE_FRAME_VA, PAGE_BYT
 /// the same bytes from the prompt that it sees from the harness.
 const MSG: &[u8] = b"nife-net!";
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 fn start(_a0: u64, _a1: u64, _a2: u64) -> ! {
     if !is_granted(STACK) {

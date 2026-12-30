@@ -103,7 +103,7 @@ fn transfer() -> &'static mut [u8] {
     unsafe { mapped(&TRANSFER).as_mut_slice() }
 }
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 fn start(arg0: u64, arg1: u64, arg2: u64) -> ! {
     let Some(h) = Handoff::unpack([arg0, arg1, arg2]) else {

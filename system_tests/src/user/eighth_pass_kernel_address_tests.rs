@@ -44,7 +44,7 @@ fn a_user_program_cannot_read_kernel_text_or_the_direct_map() {
     // Aligned down into the same page: `read_volatile`'s alignment precondition panics before
     // the load on an odd function address, and the fault this test exists for would never run.
     let text = kernel_text_marker as *const () as usize as u64 & !0x7;
-    let direct_map = mmu::phys_to_virt(mmu::virt_to_phys(VirtualCpuAddress::new(sentinel)).get());
+    let direct_map = mmu::phys_to_virt(mmu::virt_to_phys(VirtualCpuAddress::new(sentinel))).get();
     assert!(
         mmu::translate(sentinel).is_some() && mmu::translate(text).is_some(),
         "the kernel-half targets are not mapped for the kernel, so a user read proving nothing \

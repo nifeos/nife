@@ -1,0 +1,15 @@
+--- a/fixtures/src/usb_host_prober/device.rs
++++ b/fixtures/src/usb_host_prober/device.rs
+@@ -331,11 +331,11 @@
+     }
+     if let Some(storage) = found.storage {
+         crate::host::sleep_microseconds(u64::from(host.settle_microseconds));
++        inquire(host, d, path, storage);
+         line!(
+             "exchange {path} mass_storage waited {} us",
+             host.settle_microseconds
+         );
+-        inquire(host, d, path, storage);
+     }
+     if let Some(serial) = found.serial {
+         line_coding(host, d, path, serial.control_interface());

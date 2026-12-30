@@ -14,8 +14,9 @@
 #
 # What is here is §241 (a threadbare base: the boot slot holds the kernel and what boots and
 # repairs, and every other program is a package) plus the tools the prompt has always offered. The
-# kernel is not listed: firmware enters it and no archive carries it, so `base-image` builds it from
-# the `kernel` package's crates after composing the archive.
+# kernel stays out of `programs` because firmware enters it and no initial ramdisk carries it, but
+# `cargo xtask base-packages` packs the kernel (and on x86_64 the boot file) into the `kernel`
+# package, and `cargo xtask base-image` takes it from that package.
 #
 # `version` is one number for the whole base, because the base packages release and are installed
 # together. Name, keys and version scheme are provisional, minted 2026-10-28 (UTC).
@@ -43,8 +44,10 @@ programs = [
     "terminal_sink_caretaker",
     "terminal_supervisor",
 
-    # swish: the shell, which is the image's terminal state.
+    # swish: the shell, which is the image's terminal state, and the relay every shell-fed line
+    # spawns. A release image carries no fixture.
     "swish",
+    "feed_relay",
 
     # login: the credential service and the session it opens.
     "credentialer",

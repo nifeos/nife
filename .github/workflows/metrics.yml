@@ -181,7 +181,7 @@ jobs:
         id: covtool
         if: steps.day.outputs.coverage == 'true'
         continue-on-error: true  # outcome: re-raised
-        uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # cargo-llvm-cov
+        uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # cargo-llvm-cov
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         if: steps.day.outputs.coverage == 'true' && steps.covtool.outcome == 'success'
@@ -404,7 +404,7 @@ jobs:
           fi
           # **Arms its own pull request** (milestone 727 (a queue eviction goes to a maintainer session), provisional): since 2026-10-03 the merge drain
           # arms nothing, and a lane arms in the same command as `gh pr ready`. This workflow is the
-          # lane here. If arming fails the pull request is labelled needs-maintainer after 30 minutes.
+          # lane here. If arming fails the pull request is labelled needs-orchestrator after 30 minutes.
           gh pr merge "$branch" --auto --merge || echo "::warning::could not arm the metrics pull request"
 
       # The page's generated lines (the drift line, the interface line, the week-note bullets and

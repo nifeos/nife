@@ -47,6 +47,7 @@ compile_error!(
 
 use core::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 
+use memory_address_kinds::PhysicalMemoryAddress;
 use page_tables::Flags;
 use soak_page::MAXIMUM_WORKERS;
 
@@ -157,7 +158,7 @@ fn spawn_workers(
                         grants: &[grant],
                         maps: &[Mapping {
                             va: soak_page::VA,
-                            phys: shared,
+                            phys: PhysicalMemoryAddress::new(shared),
                             flags: Flags::user_data(),
                         }],
                         windows: &[],
@@ -577,8 +578,12 @@ fn arm_watchdog() -> Option<Watchdog> {
     // SAFETY: `memory::initialize` recorded this window only for a tree that names the watchdog,
     // and `mmu::map_everything` mapped its first page device-typed in the direct map.
     // `start_watchdog_clocks` has just read both clocks running and both resets released.
-    let mut dog =
-        unsafe { Watchdog::new(arch::mmu::phys_to_virt(found.base_physical_address()) as usize) };
+    let mut dog = unsafe {
+        Watchdog::new(
+            arch::mmu::phys_to_virt(PhysicalMemoryAddress::new(found.base_physical_address())).get()
+                as usize,
+        )
+    };
     dog.arm(load);
     let hertz = measure_watchdog_rate(&dog);
     if !jh7110_watchdog::rate_agrees(hertz, CORE_CLOCK_HERTZ) {
@@ -801,7 +806,12 @@ fn read_counter(shared: u64, offset: u64) -> u64 {
     // SAFETY: `shared` is a frame this module allocated and never freed, the direct map names it,
     // and `offset` comes from `soak_page`, whose host tests prove every offset it produces lands
     // inside one page.
-    unsafe { core::ptr::read_volatile((arch::mmu::phys_to_virt(shared) + offset) as *const u64) }
+    unsafe {
+        core::ptr::read_volatile(
+            (arch::mmu::phys_to_virt(PhysicalMemoryAddress::new(shared)).get() + offset)
+                as *const u64,
+        )
+    }
 }
 
 /// Beat, sample, judge; forever, or until something is wrong.

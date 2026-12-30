@@ -1,0 +1,21 @@
+Falsifies `system_tests::user::compositor_tests::two_consecutive_refused_commits_stop_the_terminal_with_e_present`.
+
+Architecture: aarch64
+
+The defect: the second consecutive refused `COMMIT` calls `die(E_MODE)` instead of `die(E_PRESENT)`.
+
+Expected to fail: the `assert_eq!` on the report word, which reports `E_MODE` instead of
+`E_PRESENT`. Measured 2026-12-27 (UTC): red, exit 1, the terminal reported
+`0xdead000000000006` where `E_PRESENT` is expected.
+
+diff --git a/components/src/display_terminal.rs b/components/src/display_terminal.rs
+--- a/components/src/display_terminal.rs
++++ b/components/src/display_terminal.rs
+@@ -369,6 +369,6 @@ impl Wiring {
+             self.refused_commits = 0;
+         } else if self.refused_commits == 0 {
+             self.refused_commits = 1;
+         } else {
+-            die(E_PRESENT);
++            die(E_MODE);
+         }

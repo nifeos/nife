@@ -59,7 +59,7 @@ const CAPTURE_LINES: u32 = 40_960;
 const AGE_ALARM_SECONDS: u64 = 2;
 
 /// How long the reset cycle holds the line asserted, in microseconds of the `time` CSR.
-const RESET_HOLD_MICROSECONDS: u64 = 10;
+pub(crate) const RESET_HOLD_MICROSECONDS: u64 = 10;
 
 /// `text` as a positive decimal count of generations; a build error otherwise.
 const fn generations(text: &str) -> u32 {
@@ -106,16 +106,16 @@ enum Generated {
 }
 
 /// The block, the clock, and what every `STAT` read so far has shown.
-struct Run {
-    trng: Trng,
-    hertz: u64,
+pub(crate) struct Run {
+    pub(crate) trng: Trng,
+    pub(crate) hertz: u64,
     status_seen: u32,
     last_reseed_values_seen: u32,
 }
 
 impl Run {
     /// Reads `STAT`, folding it into what the run has seen.
-    fn status(&mut self) -> u32 {
+    pub(crate) fn status(&mut self) -> u32 {
         let status = self.trng.read(STATUS_REGISTER);
         self.note(status);
         status
@@ -132,7 +132,7 @@ impl Run {
     }
 
     /// Waits until `STAT` shows no generation and no reseed in flight, or a second passes.
-    fn wait_idle(&mut self) -> bool {
+    pub(crate) fn wait_idle(&mut self) -> bool {
         let deadline = self.deadline();
         while self.status() & (STATUS_GENERATING | STATUS_RESEEDING) != 0 {
             if ticks() > deadline {
@@ -437,6 +437,14 @@ pub(crate) fn run(hart: u64, device_tree: u64) {
     bring_up(&mut run);
     first_reseed(&mut run);
     two_generations(&mut run);
+    // The probe leaves the block seeded by the host, so nothing after it would mean anything.
+    #[cfg(feature = "force_lockup")]
+    {
+        crate::lockup_probe::run(&mut run);
+        record(format_args!("end complete=1"));
+        return;
+    }
+    #[cfg_attr(feature = "force_lockup", allow(unreachable_code))]
     overlap(&mut run);
     timing(&mut run);
     alarms(&mut run);

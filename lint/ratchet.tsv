@@ -9,7 +9,7 @@
 # its row fails and one below it passes, and a count above its count at the merge base fails too, so
 # a fall left unbanked cannot be undone. Bank a fall with `ratchet.py bank` to lower its row; a row
 # whose count is 0 fails until bank drops it.
-in-body	kernel/	3431
+in-body	kernel/	3421
 typos	.cargo/mutants.toml	2
 typos	.github/runner-container/Containerfile	1
 typos	.github/workflows/architect-label.yml	2
@@ -17,7 +17,7 @@ typos	.github/workflows/ci.yml	2
 typos	.github/workflows/merge-drain.yml	2
 typos	.github/workflows/metrics.yml	2
 typos	.github/workflows/stranger-cadence.yml	1
-typos	.github/workflows/toolchain-bump.yml	6
+typos	.github/workflows/toolchain-bump.yml	5
 typos	.github/workflows/trunk-health.yml	1
 typos	.github/workflows/undefined-behavior-check.yml	1
 typos	.github/workflows/vendor-watch.yml	2
@@ -40,7 +40,6 @@ typos	components/src/system_installer.rs	1
 typos	crates/bitmap_font/src/tests.rs	5
 typos	crates/capability_plan/src/lib.rs	1
 typos	crates/capability_witness_contract/src/lib.rs	2
-typos	crates/compositor/src/lib.rs	2
 typos	crates/credential_contract/src/lib.rs	2
 typos	crates/credentialer/src/lib.rs	1
 typos	crates/device_tree_patch/src/lib.rs	1
@@ -86,7 +85,6 @@ typos	crates/stick_maker/src/cli.rs	1
 typos	crates/stick_maker/src/disk.rs	3
 typos	crates/stick_maker/src/host/linux.rs	1
 typos	crates/stick_maker/src/write.rs	1
-typos	crates/stick_maker/tests/fixtures/macos/usb-flash-stick-info.plist	1
 typos	crates/system_log_contract/src/lib.rs	1
 typos	crates/thread_wake_handshake/src/lib.rs	1
 typos	crates/timetable/falsifications/proofs.the_first_and_last_weekdays_are_what_they_say.patch	1
@@ -116,8 +114,7 @@ typos	fixtures/src/soaker.rs	1
 typos	fixtures/src/swap_boundary_witness.rs	1
 typos	fixtures/src/window.rs	1
 typos	fuzz/dictionaries/elf_parse.dict	1
-typos	fuzz/fuzz_targets/compositor_session.rs	2
-typos	helpers/architect-label-rules.py	3
+typos	helpers/architect-label-rules.py	2
 typos	helpers/blocked-by-resolution-selftest.sh	4
 typos	helpers/blocked-by-resolution.jq	2
 typos	helpers/blocked-by.sh	1
@@ -126,9 +123,8 @@ typos	helpers/error_paths.py	3
 typos	helpers/handoff-check.py	1
 typos	helpers/lane-claim-check.sh	1
 typos	helpers/merge-drain.sh	12
-typos	helpers/name_provenance.py	3
+typos	helpers/name_provenance.py	2
 typos	helpers/nanny.py	1
-typos	helpers/needs-maintainer-selftest.sh	7
 typos	helpers/open-lane.sh	1
 typos	helpers/prose_ratchet.py	2
 typos	helpers/qemu-runner-aarch64.sh	1
@@ -228,8 +224,6 @@ typos	script/swish-check	1
 typos	script/vendor-watch	1
 typos	system_tests/falsifications/user.compositor_tests.a_client_cannot_read_any_page_of_its_neighbors_it_can_name.patch	4
 typos	system_tests/falsifications/user.compositor_tests.a_client_holds_no_capability_for_its_neighbors_pixels_or_the_screen.patch	2
-typos	system_tests/falsifications/user.compositor_tests.a_lying_damage_rectangle_cannot_stop_the_compositor_or_misdraw_the_screen.patch	1
-typos	system_tests/falsifications/user.compositor_tests.a_lying_damage_rectangle_changes_nothing_of_its_neighbors.patch	2
 typos	system_tests/falsifications/user.map_revocation_window_tests.a_destroy_inside_a_memory_region_map_leaves_no_mapping.patch	1
 typos	system_tests/falsifications/user.riscv64_virtual_io_tests.the_page_tables_say_u_mode_cannot_read_the_kernels_memory.patch	1
 typos	system_tests/falsifications/user.x86_port_tests.port_holder_transmits_then_a_non_holder_faults.patch	2

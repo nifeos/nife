@@ -42,7 +42,7 @@ const CHILD_UART_VA: u64 = moho_abi::layout::PAIR_PAGES
     .start()
     .get();
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 fn start(_arg0: u64, initial_ramdisk_len: u64, _arg2: u64) -> ! {
     // SAFETY: forwarded from user_mode_runtime::initial_ramdisk::bytes's own contract: the kernel

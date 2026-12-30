@@ -3,12 +3,12 @@ This is read-only and its whole output is your final message.
 
     git fetch origin
     gh pr list --json number,isDraft,mergeStateStatus,title,statusCheckRollup,labels
-    gh api --paginate 'repos/nifeos/nife/issues?labels=needs-maintainer&state=all' \
+    gh api --paginate 'repos/nifeos/nife/issues?labels=needs-orchestrator&state=all' \
         --jq '.[] | [.number, (if .pull_request then "pr" else "issue" end), .state, .title] | @tsv'
 
 ## What to work out for each open pull request
 
-- Does it carry `needs-maintainer`. The merge drain put it there for one of seven causes and said
+- Does it carry `needs-orchestrator`. The merge drain put it there for one of seven causes and said
   which in a comment: ejected, conflicting, a stale queue entry, or 30 minutes ready and unarmed,
   ready on a base other than `main`, or wearing `ci-failing`. The seventh is a draft whose head
   has had no commit for 6 hours, which usually means its lane has ended.
@@ -42,7 +42,7 @@ This is read-only and its whole output is your final message.
 
 ## What to report
 
-A table: number, ready or draft, state, any `needs-maintainer` cause, and either the failing
+A table: number, ready or draft, state, any `needs-orchestrator` cause, and either the failing
 check's name or the reason it is held. Then one short list of what needs a human: rebases needed, failures to investigate, and
 anything held on `needs-architect`.
 

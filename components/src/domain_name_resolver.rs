@@ -168,7 +168,7 @@ enum Fail {
     Status(Outcome),
 }
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 /// The start words ([`moho_abi::domain_name_resolution::endowment`]) name the server and the
 /// transport, which the spawner reads from the DHCP lease.

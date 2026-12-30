@@ -9,6 +9,7 @@
 //! system call path every writer will use.
 
 use byte_sink_fixture as fixture;
+use memory_address_kinds::PhysicalMemoryAddress;
 use system_log_contract::{control, read};
 
 use super::*;
@@ -75,7 +76,7 @@ fn read_window(
     intake: RendezvousId,
     badge: u32,
     done: crate::sched::NotificationId,
-    window_phys: u64,
+    window_phys: PhysicalMemoryAddress,
     cursor: u64,
 ) -> (u64, [&'static str; MAXIMUM_LINES], usize) {
     crate::sched::ipc_send_badged(intake, [read::request(), cursor, 0], badge as u64);
@@ -84,7 +85,7 @@ fn read_window(
     // direct map. The service wrote it before signalling, and the signal is the ordering point.
     let window: &'static [u8] = unsafe {
         core::slice::from_raw_parts(
-            mmu::phys_to_virt(window_phys) as *const u8,
+            mmu::phys_to_virt(window_phys).get() as *const u8,
             read::WINDOW_BYTES,
         )
     };
@@ -131,10 +132,7 @@ fn two_badged_writers_are_attributed_by_the_badge_and_a_per_user_read_filters() 
         crate::memory::alloc_zeroed().expect("no frame for window 0"),
         crate::memory::alloc_zeroed().expect("no frame for window 1"),
     ];
-    let phys = [
-        windows[0].physical_address().get(),
-        windows[1].physical_address().get(),
-    ];
+    let phys = [windows[0].physical_address(), windows[1].physical_address()];
 
     let tid = crate::sched::spawn(move || {
         run(

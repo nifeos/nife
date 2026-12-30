@@ -99,7 +99,7 @@ const _: () = assert!(proto::MAXIMUM_SECRET == credentialer::MAXIMUM_SECRET);
 #[global_allocator]
 static HEAP: memory_region_heap::MemoryRegionHeap = memory_region_heap::MemoryRegionHeap::new();
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 fn start(_a0: u64, _a1: u64, _a2: u64) -> ! {
     // A refused wiring (a misaligned base, a cap under a page) leaves no heap: stop here, legibly.

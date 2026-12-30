@@ -16,7 +16,6 @@ members = [
     "crates/memory_corruption_canary_gate",
     "crates/capability_plan",
     "crates/capability_witness_contract",
-    "crates/compositor",
     "crates/cpu_set",
     "crates/confined_system_call_fuzzer_contract",
     "crates/grant_plan",
@@ -44,6 +43,7 @@ members = [
     "crates/painter_fixture",
     "crates/small_computer_system_interface_commands",
     "crates/moho_partition_types",
+    "crates/partition_window",
     "crates/designware_inter_integrated_circuit",
     "crates/job_mix",
     "crates/machine_discovery",
@@ -64,6 +64,7 @@ members = [
     "crates/hot_swap_contract",
     "crates/hot_swap_server",
     "crates/soak_page",
+    "crates/board_check_watchdog",
     "crates/stick_maker",
     "crates/socket_fixture",
     "crates/network_stack",
@@ -95,6 +96,8 @@ members = [
     "crates/vmstat",
     "crates/slabtop",
     "crates/number_writer",
+    "crates/coverage_wire",
+    "crates/program_coverage",
 ]
 
 # The vendored RedoxFS engine (vendor/redoxfs) and the host tool that wraps it (tools/redoxfs_host)

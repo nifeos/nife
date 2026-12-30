@@ -2,21 +2,29 @@ Falsifies `system_tests::user::compositor_tests::a_refused_flush_acknowledges_no
 
 Architecture: aarch64
 
-The defect: `serve_frame` ignores what `paint` returns, so it acknowledges a frame that the display
-refused and answers its `COMMIT` with success.
+The defect: the kernel's client-half commit publishes the damage rectangle with width and height
+transposed, so the compositor clips a different rectangle from the one the client wrote. The
+refused flush and the next commit's acknowledgement still answer as they should; the flush the
+compositor sends is not the window's rectangle.
 
-Expected to fail: `assert_eq!` "the reply to a commit whose flush the display refused". Measured
-2026-12-26 (UTC): red, with `left: (0, 0)` against `right: (18446744073709551358, 0)`.
+Expected to fail: `assert_eq!(((flushed.x(), flushed.y(), flushed.width(), flushed.height())),
+(want.x as u32, want.y as u32, want.w, want.h), "the flush was not the window's rectangle")`, with
+`(16, 26, 52, 52)` on the left against `(16, 26, 72, 52)`.
 
-diff --git a/components/src/compositor.rs b/components/src/compositor.rs
---- a/components/src/compositor.rs
-+++ b/components/src/compositor.rs
-@@ -375,7 +375,7 @@ fn serve_frame(
-     }
- 
-     if !damage.is_empty() {
--        paint(n, damage, committed)?;
-+        let _ = paint(n, damage, committed);
-     }
- 
-     for (i, (seq, outcome)) in read
+**What it does not reach:** the patch goes red only at the final rectangle; it does not show a
+refused flush answering success, which the replaced patch made and which is the test's subject.
+
+diff --git a/kernel/src/user/compositor_service.rs b/kernel/src/user/compositor_service.rs
+--- a/kernel/src/user/compositor_service.rs
++++ b/kernel/src/user/compositor_service.rs
+@@ -545,8 +545,8 @@
+         let (x, y, width, height) = damage;
+         store(control_page::DAMAGE_X_OFFSET_BYTES, x);
+         store(control_page::DAMAGE_Y_OFFSET_BYTES, y);
+-        store(control_page::DAMAGE_WIDTH_OFFSET_BYTES, width);
+-        store(control_page::DAMAGE_HEIGHT_OFFSET_BYTES, height);
++        store(control_page::DAMAGE_WIDTH_OFFSET_BYTES, height);
++        store(control_page::DAMAGE_HEIGHT_OFFSET_BYTES, width);
+         // PAIR: the acquire fence in `serve_frame` in nifeos/display:compositor_program/src/main.rs.
+         fence(Ordering::Release);
+         store(control_page::SEQUENCE_OFFSET_BYTES, sequence);

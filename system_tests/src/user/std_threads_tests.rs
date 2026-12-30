@@ -35,11 +35,11 @@ fn run_as_process(image: &'static [u8], what: &str, out: &mut [u8]) -> usize {
 #[derive(Default)]
 pub(super) struct Setup<'a> {
     /// Pages mapped into the space before it runs: `(va, phys, writable)`.
-    pub maps: &'a [(u64, u64, bool)],
+    pub maps: &'a [(u64, PhysicalMemoryAddress, bool)],
     /// Endpoints granted `WRITE` at a named slot: `(slot, endpoint)`.
     pub endpoints: &'a [(u64, sched::RendezvousId)],
     /// Page frames granted `READ` at a named slot: `(slot, phys)`.
-    pub read_pages: &'a [(u64, u64)],
+    pub read_pages: &'a [(u64, PhysicalMemoryAddress)],
     /// The program's stdout, if the caller owns one; otherwise one is made and given back here.
     pub report: Option<sched::RendezvousId>,
     /// The heap budget in pages; zero is `std_service::BUDGET_PAGES`.
@@ -158,14 +158,9 @@ pub(super) fn run_as_process_with(
 /// Map the deep stack a std program's main thread needs, from a region of its own, and every page
 /// `setup` adds. Returns the stack's region, for the caller to give back.
 fn map_the_stack_and_setup_pages(space: &mut AddressSpace, setup: &Setup) -> u64 {
-    let map = |space: &mut AddressSpace, va: u64, phys: u64, flags: Flags| {
+    let map = |space: &mut AddressSpace, va: u64, phys: PhysicalMemoryAddress, flags: Flags| {
         space
-            .map_physical(
-                va,
-                PhysicalMemoryAddress::new(phys),
-                flags,
-                crate::revoke::PageMapSource::NoCapability,
-            )
+            .map_physical(va, phys, flags, crate::revoke::PageMapSource::NoCapability)
             .expect("could not map a page into the program's space");
     };
 
@@ -177,7 +172,7 @@ fn map_the_stack_and_setup_pages(space: &mut AddressSpace, setup: &Setup) -> u64
         map(
             space,
             USER_STACK_VA - k * FRAME_BYTES,
-            frame.get(),
+            frame,
             Flags::user_data(),
         );
     }

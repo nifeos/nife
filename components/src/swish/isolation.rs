@@ -5,7 +5,7 @@
 //! rest of its endowment. The reading is `grant_plan`'s and the routing is `swish::route`'s,
 //! both host-tested; this is the running, since this shell is the one that delegates the slice.
 //!
-//! The parent delegates exactly one capability, the child's slice of this session's ceiling, 448
+//! The parent delegates exactly one capability, the child's slice of this session's ceiling, 508
 //! pages unless `--pass memory=<pages>` names another size, and the service derives the rest: the
 //! child's sink, its badged spawn and status copies, its result endpoint, and its directory, a
 //! caretaker built by descending from the tree root the service holds to the directory this shell

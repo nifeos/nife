@@ -876,7 +876,6 @@ crates/capability_witness_contract/src/lib.rs::WHOLE
 
 
 
-crates/compositor/src/lib.rs::COMP_UP
 
 
 
@@ -884,10 +883,8 @@ crates/compositor/src/lib.rs::COMP_UP
 
 
 
-crates/compositor/src/lib.rs::EMPTY
 
 
-crates/compositor/src/lib.rs::FOCUS_NEXT
 
 
 
@@ -897,18 +894,12 @@ crates/compositor/src/lib.rs::FOCUS_NEXT
 
 
 
-crates/compositor/src/lib.rs::Rect
 
-crates/compositor/src/lib.rs::SCENE
 
-crates/compositor/src/lib.rs::SCREEN_H
 
-crates/compositor/src/lib.rs::SCREEN_PIXELS
 
-crates/compositor/src/lib.rs::SCREEN_W
 
 
-crates/compositor/src/lib.rs::SMALL_DAMAGE
 
 
 
@@ -916,76 +907,41 @@ crates/compositor/src/lib.rs::SMALL_DAMAGE
 
 
 
-crates/compositor/src/lib.rs::WIN_CAPTURED
 
-crates/compositor/src/lib.rs::WIN_ESCAPED
 
-crates/compositor/src/lib.rs::WIN_FORGED
 
-crates/compositor/src/lib.rs::WIN_INPUT
 
-crates/compositor/src/lib.rs::WIN_INTACT
 
-crates/compositor/src/lib.rs::WIN_LIED
 
-crates/compositor/src/lib.rs::WIN_PAINTED
 
-crates/compositor/src/lib.rs::WIN_PROBING
 
-crates/compositor/src/lib.rs::WIN_REFUSED
 
-crates/compositor/src/lib.rs::Window
 
-crates/compositor/src/lib.rs::area
 
-crates/compositor/src/lib.rs::as_flush_rect
 
-crates/compositor/src/lib.rs::background_pixel
 
-crates/compositor/src/lib.rs::bottom
 
-crates/compositor/src/lib.rs::bounds
 
-crates/compositor/src/lib.rs::composite
 
-crates/compositor/src/lib.rs::contains
 
-crates/compositor/src/lib.rs::damage_to_screen
 
-crates/compositor/src/lib.rs::expected_screen_checksum
 
-crates/compositor/src/lib.rs::expected_screen_pixel
 
-crates/compositor/src/lib.rs::expected_screen_pixel_with
 
-crates/compositor/src/lib.rs::expected_window_checksum
 
-crates/compositor/src/lib.rs::intersect
 
-crates/compositor/src/lib.rs::is_empty
 
-crates/compositor/src/lib.rs::new
 
-crates/compositor/src/lib.rs::new
 
-crates/compositor/src/lib.rs::page_frames
 
-crates/compositor/src/lib.rs::pixels
 
-crates/compositor/src/lib.rs::rect
 
-crates/compositor/src/lib.rs::right
 
-crates/compositor/src/lib.rs::screen
 
 
-crates/compositor/src/lib.rs::surface_checksum
 
-crates/compositor/src/lib.rs::translate
 
-crates/compositor/src/lib.rs::union
 
-crates/compositor/src/lib.rs::window_pixel
 
 
 crates/confined_system_call_fuzzer_contract/src/lib.rs::ARGS
@@ -4816,15 +4772,10 @@ crates/stick_maker/src/host/linux.rs::unmount
 
 crates/stick_maker/src/host/machine.rs::Machine
 
-crates/stick_maker/src/host/macos.rs
 
-crates/stick_maker/src/host/macos.rs::discover
 
-crates/stick_maker/src/host/macos.rs::eject
 
-crates/stick_maker/src/host/macos.rs::erase
 
-crates/stick_maker/src/host/macos.rs::mount
 
 crates/stick_maker/src/host/mod.rs
 
@@ -4852,9 +4803,7 @@ crates/stick_maker/src/linux.rs::first_partition
 
 crates/stick_maker/src/linux.rs::mounted
 
-crates/stick_maker/src/macos.rs
 
-crates/stick_maker/src/macos.rs::assemble
 
 crates/stick_maker/src/main.rs
 
@@ -4870,23 +4819,14 @@ crates/stick_maker/src/payload.rs::note
 
 crates/stick_maker/src/payload.rs::total
 
-crates/stick_maker/src/plist.rs
 
-crates/stick_maker/src/plist.rs::Error
 
-crates/stick_maker/src/plist.rs::Value
 
-crates/stick_maker/src/plist.rs::array
 
-crates/stick_maker/src/plist.rs::boolean
 
-crates/stick_maker/src/plist.rs::get
 
-crates/stick_maker/src/plist.rs::parse
 
-crates/stick_maker/src/plist.rs::string
 
-crates/stick_maker/src/plist.rs::unsigned
 
 crates/stick_maker/src/windows.rs
 
@@ -8396,13 +8336,11 @@ tools/redoxfs_host/src/host_xattr.rs::get
 
 tools/redoxfs_host/src/host_xattr.rs::get
 
-tools/redoxfs_host/src/host_xattr.rs::get
 
 tools/redoxfs_host/src/host_xattr.rs::set
 
 tools/redoxfs_host/src/host_xattr.rs::set
 
-tools/redoxfs_host/src/host_xattr.rs::set
 
 tools/redoxfs_host/src/lib.rs
 

@@ -6,6 +6,8 @@
 //! Name: provisional (lane `maintainer/last-three-over-2000`, 2026-10-12 UTC), for the module and
 //! the file.
 
+use memory_address_kinds::PhysicalMemoryAddress;
+
 use super::*;
 
 // The VAs each process expects its mappings at. Each MUST match that program's source.
@@ -37,11 +39,10 @@ pub(super) const FS_PAGE_STD: u64 = std_runtime_contract::FS_PAGE;
 
 /// A fresh, zeroed frame, returned by physical address. Zeroed so no stale RAM is ever visible
 /// across a share, and (for the DMA frame) so the device never reads a stale descriptor.
-pub(super) fn page_frame() -> u64 {
+pub(super) fn page_frame() -> PhysicalMemoryAddress {
     crate::memory::alloc_zeroed()
         .expect("no frame for the fs service")
         .physical_address()
-        .get()
 }
 
 /// Where every caretaker maps its read-only grant page.
@@ -54,7 +55,11 @@ pub(super) const GRANT_VA_CARETAKER: u64 = caretaker_start_conventions::grant::P
 ///
 /// Panics on a name or a set the page cannot hold: the shell refuses both at the prompt, so one
 /// arriving here means the wiring built a grant no command line could have named.
-pub(super) fn grant_page(name: &[u8], is_directory: bool, names: &[(&[u8], bool)]) -> u64 {
+pub(super) fn grant_page(
+    name: &[u8],
+    is_directory: bool,
+    names: &[(&[u8], bool)],
+) -> PhysicalMemoryAddress {
     let mut set = [0u8; caretaker_start_conventions::nameset::MAXIMUM_BYTES];
     let n = if names.is_empty() {
         0
@@ -71,7 +76,7 @@ pub(super) fn grant_page(name: &[u8], is_directory: bool, names: &[(&[u8], bool)
     unsafe {
         core::ptr::copy_nonoverlapping(
             page.as_ptr(),
-            mmu::phys_to_virt(phys) as *mut u8,
+            mmu::phys_to_virt(phys).get() as *mut u8,
             page.len(),
         );
     };
@@ -88,11 +93,10 @@ pub(super) const BLK_PAGES: usize = moho_abi::block::TRANSFER_BLOCKS;
 /// Every client window at once: [`CLIENT_WINDOWS`] channels of [`FILE_PAGES`] frames, one
 /// contiguous zeroed run, returned by its base. Window 0 is the first [`FILE_PAGES`] of it, so a
 /// caller that takes the base as "the channel" finds window 0 there.
-pub(super) fn file_pool() -> u64 {
+pub(super) fn file_pool() -> PhysicalMemoryAddress {
     crate::memory::alloc_contiguous_zeroed(CLIENT_WINDOWS * FILE_PAGES)
         .expect("no contiguous run for the fs service's client windows")
         .physical_address()
-        .get()
 }
 
 /// The pool's length in pages: what the progenitor's run capability over it names.
@@ -101,11 +105,10 @@ pub const FILE_POOL_PAGES: u64 = (CLIENT_WINDOWS * FILE_PAGES) as u64;
 /// The file channel: [`FILE_PAGES`] fresh, zeroed, physically contiguous frames, returned by the
 /// base physical address. A contiguous run keeps the channel one `u64` on both sides of the
 /// agreement, and zeroing keeps stale RAM from crossing a share.
-pub(super) fn file_channel() -> u64 {
+pub(super) fn file_channel() -> PhysicalMemoryAddress {
     crate::memory::alloc_contiguous_zeroed(FILE_PAGES)
         .expect("no contiguous run for the fs service's file channel")
         .physical_address()
-        .get()
 }
 
 /// Write the file channel's mappings into `maps`, `va` upward against `phys` upward, and answer how
@@ -118,13 +121,13 @@ pub(super) fn file_channel() -> u64 {
 pub(in crate::user) fn map_channel(
     maps: &mut [Mapping],
     va: u64,
-    phys: u64,
+    phys: PhysicalMemoryAddress,
     pages: usize,
 ) -> usize {
     for (i, m) in maps.iter_mut().take(pages).enumerate() {
         *m = Mapping {
             va: va + i as u64 * FRAME_BYTES,
-            phys: phys + i as u64 * FRAME_BYTES,
+            phys: PhysicalMemoryAddress::new(phys.get() + i as u64 * FRAME_BYTES),
             flags: Flags::user_data(),
         };
     }

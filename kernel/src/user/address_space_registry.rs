@@ -149,7 +149,6 @@ pub fn user_address_space_create(region: u64) -> Result<u64, moho_abi::Error> {
         region,
         crate::memory_region::ObjectKind::AddressSpace,
     )
-    .map(PhysicalMemoryAddress::new)
     .ok_or(moho_abi::Error::OutOfMemory)?;
     mmu::share_kernel_half(root); // RISC-V single-satp: the process root carries the kernel high half
 
@@ -181,10 +180,12 @@ pub fn user_address_space_create(region: u64) -> Result<u64, moho_abi::Error> {
         // Attached when a TCB binds the space (`bind_user_address_space`): most callers of this
         // system call never run a thread, and some are sized to the page.
         current_cpu_page: None,
-        thread_pages: [0; moho_abi::current_cpu::THREAD_PAGE_SLOTS],
+        thread_pages: [PhysicalMemoryAddress::new(0); moho_abi::current_cpu::THREAD_PAGE_SLOTS],
         thread_pages_made: 0,
         thread_pages_in_use: 0,
         live: false,
+        #[cfg(feature = "coverage")]
+        instrumented: false,
     };
 
     // No timebase page either: the userspace loader (`process_builder::build_child_space`)
@@ -230,7 +231,7 @@ pub fn user_address_space_map(
     // data writes is synced through its direct-map VA (caches are PIPT to the point of
     // unification), or the child fetches the frame's old contents.
     if flags.is_user_executable() {
-        sync_icache(mmu::phys_to_virt(phys.get()), FRAME_BYTES as usize);
+        sync_icache(mmu::phys_to_virt(phys).get(), FRAME_BYTES as usize);
     }
     Ok(())
 }
@@ -315,10 +316,10 @@ pub(crate) fn take_thread_page(name: u64) -> Option<(u8, u64, u64)> {
         space.attach_current_cpu_page();
         space.current_cpu_page?.1
     } else if space.thread_pages_made & (1 << k) != 0 {
-        mmu::phys_to_virt(space.thread_pages[k])
+        mmu::phys_to_virt(space.thread_pages[k]).get()
     } else {
         let frame = crate::memory::alloc_zeroed()?;
-        let kernel_va = mmu::phys_to_virt(frame.physical_address().get());
+        let kernel_va = mmu::phys_to_virt(frame.physical_address()).get();
         if space
             .map_physical(
                 va.get(),
@@ -331,7 +332,7 @@ pub(crate) fn take_thread_page(name: u64) -> Option<(u8, u64, u64)> {
             crate::memory::free(frame);
             return None;
         }
-        space.thread_pages[k] = frame.physical_address().get();
+        space.thread_pages[k] = frame.physical_address();
         space.thread_pages_made |= 1 << k;
         kernel_va
     };
@@ -351,6 +352,32 @@ pub(crate) fn give_back_thread_page(name: u64, slot: u8) {
     if let Some(entry) = USER_SPACES.lock().get_mut(space_entry(name)) {
         entry.space.thread_pages_in_use &= !(1u16 << slot);
     }
+}
+
+/// **Whether the space `name` carries an instrumented image**: false when the name does not
+/// resolve, else the marker flag `map_segments_in_band` recorded. Provisional name.
+///
+/// Name: provisional, minted 2026-12-27 (UTC) by lane/5360-el0-program-coverage.
+#[cfg(feature = "coverage")]
+pub(crate) fn space_is_instrumented(name: u64) -> bool {
+    USER_SPACES
+        .lock()
+        .get(space_entry(name))
+        .is_some_and(|entry| entry.space.instrumented)
+}
+
+/// **A copy of the bound space `name`, for a dump thread to borrow**, or `None` when the name does
+/// not resolve or the space has no holder. Provisional name.
+///
+/// Name: provisional, minted 2026-12-27 (UTC) by lane/5360-el0-program-coverage.
+#[cfg(feature = "coverage")]
+pub(crate) fn bound_space_copy(name: u64) -> Option<BoundSpace> {
+    let spaces = USER_SPACES.lock();
+    let entry = spaces.get(space_entry(name))?;
+    entry
+        .bound
+        .is_some()
+        .then(|| BoundSpace::of(name, &entry.space))
 }
 
 /// **Put a space the kernel built into the registry, already bound to `tid`** (`sched::adopt_address_space`'s
@@ -473,10 +500,13 @@ mod tests {
                 asid: 0,
                 backing: Backing::Lent(PLACEHOLDER_REGION),
                 current_cpu_page: None,
-                thread_pages: [0; moho_abi::current_cpu::THREAD_PAGE_SLOTS],
+                thread_pages: [PhysicalMemoryAddress::new(0);
+                    moho_abi::current_cpu::THREAD_PAGE_SLOTS],
                 thread_pages_made: 0,
                 thread_pages_in_use: 0,
                 live: false,
+                #[cfg(feature = "coverage")]
+                instrumented: false,
             },
             bound: None,
         }

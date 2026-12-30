@@ -3,6 +3,7 @@
 //!
 //! Name: provisional, minted 2026-12-03 (UTC) by milestone/1065-aia-bugs.
 
+use memory_address_kinds::PhysicalMemoryAddress;
 use pci_configuration_space::BusDeviceFunction;
 
 use crate::arch::mmu;
@@ -169,7 +170,10 @@ pub(crate) fn program_msix(
         );
         return None;
     }
-    let at = mmu::phys_to_virt(bar.base_physical_address + entry);
+    let at = mmu::phys_to_virt(PhysicalMemoryAddress::new(
+        bar.base_physical_address + entry,
+    ))
+    .get();
 
     // A function being started again can be in its last driver's reset on another hart.
     crate::virtual_io::outside_any_reset(|| {

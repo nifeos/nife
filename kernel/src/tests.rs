@@ -85,7 +85,8 @@ fn device_tree_has_the_right_magic() {
 
     // DTB holds the physical address from x0; with TTBR0 disabled, only the direct map reaches it.
     let pa = crate::DTB.load(Ordering::Relaxed) as u64;
-    let ptr = crate::arch::mmu::phys_to_virt(pa) as *const u32;
+    let ptr = crate::arch::mmu::phys_to_virt(memory_address_kinds::PhysicalMemoryAddress::new(pa))
+        .get() as *const u32;
 
     // SAFETY: QEMU put a device tree at that physical address, and the direct map makes
     // it readable.

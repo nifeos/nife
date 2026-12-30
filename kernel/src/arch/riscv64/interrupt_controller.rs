@@ -4,6 +4,8 @@
 
 use core::sync::atomic::{AtomicU16, AtomicU32, AtomicU64, AtomicUsize, Ordering};
 
+use memory_address_kinds::PhysicalMemoryAddress;
+
 /// Each hart's S-mode PLIC context, read from the device tree's `interrupts-extended` by
 /// [`initialize_contexts`], indexed by hart id. [`CTX_UNKNOWN`] where the tree did not say, in
 /// which case [`s_context_of`] falls back to the `2*hart + 1` formula.
@@ -24,7 +26,7 @@ pub(crate) fn initialize_contexts(dtb_ptr: usize) {
     // named through the direct map.
     let Ok(dt) = (unsafe {
         device_tree_blob::DeviceTreeBlob::from_pointer(
-            super::mmu::phys_to_virt(dtb_ptr as u64) as *const u8
+            super::mmu::phys_to_virt(PhysicalMemoryAddress::new(dtb_ptr as u64)).get() as *const u8,
         )
     }) else {
         return;
@@ -509,7 +511,8 @@ pub fn initialize() {
             // this is its virtual address there; this kernel is the domain's only driver.
             unsafe {
                 crate::drivers::aplic::initialize(
-                    super::mmu::phys_to_virt(aplic.region.start()) as usize,
+                    super::mmu::phys_to_virt(PhysicalMemoryAddress::new(aplic.region.start())).get()
+                        as usize,
                     aplic.sources,
                 );
             }
@@ -544,7 +547,7 @@ pub fn initialize() {
         // hardcoded because OpenSBI elects the boot hart by lottery (see `boot_s_context`).
         unsafe {
             crate::drivers::plic::initialize(
-                super::mmu::phys_to_virt(plic_phys) as usize,
+                super::mmu::phys_to_virt(PhysicalMemoryAddress::new(plic_phys)).get() as usize,
                 boot_s_context(),
             );
         }
@@ -625,9 +628,10 @@ mod tests {
         let ptr = crate::DTB.load(core::sync::atomic::Ordering::Relaxed);
         // SAFETY: the pointer firmware handed us, already parsed several times on this boot.
         let dt = unsafe {
-            device_tree_blob::DeviceTreeBlob::from_pointer(crate::arch::mmu::phys_to_virt(
-                ptr as u64,
-            ) as *const u8)
+            device_tree_blob::DeviceTreeBlob::from_pointer(
+                crate::arch::mmu::phys_to_virt(PhysicalMemoryAddress::new(ptr as u64)).get()
+                    as *const u8,
+            )
         }
         .expect("device tree is unreadable");
         let ctx = machine_discovery::plic::PlicContexts::from_device_tree(&dt)
@@ -963,7 +967,8 @@ mod tests {
         // SAFETY: `entry` is an MSI-X table entry inside a placed BAR, which the direct map covers
         // device-typed; the first three words are its address and data.
         unsafe {
-            let p = crate::arch::mmu::phys_to_virt(entry) as *const u32;
+            let p = crate::arch::mmu::phys_to_virt(PhysicalMemoryAddress::new(entry)).get()
+                as *const u32;
             (
                 u64::from(core::ptr::read_volatile(p))
                     | u64::from(core::ptr::read_volatile(p.add(1))) << 32,
@@ -974,7 +979,8 @@ mod tests {
     fn write_message(entry: u64, address: u64, data: u32) {
         // SAFETY: as `read_message`.
         unsafe {
-            let p = crate::arch::mmu::phys_to_virt(entry) as *mut u32;
+            let p =
+                crate::arch::mmu::phys_to_virt(PhysicalMemoryAddress::new(entry)).get() as *mut u32;
             core::ptr::write_volatile(p, address as u32);
             core::ptr::write_volatile(p.add(1), (address >> 32) as u32);
             core::ptr::write_volatile(p.add(2), data);

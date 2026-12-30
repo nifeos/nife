@@ -65,7 +65,13 @@ static PAGE: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(
 ///
 /// A per-instance region rather than one shared pool is what makes a single `MemoryRegion::DESTROY`
 /// reclaim a whole dead child, which is the property the reap depends on.
+#[cfg(not(feature = "coverage"))]
 const INSTANCE_PAGES: u64 = 48;
+
+/// Pages per instance region under coverage: an instrumented `date` is 34 segment pages against
+/// 10, so its segments, stack, address-space tables and TCB need 72 pages in place of 48.
+#[cfg(feature = "coverage")]
+const INSTANCE_PAGES: u64 = 72;
 
 /// How many times to retry a reap whose region still holds something that can run.
 ///
@@ -117,7 +123,7 @@ enum Programs {
     Store,
 }
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 fn start(fires_wanted: u64, initial_ramdisk_len: u64, registration_page: u64) -> ! {
     PAGE.store(registration_page, core::sync::atomic::Ordering::Relaxed);

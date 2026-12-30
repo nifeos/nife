@@ -78,7 +78,7 @@ const SVC: u64 = capability_plan::slot_of(&hot_swap_contract::CLIENT, "service")
 const RPT: u64 = capability_plan::slot_of(&hot_swap_contract::CLIENT, "report");
 const NOTE: u64 = capability_plan::slot_of(&hot_swap_contract::CLIENT, "operator");
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 fn start(role: u64, _a1: u64, _a2: u64) -> ! {
     match role {

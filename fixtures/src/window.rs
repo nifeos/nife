@@ -277,7 +277,7 @@ fn commit(seq: &mut u32, damage: compositor::Rect) {
     // compositor could composite a frame we have not finished writing. A release fence, portable
     // across both ISAs, rather than arch-specific asm in a userspace program.
     //
-    // PAIR: `serve_frame` in components/src/compositor.rs, which reads the sequence and then the four damage
+    // PAIR: `serve_frame` in nifeos/display:compositor_program/src/main.rs, which reads the sequence and then the four damage
     // fields. Milestone 43's audit found that reader had no fence at all (finding 7), and **this is
     // the one publish in the subsystem the IPC rendezvous does not cover**: the doorbell is shared,
     // so `serve_frame` rescans *every* client's control page on any client's `COMMIT`, and only the
@@ -290,7 +290,7 @@ fn commit(seq: &mut u32, damage: compositor::Rect) {
     }
 }
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 fn start(role: u64, neighbor_va: u64, _arg2: u64) -> ! {
     // `HELLO` first, for one reason: its reply cannot arrive until the compositor is serving the
@@ -316,7 +316,7 @@ fn start(role: u64, neighbor_va: u64, _arg2: u64) -> ! {
     let surface = unsafe { MappedWindow::new(SURFACE_VA, bytes as u64) };
 
     // Paint. Every pixel is a function of the coordinates and of *which window we are*, so a surface
-    // painted by the wrong client, at the wrong offset, or not at all is visibly wrong (crates/compositor
+    // painted by the wrong client, at the wrong offset, or not at all is visibly wrong (nifeos/display:crates/compositor
     // asserts those properties on the host).
     for y in 0..h {
         for x in 0..w {
@@ -372,7 +372,7 @@ fn start(role: u64, neighbor_va: u64, _arg2: u64) -> ! {
         {
             die(E_MAGIC);
         }
-        // PAIR: the release fence before the list's magic in `publish` (components/src/compositor.rs).
+        // PAIR: the release fence before the list's magic in `publish` (nifeos/display:compositor_program/src/main.rs).
         fence(Ordering::Acquire);
         let count = rd32(WLIST_VA + window_list::COUNT_OFFSET_BYTES as u64);
         let focused = rd32(WLIST_VA + window_list::FOCUSED_OFFSET_BYTES as u64);
@@ -461,7 +461,7 @@ fn read_validated_geometry() -> (u32, u32, u32, u32) {
     {
         die(E_MAGIC);
     }
-    // PAIR: the release fence before the magic in `publish` (components/src/compositor.rs).
+    // PAIR: the release fence before the magic in `publish` (nifeos/display:compositor_program/src/main.rs).
     fence(Ordering::Acquire);
     let id = rd32(CTL_VA + control_page::WINDOW_OFFSET_BYTES as u64);
     let w = rd32(CTL_VA + control_page::WIDTH_OFFSET_BYTES as u64);
@@ -496,7 +496,7 @@ fn report_every_keystroke() -> ! {
             die(E_INPUT);
         }
         let produced = rd32(INPUT_RING_VIRTUAL_ADDRESS + input_ring::PRODUCED_OFFSET_BYTES as u64);
-        // PAIR: the release fence in `deliver` in components/src/compositor.rs.
+        // PAIR: the release fence in `deliver` in nifeos/display:compositor_program/src/main.rs.
         fence(Ordering::Acquire);
         let (first, waiting) = input_ring::unread(taken, produced);
         for k in 0..waiting {
@@ -508,7 +508,7 @@ fn report_every_keystroke() -> ! {
             send(REPORT, status::WIN_INPUT, byte as u64, count);
         }
         taken = first.wrapping_add(waiting);
-        // PAIR: the acquire fence in `deliver` in components/src/compositor.rs.
+        // PAIR: the acquire fence in `deliver` in nifeos/display:compositor_program/src/main.rs.
         fence(Ordering::Release);
         wr32(
             INPUT_RING_VIRTUAL_ADDRESS + input_ring::CONSUMED_OFFSET_BYTES as u64,

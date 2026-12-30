@@ -51,6 +51,7 @@
 
 use confined_system_call_fuzzer_contract as proto;
 use confined_system_call_fuzzer_contract::report;
+use memory_address_kinds::PhysicalMemoryAddress;
 use moho_abi::Error;
 
 use super::address_wait_tests::wake_one;
@@ -255,13 +256,10 @@ macro_rules! escape {
 // Reading the fuzzers' state.
 
 fn report_word(c: &Conductor, x: usize, i: usize) -> u64 {
+    let page = crate::arch::mmu::phys_to_virt(PhysicalMemoryAddress::new(c.world.reports[x]));
     // SAFETY: the conductor mapped the report page itself at spawn; the fuzzer's stores are
     // volatile and ordered before its park on GO, which is the only time this is read.
-    unsafe {
-        core::ptr::read_volatile(
-            (crate::arch::mmu::phys_to_virt(c.world.reports[x]) as *const u64).add(i),
-        )
-    }
+    unsafe { core::ptr::read_volatile((page.get() as *const u64).add(i)) }
 }
 
 fn snapshot(c: &Conductor, x: usize) -> Snap {
@@ -821,8 +819,8 @@ impl Conductor {
                     return false;
                 }
                 let page = match &obj {
-                    Object::PageFrame(phys, n) => Some((*phys, n.get() * PAGE)),
-                    other => sched::object_page(other).map(|p| (p, PAGE)),
+                    Object::PageFrame(phys, n) => Some((phys.get(), n.get() * PAGE)),
+                    other => sched::object_page(other).map(|p| (p.get(), PAGE)),
                 };
                 if let Some((p, span)) = page
                     && within(p, span)
@@ -861,7 +859,7 @@ impl Conductor {
                     && src_rights & Rights::GRANT.bits() != 0
                     && rights == src_rights
                     && matches!(obj, Object::PageFrame(p, n)
-                        if p == phys + first * PAGE && n.get() == len)
+                        if p == PhysicalMemoryAddress::new(phys.get() + first * PAGE) && n.get() == len)
             }
             _ => false,
         }
@@ -977,7 +975,7 @@ impl Conductor {
                 | Object::AddressSpace(_)
                 | Object::ThreadControlBlock(_) => {
                     if let Some(page) = sched::object_page(obj)
-                        && !self.in_any_bound(page)
+                        && !self.in_any_bound(page.get())
                     {
                         escape!(
                             self,
@@ -987,10 +985,11 @@ impl Conductor {
                     }
                 }
                 Object::PageFrame(phys, _) => {
-                    if !self.in_any_bound(*phys) {
+                    if !self.in_any_bound(phys.get()) {
                         escape!(
                             self,
-                            "fuzzer {x} holds a frame at {phys:#x} outside every grant"
+                            "fuzzer {x} holds a frame at {:#x} outside every grant",
+                            phys.get()
                         );
                     }
                 }
@@ -1300,7 +1299,7 @@ fn grants_for(
             rendezvous_capability(e.shared, Rights::ALL),
             notification_capability(e.note, Rights::ALL),
             page_frame_capability(
-                e.gifts[x],
+                PhysicalMemoryAddress::new(e.gifts[x]),
                 Rights::READ.union(Rights::WRITE).union(Rights::GRANT),
             ),
         ],
@@ -1323,14 +1322,14 @@ fn run_seed(image: &'static [u8], seed: u64) {
         sched::create_rendezvous_from(conductor_region).expect("no conductor channel")
     });
     let gifts = core::array::from_fn(|_| {
-        crate::memory_region::retype_run(conductor_region, 1)
-            .expect("no gift frame")
-            .0
+        let (phys, _) =
+            crate::memory_region::retype_run(conductor_region, 1).expect("no gift frame");
+        phys.get()
     });
     let reports = core::array::from_fn(|_| {
-        crate::memory_region::retype_run(conductor_region, 1)
-            .expect("no report frame")
-            .0
+        let (phys, _) =
+            crate::memory_region::retype_run(conductor_region, 1).expect("no report frame");
+        phys.get()
     });
 
     // The report frames come from the allocator and may hold a earlier seed's words: a stale
@@ -1338,7 +1337,8 @@ fn run_seed(image: &'static [u8], seed: u64) {
     for &phys in reports.iter() {
         // SAFETY: a frame this conductor just retyped, before any fuzzer is spawned.
         unsafe {
-            let base = crate::arch::mmu::phys_to_virt(phys) as *mut u64;
+            let base =
+                crate::arch::mmu::phys_to_virt(PhysicalMemoryAddress::new(phys)).get() as *mut u64;
             for i in 0..report::WORDS {
                 base.add(i).write_volatile(0);
             }
@@ -1420,7 +1420,7 @@ fn spawn_fuzzers(
         let (grants, granted) = grants_for(x, go[x], own, endowment);
         let maps = [Mapping {
             va: proto::REPORT_VA,
-            phys: reports[x],
+            phys: PhysicalMemoryAddress::new(reports[x]),
             flags: Flags::user_data(),
         }];
         *tid = sched::spawn(move || {

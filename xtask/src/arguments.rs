@@ -150,10 +150,12 @@ fn unread(command: &str, word: &str, flags: &[Flag]) -> String {
     } else {
         String::new()
     };
-    format!(
-        "{word:?} is not an argument it reads (it reads {}){hint}",
-        names.join(", ")
-    )
+    let reads = if names.is_empty() {
+        String::new()
+    } else {
+        format!(" (it reads {})", names.join(", "))
+    };
+    format!("{word:?} is not an argument it reads{reads}{hint}")
 }
 
 #[cfg(test)]
@@ -184,5 +186,13 @@ mod tests {
         assert!(read(&["--arch", "aarch64", "--arch=riscv64"]).is_err());
         let why = read(&["--why", "a", "--why=b"]).unwrap();
         assert_eq!(why.values.len(), 2);
+    }
+
+    /// A command that reads no flags still refuses a word, so `script/console --hvf` cannot
+    /// silently boot under TCG.
+    #[test]
+    fn a_command_with_no_flags_refuses_any_word() {
+        let refusal = Words::read("run", ["--hvf".to_string()], &[]).unwrap_err();
+        assert_eq!(refusal, "\"--hvf\" is not an argument it reads");
     }
 }

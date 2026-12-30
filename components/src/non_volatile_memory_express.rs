@@ -75,7 +75,7 @@ fn barrier() {
     user_mode_runtime::mapped_window::doorbell_barrier();
 }
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 // Index exception (2026-11-10): the entry point only picks the role, and each role is a child.
 fn start(role: u64, first: u64, _: u64) -> ! {

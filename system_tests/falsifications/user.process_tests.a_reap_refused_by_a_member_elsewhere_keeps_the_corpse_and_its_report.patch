@@ -7,15 +7,15 @@ region's residents and not at the members elsewhere of its processes. The refusa
 the members-elsewhere check after the region's process has been ended, which kills the member
 that still runs.
 
-Expected to fail: "a refused REAP ended the running member".
+Expected to fail: "a refused REAP ended the process whose member still ran", or "a refused REAP ended the running member" when the kill lands before the test looks.
 
 diff --git a/kernel/src/sched/region_reaping.rs b/kernel/src/sched/region_reaping.rs
 --- a/kernel/src/sched/region_reaping.rs
 +++ b/kernel/src/sched/region_reaping.rs
-@@ -533,7 +533,7 @@ fn collect_refuses(
-             .process
-             .and_then(|pid| sched.processes.get(process_entry(pid)))
-             .is_some_and(|entry| (base..end).contains(&entry.address()));
+@@ -651,7 +651,7 @@ fn collect_refuses(
+             .is_some_and(|entry| {
+                 (base..end).contains(&PhysicalMemoryAddress::new(entry.address()))
+             });
 -        if !resident && !member {
 +        if !resident {
              continue;

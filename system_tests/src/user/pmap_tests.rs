@@ -48,8 +48,7 @@ fn page_frame(rights: Rights) -> (u64, u64) {
     let region = crate::memory_region::create(1).expect("no frame region");
     let phys = crate::memory_region::retype_page(region).expect("no frame");
     let slot = sched::grant(crate::capability_object::page_frame_capability(
-        phys.get(),
-        rights,
+        phys, rights,
     ))
     .expect("grant the frame");
     (slot, region)

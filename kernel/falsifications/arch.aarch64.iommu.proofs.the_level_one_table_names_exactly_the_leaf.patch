@@ -18,7 +18,7 @@ Architecture: aarch64
 diff --git a/src/arch/aarch64/iommu.rs b/src/arch/aarch64/iommu.rs
 --- a/src/arch/aarch64/iommu.rs
 +++ b/src/arch/aarch64/iommu.rs
-@@ -455,7 +455,7 @@ const fn stream_table_configuration(stream_id_bits: u32) -> u32 {
+@@ -471,7 +471,7 @@ const fn stream_table_configuration(stream_id_bits: u32) -> u32 {
  /// Name: provisional.
  #[doc(alias = "L1STD")]
  const fn level_one_descriptor(leaf: u64) -> u64 {

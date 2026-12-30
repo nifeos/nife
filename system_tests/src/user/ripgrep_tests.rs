@@ -9,6 +9,8 @@
 //! and CI's `rg-threads` rows fetch it by digest with `cargo xtask basalt-fetch`. One body serves
 //! all three ISAs (DECISIONS §19 (architectural parity is a tenet)). See nifeos/record:notes/ripgrep-on-nife.md.
 
+use memory_address_kinds::PhysicalMemoryAddress;
+
 use super::*;
 
 /// The reason this test gives when nobody built `rg`.
@@ -370,13 +372,13 @@ fn a_bound_grant_reaches_nothing_outside_it() {
         unsafe {
             core::ptr::copy_nonoverlapping(
                 name.as_ptr(),
-                crate::arch::mmu::phys_to_virt(base) as *mut u8,
+                crate::arch::mmu::phys_to_virt(PhysicalMemoryAddress::new(base)).get() as *mut u8,
                 name.len(),
             );
         }
         name.len() as u64
     };
-    let stage = |name: &str| stage_in(grant.phys, name);
+    let stage = |name: &str| stage_in(grant.phys.get(), name);
     let call = |w0: u64, w1: u64, badge: u64| {
         crate::sched::ipc_call_badged(grant.file_ep, [w0, w1], badge)[0] as i64
     };
@@ -400,7 +402,7 @@ fn a_bound_grant_reaches_nothing_outside_it() {
         moho_abi::service_error::Code::NotFound.word(),
         "the image root's motd is not in the subtree, so it is not there",
     );
-    let len0 = stage_in(grant.shared, file_system_fixture::MOTD_NAME);
+    let len0 = stage_in(grant.shared.get(), file_system_fixture::MOTD_NAME);
     let theirs = call(request(Operation::OPEN, ROOT, len0), rights::READ, 0);
     assert!(
         theirs >= 0,

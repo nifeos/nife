@@ -98,7 +98,7 @@ struct WaitingHalt {
 struct Session {
     badge: u64,
     format: Format,
-    divider: u32,
+    divider: converter::Divider,
     ring: Ring,
     chain: LoopingChain,
     waiting_write: Option<WaitingWrite>,
@@ -120,7 +120,7 @@ struct Driver {
 /// The channel did not read idle within `IDLE_WAIT_MICROSECONDS` of its disable.
 struct StillRunning;
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 fn start(arg0: u64, arg1: u64, _arg2: u64) -> ! {
     let Some(handoff) = Handoff::unpack([arg0, arg1]) else {
@@ -132,7 +132,7 @@ fn start(arg0: u64, arg1: u64, _arg2: u64) -> ! {
     for window in [&CONVERTER, &ENGINE, &REGION, &TRANSFER] {
         let _ = window.virtual_address();
     }
-    converter_write(converter::CONTROL, 0);
+    converter_write(converter::CONTROL_REGISTER, 0);
     send(
         READY_SLOT,
         caretaker_start_conventions::READY,
@@ -156,15 +156,15 @@ fn start(arg0: u64, arg1: u64, _arg2: u64) -> ! {
     }
 }
 
-fn converter_write(offset: usize, value: u32) {
+fn converter_write(offset: u32, value: u32) {
     mapped(&CONVERTER).write_volatile::<u32>(offset as u64, value);
 }
 
-fn engine_write(offset: usize, value: u64) {
+fn engine_write(offset: u32, value: u64) {
     mapped(&ENGINE).write_volatile::<u64>(offset as u64, value);
 }
 
-fn engine_read(offset: usize) -> u64 {
+fn engine_read(offset: u32) -> u64 {
     mapped(&ENGINE).read_volatile::<u64>(offset as u64)
 }
 
@@ -218,10 +218,7 @@ impl Driver {
     ) -> (u64, u64) {
         let core = self.handoff.core_clock_hertz;
         let divider = converter::nearest_divider(core, u64::from(wanted.rate_hertz()));
-        let rate = converter::sample_rate_hertz(core, divider)
-            .ok()
-            .and_then(|rate| u32::try_from(rate).ok())
-            .unwrap_or(0);
+        let rate = u32::try_from(converter::sample_rate_hertz(core, divider)).unwrap_or(0);
         // A core clock that gives no rate the interface carries: nothing to set, so nothing
         // to hold.
         let Ok(format) = Format::new(Encoding::Signed16LittleEndian, 2, rate) else {
@@ -229,10 +226,11 @@ impl Driver {
         };
         let opened = ring::adjust(
             &LIMITS,
-            rate,
-            RING_FRAME_BYTES as u32,
-            ring_frames,
-            block_frames,
+            ring::Request::new()
+                .with_rate_hertz(rate)
+                .with_frame_bytes(RING_FRAME_BYTES as u32)
+                .with_ring_frames(ring_frames)
+                .with_block_frames(block_frames),
         )
         .ok()
         .and_then(|geometry| {
@@ -240,12 +238,13 @@ impl Driver {
                 Opened::new(format, geometry.ring_frames(), geometry.block_frames()).ok()?;
             let region = self.handoff.region_physical_address;
             let chain = LoopingChain::new(
-                region,
-                DIRECT_MEMORY_ACCESS_REGION_PAGES as u64 * PAGE_BYTES,
-                region,
-                region + RING_OFFSET,
-                geometry.block_frames(),
-                geometry.blocks(),
+                engine::ChainLayout::new()
+                    .with_region_base_physical_address(region)
+                    .with_region_size_bytes(DIRECT_MEMORY_ACCESS_REGION_PAGES as u64 * PAGE_BYTES)
+                    .with_descriptors_physical_address(region)
+                    .with_ring_physical_address(region + RING_OFFSET)
+                    .with_block_frames(geometry.block_frames())
+                    .with_blocks(geometry.blocks()),
             )
             .ok()?;
             Some((geometry, opened, chain))
@@ -282,8 +281,8 @@ impl Driver {
         let running = session.ring.is_running();
         let (r0, r1) = match request {
             Request::Position => {
-                let (played, silence) = session.ring.position();
-                Position::new(played, silence)
+                let position = session.ring.position();
+                Position::new(position.played_frames(), position.silence_frames())
                     .expect("the ring holds both counts below 2^63")
                     .words()
             }
@@ -334,15 +333,15 @@ impl Driver {
             return;
         }
         engine_write(
-            engine::channel_interrupt_clear(CHANNEL),
+            engine::channel_interrupt_clear_register(CHANNEL),
             engine::INTERRUPT_BLOCK_DONE,
         );
-        let source = engine_read(engine::channel_source_physical_address(CHANNEL));
+        let source = engine_read(engine::channel_source_address_register(CHANNEL));
         let (first_slot, count) = match session.chain.block_in_flight(source) {
-            Some(slot) => {
-                let finished = session.ring.engine_at(slot);
-                (finished.first_slot, finished.count)
-            }
+            Some(slot) => match session.ring.engine_at(slot) {
+                Ok(finished) => (finished.first_slot, finished.count),
+                Err(_) => (0, 0),
+            },
             None => (0, 0),
         };
         let geometry = session.ring.geometry();
@@ -451,7 +450,8 @@ impl Session {
             u64::from(self.ring.geometry().ring_frames()) * RING_FRAME_BYTES,
         );
         let transfer = mapped(&TRANSFER);
-        let (slot, first) = placement.first;
+        let slot = placement.first.slot();
+        let first = placement.first.frames();
         copy_frames(&transfer, &ring, from_frame, slot, first);
         copy_frames(&transfer, &ring, from_frame + first, 0, placement.wrapped);
         placement.frames
@@ -466,11 +466,10 @@ impl Session {
         // The descriptors and the ring before the stores that send the engine to them.
         doorbell_barrier();
         converter_write(
-            converter::CONTROL,
-            converter::control_word(self.divider, converter::DutyCycle::Center)
-                .expect("nearest_divider stays in range"),
+            converter::CONTROL_REGISTER,
+            converter::control_word(self.divider, converter::DutyCycle::Center),
         );
-        for (offset, value) in self.chain.start() {
+        for (offset, value) in self.chain.start(CHANNEL) {
             engine_write(offset, value);
         }
     }
@@ -490,9 +489,9 @@ impl Session {
     /// counts stay. A channel still enabled after the wait has its ring and descriptors left as
     /// they were, since the engine may still read them.
     fn halt(&mut self) -> Result<(), StillRunning> {
-        let (offset, value) = self.chain.stop();
+        let (offset, value) = self.chain.stop(CHANNEL);
         engine_write(offset, value);
-        converter_write(converter::CONTROL, 0);
+        converter_write(converter::CONTROL_REGISTER, 0);
         self.ring.stop();
         if !wait_for_idle() {
             return Err(StillRunning);
@@ -504,7 +503,7 @@ impl Session {
 
 /// Whether the channel's enable bit still reads set.
 fn engine_is_running() -> bool {
-    engine::channel_is_enabled(engine_read(engine::CHANNEL_ENABLE), CHANNEL)
+    engine::channel_is_enabled(engine_read(engine::CHANNEL_ENABLE_REGISTER), CHANNEL)
 }
 
 /// Wait, at most `IDLE_WAIT_MICROSECONDS`, for the channel to read idle after its disable, as

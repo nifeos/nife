@@ -1,3 +1,5 @@
+use memory_address_kinds::PhysicalMemoryAddress;
+
 use super::*;
 use crate::capability_object::{Rights, rendezvous_capability};
 use crate::sched::RendezvousId;
@@ -45,9 +47,9 @@ pub const RPT_CRED_FAILED: u64 = 4;
 pub fn provision(
     image: &'static [u8],
     prov: RendezvousId,
-    prov_page_frame: u64,
+    prov_page_frame: PhysicalMemoryAddress,
     fs_ep: RendezvousId,
-    fs_page_frame: u64,
+    fs_page_frame: PhysicalMemoryAddress,
     identity: &[u8],
     secret: &[u8],
 ) -> [u64; 2] {
@@ -57,13 +59,12 @@ pub fn provision(
 
     let req_phys = crate::memory::alloc()
         .expect("no frame for the provisioning request")
-        .physical_address()
-        .get();
+        .physical_address();
     // SAFETY: a fresh frame, direct-mapped, owned by nobody else until the mapping below hands it
     // to the spawned process. Written before that mapping exists, so there is no concurrent access.
     let req_slice = unsafe {
         core::slice::from_raw_parts_mut(
-            mmu::phys_to_virt(req_phys) as *mut u8,
+            mmu::phys_to_virt(req_phys).get() as *mut u8,
             FRAME_BYTES as usize,
         )
     };

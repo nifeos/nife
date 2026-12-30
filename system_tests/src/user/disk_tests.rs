@@ -272,7 +272,7 @@ fn the_roster_can_be_revoked_out_from_under_its_holder() {
 
     // Take the page back. Every capability to it is deleted and it is unmapped from every address
     // space that recorded a mapping of it, the holder's included.
-    crate::revoke::revoke_page_frame(w.roster_phys);
+    crate::revoke::revoke_page_frame(w.roster_phys.get());
     crate::sched::ipc_send(w.resume, [0, 0, 0]);
 
     assert!(

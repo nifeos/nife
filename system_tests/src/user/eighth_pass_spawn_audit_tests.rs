@@ -68,8 +68,8 @@ fn a_child_holds_exactly_what_its_caller_granted_and_no_device() {
                 arg2: 0,
                 grants: &[
                     rendezvous_capability(report, Rights::WRITE),
-                    page_frame_run_capability(page_a.get(), page_frame_run_len(1), Rights::READ),
-                    page_frame_run_capability(page_b.get(), page_frame_run_len(1), Rights::READ),
+                    page_frame_run_capability(page_a, page_frame_run_len(1), Rights::READ),
+                    page_frame_run_capability(page_b, page_frame_run_len(1), Rights::READ),
                 ],
                 maps: &[],
                 windows: &[],
@@ -111,14 +111,14 @@ fn a_child_holds_exactly_what_its_caller_granted_and_no_device() {
         held[2],
         (
             2,
-            Object::PageFrame(page_b.get(), page_frame_run_len(1)),
+            Object::PageFrame(page_b, page_frame_run_len(1)),
             Rights::READ
         ),
         "the second read-only page was not at slot 2 with exactly READ",
     );
     assert_eq!(
         held[1].1,
-        Object::PageFrame(page_a.get(), page_frame_run_len(1)),
+        Object::PageFrame(page_a, page_frame_run_len(1)),
         "the first read-only page was not at slot 1",
     );
     // Claim 32's half, said once more in the claim's own words: no device capability of any kind.

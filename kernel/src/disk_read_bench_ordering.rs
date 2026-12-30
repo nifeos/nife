@@ -23,6 +23,7 @@ use driver_process_contract::non_volatile_memory_express::{
     DISK_TREE_WINDOW, FIRST_TRANSFER_PAGE, IO_COMPLETION_QUEUE_PAGE, IO_QUEUE_ENTRIES, IO_QUEUE_ID,
     IO_SUBMISSION_QUEUE_PAGE,
 };
+use memory_address_kinds::PhysicalMemoryAddress;
 use moho_abi::block;
 
 use crate::println;
@@ -71,8 +72,11 @@ impl Rings {
     fn of(disk: &Wiring) -> Self {
         let frame = page_frames::FRAME_BYTES;
         // The data plane's run starts `FIRST_TRANSFER_PAGE` pages before window 0.
-        let run = disk.transfer_phys - FIRST_TRANSFER_PAGE * frame;
-        let at = |page: u64| crate::arch::mmu::phys_to_virt(run + page * frame) as usize;
+        let run = disk.transfer_phys.get() - FIRST_TRANSFER_PAGE * frame;
+        let at = |page: u64| {
+            crate::arch::mmu::phys_to_virt(PhysicalMemoryAddress::new(run + page * frame)).get()
+                as usize
+        };
         Rings {
             submission: at(IO_SUBMISSION_QUEUE_PAGE),
             completion: at(IO_COMPLETION_QUEUE_PAGE),

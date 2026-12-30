@@ -4,6 +4,8 @@
 //! Name: provisional (milestone 840's lane, 2026-10-11 UTC; §271 (the scheduler file splits into
 //! submodules of `sched`)).
 
+use memory_address_kinds::PhysicalMemoryAddress;
+
 use super::*;
 
 /// The most timers that can exist at once, whole machine: the notification registry's bound, since
@@ -37,7 +39,10 @@ pub(super) fn timer_of(sched: &IpcTables, id: TimerId) -> Option<&'static mut Ti
     let phys = sched.timer_table.get(timer_entry(id))?.address();
     // SAFETY: retyped exclusively for this timer, its region pinned while the name resolves,
     // direct-mapped, and serialized by IPC_TABLES, which every caller holds.
-    Some(unsafe { &mut *(crate::arch::mmu::phys_to_virt(phys) as *mut TimerPage) })
+    Some(unsafe {
+        &mut *(crate::arch::mmu::phys_to_virt(PhysicalMemoryAddress::new(phys)).get()
+            as *mut TimerPage)
+    })
 }
 
 /// Create a timer **in `region`'s memory**, disarmed. [`create_notification_from`]'s shape,
@@ -54,7 +59,7 @@ pub fn create_timer_from(region: u64) -> Result<TimerId, moho_abi::Error> {
             .ok_or(moho_abi::Error::OutOfMemory)?;
     // SAFETY: fresh page, exclusively ours, direct-mapped.
     unsafe {
-        (crate::arch::mmu::phys_to_virt(phys) as *mut TimerPage).write(TimerPage {
+        (crate::arch::mmu::phys_to_virt(phys).get() as *mut TimerPage).write(TimerPage {
             state: inter_process_communication::timer::Timer::new(),
         });
     }
@@ -62,7 +67,7 @@ pub fn create_timer_from(region: u64) -> Result<TimerId, moho_abi::Error> {
     // insert. Then the count the retype took goes back; the page stays spent.
     let name = sched
         .timer_table
-        .insert_with_key(|_| TimerPageAddress::new(phys))
+        .insert_with_key(|_| TimerPageAddress::new(phys.get()))
         .ok()
         .map(Key::to_bits);
     if name.is_none() {
@@ -139,7 +144,9 @@ pub(super) fn expire_timers() {
                 .timer_table
                 .iter_from_slot_index(pass.resume_at())
                 .map(|(slot, _, entry)| {
-                    let page = crate::arch::mmu::phys_to_virt(entry.address()) as *mut TimerPage;
+                    let page =
+                        crate::arch::mmu::phys_to_virt(PhysicalMemoryAddress::new(entry.address()))
+                            .get() as *mut TimerPage;
                     // SAFETY: each value is a live timer page, as `timer_of` argues.
                     (slot, unsafe { &mut (*page).state })
                 });
@@ -168,8 +175,12 @@ pub(super) fn expire_timers() {
 /// **Tear down every timer whose page lies in `[base, end)`**: drop the name. A timer has no
 /// waiters of its own, so there is nothing to abort; an armed one simply never fires. The cache may
 /// be left stale-low, which is safe. Caller holds `IPC_TABLES`.
-pub(super) fn reap_region_timers(sched: &mut IpcTables, base: u64, end: u64) {
+pub(super) fn reap_region_timers(
+    sched: &mut IpcTables,
+    base: PhysicalMemoryAddress,
+    end: PhysicalMemoryAddress,
+) {
     sched
         .timer_table
-        .retain(|_, entry| !(base..end).contains(&entry.address()));
+        .retain(|_, entry| !(base..end).contains(&PhysicalMemoryAddress::new(entry.address())));
 }

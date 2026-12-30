@@ -17,6 +17,8 @@
 //! - A leaf, once allocated, is never freed, so the table grows by two frames per 64 requester ids
 //!   ever attached and shrinks never.
 
+use memory_address_kinds::PhysicalMemoryAddress;
+
 use crate::arch::mmu::phys_to_virt;
 use crate::iommu::AttachError;
 use crate::sync::{InterruptSafeMutualExclusionLock, rank};
@@ -177,15 +179,29 @@ static SMMU: InterruptSafeMutualExclusionLock<Option<Smmu>> =
 fn r32(base: u64, off: u64) -> u32 {
     // SAFETY: the SMMU register page is device-mapped (mmu::map_everything region 9, gated on the
     // DTB node); reads of these registers are side-effect-free.
-    unsafe { core::ptr::read_volatile(phys_to_virt(base + off) as *const u32) }
+    unsafe {
+        core::ptr::read_volatile(
+            phys_to_virt(PhysicalMemoryAddress::new(base + off)).get() as *const u32
+        )
+    }
 }
 fn w32(base: u64, off: u64, v: u32) {
     // SAFETY: as above.
-    unsafe { core::ptr::write_volatile(phys_to_virt(base + off) as *mut u32, v) }
+    unsafe {
+        core::ptr::write_volatile(
+            phys_to_virt(PhysicalMemoryAddress::new(base + off)).get() as *mut u32,
+            v,
+        );
+    }
 }
 fn w64(base: u64, off: u64, v: u64) {
     // SAFETY: as above; the 64-bit registers are 8-byte aligned and QEMU accepts 8-byte stores.
-    unsafe { core::ptr::write_volatile(phys_to_virt(base + off) as *mut u64, v) }
+    unsafe {
+        core::ptr::write_volatile(
+            phys_to_virt(PhysicalMemoryAddress::new(base + off)).get() as *mut u64,
+            v,
+        );
+    }
 }
 
 /// Allocate one zeroed frame and return its physical address. Queue memory, tables.
@@ -196,7 +212,7 @@ fn zeroed_page_frame(what: &str) -> u64 {
     // SAFETY: a fresh frame, reachable through the direct map, owned by this module from here on.
     unsafe {
         core::ptr::write_bytes(
-            phys_to_virt(pa.get()) as *mut u8,
+            phys_to_virt(pa).get() as *mut u8,
             0,
             page_frames::FRAME_BYTES as usize,
         );
@@ -386,7 +402,7 @@ pub(crate) fn for_each_reserved_region(
 /// QEMU consumes on the PROD write.
 fn cmd_push(s: &mut Smmu, cmd: [u32; 4]) {
     let idx = (s.cmdq_prod & ((1 << CMDQ_LOG2) - 1)) as u64;
-    let slot = phys_to_virt(s.cmdq + idx * CMD_BYTES) as *mut u32;
+    let slot = phys_to_virt(PhysicalMemoryAddress::new(s.cmdq + idx * CMD_BYTES)).get() as *mut u32;
     // SAFETY: the command queue frame is kernel-owned; idx is masked to the queue.
     unsafe {
         for (i, w) in cmd.iter().enumerate() {
@@ -503,10 +519,14 @@ const fn stream_table_entry(ctxptr: u64) -> [u32; 16] {
 /// The leaf at level-one index `index`, allocating its two frames and installing its descriptor
 /// the first time. Returns the leaf and whether it is new, or `None` with no frame free.
 fn leaf_at(s: &mut Smmu, index: usize) -> Option<(Leaf, bool)> {
-    let descriptor = phys_to_virt(s.strtab + index as u64 * LEVEL_ONE_DESCRIPTOR_BYTES) as *mut u64;
-    let recorded =
-        phys_to_virt(s.context_descriptor_leaves + index as u64 * LEVEL_ONE_DESCRIPTOR_BYTES)
-            as *mut u64;
+    let descriptor = phys_to_virt(PhysicalMemoryAddress::new(
+        s.strtab + index as u64 * LEVEL_ONE_DESCRIPTOR_BYTES,
+    ))
+    .get() as *mut u64;
+    let recorded = phys_to_virt(PhysicalMemoryAddress::new(
+        s.context_descriptor_leaves + index as u64 * LEVEL_ONE_DESCRIPTOR_BYTES,
+    ))
+    .get() as *mut u64;
     // SAFETY: strtab and context_descriptor_leaves are kernel-owned frames of
     // LEVEL_ONE_DESCRIPTORS eight-byte entries, and `index` is below that (`stream_position`, and
     // the build-time assertion that the table fits a frame). Only this function, under the SMMU
@@ -566,7 +586,10 @@ pub fn attach(rid: u32, ttb: u64, asid: u16) -> Result<(), AttachError> {
         })?;
     let (leaf, is_new_leaf) = leaf_at(s, position.leaf).ok_or(AttachError::NoFrameForTable)?;
 
-    let cd = phys_to_virt(leaf.context_descriptors + position.offset) as *mut u32;
+    let cd = phys_to_virt(PhysicalMemoryAddress::new(
+        leaf.context_descriptors + position.offset,
+    ))
+    .get() as *mut u32;
     // SAFETY: the leaf's CD frame is kernel-owned; `stream_position` bounds the offset to it.
     unsafe {
         for (i, w) in context_descriptor(ttb, asid).iter().enumerate() {
@@ -575,7 +598,10 @@ pub fn attach(rid: u32, ttb: u64, asid: u16) -> Result<(), AttachError> {
     }
 
     let ctxptr = leaf.context_descriptors + position.offset;
-    let ste = phys_to_virt(leaf.stream_table_entries + position.offset) as *mut u32;
+    let ste = phys_to_virt(PhysicalMemoryAddress::new(
+        leaf.stream_table_entries + position.offset,
+    ))
+    .get() as *mut u32;
     // SAFETY: the leaf's STE frame is kernel-owned; `stream_position` bounds the offset to it.
     unsafe {
         for (i, w) in stream_table_entry(ctxptr).iter().enumerate() {
@@ -609,7 +635,8 @@ pub fn take_fault() -> Option<Fault> {
         return None;
     }
     let idx = (s.evtq_cons & ((1 << EVTQ_LOG2) - 1)) as u64;
-    let evt = phys_to_virt(s.evtq + idx * EVT_BYTES) as *const u32;
+    let evt =
+        phys_to_virt(PhysicalMemoryAddress::new(s.evtq + idx * EVT_BYTES)).get() as *const u32;
     // SAFETY: the event queue frame is kernel-owned; the SMMU wrote this entry before advancing
     // PROD, and idx is masked to the queue.
     let (code, rid, lo, hi) = unsafe {

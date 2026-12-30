@@ -84,10 +84,10 @@ pub const BOOT_SLOT_WORD_OFFSET: u64 = 4096 - 16;
 /// Name: provisional, minted 2026-11-10 (UTC) by lane/1062-nvme-admin-plane-in-userspace.
 pub const TRANSFER_PAGES: u64 = moho_abi::block::TRANSFER_BLOCKS as u64;
 /// Pages of the run mapped into the data plane, from [`ADMINISTRATION_PAGES`] on: the I/O submission ring, the I/O
-/// completion ring, then one [`TRANSFER_PAGES`] window per client.
+/// completion ring, then one [`TRANSFER_PAGES`] window per client and [`PRIVATE_PAGE`].
 ///
 /// Name: provisional, minted 2026-11-10 (UTC) by lane/1062-nvme-admin-plane-in-userspace.
-pub const DATA_PLANE_PAGES: u64 = 2 + TRANSFER_PAGES * CLIENT_WINDOWS as u64;
+pub const DATA_PLANE_PAGES: u64 = PRIVATE_PAGE + 1;
 /// The whole DMA run the kernel allocates and confines the controller to.
 ///
 /// Name: provisional, minted 2026-11-10 (UTC) by lane/1062-nvme-admin-plane-in-userspace.
@@ -104,6 +104,13 @@ pub const IO_COMPLETION_QUEUE_PAGE: u64 = 1;
 ///
 /// Name: provisional, minted 2026-11-10 (UTC) by lane/1062-nvme-admin-plane-in-userspace.
 pub const FIRST_TRANSFER_PAGE: u64 = 2;
+/// The page of the data plane's run that only the data plane maps, where it reads the partition
+/// table before parsing it: the file server maps transfer window 0 read-write, so a lookup staged
+/// there could be overwritten with a forged table between the transfer and the parse, and the
+/// readiness read would put the partition header in front of the file server.
+///
+/// Name: provisional, minted 2026-12-28 (UTC) by lane/5450-installed-ext4-partition.
+pub const PRIVATE_PAGE: u64 = FIRST_TRANSFER_PAGE + TRANSFER_PAGES * CLIENT_WINDOWS as u64;
 /// **Entries in each of the I/O pair's two rings.** The admin process creates the pair with this
 /// many, and the ordering bench (`kernel/src/disk_read_bench_ordering.rs`) reads the rings back
 /// with the same number, so it is one constant and not two agreeing literals. Sixteen keeps the
@@ -341,11 +348,14 @@ impl AdministrationReport {
 /// The clients are a fixed set the kernel wires, one window each, so there is no pool and nothing
 /// to hand back: [`FILESYSTEM_WINDOW`], [`INSTALLER_WINDOW`] and [`DISK_TREE_WINDOW`]. A new client
 /// gets a new constant and this count grows by one; each window costs 64 KiB of the DMA region.
+/// [`DATA_PARTITION_BADGE`] is not a window number: a client that calls with it stages in
+/// [`FILESYSTEM_WINDOW`].
 ///
 /// Name: provisional, minted 2026-10-18 (UTC) by lane/ioping-direct-io.
 pub const CLIENT_WINDOWS: usize = 3;
 
-/// The unbadged window: the filesystem server, and every kernel-side caller of the request endpoint.
+/// The unbadged window: the kernel's own callers of the request endpoint and the formatter it
+/// starts. The filesystem server calls badged [`DATA_PARTITION_BADGE`] and stages here too.
 ///
 /// Name: provisional, minted 2026-10-18 (UTC) by lane/ioping-direct-io.
 pub const FILESYSTEM_WINDOW: u64 = 0;
@@ -360,21 +370,37 @@ pub const INSTALLER_WINDOW: u64 = 1;
 /// Name: provisional, minted 2026-10-18 (UTC) by lane/ioping-direct-io.
 pub const DISK_TREE_WINDOW: u64 = 2;
 
+/// **The badge on the endpoint that means "the Moho data partition only"**. A client that calls
+/// the data plane with it sees the Moho data partition as the whole device, or is refused; the
+/// lookup is staged in [`PRIVATE_PAGE`] and a request stages in [`FILESYSTEM_WINDOW`]. It is no
+/// window number, so a window added later cannot take its value, and it fits a tree plan's badge
+/// field (`u32`).
+///
+/// Name: provisional, minted 2026-12-28 (UTC) by lane/5450-installed-ext4-partition.
+pub const DATA_PARTITION_BADGE: u64 = 1 << 8;
+
+const _: () = assert!(
+    DATA_PARTITION_BADGE >= CLIENT_WINDOWS as u64 && DATA_PARTITION_BADGE <= u32::MAX as u64
+);
+
 /// **Which window a request's badge names**, or `None` for a badge no client was given. Refused
 /// rather than clamped: a badge folded onto window 0 would stage in the filesystem server's window,
 /// which is the corruption the windows exist to prevent.
 ///
 /// ```
 /// use driver_process_contract::non_volatile_memory_express::{
-///     CLIENT_WINDOWS, DISK_TREE_WINDOW, client_window,
+///     CLIENT_WINDOWS, DATA_PARTITION_BADGE, DISK_TREE_WINDOW, FILESYSTEM_WINDOW, client_window,
 /// };
 /// assert_eq!(client_window(DISK_TREE_WINDOW), Some(2));
+/// assert_eq!(client_window(DATA_PARTITION_BADGE), Some(FILESYSTEM_WINDOW as usize));
 /// assert_eq!(client_window(CLIENT_WINDOWS as u64), None);
 /// ```
 ///
 /// Name: provisional, minted 2026-10-18 (UTC) by lane/ioping-direct-io.
 pub const fn client_window(badge: u64) -> Option<usize> {
-    if badge < CLIENT_WINDOWS as u64 {
+    if badge == DATA_PARTITION_BADGE {
+        Some(FILESYSTEM_WINDOW as usize)
+    } else if badge < CLIENT_WINDOWS as u64 {
         Some(badge as usize)
     } else {
         None
@@ -1163,14 +1189,11 @@ mod tests {
         ];
         assert!(administration.iter().all(|&p| p < ADMINISTRATION_PAGES));
         assert_eq!(ADMINISTRATION_PAGES, 3);
-        assert_eq!(
-            FIRST_TRANSFER_PAGE + TRANSFER_PAGES * CLIENT_WINDOWS as u64,
-            DATA_PLANE_PAGES
-        );
+        assert_eq!(PRIVATE_PAGE + 1, DATA_PLANE_PAGES);
         const { assert!(IO_SUBMISSION_QUEUE_PAGE < FIRST_TRANSFER_PAGE) };
         const { assert!(IO_COMPLETION_QUEUE_PAGE < FIRST_TRANSFER_PAGE) };
         assert_ne!(IO_SUBMISSION_QUEUE_PAGE, IO_COMPLETION_QUEUE_PAGE);
-        assert_eq!(DIRECT_MEMORY_ACCESS_PAGES, 53);
+        assert_eq!(DIRECT_MEMORY_ACCESS_PAGES, 54);
     }
 
     #[test]

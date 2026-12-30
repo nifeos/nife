@@ -107,8 +107,9 @@ pub(super) fn memory_region_map(region: u64, va: VirtualCpuAddress) -> Result<i6
             crate::revoke::PageMapSource::NoCapability,
         )
         .map_err(|_| Error::OutOfMemory)?;
-    match mmu::map_current_user_page_frame(va, phys, flags, || hold.retype_table(region, root, va))
-    {
+    match mmu::map_current_user_page_frame(va, phys, flags, || {
+        hold.retype_table(region, root, va).map(|table| table.get())
+    }) {
         Ok(()) => Ok(0),
         Err(e) => {
             hold.forget_recorded(root, recorded);

@@ -1,4 +1,4 @@
-use core::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use core::sync::atomic::{AtomicU32, AtomicU64, AtomicUsize, Ordering};
 
 use compositor::{Rect, SCENE, status};
 use compositor_service::{
@@ -7,6 +7,7 @@ use compositor_service::{
     Wiring,
 };
 use driver_process_contract::display;
+use memory_address_kinds::PhysicalMemoryAddress;
 use moho_abi::compositor::{
     self as interface, Operation, bare, control_page, refusal, window_list,
 };
@@ -23,9 +24,9 @@ use crate::sched;
 /// parked in `RECEIVE` and flush nothing, so this is not shared state in any live sense.
 static LAST_FLUSH: AtomicU64 = AtomicU64::new(u64::MAX);
 static FLUSH_COUNT: AtomicUsize = AtomicUsize::new(0);
-/// Set by a test to have the display stand-in refuse one flush and not count it. Cleared by
-/// [`kernel_display`].
-static REFUSE_FLUSH: AtomicBool = AtomicBool::new(false);
+/// How many of the next flushes the display stand-in refuses, and does not count in `LAST_FLUSH`
+/// or `FLUSH_COUNT`. Reset to 0 by [`kernel_display`].
+static REFUSE_FLUSHES: AtomicU32 = AtomicU32::new(0);
 
 /// **A display the kernel serves itself**: the rung-one contract (`DIMENSIONS`, `FLUSH`) over frames
 /// the kernel allocated, with no device behind it. Returns `(display endpoint, screen frames,
@@ -37,7 +38,7 @@ static REFUSE_FLUSH: AtomicBool = AtomicBool::new(false);
 /// `region`, which the test reclaims last ([`retire_kernel_display`]): that revokes every
 /// capability and mapping of the screen (§13 (capability revocation and untyped reclamation)), so
 /// the compositor left parked loses it, and it ends the stand-in, whose receive comes back aborted.
-pub(super) fn kernel_display() -> (sched::RendezvousId, u64, u64) {
+pub(super) fn kernel_display() -> (sched::RendezvousId, PhysicalMemoryAddress, u64) {
     let frames = display::SURFACE_PAGE_FRAMES as u64;
     let region = crate::memory_region::create(frames + 1)
         .expect("no contiguous screen frames for the compositor");
@@ -45,7 +46,7 @@ pub(super) fn kernel_display() -> (sched::RendezvousId, u64, u64) {
         crate::memory_region::retype_run(region, frames).expect("no screen run in its region");
     LAST_FLUSH.store(u64::MAX, Ordering::SeqCst);
     FLUSH_COUNT.store(0, Ordering::SeqCst);
-    REFUSE_FLUSH.store(false, Ordering::SeqCst);
+    REFUSE_FLUSHES.store(0, Ordering::SeqCst);
 
     let ep = sched::create_rendezvous_from(region).expect("no display rendezvous");
     sched::spawn(move || {
@@ -62,13 +63,17 @@ pub(super) fn kernel_display() -> (sched::RendezvousId, u64, u64) {
                 panic!("the display stand-in was sent something that was not a CALL");
             };
             let reply: (u64, u64) = match Request::decode(m[0], m[2]) {
-                Ok(Request::Flush { .. }) if REFUSE_FLUSH.swap(false, Ordering::SeqCst) => {
-                    graphics::refusal(Code::InputOutputError)
-                }
                 Ok(Request::Flush { rectangle, .. }) => {
-                    LAST_FLUSH.store(rectangle.bits(), Ordering::SeqCst);
-                    FLUSH_COUNT.fetch_add(1, Ordering::SeqCst);
-                    (0, 0)
+                    if REFUSE_FLUSHES
+                        .try_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1))
+                        .is_ok()
+                    {
+                        graphics::refusal(Code::InputOutputError)
+                    } else {
+                        LAST_FLUSH.store(rectangle.bits(), Ordering::SeqCst);
+                        FLUSH_COUNT.fetch_add(1, Ordering::SeqCst);
+                        (0, 0)
+                    }
                 }
                 Ok(Request::Dimensions) => display_dimensions().words(),
                 Ok(_) => graphics::refusal(Code::UnknownOperation),
@@ -102,7 +107,7 @@ fn wait_for_compositor(w: &Wiring) {
         tag,
         status::COMP_UP,
         "the compositor did not come up (it reported {tag:#x}; a 0xDEAD_.. word's low byte names \
-         the step, see components/src/compositor.rs)",
+         the step, see nifeos/display:compositor_program/src/main.rs)",
     );
     assert_eq!(windows, w.n as u64, "the compositor wired the wrong scene");
     assert_eq!(focus, 0, "focus should start on the bottom window");
@@ -119,6 +124,36 @@ fn wait_until_input_is_taken(w: &Wiring, i: usize) {
         taken,
         "client {i} never took its input: the (consumed, produced) counts are {:?}",
         w.input_counts(i),
+    );
+}
+
+/// Write one byte into terminal `i`'s input ring through the kernel's direct map and signal its
+/// notification, as the compositor's `deliver` does.
+fn type_into_terminal(w: &Wiring, i: usize, byte: u8) {
+    let base = mmu::phys_to_virt(w.input_ring[i]).get();
+    // SAFETY: inside the input-ring frame this kernel allocated for client `i`.
+    let consumed = unsafe {
+        core::ptr::read_volatile(
+            (base + interface::input_ring::CONSUMED_OFFSET_BYTES as u64) as *const u32,
+        )
+    };
+    let at = base + interface::input_ring::byte_offset_bytes(consumed) as u64;
+    // SAFETY: inside the ring frame this kernel allocated for client `i`.
+    unsafe { core::ptr::write_volatile(at as *mut u8, byte) };
+    // PAIR: the acquire fence after the produced load in `take_input` in
+    // components/src/display_terminal.rs.
+    core::sync::atomic::fence(Ordering::Release);
+    // SAFETY: inside the ring frame this kernel allocated for client `i`.
+    unsafe {
+        core::ptr::write_volatile(
+            (base + interface::input_ring::PRODUCED_OFFSET_BYTES as u64) as *mut u32,
+            consumed.wrapping_add(1),
+        );
+    }
+    assert_eq!(
+        sched::notification_signal(w.input_wake[i], interface::input_ring::BYTES_WAITING),
+        Ok(()),
+        "terminal {i}'s input notification could not be signaled",
     );
 }
 
@@ -220,7 +255,7 @@ fn a_client_holds_no_capability_for_its_neighbors_pixels_or_the_screen() {
     // degenerate into poking an empty hole and still "pass".
     assert_eq!(
         w.neighbor_probe_phys(ATTACKER),
-        w.client[VICTIM] + FRAME_BYTES,
+        PhysicalMemoryAddress::new(w.client[VICTIM].get() + FRAME_BYTES),
         "the probe address is not the victim's first pixel frame: the allocation is not adjacent, \
          so this test would prove nothing about a neighbour",
     );
@@ -391,7 +426,7 @@ fn a_client_cannot_read_any_page_of_its_neighbors_it_can_name() {
     let own_frames = compositor::SCENE[ATTACKER].page_frames() as u64;
     assert_eq!(
         w.client[VICTIM],
-        w.client[ATTACKER] + (1 + own_frames) * FRAME_BYTES,
+        PhysicalMemoryAddress::new(w.client[ATTACKER].get() + (1 + own_frames) * FRAME_BYTES),
         "the clients are not adjacent, so these probes would prove nothing about a neighbour",
     );
     let victim_frames = compositor::SCENE[VICTIM].page_frames() as u64;
@@ -696,7 +731,7 @@ fn a_refused_flush_acknowledges_nothing_and_the_next_commit_shows_it() {
     };
     w.publish_commit(0, 1, (0, 0, SCENE[0].w + 1, SCENE[0].h));
     let flushes = FLUSH_COUNT.load(Ordering::SeqCst);
-    REFUSE_FLUSH.store(true, Ordering::SeqCst);
+    REFUSE_FLUSHES.store(1, Ordering::SeqCst);
 
     assert_eq!(
         w.ring_doorbell(commit, 0),
@@ -731,6 +766,167 @@ fn a_refused_flush_acknowledges_nothing_and_the_next_commit_shows_it() {
         (flushed.x(), flushed.y(), flushed.width(), flushed.height()),
         (want.x as u32, want.y as u32, want.w, want.h),
         "the flush was not the window's rectangle",
+    );
+    retire_kernel_display(display_region);
+}
+
+/// **A refused `COMMIT` keeps the terminal running, and the next `COMMIT` shows the pending
+/// damage.**
+///
+/// The display refuses one flush. The terminal prints a line in one write and a glyph in the next
+/// row in another; the first commit is refused, so the second must publish the union of the refused
+/// damage and the new glyph's row. The flush starts at the window's top row and is two cells high.
+///
+/// Falsification: replayable `system_tests/falsifications/user.compositor_tests.a_refused_commit_keeps_the_terminal_running_and_the_next_shows_the_pending_damage.patch`
+#[test_case]
+fn a_refused_commit_keeps_the_terminal_running_and_the_next_shows_the_pending_damage() {
+    let (display, screen, display_region) = kernel_display();
+    let w = compositor_service::start(1, 1, display, screen);
+    wait_for_compositor(&w);
+    let terminal = w.spawn_terminal(0);
+    let [tag, ..] = sched::ipc_receive(w.client_report[0]);
+    assert_eq!(
+        tag,
+        video_terminal::status::TERM_UP,
+        "terminal 0 did not come up (it reported {tag:#x}; a 0xDEAD_.. word's low byte names the \
+         step, see components/src/display_terminal.rs)",
+    );
+
+    REFUSE_FLUSHES.store(1, Ordering::SeqCst);
+    terminal.print(b"a\r\n");
+    terminal.print(b"b");
+
+    let flushed = Rectangle::from_bits(LAST_FLUSH.load(Ordering::SeqCst))
+        .expect("the last flush was not a rectangle");
+    assert_eq!(
+        flushed.y(),
+        SCENE[0].rect().y as u32,
+        "the flush after a refused COMMIT did not start at the pending damage's top row",
+    );
+    assert_eq!(
+        flushed.height(),
+        2 * video_terminal::CELL_H,
+        "the flush after a refused COMMIT carried only the new glyph's row, not the pending \
+         damage as well",
+    );
+    retire_kernel_display(display_region);
+}
+
+/// **A refused first frame is published whole on retry.**
+///
+/// The display refuses the terminal's first `COMMIT`. The terminal comes up anyway, and when it
+/// commits its next frame the published rectangle is the whole window surface, not only the grid,
+/// because no frame has been acknowledged yet.
+///
+/// Falsification: replayable `system_tests/falsifications/user.compositor_tests.a_refused_first_frame_is_published_whole_on_retry.patch`
+#[test_case]
+fn a_refused_first_frame_is_published_whole_on_retry() {
+    let (display, screen, display_region) = kernel_display();
+    let w = compositor_service::start(1, 1, display, screen);
+    wait_for_compositor(&w);
+
+    REFUSE_FLUSHES.store(1, Ordering::SeqCst);
+    let terminal = w.spawn_terminal(0);
+    let [tag, ..] = sched::ipc_receive(w.client_report[0]);
+    assert_eq!(
+        tag,
+        video_terminal::status::TERM_UP,
+        "the first refused COMMIT stopped the terminal (it reported {tag:#x}; a 0xDEAD_.. word's \
+         low byte names the step, see components/src/display_terminal.rs)",
+    );
+
+    terminal.print(video_terminal::script::WINDOW_BANNER[0]);
+
+    let rect = SCENE[0].rect();
+    let want = Rectangle::new(rect.x as u32, rect.y as u32, rect.w, rect.h)
+        .expect("the window's rectangle is one the interface carries");
+    assert_eq!(
+        LAST_FLUSH.load(Ordering::SeqCst),
+        want.bits(),
+        "the retried first frame did not flush the whole window surface",
+    );
+    retire_kernel_display(display_region);
+}
+
+/// **An acknowledged `COMMIT` resets the count of refused `COMMIT`s.**
+///
+/// The display refuses one flush, acknowledges one, refuses one, acknowledges one. Each refusal is
+/// the first consecutive one, so the terminal stays up and serves every key; a terminal that kept
+/// the refusal count across an acknowledged commit would exit on the second refusal.
+///
+/// Falsification: replayable `system_tests/falsifications/user.compositor_tests.an_acknowledged_commit_resets_the_count_of_refused_commits.patch`
+#[test_case]
+fn an_acknowledged_commit_resets_the_count_of_refused_commits() {
+    let (display, screen, display_region) = kernel_display();
+    let w = compositor_service::start(1, 1, display, screen);
+    wait_for_compositor(&w);
+    let _terminal = w.spawn_terminal(0);
+    let [tag, ..] = receive_within_bound(w.client_report[0], "the terminal did not come up");
+    assert_eq!(
+        tag,
+        video_terminal::status::TERM_UP,
+        "terminal 0 did not come up (it reported {tag:#x}; a 0xDEAD_.. word's low byte names the \
+         step, see components/src/display_terminal.rs)",
+    );
+
+    for (key, refused) in [(b'a', true), (b'b', false), (b'c', true), (b'd', false)] {
+        let flushes = FLUSH_COUNT.load(Ordering::SeqCst);
+        REFUSE_FLUSHES.store(u32::from(refused), Ordering::SeqCst);
+        type_into_terminal(&w, 0, key);
+        let served = wait_for(|| {
+            if refused {
+                REFUSE_FLUSHES.load(Ordering::SeqCst) == 0
+            } else {
+                FLUSH_COUNT.load(Ordering::SeqCst) > flushes
+            }
+        });
+        assert!(
+            served,
+            "key {key:?} (refused = {refused}) was not served by the terminal",
+        );
+        wait_until_input_is_taken(&w, 0);
+    }
+    retire_kernel_display(display_region);
+}
+
+/// **Two consecutive refused `COMMIT`s stop the terminal with `E_PRESENT`.**
+///
+/// The display refuses the terminal's startup `COMMIT` and the one its next key causes. The first
+/// refusal leaves the terminal running (it comes up), and the second exits it with the report word
+/// that names `E_PRESENT` (`0x03`), freeing its thread.
+///
+/// Falsification: replayable `system_tests/falsifications/user.compositor_tests.two_consecutive_refused_commits_stop_the_terminal_with_e_present.patch`
+#[test_case]
+fn two_consecutive_refused_commits_stop_the_terminal_with_e_present() {
+    let (display, screen, display_region) = kernel_display();
+    let w = compositor_service::start(1, 1, display, screen);
+    wait_for_compositor(&w);
+    let threads_before = sched::thread_count();
+    REFUSE_FLUSHES.store(2, Ordering::SeqCst);
+
+    let _terminal = w.spawn_terminal(0);
+    let [tag, ..] = sched::ipc_receive(w.client_report[0]);
+    assert_eq!(
+        tag,
+        video_terminal::status::TERM_UP,
+        "the first refused COMMIT stopped the terminal (it reported {tag:#x})",
+    );
+
+    type_into_terminal(&w, 0, b'x');
+    let [report, ..] = receive_within_bound(
+        w.client_report[0],
+        "the terminal did not exit on its second refused COMMIT",
+    );
+    // `E_PRESENT` in components/src/display_terminal.rs is 0x03.
+    assert_eq!(
+        report,
+        0xDEAD_0000_0000_0000 | 0x03,
+        "the terminal reported {report:#x} where E_PRESENT is expected",
+    );
+    assert!(
+        wait_for(|| sched::thread_count() <= threads_before),
+        "the terminal thread did not exit (thread count {} against {threads_before})",
+        sched::thread_count(),
     );
     retire_kernel_display(display_region);
 }
@@ -777,7 +973,7 @@ fn input_reaches_only_the_focused_client_and_focus_is_the_compositors_call() {
         1,
         "the compositor did not move focus, or did not publish that it had",
     );
-    let record = mmu::phys_to_virt(w.wlist) + window_list::COUNT_OFFSET_BYTES as u64;
+    let record = mmu::phys_to_virt(w.wlist).get() + window_list::COUNT_OFFSET_BYTES as u64;
     // SAFETY: the window-list frame this kernel allocated, through the direct map.
     assert_eq!(unsafe { core::ptr::read_volatile(record as *const u32) }, 2);
 

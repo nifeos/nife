@@ -24,7 +24,7 @@ index 611a21980..a438c3510 100644
          }
 +        maps[m] = Mapping {
 +            va: SURFACE_VA + (frames + 1) * FRAME_BYTES,
-+            phys: self.client[i] + (frames + 2) * FRAME_BYTES,
++            phys: PhysicalMemoryAddress::new(self.client[i].get() + (frames + 2) * FRAME_BYTES),
 +            flags: Flags::user_read_only_data(),
 +        };
 +        m += 1;

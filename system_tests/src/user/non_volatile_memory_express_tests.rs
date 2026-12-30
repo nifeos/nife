@@ -225,6 +225,300 @@ fn a_caller_without_the_data_planes_badge_cannot_renew_its_queue_pair() {
     }
 }
 
+/// Stage a primary partition table with `entries` into window 0: the header in bytes 512..1024
+/// and a four-entry array in 1024..1536 of the 4096-byte block a `WRITE` carries, zero elsewhere.
+fn stage_partition_table(
+    disk: &non_volatile_memory_express_service::Wiring,
+    entries: &[globally_unique_id_partition_table::Entry],
+) {
+    use globally_unique_id_partition_table::PartitionTable;
+    use globally_unique_id_partition_table::uuid::Uuid;
+    let mut array = [0u8; 512];
+    let table = PartitionTable::create(
+        Uuid::from_u128(0x5450),
+        512,
+        disk.size_bytes / 512,
+        entries,
+        &mut array,
+    )
+    .expect("fixture partition table");
+    // SAFETY: the blk contract's turn-taking, as in the headline test.
+    let block = unsafe { disk.transfer_block() };
+    block.fill(0);
+    block[1024..1536].copy_from_slice(table.entry_array());
+    table
+        .write_primary_header(&mut block[512..1024])
+        .expect("the header fits");
+}
+
+/// One partition entry of type `kind` covering `first..=last`.
+fn partition_entry(
+    kind: u128,
+    unique: u128,
+    first: u64,
+    last: u64,
+) -> globally_unique_id_partition_table::Entry {
+    use globally_unique_id_partition_table::uuid::Uuid;
+    globally_unique_id_partition_table::Entry::new(
+        Uuid::from_u128(kind),
+        Uuid::from_u128(unique),
+        first,
+        last,
+    )
+}
+
+/// A 64-bit checksum of a block, for comparing a block read back with what was staged.
+fn block_checksum(block: &[u8]) -> u64 {
+    let mut hash = 0xcbf2_9ce4_8422_2325u64;
+    for &byte in block {
+        hash ^= u64::from(byte);
+        hash = hash.wrapping_mul(0x0100_0000_01b3);
+    }
+    hash
+}
+
+/// Write window 0 to device block `at`, unbadged.
+fn write_window_block(disk: &non_volatile_memory_express_service::Wiring, at: u64) {
+    assert_eq!(
+        disk.blk(moho_abi::block::Operation::WRITE, at),
+        0,
+        "writing device block {at} unbadged failed"
+    );
+}
+
+/// Read device block `at`, unbadged, into window 0.
+fn read_device_block(disk: &non_volatile_memory_express_service::Wiring, at: u64) {
+    // SAFETY: the blk contract's turn-taking, as in the headline test.
+    unsafe { disk.transfer_block() }.fill(0xaa);
+    assert_eq!(
+        disk.blk(moho_abi::block::Operation::READ, at),
+        0,
+        "reading device block {at} unbadged failed"
+    );
+}
+
+/// One `block` CALL to the data plane with `DATA_PARTITION_BADGE`.
+fn badged_call(
+    disk: &non_volatile_memory_express_service::Wiring,
+    op: moho_abi::block::Operation,
+    count: usize,
+    block_number: u64,
+) -> i64 {
+    use moho_abi::block;
+
+    use crate::non_volatile_memory_express::DATA_PARTITION_BADGE;
+    crate::sched::ipc_call_badged(
+        disk.request,
+        [
+            block::request(op, count).expect("the block count is in range"),
+            block_number,
+        ],
+        DATA_PARTITION_BADGE,
+    )[0] as i64
+}
+
+/// Every verb called with `DATA_PARTITION_BADGE` answers `Code::BadState`.
+fn assert_badged_refused(disk: &non_volatile_memory_express_service::Wiring) {
+    use moho_abi::block::Operation;
+    use moho_abi::service_error::Code;
+    for (op, what) in [
+        (Operation::GET_SIZE_BYTES, "GET_SIZE_BYTES"),
+        (
+            Operation::GET_LOGICAL_BLOCK_BYTES,
+            "GET_LOGICAL_BLOCK_BYTES",
+        ),
+        (Operation::READ, "READ"),
+        (Operation::WRITE, "WRITE"),
+        (Operation::FLUSH, "FLUSH"),
+    ] {
+        let reply = badged_call(disk, op, 1, 0);
+        assert_eq!(
+            reply,
+            Code::BadState.word(),
+            "{what} with DATA_PARTITION_BADGE was not refused BadState"
+        );
+    }
+}
+
+/// **A client held to the data partition is refused when the disk has none.** Three disks in turn,
+/// block 0 holding all zeros, a table with only a boot slot, and a table with two data partitions:
+/// every verb called with `DATA_PARTITION_BADGE` answers `Code::BadState`, and device block 0 reads
+/// back as it was written. A missing partition serves nothing, never the whole disk.
+///
+/// Falsification: replayable `system_tests/falsifications/user.non_volatile_memory_express_tests.a_client_held_to_a_missing_data_partition_is_refused.patch`
+#[test_case]
+fn a_client_held_to_a_missing_data_partition_is_refused() {
+    use moho_abi::block::Operation;
+    use moho_abi::partition_type::{MOHO_BOOT, MOHO_DATA};
+
+    let Some(disk) = start() else {
+        crate::testing::skip!("no NVMe controller came up (NIFE_NVME not set on this leg?)");
+    };
+    if disk.size_bytes > 64 * 1024 * 1024 || disk.blk(Operation::GET_LOGICAL_BLOCK_BYTES, 0) != 512
+    {
+        crate::testing::skip!(
+            "the partition tests write block 0 and need a disk of at most 64 MiB with 512-byte logical blocks"
+        );
+    }
+    let boot_only = [partition_entry(MOHO_BOOT, 0x20, 2048, 4095)];
+    let two_data = [
+        partition_entry(MOHO_DATA, 0x21, 2048, 4095),
+        partition_entry(MOHO_DATA, 0x22, 4096, 8191),
+    ];
+    let cases: [Option<&[globally_unique_id_partition_table::Entry]>; 3] =
+        [None, Some(&boot_only), Some(&two_data)];
+    for entries in cases {
+        // SAFETY: the blk contract's turn-taking, as in the headline test.
+        unsafe { disk.transfer_block() }.fill(0);
+        if let Some(entries) = entries {
+            stage_partition_table(&disk, entries);
+        }
+        // SAFETY: the blk contract's turn-taking, as in the headline test.
+        let expected = block_checksum(unsafe { disk.transfer_block() });
+        write_window_block(&disk, 0);
+        assert_badged_refused(&disk);
+        read_device_block(&disk, 0);
+        assert_eq!(
+            // SAFETY: the blk contract's turn-taking, as in the headline test.
+            block_checksum(unsafe { disk.transfer_block() }),
+            expected,
+            "device block 0 changed while the client was refused"
+        );
+    }
+}
+
+/// **A client held to the data partition reaches nothing else.** The one data partition covers
+/// logical blocks 2048..=4095, device blocks 256..=511; the client reads and writes those, and
+/// every request past them answers `Code::InvalidInput`. The lookup stages in the private page,
+/// leaving window 0 as the client left it.
+///
+/// Falsification: replayable `system_tests/falsifications/user.non_volatile_memory_express_tests.a_client_held_to_the_data_partition_reaches_nothing_else.patch`
+#[test_case]
+fn a_client_held_to_the_data_partition_reaches_nothing_else() {
+    use moho_abi::block::Operation;
+    use moho_abi::partition_type::MOHO_DATA;
+    use moho_abi::service_error::Code;
+
+    let Some(disk) = start() else {
+        crate::testing::skip!("no NVMe controller came up (NIFE_NVME not set on this leg?)");
+    };
+    if disk.size_bytes > 64 * 1024 * 1024 || disk.blk(Operation::GET_LOGICAL_BLOCK_BYTES, 0) != 512
+    {
+        crate::testing::skip!(
+            "the partition tests write block 0 and need a disk of at most 64 MiB with 512-byte logical blocks"
+        );
+    }
+    let entry = [partition_entry(MOHO_DATA, 0x31, 2048, 4095)];
+    stage_partition_table(&disk, &entry);
+    // SAFETY: the blk contract's turn-taking, as in the headline test.
+    let table_checksum = block_checksum(unsafe { disk.transfer_block() });
+    write_window_block(&disk, 0);
+
+    let patterns = [0x25u8, 0x26, 0x27, 0x28];
+    for (at, pattern) in [255u64, 256, 511, 512].into_iter().zip(patterns) {
+        // SAFETY: the blk contract's turn-taking.
+        unsafe { disk.transfer_block() }.fill(pattern);
+        write_window_block(&disk, at);
+    }
+
+    // SAFETY: as above.
+    unsafe { disk.transfer_block() }.fill(0x11);
+    assert_eq!(
+        badged_call(&disk, Operation::GET_SIZE_BYTES, 1, 0),
+        1 << 20,
+        "the data partition's size is not 1 MiB"
+    );
+    assert!(
+        // SAFETY: the blk contract's turn-taking, as in the headline test.
+        unsafe { disk.transfer_block() }.iter().all(|&b| b == 0x11),
+        "the lookup staged in window 0"
+    );
+
+    // SAFETY: as above.
+    unsafe { disk.transfer_block() }.fill(0xaa);
+    assert_eq!(
+        badged_call(&disk, Operation::READ, 1, 0),
+        0,
+        "badged READ 0 was refused"
+    );
+    assert!(
+        // SAFETY: the blk contract's turn-taking, as in the headline test.
+        unsafe { disk.transfer_block() }
+            .iter()
+            .all(|&b| b == patterns[1]),
+        "badged READ 0 did not return device block 256"
+    );
+
+    // SAFETY: as above.
+    unsafe { disk.transfer_block() }.fill(0xaa);
+    assert_eq!(
+        badged_call(&disk, Operation::READ, 1, 255),
+        0,
+        "badged READ 255 was refused"
+    );
+    assert!(
+        // SAFETY: the blk contract's turn-taking, as in the headline test.
+        unsafe { disk.transfer_block() }
+            .iter()
+            .all(|&b| b == patterns[2]),
+        "badged READ 255 did not return device block 511"
+    );
+
+    // SAFETY: as above.
+    unsafe { disk.transfer_block() }.fill(0x33);
+    assert_eq!(
+        badged_call(&disk, Operation::WRITE, 1, 255),
+        0,
+        "badged WRITE 255 was refused"
+    );
+    read_device_block(&disk, 511);
+    assert!(
+        // SAFETY: the blk contract's turn-taking, as in the headline test.
+        unsafe { disk.transfer_block() }.iter().all(|&b| b == 0x33),
+        "badged WRITE 255 did not land on device block 511"
+    );
+
+    for (op, count, block_number, what) in [
+        (Operation::READ, 1usize, 256u64, "READ 256"),
+        (Operation::WRITE, 1, 256, "WRITE 256"),
+        (Operation::WRITE, 2, 255, "a two-block WRITE at 255"),
+        (Operation::READ, 1, u64::MAX, "READ u64::MAX"),
+    ] {
+        assert_eq!(
+            badged_call(&disk, op, count, block_number),
+            Code::InvalidInput.word(),
+            "{what} was not refused InvalidInput"
+        );
+    }
+
+    read_device_block(&disk, 0);
+    assert_eq!(
+        // SAFETY: the blk contract's turn-taking, as in the headline test.
+        block_checksum(unsafe { disk.transfer_block() }),
+        table_checksum,
+        "device block 0 changed"
+    );
+    for (at, pattern) in [(255u64, patterns[0]), (512, patterns[3])] {
+        read_device_block(&disk, at);
+        assert!(
+            // SAFETY: the blk contract's turn-taking, as in the headline test.
+            unsafe { disk.transfer_block() }
+                .iter()
+                .all(|&b| b == pattern),
+            "device block {at} changed"
+        );
+    }
+    assert_eq!(
+        disk.blk(Operation::GET_SIZE_BYTES, 0) as u64,
+        disk.size_bytes,
+        "unbadged GET_SIZE_BYTES is no longer the whole disk"
+    );
+
+    // SAFETY: the blk contract's turn-taking, as in the headline test.
+    unsafe { disk.transfer_block() }.fill(0);
+    write_window_block(&disk, 0);
+}
+
 /// **A restarted data plane serves on a fresh queue pair** (milestone 811 (the boot services
 /// leave the kernel)). The data plane is killed and another started on the same request endpoint
 /// while the admin process keeps running, as a supervisor restarts it. The new one asks the admin
@@ -235,6 +529,9 @@ fn a_caller_without_the_data_planes_badge_cannot_renew_its_queue_pair() {
 /// The writes before the restart leave the old pair's tails past zero. A new data plane handed the
 /// old pair as it stands starts its tail at zero against a controller that expects otherwise, so
 /// its first command never completes.
+///
+/// The restarted data plane's readiness read goes to the private page that no client maps, not to
+/// window 0, so what a client had staged in window 0 is still there after the restart.
 ///
 /// Named to run before `a_client_stages_in_the_window_its_badge_names` (name order), so every test
 /// after it is served by the restarted data plane.
@@ -253,6 +550,8 @@ fn a_client_is_served_by_a_restarted_data_plane() {
     }
     assert_eq!(disk.blk(moho_abi::block::Operation::WRITE, BLOCK), 0);
 
+    // SAFETY: as above.
+    unsafe { disk.transfer_block() }.fill(0x5c);
     let image = program("non_volatile_memory_express").expect("no NVMe program");
     let report = non_volatile_memory_express_service::restart_data_plane(image, &disk)
         .expect("the old data plane did not die");
@@ -261,6 +560,11 @@ fn a_client_is_served_by_a_restarted_data_plane() {
         caretaker_start_conventions::READY,
         "the restarted data plane did not come up (it reported {:#x})",
         report[0],
+    );
+    assert!(
+        // SAFETY: the blk contract's turn-taking, as in the headline test.
+        unsafe { disk.transfer_block() }.iter().all(|&b| b == 0x5c),
+        "the restarted data plane's readiness read touched window 0"
     );
 
     // SAFETY: as above.
@@ -350,7 +654,7 @@ fn a_client_stages_in_the_window_its_badge_names() {
         // SAFETY: each window is a block or more of the server's transfer buffer, which the direct
         // map covers, and the server touches it only inside a CALL this thread is not making.
         unsafe {
-            &mut *(crate::arch::mmu::phys_to_virt(disk.window_phys(w))
+            &mut *(crate::arch::mmu::phys_to_virt(disk.window_phys(w)).get()
                 as *mut [u8; crate::non_volatile_memory_express::BLOCK_SIZE])
         }
     };
@@ -480,18 +784,18 @@ fn a_confined_el0_server_cannot_dma_outside_its_region() {
             "an EL0 server aimed a PRP at {:#x}, outside its DMA region (read status {rd:#x}, \
              write status {wr:#x}), and the IOMMU recorded no fault: it is not confining the \
              controller in hardware",
-            esc.victim,
+            esc.victim.get(),
         )
     });
     match f.addr {
         Some(addr) => assert_eq!(
             addr & !0xfff,
-            esc.victim & !0xfff,
+            esc.victim.get() & !0xfff,
             "the IOMMU faulted, but on {addr:#x} (code {:#x}, rid {:#x}), not the victim frame \
              {:#x}",
             f.code,
             f.rid,
-            esc.victim,
+            esc.victim.get(),
         ),
         // **AMD-Vi under QEMU 11.1.1 reports no address** (`arch/x86_64/iommu.rs`'s
         // `Fault::addr`). The fault is tied to the controller by its requester id instead, and the
@@ -511,7 +815,7 @@ fn a_confined_el0_server_cannot_dma_outside_its_region() {
         esc.is_canary_intact(),
         "the victim frame at {:#x} was overwritten: the controller's DMA reached a frame outside \
          its region",
-        esc.victim,
+        esc.victim.get(),
     );
 
     // Leave the fault queue as we found it: the RISC-V IOMMU's queue holds records a later test

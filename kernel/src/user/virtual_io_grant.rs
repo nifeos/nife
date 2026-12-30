@@ -72,9 +72,9 @@ const MAXIMUM_CARVED_FUNCTIONS: usize = 16;
 #[derive(Clone, Copy)]
 struct Carved {
     rid: u32,
-    dma: u64,
+    dma: PhysicalMemoryAddress,
     pages: usize,
-    record: u64,
+    record: PhysicalMemoryAddress,
     confined: bool,
 }
 
@@ -194,9 +194,9 @@ pub(crate) struct HandOver {
     /// How many pages the register run spans.
     pub register_pages: u64,
     /// The DMA region's physical base.
-    pub region: u64,
+    pub region: PhysicalMemoryAddress,
     /// The device handoff record's frame.
-    pub record: u64,
+    pub record: PhysicalMemoryAddress,
 }
 
 /// **[`carve`], for a process that builds the driver and rebuilds it**: `registers` is the run
@@ -243,7 +243,7 @@ pub(crate) struct Direct {
     /// itself.
     ///
     /// Name: provisional, minted 2026-12-03 (UTC) by milestone/1202-block-server-direct.
-    pub region: u64,
+    pub region: PhysicalMemoryAddress,
 }
 
 impl Direct {
@@ -292,7 +292,7 @@ pub(crate) fn carve_unmapped(
     window: &RegisterWindow,
     role: impl DirectRole,
     pages: usize,
-) -> Option<(Direct, u64)> {
+) -> Option<(Direct, PhysicalMemoryAddress)> {
     assert!(pages >= 1, "a direct grant of no DMA pages");
     carve_region(d, window, role, pages, false)
 }
@@ -305,18 +305,20 @@ fn carve_region(
     role: impl DirectRole,
     pages: usize,
     mapped: bool,
-) -> Option<(Direct, u64)> {
+) -> Option<(Direct, PhysicalMemoryAddress)> {
     let Carved { dma, record, .. } = carve_recorded(d, window, role, pages)?;
     let mut maps = [Mapping {
         va: 0,
-        phys: 0,
+        phys: PhysicalMemoryAddress::new(0),
         flags: Flags::user_data(),
     }; contract::MAXIMUM_REGISTER_PAGES + MAXIMUM_DATA_PLANE_PAGES + 1];
     let registers = window.pages();
     for (n, page) in registers.iter().enumerate() {
         maps[n] = Mapping {
             va: REGISTERS_VA + n as u64 * FRAME_BYTES,
-            phys: d.direct.bar_bases[usize::from(page.bar)] + page.offset,
+            phys: PhysicalMemoryAddress::new(
+                d.direct.bar_bases[usize::from(page.bar)] + page.offset,
+            ),
             flags: Flags::user_device(),
         };
     }
@@ -324,7 +326,7 @@ fn carve_region(
     for k in 0..mapped_pages {
         maps[registers.len() + k] = Mapping {
             va: DMA_VA + k as u64 * FRAME_BYTES,
-            phys: dma + k as u64 * FRAME_BYTES,
+            phys: PhysicalMemoryAddress::new(dma.get() + k as u64 * FRAME_BYTES),
             flags: Flags::user_data(),
         };
     }
@@ -376,7 +378,10 @@ fn carve_recorded(
     // SAFETY: `record` is this function's record frame, which only this module writes and the
     // driver maps read-only.
     let page = unsafe {
-        core::slice::from_raw_parts_mut(mmu::phys_to_virt(record) as *mut u8, FRAME_BYTES as usize)
+        core::slice::from_raw_parts_mut(
+            mmu::phys_to_virt(record).get() as *mut u8,
+            FRAME_BYTES as usize,
+        )
     };
     let hand_off = HandOff {
         common: window.common,
@@ -386,7 +391,7 @@ fn carve_recorded(
         notify_off_multiplier: d.notify_mult,
         interrupt_vector: (d.msix_vector != crate::pci::VIRTUAL_IO_MSIX_NO_VECTOR)
             .then_some(d.msix_vector),
-        data_plane_physical_address: dma,
+        data_plane_physical_address: dma.get(),
     };
     device_hand_off::write(role, &hand_off, page);
     Some(carved)
@@ -417,22 +422,21 @@ fn region(d: &PciVirtualIoDevice, pages: usize) -> Option<Carved> {
         // holds, and the reset has stopped the device writing it.
         unsafe {
             core::ptr::write_bytes(
-                mmu::phys_to_virt(c.dma) as *mut u8,
+                mmu::phys_to_virt(c.dma).get() as *mut u8,
                 0,
                 c.pages * FRAME_BYTES as usize,
             );
         }
         return Some(c);
     }
-    let record = crate::memory::alloc_zeroed()?.physical_address().get();
-    let free = |base: u64, n: usize| {
+    let record = crate::memory::alloc_zeroed()?.physical_address();
+    let free = |base: PhysicalMemoryAddress, n: usize| {
         for k in 0..n as u64 {
-            let page = PhysicalMemoryAddress::new(base + k * FRAME_BYTES);
+            let page = PhysicalMemoryAddress::new(base.get() + k * FRAME_BYTES);
             crate::memory::free(page_frames::PageFrame::from_physical_address(page));
         }
     };
-    let Some(dma) =
-        crate::memory::alloc_contiguous_zeroed(pages).map(|f| f.physical_address().get())
+    let Some(dma) = crate::memory::alloc_contiguous_zeroed(pages).map(|f| f.physical_address())
     else {
         free(record, 1);
         return None;
@@ -456,11 +460,15 @@ fn region(d: &PciVirtualIoDevice, pages: usize) -> Option<Carved> {
 }
 
 /// Confine `rid` to the `pages` frames at `dma`, writable.
-fn confine_to(rid: u32, dma: u64, pages: usize) -> Result<(), crate::iommu::AttachError> {
+fn confine_to(
+    rid: u32,
+    dma: PhysicalMemoryAddress,
+    pages: usize,
+) -> Result<(), crate::iommu::AttachError> {
     crate::iommu::confine(
         rid,
         &[page_tables::domain::DirectMemoryAccessRegion {
-            base: PhysicalMemoryAddress::new(dma),
+            base: dma,
             size: pages as u64 * FRAME_BYTES,
             writable: true,
         }],
@@ -554,9 +562,9 @@ mod tests {
         let carved = |rid| {
             Some(Carved {
                 rid,
-                dma: 0,
+                dma: PhysicalMemoryAddress::new(0),
                 pages: 1,
-                record: 0,
+                record: PhysicalMemoryAddress::new(0),
                 confined: true,
             })
         };
@@ -623,7 +631,7 @@ mod tests {
             assert_eq!(maps[n].va, REGISTERS_VA + n as u64 * FRAME_BYTES);
             assert_eq!(
                 maps[n].phys,
-                d.direct.bar_bases[usize::from(page.bar)] + page.offset
+                PhysicalMemoryAddress::new(d.direct.bar_bases[usize::from(page.bar)] + page.offset)
             );
         }
         assert_eq!(maps[registers + 1].va, DMA_VA + FRAME_BYTES);
@@ -645,7 +653,7 @@ mod tests {
         // SAFETY: `record.phys` is the record frame `carve` just wrote, which nothing else writes.
         let bytes = unsafe {
             core::slice::from_raw_parts(
-                mmu::phys_to_virt(record.phys) as *const u8,
+                mmu::phys_to_virt(record.phys).get() as *const u8,
                 FRAME_BYTES as usize,
             )
         };
@@ -656,7 +664,7 @@ mod tests {
             (h.common, h.notify, h.interrupt_status),
             (window.common, window.notify, window.interrupt_status)
         );
-        assert_eq!(h.data_plane_physical_address, maps[registers].phys);
+        assert_eq!(h.data_plane_physical_address, maps[registers].phys.get());
         assert!(h.fits(direct.windows[0].pages));
         // The common configuration the driver will find at its window offset is the one the
         // mediated transport drives.

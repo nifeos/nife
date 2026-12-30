@@ -3,6 +3,8 @@
 //!
 //! Name: provisional (lane maintainer/split-parents-to-zero, 2026-10-13 UTC).
 
+use memory_address_kinds::PhysicalMemoryAddress;
+
 use super::*;
 
 /// The rendezvous behind a name, or `None` if the name no longer resolves, which a stale
@@ -29,7 +31,10 @@ pub(super) fn rendezvous_in(
     let phys = registry.get(rendezvous_entry(ep))?.address();
     // SAFETY: retyped exclusively for this rendezvous, its region pinned while the name resolves,
     // direct-mapped, and serialized by IPC_TABLES, which every caller holds.
-    Some(unsafe { &mut *(crate::arch::mmu::phys_to_virt(phys) as *mut Rendezvous) })
+    Some(unsafe {
+        &mut *(crate::arch::mmu::phys_to_virt(PhysicalMemoryAddress::new(phys)).get()
+            as *mut Rendezvous)
+    })
 }
 
 /// Mark thread `tid`'s blocking IPC as aborted (a stale rendezvous, or one revoked while it

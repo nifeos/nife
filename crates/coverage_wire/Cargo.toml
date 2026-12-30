@@ -1,0 +1,13 @@
+[package]
+name = "coverage_wire"
+version = "0.1.0"
+edition = "2024"
+publish = false
+license.workspace = true
+
+[lints]
+workspace = true
+
+# No dependencies. The marker the kernel looks for in a loaded program's segments, the start word
+# that requests an EL0 coverage dump, and the profile path and file-name grammar that the program
+# and `xtask` agree on (milestone 781 (measure kernel and service coverage under QEMU), part 2).

@@ -247,7 +247,7 @@ mod uart {
     }
 }
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 /// Forward wire bytes forever, interrupt-driven on all three architectures: wait on the receive
 /// interrupt, clear it at the device, drain the FIFO, hand the bytes on, acknowledge. `uart_shape`

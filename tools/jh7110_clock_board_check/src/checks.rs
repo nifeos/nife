@@ -1,14 +1,16 @@
 //! The checks, in the order the runbook numbers them, and the records each one prints.
 //!
-//! One boot runs them all. The PMU powers the ISP and VOUT domains on first, since neither window
-//! answers until its domain is on. Each bring-up plan then runs from a gated, reset-held start the
-//! payload drives itself (every clock the plan enables gated off, every reset it releases
-//! asserted), so a walk that answers `was_already_up=0` did the work itself. `gmac0` and each of
-//! the ISP and VOUT pipelines answer a bring-up, a teardown and a second bring-up. After each
-//! walk the payload reads back every clock word and reset status word the plan names. The last
-//! section reads the SYS, STG, always-on, ISP and VOUT clock words as firmware left them and
-//! computes clocks in every domain with `clock_hertz` (issue 36).
-//! `results.py` lists every record and the pass criterion it applies.
+//! One boot runs them all. The run starts with `gmac0`, the SD/MMC and PCIe SYS plans and the SYS
+//! and `clock_rate_probe` rates. The PMU then powers the ISP and VOUT domains on, since neither
+//! window answers until its domain is on. Each bring-up plan runs from a gated, reset-held start
+//! the payload drives itself, except that the two network-on-chip clock and reset steps in the SYS
+//! window (`NETWORK_ON_CHIP_CLOCKS`, `NETWORK_ON_CHIP_RESETS`) are skipped so those ports stay as
+//! found; `was_already_up=0` therefore states the walk did the work for the steps it did not skip.
+//! `gmac0` and each of the ISP and VOUT pipelines answer a bring-up, a teardown and a second
+//! bring-up. After each walk the payload reads back every clock word and reset status word the
+//! plan names. The last section reads the SYS, STG, always-on, ISP and VOUT clock words as firmware
+//! left them and computes clocks in every domain with `clock_hertz` (issue 36). `results.py` lists
+//! every record and the pass criterion it applies.
 //!
 //! Name: provisional.
 
@@ -20,8 +22,13 @@ use jh7110_clock_and_reset::{
     IMAGE_SIGNAL_PROCESSOR_SYSTEM_TEAR_DOWN, InterIntegratedCircuitClockWords,
     MIPI_CAMERA_SERIAL_INTERFACE_RECEIVER_BRING_UP,
     MIPI_CAMERA_SERIAL_INTERFACE_RECEIVER_TEAR_DOWN, PCI_EXPRESS_SYSTEM_BRING_UP, Plan, RateClock,
-    RateError, RegisterAccess, SD_IO_BRING_UP, SYSTEM, SYSTEM_CONTROLLER_BASE_PHYSICAL_ADDRESS,
-    Step, TearDownPlan, TearDownStep, VIDEO_OUTPUT, VIDEO_OUTPUT_SYSTEM_BRING_UP,
+    RateError, RegisterAccess, ResetId, SD_IO_BRING_UP, SYSTEM,
+    SYSTEM_CLOCK_NETWORK_ON_CHIP_BUS_DISPLAY_ADVANCED_EXTENSIBLE_INTERFACE,
+    SYSTEM_CLOCK_NETWORK_ON_CHIP_BUS_IMAGE_SIGNAL_PROCESSOR_ADVANCED_EXTENSIBLE_INTERFACE,
+    SYSTEM_CONTROLLER_BASE_PHYSICAL_ADDRESS,
+    SYSTEM_RESET_NETWORK_ON_CHIP_BUS_DISPLAY_ADVANCED_EXTENSIBLE_INTERFACE,
+    SYSTEM_RESET_NETWORK_ON_CHIP_BUS_IMAGE_SIGNAL_PROCESSOR_ADVANCED_EXTENSIBLE_INTERFACE, Step,
+    TearDownPlan, TearDownStep, VIDEO_OUTPUT, VIDEO_OUTPUT_SYSTEM_BRING_UP,
     VIDEO_OUTPUT_SYSTEM_TEAR_DOWN, advanced_extensible_interface_configuration_0_hertz, bring_up,
     bring_up_gmac0, clock_hertz, is_deasserted, tear_down, tear_down_gmac0,
 };
@@ -47,7 +54,7 @@ const GIT_COMMIT: &str = match option_env!("BOARD_CHECK_GIT_COMMIT") {
 const MAX_STATUS_READS: u32 = 100_000;
 /// The board oscillator's rate, 24 megahertz on a VisionFive 2 (the crate's `ClockSourceRates`
 /// documentation).
-const OSCILLATOR_HERTZ: u64 = 24_000_000;
+pub(crate) const OSCILLATOR_HERTZ: u64 = 24_000_000;
 /// The PMU power domains the run turns on: `JH7110_PD_ISP` (5) and `JH7110_PD_VOUT` (4).
 const PD_ISP_MASK: u32 = 1 << 5;
 const PD_VOUT_MASK: u32 = 1 << 4;
@@ -90,7 +97,8 @@ pub(crate) fn run(hart: u64, device_tree: u64) {
     }
     let model = u32::from(cfg!(feature = "model"));
     record(format_args!(
-        "begin format={FORMAT} model={model} crate_commit={CRATE_COMMIT} git_commit={GIT_COMMIT} hart={hart} device_tree={device_tree:#x} tree_parsed={} timebase_hertz={hertz} timebase_from_tree={hertz_from_tree}",
+        "begin format={FORMAT} model={model} clock_rate_probe={} crate_commit={CRATE_COMMIT} git_commit={GIT_COMMIT} hart={hart} device_tree={device_tree:#x} tree_parsed={} timebase_hertz={hertz} timebase_from_tree={hertz_from_tree}",
+        u32::from(cfg!(feature = "clock_rate_probe")),
         u32::from(tree.is_some()),
     ));
 
@@ -114,24 +122,38 @@ pub(crate) fn run(hart: u64, device_tree: u64) {
         ));
     }
 
-    // Issue 49, first: power the two domains on, and show each window then answers.
-    pmu_power(&mut windows, "isp", PD_ISP_MASK, hertz);
-    window_probe(&mut windows, WindowId::ImageSignalProcessor, "isp", 14);
-    pmu_power(&mut windows, "vout", PD_VOUT_MASK, hertz);
-    window_probe(&mut windows, WindowId::VideoOutput, "vout", 18);
-
     // Issues 32 and 33: gmac0 answers a bring-up, a teardown and a second bring-up.
     gmac0_cycle(&mut windows);
     // Issue 32: the SD/MMC slots and the PCIe system plan.
     sys_plan(&mut windows, "sd0", SD_IO_BRING_UP[0]);
     sys_plan(&mut windows, "sd1", SD_IO_BRING_UP[1]);
     sys_plan(&mut windows, "pcie", PCI_EXPRESS_SYSTEM_BRING_UP);
+    // The SYS rates as firmware and the plans above left them, before anything can stall.
+    rates(&mut windows, Rates::System);
+    #[cfg(all(feature = "clock_rate_probe", not(feature = "model")))]
+    crate::clock_rate_probe::rates(&mut windows, hertz);
+
+    // Issue 49, last because a stall here costs everything after it: power the two domains on, and show each window then answers.
+    pmu_power(&mut windows, "isp", PD_ISP_MASK, hertz);
+    // Each window hangs the bus on a read until its SYS parents are up.
+    sys_plan(
+        &mut windows,
+        "isp_system_1",
+        IMAGE_SIGNAL_PROCESSOR_SYSTEM_BRING_UP,
+    );
+    window_probe(&mut windows, WindowId::ImageSignalProcessor, "isp", 14);
+    pmu_power(&mut windows, "vout", PD_VOUT_MASK, hertz);
+    sys_plan(&mut windows, "vout_system_1", VIDEO_OUTPUT_SYSTEM_BRING_UP);
+    window_probe(&mut windows, WindowId::VideoOutput, "vout", 18);
+
     // Issues 49 and 33: the ISP and VOUT pipelines, up, down and up again.
     isp_vout_pipelines(&mut windows);
 
     ungated_readings(&mut windows);
     device_ids(&mut windows);
-    rates(&mut windows);
+    #[cfg(all(feature = "clock_rate_probe", not(feature = "model")))]
+    crate::clock_rate_probe::id_words(&mut windows);
+    rates(&mut windows, Rates::IspVout);
 
     record(format_args!("end complete=1"));
 }
@@ -139,13 +161,7 @@ pub(crate) fn run(hart: u64, device_tree: u64) {
 /// The ISP and VOUT pipelines (issues 49 and 33): the SYS parents and the device halves up,
 /// down and up again, device half first and SYS parents second in each direction.
 fn isp_vout_pipelines(windows: &mut Windows) {
-    // Issue 49: the parents in SYS, then the camera receiver and the display controller.
-    sys_plan(
-        windows,
-        "isp_system_1",
-        IMAGE_SIGNAL_PROCESSOR_SYSTEM_BRING_UP,
-    );
-    sys_plan(windows, "vout_system_1", VIDEO_OUTPUT_SYSTEM_BRING_UP);
+    // Issue 49: the camera receiver and the display controller. `run` brought their parents up.
     domain_plan(
         windows,
         WindowId::ImageSignalProcessor,
@@ -169,11 +185,7 @@ fn isp_vout_pipelines(windows: &mut Windows) {
         "csi_receiver",
         MIPI_CAMERA_SERIAL_INTERFACE_RECEIVER_TEAR_DOWN,
     );
-    sys_tear_down(
-        windows,
-        "isp_system",
-        IMAGE_SIGNAL_PROCESSOR_SYSTEM_TEAR_DOWN,
-    );
+    isp_system_tear_down(windows);
     domain_tear_down(
         windows,
         WindowId::VideoOutput,
@@ -315,6 +327,16 @@ fn window_probe(windows: &mut Windows, id: WindowId, domain: &str, clocks: u32) 
     ));
 }
 
+/// The SYS clock and reset numbers of the ISP and display network-on-chip ports.
+const NETWORK_ON_CHIP_CLOCKS: [u32; 2] = [
+    SYSTEM_CLOCK_NETWORK_ON_CHIP_BUS_IMAGE_SIGNAL_PROCESSOR_ADVANCED_EXTENSIBLE_INTERFACE.index(),
+    SYSTEM_CLOCK_NETWORK_ON_CHIP_BUS_DISPLAY_ADVANCED_EXTENSIBLE_INTERFACE.index(),
+];
+const NETWORK_ON_CHIP_RESETS: [u32; 2] = [
+    SYSTEM_RESET_NETWORK_ON_CHIP_BUS_IMAGE_SIGNAL_PROCESSOR_ADVANCED_EXTENSIBLE_INTERFACE.index(),
+    SYSTEM_RESET_NETWORK_ON_CHIP_BUS_DISPLAY_ADVANCED_EXTENSIBLE_INTERFACE.index(),
+];
+
 /// Drives one plan's clocks gated and its resets asserted, in window `id`, and prints the count.
 fn gate_start<D>(
     windows: &mut Windows,
@@ -324,11 +346,28 @@ fn gate_start<D>(
     steps: &[Step<D>],
 ) {
     let mut done = 0u32;
+    let mut kept = 0u32;
     for step in steps {
+        // Gating a network-on-chip port's clock and then asserting its reset stalls the bus.
+        let network_on_chip = match step {
+            Step::EnableClock(clock) => NETWORK_ON_CHIP_CLOCKS.contains(&clock.index()),
+            Step::DeassertReset(reset) => NETWORK_ON_CHIP_RESETS.contains(&reset.index()),
+            _ => false,
+        };
+        if network_on_chip && id == WindowId::System {
+            record(format_args!(
+                "gate_skip plan={plan} reason=network_on_chip_as_found"
+            ));
+            kept += 1;
+            continue;
+        }
         match step {
             Step::EnableClock(clock) | Step::SelectParent { clock, .. } => {
                 if let Some(offset) = domain.clock_offset(*clock) {
                     let word = windows.read(id, offset);
+                    record(format_args!(
+                        "gate_step plan={plan} clock_offset={offset:#x} word={word:#010x}"
+                    ));
                     windows.write(id, offset, word & !CLOCK_ENABLE);
                     done += 1;
                 }
@@ -336,6 +375,10 @@ fn gate_start<D>(
             Step::DeassertReset(reset) => {
                 if let Some(bit) = domain.reset_bit(*reset) {
                     let word = windows.read(id, bit.assert_offset);
+                    record(format_args!(
+                        "gate_step plan={plan} assert_offset={:#x} mask={:#010x} word={word:#010x}",
+                        bit.assert_offset, bit.mask
+                    ));
                     windows.write(id, bit.assert_offset, word | bit.mask);
                     done += 1;
                 }
@@ -346,7 +389,7 @@ fn gate_start<D>(
     record(format_args!(
         "gated_start plan={plan} window={} steps={} done={done}",
         id.name(),
-        steps.len()
+        steps.len() as u32 - kept
     ));
 }
 
@@ -502,7 +545,7 @@ fn sys_plan(
 fn sys_tear_down(
     windows: &mut Windows,
     stem: &str,
-    plan: TearDownPlan<'static, jh7110_clock_and_reset::System>,
+    plan: TearDownPlan<'_, jh7110_clock_and_reset::System>,
 ) {
     let name: &'static str = match stem {
         "isp_system" => "isp_system_tear_down",
@@ -526,6 +569,25 @@ fn sys_tear_down(
         )),
     }
     readbacks_tear_down(windows, WindowId::System, &SYSTEM, name, plan.steps());
+}
+
+/// The ISP SYS teardown without its network-on-chip reset, which stays released: asserting it
+/// stalled a VisionFive 2 (the write to SYS offset `0x2f8`). The port's clock is gated.
+fn isp_system_tear_down(windows: &mut Windows) {
+    let mut kept = [TearDownStep::AssertReset(ResetId::new(0)); 8];
+    let mut count = 0;
+    for &step in IMAGE_SIGNAL_PROCESSOR_SYSTEM_TEAR_DOWN.steps() {
+        if matches!(step, TearDownStep::AssertReset(reset) if reset.index() == NETWORK_ON_CHIP_RESETS[0])
+        {
+            record(format_args!(
+                "gate_skip plan=isp_system_tear_down reason=network_on_chip_reset_left_released"
+            ));
+        } else {
+            kept[count] = step;
+            count += 1;
+        }
+    }
+    sys_tear_down(windows, "isp_system", TearDownPlan::new(&kept[..count]));
 }
 
 /// Runs one single-domain bring-up plan from a gated start, as `sys_plan` does for SYS.
@@ -762,12 +824,19 @@ fn device_ids(windows: &mut Windows) {
     ));
 }
 
+/// Which half of [`rates`] to read: the ISP and VOUT words hang the bus before their domains are up.
+#[derive(Clone, Copy, PartialEq)]
+enum Rates {
+    System,
+    IspVout,
+}
+
 /// Issue 36's board half: the SYS, STG, always-on, ISP and VOUT clock words as firmware left
 /// them, PLL2's rate from its syscon words, and `clock_hertz` for the oscillator and PLL2
 /// rooted SYS chain (`bus_root`, `nocstg_bus`, `axi_cfg0`, `stg_axiahb`, `ahb0`, `apb_bus`)
 /// and for ISP and VOUT clocks through their SYS parents. Each candidate prints its raw word,
 /// divider and multiplexer beside the rate, or the refusal kind.
-fn rates(windows: &mut Windows) {
+fn rates(windows: &mut Windows, which: Rates) {
     let mut system_words = [0u32; SYSTEM_CLOCKS];
     for (index, word) in system_words.iter_mut().enumerate() {
         *word = windows.read(WindowId::System, (index as u32) * 4);
@@ -781,12 +850,16 @@ fn rates(windows: &mut Windows) {
         *word = windows.read(WindowId::AlwaysOn, (index as u32) * 4);
     }
     let mut isp_words = [0u32; IMAGE_SIGNAL_PROCESSOR_CLOCKS];
-    for (index, word) in isp_words.iter_mut().enumerate() {
-        *word = windows.read(WindowId::ImageSignalProcessor, (index as u32) * 4);
+    if which == Rates::IspVout {
+        for (index, word) in isp_words.iter_mut().enumerate() {
+            *word = windows.read(WindowId::ImageSignalProcessor, (index as u32) * 4);
+        }
     }
     let mut vout_words = [0u32; VIDEO_OUTPUT_CLOCKS];
-    for (index, word) in vout_words.iter_mut().enumerate() {
-        *word = windows.read(WindowId::VideoOutput, (index as u32) * 4);
+    if which == Rates::IspVout {
+        for (index, word) in vout_words.iter_mut().enumerate() {
+            *word = windows.read(WindowId::VideoOutput, (index as u32) * 4);
+        }
     }
 
     let syscon_2c = windows.read(WindowId::SystemController, 0x2c);
@@ -818,15 +891,34 @@ fn rates(windows: &mut Windows) {
     let mut source_rates = ClockSourceRates::new(OSCILLATOR_HERTZ);
     source_rates.phase_locked_loop_2_hertz = pll2_hertz;
 
-    for index in [5u32, 6, 7, 8, 9, 11] {
-        price_clock(
-            "sys",
-            index,
-            system_words[index as usize],
-            RateClock::System(index),
-            &words,
-            &source_rates,
-        );
+    if which == Rates::System {
+        for index in [5u32, 6, 7, 8, 9, 11] {
+            price_clock(
+                "sys",
+                index,
+                system_words[index as usize],
+                RateClock::System(index),
+                &words,
+                &source_rates,
+            );
+        }
+        // The two more that `clock_rate_probe` compares with a board measurement.
+        #[cfg(feature = "clock_rate_probe")]
+        for index in [
+            jh7110_clock_and_reset::SYSTEM_CLOCK_PERIPHERAL_ROOT.index(),
+            jh7110_clock_and_reset::SYSTEM_CLOCK_PULSE_WIDTH_MODULATION_ADVANCED_PERIPHERAL_BUS
+                .index(),
+        ] {
+            price_clock(
+                "sys",
+                index,
+                system_words[index as usize],
+                RateClock::System(index),
+                &words,
+                &source_rates,
+            );
+        }
+        return;
     }
     for index in [0u32, 1, 6, 8] {
         price_clock(

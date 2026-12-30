@@ -21,6 +21,7 @@ use driver_process_contract::jh7110_audio_output::{
     Handoff, NOTIFICATION_SLOT, TIMER_SLOT, TRANSFER_PAGES, TRANSFER_VIRTUAL_ADDRESS,
 };
 use jh7110_audio_output::{converter, direct_memory_access};
+use memory_address_kinds::PhysicalMemoryAddress;
 
 use super::*;
 use crate::capability_object::{
@@ -38,9 +39,9 @@ pub(crate) struct Wiring {
     /// One message when the driver is up, or which step stopped it.
     pub ready: RendezvousId,
     /// The DMA region, `DIRECT_MEMORY_ACCESS_REGION_PAGES` pages: the descriptors, then the ring.
-    pub region_phys: u64,
+    pub region_phys: PhysicalMemoryAddress,
     /// The transfer region, [`TRANSFER_PAGES`] pages.
-    pub transfer_phys: u64,
+    pub transfer_phys: PhysicalMemoryAddress,
     /// The converter's core clock, as the kernel read it and handed it over.
     pub core_clock_hertz: u64,
     /// What the DMA gate (`unconfined_device`) decided: on this chip, always the owner's opt-in on
@@ -112,7 +113,12 @@ pub(crate) fn core_clock_hertz() -> Option<u64> {
     // syscon (step 6c') device-typed in the direct map; each offset read is an aligned word inside
     // one of them, and these words are read-only rate settings, so the read has no side effect.
     let word = |physical: u64| unsafe {
-        core::ptr::read_volatile(crate::arch::mmu::phys_to_virt(physical) as *const u32)
+        core::ptr::read_volatile(
+            crate::arch::mmu::phys_to_virt(memory_address_kinds::PhysicalMemoryAddress::new(
+                physical,
+            ))
+            .get() as *const u32,
+        )
     };
     let divider = |offset: u64| word(sys.base_physical_address() + offset) & 0x00ff_ffff;
     let syscon = |offset: u64| word(SYSTEM_CONTROLLER_BASE_PHYSICAL_ADDRESS + offset);
@@ -128,7 +134,7 @@ pub(crate) fn core_clock_hertz() -> Option<u64> {
             phase_locked_loop_2_post_divider_1_word: syscon(0x30),
             phase_locked_loop_2_pre_divider_word: syscon(0x34),
         });
-    converter::core_clock_hertz(phase_locked_loop_2, divider(0x40), divider(0x278))
+    converter::core_clock_hertz(phase_locked_loop_2, divider(0x40), divider(0x278)).ok()
 }
 
 /// No JH7110 outside riscv64, so no rate to read.
@@ -166,22 +172,25 @@ const WINDOWS: [startup_page_contract::Window; 4] = [
 ];
 
 /// Every page the driver maps, given where the two regions were allocated.
-fn mappings(region_phys: u64, transfer_phys: u64) -> [Mapping; MAPS] {
+fn mappings(
+    region_phys: PhysicalMemoryAddress,
+    transfer_phys: PhysicalMemoryAddress,
+) -> [Mapping; MAPS] {
     let mut maps = [Mapping {
         va: 0,
-        phys: 0,
+        phys: PhysicalMemoryAddress::new(0),
         flags: Flags::user_data(),
     }; MAPS];
     maps[0] = Mapping {
         va: CONVERTER_VIRTUAL_ADDRESS,
-        phys: converter::BASE_PHYSICAL_ADDRESS,
+        phys: PhysicalMemoryAddress::new(converter::BASE_PHYSICAL_ADDRESS),
         flags: Flags::user_device(),
     };
     // The engine's common registers and its first channel's, every register the driver
     // touches.
     maps[1] = Mapping {
         va: DIRECT_MEMORY_ACCESS_REGISTER_VIRTUAL_ADDRESS,
-        phys: direct_memory_access::BASE_PHYSICAL_ADDRESS,
+        phys: PhysicalMemoryAddress::new(direct_memory_access::BASE_PHYSICAL_ADDRESS),
         flags: Flags::user_device(),
     };
     let (region, transfer) = maps[2..].split_at_mut(DIRECT_MEMORY_ACCESS_REGION_PAGES);
@@ -239,10 +248,10 @@ pub(crate) fn start(image: &'static [u8]) -> Result<Wiring, NotStarted> {
         crate::memory::free_contiguous(region, DIRECT_MEMORY_ACCESS_REGION_PAGES);
         why
     };
-    let region_phys = region.physical_address().get();
-    let transfer_phys = transfer.physical_address().get();
+    let region_phys = region.physical_address();
+    let transfer_phys = transfer.physical_address();
     let handoff = Handoff {
-        region_physical_address: region_phys,
+        region_physical_address: region_phys.get(),
         core_clock_hertz,
     };
     let words = handoff.pack();

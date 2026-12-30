@@ -19,7 +19,6 @@
 //!   verdict or was never built, leaves [`paint_the_verdict`]'s kernel thread parked on its
 //!   receive for the life of the boot.
 
-use memory_address_kinds::PhysicalMemoryAddress;
 use self_test_contract::kernel_half::{KernelHalf, flag, word};
 
 use super::boot_information::{FixedSlot, grant_fixed};
@@ -69,14 +68,13 @@ pub(super) fn grant_self_test(
     // Zeroed, so a previous occupant's bytes are not visible past the words written.
     let phys = crate::memory::alloc_zeroed()
         .expect("no frame for the self-test page")
-        .physical_address()
-        .get();
+        .physical_address();
     // SAFETY: `phys` names that frame, direct-mapped and owned by nobody else yet, and the words
     // are 120 bytes, far under `FRAME_BYTES`, so the copy stays inside the frame.
     unsafe {
         core::ptr::copy_nonoverlapping(
             words.as_ptr(),
-            crate::arch::mmu::phys_to_virt(phys) as *mut u64,
+            crate::arch::mmu::phys_to_virt(phys).get() as *mut u64,
             words.len(),
         );
     }
@@ -167,12 +165,9 @@ fn wire_disk_zero(
         crate::println!("  disk 0: REFUSED, no DMA frame is free");
         return None;
     };
-    let dma = dma.physical_address().get();
+    let dma = dma.physical_address();
     // Registered first, so a device the IOMMU refuses leaves nothing else behind.
-    let Some(vid) =
-        crate::virtual_io::register(transport, PhysicalMemoryAddress::new(dma), FRAME_BYTES, rid)
-    else {
-        let dma = PhysicalMemoryAddress::new(dma);
+    let Some(vid) = crate::virtual_io::register(transport, dma, FRAME_BYTES, rid) else {
         crate::memory::free(page_frames::PageFrame::from_physical_address(dma));
         return None;
     };
@@ -181,7 +176,6 @@ fn wire_disk_zero(
     // interrupt lines on aarch64 and riscv64)), and the disk is not handed over.
     if !route_interrupt_or_report(intid, crate::sched::create_rendezvous(), "disk 0", rid) {
         crate::virtual_io::unregister(vid);
-        let dma = PhysicalMemoryAddress::new(dma);
         crate::memory::free(page_frames::PageFrame::from_physical_address(dma));
         return None;
     }

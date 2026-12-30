@@ -122,6 +122,13 @@
 #     parse lands in an unreadable-line group rather than a wrong one; the pattern strip is where
 #     this breaks first if `gh` changes its log shape. Run 34109632590 (2026-09-07 UTC) is the
 #     known case of teardown lines arriving ahead of the annotation, and the strip handles it.
+#   - **A run with several failed jobs yields the first job's final line.**
+#     `gh run view --log-failed` concatenates the failed jobs and `repeat_line` stops at the
+#     first `##[error]Process completed with exit code` annotation, so one job's last line is
+#     the whole run's key. Run 51366824968 (2026-12-23 UTC) printed the `propose a Kani pin
+#     bump` job first, which failed on the quoting defect #5315 fixed, so its restamp job's
+#     repeat line did not key the run; run 51611927674 (2026-12-24 UTC) printed the restamp
+#     job first and did key it.
 #   - **The repeat half spends real API quota, on purpose and bounded.** One listing call per
 #     scheduled workflow plus two calls per failing run examined, on every pass that reads it.
 #     That cost is why the watching loop below does not call it; the Actions relay is the reader.

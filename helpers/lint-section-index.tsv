@@ -89,6 +89,7 @@ review-status	1	-	-	1	-	both	crate reviews keep one closed set of finding states
 -	1	-	-	0	-	code	every Kani harness carries a falsification record
 -	1	-	-	0	-	record	the stranger test's run record
 -	1	-	-	0	-	both	environment names in prose
+-	1	-	-	1	-	both	the retired label name is refused
 -	1	-	-	0	-	both	tracked files the tree ignores
 -	1	-	-	0	-	code	the empty-diff check
 -	1	-	-	0	-	code	workflow steps that swallow a failure

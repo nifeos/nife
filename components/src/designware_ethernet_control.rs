@@ -191,7 +191,7 @@ fn report(report: &ControlReport, outcome: Result<bool, BringUpRefusal>) {
     user_mode_runtime::send(CONTROL_REPORT_SLOT, w0, w1, w2);
 }
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 fn start(arg0: u64, arg1: u64, arg2: u64) -> ! {
     // A spawn this process cannot read is no spawner's: say nothing and touch nothing.

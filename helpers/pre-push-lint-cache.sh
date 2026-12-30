@@ -95,8 +95,9 @@ set -u
 
 me="pre-push-lint-cache"
 
-# sha256 of a file, or of stdin when no file is named. sha256sum is GNU (CI); shasum is what
-# macOS ships. script/build-is-reproducible resolves the pair the same way.
+# sha256 of a file, or of stdin when no file is named. sha256sum is GNU (CI); shasum is the
+# fallback where coreutils is not installed. script/build-is-reproducible resolves the pair the
+# same way.
 if command -v sha256sum >/dev/null 2>&1; then
     hash_of() { sha256sum "$@" | cut -d' ' -f1; }
 elif command -v shasum >/dev/null 2>&1; then

@@ -2,24 +2,32 @@ Falsifies `system_tests::user::compositor_tests::a_key_waiting_while_a_terminal_
 
 Architecture: aarch64
 
-The defect: the compositor puts the key in the focused client's input ring and never signals that
-client's notification. The terminal is not told that a byte waits, so it never takes it.
+The defect: the kernel spawns the display terminal without binding its input notification to the
+terminal's thread. The compositor delivers the waiting key into the terminal's input ring and
+signals the notification, but an unbound signal never ends the terminal's receive, so the terminal
+never drains its ring.
 
-Expected to fail: the bounded wait in `wait_until_input_is_taken`, "client 0 never took its input:
-the (consumed, produced) counts are (0, 1)". Measured 2026-12-25 (UTC): red at that assertion.
+Expected to fail: `wait_until_input_is_taken`, "client 0 never took its input: the (consumed,
+produced) counts are (0, 1)".
 
-diff --git a/components/src/compositor.rs b/components/src/compositor.rs
-index 89873d624a..99c2b12e25 100644
---- a/components/src/compositor.rs
-+++ b/components/src/compositor.rs
-@@ -278,10 +278,6 @@ fn drain_input(focusable: usize, input: &mut Input) {
-         // full. Neither is a queue that grows forever.
+diff --git a/kernel/src/user/compositor_service.rs b/kernel/src/user/compositor_service.rs
+--- a/kernel/src/user/compositor_service.rs
++++ b/kernel/src/user/compositor_service.rs
+@@ -646,7 +646,7 @@
+             rendezvous_capability(ep, Rights::READ),
+         ];
+         let image = self.term_image;
+-        let tid = crate::sched::spawn(move || {
++        let _tid = crate::sched::spawn(move || {
+             run(
+                 image,
+                 Spawn {
+@@ -660,8 +660,6 @@
+             )
+         })
+         .expect("could not spawn a display terminal");
+-        crate::sched::notification_bind(self.input_wake[i], tid)
+-            .expect("bind a terminal's input notification");
+ 
+         TermClient { out, ep }
      }
-     input.taken = first.wrapping_add(count);
--    for (i, _) in got.iter().enumerate().filter(|(_, got)| **got) {
--        // The answer is ignored: a client that is gone has nothing to hear.
--        let _ = notification_signal(INPUT + i as u64, input_ring::BYTES_WAITING);
--    }
-     // PAIR: the acquire fences in `ring_push` (components/src/keyboard_driver.rs) and `put_typed`
-     // (kernel/src/user/compositor_service.rs), each after it loads the consumed count.
-     fence(Ordering::Release);

@@ -17,11 +17,11 @@
 //! # DESCRIPTION
 //!
 //! `ls`, `cat`, `xattr` and `extract` recover: read-only, with no FUSE, kernel extension, root or
-//! key, alike on macOS and Linux. `PATH` is relative to the filesystem root; `..` is refused. A
-//! `VOLUME` is an image, or with `--partition N` or `--partition-type GUID` (both PROVISIONAL) a
-//! partition of a device, which `partitions` lists. The read-write verbs `mkfs`, `put` and
-//! `import` refuse a selector: opening a device read-write by accident is the worse mistake.
-//! `xattr` is shaped like macOS's `xattr(1)`: no `NAME` lists, a `NAME` writes its bytes to stdout.
+//! key, on Linux. `PATH` is relative to the filesystem root; `..` is refused. A `VOLUME` is an
+//! image, or with `--partition N` or `--partition-type GUID` (both PROVISIONAL) a partition of a
+//! device, which `partitions` lists. The read-write verbs `mkfs`, `put` and `import` refuse a
+//! selector: opening a device read-write by accident is the worse mistake. `xattr` without a `NAME`
+//! lists an entry's attributes, and with a `NAME` writes its bytes to stdout.
 
 use std::path::Path;
 use std::process::ExitCode;

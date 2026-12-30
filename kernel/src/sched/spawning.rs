@@ -55,6 +55,49 @@ pub fn spawn<F: FnOnce() + Send + 'static>(f: F) -> Option<ThreadId> {
     spawn_on(pick_spawn_target(), f)
 }
 
+/// **Lend the current kernel thread a borrowed copy of an owner's space** for a coverage dump,
+/// without taking the registry entry on reap. Models [`adopt_address_space`], which gives the
+/// thread a space the registry newly owns. Name provisional.
+///
+/// Name: provisional, minted 2026-12-27 (UTC) by lane/5360-el0-program-coverage.
+#[cfg(feature = "coverage")]
+pub(crate) fn adopt_borrowed_address_space(bound: crate::user::BoundSpace) {
+    let current = current_thread_id();
+    {
+        let mut guard = IPC_TABLES.lock();
+        let sched = guard.as_mut().expect("no scheduler");
+        let thread = sched.threads.get_mut(current).expect("no current thread");
+        thread.space = Some(bound);
+        thread.releases_space_on_reap = false;
+    }
+    bound.publish_current_cpu(crate::cpu::id() as u64);
+
+    // SAFETY: the registry drops the space when its owner is reaped, and does not count this
+    // borrower, so the owner must not end while this thread runs. `dump_live_programs` upholds
+    // that: it suspends the owner before it spawns this thread, after the suite has ended.
+    unsafe { crate::arch::mmu::switch_user_root(bound.ttbr0()) };
+}
+
+/// **Start a kernel thread that enters the instrumented program `space` at `entry` on `user_sp`
+/// with `args`**, borrowing the space until it exits. Name provisional.
+///
+/// Name: provisional, minted 2026-12-27 (UTC) by lane/5360-el0-program-coverage.
+#[cfg(feature = "coverage")]
+pub(crate) fn spawn_dump_thread(
+    space: u64,
+    entry: u64,
+    user_sp: u64,
+    args: [u64; 4],
+) -> Option<ThreadId> {
+    crate::sched::spawn(move || {
+        let Some(bound) = crate::user::bound_space_copy(space) else {
+            return;
+        };
+        adopt_borrowed_address_space(bound);
+        crate::user::enter_at_on_current(entry, user_sp, args)
+    })
+}
+
 /// Spawn a thread running `f` against a quota: at most `budget` of these may be alive at once.
 ///
 /// Reserving a slot is an atomic decrement; the slot rides in the `Thread` as a [`QuotaToken`] and

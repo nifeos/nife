@@ -70,7 +70,7 @@ const ROLE_EXT4_WORKLOAD: u64 = crate::ext4_workload::ROLE;
 /// [`ROLE_THROUGHPUT`], on the same service.
 const ROLE_OPERATIONS: u64 = fixture::operations::ROLE;
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 fn start(role: u64, a1: u64, _a2: u64) -> ! {
     match role {

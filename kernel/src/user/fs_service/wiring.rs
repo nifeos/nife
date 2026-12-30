@@ -7,6 +7,7 @@
 //! the file.
 
 use driver_process_contract::device_hand_off::BlockDriverRole;
+use driver_process_contract::non_volatile_memory_express::DATA_PARTITION_BADGE;
 use memory_address_kinds::PhysicalMemoryAddress;
 
 use super::*;
@@ -64,7 +65,7 @@ pub(super) static FILE_SHARED: core::sync::atomic::AtomicU64 =
 /// The block server's half is itself an `Option`: a boot that mounts the NVMe disk borrows the
 /// server `non_volatile_memory_express_service` runs, whose sentinel may already be taken. `None`
 /// there means "already up", a different fact from the outer `None`'s "somebody else wired it".
-type Service = (RendezvousId, u64, Readiness);
+type Service = (RendezvousId, PhysicalMemoryAddress, Readiness);
 
 /// The two sentinels a caller has to drain before the service is running, and `None` when an
 /// earlier caller in this boot already drained them.
@@ -81,13 +82,13 @@ pub(super) fn ensure(blk_image: &'static [u8], fs_server_image: &'static [u8]) -
     if WIRED.load(Ordering::Acquire) {
         return Some((
             FILE_EP.load(Ordering::Relaxed),
-            FILE_SHARED.load(Ordering::Relaxed),
+            PhysicalMemoryAddress::new(FILE_SHARED.load(Ordering::Relaxed)),
             None,
         ));
     }
     let (blk_ready, ready, file_ep, file_shared) = wire_servers(blk_image, fs_server_image)?;
     FILE_EP.store(file_ep, Ordering::Relaxed);
-    FILE_SHARED.store(file_shared, Ordering::Relaxed);
+    FILE_SHARED.store(file_shared.get(), Ordering::Relaxed);
     WIRED.store(true, Ordering::Release);
     Some((file_ep, file_shared, Some((blk_ready, ready))))
 }
@@ -99,21 +100,28 @@ pub(super) fn ensure(blk_image: &'static [u8], fs_server_image: &'static [u8]) -
 fn wire_servers(
     blk_image: &'static [u8],
     fs_server_image: &'static [u8],
-) -> Option<(Option<RendezvousId>, RendezvousId, RendezvousId, u64)> {
+) -> Option<(
+    Option<RendezvousId>,
+    RendezvousId,
+    RendezvousId,
+    PhysicalMemoryAddress,
+)> {
     // The NVMe arm is for a machine with no virtio block device at all (an installed system), so
     // it tests device 0, not device 1: a boot with one virtio disk and an NVMe controller must not
     // hand the FS server a disk with no filesystem on it.
-    let (blk_ep, blk_ready, blk_shared) = match crate::virtual_io::find_block_device_n(1) {
+    let (blk_ep, blk_ready, blk_shared, blk_badge) = match crate::virtual_io::find_block_device_n(1)
+    {
         Some(dev) => {
             let (ep, ready, shared) = spawn_block_server(blk_image, dev)?;
-            (ep, Some(ready), shared)
+            (ep, Some(ready), shared, 0)
         }
         // Only when the boot came from that disk: RedoxFS writes on mount, so a stick booted on an
         // installed machine must not mount it (`boot_slot::medium`, calef, PR #1652, 2026-10-04).
         None if crate::virtual_io::find_block_device_n(0).is_none()
             && crate::memory::booted_from_nvme() =>
         {
-            nvme_disk()?
+            let (ep, ready, shared) = nvme_disk()?;
+            (ep, ready, shared, DATA_PARTITION_BADGE)
         }
         None => return None,
     };
@@ -122,7 +130,7 @@ fn wire_servers(
     let file_shared = file_pool();
     for (w, window) in WINDOWS.iter().enumerate() {
         window.store(
-            file_shared + (w * FILE_PAGES) as u64 * FRAME_BYTES,
+            file_shared.get() + (w * FILE_PAGES) as u64 * FRAME_BYTES,
             core::sync::atomic::Ordering::Relaxed,
         );
     }
@@ -135,6 +143,7 @@ fn wire_servers(
         FsServer {
             slot: 0,
             blk_ep,
+            blk_badge,
             blk_shared,
             file_ep,
             file_shared,
@@ -151,11 +160,10 @@ fn wire_servers(
 
 /// The NVMe disk, when this machine has no virtio one: what an installed system boots through.
 /// Returns its request endpoint, its readiness endpoint if still undrained, and its transfer
-/// region. `None` when there is no NVMe controller.
-///
-/// BUGS: the FS server is given the whole disk, not the Moho data partition, so it can address the
-/// EFI system partition and the table. See nifeos/record:notes/fs-server/kernel-wiring.md.
-fn nvme_disk() -> Option<(RendezvousId, Option<RendezvousId>, u64)> {
+/// region. `None` when there is no NVMe controller. The FS server calls the endpoint with
+/// [`DATA_PARTITION_BADGE`], so it sees the Moho data partition as the whole device, not the
+/// whole disk.
+fn nvme_disk() -> Option<(RendezvousId, Option<RendezvousId>, PhysicalMemoryAddress)> {
     let image = crate::user::program("non_volatile_memory_express")?;
     let wiring = crate::user::non_volatile_memory_express_service::ensure(image)?;
     Some((wiring.request, wiring.ready, wiring.transfer_phys))
@@ -173,7 +181,7 @@ fn nvme_disk() -> Option<(RendezvousId, Option<RendezvousId>, u64)> {
 pub(in crate::user) fn spawn_block_server(
     blk_image: &'static [u8],
     dev: crate::virtual_io::BlockDevice,
-) -> Option<(RendezvousId, RendezvousId, u64)> {
+) -> Option<(RendezvousId, RendezvousId, PhysicalMemoryAddress)> {
     let Some(d) = dev.pci else {
         return spawn_block_server_mediated(blk_image, dev);
     };
@@ -200,7 +208,7 @@ fn spawn_block_server_direct(
     blk_image: &'static [u8],
     d: &crate::pci::PciVirtualIoDevice,
     window: &driver_process_contract::virtual_io::RegisterWindow,
-) -> Option<(RendezvousId, RendezvousId, u64)> {
+) -> Option<(RendezvousId, RendezvousId, PhysicalMemoryAddress)> {
     let intid = d.intid;
     let blk_ep = crate::sched::create_rendezvous(); // FS server WRITE (CALL) -> block server READ
     let blk_ready = crate::sched::create_rendezvous(); // block server WRITE -> the kernel test receives
@@ -211,7 +219,7 @@ fn spawn_block_server_direct(
         return None;
     }
     let direct = virtual_io_grant::carve(d, window, BlockDriverRole::Serve, 1 + BLK_PAGES)?;
-    let blk_shared = direct.region + FRAME_BYTES; // the data pages start right after the rings page
+    let blk_shared = PhysicalMemoryAddress::new(direct.region.get() + FRAME_BYTES); // the data pages start right after the rings page
     crate::arch::interrupt_controller::enable(intid);
     let driver = crate::sched::spawn(move || {
         run(
@@ -247,27 +255,26 @@ fn spawn_block_server_direct(
 fn spawn_block_server_mediated(
     blk_image: &'static [u8],
     dev: crate::virtual_io::BlockDevice,
-) -> Option<(RendezvousId, RendezvousId, u64)> {
+) -> Option<(RendezvousId, RendezvousId, PhysicalMemoryAddress)> {
     // Zeroed so neither stale descriptors nor stale file bytes are ever visible to the device
     // or the FS server.
     let dma = crate::memory::alloc_contiguous_zeroed(1 + BLK_PAGES)
         .expect("no DMA region for the block server")
-        .physical_address()
-        .get();
+        .physical_address();
     // First, so a refused device leaves nothing else behind.
     let Some(vid) = crate::virtual_io::register(
         dev.transport,
-        PhysicalMemoryAddress::new(dma),
+        dma,
         (1 + BLK_PAGES) as u64 * FRAME_BYTES, // every page: the device may touch the rings AND the data buffer
         dev.rid, // `Some` behind an IOMMU (every PCI function), `None` on virtio-mmio
     ) else {
         for page in 0..(1 + BLK_PAGES) as u64 {
-            let start = PhysicalMemoryAddress::new(dma + page * FRAME_BYTES);
+            let start = PhysicalMemoryAddress::new(dma.get() + page * FRAME_BYTES);
             crate::memory::free(page_frames::PageFrame::from_physical_address(start));
         }
         return None;
     };
-    let blk_shared = dma + FRAME_BYTES; // the data pages start right after the rings page
+    let blk_shared = PhysicalMemoryAddress::new(dma.get() + FRAME_BYTES); // the data pages start right after the rings page
 
     let blk_ep = crate::sched::create_rendezvous(); // FS server WRITE (CALL) -> block server READ
     let blk_ready = crate::sched::create_rendezvous(); // block server WRITE -> the kernel test receives
@@ -280,7 +287,7 @@ fn spawn_block_server_mediated(
     if !super::super::route_interrupt_or_report(intid, interrupt_ep, "block server", dev.rid) {
         crate::virtual_io::unregister(vid);
         for page in 0..(1 + BLK_PAGES) as u64 {
-            let start = PhysicalMemoryAddress::new(dma + page * FRAME_BYTES);
+            let start = PhysicalMemoryAddress::new(dma.get() + page * FRAME_BYTES);
             crate::memory::free(page_frames::PageFrame::from_physical_address(start));
         }
         return None;
@@ -293,7 +300,7 @@ fn spawn_block_server_mediated(
         // The rings page, then the BLK_PAGES data pages, contiguous at DMA_VA.
         let mut maps = [Mapping {
             va: 0,
-            phys: 0,
+            phys: PhysicalMemoryAddress::new(0),
             flags: Flags::user_data(),
         }; 1 + BLK_PAGES];
         maps[0] = Mapping {
@@ -306,7 +313,7 @@ fn spawn_block_server_mediated(
             blk_image,
             Spawn {
                 arg0: ROLE_BLK_SERVER,
-                arg1: dma, // the DMA region's physical address
+                arg1: dma.get(), // the DMA region's physical address
                 arg2: 0,
                 grants: &[
                     rendezvous_capability(blk_ep, Rights::READ), // slot 0: RECEIVE blk requests
@@ -333,9 +340,12 @@ pub(super) struct FsServer {
     /// FS server a boot can start, so the high-water instrument covers all of them.
     pub(super) slot: usize,
     pub(super) blk_ep: RendezvousId,
-    pub(super) blk_shared: u64,
+    /// The badge slot 1's block endpoint capability carries. The NVMe arm passes
+    /// [`DATA_PARTITION_BADGE`]; every virtio and crash-test server is unbadged.
+    pub(super) blk_badge: u64,
+    pub(super) blk_shared: PhysicalMemoryAddress,
     pub(super) file_ep: RendezvousId,
-    pub(super) file_shared: u64,
+    pub(super) file_shared: PhysicalMemoryAddress,
     pub(super) ready: RendezvousId,
     /// The untyped budget this server's heap draws from, in frames:
     /// [`EXT4_SERVER_BUDGET_PAGES`] for the ext4 server, or [`CRASH_BUDGET_PAGES`] for the crash
@@ -355,7 +365,7 @@ pub(super) struct FsServer {
     /// The clock page, mapped read-only and granted at slot 4 so the server stamps modification
     /// times from the wall clock; `None` for a server whose boot made no clock page (the crash
     /// test's), which then counts.
-    pub(super) clock_page: Option<u64>,
+    pub(super) clock_page: Option<PhysicalMemoryAddress>,
 }
 
 /// How many mapping entries one FS server's list can need: its block channel, every client
@@ -374,7 +384,7 @@ static SERVER_MAPS: core::cell::SyncUnsafeCell<[[Mapping; SERVER_MAPS_LEN]; FS_S
     core::cell::SyncUnsafeCell::new(
         [[Mapping {
             va: 0,
-            phys: 0,
+            phys: PhysicalMemoryAddress::new(0),
             flags: Flags::user_data(),
         }; SERVER_MAPS_LEN]; FS_SERVERS],
     );
@@ -410,7 +420,7 @@ fn server_maps(slot: usize) -> &'static mut [Mapping; SERVER_MAPS_LEN] {
 pub(super) fn spawn_fs_server(fs_server_image: &'static [u8], cfg: FsServer) {
     let budget =
         crate::memory_region::create(cfg.budget_pages).expect("no heap budget for the FS server");
-    let mut stack = [0u64; FS_STACK_PAGES as usize];
+    let mut stack = [PhysicalMemoryAddress::new(0); FS_STACK_PAGES as usize];
     for (i, f) in stack.iter_mut().enumerate() {
         *f = poisoned_stack_page_frame(cfg.slot, i);
     }
@@ -425,7 +435,12 @@ pub(super) fn spawn_fs_server(fs_server_image: &'static [u8], cfg: FsServer) {
         for (w, window) in WINDOWS.iter().enumerate().skip(1).take(cfg.extra_windows) {
             let phys = window.load(core::sync::atomic::Ordering::Relaxed);
             let va = FILE_PAGE_FS + w as u64 * FILE_PAGES as u64 * FRAME_BYTES;
-            n += map_channel(&mut maps[n..], va, phys, FILE_PAGES);
+            n += map_channel(
+                &mut maps[n..],
+                va,
+                PhysicalMemoryAddress::new(phys),
+                FILE_PAGES,
+            );
         }
         for (i, &phys) in stack.iter().enumerate() {
             maps[n + i] = Mapping {
@@ -447,9 +462,9 @@ pub(super) fn spawn_fs_server(fs_server_image: &'static [u8], cfg: FsServer) {
         }
         let mut granted = [
             memory_region_capability(budget), // slot 0: the heap's untyped budget
-            rendezvous_capability(cfg.blk_ep, Rights::WRITE), // slot 1: CALL the block server
+            rendezvous_capability_badged(cfg.blk_ep, Rights::WRITE, cfg.blk_badge), // slot 1: CALL the block server
             rendezvous_capability(cfg.file_ep, Rights::READ), // slot 2: RECEIVE file requests
-            rendezvous_capability(cfg.ready, Rights::WRITE), // slot 3: signal readiness once
+            rendezvous_capability(cfg.ready, Rights::WRITE),  // slot 3: signal readiness once
             // Slot 4, only when there is a clock page: the wall clock, read-only.
             memory_region_capability(0),
         ];

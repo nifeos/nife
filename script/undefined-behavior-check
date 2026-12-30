@@ -6,7 +6,7 @@
 #
 # **"Miri-clean" means the sampled paths.** The interpreter is roughly a thousand times slower
 # than native, so the exhaustive suites gate themselves down under `cfg(miri)`: `boot_slot`'s
-# byte-mask sweep keeps nine masks instead of 255, and `compositor` strides its pixel check. Each
+# byte-mask sweep keeps nine masks instead of 255. Each
 # site says so next to the test, and the note carries the full exclusion list. The exhaustive
 # claims stay native-only.
 #

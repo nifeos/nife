@@ -13,7 +13,7 @@ Architecture: aarch64
 diff --git a/src/drivers/interrupt_translation_service.rs b/src/drivers/interrupt_translation_service.rs
 --- a/src/drivers/interrupt_translation_service.rs
 +++ b/src/drivers/interrupt_translation_service.rs
-@@ -150,7 +150,7 @@ const INVALIDATE_ALL: u64 = 0x0d;
+@@ -151,7 +151,7 @@ const INVALIDATE_ALL: u64 = 0x0d;
  fn map_device(device: u32, event_bits: u32, table: u64) -> [u64; 4] {
      [
          MAP_DEVICE | u64::from(device) << 32,

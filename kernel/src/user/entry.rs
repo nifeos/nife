@@ -4,6 +4,8 @@
 //! Name: provisional (milestone 872's lane, 2026-10-11 UTC; §281 (the kernel's user-mode file
 //! splits into child modules of `user`)).
 
+use memory_address_kinds::PhysicalMemoryAddress;
+
 use super::*;
 
 /// A physical page to map into a new process's address space, at a chosen VA.
@@ -13,7 +15,7 @@ use super::*;
 #[derive(Clone, Copy)]
 pub struct Mapping {
     pub va: u64,
-    pub phys: u64,
+    pub phys: PhysicalMemoryAddress,
     pub flags: Flags,
 }
 
@@ -209,9 +211,7 @@ pub fn spawn_elf_child_builder(
             space
                 .map_physical(
                     INITIAL_RAMDISK_VIRTUAL_ADDRESS.get() + i * FRAME_BYTES,
-                    memory_address_kinds::PhysicalMemoryAddress::new(
-                        initial_ramdisk_start + i * FRAME_BYTES,
-                    ),
+                    PhysicalMemoryAddress::new(initial_ramdisk_start + i * FRAME_BYTES),
                     Flags::user_read_only_data(),
                     crate::revoke::PageMapSource::NoCapability,
                 )
@@ -281,7 +281,7 @@ pub(crate) struct DeviceRun {
     /// Where the first page lands in the new process.
     pub va: u64,
     /// The first page's physical address. Page-aligned.
-    pub phys: u64,
+    pub phys: PhysicalMemoryAddress,
     /// How many pages. The address space's region grows by the tables and mapping records they need
     /// (`load`'s `windowed`), so the caller's window is the only bound on it.
     pub pages: u64,
@@ -346,7 +346,7 @@ fn run_with(image: &[u8], spawn: Spawn, device: Option<DeviceRun>, own_space: Op
         space
             .map_physical(
                 m.va,
-                memory_address_kinds::PhysicalMemoryAddress::new(m.phys),
+                m.phys,
                 m.flags,
                 crate::revoke::PageMapSource::NoCapability,
             )
@@ -357,7 +357,7 @@ fn run_with(image: &[u8], spawn: Spawn, device: Option<DeviceRun>, own_space: Op
             space
                 .map_physical(
                     d.va + k * FRAME_BYTES,
-                    memory_address_kinds::PhysicalMemoryAddress::new(d.phys + k * FRAME_BYTES),
+                    PhysicalMemoryAddress::new(d.phys.get() + k * FRAME_BYTES),
                     d.flags,
                     crate::revoke::PageMapSource::NoCapability,
                 )
@@ -422,6 +422,9 @@ fn enter_at(entry: u64, arg0: u64, arg1: u64, arg2: u64) -> ! {
 /// because a callee or a trap builds below it. Both are asserted. See nifeos/record:notes/userspace.md and
 /// nifeos/record:notes/riscv-port.md.
 fn enter_frame(entry: u64, user_sp: u64, args: [u64; 4]) -> ! {
+    #[cfg(feature = "coverage")]
+    crate::sched::record_current_entry(entry, user_sp);
+
     // Not a local: `enter_userspace` does `mov sp, x0`, and the next trap's `SAVE_CONTEXT` rebuilds
     // the frame at exactly this address, so it must be writable stack, never `.rodata`.
     let top = crate::sched::current_kernel_stack_top()

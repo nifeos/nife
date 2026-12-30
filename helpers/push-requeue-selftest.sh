@@ -269,8 +269,8 @@ check "merge-drain sources the hold labels" grep -q 'hold-labels.sh' "$root/help
 check "merge-drain no longer defines them" sh -c "! grep -q '^HELD_LABEL=' '$root/helpers/merge-drain.sh'"
 . "$here/hold-labels.sh"
 want="[\"$HELD_LABEL\", \"$LANE_HELD_LABEL\", \"$RED_TRUNK_LABEL\"]"
-got="$(sed -n 's/^def nm_held: \(.*\);$/\1/p' "$here/needs-maintainer.jq")"
-check "needs-maintainer.jq nm_held is $want" test "$got" = "$want"
+got="$(sed -n 's/^def nm_held: \(.*\);$/\1/p' "$here/needs-orchestrator.jq")"
+check "needs-orchestrator.jq nm_held is $want" test "$got" = "$want"
 
 # 10. arm.sh refuses a pull request that conflicts with an entry ahead, milestone 1054 (an entry
 # that conflicts with the queue is caught before it). The check is the real script/queue-conflicts,
@@ -572,7 +572,7 @@ run "lint override needs a reason" nonzero "needs the reason" -- "$root/helpers/
 # refusal and the drain's comments say helpers/arm.sh or script/push --requeue, so a person following
 # them does not skip the holds and the conflict check. `gh pr merge --disable-auto` is not arming
 # and does not match. The drain's own requeue_stuck_head is cut out first: it is code, not an
-# instruction, and the one ruled exception (#1833) that helpers/needs-maintainer-selftest.sh
+# instruction, and the one ruled exception (#1833) that helpers/needs-orchestrator-selftest.sh
 # section 5 guards.
 bare_arms() { # files... -> each line naming `gh pr merge ... --auto`
 	for f in "$@"; do

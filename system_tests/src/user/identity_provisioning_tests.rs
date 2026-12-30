@@ -1,5 +1,6 @@
 use credential_service as cs;
 use identity_provisioner_service as ips;
+use memory_address_kinds::PhysicalMemoryAddress;
 
 use super::*;
 
@@ -130,7 +131,7 @@ fn wired() -> Option<Wired> {
                 r_a[1],
                 r_b[0],
                 r_b[1],
-                w.verify_page_frame,
+                w.verify_page_frame.get(),
             ]) {
                 slot.store(v, Ordering::Relaxed);
             }
@@ -149,8 +150,8 @@ fn wired() -> Option<Wired> {
             provision: v(2),
             // `credential_service::client` reads this directly, so it must not be 0.
             // `provision_page_frame` is dead past the seal, so it is not carried.
-            verify_page_frame: v(7),
-            provision_page_frame: 0,
+            verify_page_frame: PhysicalMemoryAddress::new(v(7)),
+            provision_page_frame: PhysicalMemoryAddress::new(0),
         },
         fresh: [v(3), v(4)],
         duplicate: [v(5), v(6)],

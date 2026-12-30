@@ -13,6 +13,7 @@ use machine_discovery::framebuffer::Framebuffer;
 use machine_discovery::x86_64::{
     BootInfo, MEMMAP_ENTRY_LEN, MODULE_ENTRY_LEN, MemoryEntry, Module, memory_entry, module,
 };
+use memory_address_kinds::PhysicalMemoryAddress;
 
 use super::mmu::phys_to_virt;
 
@@ -35,7 +36,12 @@ pub(crate) fn boot_info(at: usize) -> Option<BootInfo> {
     // map, which covers the low gigabyte and so covers the low megabyte the loader places this in.
     // 56 bytes is the whole version-1 structure; the parser checks the magic before believing any
     // of them, and refuses a truncated read.
-    let bytes = unsafe { core::slice::from_raw_parts(phys_to_virt(at as u64) as *const u8, 56) };
+    let bytes = unsafe {
+        core::slice::from_raw_parts(
+            phys_to_virt(PhysicalMemoryAddress::new(at as u64)).get() as *const u8,
+            56,
+        )
+    };
     BootInfo::parse(bytes).ok()
 }
 
@@ -63,7 +69,10 @@ fn cmdline(info: &BootInfo) -> Option<&'static str> {
     // trusted, so an unterminated string reads `MAXIMUM_CMDLINE` bytes of the loader's own page and
     // stops; the bytes are only ever compared against ASCII.
     let bytes = unsafe {
-        core::slice::from_raw_parts(phys_to_virt(info.cmdline) as *const u8, MAXIMUM_CMDLINE)
+        core::slice::from_raw_parts(
+            phys_to_virt(PhysicalMemoryAddress::new(info.cmdline)).get() as *const u8,
+            MAXIMUM_CMDLINE,
+        )
     };
     let len = bytes
         .iter()
@@ -111,8 +120,12 @@ pub(crate) fn attach_screen(at: usize) -> Option<(Framebuffer, u32, u32)> {
     // the returned screen's part of it, after `mmu::initialize` by the entry the line below
     // arranges. Nothing else in the kernel writes there: the display service's framebuffers are
     // virtio-gpu surfaces in RAM, not this.
-    let (usable, cols, rows) =
-        unsafe { crate::console::attach_screen(found, phys_to_virt(found.base))? };
+    let (usable, cols, rows) = unsafe {
+        crate::console::attach_screen(
+            found,
+            phys_to_virt(PhysicalMemoryAddress::new(found.base)).get(),
+        )?
+    };
 
     // After the console is armed, because only it knows how much of the screen to map, and in the
     // same breath: a console armed against a window the fine map leaves out is a fault inside
@@ -156,7 +169,8 @@ pub(crate) fn memory_map_entry(info: &BootInfo, index: usize) -> Option<MemoryEn
     if info.memmap == 0 || index >= info.memmap_entries as usize {
         return None;
     }
-    let at = phys_to_virt(info.memmap) + (index * MEMMAP_ENTRY_LEN) as u64;
+    let at = phys_to_virt(PhysicalMemoryAddress::new(info.memmap)).get()
+        + (index * MEMMAP_ENTRY_LEN) as u64;
     // SAFETY: a physical address the loader gave us, reached through the direct map, for exactly
     // one entry's worth of bytes. The index is bounded by the count the loader stated above.
     let bytes = unsafe { core::slice::from_raw_parts(at as *const u8, MEMMAP_ENTRY_LEN) };
@@ -196,7 +210,8 @@ fn nth_module(info: &BootInfo, index: usize) -> Option<Module> {
     if info.modules == 0 || info.module_count as usize <= index {
         return None;
     }
-    let at = phys_to_virt(info.modules) + (index * MODULE_ENTRY_LEN) as u64;
+    let at = phys_to_virt(PhysicalMemoryAddress::new(info.modules)).get()
+        + (index * MODULE_ENTRY_LEN) as u64;
     // SAFETY: a physical address the loader gave us, reached through the direct map, for exactly one
     // entry's worth of bytes at an index the stated count covers.
     let bytes = unsafe { core::slice::from_raw_parts(at as *const u8, MODULE_ENTRY_LEN) };
@@ -386,7 +401,7 @@ pub(crate) fn boot_direct_map() -> DirectMapRegion<'static> {
     unsafe {
         DirectMapRegion::from_ptr(
             0,
-            phys_to_virt(0) as *const u8,
+            phys_to_virt(PhysicalMemoryAddress::new(0)).get() as *const u8,
             BOOT_DIRECT_MAP_LIMIT as usize,
         )
     }
@@ -900,8 +915,8 @@ pub(crate) fn bring_up_memory(info: &BootInfo) -> usize {
     let modules = reachable_loader_modules(initial_ramdisk(info), boot_file(info));
     let mut forbidden = [device_tree_blob::Region::new(0, 0); 3];
     forbidden[0] = device_tree_blob::Region::new(
-        crate::memory::image_start(),
-        crate::memory::image_end() - crate::memory::image_start(),
+        crate::memory::image_start().get(),
+        crate::memory::image_end().get() - crate::memory::image_start().get(),
     );
     let mut forbidden_count = 1;
     if let Some(m) = modules.initial_ramdisk {

@@ -12,19 +12,37 @@ const VIRTQ_DESC_F_WRITE: u16 = 2;
 // functions in closures that unwrap the address.
 fn r16(p: u64) -> u16 {
     // SAFETY: `phys` lies in the DMA region, which `mmu::map_everything` covers, so `phys_to_virt` names mapped memory. Volatile because this is the DRIVER's memory: the validator must read what is there now, not a value the compiler cached.
-    unsafe { core::ptr::read_volatile(mmu::phys_to_virt(p) as *const u16) }
+    unsafe {
+        core::ptr::read_volatile(
+            mmu::phys_to_virt(PhysicalMemoryAddress::new(p)).get() as *const u16
+        )
+    }
 }
 fn r64(p: u64) -> u64 {
     // SAFETY: `phys` lies in the DMA region, which `mmu::map_everything` covers, so `phys_to_virt` names mapped memory. Volatile because this is the DRIVER's memory: the validator must read what is there now, not a value the compiler cached.
-    unsafe { core::ptr::read_volatile(mmu::phys_to_virt(p) as *const u64) }
+    unsafe {
+        core::ptr::read_volatile(
+            mmu::phys_to_virt(PhysicalMemoryAddress::new(p)).get() as *const u64
+        )
+    }
 }
 fn w16(p: u64, v: u16) {
     // SAFETY: the shadow ring is a kernel-owned frame reached through the direct map, so this is an ordinary store to memory only the kernel names.
-    unsafe { core::ptr::write_volatile(mmu::phys_to_virt(p) as *mut u16, v) }
+    unsafe {
+        core::ptr::write_volatile(
+            mmu::phys_to_virt(PhysicalMemoryAddress::new(p)).get() as *mut u16,
+            v,
+        );
+    }
 }
 fn w64(p: u64, v: u64) {
     // SAFETY: the shadow ring is a kernel-owned frame reached through the direct map, so this is an ordinary store to memory only the kernel names.
-    unsafe { core::ptr::write_volatile(mmu::phys_to_virt(p) as *mut u64, v) }
+    unsafe {
+        core::ptr::write_volatile(
+            mmu::phys_to_virt(PhysicalMemoryAddress::new(p)).get() as *mut u64,
+            v,
+        );
+    }
 }
 
 /// Write descriptor `i` of the table at `desc`: { u64 addr; u32 len; u16 flags; u16 next }.
@@ -899,7 +917,10 @@ fn the_pci_transport_answers_the_device_configuration_generation() {
         // `PCI_CONFIGURATION_GENERATION` lies inside it.
         unsafe {
             core::ptr::write_volatile(
-                mmu::phys_to_virt(common + PCI_CONFIGURATION_GENERATION) as *mut u8,
+                mmu::phys_to_virt(PhysicalMemoryAddress::new(
+                    common + PCI_CONFIGURATION_GENERATION,
+                ))
+                .get() as *mut u8,
                 generation,
             );
         }
@@ -937,7 +958,10 @@ fn the_pci_transport_answers_the_device_configuration_region_to_its_end() {
         // SAFETY: `config` is a frame this test allocated, reached through the direct map, and
         // every offset written lies inside it.
         unsafe {
-            core::ptr::write_volatile(mmu::phys_to_virt(config + offset) as *mut u32, word);
+            core::ptr::write_volatile(
+                mmu::phys_to_virt(PhysicalMemoryAddress::new(config + offset)).get() as *mut u32,
+                word,
+            );
         }
     }
     assert_eq!(t.read_reg(REG_DEVICE_CONFIG), 0x1111);

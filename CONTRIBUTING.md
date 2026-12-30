@@ -158,9 +158,7 @@ checks with their tier. `local` is what the no-argument run does. `ci` is a chec
 waits for (Kani, the CPU matrix, coverage, fuzzing, the supply-chain audit), and you can still run
 one by name: `script/ci-build coverage`. The list lives only in the table at the top of
 `script/ci-build`, per milestone 286 (one enumeration of the checks that gate a pull request), and
-CI reads the same table. `hvf` runs the aarch64 suite on the physical Apple Silicon core. It is the
-slowest local check and the likeliest to flake on a busy host, and it skips loudly where
-Hypervisor.framework is missing. See [notes/load-sensitive-assertions.md](https://github.com/nifeos/record/blob/main/notes/load-sensitive-assertions.md) if it flakes.
+CI reads the same table. See [notes/load-sensitive-assertions.md](https://github.com/nifeos/record/blob/main/notes/load-sensitive-assertions.md) if a check flakes on a busy host.
 
 CI does not run on a draft. Both workflows open with a `draft gate` that skips the suite, and a
 skipped check still satisfies a required one. Mark the pull request ready when the work is done, or
@@ -171,7 +169,7 @@ Landing is automatic once you arm it, which is the second half of that last comm
 pull request lands through GitHub's merge queue when green. The queue batches and rebases it, so
 you do not need to keep the branch current. Nothing arms it for you. A ready pull request left
 unarmed for 30 minutes, ejected from the queue, or conflicting with `main` is labeled
-`needs-maintainer` by `merge-drain.yml`, for a maintainer to pick up. A pull request from a fork
+`needs-orchestrator` by `merge-drain.yml`, for the orchestrator to pick up. A pull request from a fork
 waits for a maintainer: its workflows need an approving click. The `needs-architect` label holds a pull request for an architect's decision, and a
 correction-of-error pull request gets that label automatically. If an agent writes a pull request,
 its body opens with the `**Lane:**` line AGENTS.md describes, so a reader can tell who is speaking.

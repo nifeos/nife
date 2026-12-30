@@ -43,7 +43,7 @@ use driver_process_contract::extensible_host_controller_interface::Handoff;
 use crate::host::Host;
 use crate::output::line;
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 // Index exception (2026-12-03): the program's entry point, which only names its modules' work.
 fn start(arg0: u64, arg1: u64, arg2: u64) -> ! {

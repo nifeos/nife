@@ -69,9 +69,9 @@ pub struct NarrowedStd {
     pub thread: crate::thread::ThreadId,
     /// The stack frames [`spawn_std`] allocated. A [`Mapping`] does not give its frame to the
     /// process, so they outlive it unless somebody frees them; see [`NarrowedStd::release`].
-    stack: [u64; STD_FS_STACK_PAGES as usize],
+    stack: [PhysicalMemoryAddress; STD_FS_STACK_PAGES as usize],
     /// The argument page, if the program was given words. Not the process's either.
-    args: Option<u64>,
+    args: Option<PhysicalMemoryAddress>,
     /// The caretaker in front of it, which [`NarrowedStd::release`] ends.
     caretaker: super::holding::Holding,
 }
@@ -91,7 +91,6 @@ impl NarrowedStd {
         );
         let _ = crate::sched::reclaim_region(self.heap);
         for phys in self.stack.into_iter().chain(self.args) {
-            let phys = PhysicalMemoryAddress::new(phys);
             crate::memory::free(page_frames::PageFrame::from_physical_address(phys));
         }
         self.caretaker.release()
@@ -139,7 +138,7 @@ pub fn start_std_narrowed_clocked(
     name: &'static str,
     rights: u64,
     line: Option<&[u8]>,
-    clock_page: Option<u64>,
+    clock_page: Option<PhysicalMemoryAddress>,
 ) -> Option<NarrowedStd> {
     let (narrow_ep, file_shared, report, caretaker) =
         narrow_dir_held(blk_image, fs_server_image, caretaker_image, name, rights)?;
@@ -169,7 +168,7 @@ pub struct BoundStd {
     pub report: RendezvousId,
     pub heap: u64,
     pub thread: crate::thread::ThreadId,
-    stack: [u64; STD_FS_STACK_PAGES as usize],
+    stack: [PhysicalMemoryAddress; STD_FS_STACK_PAGES as usize],
     /// The FS server's endpoint, which the kernel calls to take the grant back.
     file_ep: RendezvousId,
     /// The client window, which is also the badge the grant is bound to, under §230 (badged
@@ -201,7 +200,6 @@ impl BoundStd {
         release_window(self.window);
         let _ = crate::sched::reclaim_region(self.heap);
         for phys in self.stack {
-            let phys = PhysicalMemoryAddress::new(phys);
             crate::memory::free(page_frames::PageFrame::from_physical_address(phys));
         }
         let _ = crate::sched::reclaim_region(self.ep_region);
@@ -253,9 +251,9 @@ pub fn start_std_bound(
 pub struct BoundGrant {
     pub file_ep: RendezvousId,
     pub window: u64,
-    pub phys: u64,
+    pub phys: PhysicalMemoryAddress,
     /// Window 0's base, the one an unbadged call stages its name in.
-    pub shared: u64,
+    pub shared: PhysicalMemoryAddress,
 }
 
 /// Bind `name` under the image root, with `rights`, to a fresh client window's badge:
@@ -279,7 +277,7 @@ pub fn bind_subtree(
     unsafe {
         core::ptr::copy_nonoverlapping(
             name.as_ptr(),
-            mmu::phys_to_virt(shared) as *mut u8,
+            mmu::phys_to_virt(shared).get() as *mut u8,
             name.len(),
         );
     }

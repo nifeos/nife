@@ -27,7 +27,7 @@ Architecture: aarch64
 diff --git a/src/arch/aarch64/iommu.rs b/src/arch/aarch64/iommu.rs
 --- a/src/arch/aarch64/iommu.rs
 +++ b/src/arch/aarch64/iommu.rs
-@@ -478,7 +478,7 @@ const fn context_descriptor(ttb: u64, asid: u16) -> [u32; 8] {
+@@ -494,7 +494,7 @@ const fn context_descriptor(ttb: u64, asid: u16) -> [u32; 8] {
              | (1 << 14)              // A: and abort the faulting transaction
              | ((asid as u32) << 16),
          ttb as u32 & 0xffff_fff0, //  TTB0[31:4]; the low flag bits stay zero

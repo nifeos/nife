@@ -16,6 +16,8 @@ workspace = true
 
 [dependencies]
 nifefs = { version = "0.1.0", git = "https://github.com/nifeos/nifefs", rev = "01062b2a6a2a61a6c51d5c776370327ee22267c4" }
+# The EL0 program profiles' file-name grammar the coverage merge reads back (milestone 781 (measure kernel and service coverage under QEMU), part 2).
+coverage_wire = { version = "0.1.0", path = "../crates/coverage_wire" }
 # The address-space map, milestone 206 (a program image has under 896 KiB): every archived program is checked against its image band.
 moho_abi = { version = "0.1.0-pre.2", git = "https://github.com/nifeos/moho_abi", rev = "a48dd443513375ebfe03098032bb13c4cc964dec" }
 # The documentation store (milestone 40). The index is built HERE, on a host with a heap and no
@@ -37,7 +39,7 @@ walk_pricing = { version = "0.1.0", path = "../crates/walk_pricing" }
 # wrote, from outside the guest, with the same parser the guest used and the same one whose host
 # tests run against tables `sgdisk` and macOS `diskutil` wrote. It also slices the data partition out
 # of the image so the host tool can open the filesystem inside it.
-globally_unique_id_partition_table = { version = "0.1.0", git = "https://github.com/partsfoundry/globally_unique_id_partition_table", rev = "740a77538f451e20f42a61e49ffd727d284cf8cb" }
+globally_unique_id_partition_table = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/globally_unique_id_partition_table", tag = "v0.1.0-pre.1" }
 moho_partition_types = { version = "0.1.0", path = "../crates/moho_partition_types" }
 uuid = { version = "1.28.0", default-features = false }
 # The FAT32 `mkfs` the installer lays its EFI system partition down with (milestone 578 (an ACPI
@@ -84,10 +86,11 @@ boot_ladder = { version = "0.1.0", path = "../crates/boot_ladder" }
 # The per-test time record's grammar (milestone 807 (the kernel suite reports what each test cost), §254 (a gate prints what each item cost), Fork 1): the kernel's test runner prints
 # it and `time_record.rs` parses it, so rule 7 makes it a crate rather than a second copy.
 test_times = { version = "0.1.0", path = "../crates/test_times" }
-# The compositor contract (milestone 33): the same scanout check also verifies the screen the
-# compositor composed, against the same scene and the same per-pixel definition the guest used. A
-# compositor's output is the thing a guest-side digest cannot confirm on its own.
-compositor = { version = "0.1.0", path = "../crates/compositor" }
+# The compositor contract (milestone 33 (A compositor: one screen, mutually distrusting clients)), pinned from nifeos/display: the same scanout check also
+# verifies the screen the compositor composed, against the same scene and the same per-pixel
+# definition the guest used. A compositor's output is the thing a guest-side digest cannot confirm
+# on its own.
+compositor = { version = "0.1.0", git = "https://github.com/nifeos/display", rev = "5da7aabea17546417572e4339a8705866884e5d3" }
 # The VT engine (milestone 29's text increment): the host-side scanout check runs the same engine
 # over the same script the guest's terminal was sent, so "readable text reached the device" is a
 # pixel-for-pixel claim rather than an impression. Text is the case where eyeballing is most

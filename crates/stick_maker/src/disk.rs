@@ -4,10 +4,10 @@
 //! host-independent, so whether a disk may be written is one function, [`refusal`], tested once.
 //!
 //! A disk is offered only when its media is removable: the SCSI removable-media bit, read as
-//! macOS's `RemovableMedia`, Linux's `/sys/block/<dev>/removable` (or an `SD` card type on the MMC
-//! bus) and Windows' `DRIVE_REMOVABLE`. "External" or "USB" is not enough: a USB hard disk is both
-//! and is not removable (`tests/fixtures/macos/usb-*-info.plist`). See `nifeos/record:notes/boot-stick.md`,
-//! "Which disks it will touch, and the measurement that decided it".
+//! Linux's `/sys/block/<dev>/removable` (or an `SD` card type on the MMC bus) and Windows'
+//! `DRIVE_REMOVABLE`. "External" or "USB" is not enough: a USB hard disk is both and is not
+//! removable. See `nifeos/record:notes/boot-stick.md`, "Which disks it will touch, and the
+//! measurement that decided it".
 
 //! # BUGS
 //!
@@ -31,7 +31,7 @@ pub enum Filesystem {
 /// One volume (a partition with a filesystem, or a whole unpartitioned disk).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Volume {
-    /// The host's name for it: `disk7s1`, `sdb1`, `E:`.
+    /// The host's name for it: `sdb1`, `E:`.
     pub id: String,
     /// Its label, if it has one.
     pub label: String,
@@ -48,21 +48,21 @@ pub struct Volume {
 /// One whole disk, as the host described it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Disk {
-    /// The host's short name: `disk7`, `sdb`, `E:`. This is what a person types to confirm an
-    /// erase, so it is the name they would see in the host's own tools.
+    /// The host's short name: `sdb`, `E:`. This is what a person types to confirm an erase, so
+    /// it is the name they would see in the host's own tools.
     pub id: String,
     /// A human description: the vendor and model where the host has them.
     pub description: String,
     /// Size in bytes.
     pub size: u64,
-    /// The bus, as the host spelled it: `USB`, `Secure Digital`, `Disk Image`, `Apple Fabric`.
+    /// The bus, as the host spelled it: `USB`, `Secure Digital`, `Disk Image`.
     pub bus: String,
     /// The host says this disk is inside the machine.
     pub internal: bool,
     /// The removable-media bit (see the module documentation).
     pub removable_media: bool,
-    /// A disk backed by a file (`hdiutil attach`, a Linux loop device). Never a person's data disk;
-    /// offered only when asked, because it is how this program is tested.
+    /// A disk backed by a file (a Linux loop device). Never a person's data disk; offered only when
+    /// asked, because it is how this program is tested.
     pub disk_image: bool,
     /// Its volumes.
     pub volumes: Vec<Volume>,
@@ -124,26 +124,17 @@ pub fn refusal(disk: &Disk, policy: Policy) -> Option<Refusal> {
 /// A volume mounted where a running system keeps itself. Defence in depth: no removable disk
 /// should hold one, and a live USB system booted from a stick is exactly the case where one does.
 ///
-/// **Exact mount points for the directories a system is mounted AT, prefixes only for the two
-/// trees whose every mount is the system's.** A volume mounted at `/home` holds everyone's home
-/// directories; one mounted at `/home/someone/stick` is somebody's stick, and so is one under the
-/// macOS temporary directory (`/var/folders/...`), which is where this crate's tests mount theirs.
+/// **Exact mount points for the directories a system is mounted AT, prefixes only for the tree
+/// whose every mount is the system's.** A volume mounted at `/home` holds everyone's home
+/// directories; one mounted at `/home/someone/stick` is somebody's stick.
 fn holds_the_system(volume: &Volume) -> bool {
     let Some(mount) = &volume.mount else {
         return false;
     };
     let mount = mount.to_string_lossy();
     let mount = mount.trim_end_matches(['/', '\\']);
-    let exact = [
-        "",
-        "/usr",
-        "/var",
-        "/home",
-        "/private",
-        "/private/var",
-        "/nix",
-    ];
-    let trees = ["/boot", "/System/Volumes"];
+    let exact = ["", "/usr", "/var", "/home", "/nix"];
+    let trees = ["/boot"];
     exact.contains(&mount)
         || trees
             .iter()
@@ -254,7 +245,7 @@ mod tests {
                 id: "disk6s1".into(),
                 label: "NIFE".into(),
                 filesystem: Filesystem::Fat,
-                mount: Some("/Volumes/NIFE".into()),
+                mount: Some("/mnt/nife".into()),
                 free: Some(30_000_000_000),
                 size: 32_000_000_000,
             }],
@@ -294,7 +285,7 @@ mod tests {
 
     #[test]
     fn a_disk_holding_the_running_system_is_never_offered() {
-        for mount in ["/", "/boot/efi", "/System/Volumes/Data", "C:\\", "/home"] {
+        for mount in ["/", "/boot/efi", "C:\\", "/home"] {
             let mut disk = stick();
             disk.volumes[0].mount = Some(mount.into());
             assert_eq!(
@@ -303,11 +294,7 @@ mod tests {
                 "{mount}"
             );
         }
-        for mount in [
-            "/media/someone/NIFE",
-            "/home/someone/stick",
-            "/var/folders/xy/T/stick",
-        ] {
+        for mount in ["/media/someone/NIFE", "/home/someone/stick"] {
             let mut disk = stick();
             disk.volumes[0].mount = Some(mount.into());
             assert_eq!(refusal(&disk, Policy::default()), None, "{mount}");

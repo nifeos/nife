@@ -20,6 +20,7 @@
 //! `tone_bench` (names what it plays, not what it measures).
 
 use jh7110_audio_output::converter;
+use memory_address_kinds::PhysicalMemoryAddress;
 use moho_abi::audio_output::{
     self as audio, DRIVER_DEFAULT, Encoding, Format, Opened, Operation, Position,
 };
@@ -102,9 +103,10 @@ pub fn run() -> ! {
 /// Route the converter's outputs to the jack's pads, printing each word before and after.
 fn route_pins() {
     for store in converter::pin_routing(converter::VISIONFIVE_2_JACK) {
-        let address =
-            phys_to_virt(converter::PIN_MULTIPLEXER_BASE_PHYSICAL_ADDRESS + store.offset as u64)
-                as *mut u32;
+        let address = phys_to_virt(PhysicalMemoryAddress::new(
+            converter::PIN_MULTIPLEXER_BASE_PHYSICAL_ADDRESS + store.offset() as u64,
+        ))
+        .get() as *mut u32;
         // SAFETY: `mmu::map_everything` maps the pin mux's first page device-typed in this build
         // (its step 6h), and every offset `pin_routing` names is an aligned word inside it. The
         // boot thread is the only writer of the pin mux in a measurement boot, so the
@@ -116,7 +118,7 @@ fn route_pins() {
         };
         println!(
             "audio-bench: pin mux {:#x} {before:#010x} -> {after:#010x}",
-            store.offset
+            store.offset()
         );
     }
 }
@@ -156,9 +158,11 @@ fn started(image: &'static [u8]) -> Result<service::Wiring, &'static str> {
     };
     println!(
         "audio-bench: core clock {} Hz, DMA region {:#x}, transfer region {:#x}",
-        w.core_clock_hertz, w.region_phys, w.transfer_phys
+        w.core_clock_hertz,
+        w.region_phys.get(),
+        w.transfer_phys.get()
     );
-    watch::driver_started(w.region_phys);
+    watch::driver_started(w.region_phys.get());
     let ready = crate::sched::ipc_receive(w.ready);
     if ready[0] != caretaker_start_conventions::READY {
         println!(
@@ -204,7 +208,7 @@ fn play() -> &'static str {
         opened.block_frames(),
         format_args!(
             "divider {}",
-            converter::nearest_divider(w.core_clock_hertz, u64::from(WANTED_RATE_HERTZ))
+            converter::nearest_divider(w.core_clock_hertz, u64::from(WANTED_RATE_HERTZ)).get()
         )
     );
     watch::step(Step::Starting, 0);
@@ -219,7 +223,7 @@ fn play() -> &'static str {
     // thread now is; the direct map covers them, and the driver reads them only inside a WRITE.
     let transfer = unsafe {
         core::slice::from_raw_parts_mut(
-            phys_to_virt(w.transfer_phys) as *mut u32,
+            phys_to_virt(w.transfer_phys).get() as *mut u32,
             audio::TRANSFER_BYTES / 4,
         )
     };

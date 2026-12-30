@@ -285,7 +285,7 @@ fn window(disk: &Wiring) -> &'static mut [u8] {
     // direct map covers, and the server touches it only inside a CALL this thread is not making.
     unsafe {
         core::slice::from_raw_parts_mut(
-            crate::arch::mmu::phys_to_virt(disk.window_phys(DISK_TREE_WINDOW)) as *mut u8,
+            crate::arch::mmu::phys_to_virt(disk.window_phys(DISK_TREE_WINDOW)).get() as *mut u8,
             BLOCKS_PER_READ as usize * BLOCK_SIZE,
         )
     }

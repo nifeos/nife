@@ -214,7 +214,7 @@ fn report_word(i: usize, v: u64) {
     unsafe { core::ptr::write_volatile((REPORT_VA as *mut u64).add(i), v) }
 }
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 fn start(seed: u64, role: u64, _arg2: u64) -> ! {
     let mut rng = Rng(splitmix(

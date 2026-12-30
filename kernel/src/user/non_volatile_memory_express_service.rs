@@ -27,6 +27,7 @@ use driver_process_contract::non_volatile_memory_express::{
     self as contract, ADMINISTRATION_PAGES, ADMINISTRATION_WINDOW_PAGES, AdministrationReport,
     DATA_PLANE_PAGES, REGISTER_PAGES, administration_slots,
 };
+use memory_address_kinds::PhysicalMemoryAddress;
 
 use super::*;
 use crate::capability_object::{Rights, rendezvous_capability};
@@ -68,10 +69,41 @@ const DOORBELL_PAGE_VA: u64 = moho_abi::layout::PAIR_PAGES
 const _: () =
     assert!(DATA_PLANE_VA + DATA_PLANE_PAGES * page_frames::FRAME_BYTES <= DOORBELL_PAGE_VA);
 
-/// Stack pages the admin process gets beyond the one every loaded program gets. Its bring-up is
-/// a call chain carrying 64-byte commands and the IDENTIFY bytes by value, and in a debug build
-/// one page overflowed.
-const ADMIN_EXTRA_STACK_PAGES: usize = 3;
+/// Stack pages the admin and data plane processes get beyond the one every loaded program gets.
+/// The admin process's bring-up is a call chain carrying 64-byte commands and the IDENTIFY bytes
+/// by value, which overflowed one page in a debug build, and the data plane's partition table
+/// parser and walk took 4,776 bytes in one.
+const EXTRA_STACK_PAGES: usize = 3;
+
+/// Allocate the extra stack frames for one process.
+fn allocate_stack() -> [PhysicalMemoryAddress; EXTRA_STACK_PAGES] {
+    let mut stack = [PhysicalMemoryAddress::new(0); EXTRA_STACK_PAGES];
+    for frame in &mut stack {
+        *frame = crate::memory::alloc_zeroed()
+            .expect("no frame for an NVMe process's stack")
+            .physical_address();
+    }
+    stack
+}
+
+/// Map `stack` below [`USER_STACK_VA`] into `maps` starting at entry `at`.
+fn map_stack(maps: &mut [Mapping], at: usize, stack: &[PhysicalMemoryAddress; EXTRA_STACK_PAGES]) {
+    for (k, &frame) in stack.iter().enumerate() {
+        maps[at + k] = Mapping {
+            va: USER_STACK_VA - (k as u64 + 1) * page_frames::FRAME_BYTES,
+            phys: frame,
+            flags: Flags::user_data(),
+        };
+    }
+}
+
+/// Give back the extra stack frames `stack` names.
+#[cfg(feature = "system_tests")]
+fn free_stack(stack: &[PhysicalMemoryAddress; EXTRA_STACK_PAGES]) {
+    for &frame in stack {
+        crate::memory::free(page_frames::PageFrame::from_physical_address(frame));
+    }
+}
 
 /// Everything one wiring of the server is, from the outside.
 pub struct Wiring {
@@ -82,10 +114,11 @@ pub struct Wiring {
     /// holds READ. Nothing about it names the device, the doorbells, or the DMA region.
     pub request: RendezvousId,
     /// The **physical** base of window 0's transfer buffer
-    /// (`driver_process_contract::non_volatile_memory_express::FILESYSTEM_WINDOW`), the window an unbadged request stages
-    /// in: the filesystem server's, and the kernel's own when it plays a client. The other
+    /// (`driver_process_contract::non_volatile_memory_express::FILESYSTEM_WINDOW`), the window an
+    /// unbadged request and one badged `DATA_PARTITION_BADGE` stage in: the kernel's own when it
+    /// plays a client, the formatter it starts, and the installed filesystem server. The other
     /// windows follow it contiguously; [`Wiring::window_phys`] names one.
-    pub transfer_phys: u64,
+    pub transfer_phys: PhysicalMemoryAddress,
     /// True when the IOMMU unit this kernel programmed is the one that owns the controller's
     /// requester id ([`crate::iommu::Scope::is_confining`]), and the controller was confined to the
     /// DMA region before any process held BAR0. False means the driver is as unconfined as its
@@ -133,7 +166,7 @@ pub fn ensure_or_why(image: &'static [u8]) -> Result<Wiring, Absent> {
         return Ok(Wiring {
             ready: None,
             request: REQUEST.load(Ordering::Relaxed),
-            transfer_phys: TRANSFER.load(Ordering::Relaxed),
+            transfer_phys: PhysicalMemoryAddress::new(TRANSFER.load(Ordering::Relaxed)),
             confined_by_iommu: CONFINED.load(Ordering::Relaxed),
             scope: crate::iommu::scope_of(rid),
             rid,
@@ -143,7 +176,7 @@ pub fn ensure_or_why(image: &'static [u8]) -> Result<Wiring, Absent> {
     }
     let w = start(image)?;
     REQUEST.store(w.request, Ordering::Relaxed);
-    TRANSFER.store(w.transfer_phys, Ordering::Relaxed);
+    TRANSFER.store(w.transfer_phys.get(), Ordering::Relaxed);
     CONFINED.store(w.confined_by_iommu, Ordering::Relaxed);
     SIZE_BYTES.store(w.size_bytes, Ordering::Relaxed);
     RID.store(w.rid, Ordering::Relaxed);
@@ -166,25 +199,25 @@ struct Admin {
     blocks_per: u16,
     /// The extra stack frames its spawn mapped, freed once it is gone.
     #[cfg_attr(not(feature = "system_tests"), allow(dead_code))]
-    stack: [u64; ADMIN_EXTRA_STACK_PAGES],
+    stack: [PhysicalMemoryAddress; EXTRA_STACK_PAGES],
 }
 
 /// How many spawn-time mappings the admin process gets: BAR0's pages, its window of the run, and
 /// the extra stack.
 const ADMIN_MAPS: usize =
-    (REGISTER_PAGES + ADMINISTRATION_WINDOW_PAGES) as usize + ADMIN_EXTRA_STACK_PAGES;
+    (REGISTER_PAGES + ADMINISTRATION_WINDOW_PAGES) as usize + EXTRA_STACK_PAGES;
 
 /// The admin process's spawn-time mappings: BAR0's [`REGISTER_PAGES`] pages as device memory at
 /// [`REGISTERS_VA`], the run's first [`ADMINISTRATION_WINDOW_PAGES`] pages at
 /// [`ADMIN_QUEUES_VA`], and `stack` below [`USER_STACK_VA`].
 fn admin_maps(
     bar0: u64,
-    dma: u64,
-    stack: &[u64; ADMIN_EXTRA_STACK_PAGES],
+    dma: PhysicalMemoryAddress,
+    stack: &[PhysicalMemoryAddress; EXTRA_STACK_PAGES],
 ) -> [Mapping; ADMIN_MAPS] {
     let mut maps = [Mapping {
         va: 0,
-        phys: 0,
+        phys: PhysicalMemoryAddress::new(0),
         flags: Flags::user_data(),
     }; ADMIN_MAPS];
     // Device flags for BAR0, because a cached or reordered register write is one the controller
@@ -192,7 +225,7 @@ fn admin_maps(
     for (page, m) in maps.iter_mut().take(REGISTER_PAGES as usize).enumerate() {
         *m = Mapping {
             va: REGISTERS_VA + page as u64 * page_frames::FRAME_BYTES,
-            phys: bar0 + page as u64 * page_frames::FRAME_BYTES,
+            phys: PhysicalMemoryAddress::new(bar0 + page as u64 * page_frames::FRAME_BYTES),
             flags: Flags::user_device(),
         };
     }
@@ -202,13 +235,11 @@ fn admin_maps(
         dma,
         ADMINISTRATION_WINDOW_PAGES as usize,
     );
-    for (k, &frame) in stack.iter().enumerate() {
-        maps[(REGISTER_PAGES + ADMINISTRATION_WINDOW_PAGES) as usize + k] = Mapping {
-            va: USER_STACK_VA - (k as u64 + 1) * page_frames::FRAME_BYTES,
-            phys: frame,
-            flags: Flags::user_data(),
-        };
-    }
+    map_stack(
+        &mut maps,
+        (REGISTER_PAGES + ADMINISTRATION_WINDOW_PAGES) as usize,
+        stack,
+    );
     maps
 }
 
@@ -222,13 +253,7 @@ fn start_admin(image: &'static [u8], found: &Found) -> Result<Admin, Absent> {
     let report = crate::sched::create_rendezvous();
     let control = crate::sched::create_rendezvous();
     let (bar0, dma) = (found.bar0, found.dma);
-    let mut stack = [0u64; ADMIN_EXTRA_STACK_PAGES];
-    for frame in &mut stack {
-        *frame = crate::memory::alloc_zeroed()
-            .expect("no frame for the NVMe admin process's stack")
-            .physical_address()
-            .get();
-    }
+    let stack = allocate_stack();
     let thread = crate::sched::spawn(move || {
         let maps = admin_maps(bar0, dma, &stack);
         // In `administration_slots` order: the grants are the process's whole authority.
@@ -241,7 +266,7 @@ fn start_admin(image: &'static [u8], found: &Found) -> Result<Admin, Absent> {
             image,
             Spawn {
                 arg0: contract::ADMINISTRATION_ROLE,
-                arg1: dma, // the run's PHYSICAL base: queue creation names physical pages
+                arg1: dma.get(), // the run's PHYSICAL base: queue creation names physical pages
                 arg2: 0,
                 grants: &grant_list,
                 maps: &maps,
@@ -287,29 +312,32 @@ fn start_admin(image: &'static [u8], found: &Found) -> Result<Admin, Absent> {
     }
 }
 
-/// How many spawn-time mappings a data plane gets: its run and the doorbell page.
-const DATA_PLANE_MAPS: usize = DATA_PLANE_PAGES as usize + 1;
+/// How many spawn-time mappings a data plane gets: its run, the doorbell page, and the extra stack.
+const DATA_PLANE_MAPS: usize = DATA_PLANE_PAGES as usize + 1 + EXTRA_STACK_PAGES;
 
 /// **Spawn a data plane** on the run at `dma`, with `request` and `ready` at its first two slots
 /// and the admin process's control endpoint, badged [`contract::DATA_PLANE_BADGE`], at the third.
 /// Its run and BAR0's doorbell page at `bar0` are spawn-time mappings listed on its startup page,
-/// which it holds no name for.
+/// which it holds no name for, and `stack` is mapped below [`USER_STACK_VA`].
 fn spawn_data_plane(
     image: &'static [u8],
     request: crate::capability_object::Capability,
     ready: crate::capability_object::Capability,
     control: RendezvousId,
     found: &Found,
+    stack: [PhysicalMemoryAddress; EXTRA_STACK_PAGES],
 ) -> crate::thread::ThreadId {
     use contract::data_plane_slots;
     let (bar0, run_phys) = (
         found.bar0,
-        found.dma + ADMINISTRATION_PAGES * page_frames::FRAME_BYTES,
+        PhysicalMemoryAddress::new(
+            found.dma.get() + ADMINISTRATION_PAGES * page_frames::FRAME_BYTES,
+        ),
     );
     crate::sched::spawn(move || {
         let mut maps = [Mapping {
             va: 0,
-            phys: 0,
+            phys: PhysicalMemoryAddress::new(0),
             flags: Flags::user_data(),
         }; DATA_PLANE_MAPS];
         super::fs_service::map_channel(
@@ -322,9 +350,10 @@ fn spawn_data_plane(
         // sees.
         maps[DATA_PLANE_PAGES as usize] = Mapping {
             va: DOORBELL_PAGE_VA,
-            phys: bar0 + page_frames::FRAME_BYTES,
+            phys: PhysicalMemoryAddress::new(bar0 + page_frames::FRAME_BYTES),
             flags: Flags::user_device(),
         };
+        map_stack(&mut maps, DATA_PLANE_PAGES as usize + 1, &stack);
         let grant_list = [
             request,
             ready,
@@ -339,7 +368,7 @@ fn spawn_data_plane(
             image,
             Spawn {
                 arg0: contract::DATA_PLANE_ROLE,
-                arg1: run_phys, // PHYSICAL: PRP fields name physical pages
+                arg1: run_phys.get(), // PHYSICAL: PRP fields name physical pages
                 arg2: 0,
                 grants: &grant_list,
                 maps: &maps,
@@ -362,8 +391,11 @@ fn spawn_data_plane(
 }
 
 /// The physical base of window 0's transfer buffer in the run at `dma`.
-fn transfer_phys_of(dma: u64) -> u64 {
-    dma + (ADMINISTRATION_PAGES + contract::FIRST_TRANSFER_PAGE) * page_frames::FRAME_BYTES
+fn transfer_phys_of(dma: PhysicalMemoryAddress) -> PhysicalMemoryAddress {
+    PhysicalMemoryAddress::new(
+        dma.get()
+            + (ADMINISTRATION_PAGES + contract::FIRST_TRANSFER_PAGE) * page_frames::FRAME_BYTES,
+    )
 }
 
 /// Find and confine the controller, start its admin process, then the data plane it serves.
@@ -379,12 +411,21 @@ fn start(image: &'static [u8]) -> Result<Wiring, Absent> {
 
     let ready = crate::sched::create_rendezvous();
     let request = crate::sched::create_rendezvous();
+    let stack = allocate_stack();
+    #[cfg(feature = "system_tests")]
+    {
+        use core::sync::atomic::Ordering;
+        for (slot, &frame) in RUNNING.data_plane_stack.iter().zip(&stack) {
+            slot.store(frame.get(), Ordering::Relaxed);
+        }
+    }
     let _data_plane = spawn_data_plane(
         image,
         rendezvous_capability(request, Rights::READ),
         rendezvous_capability(ready, Rights::WRITE),
         admin.control,
         &found,
+        stack,
     );
     #[cfg(feature = "system_tests")]
     {
@@ -392,7 +433,7 @@ fn start(image: &'static [u8]) -> Result<Wiring, Absent> {
         RUNNING.data_plane.store(_data_plane, Ordering::Relaxed);
         RUNNING.control.store(admin.control, Ordering::Relaxed);
         RUNNING.bar0.store(found.bar0, Ordering::Relaxed);
-        RUNNING.dma.store(found.dma, Ordering::Relaxed);
+        RUNNING.dma.store(found.dma.get(), Ordering::Relaxed);
     }
 
     Ok(Wiring {
@@ -415,6 +456,9 @@ struct Running {
     control: core::sync::atomic::AtomicU64,
     bar0: core::sync::atomic::AtomicU64,
     dma: core::sync::atomic::AtomicU64,
+    /// The data plane's extra stack frames, handed to a restarted data plane once the old thread
+    /// is gone, so no restart allocates a frame the old one still mapped.
+    data_plane_stack: [core::sync::atomic::AtomicU64; EXTRA_STACK_PAGES],
     /// What the DMA gate decided when [`start`] found the controller.
     admission:
         crate::sync::InterruptSafeMutualExclusionLock<Option<crate::unconfined_device::Admission>>,
@@ -426,6 +470,7 @@ static RUNNING: Running = Running {
     control: core::sync::atomic::AtomicU64::new(0),
     bar0: core::sync::atomic::AtomicU64::new(0),
     dma: core::sync::atomic::AtomicU64::new(0),
+    data_plane_stack: [const { core::sync::atomic::AtomicU64::new(0) }; EXTRA_STACK_PAGES],
     admission: crate::sync::InterruptSafeMutualExclusionLock::new(crate::sync::rank::RAM, None),
 };
 
@@ -460,16 +505,21 @@ pub fn restart_data_plane(image: &'static [u8], wiring: &Wiring) -> Option<[u64;
     let found = Found {
         bar0: RUNNING.bar0.load(Ordering::Relaxed),
         rid: wiring.rid,
-        dma: RUNNING.dma.load(Ordering::Relaxed),
+        dma: PhysicalMemoryAddress::new(RUNNING.dma.load(Ordering::Relaxed)),
         admission: (*RUNNING.admission.lock())?,
     };
     let ready = crate::sched::create_rendezvous();
+    let mut stack = [PhysicalMemoryAddress::new(0); EXTRA_STACK_PAGES];
+    for (frame, slot) in stack.iter_mut().zip(&RUNNING.data_plane_stack) {
+        *frame = PhysicalMemoryAddress::new(slot.load(Ordering::Relaxed));
+    }
     let thread = spawn_data_plane(
         image,
         rendezvous_capability(wiring.request, Rights::READ),
         rendezvous_capability(ready, Rights::WRITE),
         RUNNING.control.load(Ordering::Relaxed),
         &found,
+        stack,
     );
     RUNNING.data_plane.store(thread, Ordering::Relaxed);
     Some(crate::sched::ipc_receive(ready))
@@ -527,7 +577,7 @@ pub struct DmaEscape {
     pub report: RendezvousId,
     /// The physical base of the victim frame, outside the controller's DMA region. The test looks
     /// for this in the IOMMU's fault queue and reads its canary back through the direct map.
-    pub victim: u64,
+    pub victim: PhysicalMemoryAddress,
     /// True when the unit this kernel programmed owns the controller's requester id
     /// ([`crate::iommu::Scope::is_confining`]). False means the escape would be refused by nothing,
     /// so the test must not read a pass into it.
@@ -545,8 +595,10 @@ pub struct DmaEscape {
     /// The admin process that brought the controller up for the attacker, which
     /// [`DmaEscape::release_completed`] has take it down before the run goes back.
     admin: Admin,
+    /// The attacker's extra stack frames, freed with the admin's.
+    stack: [PhysicalMemoryAddress; EXTRA_STACK_PAGES],
     /// The run's physical base.
-    dma: u64,
+    dma: PhysicalMemoryAddress,
 }
 
 #[cfg(feature = "system_tests")]
@@ -563,7 +615,7 @@ impl DmaEscape {
     /// Name: provisional, minted 2026-10-18 (UTC) by maintainer/names-comply-question-shapes.
     /// Refused `canary_intact` (an adjective alone reads as a getter).
     pub fn is_canary_intact(&self) -> bool {
-        let p = crate::arch::mmu::phys_to_virt(self.victim) as *const u8;
+        let p = crate::arch::mmu::phys_to_virt(self.victim).get() as *const u8;
         (0..page_frames::FRAME_BYTES as usize).all(|i| {
             // SAFETY: `victim` is a frame this wiring allocated and frees only in `release_completed`, which
             // consumes `self`, so it is still ours here. The direct map covers all of RAM, and `i`
@@ -603,11 +655,9 @@ impl DmaEscape {
             return false;
         }
         crate::non_volatile_memory_express::free_retired_run(self.dma);
-        for &frame in &self.admin.stack {
-            let frame = memory_address_kinds::PhysicalMemoryAddress::new(frame);
-            crate::memory::free(page_frames::PageFrame::from_physical_address(frame));
-        }
-        let page = memory_address_kinds::PhysicalMemoryAddress::new(self.victim);
+        free_stack(&self.admin.stack);
+        free_stack(&self.stack);
+        let page = self.victim;
         crate::memory::free(page_frames::PageFrame::from_physical_address(page));
         crate::sched::reclaim_region(self.ep_region).is_ok()
     }
@@ -627,11 +677,11 @@ pub fn start_dma_escape(image: &'static [u8]) -> Option<DmaEscape> {
     // The victim, outside any run find_and_confine will confine the controller to. Planted with
     // the canary before the controller is enabled, so a landed escape is the only thing that could
     // change it.
-    let victim = crate::memory::alloc()?.physical_address().get();
+    let victim = crate::memory::alloc()?.physical_address();
     // SAFETY: a freshly allocated frame, reached through the direct map; nothing else names it yet.
     unsafe {
         core::ptr::write_bytes(
-            crate::arch::mmu::phys_to_virt(victim) as *mut u8,
+            crate::arch::mmu::phys_to_virt(victim).get() as *mut u8,
             CANARY_BYTE,
             page_frames::FRAME_BYTES as usize,
         );
@@ -651,9 +701,9 @@ pub fn start_dma_escape(image: &'static [u8]) -> Option<DmaEscape> {
     // SAFETY: `transfer_phys` is the data plane's transfer buffer, a frame of the run
     // `find_and_confine` allocated, reached through the direct map.
     unsafe {
-        let p = crate::arch::mmu::phys_to_virt(transfer_phys) as *mut u64;
+        let p = crate::arch::mmu::phys_to_virt(transfer_phys).get() as *mut u64;
         p.write_volatile(driver_process_contract::non_volatile_memory_express::ESCAPE_MAGIC);
-        p.add(1).write_volatile(victim);
+        p.add(1).write_volatile(victim.get());
     }
     let admin = start_admin(image, &found).ok()?;
 
@@ -664,12 +714,14 @@ pub fn start_dma_escape(image: &'static [u8]) -> Option<DmaEscape> {
 
     // Slot 0 is unused by the attacker (it never serves a client); it keeps the slot shape the
     // honest server has. Slot 1 is where it reports.
+    let stack = allocate_stack();
     let thread = spawn_data_plane(
         image,
         rendezvous_capability(report, Rights::READ),
         rendezvous_capability(report, Rights::WRITE),
         admin.control,
         &found,
+        stack,
     );
 
     Some(DmaEscape {
@@ -681,6 +733,7 @@ pub fn start_dma_escape(image: &'static [u8]) -> Option<DmaEscape> {
         thread,
         ep_region,
         admin,
+        stack,
         dma: found.dma,
     })
 }
@@ -690,17 +743,19 @@ impl Wiring {
     /// [`Wiring::client_capability`]`(window)` must be mapped, and no others.
     ///
     /// Name: provisional, minted 2026-10-18 (UTC) by lane/ioping-direct-io.
-    pub fn window_phys(&self, window: u64) -> u64 {
-        assert!(
-            ::driver_process_contract::non_volatile_memory_express::client_window(window).is_some(),
-            "no NVMe client was given window {window}",
-        );
-        self.transfer_phys + window * contract::TRANSFER_PAGES * page_frames::FRAME_BYTES
+    pub fn window_phys(&self, window: u64) -> PhysicalMemoryAddress {
+        let index = ::driver_process_contract::non_volatile_memory_express::client_window(window)
+            .expect("no NVMe client was given this window");
+        PhysicalMemoryAddress::new(
+            self.transfer_phys.get()
+                + index as u64 * contract::TRANSFER_PAGES * page_frames::FRAME_BYTES,
+        )
     }
 
     /// The request endpoint as client window `window` is granted it: `WRITE`, badged with the
     /// window, so the server stages that client's requests in [`Wiring::window_phys`]`(window)`.
-    /// Window 0 is unbadged, as the filesystem server has always held it.
+    /// Window 0 unbadged is the kernel's own callers' and the formatter it starts; the installed
+    /// filesystem server calls with `DATA_PARTITION_BADGE`.
     ///
     /// Name: provisional, minted 2026-10-18 (UTC) by lane/ioping-direct-io.
     pub fn client_capability(&self, window: u64) -> crate::capability_object::Capability {
@@ -742,7 +797,7 @@ impl Wiring {
         // SAFETY: forwarded from this function's own contract; `transfer_phys` is a frame this
         // wiring allocated and the direct map covers all of RAM.
         unsafe {
-            &mut *(crate::arch::mmu::phys_to_virt(self.transfer_phys)
+            &mut *(crate::arch::mmu::phys_to_virt(self.transfer_phys).get()
                 as *mut [u8; crate::non_volatile_memory_express::BLOCK_SIZE])
         }
     }

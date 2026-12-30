@@ -292,21 +292,15 @@ fn spawn_mediated(
     // old page posing as entropy.
     let dma = crate::memory::alloc_contiguous_zeroed(DMA_PAGE_FRAMES as usize)
         .expect("no DMA region for the entropy service")
-        .physical_address()
-        .get();
-    let vid = crate::virtual_io::register(
-        transport,
-        PhysicalMemoryAddress::new(dma),
-        DMA_PAGE_FRAMES * FRAME_BYTES,
-        rid,
-    )?;
+        .physical_address();
+    let vid = crate::virtual_io::register(transport, dma, DMA_PAGE_FRAMES * FRAME_BYTES, rid)?;
     let slot_1 = interrupt_or_stand_in(routed, intid, ready);
     crate::sched::spawn(move || {
         run(
             image,
             Spawn {
                 arg0: MODE_VIRTUAL_IO,
-                arg1: dma, // the DMA region's PHYSICAL base: descriptors speak physical
+                arg1: dma.get(), // the DMA region's PHYSICAL base: descriptors speak physical
                 arg2: if routed { 0 } else { POLL_WITHOUT_INTERRUPT },
                 grants: &[
                     rendezvous_capability(request, Rights::READ), // slot 0: RECEIVE client requests
@@ -451,7 +445,7 @@ fn start_jh7110(image: &'static [u8]) -> Option<Wiring> {
 
     let maps = [Mapping {
         va: TRNG_VA,
-        phys: device.registers_physical_address,
+        phys: PhysicalMemoryAddress::new(device.registers_physical_address),
         flags: Flags::user_device(),
     }];
     crate::sched::spawn(move || {

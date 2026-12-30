@@ -92,7 +92,7 @@ moho_abi::carry_interfaces!(&[
 // The line below names the slot in prose; this keeps the prose honest if the constant moves.
 const _: () = assert!(moho_abi::grant::NETWORK_SLOT == 10);
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 /// The entry point: says whether the network slot is held.
 ///

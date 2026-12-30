@@ -9,6 +9,7 @@
 //! discipline `c_seam`'s confiner tests use, applied to "nothing was echoed" instead of "nothing
 //! outside a grant changed".
 
+use memory_address_kinds::PhysicalMemoryAddress;
 use moho_abi::service_error::Code;
 use raw_mode_service as svc;
 
@@ -23,8 +24,8 @@ const OPERATION_OFF: usize = 0;
 /// cannot be mistaken for a page a test actually observed staying put.
 const SENTINEL: u8 = 0xaa;
 
-fn fill(phys: u64, byte: u8, len: usize) {
-    let base = mmu::phys_to_virt(phys);
+fn fill(phys: PhysicalMemoryAddress, byte: u8, len: usize) {
+    let base = mmu::phys_to_virt(phys).get();
     for i in 0..len {
         // SAFETY: `phys` is a frame this test allocated and is the only writer while the
         // exchange under test runs.
@@ -32,8 +33,8 @@ fn fill(phys: u64, byte: u8, len: usize) {
     }
 }
 
-fn read(phys: u64, len: usize) -> [u8; 8] {
-    let base = mmu::phys_to_virt(phys);
+fn read(phys: PhysicalMemoryAddress, len: usize) -> [u8; 8] {
+    let base = mmu::phys_to_virt(phys).get();
     let mut out = [0u8; 8];
     for (i, b) in out.iter_mut().enumerate().take(len) {
         // SAFETY: same frame, read after the exchange's reply has already come back, so any
@@ -342,7 +343,7 @@ fn operation_write_ignores_raw_mode_and_operation_readline_survives_a_round_trip
 
     rawmode(w.term, true);
     let text = b"kilo redraws through OPERATION_WRITE while raw mode is on";
-    let base = mmu::phys_to_virt(w.app_out_phys);
+    let base = mmu::phys_to_virt(w.app_out_phys).get();
     for (i, &b) in text.iter().enumerate() {
         // SAFETY: `app_out_phys` is the frame `line_editor` maps read-only at its own APP_OUT_VA;
         // this test is the only writer, and no request naming it is in flight yet.
@@ -375,7 +376,7 @@ fn operation_write_ignores_raw_mode_and_operation_readline_survives_a_round_trip
         r[0], 2,
         "OPERATION_READLINE must return the type-ahead line's length"
     );
-    let base = mmu::phys_to_virt(w.app_in_phys);
+    let base = mmu::phys_to_virt(w.app_in_phys).get();
     let got: [u8; 2] = core::array::from_fn(|i| {
         // SAFETY: `app_in_phys` is the frame `line_editor` maps read/write at its own APP_IN_VA,
         // and the Operation::READ_LINE reply above is ordered after `line_editor` wrote it there.
@@ -410,7 +411,7 @@ fn a_keystroke_edited_by_the_client_costs_two_more_round_trips() {
     let cooked = crate::arch::timer::now() - t0;
 
     rawmode(w.term, true);
-    let app_out = mmu::phys_to_virt(w.app_out_phys);
+    let app_out = mmu::phys_to_virt(w.app_out_phys).get();
     fill(w.console_phys, SENTINEL, 8);
     let t0 = crate::arch::timer::now();
     for _ in 0..N {
@@ -497,7 +498,7 @@ fn a_badged_copy_of_the_terminal_reads_keystrokes_and_cannot_type_them() {
         r[0], 2,
         "the shell's OPERATION_READLINE got a line of the wrong length"
     );
-    let base = mmu::phys_to_virt(w.app_in_phys);
+    let base = mmu::phys_to_virt(w.app_in_phys).get();
     let got: [u8; 2] = core::array::from_fn(|i| {
         // SAFETY: `app_in_phys` is the frame `line_editor` maps read/write at its own APP_IN_VA,
         // and the Operation::READ_LINE reply above is ordered after `line_editor` wrote it there.

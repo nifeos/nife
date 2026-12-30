@@ -249,7 +249,7 @@ pub(crate) fn build_identity<F: page_tables::PageFormat>(
         build_identity_domain::<_, _, F>(
             PhysicalMemoryAddress::new(root),
             || Some(PhysicalMemoryAddress::new(zeroed_page_frame())),
-            |pa| phys_to_virt(pa.get()) as *mut page_tables::PageTable,
+            |pa| phys_to_virt(pa).get() as *mut page_tables::PageTable,
             regions,
         )
         .expect("IOMMU DMA domain build failed");

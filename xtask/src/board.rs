@@ -518,7 +518,7 @@ fn report_console_session(
         // The runbook's first triage row, said here so nobody starts by suspecting the kernel.
         eprintln!(
             "board-console: not one byte arrived. Check TX/RX are crossed, that the board has \
-             power, that the DIP switches are on QSPI, and that this is the cu.* device."
+             power, that the DIP switches are on QSPI, and that this is the ttyACM* or ttyUSB* device."
         );
     }
     eprintln!("board-console: log at {}", log_path.display());
@@ -797,17 +797,9 @@ const BOARD_ARCHIVE_ADDR: &str = "0x90000000";
 /// reach; anything outside RFC 1918 is dropped. Several are normal: the first is taken and all are
 /// printed, so `--server` can pick another. See nifeos/record:notes/visionfive2/network-boot.md.
 fn host_private_addresses() -> Vec<(String, std::net::Ipv4Addr)> {
-    // BSD/macOS first, then iproute2, because the bench machine is the Mac and CI is Ubuntu.
-    if let Some(out) = host_tool_output("ifconfig", &[]) {
-        let found = parse_ifconfig_addresses(&out);
-        if !found.is_empty() {
-            return found;
-        }
-    }
-    if let Some(out) = host_tool_output("ip", &["-4", "-o", "addr", "show"]) {
-        return parse_ip_addr_addresses(&out);
-    }
-    Vec::new()
+    host_tool_output("ip", &["-4", "-o", "addr", "show"])
+        .map(|out| parse_ip_addr_addresses(&out))
+        .unwrap_or_default()
 }
 
 /// Run a host tool and hand back its stdout, or `None` if it is not there or refused.
@@ -824,29 +816,6 @@ fn keep_private(found: Vec<(String, std::net::Ipv4Addr)>) -> Vec<(String, std::n
         .into_iter()
         .filter(|(_, addr)| addr.is_private())
         .collect()
-}
-
-/// Parse BSD `ifconfig` output: an interface name in column zero ending in `:`, then indented
-/// `inet <addr> netmask ...` lines belonging to it.
-fn parse_ifconfig_addresses(text: &str) -> Vec<(String, std::net::Ipv4Addr)> {
-    let mut interface = String::new();
-    let mut found = Vec::new();
-    for line in text.lines() {
-        if !line.starts_with(char::is_whitespace) {
-            if let Some(name) = line.split(':').next() {
-                interface = name.to_string();
-            }
-            continue;
-        }
-        let mut words = line.split_whitespace();
-        if words.next() != Some("inet") {
-            continue;
-        }
-        if let Some(Ok(addr)) = words.next().map(str::parse) {
-            found.push((interface.clone(), addr));
-        }
-    }
-    keep_private(found)
 }
 
 /// Parse `ip -4 -o addr show`: `2: en0    inet 192.168.8.216/24 brd ... scope global en0`.
@@ -1386,35 +1355,14 @@ mod tests {
     }
 
     /// **The address in a card is read off the machine that writes it**, so the reading has to be
-    /// right on both host tools. Both samples below are real output, taken from patagonia on
-    /// 2026-09-05 and from an `ip -4 -o addr show` line, rather than written to suit the parser.
+    /// right. The sample below is a real `ip -4 -o addr show` line, rather than one written to
+    /// suit the parser.
     ///
-    /// The `utun6` row is the whole reason this function exists. patagonia's default route belongs
-    /// to Tailscale, so the first version of this discovery asked the routing table and got
-    /// `100.75.22.70`, an address radon has no path to. The private-space filter is what drops it,
-    /// and the test asserts the drop rather than only asserting the keeps.
+    /// The `wg0` row is the whole reason this function exists: a default route can belong to
+    /// Tailscale, whose CGNAT address radon has no path to. The private-space filter drops it, and
+    /// the test asserts the drop rather than only asserting the keeps.
     #[test]
-    fn the_hosts_own_local_area_network_addresses_are_read_off_both_tools() {
-        let ifconfig = "\
-lo0: flags=8049<UP,LOOPBACK,RUNNING,MULTICAST> mtu 16384
-\tinet 127.0.0.1 netmask 0xff000000
-en0: flags=8863<UP,BROADCAST,SMART,RUNNING,SIMPLEX,MULTICAST> mtu 1500
-\tinet 192.168.8.216 netmask 0xffffff00 broadcast 192.168.8.255
-en9: flags=8863<UP,BROADCAST,SMART,RUNNING,SIMPLEX,MULTICAST> mtu 1500
-\tinet 192.168.8.206 netmask 0xffffff00 broadcast 192.168.8.255
-utun6: flags=8051<UP,POINTOPOINT,RUNNING,MULTICAST> mtu 1280
-\tinet 100.75.22.70 --> 100.75.22.70 netmask 0xffffffff
-";
-        let found = parse_ifconfig_addresses(ifconfig);
-        assert_eq!(
-            found,
-            vec![
-                ("en0".to_string(), "192.168.8.216".parse().unwrap()),
-                ("en9".to_string(), "192.168.8.206".parse().unwrap()),
-            ],
-            "loopback and the CGNAT tunnel are both dropped, and en0 comes first"
-        );
-
+    fn the_hosts_own_local_area_network_addresses_are_read_from_ip() {
         let ip_addr = "\
 1: lo    inet 127.0.0.1/8 scope host lo\\       valid_lft forever preferred_lft forever
 2: eth0    inet 10.1.2.3/24 brd 10.1.2.255 scope global eth0\\       valid_lft forever

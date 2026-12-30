@@ -108,7 +108,7 @@ moho_abi::carry_interfaces!(&[
 /// The line. The gate asserts it, so a copy of any program the image carries could not print it.
 const LINE: &[u8] = b"hello from a package this image never carried\n";
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 fn start(_a0: u64, _a1: u64, _a2: u64) -> ! {
     say(LINE);

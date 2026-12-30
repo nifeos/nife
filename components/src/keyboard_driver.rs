@@ -201,7 +201,7 @@ fn die(code: u64) -> ! {
 /// [`input_ring::CAPACITY_BYTES`] are unread.
 fn ring_push(produced: &mut u32, byte: u8) {
     let consumed = RING.read_volatile::<u32>(input_ring::CONSUMED_OFFSET_BYTES as u64);
-    // PAIR: the release fence in `drain_input` in components/src/compositor.rs, before it writes
+    // PAIR: the release fence in `drain_input` in nifeos/display:compositor_program/src/main.rs, before it writes
     // its consumed count.
     fence(Ordering::Acquire);
     if produced.wrapping_sub(consumed) >= input_ring::CAPACITY_BYTES as u32 {
@@ -214,7 +214,7 @@ fn ring_push(produced: &mut u32, byte: u8) {
 fn ring_publish(produced: u32) {
     // The bytes must be visible before the produced count that advertises them.
     //
-    // PAIR: the acquire fences in `drain_input` (components/src/compositor.rs) and `take_typed`
+    // PAIR: the acquire fences in `drain_input` (nifeos/display:compositor_program/src/main.rs) and `take_typed`
     // (kernel/src/user/keyboard_service.rs). The `call(OUT, ...)` this program makes after this
     // orders the bytes only for the frame it asks for. Another client's commit drains this ring
     // with no rendezvous, so the fence is needed. See nifeos/record:notes/memory-ordering.md.
@@ -243,7 +243,7 @@ fn direct_send(buf: &[u8], n: &mut usize) {
     *n = 0;
 }
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 fn start(arg0: u64, _arg1: u64, _arg2: u64) -> ! {
     // A direct grant's device handoff record names the mode as its role.

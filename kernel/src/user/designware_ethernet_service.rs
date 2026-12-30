@@ -40,6 +40,7 @@ use contract::device::bring_up::Inputs;
 use contract::device::network_interface_controller::StationMacAddress;
 use contract::device::{layout, registers};
 use ethernet_link_state::Up;
+use memory_address_kinds::PhysicalMemoryAddress;
 
 use super::*;
 use crate::capability_object::{
@@ -271,42 +272,40 @@ fn bring_up_port(
     Ok((
         Handoff {
             station_address,
-            data_plane_physical_address: region,
+            data_plane_physical_address: region.get(),
         },
         account.link,
     ))
 }
 
 /// The DMA region: allocated on the first call, the same region on every later one.
-fn region() -> Result<u64, Error> {
+fn region() -> Result<PhysicalMemoryAddress, Error> {
     let base = REGION.load(Ordering::Acquire);
     if base != 0 {
-        return Ok(base);
+        return Ok(PhysicalMemoryAddress::new(base));
     }
     let base =
         crate::memory::alloc_contiguous_zeroed(layout::DIRECT_MEMORY_ACCESS_REGION_PAGES as usize)
             .ok_or(Error::NoRegion)?
-            .physical_address()
-            .get();
-    REGION.store(base, Ordering::Release);
+            .physical_address();
+    REGION.store(base.get(), Ordering::Release);
     Ok(base)
 }
 
 /// The control process's extra stack: allocated on the first call, the same frames on every
 /// later one, which is sound because [`start_net_server`] refuses while the last one lives.
-fn control_stack() -> Result<[u64; CONTROL_EXTRA_STACK_PAGES], Error> {
-    let mut frames = [0u64; CONTROL_EXTRA_STACK_PAGES];
+fn control_stack() -> Result<[PhysicalMemoryAddress; CONTROL_EXTRA_STACK_PAGES], Error> {
+    let mut frames = [PhysicalMemoryAddress::new(0); CONTROL_EXTRA_STACK_PAGES];
     for (frame, kept) in frames.iter_mut().zip(&CONTROL_STACK) {
         *frame = match kept.load(Ordering::Acquire) {
             0 => {
                 let fresh = crate::memory::alloc_zeroed()
                     .ok_or(Error::NoRegion)?
-                    .physical_address()
-                    .get();
-                kept.store(fresh, Ordering::Release);
+                    .physical_address();
+                kept.store(fresh.get(), Ordering::Release);
                 fresh
             }
-            known => known,
+            known => PhysicalMemoryAddress::new(known),
         };
     }
     Ok(frames)
@@ -320,12 +319,12 @@ const CONTROL_MAPS: usize = CONTROL_REGISTER_PAGES as usize + 1 + PLANE + CONTRO
 fn control_maps(
     base: u64,
     syscon_page: u64,
-    region: u64,
-    stack: &[u64; CONTROL_EXTRA_STACK_PAGES],
+    region: PhysicalMemoryAddress,
+    stack: &[PhysicalMemoryAddress; CONTROL_EXTRA_STACK_PAGES],
 ) -> [Mapping; CONTROL_MAPS] {
     let mut maps = [Mapping {
         va: 0,
-        phys: 0,
+        phys: PhysicalMemoryAddress::new(0),
         flags: Flags::user_data(),
     }; CONTROL_MAPS];
     // Device-typed, because a cached or reordered register write is one the controller never sees.
@@ -336,14 +335,14 @@ fn control_maps(
     {
         *m = Mapping {
             va: CONTROL_REGISTER_VIRTUAL_ADDRESS + page as u64 * FRAME_BYTES,
-            phys: base + page as u64 * FRAME_BYTES,
+            phys: PhysicalMemoryAddress::new(base + page as u64 * FRAME_BYTES),
             flags: Flags::user_device(),
         };
     }
     let syscon_at = CONTROL_REGISTER_PAGES as usize;
     maps[syscon_at] = Mapping {
         va: ALWAYS_ON_SYSTEM_CONTROLLER_VIRTUAL_ADDRESS,
-        phys: syscon_page,
+        phys: PhysicalMemoryAddress::new(syscon_page),
         flags: Flags::user_device(),
     };
     super::fs_service::map_channel(
@@ -369,10 +368,10 @@ fn start_control(
     e: &crate::memory::Jh7110Ethernet,
     index: usize,
     base: u64,
-    region: u64,
+    region: PhysicalMemoryAddress,
     inputs: Inputs,
 ) -> Result<(ControlReport, Result<bool, BringUpRefusal>), Error> {
-    let [arg0, arg1, arg2] = contract::control_spawn_words(region, &inputs, index as u8)
+    let [arg0, arg1, arg2] = contract::control_spawn_words(region.get(), &inputs, index as u8)
         .ok_or(Error::SettingsUnrepresentable)?;
     let image =
         crate::user::program("designware_ethernet_control").ok_or(Error::NoControlProgram)?;
@@ -541,20 +540,20 @@ const SERVER_MAPS: usize = PLANE + 1 + NET_SERVER_STACK_PAGES as usize;
 /// Name: provisional (the lane of milestone 1183 (a receive window that does not cap TCP below the
 /// link rate), 2026-11-28 UTC).
 fn server_maps(
-    plane: u64,
+    plane: PhysicalMemoryAddress,
     dma_page: u64,
-    stack: &[u64; NET_SERVER_STACK_PAGES as usize],
+    stack: &[PhysicalMemoryAddress; NET_SERVER_STACK_PAGES as usize],
 ) -> [Mapping; SERVER_MAPS] {
     let mut maps = [Mapping {
         va: 0,
-        phys: 0,
+        phys: PhysicalMemoryAddress::new(0),
         flags: Flags::user_data(),
     }; SERVER_MAPS];
     super::fs_service::map_channel(&mut maps[..PLANE], DATA_PLANE_VIRTUAL_ADDRESS, plane, PLANE);
     // Device-typed, because a cached or reordered tail write is a frame the device never hears of.
     maps[PLANE] = Mapping {
         va: DIRECT_MEMORY_ACCESS_REGISTER_PAGE_VIRTUAL_ADDRESS,
-        phys: dma_page,
+        phys: PhysicalMemoryAddress::new(dma_page),
         flags: Flags::user_device(),
     };
     for (k, &phys) in stack.iter().enumerate() {
@@ -582,13 +581,12 @@ fn spawn_server(image: &'static [u8], listen_grant: u64, found: Found) -> Wiring
     let stack_region = crate::memory_region::create(NET_SERVER_STACK_PAGES)
         .expect("no stack region for net_stack");
 
-    let plane = found.handoff.data_plane_physical_address;
+    let plane = PhysicalMemoryAddress::new(found.handoff.data_plane_physical_address);
     let dma_page = found.dma_page;
-    let mut stack_frames = [0u64; NET_SERVER_STACK_PAGES as usize];
+    let mut stack_frames = [PhysicalMemoryAddress::new(0); NET_SERVER_STACK_PAGES as usize];
     for frame in &mut stack_frames {
-        *frame = crate::memory_region::retype_page(stack_region)
-            .expect("no frame for the net stack")
-            .get();
+        *frame =
+            crate::memory_region::retype_page(stack_region).expect("no frame for the net stack");
     }
 
     let tid = crate::sched::spawn(move || {

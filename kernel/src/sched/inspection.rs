@@ -5,6 +5,8 @@
 //! Name: provisional (milestone 840's lane, 2026-10-11 UTC; §271 (the scheduler file splits into
 //! submodules of `sched`)).
 
+use memory_address_kinds::PhysicalMemoryAddress;
+
 use super::*;
 #[cfg(feature = "system_tests")]
 use crate::capability_object::Object;
@@ -139,6 +141,142 @@ pub fn current() -> ThreadId {
     current_thread_id()
 }
 
+/// **Record the entry and stack pointer of the thread entering EL0**, for the coverage dump at the
+/// end of the boot. Name provisional.
+///
+/// Name: provisional, minted 2026-12-27 (UTC) by lane/5360-el0-program-coverage.
+#[cfg(feature = "coverage")]
+pub(crate) fn record_current_entry(entry: u64, user_sp: u64) {
+    let mut guard = IPC_TABLES.lock();
+    let Some(sched) = guard.as_mut() else {
+        return;
+    };
+    let Some(thread) = sched.threads.get_mut(current_thread_id()) else {
+        return;
+    };
+    thread.entry = (
+        memory_address_kinds::VirtualCpuAddress::new(entry),
+        memory_address_kinds::VirtualCpuAddress::new(user_sp),
+    );
+}
+
+/// **One live instrumented program to dump at the end of the boot.**
+///
+/// Name: provisional, minted 2026-12-27 (UTC) by lane/5360-el0-program-coverage.
+#[cfg(feature = "coverage")]
+pub(crate) struct ProgramDumpTarget {
+    /// The registry name of the space to enter.
+    pub space: u64,
+    /// The program's entry address.
+    pub entry: u64,
+    /// The program's user stack pointer.
+    pub stack: u64,
+    /// The process id for a process, or the thread id for a single-thread program.
+    pub id: u64,
+    /// The thread whose slot named this target.
+    pub thread: ThreadId,
+    /// The process this target is a member of, or `None` for a single-thread program.
+    pub process: Option<ProcessId>,
+}
+
+#[cfg(feature = "coverage")]
+fn thread_is_active(thread: &Thread) -> bool {
+    matches!(
+        thread.handshake.state,
+        State::Ready | State::Running | State::Blocked
+    )
+}
+
+/// **The next live program target at slot `from` or later**, so the dump walks the thread table
+/// once. Name provisional.
+///
+/// Name: provisional, minted 2026-12-27 (UTC) by lane/5360-el0-program-coverage.
+#[cfg(feature = "coverage")]
+pub(crate) fn next_program_dump_target(from: usize) -> Option<(usize, ProgramDumpTarget)> {
+    let guard = IPC_TABLES.lock();
+    let sched = guard.as_ref()?;
+    for (slot, thread) in sched.threads.iter_from(from) {
+        if !thread_is_active(thread) {
+            continue;
+        }
+        let Some(bound) = thread.space else {
+            continue;
+        };
+        match thread.process {
+            None => {
+                if thread.entry.0.get() == 0 {
+                    continue;
+                }
+                return Some((
+                    slot,
+                    ProgramDumpTarget {
+                        space: bound.name(),
+                        entry: thread.entry.0.get(),
+                        stack: thread.entry.1.get(),
+                        id: thread.id,
+                        thread: thread.id,
+                        process: None,
+                    },
+                ));
+            }
+            Some(pid) => {
+                let Some((entry, stack)) = super::process::first_entry_of(sched, pid) else {
+                    continue;
+                };
+                let earlier_member = sched
+                    .threads
+                    .iter_from(0)
+                    .take_while(|(earlier, _)| *earlier < slot)
+                    .any(|(_, other)| other.process == Some(pid) && thread_is_active(other));
+                if earlier_member {
+                    continue;
+                }
+                return Some((
+                    slot,
+                    ProgramDumpTarget {
+                        space: bound.name(),
+                        entry,
+                        stack,
+                        id: pid,
+                        thread: thread.id,
+                        process: Some(pid),
+                    },
+                ));
+            }
+        }
+    }
+    None
+}
+
+/// **The next active member of `pid` at slot `from` or later.** Name provisional.
+///
+/// Name: provisional, minted 2026-12-27 (UTC) by lane/5360-el0-program-coverage.
+#[cfg(feature = "coverage")]
+pub(crate) fn next_process_member(pid: ProcessId, from: usize) -> Option<(usize, ThreadId)> {
+    let guard = IPC_TABLES.lock();
+    let sched = guard.as_ref()?;
+    sched
+        .threads
+        .iter_from(from)
+        .find(|(_, thread)| thread.process == Some(pid) && thread_is_active(thread))
+        .map(|(slot, thread)| (slot, thread.id))
+}
+
+/// **Whether thread `tid` is gone or has ended.** Name provisional.
+///
+/// Name: provisional, minted 2026-12-27 (UTC) by lane/5360-el0-program-coverage.
+#[cfg(feature = "coverage")]
+pub(crate) fn thread_has_finished(tid: ThreadId) -> bool {
+    let guard = IPC_TABLES.lock();
+    let Some(sched) = guard.as_ref() else {
+        return true;
+    };
+    match sched.threads.get(tid) {
+        None => true,
+        Some(thread) => matches!(thread.handshake.state, State::Finished | State::Dead),
+    }
+}
+
 /// The user PC recorded in `tid`'s trap frame, at the top of its kernel stack: [`dump_threads`]'s
 /// lookup, for a test (milestone 71 (the thread-start fault)). `None` if the name does not resolve
 /// or the thread has no kernel stack. A zero means nothing wrote a frame where the trap path will
@@ -221,10 +359,10 @@ pub fn thread_space_root(tid: ThreadId) -> Option<memory_address_kinds::Physical
 /// milestone 779, provisional name). The confined fuzzer admits an object it was not granted only
 /// when this page lies in a region the fuzzers were given, the test `reap_region_objects` applies.
 #[cfg(feature = "system_tests")]
-pub fn object_page(object: &Object) -> Option<u64> {
+pub fn object_page(object: &Object) -> Option<PhysicalMemoryAddress> {
     // The user-space registry's lock before `IPC_TABLES`, never nested.
     if let Object::AddressSpace(name) = *object {
-        return crate::user::user_address_space_root(name).map(|root| root.get());
+        return crate::user::user_address_space_root(name);
     }
     let guard = IPC_TABLES.lock();
     let sched = guard.as_ref()?;
@@ -232,24 +370,23 @@ pub fn object_page(object: &Object) -> Option<u64> {
         Object::Rendezvous(id, _) => sched
             .rendezvous_table
             .get(rendezvous_entry(id))
-            .map(|entry| entry.address()),
+            .map(|entry| PhysicalMemoryAddress::new(entry.address())),
         Object::Notification(id) => sched
             .notification_table
             .get(notification_entry(id))
-            .map(|entry| entry.address()),
+            .map(|entry| PhysicalMemoryAddress::new(entry.address())),
         Object::Timer(id) => sched
             .timer_table
             .get(timer_entry(id))
-            .map(|entry| entry.address()),
+            .map(|entry| PhysicalMemoryAddress::new(entry.address())),
         Object::Process(pid) => sched
             .processes
             .get(process_entry(pid))
-            .map(|entry| entry.address()),
+            .map(|entry| PhysicalMemoryAddress::new(entry.address())),
         Object::ThreadControlBlock(tid) => sched.threads.get(tid).map(|t| {
             crate::arch::mmu::virt_to_phys(memory_address_kinds::VirtualCpuAddress::new(
                 t as *const Thread as u64,
             ))
-            .get()
         }),
         _ => None,
     }
@@ -579,7 +716,10 @@ fn dump_rendezvous_of(sched: &IpcTables) {
     for (name, entry) in sched.rendezvous_table.iter() {
         let phys = entry.address();
         // SAFETY: a live rendezvous page, direct-mapped, under IPC_TABLES.
-        let ep = unsafe { &*(crate::arch::mmu::phys_to_virt(phys) as *const Rendezvous) };
+        let ep = unsafe {
+            &*(crate::arch::mmu::phys_to_virt(PhysicalMemoryAddress::new(phys)).get()
+                as *const Rendezvous)
+        };
         dump_rendezvous(name.to_bits(), ep);
     }
 }
@@ -589,7 +729,10 @@ fn dump_notifications_of(sched: &IpcTables) {
     for (name, entry) in sched.notification_table.iter() {
         let phys = entry.address();
         // SAFETY: a live notification page, direct-mapped, under IPC_TABLES.
-        let n = unsafe { &*(crate::arch::mmu::phys_to_virt(phys) as *const NotificationPage) };
+        let n = unsafe {
+            &*(crate::arch::mmu::phys_to_virt(PhysicalMemoryAddress::new(phys)).get()
+                as *const NotificationPage)
+        };
         dump_notification(name.to_bits(), n);
     }
 }

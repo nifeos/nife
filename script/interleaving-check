@@ -16,7 +16,7 @@
 # acquire that should have been an acquire-release passes script/test, the CPU matrix and every CI
 # leg, then fails on real silicon at a rate and a location that will not reproduce under emulation.
 # Kani proves single-threaded properties and says so (nifeos/record:notes/verification.md); Miri checks aliasing,
-# not orderings; the HVF leg runs real orderings but samples them. Loom searches them.
+# not orderings; Loom searches orderings that no other check here searches.
 #
 # **What it covers**: `crates/work_steal_slot` (renamed from `steal_request` 2026-08-23; the
 # work-steal handshake, the pilot and the kernel's one lock-free cross-core protocol),
@@ -51,8 +51,8 @@
 # the standard met without anyone having to remember to break the code by hand.
 #
 # **Loom models C11, not ARM and not RISC-V.** It narrows the gap rather than closing it: a bug it
-# finds is real, and a clean run is not a proof about the silicon. Milestone 81's HVF leg is the
-# complementary evidence. The note says this at more length; it is the caveat to repeat.
+# finds is real, and a clean run is not a proof about the silicon. The note says this at more
+# length; it is the caveat to repeat.
 #
 # Not in script/test and not in script/ci-build's table, on purpose, for the same reason as
 # script/undefined-behavior-check: this searches a state space where the host tests check a value.

@@ -1,0 +1,30 @@
+Falsifies `system_tests::user::non_volatile_memory_express_tests::a_client_held_to_the_data_partition_reaches_nothing_else`.
+
+Architecture: aarch64
+
+The defect: the translation helper ignores its limit and hands the request's block number to the
+device unchanged. A client badged `DATA_PARTITION_BADGE` still learns the partition's size and
+still stages in window 0, but its block 0 is the disk's block 0, the partition table, and every
+request past the partition reaches the disk.
+
+The test needs an NVMe controller attached, which `cargo xtask test` does on every test leg
+(`NIFE_NVME`), so this replays with no extra setup.
+
+Expected to fail: "badged READ 0 did not return device block 256", the first read comparison.
+
+diff --git a/components/src/non_volatile_memory_express_data_plane.rs b/components/src/non_volatile_memory_express_data_plane.rs
+--- a/components/src/non_volatile_memory_express_data_plane.rs
++++ b/components/src/non_volatile_memory_express_data_plane.rs
+@@ -484,10 +484,8 @@ fn placed(limit: Option<Window>, block: u64, count: usize) -> Option<u64> {
+ /// Where `count` blocks from `block` start on the device under `limit`, or `block` itself with no
+ /// limit. `None` when the request is outside the limit.
+ fn placed(limit: Option<Window>, block: u64, count: usize) -> Option<u64> {
+-    match limit {
+-        Some(window) => window.translate_to_block(block, count as u64),
+-        None => Some(block),
+-    }
++    let _ = (limit, count);
++    Some(block)
+ }
+ 
+ /// `count` contiguous blocks, one command each. See this module's `BUGS` for why it is not one

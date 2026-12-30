@@ -22,7 +22,7 @@
 use core::sync::atomic::{AtomicU64, Ordering};
 
 use e1000e_ethernet::{layout, registers};
-use memory_address_kinds::VirtualDeviceAddress;
+use memory_address_kinds::{PhysicalMemoryAddress, VirtualDeviceAddress};
 
 use crate::arch::mmu;
 
@@ -186,7 +186,11 @@ impl core::ops::Add for FrameCounts {
 /// Name: provisional, minted 2026-11-09 (UTC) by lane/i219-cabled-run.
 pub fn frame_counts() -> Option<FrameCounts> {
     let bar0 = BRING_UP_BAR0.load(Ordering::Acquire);
-    (bar0 != 0).then(|| read_frame_counts(&Controller(mmu::phys_to_virt(bar0))))
+    (bar0 != 0).then(|| {
+        read_frame_counts(&Controller(
+            mmu::phys_to_virt(PhysicalMemoryAddress::new(bar0)).get(),
+        ))
+    })
 }
 
 /// The receive control, receive delay timer, receive absolute delay timer, receive descriptor
@@ -202,7 +206,9 @@ pub fn receive_timing_registers() -> Option<[u32; 6]> {
     const RECEIVE_DELAY_TIMER: u32 = 0x2820;
     const RECEIVE_ABSOLUTE_DELAY_TIMER: u32 = 0x282c;
     let bar0 = BRING_UP_BAR0.load(Ordering::Acquire);
-    let c = Controller(mmu::phys_to_virt((bar0 != 0).then_some(bar0)?));
+    let c = Controller(
+        mmu::phys_to_virt(PhysicalMemoryAddress::new((bar0 != 0).then_some(bar0)?)).get(),
+    );
     Some([
         c.r(registers::RECEIVE_CONTROL_REGISTER),
         c.r(RECEIVE_DELAY_TIMER),
@@ -223,7 +229,12 @@ pub(crate) fn probe_read(offset: u32) -> Option<u32> {
             || offset == registers::INTERRUPT_SET_MASK_REGISTER
     );
     let bar0 = BRING_UP_BAR0.load(Ordering::Acquire);
-    Some(Controller(mmu::phys_to_virt((bar0 != 0).then_some(bar0)?)).r(offset))
+    Some(
+        Controller(
+            mmu::phys_to_virt(PhysicalMemoryAddress::new((bar0 != 0).then_some(bar0)?)).get(),
+        )
+        .r(offset),
+    )
 }
 
 /// Write one interrupt register of the controller [`bring_up`] last brought up, for the interrupt
@@ -240,7 +251,7 @@ pub(crate) fn probe_write(offset: u32, value: u32) -> bool {
     if bar0 == 0 {
         return false;
     }
-    Controller(mmu::phys_to_virt(bar0)).w(offset, value);
+    Controller(mmu::phys_to_virt(PhysicalMemoryAddress::new(bar0)).get()).w(offset, value);
     true
 }
 
@@ -262,7 +273,7 @@ pub fn bring_up() -> Result<Found, Absent> {
     let (dev, admission) = admitted_device()?;
     let refused = |why| Absent::Refused { rid: dev.rid, why };
     let region = region_for(dev.rid).map_err(|e| refused(Error::Unconfined(e)))?;
-    let c = Controller(mmu::phys_to_virt(dev.bar0));
+    let c = Controller(mmu::phys_to_virt(PhysicalMemoryAddress::new(dev.bar0)).get());
     let pch =
         ::e1000e_ethernet::platform_controller_hub::is_platform_controller_hub_device(dev.device);
     let mut hw = Bar { c: &c, dev: &dev };
@@ -556,7 +567,7 @@ fn zero(region: u64) {
     // a new wiring while the previous process lives, so no process has it mapped.
     unsafe {
         core::ptr::write_bytes(
-            mmu::phys_to_virt(region) as *mut u8,
+            mmu::phys_to_virt(PhysicalMemoryAddress::new(region)).get() as *mut u8,
             0,
             layout::DIRECT_MEMORY_ACCESS_REGION_BYTES as usize,
         );
@@ -607,7 +618,7 @@ impl Region {
     /// `offset`'s byte in the direct map, `length` bytes of it inside the region.
     fn at(&self, offset: u64, length: usize) -> u64 {
         assert!(offset + length as u64 <= layout::DIRECT_MEMORY_ACCESS_REGION_BYTES);
-        mmu::phys_to_virt(self.0 + offset)
+        mmu::phys_to_virt(PhysicalMemoryAddress::new(self.0 + offset)).get()
     }
 }
 

@@ -88,7 +88,7 @@ pub const RPT_CRED_FAILED: u64 = 4;
 /// `AlreadyExists`: the one `MKDIR` failure this process does not treat as a refusal.
 const EEXIST: i64 = Code::AlreadyExists.word();
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 fn start(id_len: u64, secret_len: u64, _a2: u64) -> ! {
     // SAFETY: forwarded from REQ_WINDOW's own contract; staged by the caller with the identity and

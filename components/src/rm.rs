@@ -447,7 +447,7 @@ moho_abi::carry_interfaces!(&[
     },
 ]);
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 fn start(spec: u64, name_lo: u64, name_hi: u64) -> ! {
     // The options ride in the spec word's mask field, the same field a caretaker's rights ride in:

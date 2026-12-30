@@ -217,12 +217,13 @@ pub(crate) const fn direct_map_window() -> (u64, u64) {
 /// an image frame is unmapped and a read through it faults. Nor for `pa` at or above
 /// [`DIRECT_MAP_BYTES`], which the map does not reach.
 #[inline(always)]
-pub fn phys_to_virt(pa: u64) -> u64 {
+pub fn phys_to_virt(pa: PhysicalMemoryAddress) -> VirtualCpuAddress {
+    let pa = pa.get();
     debug_assert!(
         pa <= DIRECT_MAP_BYTES,
         "phys_to_virt({pa:#x}) lies past the direct map's end"
     );
-    pa + direct_map_base()
+    VirtualCpuAddress::new(pa + direct_map_base())
 }
 
 /// **Whether the direct map reaches the physical range `lo..hi`.** When it does not, this prints
@@ -334,7 +335,7 @@ pub(crate) const PCI_ECAM_BUSES: u16 = 1;
 
 /// A page table at physical address `pa`, reached through the direct map.
 pub fn phys_to_ptr(pa: PhysicalMemoryAddress) -> *mut page_tables::PageTable {
-    phys_to_virt(pa.get()) as *mut page_tables::PageTable
+    phys_to_virt(pa).get() as *mut page_tables::PageTable
 }
 
 #[cfg(test)]
@@ -360,9 +361,12 @@ mod tests {
             base + DIRECT_MAP_BYTES <= window_end,
             "the map from {base:#x} runs past the window's end {window_end:#x}"
         );
-        assert_eq!(phys_to_virt(0x1000), base + 0x1000);
         assert_eq!(
-            virt_to_phys(VirtualCpuAddress::new(phys_to_virt(0x1000))),
+            phys_to_virt(PhysicalMemoryAddress::new(0x1000)).get(),
+            base + 0x1000
+        );
+        assert_eq!(
+            virt_to_phys(phys_to_virt(PhysicalMemoryAddress::new(0x1000))),
             PhysicalMemoryAddress::new(0x1000)
         );
         assert_eq!(
@@ -381,7 +385,12 @@ mod tests {
         let first_drawn = (direct_map_base() >> 39) & 0x1ff;
         // SAFETY: `root` is the fine kernel table `initialize` built, one page of 512 entries,
         // and the direct map reaches it, as it reaches every table frame.
-        let entries = unsafe { core::slice::from_raw_parts(phys_to_virt(root) as *const u64, 512) };
+        let entries = unsafe {
+            core::slice::from_raw_parts(
+                phys_to_virt(PhysicalMemoryAddress::new(root)).get() as *const u64,
+                512,
+            )
+        };
         for slot in 256..512u64 {
             let present = entries[slot as usize] & 1 != 0;
             let named = slot == THREAD_STACK_AREA >> 39 & 0x1ff

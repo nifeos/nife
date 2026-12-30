@@ -44,7 +44,7 @@ const CHILDFAULT: u64 = 4; // READ|GRANT: so each instance is born supervised
 // From SUB_SERVER_PASSED_SLOT on: the capabilities passed for our program, in the plan's order.
 // OWN_ADDRESS_SPACE_SLOT, WRITE, only when our program has a reset: our own address space.
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 /// `index` is our program's place in the plan `root_supervisor` copied in at
 /// `PLAN_VIRTUAL_ADDRESS`; its image is at `IMAGES_VIRTUAL_ADDRESS`.

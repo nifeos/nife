@@ -1,9 +1,11 @@
 use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
+use memory_address_kinds::PhysicalMemoryAddress;
+
 use super::*;
 use crate::capability_object::{
     Capability, Rights, memory_region_lending_capability, page_frame_capability,
-    rendezvous_capability,
+    rendezvous_capability, rendezvous_capability_badged,
 };
 use crate::sched::RendezvousId;
 
@@ -30,10 +32,10 @@ const LINE_VA: u64 = moho_abi::layout::PAIR_PAGES
 /// suite keeps, which is why this is still near the 128 the boot once granted and not the boot's
 /// `spawn_protocol::SHELL_BUDGET_PAGES`.
 ///
-/// The pipeline and redirection roles use 144 (128 plus 16): the shell's heap and exit endpoint,
-/// the pipe region and two held 60-page stage regions need about 138 to 140 pages, and 144 holds
-/// them. The timing role holds at most one native job and keeps its 128.
-const SH_BUDGET_PAGES: u64 = 144;
+/// The pipeline and redirection roles use 208 (128 plus 80): the shell's heap and exit endpoint,
+/// the pipe region, a fed line's relay and two held 60-page stage regions need about 202 to 204
+/// pages, and 208 holds them. The timing role holds at most one native job and keeps its 128.
+const SH_BUDGET_PAGES: u64 = 208;
 
 /// The budget [`ROLE_TIMING`] creates: it holds at most one native job, so it keeps 128.
 const TIMING_BUDGET_PAGES: u64 = 128;
@@ -50,7 +52,7 @@ pub struct Wiring {
     /// The terminal rendezvous the shell `CALL`s. The test serves it.
     pub term: RendezvousId,
     /// Where the shell's printed bytes land, so the test can read them out.
-    pub out_phys: u64,
+    pub out_phys: PhysicalMemoryAddress,
 }
 
 /// The collected transcript. A static because the terminal service and the assertions are the
@@ -115,7 +117,7 @@ pub fn start() -> Option<Wiring> {
 /// mapping, so the shell answers without touching the address a clock would be at). `READ` and no
 /// `GRANT`, as the progenitor hands it: a witness with wider rights than the boot wiring would be
 /// proving something about a shell nobody runs.
-pub fn start_timing(clock: Option<u64>) -> Option<Wiring> {
+pub fn start_timing(clock: Option<PhysicalMemoryAddress>) -> Option<Wiring> {
     start_with(ROLE_TIMING, 0, None, clock)
 }
 
@@ -142,7 +144,10 @@ const SH_CLOCK_VA: u64 = moho_abi::layout::PAIR_PAGES
 ///
 /// `dir` is `(the narrowed directory rendezvous, the physical frame it shares with the FS server)`,
 /// which is what `fs_service::narrow_dir` hands back.
-pub fn start_redirecting(dir: (RendezvousId, u64), rights: u64) -> Option<Wiring> {
+pub fn start_redirecting(
+    dir: (RendezvousId, PhysicalMemoryAddress),
+    rights: u64,
+) -> Option<Wiring> {
     start_with(ROLE_REDIRECT, rights, Some(dir), None)
 }
 
@@ -161,8 +166,8 @@ const FS_VA: u64 = moho_abi::layout::PAIR_PAGES
 fn start_with(
     role: u64,
     arg: u64,
-    dir: Option<(RendezvousId, u64)>,
-    clock: Option<u64>,
+    dir: Option<(RendezvousId, PhysicalMemoryAddress)>,
+    clock: Option<PhysicalMemoryAddress>,
 ) -> Option<Wiring> {
     let Some(image) = program("swish") else {
         crate::println!("start_with: no swish in the archive");
@@ -197,8 +202,7 @@ fn start_with(
             return None;
         }
     }
-    .physical_address()
-    .get();
+    .physical_address();
     let line_phys = match crate::memory::alloc_zeroed() {
         Some(f) => f,
         None => {
@@ -206,8 +210,7 @@ fn start_with(
             return None;
         }
     }
-    .physical_address()
-    .get();
+    .physical_address();
     WRITTEN.store(0, Ordering::SeqCst);
     SCRIPT_RUNNING.store(true, Ordering::Release);
     if crate::sched::spawn(watch_for_a_killed_stage).is_none() {
@@ -260,10 +263,10 @@ fn start_with(
 /// The shell's mappings: its output and line pages, its extra stack, then the FS page and the
 /// clock page when this wiring has them. Returns the array and how many entries are in use.
 fn shell_mappings(
-    out_phys: u64,
-    line_phys: u64,
-    dir: Option<(RendezvousId, u64)>,
-    clock: Option<u64>,
+    out_phys: PhysicalMemoryAddress,
+    line_phys: PhysicalMemoryAddress,
+    dir: Option<(RendezvousId, PhysicalMemoryAddress)>,
+    clock: Option<PhysicalMemoryAddress>,
 ) -> ([Mapping; 4 + SHELL_EXTRA_STACK], usize) {
     // The extra stack goes in as ordinary mappings below the one `run` maps, which is the
     // shape `spawn_fs_client` uses and for the same measured reason: a shell carries a path
@@ -282,8 +285,7 @@ fn shell_mappings(
         m.va = USER_STACK_VA - (k as u64 + 1) * FRAME_BYTES;
         m.phys = crate::memory::alloc()
             .expect("no frame for the shell's stack")
-            .physical_address()
-            .get();
+            .physical_address();
         m.flags = Flags::user_data();
     }
     // The optional pages last, so a shell wired without either maps exactly what it did before
@@ -318,8 +320,8 @@ fn shell_grants(
     spawn_ep: RendezvousId,
     result: RendezvousId,
     budget: u64,
-    dir: Option<(RendezvousId, u64)>,
-    clock: Option<u64>,
+    dir: Option<(RendezvousId, PhysicalMemoryAddress)>,
+    clock: Option<PhysicalMemoryAddress>,
 ) -> ([Capability; 6], usize, u64) {
     // Filled in the order the shell's own constants name, because a `Spawn` fills a capability
     // table from zero: slot 0 the terminal, 1 the spawn channel, 2 the result channel, 3 the
@@ -371,7 +373,7 @@ pub fn transcript(w: &Wiring, sentinel: &[u8], out: &mut [u8]) -> usize {
                 // through the direct map; `n` is bounded by the page and by the buffer.
                 buf[at + i] = unsafe {
                     core::ptr::read_volatile(
-                        (mmu::phys_to_virt(w.out_phys) + i as u64) as *const u8,
+                        (mmu::phys_to_virt(w.out_phys).get() + i as u64) as *const u8,
                     )
                 };
             }
@@ -451,7 +453,10 @@ pub fn counts(said: &[u8]) -> (u64, u64, u64) {
 /// delegated capabilities.
 ///
 /// The operators add only this: receive a rendezvous, and put it where the result rendezvous would
-/// have gone. Nothing decides what is behind it, because nothing here can find out. Not
+/// have gone. Nothing decides what is behind it, because nothing here can find out. A declared
+/// second stream is received with its badge and placed at `moho_abi::grant::DIAGNOSTICS_SLOT` by
+/// `grant_at`, and a held job with no sink gets a badged copy of its exit endpoint under its own
+/// label on slot 0, so a relay's READY reaches the shell with the relay's badge. Not
 /// implemented: a directory grant (`Wiring::directory_grant`, milestone 31 (a capability shell:
 /// designation is authorization) phase 3), whose two data messages and grant page this stub does
 /// not drain, so a line setting that bit would desync the count of delegated capabilities;
@@ -482,34 +487,23 @@ fn spawn_service_stub(spawn_ep: RendezvousId, result: RendezvousId) -> ! {
         let held_exit = wiring.held.then(|| take_held(spawn_ep)).flatten();
         let label = NEXT_LABEL.fetch_add(1, Ordering::Relaxed);
         let sink = if wiring.sink {
-            take_rendezvous(spawn_ep).map(|(id, _)| id)
+            take_rendezvous(spawn_ep)
         } else {
             None
         };
         let source = if wiring.source {
-            take_rendezvous(spawn_ep).map(|(id, _)| id)
+            take_rendezvous(spawn_ep)
         } else {
             None
         };
-        // A declared second stream is received and closed on the child's behalf (DECISIONS §67 (a
-        // program's second stream is a declaration, not a number)): a
-        // `Spawn` fills from zero and cannot name slot eight, so `date` here finds an empty
-        // diagnostic slot and reports in-band. This is the fallback path; the real one is
-        // `script/swish-check`, running `user/src/system_initializer.rs`. Receiving keeps the two
-        // sides in lockstep, and closing stops the shell waiting for an end-of-stream. The close
-        // runs on its own thread: the shell drains diagnostics only after every stage is spawned,
-        // so a blocking send here would deadlock against the next stage's request.
-        if wiring.diagnostics
-            && let Some((ep, badge)) = take_rendezvous(spawn_ep)
-        {
-            crate::sched::spawn(move || {
-                crate::sched::ipc_send_badged(
-                    ep,
-                    [moho_abi::byte_sink::end_of_stream(), 0, 0],
-                    badge,
-                );
-            });
-        }
+        // A declared second stream is received with its badge and placed in the child at
+        // `DIAGNOSTICS_SLOT` by its own thread's `grant_at`, since a `Spawn` fills from zero and
+        // cannot name slot eight. Receiving keeps the two sides in lockstep.
+        let diagnostics = if wiring.diagnostics {
+            take_rendezvous(spawn_ep)
+        } else {
+            None
+        };
         // A `--mem` grant is received and dropped: no stage of the pipeline script asks for
         // one, and receiving it anyway is what keeps the two sides in lockstep if one ever
         // does. `user/src/system_initializer.rs` is where a budget actually reaches a child.
@@ -521,9 +515,6 @@ fn spawn_service_stub(spawn_ep: RendezvousId, result: RendezvousId) -> ! {
         let image = prog.and_then(|p| program(p.name()));
         let started = match image {
             Some(image) => {
-                // Slot 0 is the output: the result rendezvous, or the sink the shell delegated.
-                // Slot 1 is the input source when there is one. That is the whole difference.
-                let out = sink.or(held_exit).unwrap_or(result);
                 // The argument goes in `arg1`, not `arg0`, where both real inits put it
                 // (`thread_control_block_start(tcb, 0, arg, 0, 0)`) and where
                 // `components/src/least_authority_demo.rs` reads it.
@@ -533,33 +524,43 @@ fn spawn_service_stub(spawn_ep: RendezvousId, result: RendezvousId) -> ! {
                     if let Some(exit) = held_exit {
                         crate::sched::supervise_current_thread(exit, label);
                     }
-                    match source {
-                        Some(src) => run(
-                            image,
-                            Spawn {
-                                arg0: 0,
-                                arg1: arg,
-                                arg2: 0,
-                                grants: &[
-                                    rendezvous_capability(out, Rights::WRITE),
-                                    rendezvous_capability(src, Rights::READ),
-                                ],
-                                maps: &[],
-                                windows: &[],
-                            },
-                        ),
-                        None => run(
-                            image,
-                            Spawn {
-                                arg0: 0,
-                                arg1: arg,
-                                arg2: 0,
-                                grants: &[rendezvous_capability(out, Rights::WRITE)],
-                                maps: &[],
-                                windows: &[],
-                            },
-                        ),
+                    if let Some((ep, badge)) = diagnostics {
+                        crate::sched::grant_at(
+                            moho_abi::grant::DIAGNOSTICS_SLOT,
+                            endpoint_capability(ep, badge, Rights::WRITE),
+                        )
+                        .expect("the diagnostic slot was already occupied");
                     }
+                    // Slot 0 is the output: the sink the shell delegated, a badged copy of the
+                    // held exit endpoint under this job's label when a held job has no sink, or the
+                    // result rendezvous. Slot 1 is the input source when there is one.
+                    let out = match (sink, held_exit) {
+                        (Some((ep, badge)), _) => endpoint_capability(ep, badge, Rights::WRITE),
+                        (None, Some(exit)) => {
+                            rendezvous_capability_badged(exit, Rights::WRITE, label)
+                        }
+                        (None, None) => rendezvous_capability(result, Rights::WRITE),
+                    };
+                    let mut grants = [out; 2];
+                    let count = if let Some(src) =
+                        source.map(|(ep, badge)| endpoint_capability(ep, badge, Rights::READ))
+                    {
+                        grants[1] = src;
+                        2
+                    } else {
+                        1
+                    };
+                    run(
+                        image,
+                        Spawn {
+                            arg0: 0,
+                            arg1: arg,
+                            arg2: 0,
+                            grants: &grants[..count],
+                            maps: &[],
+                            windows: &[],
+                        },
+                    );
                 })
                 .is_some()
             }
@@ -598,6 +599,19 @@ fn take_held(spawn_ep: RendezvousId) -> Option<RendezvousId> {
     let region = crate::sched::inter_process_communication_receive_capability(spawn_ep);
     let _ = crate::sched::delete_current_capability(region[1]);
     take_rendezvous(spawn_ep).map(|(id, _)| id)
+}
+
+/// **A capability for `ep` with `rights`, carrying `badge` when it is not zero**: the stub's copy
+/// of the real progenitor's badged delegation, for a sink or source the shell delegated and for a
+/// declared second stream placed at `DIAGNOSTICS_SLOT`.
+///
+/// Name: provisional, minted 2026-12-27 (UTC) by lane/5385-swish-feed-relay.
+fn endpoint_capability(ep: RendezvousId, badge: u64, rights: Rights) -> Capability {
+    if badge == 0 {
+        rendezvous_capability(ep, rights)
+    } else {
+        rendezvous_capability_badged(ep, rights, badge)
+    }
 }
 
 /// **A held job's one answer**: the label and then a capability standing in for the thread control

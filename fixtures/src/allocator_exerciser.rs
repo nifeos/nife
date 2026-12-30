@@ -46,7 +46,7 @@ const HEAP_MAXIMUM: u64 = 64 * 4096;
 #[global_allocator]
 static HEAP: memory_region_heap::MemoryRegionHeap = memory_region_heap::MemoryRegionHeap::new();
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 fn start(_x0: u64, _x1: u64, _x2: u64) -> ! {
     // A refused wiring (a misaligned base, a cap under a page) leaves no heap: stop here, legibly.

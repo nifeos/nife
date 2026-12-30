@@ -1,5 +1,6 @@
 use credential_contract::fixture::{ALICE, BOB, CAROL, NONE, WRONG};
 use login_service as ls;
+use memory_address_kinds::PhysicalMemoryAddress;
 use moho_abi::service_error::{Code, Decoded};
 
 use super::*;
@@ -49,14 +50,18 @@ const EEXIST: Decoded = Decoded::Code(Code::AlreadyExists);
 ///
 /// `login` never creates a subtree (§117: provision-time creation, never at login), so this is
 /// what lets `wired`'s instance attenuate `alice` and `bob` at all.
-fn ensure_home_subtree(fs_ep: sched::RendezvousId, fs_page_frame: u64, name: &[u8]) {
+fn ensure_home_subtree(
+    fs_ep: sched::RendezvousId,
+    fs_page_frame: PhysicalMemoryAddress,
+    name: &[u8],
+) {
     // SAFETY: `fs_page_frame` is the file service's own shared page, already wired and idle (no client
     // exists yet at the point `wired` calls this, before the login service or any test client is
     // spawned), so writing into it directly and then calling through `fs_ep` is the same shape
     // `identity_provisioner_service.rs`'s own `provision` uses for its request pages.
     let page = unsafe {
         core::slice::from_raw_parts_mut(
-            mmu::phys_to_virt(fs_page_frame) as *mut u8,
+            mmu::phys_to_virt(fs_page_frame).get() as *mut u8,
             moho_abi::file_system::PAGE_BYTES,
         )
     };

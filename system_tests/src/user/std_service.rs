@@ -1,3 +1,5 @@
+use memory_address_kinds::PhysicalMemoryAddress;
+
 use super::*;
 use crate::capability_object::{
     Rights, memory_region_capability, memory_region_lending_capability, page_frame_capability,
@@ -253,8 +255,8 @@ pub fn start_networked_resolving(
 /// `run` grants in order. The clock and config pages are `READ` only: the whole point of each is
 /// that a reader cannot write it. See `grant_at`.
 fn grant_std_clock_config_entropy(
-    clock_page: u64,
-    config_phys: u64,
+    clock_page: PhysicalMemoryAddress,
+    config_phys: PhysicalMemoryAddress,
     entropy_request: RendezvousId,
 ) {
     crate::sched::grant_at(CLOCK_SLOT, page_frame_capability(clock_page, Rights::READ))
@@ -341,7 +343,7 @@ fn spawn_std(
     unsafe {
         core::ptr::copy_nonoverlapping(
             config_bytes.as_ptr(),
-            mmu::phys_to_virt(config_phys.get()) as *mut u8,
+            mmu::phys_to_virt(config_phys).get() as *mut u8,
             config_bytes.len(),
         );
     }
@@ -349,7 +351,7 @@ fn spawn_std(
     // The clock page and the config page read-only, then the deep stack std needs.
     let mut maps = [Mapping {
         va: 0,
-        phys: 0,
+        phys: PhysicalMemoryAddress::new(0),
         flags: Flags::user_data(),
     }; 2 + EXTRA_STACK_PAGES as usize];
     maps[0] = Mapping {
@@ -359,14 +361,14 @@ fn spawn_std(
     };
     maps[1] = Mapping {
         va: CONFIG_PAGE_STD,
-        phys: config_phys.get(),
+        phys: config_phys,
         flags: Flags::user_read_only_data(), // same shape as the clock page: a READER, never a writer
     };
     for (k, m) in maps[2..].iter_mut().enumerate() {
         // Zeroed by the retype, so the new process starts clean.
         let phys = crate::memory_region::retype_page(region).expect("no frame for the std stack");
         m.va = USER_STACK_VA - (k as u64 + 1) * FRAME_BYTES;
-        m.phys = phys.get();
+        m.phys = phys;
     }
 
     let tid = crate::sched::spawn(move || {
@@ -375,7 +377,7 @@ fn spawn_std(
         // (2 and 3 hold the network when one was given, below).
         // The clock and config pages are `READ` only: the whole point of each is that a reader
         // cannot write it. See `grant_at`.
-        grant_std_clock_config_entropy(clock.page_phys, config_phys.get(), entropy.request);
+        grant_std_clock_config_entropy(clock.page_phys, config_phys, entropy.request);
         // The network, at its named slots, only when the caller gave one. Without it the PAL's
         // every `std::net` call answers `Unsupported`, which is "no ambient network" in one line.
         if let Some(net) = net {

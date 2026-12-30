@@ -1,3 +1,5 @@
+use memory_address_kinds::PhysicalMemoryAddress;
+
 use super::*;
 use crate::capability_object::{Rights, rendezvous_capability};
 use crate::sched::RendezvousId;
@@ -17,7 +19,7 @@ pub struct Wiring {
     pub propose: RendezvousId,
     /// The clock page's physical frame, so a reader can be given a read-only mapping of it
     /// (and so the kernel's own tests can read it through the direct map).
-    pub page_phys: u64,
+    pub page_phys: PhysicalMemoryAddress,
     /// Which RTC the machine turned out to have, one of `driver_process_contract::clock::real_time_clock`.
     pub kind: u64,
 }
@@ -55,8 +57,7 @@ pub fn start(image: &'static [u8]) -> Wiring {
     // Zeroed: a page nobody has published to reads as `State::UNKNOWN`, not as 1970.
     let page_phys = crate::memory::alloc_zeroed()
         .expect("no frame for the clock page")
-        .physical_address()
-        .get();
+        .physical_address();
 
     let report = crate::sched::create_rendezvous();
     let propose = crate::sched::create_rendezvous();
@@ -76,12 +77,12 @@ pub fn start_in(image: &'static [u8], region: u64) -> (Wiring, crate::thread::Th
     let page_phys = crate::memory_region::retype_page(region).expect("no clock page in the region");
     let report = crate::sched::create_rendezvous_from(region).expect("no report endpoint");
     let propose = crate::sched::create_rendezvous_from(region).expect("no propose endpoint");
-    spawn_with(image, page_phys.get(), report, propose)
+    spawn_with(image, page_phys, report, propose)
 }
 
 fn spawn_with(
     image: &'static [u8],
-    page_phys: u64,
+    page_phys: PhysicalMemoryAddress,
     report: RendezvousId,
     propose: RendezvousId,
 ) -> (Wiring, crate::thread::ThreadId) {
@@ -109,13 +110,13 @@ fn spawn_with(
         },
         Mapping {
             va: RTC_VA,
-            phys: 0,
+            phys: PhysicalMemoryAddress::new(0),
             flags: Flags::user_device(),
         },
     ];
     let n_maps = match rtc {
         Some((phys, _, _)) => {
-            maps[1].phys = phys;
+            maps[1].phys = PhysicalMemoryAddress::new(phys);
             2
         }
         None => 1,
@@ -168,7 +169,9 @@ impl Wiring {
     /// way, because they come from the one contract crate.
     pub fn page(&self) -> moho_abi::clock::ClockPage {
         // SAFETY: a frame this module allocated and still owns, named through the direct map.
-        unsafe { moho_abi::clock::ClockPage::new(mmu::phys_to_virt(self.page_phys) as *const _) }
+        unsafe {
+            moho_abi::clock::ClockPage::new(mmu::phys_to_virt(self.page_phys).get() as *const _)
+        }
     }
 
     /// Wall-clock nanoseconds as a reader would compute them: the page's offset plus the

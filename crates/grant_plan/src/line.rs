@@ -79,9 +79,9 @@ pub enum Mode {
 /// counted as output, which is exactly the conflation the second stream exists to end.
 ///
 /// [`None`](Diagnostics::None) is not "the program was silenced". It is **the program declares no
-/// second stream**: `date`, `ps`, `pgrep`, `top`, `uuid`, `free`, `vmstat`, `slabtop` and `reboot`
-/// declare one, and the fixture `faulting_diagnostic` does so for tests. A program declaring none
-/// has its diagnostics ride its one output in-band, as they always did.
+/// second stream**: `date`, `ps`, `pgrep`, `top`, `uuid`, `free`, `vmstat`, `slabtop`, `reboot` and `feed_relay` declare one, as
+/// the fixture `faulting_diagnostic` does for tests. The shell refuses `2>` on a line naming `feed_relay`, whose
+/// second slot is its forwarding endpoint; a program declaring none rides its diagnostics on its output in-band.
 ///
 /// The file variant is large because a file grant's name may be 252 bytes, and a `Box` is not an
 /// option: this crate is `no_std` with no `alloc`, so it stays host-testable. The size is paid where

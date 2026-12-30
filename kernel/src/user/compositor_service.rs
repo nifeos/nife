@@ -2,6 +2,7 @@ use core::sync::atomic::{Ordering, fence};
 
 use compositor::SCENE;
 use driver_process_contract::display;
+use memory_address_kinds::PhysicalMemoryAddress;
 use moho_abi::compositor::{Operation, bare, control_page, input_ring, window_list};
 
 use super::*;
@@ -15,8 +16,11 @@ use crate::sched::{NotificationId, RendezvousId};
 /// sized as `display_service::MAP_BUDGET_PAGES` is: the 683-page screen spans two 2 MiB windows.
 const MAP_BUDGET_PAGES: u64 = 24;
 
-// The compositor's address space. Must match components/src/compositor.rs. The compositor maps the
+// The compositor's address space. Must match nifeos/display:compositor_program/src/main.rs. The compositor maps the
 // screen capability where it chooses, up to 4 MiB from its `SCREEN_VA`, and these sit clear of it.
+// A change to these addresses lands in three steps: nife accepts the new form beside the old one,
+// nifeos/display moves its pin and nife takes that revision, and then nife drops the old form
+// (the contract-pin rule in `xtask/src/disk.rs` beside `display_checkout_root`).
 const WLIST_VA: u64 = moho_abi::layout::PAIR_PAGES
     .page(memory_address_kinds::VirtualCpuAddress::new(
         0x0000_0000_0c00_0000,
@@ -120,20 +124,20 @@ pub struct Wiring {
     /// The compositor's report endpoint.
     pub report: RendezvousId,
     /// The screen's frames.
-    pub screen: u64,
+    pub screen: PhysicalMemoryAddress,
     /// The window-list page the compositor publishes.
-    pub wlist: u64,
+    pub wlist: PhysicalMemoryAddress,
     /// The input ring page, shared with the input source and nobody else.
-    pub ring: u64,
+    pub ring: PhysicalMemoryAddress,
     /// Each client's frames: its control page, then its surface.
-    pub client: [u64; compositor::MAXIMUM_WINDOWS],
+    pub client: [PhysicalMemoryAddress; compositor::MAXIMUM_WINDOWS],
     /// Each client's report endpoint. One per client, so the kernel knows who is speaking: the
     /// kernel is the spawner and may hold per-client channels, which is exactly the identity the
     /// compositor deliberately does not have.
     pub client_report: [RendezvousId; compositor::MAXIMUM_WINDOWS],
     /// Each focusable client's input ring page, shared with the compositor and that client alone.
     /// A frame of its own, so the run of control pages and surfaces keeps its layout.
-    pub input_ring: [u64; compositor::MAXIMUM_WINDOWS],
+    pub input_ring: [PhysicalMemoryAddress; compositor::MAXIMUM_WINDOWS],
     /// Each focusable client's input notification (the compositor holds WRITE, a window client
     /// READ, and a terminal's is bound to its thread).
     pub input_wake: [NotificationId; compositor::MAXIMUM_WINDOWS],
@@ -152,7 +156,12 @@ pub struct Wiring {
 /// Returns once the compositor is spawned. A caller may spawn clients before `status::COMP_UP`
 /// arrives on [`Wiring::report`], since a client's first act is a content-free `HELLO`. See
 /// nifeos/record:notes/compositor/kernel-wiring.md.
-pub fn start(n: usize, focusable: usize, display: RendezvousId, screen: u64) -> Wiring {
+pub fn start(
+    n: usize,
+    focusable: usize,
+    display: RendezvousId,
+    screen: PhysicalMemoryAddress,
+) -> Wiring {
     assert!(n <= SCENE.len() && n <= compositor::MAXIMUM_WINDOWS && focusable <= n);
     let image = program("compositor").expect("no compositor program in the initial ramdisk");
     let client_image = program("window").expect("no window program in the initial ramdisk");
@@ -175,17 +184,16 @@ pub fn start(n: usize, focusable: usize, display: RendezvousId, screen: u64) -> 
     // Zeroed so no client and no test ever reads a stale pixel.
     let run_base = crate::memory::alloc_contiguous_zeroed(total as usize)
         .expect("no contiguous run for the compositor's client surfaces")
-        .physical_address()
-        .get();
+        .physical_address();
 
-    let mut client = [0u64; compositor::MAXIMUM_WINDOWS];
+    let mut client = [PhysicalMemoryAddress::new(0); compositor::MAXIMUM_WINDOWS];
     let mut client_report = [0; compositor::MAXIMUM_WINDOWS];
-    let mut input_ring = [0u64; compositor::MAXIMUM_WINDOWS];
+    let mut input_ring = [PhysicalMemoryAddress::new(0); compositor::MAXIMUM_WINDOWS];
     let mut input_wake = [0; compositor::MAXIMUM_WINDOWS];
     let mut at = run_base;
     for i in 0..n {
         client[i] = at;
-        at += per_client[i] * FRAME_BYTES;
+        at = PhysicalMemoryAddress::new(at.get() + per_client[i] * FRAME_BYTES);
         client_report[i] = crate::sched::create_rendezvous();
     }
     let wake_region = crate::memory_region::create(compositor::MAXIMUM_WINDOWS as u64)
@@ -267,16 +275,16 @@ pub fn start(n: usize, focusable: usize, display: RendezvousId, screen: u64) -> 
 /// The screen is not here: as one-page mappings it would overflow the 1 KiB a spawn closure may
 /// capture (`kernel/src/thread.rs`), so it is one `PageFrame` grant the compositor maps itself.
 fn compositor_maps(
-    wlist: u64,
-    ring: u64,
-    input_rings: &[u64],
+    wlist: PhysicalMemoryAddress,
+    ring: PhysicalMemoryAddress,
+    input_rings: &[PhysicalMemoryAddress],
     n: usize,
     per_client: &[u64; compositor::MAXIMUM_WINDOWS],
-    client: &[u64; compositor::MAXIMUM_WINDOWS],
+    client: &[PhysicalMemoryAddress; compositor::MAXIMUM_WINDOWS],
 ) -> ([Mapping; MAXIMUM_COMP_MAPS], usize) {
     let mut maps = [Mapping {
         va: 0,
-        phys: 0,
+        phys: PhysicalMemoryAddress::new(0),
         flags: Flags::user_data(),
     }; MAXIMUM_COMP_MAPS];
     let mut m = 0;
@@ -304,7 +312,7 @@ fn compositor_maps(
         for k in 0..per_client[i] {
             maps[m] = Mapping {
                 va: CLIENT_BASE + i as u64 * CLIENT_STRIDE + k * FRAME_BYTES,
-                phys: client[i] + k * FRAME_BYTES,
+                phys: PhysicalMemoryAddress::new(client[i].get() + k * FRAME_BYTES),
                 flags: Flags::user_data(),
             };
             m += 1;
@@ -332,7 +340,7 @@ impl Wiring {
         let frames = SCENE[i].page_frames() as u64;
         let mut maps = [Mapping {
             va: 0,
-            phys: 0,
+            phys: PhysicalMemoryAddress::new(0),
             flags: Flags::user_data(),
         }; MAXIMUM_CLIENT_MAPS];
         let mut m = 0;
@@ -345,7 +353,7 @@ impl Wiring {
         for k in 0..frames {
             maps[m] = Mapping {
                 va: SURFACE_VA + k * FRAME_BYTES,
-                phys: self.client[i] + (1 + k) * FRAME_BYTES,
+                phys: PhysicalMemoryAddress::new(self.client[i].get() + (1 + k) * FRAME_BYTES),
                 flags: Flags::user_data(),
             };
             m += 1;
@@ -431,14 +439,19 @@ impl Wiring {
     /// the neighbor's first pixel frame, which is what makes the attack a real one.
     ///
     /// Name: provisional, renamed 2026-12-13 (UTC) by lane/609-american-names to the house's American spelling.
-    pub fn neighbor_probe_phys(&self, i: usize) -> u64 {
-        self.client[i] + (SCENE[i].page_frames() as u64 + 2) * FRAME_BYTES
+    pub fn neighbor_probe_phys(&self, i: usize) -> PhysicalMemoryAddress {
+        PhysicalMemoryAddress::new(
+            self.client[i].get() + (SCENE[i].page_frames() as u64 + 2) * FRAME_BYTES,
+        )
     }
 
     /// Client `i`'s surface, digested by the kernel through the direct map: a witness that
     /// belongs to nobody in userspace.
     pub fn client_surface_digest(&self, i: usize) -> u64 {
-        let base = mmu::phys_to_virt(self.client[i] + FRAME_BYTES);
+        let base = mmu::phys_to_virt(PhysicalMemoryAddress::new(
+            self.client[i].get() + FRAME_BYTES,
+        ))
+        .get();
         compositor::surface_checksum(SCENE[i].w, SCENE[i].h, |k| {
             // SAFETY: inside the frames this kernel allocated for client `i`'s surface, reached
             // through the direct map.
@@ -450,7 +463,7 @@ impl Wiring {
     /// defines), read by the kernel through the direct map: a witness of what the compositor and the client did to
     /// that page, taken by a party neither of them controls.
     pub fn client_control_words(&self, i: usize) -> [u32; CONTROL_WORDS] {
-        let base = mmu::phys_to_virt(self.client[i]);
+        let base = mmu::phys_to_virt(self.client[i]).get();
         let mut out = [0u32; CONTROL_WORDS];
         for (k, w) in out.iter_mut().enumerate() {
             // SAFETY: inside the control frame this kernel allocated for client `i`.
@@ -461,7 +474,7 @@ impl Wiring {
 
     /// The composed screen, read by the kernel through the direct map.
     pub fn screen_pixel(&self, x: u32, y: u32) -> u32 {
-        let at = mmu::phys_to_virt(self.screen) + (y * compositor::SCREEN_W + x) as u64 * 4;
+        let at = mmu::phys_to_virt(self.screen).get() + (y * compositor::SCREEN_W + x) as u64 * 4;
         // SAFETY: inside the scanout frames, reached through the direct map.
         unsafe { core::ptr::read_volatile(at as *const u32) }
     }
@@ -469,7 +482,7 @@ impl Wiring {
     /// Write `v` into the screen at `(x, y)`: the poison a damage test needs, so that "the
     /// compositor did not touch this" is an observation rather than an inference.
     pub fn poison_screen_pixel(&self, x: u32, y: u32, v: u32) {
-        let at = mmu::phys_to_virt(self.screen) + (y * compositor::SCREEN_W + x) as u64 * 4;
+        let at = mmu::phys_to_virt(self.screen).get() + (y * compositor::SCREEN_W + x) as u64 * 4;
         // SAFETY: as above; the kernel owns these frames and no device is reading them in the
         // tests that poison (the display is a kernel stand-in there).
         unsafe { core::ptr::write_volatile(at as *mut u32, v) };
@@ -478,7 +491,7 @@ impl Wiring {
     /// Which window the compositor says has focus, read out of the page it publishes. The
     /// compositor's decision, witnessed rather than asked for.
     pub fn focused(&self) -> u32 {
-        let at = mmu::phys_to_virt(self.wlist) + window_list::FOCUSED_OFFSET_BYTES as u64;
+        let at = mmu::phys_to_virt(self.wlist).get() + window_list::FOCUSED_OFFSET_BYTES as u64;
         // SAFETY: inside the window-list frame this kernel allocated.
         unsafe { core::ptr::read_volatile(at as *const u32) }
     }
@@ -501,14 +514,14 @@ impl Wiring {
     ///
     /// Name: provisional, minted 2026-12-24 (UTC) by lane/5233-compositor-input-ring.
     pub fn put_typed(&mut self, bytes: &[u8]) {
-        let base = mmu::phys_to_virt(self.ring);
+        let base = mmu::phys_to_virt(self.ring).get();
         // SAFETY: inside the ring frame this kernel allocated and shares with the compositor.
         let consumed = unsafe {
             core::ptr::read_volatile(
                 (base + input_ring::CONSUMED_OFFSET_BYTES as u64) as *const u32,
             )
         };
-        // PAIR: the release fence in `drain_input` in components/src/compositor.rs.
+        // PAIR: the release fence in `drain_input` in nifeos/display:compositor_program/src/main.rs.
         fence(Ordering::Acquire);
         for &b in bytes {
             if self.typed.wrapping_sub(consumed) >= input_ring::CAPACITY_BYTES as u32 {
@@ -519,7 +532,7 @@ impl Wiring {
             unsafe { core::ptr::write_volatile(at as *mut u8, b) };
             self.typed = self.typed.wrapping_add(1);
         }
-        // PAIR: the acquire fence in `drain_input` in components/src/compositor.rs. The `CALL` in
+        // PAIR: the acquire fence in `drain_input` in nifeos/display:compositor_program/src/main.rs. The `CALL` in
         // `type_bytes` orders its own frame only; any client's commit drains this ring.
         fence(Ordering::Release);
         // SAFETY: inside the ring frame.
@@ -537,7 +550,7 @@ impl Wiring {
     ///
     /// Name: provisional, minted 2026-12-25 (UTC) by lane/5220-compositor-refused-flush.
     pub fn publish_commit(&self, i: usize, sequence: u32, damage: (u32, u32, u32, u32)) {
-        let base = mmu::phys_to_virt(self.client[i]);
+        let base = mmu::phys_to_virt(self.client[i]).get();
         let store = |offset: usize, value: u32| {
             // SAFETY: inside the control frame this kernel allocated for client `i`.
             unsafe { core::ptr::write_volatile((base + offset as u64) as *mut u32, value) };
@@ -547,7 +560,7 @@ impl Wiring {
         store(control_page::DAMAGE_Y_OFFSET_BYTES, y);
         store(control_page::DAMAGE_WIDTH_OFFSET_BYTES, width);
         store(control_page::DAMAGE_HEIGHT_OFFSET_BYTES, height);
-        // PAIR: the acquire fence in `serve_frame` in components/src/compositor.rs.
+        // PAIR: the acquire fence in `serve_frame` in nifeos/display:compositor_program/src/main.rs.
         fence(Ordering::Release);
         store(control_page::SEQUENCE_OFFSET_BYTES, sequence);
     }
@@ -557,7 +570,7 @@ impl Wiring {
     ///
     /// Name: provisional, minted 2026-12-24 (UTC) by lane/5233-compositor-input-ring.
     pub fn input_counts(&self, i: usize) -> (u32, u32) {
-        let base = mmu::phys_to_virt(self.input_ring[i]);
+        let base = mmu::phys_to_virt(self.input_ring[i]).get();
         let count = |offset: usize| {
             // SAFETY: inside the ring frame this kernel allocated for client `i`.
             unsafe { core::ptr::read_volatile((base + offset as u64) as *const u32) }
@@ -602,13 +615,12 @@ impl Wiring {
 
         let out = crate::memory::alloc_zeroed()
             .expect("no output-page frame for a display terminal")
-            .physical_address()
-            .get();
+            .physical_address();
 
         let frames = SCENE[i].page_frames() as u64;
         let mut maps = [Mapping {
             va: 0,
-            phys: 0,
+            phys: PhysicalMemoryAddress::new(0),
             flags: Flags::user_data(),
         }; MAXIMUM_CLIENT_MAPS];
         let mut m = 0;
@@ -633,7 +645,7 @@ impl Wiring {
         for k in 0..frames {
             maps[m] = Mapping {
                 va: T_SURFACE_VA + k * FRAME_BYTES,
-                phys: self.client[i] + (1 + k) * FRAME_BYTES,
+                phys: PhysicalMemoryAddress::new(self.client[i].get() + (1 + k) * FRAME_BYTES),
                 flags: Flags::user_data(),
             };
             m += 1;
@@ -704,7 +716,7 @@ const TERMINAL_WINDOWS: [startup_page_contract::Window; 1] = [startup_page_contr
 /// A display terminal running as a compositor client, from the spawner's side: the page it reads
 /// an application's bytes out of, and the endpoint it serves.
 pub struct TermClient {
-    pub out: u64,
+    pub out: PhysicalMemoryAddress,
     pub ep: crate::sched::RendezvousId,
 }
 
@@ -741,13 +753,14 @@ const MAXIMUM_CLIENT_MAPS: usize = 1 + MAXIMUM_SURFACE_PAGES + 2;
 /// per focusable client starting at [`COMP_INPUT_BASE`].
 const MAXIMUM_COMP_GRANTS: usize = COMP_INPUT_BASE as usize + compositor::MAXIMUM_WINDOWS;
 /// The first of the compositor's per-client input-notification grant slots. Must match
-/// `components/src/compositor.rs`'s own `INPUT` constant.
+/// `nifeos/display:compositor_program/src/main.rs`'s own `INPUT` constant. A change to this grant
+/// slot takes the same three steps as the compositor's addresses above (the contract-pin rule in
+/// `xtask/src/disk.rs` beside `display_checkout_root`).
 const COMP_INPUT_BASE: u64 = 5;
 
 /// A fresh zeroed frame, for a page the kernel hands two processes to share.
-fn zeroed_page_frame() -> u64 {
+fn zeroed_page_frame() -> PhysicalMemoryAddress {
     crate::memory::alloc_zeroed()
         .expect("no frame for the compositor's shared pages")
         .physical_address()
-        .get()
 }

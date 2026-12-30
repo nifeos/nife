@@ -11,14 +11,13 @@
 //! The oracle is `alacritty_terminal` 0.26.0, calef's ruling of 2026-10-21 03:37 UTC. His
 //! 2026-10-19 hold on its §46 (thin primitives or whole subsystems; we write everything in between)
 //! take keeps its generator out of the tree, so the oracle's screens are committed artifacts with
-//! provenance in `crates/video_terminal/recordings/README.md`, beside the recording format, the
-//! manifest's fields and the recording recipe.
+//! provenance in `crates/video_terminal/recordings/README.md`, beside the recording format and the
+//! manifest's fields.
 //!
 //! # EXAMPLES
 //!
 //! ```text
 //! $ cargo xtask vt-replay                 # grade every recording, hold every count
-//! $ cargo xtask vt-replay --record vim    # capture a session; needs the program and script(1)
 //! $ cargo xtask vt-replay --list
 //! ```
 //!
@@ -29,8 +28,6 @@
 //! - **A wide character loses the column match by construction.** `Vt` holds one `char` per cell
 //!   until the plan's step 7; the oracle gives a wide character two columns. Any checkpoint whose
 //!   screen carries one fails, and the census's counts carry the same caveat.
-//! - **Recording is macOS-only** (`script(1)` and the census's Homebrew programs); grading runs
-//!   anywhere.
 //! - **A recording is one run.** Sessions are timing-shaped, so re-recording a session produces a
 //!   different byte stream; a recording, its expected screens and its manifest row are one
 //!   self-consistent triple and move together or not at all.
@@ -39,12 +36,8 @@
 //! `recordings` directory and every type here are the step 0a lane's wording, 2026-10-28 (UTC);
 //! calef names things.
 
-use std::io::{Read, Write};
-use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
-use std::sync::{Arc, Mutex};
-use std::thread::JoinHandle;
-use std::time::{Duration, Instant};
+use std::path::PathBuf;
+use std::sync::Mutex;
 
 use video_terminal::{Vt, script};
 
@@ -75,24 +68,14 @@ const COLS: usize = script::COLS as usize;
 /// [`script::ROWS`] as the `usize` the text rows are built with.
 const ROWS: usize = script::ROWS as usize;
 
-/// `vt-replay`'s entry: grade by default, `--record <session>` to capture a new one, `--list` to
-/// print the manifest.
+/// `vt-replay`'s entry: grade by default, or `--list` to print the manifest.
 pub(crate) fn vt_replay() -> bool {
     let args: Vec<String> = std::env::args().skip(2).collect();
     match args.first().map(String::as_str) {
         None => grade_all(),
         Some("--list") => list(),
-        Some("--record") => match args.get(1) {
-            Some(name) => record(name),
-            None => {
-                eprintln!("vt-replay: --record needs a session name (`--list` prints them)");
-                false
-            }
-        },
         Some(other) => {
-            eprintln!(
-                "vt-replay: unknown argument {other}; grade (no argument), --record <name> or --list"
-            );
+            eprintln!("vt-replay: unknown argument {other}; grade (no argument) or --list");
             false
         }
     }
@@ -121,7 +104,7 @@ struct Keystroke {
 
 /// A recorded session: the bytes a program wrote, plus the offsets of its keystrokes.
 ///
-/// [`Recording::to_bytes`] and [`Recording::from_bytes`] are the file format of the module doc.
+/// [`Recording::from_bytes`] reads the file format of the module doc.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Recording {
     /// The session's name, as the manifest names it.
@@ -149,7 +132,8 @@ impl Recording {
         }
     }
 
-    /// The recording as the file format's bytes.
+    /// The recording as the file format's bytes, for the round-trip test.
+    #[cfg(test)]
     fn to_bytes(&self) -> Vec<u8> {
         let mut out = Vec::with_capacity(self.output.len() + 16 * self.keystrokes.len() + 6);
         out.extend_from_slice(MAGIC);
@@ -201,7 +185,8 @@ impl Recording {
     }
 }
 
-/// Append one tagged event.
+/// Append one tagged event, for the round-trip test.
+#[cfg(test)]
 fn write_event(out: &mut Vec<u8>, tag: u8, body: &[u8]) {
     out.push(tag);
     out.extend_from_slice(&(body.len() as u32).to_le_bytes());
@@ -593,514 +578,6 @@ fn list() -> bool {
         );
     }
     true
-}
-
-// --- the capture helper ------------------------------------------------------------------------
-
-/// One session's capture spec: what the pty runs and what is typed at it.
-///
-/// The specs are code rather than manifest rows because the keystrokes are a schedule, not data:
-/// each entry waits its own time before the next, and the waits are what make a program settle
-/// between keystrokes. `{sample}` stands for the prepared sample file.
-struct SessionSpec {
-    /// The command the pty runs, handed to `sh -c` after the environment is set.
-    command: &'static str,
-    /// The TERM the session runs under.
-    term: &'static str,
-    /// Milliseconds to wait before the first keystroke: the program's start-up and first paint.
-    startup_milliseconds: u64,
-    /// `(bytes, wait after)` per keystroke.
-    keys: &'static [(&'static [u8], u64)],
-    /// End the session by closing the pty and killing the program rather than waiting for it to
-    /// exit, for the session the census's harness also had to end.
-    force_end: bool,
-}
-
-/// The sessions the tree commits: the census's ten programs and vttest's menus 1, 2 and 8.
-///
-/// The keystroke schedules are this lane's own, written to the census's shape (the census's exact
-/// schedules were throwaway and are not kept); what each session does is in the manifest's
-/// `session` field.
-const SESSIONS: &[(&str, SessionSpec)] = &[
-    (
-        "vim",
-        SessionSpec {
-            command: "vim '{sample}'",
-            term: "xterm-256color",
-            startup_milliseconds: 1500,
-            keys: &[
-                (b"\x06", 1000),             // Ctrl-F, one page down
-                (b"\x06", 1000),             // again
-                (b"\x02", 1000),             // Ctrl-B, one page up
-                (b":split\r", 1600),         // horizontal split
-                (b"\x17v", 1600),            // Ctrl-W v, vertical split
-                (b"\x17w", 1200),            // Ctrl-W w, next window
-                (b"dd", 1000),               // delete the line under the cursor
-                (b"/glyph\r", 1400),         // search forward
-                (b"n", 1000),                // the next match
-                (b"i", 900),                 // insert mode
-                ("你好😀".as_bytes(), 1100), // the wide and emoji text
-                (b"\x1b", 900),              // back to normal mode
-                (b":q\r", 1400),             // close one window
-                (b":q!\r", 1800),            // leave vim
-            ],
-            force_end: false,
-        },
-    ),
-    (
-        "nvim",
-        SessionSpec {
-            command: "nvim '{sample}'",
-            term: "xterm-256color",
-            startup_milliseconds: 2000,
-            // The same keys as the vim session, as the census's Neovim session used the same keys
-            // as its vim session. The last wait covers Neovim's one-second DA1 wait at exit.
-            keys: &[
-                (b"\x06", 1000),
-                (b"\x06", 1000),
-                (b"\x02", 1000),
-                (b":split\r", 1600),
-                (b"\x17v", 1600),
-                (b"\x17w", 1200),
-                (b"dd", 1000),
-                (b"/glyph\r", 1400),
-                (b"n", 1000),
-                (b"i", 900),
-                ("你好😀".as_bytes(), 1100),
-                (b"\x1b", 900),
-                (b":q\r", 1400),
-                (b":q!\r", 1800),
-            ],
-            force_end: false,
-        },
-    ),
-    (
-        "less",
-        SessionSpec {
-            command: "less '{sample}'",
-            term: "xterm-256color",
-            startup_milliseconds: 1200,
-            keys: &[
-                (b" ", 1000), // page forward
-                (b" ", 1000),
-                (b" ", 1000),
-                (b"b", 1000), // page back: the reverse-index case
-                (b"b", 1000),
-                (b"G", 1000), // the end of the file
-                (b"k", 900),  // one line up: reverse index again
-                (b"k", 900),
-                (b"/glyph\r", 1300), // search
-                (b"n", 1000),
-                (b"q", 800),
-            ],
-            force_end: false,
-        },
-    ),
-    (
-        "top",
-        SessionSpec {
-            command: "top",
-            term: "xterm-256color",
-            startup_milliseconds: 2500,
-            // macOS top: '?' is the help screen, 'o' prompts for a sort key.
-            keys: &[
-                (b"?", 1300),  // the help screen
-                (b" ", 1200),  // any character leaves it
-                (b"o", 1000),  // the sort-key prompt
-                (b"cpu", 900), // sort by CPU
-                (b"\r", 1600), // apply it
-                (b"q", 800),
-            ],
-            force_end: false,
-        },
-    ),
-    (
-        "htop",
-        SessionSpec {
-            command: "htop",
-            term: "xterm-256color",
-            startup_milliseconds: 2000,
-            keys: &[
-                (b"t", 1400),     // tree view
-                (b"\x1b[B", 800), // Down
-                (b"\x1b[B", 800),
-                (b"\x1b[A", 800),   // Up
-                (b"h", 1600),       // the help window
-                (b"\x1b", 1000),    // close it
-                (b"\x1b[6~", 1000), // PageDown
-                (b"q", 800),
-            ],
-            force_end: false,
-        },
-    ),
-    (
-        "nano",
-        SessionSpec {
-            command: "nano '{sample}'",
-            term: "xterm-256color",
-            startup_milliseconds: 1500,
-            keys: &[
-                (b"\x16", 1200),  // Ctrl-V, one page down
-                (b"\x1b[B", 600), // Down
-                (b"\x1b[B", 600),
-                (b"\x1b[B", 600),
-                ("你好😀".as_bytes(), 1000), // typed text
-                (b"\x0b", 1000),             // Ctrl-K, cut the line
-                (b"\x18", 1000),             // Ctrl-X, the exit prompt
-                (b"n", 1200),                // refuse to save; nano exits
-            ],
-            force_end: false,
-        },
-    ),
-    (
-        "ncurses-test",
-        SessionSpec {
-            command: "'{ncurses_test}'",
-            term: "xterm-256color",
-            startup_milliseconds: 1500,
-            // The program draws its whole screen, flashes, and exits on the one key; the census's
-            // session also graded one checkpoint.
-            keys: &[(b"x", 1200)],
-            force_end: false,
-        },
-    ),
-    (
-        "emacs",
-        SessionSpec {
-            command: "emacs -nw -Q '{sample}'",
-            term: "xterm-256color",
-            startup_milliseconds: 2500,
-            keys: &[
-                (b"\x16", 1200), // Ctrl-V
-                (b"\x16", 1200),
-                (b"\x182", 1300),            // Ctrl-X 2, split
-                (b"\x18o", 1100),            // Ctrl-X o, the other window
-                (b"\x16", 1100),             // Ctrl-V down there
-                ("你好😀".as_bytes(), 1100), // self-insert
-                (b"\x18\x18", 1500),         // Ctrl-X Ctrl-C, the save prompt
-                (b"n", 1500),                // refuse; emacs exits
-            ],
-            force_end: false,
-        },
-    ),
-    (
-        "mc",
-        SessionSpec {
-            command: "mc -u",
-            term: "xterm-256color",
-            startup_milliseconds: 2000,
-            // The census's Midnight Commander session also did not exit; the harness ended it.
-            keys: &[
-                (b"\x1b[B", 900), // Down
-                (b"\x1b[B", 900),
-                (b"\t", 900),     // Tab, the other panel
-                (b"\x1b[A", 900), // Up
-            ],
-            force_end: true,
-        },
-    ),
-    (
-        "tmux",
-        SessionSpec {
-            command: "tmux -f /dev/null new-session",
-            term: "xterm-256color",
-            startup_milliseconds: 1800,
-            keys: &[
-                (b"\x02%", 1600),             // prefix, split vertically
-                (b"\x02\"", 1600),            // prefix, split horizontally
-                (b"\x02\x1b[A", 1000),        // prefix Up, the pane above
-                (b"less '{sample}'\r", 2000), // the pager in the pane
-                (b"q", 1100),                 // out of the pager
-                (b"\x02\x1b[C", 1000),        // prefix Right, the pane to the right
-                (b"vim '{sample}'\r", 2400),  // the editor in the pane
-                (b":q\r", 1400),              // out of the editor
-                (b"\x02x", 1000),             // prefix x, the kill-pane prompt
-                (b"y", 1400),                 // confirm; the last pane closes and tmux exits
-            ],
-            force_end: false,
-        },
-    ),
-    (
-        "vttest-1",
-        SessionSpec {
-            command: "vttest",
-            term: "xterm",
-            startup_milliseconds: 1500,
-            // Menu 1, cursor movement: six screens numbered 1.1 to 1.6 as conformance.md numbers
-            // them, of which 1.2 and 1.4 are the 132-column second pass.
-            keys: &[
-                (b"1\r", 1500),
-                (b"\r", 1100),
-                (b"\r", 1100),
-                (b"\r", 1100),
-                (b"\r", 1100),
-                (b"\r", 1100),
-                (b"\r", 1100),
-                (b"0\r", 900),
-            ],
-            force_end: false,
-        },
-    ),
-    (
-        "vttest-2",
-        SessionSpec {
-            command: "vttest",
-            term: "xterm",
-            startup_milliseconds: 1500,
-            // Menu 2, screen features: fifteen screens numbered 2.1 to 2.15, of which 2.3 and 2.5
-            // are 132-column.
-            keys: &[
-                (b"2\r", 1500),
-                (b"\r", 1100),
-                (b"\r", 1100),
-                (b"\r", 1100),
-                (b"\r", 1100),
-                (b"\r", 1100),
-                (b"\r", 1100),
-                (b"\r", 1100),
-                (b"\r", 1100),
-                (b"\r", 1100),
-                (b"\r", 1100),
-                (b"\r", 1100),
-                (b"\r", 1100),
-                (b"\r", 1100),
-                (b"\r", 1100),
-                (b"\r", 1100),
-                (b"0\r", 900),
-            ],
-            force_end: false,
-        },
-    ),
-    (
-        "vttest-8",
-        SessionSpec {
-            command: "vttest",
-            term: "xterm",
-            startup_milliseconds: 1500,
-            // Menu 8, VT102 insert and delete: the seven 80-column screens numbered 8.1 to 8.7,
-            // then the menu's 132-column second pass, 8.8 to 8.14.
-            keys: &[
-                (b"8\r", 1500),
-                (b"\r", 1100),
-                (b"\r", 1100),
-                (b"\r", 1100),
-                (b"\r", 1100),
-                (b"\r", 1100),
-                (b"\r", 1100),
-                (b"\r", 1100),
-                (b"\r", 1100),
-                (b"\r", 1100),
-                (b"\r", 1100),
-                (b"\r", 1100),
-                (b"\r", 1100),
-                (b"\r", 1100),
-                (b"\r", 1100),
-                (b"0\r", 900),
-            ],
-            force_end: false,
-        },
-    ),
-];
-
-/// The line prepended to the file the editors and pagers open, so every session meets wide
-/// characters, a combining accent and an emoji, the census's own construction.
-const SAMPLE_HEADLINE: &str = "你好 e\u{301} 😀 (the census's wide, combining and emoji line)\n";
-
-/// `--record <name>`: run the session's spec in an 80x24 pty, record what the program wrote and
-/// where the keystrokes fell, and write `<name>.rec`.
-fn record(name: &str) -> bool {
-    let Some((spec_name, spec)) = SESSIONS.iter().find(|(n, _)| *n == name) else {
-        eprintln!(
-            "vt-replay: no session named {name}; the recorded ones are: {}",
-            SESSIONS
-                .iter()
-                .map(|(n, _)| *n)
-                .collect::<Vec<_>>()
-                .join(", ")
-        );
-        return false;
-    };
-    match run_pty_session(spec_name, spec) {
-        Ok(recording) => {
-            let path = recording_path(name);
-            if let Err(e) = std::fs::write(&path, recording.to_bytes()) {
-                eprintln!("vt-replay: cannot write {}: {e}", path.display());
-                return false;
-            }
-            println!(
-                "vt-replay: wrote {} ({} output bytes, {} keystrokes)",
-                path.display(),
-                recording.output.len(),
-                recording.keystrokes.len()
-            );
-            println!(
-                "next: generate {} with the oracle (recordings/README.md has the recipe), then set \
-                 `checkpoints` in manifest.toml; the recording, its expected screens and its row \
-                 move together",
-                expected_path(name)
-                    .file_name()
-                    .unwrap_or_default()
-                    .to_string_lossy()
-            );
-            true
-        }
-        Err(e) => {
-            eprintln!("vt-replay: recording {name} failed: {e}");
-            false
-        }
-    }
-}
-
-/// Run one session in an 80x24 pty and record it.
-///
-/// The pty comes from macOS's `script(1)`, which needs no dependency: it runs the session's command
-/// under a fresh pty and forwards this process's stdin to it. The inner shell fixes the pty's size
-/// with `stty` before the program starts, so the program's `TIOCGWINSZ` reads 80x24 whatever the
-/// calling terminal is.
-fn run_pty_session(name: &str, spec: &SessionSpec) -> Result<Recording, String> {
-    let work = std::env::temp_dir().join(format!("vt-replay-record-{}", std::process::id()));
-    std::fs::create_dir_all(&work).map_err(|e| format!("cannot make {}: {e}", work.display()))?;
-    let home = work.join("home");
-    std::fs::create_dir_all(&home).map_err(|e| format!("cannot make the empty home: {e}"))?;
-    let ncurses_test = prepare_ncurses_test(&work)?;
-
-    // The sample file: the engine's own source with the census's headline line prepended, so the
-    // editors and pagers meet wide characters by construction.
-    let mut sample = String::from(SAMPLE_HEADLINE);
-    sample.push_str(
-        &std::fs::read_to_string(workspace_root().join("crates/video_terminal/src/vt.rs"))
-            .map_err(|e| format!("cannot read the sample's source: {e}"))?,
-    );
-    let sample_path = work.join("vt_sample.rs");
-    std::fs::write(&sample_path, &sample)
-        .map_err(|e| format!("cannot write the sample file: {e}"))?;
-
-    // A fixed locale, because vttest reads it to choose its UTF-8 mode and the programs read it to
-    // choose their widths; a capture from a differently set shell would record different bytes.
-    let inner = format!(
-        "export HOME='{}'; export TERM='{}'; export LANG=en_US.UTF-8; export LC_ALL=en_US.UTF-8; \
-         stty rows 24 cols 80; exec {}",
-        home.display(),
-        spec.term,
-        spec.command
-            .replace("{sample}", &sample_path.display().to_string())
-            .replace("{ncurses_test}", &ncurses_test.display().to_string())
-    );
-
-    let mut child = Command::new("script")
-        .args(["-q", "/dev/null", "sh", "-c", &inner])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::inherit())
-        .spawn()
-        .map_err(|e| format!("cannot spawn script(1): {e}"))?;
-    let mut stdin = child.stdin.take().ok_or("no stdin to the child")?;
-    let stdout = child.stdout.take().ok_or("no stdout from the child")?;
-
-    // The reader owns the output stream; the sender reads its count when it needs an offset. A
-    // byte that lands between the count and the write belongs to the next checkpoint, which is
-    // what the census's gaps (0.3 to 3.5 s) make rare: nothing else sets an offset.
-    let buffer: Arc<Mutex<Vec<u8>>> = Arc::new(Mutex::new(Vec::new()));
-    let reader = spawn_reader(stdout, Arc::clone(&buffer));
-
-    let mut keystrokes = Vec::new();
-    std::thread::sleep(Duration::from_millis(spec.startup_milliseconds));
-    for (key, wait) in spec.keys {
-        let at = buffer
-            .lock()
-            .map_err(|_| "the reader panicked".to_string())?
-            .len();
-        stdin
-            .write_all(key)
-            .and_then(|_| stdin.flush())
-            .map_err(|e| format!("the pty closed before the session finished: {e}"))?;
-        keystrokes.push(Keystroke {
-            at,
-            bytes: key.to_vec(),
-        });
-        std::thread::sleep(Duration::from_millis(*wait));
-    }
-    // The session's typed half is over: closing the pipe makes script(1) close the pty, which
-    // hangs up the program unless it has already exited.
-    drop(stdin);
-    finish_child(&mut child, spec.force_end);
-    let _ = reader.join();
-    let guarded = Arc::try_unwrap(buffer).map_err(|_| "the reader still holds the output")?;
-    let output = guarded
-        .lock()
-        .map_err(|_| "the reader panicked".to_string())?
-        .clone();
-
-    let _ = std::fs::remove_dir_all(&work);
-    Ok(Recording::new(name, output, keystrokes))
-}
-
-/// Take the reader half of the pty into a thread that appends to `buffer`.
-fn spawn_reader(
-    mut stdout: impl Read + Send + 'static,
-    buffer: Arc<Mutex<Vec<u8>>>,
-) -> JoinHandle<()> {
-    std::thread::spawn(move || {
-        let mut chunk = [0u8; 8192];
-        loop {
-            match stdout.read(&mut chunk) {
-                Ok(0) | Err(_) => break,
-                Ok(n) => {
-                    if let Ok(mut guard) = buffer.lock() {
-                        guard.extend_from_slice(&chunk[..n]);
-                    }
-                }
-            }
-        }
-    })
-}
-
-/// Wait for the child, killing it when it will not go: promptly for a force-ended session, after a
-/// grace period otherwise.
-fn finish_child(child: &mut Child, force_end: bool) {
-    let grace = if force_end { 1500 } else { 8000 };
-    let began = Instant::now();
-    while began.elapsed() < Duration::from_millis(grace) {
-        match child.try_wait() {
-            Ok(Some(_)) | Err(_) => return,
-            Ok(None) => std::thread::sleep(Duration::from_millis(50)),
-        }
-    }
-    let _ = child.kill();
-    let _ = child.wait();
-}
-
-/// Compile the census's ncurses screen test into `work` when a session needs it, or return an empty
-/// path when none does.
-fn prepare_ncurses_test(work: &Path) -> Result<PathBuf, String> {
-    let needed = SESSIONS
-        .iter()
-        .any(|(_, spec)| spec.command.contains("{ncurses_test}"));
-    if !needed {
-        return Ok(PathBuf::new());
-    }
-    let source = recordings_dir().join("ncurses_screen_test.c");
-    let binary = work.join("ncurses_screen_test");
-    // Homebrew's ncurses 6.6, the census's library; a macPorts or source install sets
-    // NIFE_NCURSES_HOME to its prefix.
-    let prefix =
-        std::env::var("NIFE_NCURSES_HOME").unwrap_or_else(|_| "/opt/homebrew/opt/ncurses".into());
-    let output = Command::new("cc")
-        .arg("-o")
-        .arg(&binary)
-        .arg(&source)
-        .arg(format!("-I{prefix}/include"))
-        .arg(format!("-L{prefix}/lib"))
-        .arg("-lncursesw")
-        .output()
-        .map_err(|e| format!("cannot run cc for the ncurses test: {e}"))?;
-    if !output.status.success() {
-        return Err(format!(
-            "compiling ncurses_screen_test.c failed: {}",
-            String::from_utf8_lossy(&output.stderr)
-        ));
-    }
-    Ok(binary)
 }
 
 // --- tests -------------------------------------------------------------------------------------

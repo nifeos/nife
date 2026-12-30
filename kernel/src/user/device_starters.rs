@@ -57,12 +57,11 @@ pub(super) fn boot_usb_keyboard() -> Option<usb_keyboard_service::Wiring> {
 /// progenitor gets the page `READ | WRITE | GRANT` and lends `WRITE` only to the clock's spawner
 /// in its supervision tree, so nothing else it builds can set the time (DECISIONS §43 (reading
 /// the clock is a page)).
-pub(super) fn boot_clock_page() -> u64 {
+pub(super) fn boot_clock_page() -> PhysicalMemoryAddress {
     let page = crate::memory::alloc_zeroed()
         .expect("no frame for the clock page")
-        .physical_address()
-        .get();
-    BOOT_CLOCK_PAGE.store(page, core::sync::atomic::Ordering::Release);
+        .physical_address();
+    BOOT_CLOCK_PAGE.store(page.get(), core::sync::atomic::Ordering::Release);
     page
 }
 
@@ -71,10 +70,10 @@ pub(super) fn boot_clock_page() -> u64 {
 static BOOT_CLOCK_PAGE: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 
 /// The clock page this boot made, if it has made one (see [`BOOT_CLOCK_PAGE`]).
-pub(super) fn booted_clock_page() -> Option<u64> {
+pub(super) fn booted_clock_page() -> Option<PhysicalMemoryAddress> {
     match BOOT_CLOCK_PAGE.load(core::sync::atomic::Ordering::Acquire) {
         0 => None,
-        page => Some(page),
+        page => Some(PhysicalMemoryAddress::new(page)),
     }
 }
 
@@ -94,7 +93,7 @@ pub(super) struct VirtualIoBootGrant {
     /// so the base is also written into the page at
     /// [`DIRECT_MEMORY_ACCESS_REGION_BASE_PHYSICAL_ADDRESS_WORD_OFFSET`] for the progenitor to read
     /// back and relay as the driver's `arg1`.
-    pub(super) dma: u64,
+    pub(super) dma: PhysicalMemoryAddress,
 }
 
 /// **Discover and wire a virtio-rng device on the MMIO bus, for the interactive boot** (DECISIONS
@@ -255,8 +254,7 @@ fn boot_virtual_io_mmio_device(
     // driver's own first read.
     let dma = crate::memory::alloc_contiguous_zeroed(1)
         .expect("no DMA frame for a boot virtio device")
-        .physical_address()
-        .get();
+        .physical_address();
     // Its physical base goes in the page's tail
     // ([`DIRECT_MEMORY_ACCESS_REGION_BASE_PHYSICAL_ADDRESS_WORD_OFFSET`]).
     write_dma_phys(dma);
@@ -266,11 +264,10 @@ fn boot_virtual_io_mmio_device(
         crate::virtual_io::Transport::Mmio {
             mmio_phys: d.mmio_phys,
         },
-        PhysicalMemoryAddress::new(dma),
+        dma,
         FRAME_BYTES,
         None,
     ) else {
-        let dma = PhysicalMemoryAddress::new(dma);
         crate::memory::free(page_frames::PageFrame::from_physical_address(dma));
         return None;
     };
@@ -284,7 +281,6 @@ fn boot_virtual_io_mmio_device(
         None,
     ) {
         crate::virtual_io::unregister(vid);
-        let dma = PhysicalMemoryAddress::new(dma);
         crate::memory::free(page_frames::PageFrame::from_physical_address(dma));
         return None;
     }
@@ -303,7 +299,7 @@ fn boot_virtual_io_mmio_device(
 /// else can see, and only then handed over, so it needs no seqlock (`moho_abi::environment`). The
 /// values are the least-assuming defaults the kernel's `std` harness uses
 /// (`system_tests/src/user/std_service.rs`). See nifeos/record:notes/progenitor-boot.md.
-pub(super) fn boot_config_page() -> u64 {
+pub(super) fn boot_config_page() -> PhysicalMemoryAddress {
     let bytes = moho_abi::environment::PageBuilder::new()
         .time_zone("UTC")
         .expect("UTC is not a recognized moho_abi::environment::domain::KNOWN_TIME_ZONES member")
@@ -317,14 +313,13 @@ pub(super) fn boot_config_page() -> u64 {
     // Zeroed, so a previous occupant's bytes are not visible through the tail past `PAGE_CONTENT_BYTES`.
     let phys = crate::memory::alloc_zeroed()
         .expect("no frame for the config page")
-        .physical_address()
-        .get();
+        .physical_address();
     // SAFETY: `phys` names that frame, direct-mapped and owned by nobody else yet, and `bytes` is
     // `PAGE_CONTENT_BYTES` long, far under `FRAME_BYTES`, so the copy does not run past the frame.
     unsafe {
         core::ptr::copy_nonoverlapping(
             bytes.as_ptr(),
-            mmu::phys_to_virt(phys) as *mut u8,
+            mmu::phys_to_virt(phys).get() as *mut u8,
             bytes.len(),
         );
     }

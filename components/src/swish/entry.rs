@@ -60,7 +60,7 @@ pub(super) static IS_CHILD: core::sync::atomic::AtomicBool =
 pub(super) static ASKS_FOR_REGIONS: core::sync::atomic::AtomicBool =
     core::sync::atomic::AtomicBool::new(false);
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 /// **The heads of this system's boot lines**, of which the shell prints the banner; the kernel and
 /// `serial_console` build the same heads from the same name.

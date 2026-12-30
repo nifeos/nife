@@ -201,7 +201,7 @@ fn guarded_direct_map(
     flags: Flags,
 ) -> Result<(), MapError> {
     for pa in (pa_start..pa_end).step_by(PAGE_SIZE as usize) {
-        let va = VirtualCpuAddress::new(phys_to_virt(pa));
+        let va = phys_to_virt(PhysicalMemoryAddress::new(pa));
         if m.translate(va).is_none() {
             m.map(va, PhysicalMemoryAddress::new(pa), flags)?;
         }
@@ -238,7 +238,7 @@ fn direct_map(
         return Ok(());
     }
     let len = (pa_end - pa_start).next_multiple_of(PAGE_SIZE);
-    let va = VirtualCpuAddress::new(phys_to_virt(pa_start));
+    let va = phys_to_virt(PhysicalMemoryAddress::new(pa_start));
     let pa = PhysicalMemoryAddress::new(pa_start);
     m.map_span(va, pa, len, flags, largest)
 }
@@ -285,7 +285,7 @@ pub(super) fn verify(m: &KernelMapper) {
     // that would look like memory corruption rather than like a page fault.
     let bitmap = memory::bitmap_region().0;
     assert!(
-        at(phys_to_virt(bitmap)).is_some(),
+        at(phys_to_virt(PhysicalMemoryAddress::new(bitmap)).get()).is_some(),
         "the frame allocator's own bitmap is not in the direct map"
     );
 

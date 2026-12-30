@@ -98,7 +98,7 @@ const CURSOR_VA: u64 = moho_abi::layout::PAIR_PAGES
 /// sixteen times the stack.
 static mut LOG: Log = Log::new();
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 fn start(mode: u64, readers: u64, _a2: u64) -> ! {
     // SAFETY: this program has one thread, and `_start` is the only code that names `LOG`, once,

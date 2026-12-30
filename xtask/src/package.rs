@@ -69,6 +69,15 @@ use crate::{RISCV64_TARGET, TARGET, X86_TARGET, profile_dir};
 /// nothing in this tree is ready to publish one.
 const OUTPUT: &str = "target/packages";
 
+/// The package that carries the kernel and, on x86_64, the boot file. Provisional.
+pub(crate) const KERNEL_PACKAGE: &str = "kernel";
+
+/// The member of the `kernel` package that carries the kernel bytes. Provisional.
+pub(crate) const KERNEL_MEMBER: &str = "bin/kernel";
+
+/// The member of the `kernel` package that carries the x86_64 UEFI boot file. Provisional.
+pub(crate) const BOOT_FILE_MEMBER: &str = "BOOTX64.EFI";
+
 /// A recipe, parsed. The parser is a pure function over the text, so a test can call it with a
 /// string literal, which is the shape every parser in this tree that is worth testing has.
 #[derive(Debug, PartialEq, Eq)]
@@ -175,7 +184,13 @@ pub(crate) fn package(recipe_path: Option<String>) -> bool {
 /// at the prompt.
 ///
 /// The whole rest of the path is the recipe path's: one parser, one producer, one digest check.
+/// The `kernel` package is refused here: it is built by `base-packages` against the archive it
+/// measures, not from this generic path ([`refuse_the_kernel_package`]).
 pub(crate) fn package_named(name: &str, arch: &str, version: &str) -> bool {
+    if let Err(complaint) = refuse_the_kernel_package(name) {
+        eprintln!("{complaint}");
+        return false;
+    }
     let root = workspace_root();
     let path = root.join("packages").join(format!("{name}.package.toml"));
     let text = match std::fs::read_to_string(&path) {
@@ -198,14 +213,15 @@ pub(crate) fn package_named(name: &str, arch: &str, version: &str) -> bool {
     package_members(name, arch, version, &programs)
 }
 
-/// **Pack the package `name` from an explicit member list**: the programs it carries, as
-/// `bin/<program>`.
+/// **Pack a package other than the kernel from an explicit member list**: the programs it carries,
+/// as `bin/<program>`.
 ///
 /// [`package_named`] takes the list from the definition's `programs` line. `fixtures` is the one
 /// package whose definition names a crate and no programs, because its membership is its
 /// manifest's `[[bin]]` blocks (and `std_exerciser`) and no release image carries them; `cargo
 /// xtask base-image --test` passes that list here (milestone 909 (basalt composes the bootable image from its
-/// packages)).
+/// packages)). The `kernel` package is packed by [`package_kernel`], against the archive composed
+/// for it.
 pub(crate) fn package_members(name: &str, arch: &str, version: &str, programs: &[String]) -> bool {
     let root = workspace_root();
     let recipe = match definition_recipe(&root, name, arch, version, programs) {
@@ -223,6 +239,70 @@ pub(crate) fn package_members(name: &str, arch: &str, version: &str, programs: &
         }
     };
     report_and_write(&root, &built)
+}
+
+/// **Pack the `kernel` package** from the built kernel, and on x86_64 the built boot file, after
+/// the archive against which they measured has been composed. The caller has already stripped the
+/// kernel bytes and, for x86_64, wrapped those exact bytes in the boot file; both are `File`
+/// members so `build` does not strip them again. Provisional.
+pub(crate) fn package_kernel(
+    arch: &str,
+    version: &str,
+    kernel: &std::path::Path,
+    boot_file: Option<&std::path::Path>,
+) -> bool {
+    let root = workspace_root();
+    let text = kernel_recipe(arch, version, kernel, boot_file);
+    let built = match build(&root, &text) {
+        Ok(built) => built,
+        Err(complaint) => {
+            eprintln!("package: --package kernel --arch {arch}: {complaint}");
+            return false;
+        }
+    };
+    report_and_write(&root, &built)
+}
+
+/// The recipe text for the `kernel` package: the kernel member, the boot-file member when given,
+/// then the two licenses. Member order is part of the package bytes. Provisional.
+fn kernel_recipe(
+    arch: &str,
+    version: &str,
+    kernel: &std::path::Path,
+    boot_file: Option<&std::path::Path>,
+) -> String {
+    let mut text = format!(
+        "name = \"{KERNEL_PACKAGE}\"\nversion = \"{version}\"\narchitecture = \"{arch}\"\n"
+    );
+    text.push_str(&format!(
+        "\n[[member]]\nname = {KERNEL_MEMBER:?}\nfile = {:?}\n",
+        kernel.display().to_string()
+    ));
+    if let Some(boot_file) = boot_file {
+        text.push_str(&format!(
+            "\n[[member]]\nname = {BOOT_FILE_MEMBER:?}\nfile = {:?}\n",
+            boot_file.display().to_string()
+        ));
+    }
+    for license in ["LICENSE-MIT", "LICENSE-APACHE"] {
+        text.push_str(&format!(
+            "\n[[member]]\nname = {:?}\nfile = {license:?}\n",
+            format!("doc/{license}")
+        ));
+    }
+    text
+}
+
+/// Refuse `cargo xtask package --package kernel`: the generic path has no composed archive to
+/// measure against and would leave out the x86_64 boot file. Provisional.
+fn refuse_the_kernel_package(name: &str) -> Result<(), String> {
+    if name == KERNEL_PACKAGE {
+        return Err(format!(
+            "package: --package {name}: the kernel package is built after the archive it is \
+             measured against; run cargo xtask base-packages <arch> [--test] [--release]"
+        ));
+    }
+    Ok(())
 }
 
 /// Print what [`build`] made and write it under `target/packages/`.
@@ -290,7 +370,7 @@ fn parse_definition(text: &str) -> Result<Vec<String>, String> {
     };
     if programs.is_empty() {
         return Err(
-            "the package declares no programs; the kernel is built by `base-image`, not packed"
+            "the package declares no programs; cargo xtask package --package packs only programs"
                 .to_string(),
         );
     }
@@ -348,7 +428,8 @@ fn program_path(
     ))
 }
 
-/// The recipe text for `packages/<name>.package.toml`'s programs, as [`build`] reads one.
+/// The recipe text for `packages/<name>.package.toml`'s programs, as [`build`] reads one. The
+/// `kernel` package has [`kernel_recipe`] instead, because its bytes are its own members.
 fn definition_recipe(
     root: &std::path::Path,
     name: &str,
@@ -1187,5 +1268,59 @@ as = \"greeting\"
             }
         }
         assert!(seen > 0, "no recipes found");
+    }
+
+    #[test]
+    fn kernel_recipe_carries_the_kernel_and_on_x86_64_the_boot_file() {
+        let kernel = std::path::Path::new("target/base-packages-x86_64/kernel");
+        let boot = std::path::Path::new("target/base-packages-x86_64/esp/EFI/BOOT/BOOTX64.EFI");
+        let recipe = parse_recipe(&kernel_recipe("x86_64", "0.1.0", kernel, Some(boot))).unwrap();
+        let names: Vec<&str> = recipe
+            .members
+            .iter()
+            .map(|(name, _)| name.as_str())
+            .collect();
+        assert_eq!(
+            names,
+            [
+                "bin/kernel",
+                "BOOTX64.EFI",
+                "doc/LICENSE-MIT",
+                "doc/LICENSE-APACHE"
+            ]
+        );
+        assert_eq!(
+            recipe.members[0].1,
+            Source::File(kernel.display().to_string())
+        );
+        assert_eq!(
+            recipe.members[1].1,
+            Source::File(boot.display().to_string())
+        );
+        assert_eq!(recipe.members[2].1, Source::File("LICENSE-MIT".to_string()));
+        assert_eq!(
+            recipe.members[3].1,
+            Source::File("LICENSE-APACHE".to_string())
+        );
+        let without = parse_recipe(&kernel_recipe("aarch64", "0.1.0", kernel, None)).unwrap();
+        let names: Vec<&str> = without
+            .members
+            .iter()
+            .map(|(name, _)| name.as_str())
+            .collect();
+        assert_eq!(
+            names,
+            ["bin/kernel", "doc/LICENSE-MIT", "doc/LICENSE-APACHE"]
+        );
+    }
+
+    #[test]
+    fn the_kernel_package_declares_its_kernel_program() {
+        let text =
+            std::fs::read_to_string(workspace_root().join("packages/kernel.package.toml")).unwrap();
+        assert_eq!(parse_definition(&text).unwrap(), vec!["kernel".to_string()]);
+        let refusal = refuse_the_kernel_package("kernel").unwrap_err();
+        assert!(refusal.contains("base-packages"), "{refusal}");
+        assert_eq!(refuse_the_kernel_package("init"), Ok(()));
     }
 }

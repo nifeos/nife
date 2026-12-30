@@ -8,6 +8,8 @@
 //!
 //! Name: provisional (lane `lane/ioping-direct-io`, 2026-10-18 UTC), with the program's.
 
+use memory_address_kinds::PhysicalMemoryAddress;
+
 use super::*;
 use crate::capability_object::{Rights, rendezvous_capability};
 use crate::sched::RendezvousId;
@@ -31,13 +33,13 @@ pub(crate) struct DiskTree {
     /// The endpoint its clients `CALL`. Window 0 is the unbadged one.
     pub request: RendezvousId,
     /// The physical base of the client-window pool, [`POOL_PAGES`] pages.
-    pub pool: u64,
+    pub pool: PhysicalMemoryAddress,
 }
 
 /// Start the disk tree, when this machine has an NVMe disk. `fs_window_zero` is the physical
 /// base of the file service's window 0. `None` without a disk, or when the archive lacks either
 /// program, or when the server could not size the disk: each costs the second tree, not the boot.
-pub(crate) fn start(fs_window_zero: u64) -> Option<DiskTree> {
+pub(crate) fn start(fs_window_zero: PhysicalMemoryAddress) -> Option<DiskTree> {
     let image = program("disk_tree")?;
     let nvme = program("non_volatile_memory_express")?;
     let disk = non_volatile_memory_express_service::ensure(nvme)?;
@@ -48,23 +50,23 @@ pub(crate) fn start(fs_window_zero: u64) -> Option<DiskTree> {
     let window = ::driver_process_contract::non_volatile_memory_express::DISK_TREE_WINDOW;
     let blk = disk.client_capability(window);
     let staged = disk.window_phys(window);
-    let pool = crate::memory::alloc_contiguous_zeroed(POOL_PAGES)?
-        .physical_address()
-        .get();
+    let pool = crate::memory::alloc_contiguous_zeroed(POOL_PAGES)?.physical_address();
     let request = crate::sched::create_rendezvous();
     let report = crate::sched::create_rendezvous();
 
     crate::sched::spawn(move || {
         let mut maps = [Mapping {
             va: 0,
-            phys: 0,
+            phys: PhysicalMemoryAddress::new(0),
             flags: Flags::user_data(),
         }; BLK_PAGES + POOL_PAGES];
         // Read-only: the controller fills these by DMA, and this server only copies out of them.
         for (i, m) in maps.iter_mut().take(BLK_PAGES).enumerate() {
             *m = Mapping {
                 va: BLK_PAGE + i as u64 * page_frames::FRAME_BYTES,
-                phys: staged + i as u64 * page_frames::FRAME_BYTES,
+                phys: PhysicalMemoryAddress::new(
+                    staged.get() + i as u64 * page_frames::FRAME_BYTES,
+                ),
                 flags: Flags::user_read_only_data(),
             };
         }

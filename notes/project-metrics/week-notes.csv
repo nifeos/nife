@@ -14,8 +14,6 @@
 # window, without touching any other row. Nothing else may delete a row; the aging-out drop is
 # the whole point, because a bullet that outlives its graph explains nothing to anybody.
 week,chart,note
-2026W40,lines.svg,"the kernel code series fell 46,665 to 33,192 lines because milestone 609 (the system tests leave the kernel crate), pull request #1404, moved 66 test-only files unchanged into the system_tests crate; no code was deleted"
-2026W40,coe-actions.svg,"open items fell 3 to 0 on 2026-10-04 UTC. Milestone 641 (a mechanism that reports clean), 725 (count every vendor) and 640 (a gate is not evidence) turned BUILT."
 2026W41,ci-jobs.svg,"prove shards rebalanced on 2026-10-07 UTC by a 40-run median and split three ways (calef, #1802), planned at 15.7 minutes each from 20.5 and 27"
 2026W41,ci-jobs.svg,CI job test ran at 89% of its budget on its newest merge-group run; tracking issue #1930
 2026W42,ci-jobs.svg,"re-falsify replays two records at a time (#1979); full-scope shards fell from 16.5 to 8.8 minutes"

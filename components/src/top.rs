@@ -108,7 +108,7 @@ fn rows() -> &'static mut [ps::Row] {
     unsafe { &mut *p }
 }
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 /// `a1` is the flag word, in `program_table::spawn_protocol`'s integer-argument position (as `pgrep`'s
 /// selector): [`top::RANK_BY_PROCESS`] ranks by process, and zero, which is all a shell can send,

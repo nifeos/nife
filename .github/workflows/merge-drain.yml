@@ -1,7 +1,7 @@
 name: merge drain
 
 # Observed failing: 2026-10-04, run 37219317166: `LABELLED #1611 (conflict)`, putting
-#   `needs-maintainer` on a pull request a maintainer had to pick up. Green by design; the label is
+#   `needs-orchestrator` on a pull request the orchestrator had to pick up. Green by design; the label is
 #   the claim. See nifeos/record:notes/observed-failing.md.
 
 # **The merge drain, moved off a laptop** (`nifeos/record:design/decisions/` on `who-took-the-step`, approved by
@@ -11,7 +11,7 @@ name: merge drain
 # organization, with a run list every contributor can read.
 #
 # **Since 2026-10-03 it arms nothing** (milestone 727 (a queue eviction goes to a maintainer session), provisional; calef's rulings on #1564). It
-# labels `needs-maintainer` (name provisional) on a pull request a maintainer session must pick up,
+# labels `needs-orchestrator` (name provisional) on a pull request the orchestrator session must pick up,
 # dequeues one that became held, labels a resolved draft `unblocked`, and reruns a cancelled
 # duplicate CI run, and once per pull request dequeues and re-enqueues a queue head stuck after its
 # merge group finished (calef, #1833; the one action on the queue it kept). `helpers/merge-drain.sh`'s header has what was removed and why.
@@ -82,7 +82,7 @@ permissions:
   # what the record counts, carries the drain's own instance tag.
   actions: write
   # `issues: write` is for `helpers/watcher_watch.py sync`'s fallback token (milestone 723), and for
-  # creating the `needs-maintainer` label, which the App's token may not do.
+  # creating the `needs-orchestrator` label, which the App's token may not do.
   issues: write
 
 jobs:
@@ -176,12 +176,12 @@ jobs:
       # label is retired by the same step: nothing sets or clears it any more, and a label that
       # outlives its mechanism is a false signal. Deleting a label that is gone fails, and is
       # ignored; this line can go once the label is gone.
-      - name: the needs-maintainer label exists
+      - name: the needs-orchestrator label exists
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh label create needs-maintainer --repo "$GITHUB_REPOSITORY" --force --color AA7700 \
-            --description "A maintainer session must pick this up; set and cleared by the merge drain (milestone 727)"
+          gh label create needs-orchestrator --repo "$GITHUB_REPOSITORY" --force --color AA7700 \
+            --description "The orchestrator session must pick this up; set and cleared by the merge drain (milestone 727)"
           gh label delete queue-ejected --repo "$GITHUB_REPOSITORY" --yes 2>/dev/null || true
 
       - name: one pass

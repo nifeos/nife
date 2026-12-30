@@ -146,8 +146,8 @@ fi
 #
 # That is QEMU 11.1.1's answer to `virt,gic-version=2,accel=hvf`, reproduced with no nife kernel
 # involved. It is a constraint of the accelerator, not a defect in anyone's change, and before this
-# it reached a contributor as a bare failure of `script/test --hvf` with no way to tell the two
-# apart. So this script answers the question directly, on the machine string it would actually use.
+# it reached a person as a bare QEMU failure with no way to tell the two apart. So this script
+# answers the question directly, on the machine string it would actually use.
 #
 # NIFE_PROBE=1 starts the machine, does nothing with it, and quits: `-S` leaves the CPU paused so
 # nothing executes, and `quit` on the monitor's stdin exits immediately, which matters because a
@@ -166,9 +166,9 @@ fi
 # would have to keep current. It costs about fifty milliseconds.
 #
 # QEMU's words go to STDOUT on failure and the explanation goes to STDERR, and the split is what
-# lets one probe serve two readers. `script/ci-build` captures stdout for its one-line skip message and
-# discards stderr; a person, and `cargo xtask test --hvf`, get the paragraph. A refusal we
-# paraphrased would go stale the first time QEMU reworded it, so the one-line half is never ours.
+# lets one probe serve two readers. `NIFE_PROBE=1` reads the exit status alone; a person gets the
+# paragraph on the way in. A refusal we paraphrased would go stale the first time QEMU reworded it,
+# so the one-line half is never ours.
 probe_machine() {
     set +e
     probe_err="$(echo quit | qemu-system-aarch64 -machine "$MACHINE" -cpu "$CPU" -m 32M \
@@ -186,15 +186,12 @@ explain_probe_failure() {
     echo "qemu-runner-aarch64: THIS IS NOT YOUR CHANGE. This QEMU will not start that machine under" >&2
     echo "  HVF. The kernel drives GICv2 and GICv3 (milestone 227), and HVF on QEMU 11.1.1 accepts only" >&2
     echo "  GICv3, which is this runner's HVF default; if NIFE_GIC=2 is set, unset it. Otherwise the" >&2
-    echo "  refusal is QEMU's own, quoted above. script/ci-build skips this leg out loud rather than" >&2
-    echo "  failing; nifeos/record:notes/hvf-leg.md has the history." >&2
+    echo "  refusal is QEMU's own, quoted above. nifeos/record:notes/hvf-leg.md has the history." >&2
 }
 
 # NIFE_PROBE asks the question and answers nothing else: exit 0 if this machine starts, non-zero
-# otherwise. `script/ci-build` uses it to decide whether to run the HVF leg or to skip it out loud, and
-# `xtask`'s `--hvf` leg uses it to fail before it stands up a scanout referee and two network
-# probers, each of which would otherwise report its own failure about a QEMU that never started.
-# That cascade is the ambiguity milestone 222 exists to remove, one level up.
+# otherwise. The check on the way in below uses the same probe to explain a refusal before it
+# stands up a boot; this switch exposes the probe as an exit status.
 if [ -n "$NIFE_PROBE" ]; then
     if probe_machine; then
         exit 0
@@ -203,9 +200,9 @@ if [ -n "$NIFE_PROBE" ]; then
     exit 1
 fi
 
-# And the same question asked on the way in, so that a person who typed `script/test --hvf` is told
-# what is wrong rather than left to read a bare QEMU line. Before milestone 222 that line was all
-# they got, and it does not say whether the breakage is theirs.
+# And the same question asked on the way in, so that a person whose bench run set `NIFE_ACCEL=hvf`
+# is told what is wrong rather than left to read a bare QEMU line. Before this probe, that line was
+# all they got, and it does not say whether the breakage is theirs.
 if [ "$NIFE_ACCEL" = "hvf" ] && ! probe_machine >&2; then
     explain_probe_failure
     exit 1
@@ -696,7 +693,17 @@ if [ -n "$NIFE_SPLIT_TREE" ]; then
         -device "loader,file=$STUB,addr=0xbfffe000,cpu-num=0,force-raw=on"
 fi
 
-# shellcheck disable=SC2086  # $INITIAL_RAMDISK, $DISK, $NET, $GPU, $SCREEN, $KBD, $RNG and $NVME
+# **EL0 semihosting only under coverage** (milestone 781 (measure kernel and service coverage under QEMU), part 2). The kernel's own dump needs
+# `-semihosting`, which is unchanged for every ordinary boot. A coverage boot also lets an EL0
+# program open host files and run host commands with QEMU's privileges, so `userspace=on` is
+# limited to `NIFE_COVERAGE_PROFILE`, and `cargo xtask coverage` runs only trees you would run on
+# the host.
+SEMIHOSTING="-semihosting"
+if [ -n "${NIFE_COVERAGE_PROFILE:-}" ]; then
+    SEMIHOSTING="-semihosting-config enable=on,target=native,userspace=on"
+fi
+
+# shellcheck disable=SC2086  # $SEMIHOSTING, $INITIAL_RAMDISK, $DISK, $NET, $GPU, $SCREEN, $KBD, $RNG and $NVME
 # are deliberately word-split or empty
 exec qemu-system-aarch64 \
     -machine "$MACHINE" \
@@ -705,7 +712,7 @@ exec qemu-system-aarch64 \
     -m "$MEMORY" \
     -display none \
     -serial stdio \
-    -semihosting \
+    $SEMIHOSTING \
     -kernel "$IMG" \
     $INITIAL_RAMDISK \
     ${KERNEL_WORDS:+-append "$KERNEL_WORDS"} \

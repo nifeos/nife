@@ -115,7 +115,7 @@ fn address_space_layout_into(
                         page_tables::Flags::user_read_only_data()
                     }
                 };
-                (phys, count.get(), flags)
+                (phys.get(), count.get(), flags)
             }
             _ => return Err(Error::WrongObject),
         };
@@ -154,7 +154,8 @@ fn address_space_layout_into(
                     // same for the kernel's own loads.
                     if flags.is_user_executable() {
                         crate::arch::sync_icache(
-                            crate::arch::mmu::phys_to_virt(page_phys),
+                            crate::arch::mmu::phys_to_virt(PhysicalMemoryAddress::new(page_phys))
+                                .get(),
                             page_tables::PAGE_SIZE as usize,
                         );
                     }

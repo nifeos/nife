@@ -59,7 +59,7 @@ const SINK: u64 = 0;
 /// Where the classification and the byte total go.
 const REPORT: u64 = 1;
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 /// Write the transcript `repeat` times, or forever if `repeat` is 0, and report how the last
 /// `SEND` classified plus how many bytes got through.

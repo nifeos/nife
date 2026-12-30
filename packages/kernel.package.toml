@@ -1,4 +1,5 @@
-# kernel: the kernel and the crates only it links. Debian's linux-image.
+# kernel: the kernel and the crates only it links, the built kernel member `bin/kernel`, and the
+# provisional built x86_64 boot-file member `BOOTX64.EFI`. Debian's linux-image.
 #
 # Milestone 611 (every program and crate belongs to a package). The package's name, kind, home
 # and membership are provisional, the lane's proposal for calef to ratify; the format is
@@ -29,6 +30,11 @@ crates = [
 # `test_and_set_lock` is the kernel's lock, and it lives in its own `partsfoundry` repository now:
 # the kernel and `host_reordering_litmus` (host-tools) name it by revision, so it is no longer an
 # interface of two in-tree packages, and no crate here is one now.
+
+# `cargo xtask base-packages` packs the built kernel as the member `bin/kernel` after composing the
+# archive against which it measures, and on x86_64 also adds the built boot file `BOOTX64.EFI` as
+# a second built member. The `uefi_loader` crate stays in the `boot` package.
+programs = ["kernel"]
 
 [[exception]]
 date = 2026-09-27

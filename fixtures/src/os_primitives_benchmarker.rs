@@ -75,7 +75,7 @@ const IPC_ITERS: u64 = 5_000;
 /// separate process). Fewer than the null loop: a switch is much heavier under TCG.
 const CTX_ITERS: u64 = 5_000;
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 fn start(role: u64, x1: u64, _x2: u64) -> ! {
     match role {

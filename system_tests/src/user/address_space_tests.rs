@@ -139,7 +139,7 @@ fn an_asid_flush_reaches_the_other_cpus() {
     // SAFETY: the allocator just handed us this frame exclusively; the direct map reaches it.
     unsafe {
         core::ptr::write_volatile(
-            mmu::phys_to_virt(fresh.physical_address().get()) as *mut u8,
+            mmu::phys_to_virt(fresh.physical_address()).get() as *mut u8,
             NEW,
         );
     };

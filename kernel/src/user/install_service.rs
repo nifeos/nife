@@ -19,6 +19,7 @@ use boot_slot::install::{
     R_CONFIRMED, R_INSTALLED, R_NO_SLOT, REPORT_SLOT as SLOT_REPORT, ROLE_CONFIRM, ROLE_INSTALL,
     ROLE_SURVEY, WINDOW_SLOT as SLOT_BLK_PAGE,
 };
+use memory_address_kinds::PhysicalMemoryAddress;
 
 use super::*;
 use crate::capability_object::{
@@ -169,9 +170,9 @@ pub(crate) fn offer() {
 /// installed disk and the progenitor is built: as late as a machine with no person can check. The
 /// write is `system_installer`'s [`ROLE_CONFIRM`], holding the report endpoint, the disk's `blk`
 /// endpoint badged with its own transfer window (`driver_process_contract::non_volatile_memory_express::INSTALLER_WINDOW`),
-/// that window, and a map budget; no entropy and no boot file. A `blk` endpoint is the whole disk,
-/// as `system_installer`'s `BUGS` records. What it writes is the partition table, which the
-/// filesystem server never reads after mounting, so the two never contend for a block. See
+/// that window, and a map budget; no entropy and no boot file. A `blk` endpoint here is the whole
+/// disk, because the installer writes the partition table. The filesystem server's
+/// endpoint covers the data partition alone, so the two never contend for a block. See
 /// nifeos/record:notes/boot-slots.md.
 pub(crate) fn confirm() {
     let Some(slot) = crate::memory::boot_slot() else {
@@ -318,33 +319,32 @@ fn spawn_system_installer(
 /// A ten-megabyte boot file is a few thousand entries, too many for a stack or `.bss`, so they go
 /// in frames allocated here and never freed: about sixty kilobytes for the rest of the boot.
 fn system_installer_maps(boot_file_len: u64) -> &'static [Mapping] {
-    let boot_file_phys = crate::memory::boot_file_region().map_or(0, |(at, _)| at);
+    let boot_file_phys =
+        crate::memory::boot_file_region().map_or(PhysicalMemoryAddress::new(0), |(at, _)| at);
     let pages = boot_file_len.div_ceil(FRAME_BYTES) as usize;
     let total = SYSTEM_INSTALLER_STACK_PAGES + pages;
 
     let bytes = total * core::mem::size_of::<Mapping>();
     let scratch = crate::memory::alloc_contiguous_zeroed(bytes.div_ceil(FRAME_BYTES as usize))
         .expect("no scratch for the installer's mappings")
-        .physical_address()
-        .get();
+        .physical_address();
     // SAFETY: `total` `Mapping`s fit in the run of frames just allocated, which nothing else holds;
     // the direct map reaches them, and `Mapping` is a plain `Copy` struct of integers, so the
     // zeroed frames are already a valid initialised slice of them.
     let maps: &'static mut [Mapping] = unsafe {
-        core::slice::from_raw_parts_mut(mmu::phys_to_virt(scratch) as *mut Mapping, total)
+        core::slice::from_raw_parts_mut(mmu::phys_to_virt(scratch).get() as *mut Mapping, total)
     };
 
     for (k, m) in maps[..SYSTEM_INSTALLER_STACK_PAGES].iter_mut().enumerate() {
         m.va = USER_STACK_VA - (k as u64 + 1) * FRAME_BYTES;
         m.phys = crate::memory::alloc()
             .expect("no frame for the installer's stack")
-            .physical_address()
-            .get();
+            .physical_address();
         m.flags = Flags::user_data();
     }
     for (i, m) in maps[SYSTEM_INSTALLER_STACK_PAGES..].iter_mut().enumerate() {
         m.va = BOOT_FILE_VA + i as u64 * FRAME_BYTES;
-        m.phys = boot_file_phys + i as u64 * FRAME_BYTES;
+        m.phys = PhysicalMemoryAddress::new(boot_file_phys.get() + i as u64 * FRAME_BYTES);
         // Read-only: the whole of what keeps a program holding a disk from rewriting the image.
         m.flags = Flags::user_read_only_data();
     }

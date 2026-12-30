@@ -47,13 +47,9 @@ fn wire(
     // Zeroed so stale RAM cannot look like a valid descriptor to the device.
     let dma = crate::memory::alloc_zeroed()
         .expect("no DMA frame for the virtio driver")
-        .physical_address()
-        .get();
+        .physical_address();
     // First, so a refused device leaves nothing else behind.
-    let Some(vid) =
-        crate::virtual_io::register(transport, PhysicalMemoryAddress::new(dma), FRAME_BYTES, rid)
-    else {
-        let dma = PhysicalMemoryAddress::new(dma);
+    let Some(vid) = crate::virtual_io::register(transport, dma, FRAME_BYTES, rid) else {
         crate::memory::free(page_frames::PageFrame::from_physical_address(dma));
         return None;
     };
@@ -64,7 +60,6 @@ fn wire(
     // interrupt that goes to the other one.
     if !super::route_interrupt_or_report(intid, interrupt_ep, "virtio driver", rid) {
         crate::virtual_io::unregister(vid);
-        let dma = PhysicalMemoryAddress::new(dma);
         crate::memory::free(page_frames::PageFrame::from_physical_address(dma));
         return None;
     }
@@ -79,7 +74,7 @@ fn wire(
             image,
             Spawn {
                 arg0: role,
-                arg1: dma, // the DMA region's PHYSICAL address (still needed to build requests)
+                arg1: dma.get(), // the DMA region's PHYSICAL address (still needed to build requests)
                 arg2: 0,
                 grants: &[
                     rendezvous_capability(report, Rights::WRITE), // slot 0: SEND the result
@@ -371,7 +366,7 @@ fn spawn_net_server(
     } = endpoints;
     let mut maps = [Mapping {
         va: 0,
-        phys: 0,
+        phys: PhysicalMemoryAddress::new(0),
         flags: Flags::user_data(),
     }; NETWORK_SERVER_MAPS];
     let granted = grant.maps();
@@ -381,7 +376,7 @@ fn spawn_net_server(
             crate::memory_region::retype_page(stack_region).expect("no frame for the net stack");
         maps[granted.len() + k] = Mapping {
             va: USER_STACK_VA - (k as u64 + 1) * FRAME_BYTES,
-            phys: phys.get(),
+            phys,
             flags: Flags::user_data(),
         };
     }
@@ -466,7 +461,7 @@ enum NetworkGrant {
     /// The registered transport and its one DMA page.
     Mediated {
         vid: u64,
-        dma: u64,
+        dma: PhysicalMemoryAddress,
         maps: [Mapping; 1],
         listen_grant: u64,
     },
@@ -497,15 +492,10 @@ impl NetworkGrant {
         // writes the real ones.
         let dma = crate::memory::alloc_zeroed()
             .expect("no DMA frame for the net server")
-            .physical_address()
-            .get();
-        let Some(vid) = crate::virtual_io::register(
-            transport,
-            PhysicalMemoryAddress::new(dma),
-            FRAME_BYTES,
-            pci.map(|d| d.rid),
-        ) else {
-            let dma = PhysicalMemoryAddress::new(dma);
+            .physical_address();
+        let Some(vid) =
+            crate::virtual_io::register(transport, dma, FRAME_BYTES, pci.map(|d| d.rid))
+        else {
             crate::memory::free(page_frames::PageFrame::from_physical_address(dma));
             return None;
         };
@@ -527,7 +517,7 @@ impl NetworkGrant {
     fn give_back(&self) {
         if let NetworkGrant::Mediated { vid, dma, .. } = self {
             crate::virtual_io::unregister(*vid);
-            let page = PhysicalMemoryAddress::new(*dma);
+            let page = *dma;
             crate::memory::free(page_frames::PageFrame::from_physical_address(page));
         }
     }
@@ -547,7 +537,7 @@ impl NetworkGrant {
         match self {
             NetworkGrant::Mediated {
                 dma, listen_grant, ..
-            } => [0, *dma, *listen_grant],
+            } => [0, dma.get(), *listen_grant],
             NetworkGrant::Direct(_) => [0; 3],
         }
     }
@@ -682,7 +672,7 @@ pub(super) fn spawn_stack_client(
         .expect("no stack region for the net client");
     let mut maps = [Mapping {
         va: 0,
-        phys: 0,
+        phys: PhysicalMemoryAddress::new(0),
         flags: Flags::user_data(),
     }; (NET_CLIENT_STACK_PAGES + NET_CLIENT_BLOB_PAGES) as usize];
     for (k, m) in maps
@@ -693,7 +683,7 @@ pub(super) fn spawn_stack_client(
         let phys = crate::memory_region::retype_page(cli_stack_region)
             .expect("no frame for the net client");
         m.va = USER_STACK_VA - (k as u64 + 1) * FRAME_BYTES;
-        m.phys = phys.get();
+        m.phys = phys;
     }
     let mut n_maps = NET_CLIENT_STACK_PAGES as usize;
     if let Some(bytes) = blob {
@@ -705,13 +695,13 @@ pub(super) fn spawn_stack_client(
             unsafe {
                 core::ptr::copy_nonoverlapping(
                     chunk.as_ptr(),
-                    crate::arch::mmu::phys_to_virt(phys.get()) as *mut u8,
+                    crate::arch::mmu::phys_to_virt(phys).get() as *mut u8,
                     chunk.len(),
                 );
             }
             maps[n_maps] = Mapping {
                 va: NET_CLIENT_CATALOG_VA + k as u64 * FRAME_BYTES,
-                phys: phys.get(),
+                phys,
                 flags: Flags::user_read_only_data(),
             };
             n_maps += 1;
@@ -801,14 +791,14 @@ fn spawn_std_net_client(
 
     let mut stackmaps = [Mapping {
         va: 0,
-        phys: 0,
+        phys: PhysicalMemoryAddress::new(0),
         flags: Flags::user_data(),
     }; STD_NET_STACK_PAGES as usize];
     for (k, m) in stackmaps.iter_mut().enumerate() {
         let phys = crate::memory_region::retype_page(std_stack_region)
             .expect("no frame for the std net stack");
         m.va = USER_STACK_VA - (k as u64 + 1) * FRAME_BYTES;
-        m.phys = phys.get();
+        m.phys = phys;
     }
 
     let tid = crate::sched::spawn(move || {
@@ -995,13 +985,12 @@ pub fn start_attacker(image: &'static [u8]) -> Option<RendezvousId> {
         let dev = crate::virtual_io::find_block_device()?;
         let dma = crate::memory::alloc_zeroed()
             .expect("no DMA frame")
-            .physical_address()
-            .get();
+            .physical_address();
         let vid = crate::virtual_io::register(
             crate::virtual_io::Transport::Mmio {
                 mmio_phys: dev.mmio_phys,
             },
-            PhysicalMemoryAddress::new(dma),
+            dma,
             FRAME_BYTES,
             None,
         )?;
@@ -1014,7 +1003,7 @@ pub fn start_attacker(image: &'static [u8]) -> Option<RendezvousId> {
                 image,
                 Spawn {
                     arg0: ROLE_VIRTUAL_IO_ATTACK,
-                    arg1: dma,
+                    arg1: dma.get(),
                     arg2: 0,
                     grants: &[
                         rendezvous_capability(report, Rights::WRITE),
@@ -1144,13 +1133,12 @@ pub fn start_attacker_indirect(image: &'static [u8]) -> Option<RendezvousId> {
         let dev = crate::virtual_io::find_block_device()?;
         let dma = crate::memory::alloc_zeroed()
             .expect("no DMA frame")
-            .physical_address()
-            .get();
+            .physical_address();
         let vid = crate::virtual_io::register(
             crate::virtual_io::Transport::Mmio {
                 mmio_phys: dev.mmio_phys,
             },
-            PhysicalMemoryAddress::new(dma),
+            dma,
             FRAME_BYTES,
             None,
         )?;
@@ -1163,7 +1151,7 @@ pub fn start_attacker_indirect(image: &'static [u8]) -> Option<RendezvousId> {
                 image,
                 Spawn {
                     arg0: ROLE_VIRTUAL_IO_ATTACK_INDIRECT,
-                    arg1: dma,
+                    arg1: dma.get(),
                     arg2: 0,
                     grants: &[
                         rendezvous_capability(report, Rights::WRITE),
@@ -1199,12 +1187,8 @@ fn spawn_attacker_on(
 ) -> Option<RendezvousId> {
     let dma = crate::memory::alloc_zeroed()
         .expect("no DMA frame")
-        .physical_address()
-        .get();
-    let Some(vid) =
-        crate::virtual_io::register(transport, PhysicalMemoryAddress::new(dma), FRAME_BYTES, rid)
-    else {
-        let dma = PhysicalMemoryAddress::new(dma);
+        .physical_address();
+    let Some(vid) = crate::virtual_io::register(transport, dma, FRAME_BYTES, rid) else {
         crate::memory::free(page_frames::PageFrame::from_physical_address(dma));
         return None;
     };
@@ -1216,7 +1200,7 @@ fn spawn_attacker_on(
             image,
             Spawn {
                 arg0: role,
-                arg1: dma,
+                arg1: dma.get(),
                 arg2: 0,
                 grants: &[
                     rendezvous_capability(report, Rights::WRITE),

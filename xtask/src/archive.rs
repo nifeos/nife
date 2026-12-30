@@ -41,6 +41,49 @@ pub(crate) fn build_programs(target: &str) -> bool {
     if XHCI_PORT_PROBE.load(std::sync::atomic::Ordering::Relaxed) {
         args.extend(["--features", "components/xhci_port_probe"]);
     }
+    if crate::coverage::PROGRAM_COVERAGE.load(std::sync::atomic::Ordering::Relaxed) {
+        args.extend(["--features", "components/coverage,fixtures/coverage"]);
+        let saved_rustflags = std::env::var_os("RUSTFLAGS");
+        let saved_incremental = std::env::var_os("CARGO_INCREMENTAL");
+        let saved_opt_level = std::env::var_os("CARGO_PROFILE_DEV_OPT_LEVEL");
+        let rustflags = if target == X86_TARGET {
+            "-C instrument-coverage -Zno-profiler-runtime -Zinline-llvm=no -C relocation-model=static --cfg aes_force_soft"
+        } else {
+            "-C instrument-coverage -Zno-profiler-runtime -Zinline-llvm=no"
+        };
+        // SAFETY: `set_var` and `remove_var` race other threads in edition 2024. xtask is
+        // single-threaded here, before any child is spawned. `RUSTFLAGS` replaces the target's
+        // configured flags, so the x86_64 arm restates them (`.cargo/config.toml`).
+        // `CARGO_INCREMENTAL` is off because cargo splits a crate into objects the linker drops
+        // when nothing refers to them, taking their coverage records out of the report.
+        // `CARGO_PROFILE_DEV_OPT_LEVEL` is `s` because at level 0 an instrumented program outgrows
+        // the page budgets its supervisors give it, and `-Zinline-llvm=no` keeps inlining from
+        // moving a helper's buffers into `start`, which overflowed the one-page stack that
+        // `kernel/src/user/raw_mode_service.rs` gives `line_editor`; a package that sets its own
+        // `opt-level` in the root `Cargo.toml` keeps it.
+        unsafe {
+            std::env::set_var("RUSTFLAGS", rustflags);
+            std::env::set_var("CARGO_INCREMENTAL", "0");
+            std::env::set_var("CARGO_PROFILE_DEV_OPT_LEVEL", "s");
+        }
+        let built = crate::cargo_profiled(&args);
+        // SAFETY: as above; the child has finished, and xtask is single-threaded.
+        unsafe {
+            match saved_rustflags {
+                Some(value) => std::env::set_var("RUSTFLAGS", value),
+                None => std::env::remove_var("RUSTFLAGS"),
+            }
+            match saved_incremental {
+                Some(value) => std::env::set_var("CARGO_INCREMENTAL", value),
+                None => std::env::remove_var("CARGO_INCREMENTAL"),
+            }
+            match saved_opt_level {
+                Some(value) => std::env::set_var("CARGO_PROFILE_DEV_OPT_LEVEL", value),
+                None => std::env::remove_var("CARGO_PROFILE_DEV_OPT_LEVEL"),
+            }
+        }
+        return built;
+    }
     crate::cargo_profiled(&args)
 }
 
@@ -277,11 +320,13 @@ pub(crate) fn bin_names(manifest: &str) -> Result<Vec<String>, String> {
 
 /// **Whether `name` is an archive entry built outside `components/` and `fixtures/`**: a program
 /// `packages/base-image.toml` lists (`jig`, `mdr`, the file servers, `ext4_formatter` and `mkfs`),
-/// or one of [`TEST_PROGRAMS`] and [`BASALT_PROGRAMS`]. Each archive builds or requires exactly
-/// these ([`blobs_built_elsewhere`]). [`check_declared_programs`] and the lookup test both ask.
+/// one of [`TEST_PROGRAMS`] and [`BASALT_PROGRAMS`], or the compositor program from the pinned
+/// `nifeos/display` checkout. Each archive builds or requires exactly these
+/// ([`blobs_built_elsewhere`]). [`check_declared_programs`] and the lookup test both ask.
 fn is_built_elsewhere(name: &str) -> bool {
     TEST_PROGRAMS.iter().any(|(n, _)| *n == name)
         || BASALT_PROGRAMS.iter().any(|(n, _)| *n == name)
+        || name == "compositor"
         || crate::base_image::base_programs().is_ok_and(|base| base.iter().any(|b| b == name))
 }
 
@@ -497,7 +542,8 @@ pub(crate) fn has_initial_ramdisk_aarch64() -> bool {
 }
 
 /// **Whether this run's archives carry the test programs**: the `std` exercisers, the TLS graph's
-/// workloads and the C library's contract program ([`TEST_PROGRAMS`]). Set by what boots them,
+/// workloads, the C library's contract program ([`TEST_PROGRAMS`]) and the compositor program from
+/// the pinned `nifeos/display` checkout. Set by what boots them,
 /// the kernel suite (`suite::build_suite_programs`), `swish-check` when its leg types at
 /// `std_exerciser`, and `bench --smp`; read by every packer, which then builds each for its own
 /// target and refuses an archive without one. A release image and an interactive boot carry none.
@@ -576,6 +622,7 @@ fn listed_programs() -> Result<Vec<String>, String> {
     }
     if PACKS_TEST_PROGRAMS.load(std::sync::atomic::Ordering::Relaxed) {
         TEST_PROGRAMS.iter().for_each(|(name, _)| add(name));
+        add("compositor");
     }
     if is_basalt_packed() {
         BASALT_PROGRAMS.iter().for_each(|(name, _)| add(name));
@@ -592,7 +639,8 @@ fn listed_programs() -> Result<Vec<String>, String> {
 ///   the patched farm, the ext4 server program and `ext4_formatter`, the RedoxFS server and `mkfs`
 ///   from their own workspaces. A listed program this does not know how to build is refused by
 ///   name.
-/// - [`TEST_PROGRAMS`], when [`PACKS_TEST_PROGRAMS`] is set.
+/// - [`TEST_PROGRAMS`] and the compositor program from the pinned `nifeos/display` checkout, when
+///   [`PACKS_TEST_PROGRAMS`] is set.
 /// - [`BASALT_PROGRAMS`], when [`is_basalt_packed`]; fetched, never built here.
 fn blobs_built_elsewhere(
     label: &str,
@@ -679,6 +727,7 @@ fn blobs_built_elsewhere(
                 required_blob(label, name, &elf(triple), "its build above")?,
             ));
         }
+        push_compositor_program(label, target, &mut blobs)?;
     }
     if is_basalt_packed() {
         for (name, elf) in BASALT_PROGRAMS {
@@ -687,6 +736,32 @@ fn blobs_built_elsewhere(
         }
     }
     Some(blobs)
+}
+
+/// **Build the compositor program for `target` and push it into `blobs`.** A test-only program from
+/// the pinned `nifeos/display` checkout: no release image carries the compositor. `None` after
+/// saying why, prefixed with `label`, when it did not build or cannot be read.
+fn push_compositor_program(
+    label: &str,
+    target: &str,
+    blobs: &mut Vec<(&'static str, Vec<u8>)>,
+) -> Option<()> {
+    if !crate::disk::compositor_program_build(target) {
+        eprintln!("{label}: the compositor program did not build for {target}");
+        return None;
+    }
+    let elf = match crate::disk::compositor_program_elf(target) {
+        Ok(path) => std::path::PathBuf::from(path),
+        Err(error) => {
+            eprintln!("{label}: {error}");
+            return None;
+        }
+    };
+    blobs.push((
+        "compositor",
+        required_blob(label, "compositor", &elf, "its build above")?,
+    ));
+    Some(())
 }
 
 /// The stripped bytes at `elf`, or `None` after saying on stderr that `name` is listed and cannot

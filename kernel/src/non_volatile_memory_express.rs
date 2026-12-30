@@ -24,7 +24,8 @@ pub const BLOCK_SIZE: usize = moho_abi::block::BLOCK_BYTES;
 /// NVMe system tests.
 #[cfg(feature = "system_tests")]
 pub use ::driver_process_contract::non_volatile_memory_express::{
-    CLIENT_WINDOWS, DATA_PLANE_BADGE, DISK_TREE_WINDOW, FILESYSTEM_WINDOW, INSTALLER_WINDOW,
+    CLIENT_WINDOWS, DATA_PARTITION_BADGE, DATA_PLANE_BADGE, DISK_TREE_WINDOW, FILESYSTEM_WINDOW,
+    INSTALLER_WINDOW,
 };
 
 /// A frame outside the DMA run that [`find_and_confine`] adds to the controller's IOMMU domain;
@@ -47,7 +48,7 @@ pub struct Found {
     pub rid: u32,
     /// The physical base of the zeroed [`DIRECT_MEMORY_ACCESS_PAGES`]-page run the controller is
     /// confined to.
-    pub dma: u64,
+    pub dma: PhysicalMemoryAddress,
     /// What the DMA gate (`unconfined_device`) decided: whether the IOMMU confines the controller,
     /// or its owner opted in to running it unconfined.
     pub admission: crate::unconfined_device::Admission,
@@ -131,14 +132,14 @@ pub fn find_and_confine() -> Result<Found, Absent> {
         };
         if let Err(why) = confined {
             // The controller was never enabled and its DMA stays blocked, so nothing reads the run.
-            free_run(dma.get());
+            free_run(dma);
             return Err(Absent::Unconfined { rid: dev.rid, why });
         }
     }
     Ok(Found {
         bar0: dev.bar0,
         rid: dev.rid,
-        dma: dma.get(),
+        dma,
         admission,
     })
 }
@@ -172,14 +173,14 @@ fn admitted_device() -> Result<
 ///
 /// Name: provisional, minted 2026-11-10 (UTC) by lane/1062-nvme-admin-plane-in-userspace.
 #[cfg(feature = "system_tests")]
-pub fn free_retired_run(dma: u64) {
+pub fn free_retired_run(dma: PhysicalMemoryAddress) {
     free_run(dma);
 }
 
 /// Hand the [`DIRECT_MEMORY_ACCESS_PAGES`]-page run at `dma` back, page by page.
-fn free_run(dma: u64) {
+fn free_run(dma: PhysicalMemoryAddress) {
     for page in 0..DIRECT_MEMORY_ACCESS_PAGES {
-        let start = PhysicalMemoryAddress::new(dma + page * page_frames::FRAME_BYTES);
+        let start = PhysicalMemoryAddress::new(dma.get() + page * page_frames::FRAME_BYTES);
         crate::memory::free(page_frames::PageFrame::from_physical_address(start));
     }
 }

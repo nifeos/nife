@@ -9,6 +9,8 @@
 
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
+use memory_address_kinds::PhysicalMemoryAddress;
+
 use super::instructions;
 use crate::cpu::{self, MAXIMUM_CPUS};
 
@@ -344,7 +346,7 @@ pub(crate) fn check_frequency_against_device_tree(dtb_ptr: usize) {
     // pointer.
     let dt = unsafe {
         device_tree_blob::DeviceTreeBlob::from_pointer(
-            super::mmu::phys_to_virt(dtb_ptr as u64) as *const u8
+            super::mmu::phys_to_virt(PhysicalMemoryAddress::new(dtb_ptr as u64)).get() as *const u8,
         )
     }
     .expect("device tree is unreadable");

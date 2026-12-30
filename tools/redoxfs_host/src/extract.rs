@@ -214,8 +214,8 @@ pub(crate) fn extract_node<D: Disk>(
             let _ = std::fs::remove_file(dest);
             std::os::unix::fs::symlink(&target, dest)
                 .map_err(|e| format!("cannot link {} -> {target}: {e}", dest.display()))?;
-            // The attributes of the **link**, not of what it points at. macOS takes them; Linux
-            // refuses `user.*` on a symlink and the refusal is counted rather than hidden.
+            // The attributes of the **link**, not of what it points at. Linux refuses `user.*` on
+            // a symlink and the refusal is counted rather than hidden.
             reattach(transaction, node, dest, store, stats);
             stats.symlinks += 1;
         }

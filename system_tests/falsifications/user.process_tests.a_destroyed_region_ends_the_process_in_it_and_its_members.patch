@@ -11,12 +11,16 @@ diff --git a/kernel/src/sched/process.rs b/kernel/src/sched/process.rs
 index 46ccb05761..f4d0308677 100644
 --- a/kernel/src/sched/process.rs
 +++ b/kernel/src/sched/process.rs
-@@ -627,20 +627,13 @@ pub fn destroy(pid: ProcessId) -> Result<(), moho_abi::Error> {
+@@ -743,24 +743,17 @@ pub fn destroy(pid: ProcessId) -> Result<(), moho_abi::Error> {
  /// `IPC_TABLES`.
- pub(super) fn reap_region(sched: &mut IpcTables, base: u64, end_: u64) {
+ pub(super) fn reap_region(
+     sched: &mut IpcTables,
+     base: PhysicalMemoryAddress,
+     end_: PhysicalMemoryAddress,
+ ) {
      // End each one still live, in one pass of the registry. Its members are ended below.
 -    for (pid, entry) in sched.processes.iter() {
--        if (base..end_).contains(&entry.address())
+-        if (base..end_).contains(&PhysicalMemoryAddress::new(entry.address()))
 -            && let Some(process) = process_of(sched, pid.to_bits())
 -        {
 -            let _ = mark_ended(process, [moho_abi::fault::EVENT_EXIT, 0, 0]);

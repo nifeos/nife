@@ -465,7 +465,7 @@ enum FileServiceArm {
 fn grant_file_service(
     tid: crate::thread::ThreadId,
     information: &mut BootInformation,
-) -> (u64, Option<u64>, FileServiceArm) {
+) -> (u64, Option<PhysicalMemoryAddress>, FileServiceArm) {
     let (pool, arm) = if let Some(dev) = crate::virtual_io::find_block_device_n(1) {
         (
             grant_file_system_disk(tid, information, dev),
@@ -513,7 +513,7 @@ fn grant_file_system_disk(
     tid: crate::thread::ThreadId,
     information: &mut BootInformation,
     dev: crate::virtual_io::BlockDevice,
-) -> Option<u64> {
+) -> Option<PhysicalMemoryAddress> {
     match &dev.pci {
         Some(d) => match virtual_io_grant::choose_for_hand_over(d) {
             Ok((window, registers)) => match stage_direct(
@@ -543,16 +543,13 @@ fn grant_file_system_disk(
         crate::println!("  fs disk: REFUSED, no contiguous DMA region is free");
         return None;
     };
-    let dma = dma.physical_address().get();
-    let Some(vid) = crate::virtual_io::register(
-        dev.transport,
-        PhysicalMemoryAddress::new(dma),
-        pages as u64 * FRAME_BYTES,
-        dev.rid,
-    ) else {
+    let dma = dma.physical_address();
+    let Some(vid) =
+        crate::virtual_io::register(dev.transport, dma, pages as u64 * FRAME_BYTES, dev.rid)
+    else {
         crate::println!("  fs disk: REFUSED, the transport did not register it");
         for page in 0..pages as u64 {
-            let start = PhysicalMemoryAddress::new(dma + page * FRAME_BYTES);
+            let start = PhysicalMemoryAddress::new(dma.get() + page * FRAME_BYTES);
             crate::memory::free(PageFrame::from_physical_address(start));
         }
         return None;
@@ -569,7 +566,7 @@ fn grant_file_system_disk(
     ) {
         crate::virtual_io::unregister(vid);
         for page in 0..pages as u64 {
-            let start = PhysicalMemoryAddress::new(dma + page * FRAME_BYTES);
+            let start = PhysicalMemoryAddress::new(dma.get() + page * FRAME_BYTES);
             crate::memory::free(PageFrame::from_physical_address(start));
         }
         return None;
@@ -665,7 +662,7 @@ pub(super) fn stage_direct(
     information: &mut BootInformation,
     stage: &DirectStage<'_>,
     role: impl ::driver_process_contract::device_hand_off::DirectRole,
-) -> Result<u64, DirectRefusal> {
+) -> Result<PhysicalMemoryAddress, DirectRefusal> {
     let (d, intid, rid) = stage.function;
     let (kind, instance) = stage.device;
     let ep = crate::sched::create_rendezvous();
@@ -723,11 +720,10 @@ pub(super) fn stage_direct(
 /// A fresh client-window pool at [`FixedSlot::FILE_CLIENT_WINDOWS`]; its physical base.
 ///
 /// Name: provisional, minted 2026-12-04 (UTC) by lane/file-service-disk-direct.
-fn grant_file_client_windows(tid: crate::thread::ThreadId) -> u64 {
+fn grant_file_client_windows(tid: crate::thread::ThreadId) -> PhysicalMemoryAddress {
     let pool = crate::memory::alloc_contiguous_zeroed(fs_service::FILE_POOL_PAGES as usize)
         .expect("no contiguous run for the file service's client windows")
-        .physical_address()
-        .get();
+        .physical_address();
     grant_fixed(
         tid,
         page_frame_run_capability(
@@ -757,7 +753,7 @@ fn grant_file_client_windows(tid: crate::thread::ThreadId) -> u64 {
 fn grant_non_volatile_memory_express_disk(
     tid: crate::thread::ThreadId,
     information: &mut BootInformation,
-) -> Option<u64> {
+) -> Option<PhysicalMemoryAddress> {
     use ::driver_process_contract::non_volatile_memory_express::{
         BOOT_SLOT_WORD_OFFSET, DIRECT_MEMORY_ACCESS_PAGES, PHYSICAL_BASE_PAGE,
     };
@@ -781,7 +777,7 @@ fn grant_non_volatile_memory_express_disk(
         found.dma,
         PHYSICAL_BASE_PAGE,
         DIRECT_MEMORY_ACCESS_REGION_BASE_PHYSICAL_ADDRESS_WORD_OFFSET,
-        found.dma,
+        found.dma.get(),
     );
     let boot_slot = crate::memory::boot_slot().map_or(0, |slot| u64::from(slot) + 1);
     write_run_word(
@@ -792,12 +788,10 @@ fn grant_non_volatile_memory_express_disk(
     );
     let pool = crate::memory::alloc_contiguous_zeroed(fs_service::FILE_POOL_PAGES as usize)
         .expect("no contiguous run for the file service's client windows")
-        .physical_address()
-        .get();
+        .physical_address();
     let tree_pool = crate::memory::alloc_contiguous_zeroed(super::disk_tree_service::POOL_PAGES)
         .expect("no contiguous run for the disk tree's client windows")
-        .physical_address()
-        .get();
+        .physical_address();
     let all = Rights::READ.union(Rights::WRITE).union(Rights::GRANT);
     information.device(
         Kind::NON_VOLATILE_MEMORY_EXPRESS_CONTROLLER,
@@ -855,13 +849,14 @@ fn grant_non_volatile_memory_express_disk(
 }
 
 /// Write `value` at byte `offset` of page `page` of the run at `dma`.
-fn write_run_word(dma: u64, page: u64, offset: u64, value: u64) {
+fn write_run_word(dma: PhysicalMemoryAddress, page: u64, offset: u64, value: u64) {
     assert!(offset + 8 <= FRAME_BYTES);
     // SAFETY: page `page` of the run is a zeroed frame `find_and_confine` just allocated, owned by
     // no process yet, and the word sits inside it (the assertion above).
     unsafe {
         core::ptr::write_unaligned(
-            (mmu::phys_to_virt(dma + page * FRAME_BYTES) as *mut u8)
+            (mmu::phys_to_virt(PhysicalMemoryAddress::new(dma.get() + page * FRAME_BYTES)).get()
+                as *mut u8)
                 .add(offset as usize)
                 .cast::<u64>(),
             value,
@@ -871,7 +866,9 @@ fn write_run_word(dma: u64, page: u64, offset: u64, value: u64) {
 
 /// Slots 5 and 6 for a filesystem the kernel mounts itself: a dev boot's one virtio disk, or an
 /// NVMe disk the boot did not come from.
-fn grant_mounted_file_service(tid: crate::thread::ThreadId) -> (u64, Option<u64>) {
+fn grant_mounted_file_service(
+    tid: crate::thread::ThreadId,
+) -> (u64, Option<PhysicalMemoryAddress>) {
     match program(fs_service::FILE_SERVER).and_then(|file_server| {
         fs_service::root_directory(fs_service::blk_server_image(), file_server)
     }) {
@@ -1044,7 +1041,7 @@ fn grant_display(information: &mut BootInformation) -> Option<()> {
         }
     };
     let surface = match direct {
-        Some(region) => region + FRAME_BYTES,
+        Some(region) => PhysicalMemoryAddress::new(region.get() + FRAME_BYTES),
         None => {
             // Every refusal inside prints its own REFUSED line.
             let g = display_service::wire_device()?;
@@ -1189,7 +1186,11 @@ fn grant_machine_slots(tid: crate::thread::ThreadId, aspace_name: u64) {
 /// 6. Only beside a file service, whose window 0 the disk tree's window 0 becomes, and not on
 /// [`FileServiceArm::NonVolatileMemoryExpress`], where the progenitor starts it and the kernel's
 /// grant left slot 33 holding its pool.
-fn grant_disk_tree(tid: crate::thread::ThreadId, fs_pool: Option<u64>, fs_arm: FileServiceArm) {
+fn grant_disk_tree(
+    tid: crate::thread::ThreadId,
+    fs_pool: Option<PhysicalMemoryAddress>,
+    fs_arm: FileServiceArm,
+) {
     if fs_arm == FileServiceArm::NonVolatileMemoryExpress {
         return;
     }
@@ -1230,14 +1231,13 @@ fn grant_base_digest(tid: crate::thread::ThreadId) {
     // Zeroed, so a previous occupant's bytes are not visible past `PAGE_CONTENT_BYTES`.
     let phys = crate::memory::alloc_zeroed()
         .expect("no frame for the base digest page")
-        .physical_address()
-        .get();
+        .physical_address();
     // SAFETY: `phys` names that frame, direct-mapped and owned by nobody else yet, and `bytes` is
     // `PAGE_CONTENT_BYTES` (40) long, far under `FRAME_BYTES`, so the copy stays inside the frame.
     unsafe {
         core::ptr::copy_nonoverlapping(
             bytes.as_ptr(),
-            crate::arch::mmu::phys_to_virt(phys) as *mut u8,
+            crate::arch::mmu::phys_to_virt(phys).get() as *mut u8,
             bytes.len(),
         );
     }

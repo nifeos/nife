@@ -130,6 +130,7 @@ fn prog_id_round_trips() {
         !Program::ALL.is_empty(),
         "a sweep over nothing proves nothing"
     );
+    assert_eq!(PROGRAM_COUNT, 32);
     for &p in Program::ALL {
         assert!(
             (p.id() as usize) < PROGRAM_COUNT,
@@ -313,6 +314,47 @@ fn faulting_diagnostic_declares_the_diagnostics_slot_and_no_input() {
         Program::FaultingDiagnostic.manifest().input,
         InputDeclaration::Forbidden
     );
+}
+
+/// **`feed_relay` declares its second stream at [`DIAGNOSTICS_SLOT`] and a required input**,
+/// with no argument, memory, file or directory, so the shell can spawn it around a fed head.
+#[test]
+fn feed_relay_declares_the_diagnostics_slot_and_required_input() {
+    let m = Program::FeedRelay.manifest();
+    assert_eq!(m.output, OutputDeclaration::BytesAndDiagnostics);
+    assert_eq!(m.output.diagnostics_slot(), Some(DIAGNOSTICS_SLOT));
+    assert_eq!(
+        m.input,
+        InputDeclaration::Required {
+            writes_while_reading: false
+        }
+    );
+    assert!(m.reports);
+    assert_eq!(m.startup, StartupContract::Native);
+    assert_eq!(m.program_argument, ProgramArgumentDeclaration::Forbidden);
+    assert_eq!(m.memory_grant, MemoryGrantDeclaration::Forbidden);
+    assert_eq!(m.file, FileGrantDeclaration::Forbidden);
+    assert_eq!(m.directory, DirectoryGrantDeclaration::Forbidden);
+}
+
+/// **`faulting_reader` declares a required input and one byte stream**, with no argument, memory,
+/// file or directory, so `--fault-relay` can drive it as a fed head stage.
+#[test]
+fn faulting_reader_declares_bytes_and_required_input() {
+    let m = Program::FaultingReader.manifest();
+    assert_eq!(m.output, OutputDeclaration::Bytes);
+    assert_eq!(
+        m.input,
+        InputDeclaration::Required {
+            writes_while_reading: false
+        }
+    );
+    assert!(m.reports);
+    assert_eq!(m.startup, StartupContract::Native);
+    assert_eq!(m.program_argument, ProgramArgumentDeclaration::Forbidden);
+    assert_eq!(m.memory_grant, MemoryGrantDeclaration::Forbidden);
+    assert_eq!(m.file, FileGrantDeclaration::Forbidden);
+    assert_eq!(m.directory, DirectoryGrantDeclaration::Forbidden);
 }
 
 /// **The fast demonstrations take no interrupt**: they finish in one step, so the shell waits

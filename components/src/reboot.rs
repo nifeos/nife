@@ -49,7 +49,7 @@ const ROUTE_SLOT: u64 = moho_abi::grant::POWER_MANAGEMENT_CHIP_ROUTE_SLOT;
 /// `EOPNOTSUPP`: the device offers no flush, which `file_system::Operation::SYNC` passes through on purpose.
 const EOPNOTSUPP: i64 = 45;
 
-user_mode_runtime::program_entry!(start);
+program_coverage::program_entry!(start);
 
 fn start(_a0: u64, _a1: u64, _a2: u64) -> ! {
     let has_diag = is_granted(DIAG_SLOT);
