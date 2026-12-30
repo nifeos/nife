@@ -101,7 +101,10 @@ pub(super) fn page_frame_map(
             page_va,
             PhysicalMemoryAddress::new(page_phys),
             flags,
-            || hold.retype_table(region, root, page_va),
+            || {
+                hold.retype_table(region, root, page_va)
+                    .map(|table| table.get())
+            },
         ) {
             // All or nothing, as `MAP_INTO`.
             hold.forget_recorded(root, recorded);

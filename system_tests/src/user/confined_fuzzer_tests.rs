@@ -820,7 +820,7 @@ impl Conductor {
                 }
                 let page = match &obj {
                     Object::PageFrame(phys, n) => Some((*phys, n.get() * PAGE)),
-                    other => sched::object_page(other).map(|p| (p, PAGE)),
+                    other => sched::object_page(other).map(|p| (p.get(), PAGE)),
                 };
                 if let Some((p, span)) = page
                     && within(p, span)
@@ -975,7 +975,7 @@ impl Conductor {
                 | Object::AddressSpace(_)
                 | Object::ThreadControlBlock(_) => {
                     if let Some(page) = sched::object_page(obj)
-                        && !self.in_any_bound(page)
+                        && !self.in_any_bound(page.get())
                     {
                         escape!(
                             self,
@@ -1324,11 +1324,13 @@ fn run_seed(image: &'static [u8], seed: u64) {
         crate::memory_region::retype_run(conductor_region, 1)
             .expect("no gift frame")
             .0
+            .get()
     });
     let reports = core::array::from_fn(|_| {
         crate::memory_region::retype_run(conductor_region, 1)
             .expect("no report frame")
             .0
+            .get()
     });
 
     // The report frames come from the allocator and may hold a earlier seed's words: a stale

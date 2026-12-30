@@ -238,7 +238,7 @@ fn a_reclamation_inside_a_slice_leaves_the_slicer_no_slice() {
     delegation_pause::disarm();
     sched::spawn(move || {
         let run_slot = sched::grant(page_frame_run_capability(
-            base,
+            base.get(),
             page_frame_run_len(2),
             Rights::ALL,
         ))
@@ -259,8 +259,8 @@ fn a_reclamation_inside_a_slice_leaves_the_slicer_no_slice() {
         wait_for(delegation_pause::is_parked),
         "the slicer never reached the delegation seam, so no sweep landed inside its SLICE",
     );
-    crate::revoke::revoke_region(base, 2 * page_frames::FRAME_BYTES);
-    let premise = holds_frame_in(SLICER.load(Ordering::SeqCst), base, 2);
+    crate::revoke::revoke_region(base.get(), 2 * page_frames::FRAME_BYTES);
+    let premise = holds_frame_in(SLICER.load(Ordering::SeqCst), base.get(), 2);
     delegation_pause::release();
     assert!(
         wait_for(|| RETURNED.load(Ordering::SeqCst)),

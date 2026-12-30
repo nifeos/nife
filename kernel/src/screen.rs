@@ -206,8 +206,8 @@ pub fn attach_handed_over() -> Option<Result<(Framebuffer, u32, u32), Why>> {
 /// from anywhere.
 #[must_use]
 pub(crate) fn is_kernel_memory(screen: &Framebuffer) -> bool {
-    let lo = crate::memory::image_start();
-    let hi = crate::memory::image_end();
+    let lo = crate::memory::image_start().get();
+    let hi = crate::memory::image_end().get();
     let start = screen.base;
     let end = screen.base + screen.span().unwrap_or(0) as u64;
     start < hi && lo < end

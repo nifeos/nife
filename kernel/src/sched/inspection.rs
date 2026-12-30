@@ -359,10 +359,10 @@ pub fn thread_space_root(tid: ThreadId) -> Option<memory_address_kinds::Physical
 /// milestone 779, provisional name). The confined fuzzer admits an object it was not granted only
 /// when this page lies in a region the fuzzers were given, the test `reap_region_objects` applies.
 #[cfg(feature = "system_tests")]
-pub fn object_page(object: &Object) -> Option<u64> {
+pub fn object_page(object: &Object) -> Option<PhysicalMemoryAddress> {
     // The user-space registry's lock before `IPC_TABLES`, never nested.
     if let Object::AddressSpace(name) = *object {
-        return crate::user::user_address_space_root(name).map(|root| root.get());
+        return crate::user::user_address_space_root(name);
     }
     let guard = IPC_TABLES.lock();
     let sched = guard.as_ref()?;
@@ -370,24 +370,23 @@ pub fn object_page(object: &Object) -> Option<u64> {
         Object::Rendezvous(id, _) => sched
             .rendezvous_table
             .get(rendezvous_entry(id))
-            .map(|entry| entry.address()),
+            .map(|entry| PhysicalMemoryAddress::new(entry.address())),
         Object::Notification(id) => sched
             .notification_table
             .get(notification_entry(id))
-            .map(|entry| entry.address()),
+            .map(|entry| PhysicalMemoryAddress::new(entry.address())),
         Object::Timer(id) => sched
             .timer_table
             .get(timer_entry(id))
-            .map(|entry| entry.address()),
+            .map(|entry| PhysicalMemoryAddress::new(entry.address())),
         Object::Process(pid) => sched
             .processes
             .get(process_entry(pid))
-            .map(|entry| entry.address()),
+            .map(|entry| PhysicalMemoryAddress::new(entry.address())),
         Object::ThreadControlBlock(tid) => sched.threads.get(tid).map(|t| {
             crate::arch::mmu::virt_to_phys(memory_address_kinds::VirtualCpuAddress::new(
                 t as *const Thread as u64,
             ))
-            .get()
         }),
         _ => None,
     }

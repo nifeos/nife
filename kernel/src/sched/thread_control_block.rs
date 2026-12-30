@@ -20,7 +20,7 @@ pub fn create_thread_control_block(region: u64) -> Result<ThreadId, moho_abi::Er
         crate::memory_region::release_object(region, crate::memory_region::ObjectKind::Thread);
         return Err(moho_abi::Error::SystemTableFull);
     };
-    let name = sched.threads.insert_from_page(page, |tid| {
+    let name = sched.threads.insert_from_page(page.get(), |tid| {
         let mut t = Thread::embryo();
         t.id = tid;
         // The region that paid, which a rendezvous reap reclaims (§32 (a supervisor may collect a

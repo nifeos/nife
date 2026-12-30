@@ -19,7 +19,7 @@ assertion, the one comparing the two liveness values, that catches it.
 diff --git a/src/sched/region_reaping.rs b/src/sched/region_reaping.rs
 --- a/src/sched/region_reaping.rs
 +++ b/src/sched/region_reaping.rs
-@@ -559,14 +559,11 @@ const fn reap_decision(
+@@ -570,14 +570,11 @@ const fn reap_decision(
      invoked_rendezvous: RendezvousId,
      dead: bool,
  ) -> Reap {

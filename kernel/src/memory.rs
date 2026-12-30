@@ -129,7 +129,10 @@ fn initialize_from_device_tree() {
         }
     };
 
-    claim(Region::new(image_start(), image_end() - image_start()));
+    claim(Region::new(
+        image_start().get(),
+        image_end().get() - image_start().get(),
+    ));
     claim(Region::new(dtb_phys, dtb.total_size_bytes() as u64));
     // The loader's two digests, from `/chosen/bootargs`, read while the tree is the boot map's.
     crate::trust::record_loader_digests(dtb.boot_arguments().expect("cannot read /chosen"));
@@ -783,8 +786,8 @@ pub fn free_page_frames() -> usize {
 ///
 /// Name: provisional (lane `maintainer/pipeline-fetch-fault`, 2026-10-14 UTC).
 #[cfg_attr(not(target_arch = "x86_64"), allow(dead_code))] // the x86_64 kill report is the caller
-pub fn frame_is_allocated(pa: u64) -> Option<bool> {
-    let address = PhysicalMemoryAddress::new(pa & !(FRAME_BYTES - 1));
+pub fn frame_is_allocated(pa: PhysicalMemoryAddress) -> Option<bool> {
+    let address = PhysicalMemoryAddress::new(pa.get() & !(FRAME_BYTES - 1));
     ALLOCATOR
         .lock()
         .as_ref()?
@@ -808,13 +811,13 @@ pub(crate) fn largest_free_run() -> usize {
 /// Is this address inside the kernel image?
 #[cfg_attr(not(any(test, feature = "system_tests")), allow(dead_code))] // this file's bootstrap tests are the callers
 pub fn is_in_kernel_image(addr: u64) -> bool {
-    (image_start()..image_end()).contains(&addr)
+    (image_start().get()..image_end().get()).contains(&addr)
 }
 
 /// Where the kernel image begins and ends, per the linker.
 #[cfg_attr(not(any(test, feature = "system_tests")), allow(dead_code))] // this file's bootstrap tests are the callers
 pub fn image_bounds() -> (u64, u64) {
-    (image_start(), image_end())
+    (image_start().get(), image_end().get())
 }
 
 /// Is this frame currently marked used?
@@ -1573,18 +1576,18 @@ pub(crate) fn print_summary() {
 /// would reserve frames that don't exist and hand out the ones that hold our code.
 ///
 /// `pub(crate)` because `x86_64` assembles its own forbidden list and needs the image's bounds.
-pub(crate) fn image_start() -> u64 {
+pub(crate) fn image_start() -> PhysicalMemoryAddress {
     unsafe extern "C" {
         static __image_start: core::ffi::c_void;
     }
-    virt_to_phys(VirtualCpuAddress::new((&raw const __image_start) as u64)).get()
+    virt_to_phys(VirtualCpuAddress::new((&raw const __image_start) as u64))
 }
 
-pub(crate) fn image_end() -> u64 {
+pub(crate) fn image_end() -> PhysicalMemoryAddress {
     unsafe extern "C" {
         static __image_end: core::ffi::c_void;
     }
-    virt_to_phys(VirtualCpuAddress::new((&raw const __image_end) as u64)).get()
+    virt_to_phys(VirtualCpuAddress::new((&raw const __image_end) as u64))
 }
 
 fn align_up(value: u64, to: u64) -> u64 {

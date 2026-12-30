@@ -12,7 +12,7 @@ resident `Blocked`, not killed and not standing, whose verdict is `FinishInPlace
 diff --git a/src/sched/region_reaping.rs b/src/sched/region_reaping.rs
 --- a/src/sched/region_reaping.rs
 +++ b/src/sched/region_reaping.rs
-@@ -601,7 +601,7 @@ const fn collect_takes(
+@@ -612,7 +612,7 @@ const fn collect_takes(
      }
      match state {
          State::Ready | State::Running => false,
