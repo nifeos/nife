@@ -982,6 +982,7 @@ name = "login_contract"
 version = "0.1.0"
 dependencies = [
  "credential_contract",
+ "login_contract",
  "moho_abi",
 ]
 

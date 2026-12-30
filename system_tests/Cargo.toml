@@ -27,8 +27,12 @@ tick_sampler = ["kernel/tick_sampler"]
 # Arms the kernel's counters and the semihosting dump for the system-test image, which
 # `cargo xtask coverage` builds instrumented and boots under QEMU (milestone 781 (measure kernel and
 # service coverage under QEMU)), and gives the instrumented terminal stand-in its larger page
-# budget.
-coverage = ["kernel/coverage", "line_editor_component/coverage"]
+# budget and the durable timetable's jobs two instrumented instances.
+coverage = [
+    "kernel/coverage",
+    "line_editor_component/coverage",
+    "login_contract/coverage",
+]
 
 [dependencies]
 # The kernel, as a library, with the feature that makes its boot a test boot and hands over to the
