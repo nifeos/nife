@@ -34,8 +34,7 @@ pub(super) fn fs_read() {
     };
     // Device up, then mount, then the timed loop, as the test sequences it.
     if let Some((blk_ready, ready)) = readiness {
-        // `None` when the block service was already running or the virtio arm drained its own
-        // readiness word; the first bench wires it.
+        // `None` when already running or drained by the virtio arm; the first bench wires it.
         if let Some(blk_ready) = blk_ready {
             let _ = sched::ipc_receive(blk_ready);
         }
@@ -85,8 +84,7 @@ pub(super) fn fs_throughput() {
         return; // no file disk on this run
     };
     if let Some((blk_ready, ready)) = readiness {
-        // `None` when the block service was already running or the virtio arm drained its own
-        // readiness word; the first bench wires it.
+        // `None` when already running or drained by the virtio arm; the first bench wires it.
         if let Some(blk_ready) = blk_ready {
             let _ = sched::ipc_receive(blk_ready);
         }

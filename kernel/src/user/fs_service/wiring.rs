@@ -127,7 +127,6 @@ fn wire_servers(
                 caretaker_start_conventions::READY,
                 "the virtio block server did not bring the file disk up",
             );
-            // `None` refuses the file service on a readiness word that is not a table answer.
             let badge = file_server_badge(has_table)?;
             (ep, None, shared, badge)
         }

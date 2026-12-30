@@ -42,8 +42,8 @@ pub const SECTORS_PER_BLOCK: u64 = (block::BLOCK_BYTES as u64) / SECTOR_BYTES;
 pub struct Window {
     /// The first sector.
     pub first: u64,
-    /// How many sectors. A whole number of `blk` blocks; the SD card's `Handoff::unpack` refuses
-    /// anything else.
+    /// How many sectors. A whole number of `blk` blocks; the Secure Digital (SD) card's
+    /// `Handoff::unpack` refuses anything else.
     pub sectors: u64,
     /// Whether `WRITE` is served. A read-only window answers it `EROFS`.
     pub writable: bool,
