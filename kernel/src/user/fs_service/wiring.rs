@@ -242,26 +242,26 @@ fn spawn_block_server_direct(
             .expect("no stack page for the block server")
             .physical_address();
     }
-    let mut maps = [Mapping {
-        va: 0,
-        phys: PhysicalMemoryAddress::new(0),
-        flags: Flags::user_data(),
-    };
-        driver_process_contract::virtual_io::MAXIMUM_REGISTER_PAGES
-            + virtual_io_grant::MAXIMUM_DATA_PLANE_PAGES
-            + 1
-            + BLOCK_SERVER_EXTRA_STACK_PAGES];
-    maps[..direct.maps().len()].copy_from_slice(direct.maps());
-    for (k, &phys) in stack.iter().enumerate() {
-        maps[direct.maps().len() + k] = Mapping {
-            va: super::USER_STACK_VA - (k as u64 + 1) * FRAME_BYTES,
-            phys,
-            flags: Flags::user_data(),
-        };
-    }
-    let maps_len = direct.maps().len() + BLOCK_SERVER_EXTRA_STACK_PAGES;
     crate::arch::interrupt_controller::enable(intid);
     let driver = crate::sched::spawn(move || {
+        let mut maps = [Mapping {
+            va: 0,
+            phys: PhysicalMemoryAddress::new(0),
+            flags: Flags::user_data(),
+        };
+            driver_process_contract::virtual_io::MAXIMUM_REGISTER_PAGES
+                + virtual_io_grant::MAXIMUM_DATA_PLANE_PAGES
+                + 1
+                + BLOCK_SERVER_EXTRA_STACK_PAGES];
+        maps[..direct.maps().len()].copy_from_slice(direct.maps());
+        for (k, &phys) in stack.iter().enumerate() {
+            maps[direct.maps().len() + k] = Mapping {
+                va: super::USER_STACK_VA - (k as u64 + 1) * FRAME_BYTES,
+                phys,
+                flags: Flags::user_data(),
+            };
+        }
+        let maps_len = direct.maps().len() + BLOCK_SERVER_EXTRA_STACK_PAGES;
         run(
             blk_image,
             Spawn {
