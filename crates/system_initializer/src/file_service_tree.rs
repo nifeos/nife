@@ -283,8 +283,13 @@ pub(super) fn start_tree(
     let clock = ClockService::plan(g, memory, (fs, table), (clock, &mut started.refusals));
     let disk = match disk {
         GrantedDisk::Absent => {
-            let out = (spawn_endpoint, &mut started.refusals);
-            start_tree_with_clock(memory, (fs, table), out, &[], clock.as_ref());
+            start_clock_only(
+                memory,
+                (fs, table),
+                spawn_endpoint,
+                clock.as_ref(),
+                &mut started,
+            );
             return started;
         }
         GrantedDisk::NonVolatileMemoryExpress { tree_pool, disk } => {
@@ -300,27 +305,24 @@ pub(super) fn start_tree(
         GrantedDisk::VirtualIo(disk) => disk,
     };
     started.refused = true;
-    let images = (
-        vouched_image((fs, table), "block_driver"),
-        vouched_image((fs, table), FILE_SERVER),
-    );
-    let (Some(driver_image), Some(server)) = images else {
+    let driver_image = vouched_image((fs, table), "block_driver");
+    let server = vouched_image((fs, table), FILE_SERVER);
+    let (Some(driver_image), Some(server)) = (driver_image, server) else {
         started.refusals.file_service = Some(
             b"progenitor: no file service (block_driver or ext4_server_program not vouched)\n",
         );
         disk.drop();
-        let out = (spawn_endpoint, &mut started.refusals);
-        start_tree_with_clock(memory, (fs, table), out, &[], clock.as_ref());
+        start_clock_only(
+            memory,
+            (fs, table),
+            spawn_endpoint,
+            clock.as_ref(),
+            &mut started,
+        );
         return started;
     };
-    let rendezvous = || {
-        must(retype_into_kernel_object_from(
-            memory,
-            moho_abi::object_type::RENDEZVOUS,
-        ))
-    };
-    let block_endpoint = rendezvous();
-    let file_endpoint = rendezvous();
+    let block_endpoint = rendezvous(memory);
+    let file_endpoint = rendezvous(memory);
     let run = disk.run();
     let data = must(page_slice(run, 1, moho_abi::block::TRANSFER_BLOCKS as u64));
 
@@ -335,28 +337,21 @@ pub(super) fn start_tree(
         &[driver.program(driver_image)],
         None,
     );
-    if built.is_none() {
-        drop_capabilities(&[block_endpoint, data]);
-        disk.drop();
-        capability_delete(file_endpoint);
-        let out = (spawn_endpoint, &mut started.refusals);
-        start_tree_with_clock(memory, (fs, table), out, &[], clock.as_ref());
-        return started;
-    }
-    let Some(has_table) = await_driver_ready(spawn_endpoint, console, &mut started.early) else {
-        drop_capabilities(&[block_endpoint, data]);
-        disk.drop();
-        capability_delete(file_endpoint);
-        let out = (spawn_endpoint, &mut started.refusals);
-        start_tree_with_clock(memory, (fs, table), out, &[], clock.as_ref());
-        return started;
+    let has_table = if built.is_some() {
+        await_driver_ready(spawn_endpoint, console, &mut started.early)
+    } else {
+        None
     };
-    let Some(badge) = file_server_badge(has_table) else {
-        drop_capabilities(&[block_endpoint, data]);
+    let Some(badge) = has_table.and_then(file_server_badge) else {
+        drop_capabilities(&[block_endpoint, data, file_endpoint]);
         disk.drop();
-        capability_delete(file_endpoint);
-        let out = (spawn_endpoint, &mut started.refusals);
-        start_tree_with_clock(memory, (fs, table), out, &[], clock.as_ref());
+        start_clock_only(
+            memory,
+            (fs, table),
+            spawn_endpoint,
+            clock.as_ref(),
+            &mut started,
+        );
         return started;
     };
     let file_block = if badge == DATA_PARTITION_BADGE {
@@ -364,16 +359,7 @@ pub(super) fn start_tree(
     } else {
         block_endpoint
     };
-    let server_passed = [
-        (file_block, passing(moho_abi::rights::WRITE)),
-        (file_endpoint, passing(moho_abi::rights::READ)),
-        (
-            data,
-            passing(moho_abi::rights::READ | moho_abi::rights::WRITE),
-        ),
-        (g.fs_page, passing(moho_abi::rights::WRITE)),
-        (g.clock_page, passing(moho_abi::rights::READ)),
-    ];
+    let server_passed = file_server_passed(g, (file_block, file_endpoint, data));
     let out = (spawn_endpoint, &mut started.refusals);
     let built = start_tree_with_clock(
         memory,
@@ -388,9 +374,52 @@ pub(super) fn start_tree(
         capability_delete(file_block);
     }
     disk.drop();
+    finish_file_service(
+        (spawn_endpoint, console),
+        built,
+        file_endpoint,
+        &mut started,
+    );
+    started
+}
+
+/// Make a rendezvous endpoint for one of the file service's programs.
+fn rendezvous(memory: u64) -> u64 {
+    must(retype_into_kernel_object_from(
+        memory,
+        moho_abi::object_type::RENDEZVOUS,
+    ))
+}
+
+/// What each file server is lent, in `FILE_SYSTEM_GRANTS` order, from the endpoint its block
+/// channel is badged on, its file endpoint and the shared transfer pages.
+fn file_server_passed(
+    g: &Endowed,
+    (file_block, file_endpoint, data): (u64, u64, u64),
+) -> [(u64, u64); 5] {
+    [
+        (file_block, passing(moho_abi::rights::WRITE)),
+        (file_endpoint, passing(moho_abi::rights::READ)),
+        (
+            data,
+            passing(moho_abi::rights::READ | moho_abi::rights::WRITE),
+        ),
+        (g.fs_page, passing(moho_abi::rights::WRITE)),
+        (g.clock_page, passing(moho_abi::rights::READ)),
+    ]
+}
+
+/// Hand the file service its endpoint when the tree built and both programs said ready, and
+/// delete it otherwise.
+fn finish_file_service(
+    (spawn_endpoint, console): (u64, u64),
+    built: Option<usize>,
+    file_endpoint: u64,
+    started: &mut TreeStarted,
+) {
     let Some(supervised) = built else {
         capability_delete(file_endpoint);
-        return started;
+        return;
     };
     if await_ready(spawn_endpoint, console, supervised, &mut started.early) {
         started.file_endpoint = Some(file_endpoint);
@@ -398,7 +427,18 @@ pub(super) fn start_tree(
     } else {
         capability_delete(file_endpoint);
     }
-    started
+}
+
+/// Start the clock-only tree, after the file service was refused or absent.
+fn start_clock_only(
+    memory: u64,
+    (fs, table): (&nifefs::Fs<'static>, &str),
+    spawn_endpoint: u64,
+    clock: Option<&ClockService>,
+    started: &mut TreeStarted,
+) {
+    let out = (spawn_endpoint, &mut started.refusals);
+    start_tree_with_clock(memory, (fs, table), out, &[], clock);
 }
 
 /// The most capabilities passed for `block_driver`: a direct disk's.
