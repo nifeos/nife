@@ -18,7 +18,7 @@ jh7110_clock_and_reset = "0.1.0"
 # `pci_express` fills `jh7110_pci_express`'s `Port`; `pci_host_bridge` takes its function and
 # pin types from `pci_configuration_space`.
 jh7110_pci_express = "0.1.0"
-pci_configuration_space = "0.1.0"
+pci_configuration_space = "0.2.0"
 jh7110_entropy = { version = "0.3.0-pre.5", git = "https://github.com/partsfoundry/jh7110_entropy", tag = "v0.3.0-pre.5" }
 
 [lints]
