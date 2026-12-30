@@ -218,9 +218,10 @@ pub(crate) fn base_image() -> bool {
 }
 
 /// **The x86_64 release image `cargo xtask base-image x86_64 --release` composes**, for a gate that
-/// stages its boot file into a slot (`cargo xtask update-boot`). The directory it wrote, or `None`
-/// after saying why not. The boot file is `<dir>/esp/EFI/BOOT/BOOTX64.EFI` and the archive
-/// `<dir>/initrd.img`.
+/// stages its composed kernel, archive and system manifest into a version 2 slot (`cargo xtask
+/// update-boot`). The directory it wrote, or `None` after saying why not. The composed kernel is
+/// `<dir>/kernel`, the archive `<dir>/initrd.img`, and the system manifest
+/// `<dir>/system-manifest`.
 pub(crate) fn compose_release_x86_64() -> Option<PathBuf> {
     let arguments = Arguments {
         arch: Some("x86_64".into()),

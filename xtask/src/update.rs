@@ -1,10 +1,11 @@
 //! **A slot is updated with the composed image**: `cargo xtask update-boot`, the third part of
 //! milestone 976 (an OS update is a set of packages that lands through a slot).
 //!
-//! `confirm-boot` stages a copy of the image it just installed. This gate stages the file that
-//! `cargo xtask base-image x86_64 --release` writes instead: the loader, the kernel and the archive
-//! that basalt's composer built from packages, whose catalog lists exactly the packages the image
-//! used. Then it runs `confirm-boot`'s three boots unchanged (`confirm::confirm_an_upgrade`).
+//! `confirm-boot` stages a copy of the image it just installed. This gate stages the composed
+//! kernel, archive and system manifest that `cargo xtask base-image x86_64 --release` writes
+//! instead, as a version 2 slot whose archive's catalog lists exactly the packages the image used.
+//! Then it runs `confirm-boot`'s three boots unchanged (`confirm::confirm_an_upgrade`), and a
+//! fourth boot with both slot headers damaged.
 //!
 //! # What it asserts
 //!
@@ -12,7 +13,8 @@
 //! confirms; boot 3 chooses slot 1 with no tries left. And one thing more, from boot 2's `jig list`:
 //! the lines of the composed archive's own catalog appear, and no line of a package the installing
 //! image vouches for and the composed one does not. A slot that held the install image again would
-//! pass `confirm-boot` and fail here.
+//! pass `confirm-boot` and fail here. Boot 4 refuses both slots with their header phrases, boots
+//! the image in this file, and leaves both attribute words unchanged.
 
 //! Name: provisional, minted 2026-11-01 (UTC) by lane/976-part-3-the-update-boot-gate. The verb
 //! `update-boot` follows `confirm-boot` and `rollback-boot`, the gates it shares its boots with.
@@ -20,16 +22,18 @@
 
 //! # BUGS
 //!
-//! - **Version 1 slot staging by the host.** The composed file goes into slot 1 through
-//!   `rollback::stage_an_upgrade`, the version 1 header, written by the gate. This proves the slot
-//!   path takes a composed image and a boot confirms it; it does not prove a device updater, which
-//!   does not exist yet (parts 4 and 5 of the milestone).
+//! - **Version 2 slot staging by the host.** The composed kernel, archive and system manifest go
+//!   into slot 1 as a version 2 slot through `rollback::stage_an_upgrade`, written by the gate, so
+//!   the chooser loads the kernel and archive itself and copies the two header digests to the
+//!   command line. This does not prove a device updater, which does not exist yet (parts 4 and 5
+//!   of the milestone).
 //! - `jig list` prints names and versions, not digests, so the catalog is checked by what the shell
 //!   shows of it.
 //! - Everything `confirm-boot` lists: x86_64 only, one OVMF, no power cut, several minutes under
 //!   TCG, so it is not in `script/test`'s default legs and no workflow runs it.
 
 use crate::confirm::{Upgrade, confirm_an_upgrade};
+use crate::rollback::UpgradeImage;
 
 /// The architecture every line here is about.
 const ARCHITECTURE: &str = "x86_64";
@@ -61,7 +65,12 @@ fn the_composed_upgrade() -> Option<Upgrade> {
         return None;
     }
     Some(Upgrade {
-        boot_file: Some(composed.join("esp/EFI/BOOT/BOOTX64.EFI")),
+        image: Some(UpgradeImage::VersionTwo {
+            kernel: composed.join("kernel"),
+            archive: composed.join("initrd.img"),
+            manifest: composed.join("system-manifest"),
+        }),
+        both_refused_boot: true,
         catalog_lines,
         not_in_catalog,
     })
