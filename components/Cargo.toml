@@ -810,7 +810,7 @@ file_system_fixture = { version = "0.1.0", git = "https://github.com/nifeos/file
 non_volatile_memory_express = { version = "0.1.0-pre.9", git = "https://github.com/partsfoundry/non_volatile_memory_express", tag = "v0.1.0-pre.9" }
 # The `e1000e` NIC's ring logic (milestone 494 (a driver for the network card a PC actually has)):
 # `net_stack`'s e1000e_transport.rs is the volatile shell of tail writes and window copies over it.
-e1000e_ethernet = { version = "0.1.0-pre.9", git = "https://github.com/partsfoundry/e1000e_ethernet", tag = "v0.1.0-pre.9" }
+e1000e_ethernet = { version = "0.1.0-pre.9", git = "https://github.com/partsfoundry/e1000e_ethernet", tag = "v0.1.0-pre.10" }
 # radon's Ethernet port's ring logic (milestone 53 (the board's own peripherals: network and storage
 # on real silicon)): `net_stack`'s designware_ethernet_transport.rs is the volatile shell over it.
 designware_ethernet_quality_of_service = { version = "0.1.0-pre.8", git = "https://github.com/partsfoundry/designware_ethernet_quality_of_service", tag = "v0.1.0-pre.8" }
