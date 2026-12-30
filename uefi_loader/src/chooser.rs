@@ -258,6 +258,10 @@ enum Started {
 }
 
 /// What inspecting a slot's header block found, before any try is spent.
+///
+/// The version 2 variant carries the whole 232-byte header; it stays inline because this binary has
+/// no allocator to box into.
+#[allow(clippy::large_enum_variant)]
 enum Inspected {
     One(SlotHeader),
     Two(MemberHeader),

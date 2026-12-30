@@ -633,7 +633,11 @@ pub mod members {
 
     /// **A header this module reads**: version 1's single image or version 2's three members.
     ///
+    /// The version 2 variant carries the whole 232-byte header. It stays inline because this crate
+    /// is `no_std` with no allocator to box into, and because the value is `Copy`.
+    ///
     /// Name: provisional, minted 2026-11-01 (UTC) by lane/976-part-4a-the-version-2-slot-header.
+    #[allow(clippy::large_enum_variant)]
     #[derive(Clone, Copy, PartialEq, Eq, Debug)]
     pub enum ParsedHeader {
         /// A version 1 header, as [`SlotHeader::decode`] reads it.
@@ -1009,7 +1013,7 @@ pub mod members {
         }
 
         #[test]
-        fn a_changed_digest_needs_a_reseal_and_then_parses() {
+        fn a_changed_digest_needs_a_new_checksum_and_then_parses() {
             for at in [184usize, 216] {
                 let mut block = block_of(&sample());
                 block[at] ^= 0x01;
