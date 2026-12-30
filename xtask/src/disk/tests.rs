@@ -123,10 +123,137 @@ fn contract_pins_agree_names_both_revisions_when_they_differ() {
     let runtime = "3".repeat(40);
     let display = contract_lock(&display_moho, &runtime);
     let nife = contract_lock(&nife_moho, &runtime);
-    assert!(contract_pins_agree(&display, &display).is_ok());
-    let error = contract_pins_agree(&display, &nife).unwrap_err();
+    assert!(contract_pins_agree(NEW_REVISION, &display, &display).is_ok());
+    let error = contract_pins_agree(NEW_REVISION, &display, &nife).unwrap_err();
     assert!(
         error.contains(&display_moho) && error.contains(&nife_moho),
+        "{error}"
+    );
+}
+
+/// The contract-pin check accepts the one-time display exception.
+///
+/// Name: provisional.
+#[test]
+fn contract_pins_agree_accepts_the_display_exception() {
+    let display = contract_lock(
+        "a48dd443513375ebfe03098032bb13c4cc964dec",
+        "320b51ef48315adacb82cfd2443e8229566aaaf1",
+    );
+    let nife = contract_lock(
+        "52748df97b435160190471de1953a2e4d713f0d1",
+        "ea82da26fd9e8637c3383afd7e53127662044762",
+    );
+    assert!(
+        contract_pins_agree("5da7aabea17546417572e4339a8705866884e5d3", &display, &nife).is_ok()
+    );
+}
+
+/// At the exception revision, a mismatch in either contract revision is still refused and names
+/// both revisions.
+///
+/// Name: provisional.
+#[test]
+fn contract_pins_agree_refuses_a_mismatch_at_the_exception_revision() {
+    let revision = "5da7aabea17546417572e4339a8705866884e5d3";
+    let nife = contract_lock(
+        "52748df97b435160190471de1953a2e4d713f0d1",
+        "ea82da26fd9e8637c3383afd7e53127662044762",
+    );
+    let display_moho = contract_lock(OLD_REVISION, "320b51ef48315adacb82cfd2443e8229566aaaf1");
+    let error = contract_pins_agree(revision, &display_moho, &nife).unwrap_err();
+    assert!(
+        error.contains(OLD_REVISION) && error.contains("52748df97b435160190471de1953a2e4d713f0d1"),
+        "{error}"
+    );
+    let display_runtime = contract_lock(
+        "a48dd443513375ebfe03098032bb13c4cc964dec",
+        "320b51ef48315adacb82cfd2443e8229566aaaf1",
+    );
+    let nife_runtime = contract_lock(
+        "a48dd443513375ebfe03098032bb13c4cc964dec",
+        "ea82da26fd9e8637c3383afd7e53127662044762",
+    );
+    let error = contract_pins_agree(revision, &display_runtime, &nife_runtime).unwrap_err();
+    assert!(
+        error.contains("320b51ef48315adacb82cfd2443e8229566aaaf1")
+            && error.contains("ea82da26fd9e8637c3383afd7e53127662044762"),
+        "{error}"
+    );
+    // A differing display `user_mode_runtime` alone turns the exception off, so the `moho_abi`
+    // pair, compared first, is named.
+    let display_exception_runtime =
+        contract_lock("a48dd443513375ebfe03098032bb13c4cc964dec", OLD_REVISION);
+    let nife_exception = contract_lock(
+        "52748df97b435160190471de1953a2e4d713f0d1",
+        "ea82da26fd9e8637c3383afd7e53127662044762",
+    );
+    let error =
+        contract_pins_agree(revision, &display_exception_runtime, &nife_exception).unwrap_err();
+    assert!(
+        error.contains("a48dd443513375ebfe03098032bb13c4cc964dec")
+            && error.contains("52748df97b435160190471de1953a2e4d713f0d1"),
+        "{error}"
+    );
+    // A differing nife `user_mode_runtime` alone turns the exception off the same way.
+    let display_exception = contract_lock(
+        "a48dd443513375ebfe03098032bb13c4cc964dec",
+        "320b51ef48315adacb82cfd2443e8229566aaaf1",
+    );
+    let nife_exception_runtime =
+        contract_lock("52748df97b435160190471de1953a2e4d713f0d1", OLD_REVISION);
+    let error =
+        contract_pins_agree(revision, &display_exception, &nife_exception_runtime).unwrap_err();
+    assert!(
+        error.contains("a48dd443513375ebfe03098032bb13c4cc964dec")
+            && error.contains("52748df97b435160190471de1953a2e4d713f0d1"),
+        "{error}"
+    );
+}
+
+/// At the exception revision, the exception is refused when either nife revision is another,
+/// naming both revisions of the differing crate.
+///
+/// Name: provisional.
+#[test]
+fn contract_pins_agree_refuses_the_exception_when_a_nife_revision_is_another() {
+    let revision = "5da7aabea17546417572e4339a8705866884e5d3";
+    let display = contract_lock(
+        "a48dd443513375ebfe03098032bb13c4cc964dec",
+        "320b51ef48315adacb82cfd2443e8229566aaaf1",
+    );
+    let nife_moho = contract_lock(OLD_REVISION, "ea82da26fd9e8637c3383afd7e53127662044762");
+    let error = contract_pins_agree(revision, &display, &nife_moho).unwrap_err();
+    assert!(
+        error.contains("a48dd443513375ebfe03098032bb13c4cc964dec") && error.contains(OLD_REVISION),
+        "{error}"
+    );
+    let nife_runtime = contract_lock("a48dd443513375ebfe03098032bb13c4cc964dec", OLD_REVISION);
+    let error = contract_pins_agree(revision, &display, &nife_runtime).unwrap_err();
+    assert!(
+        error.contains("320b51ef48315adacb82cfd2443e8229566aaaf1") && error.contains(OLD_REVISION),
+        "{error}"
+    );
+}
+
+/// At another display revision, the exception revisions are refused and both `moho_abi`
+/// revisions are named.
+///
+/// Name: provisional.
+#[test]
+fn contract_pins_agree_refuses_the_exception_revisions_at_another_display_revision() {
+    let display = contract_lock(
+        "a48dd443513375ebfe03098032bb13c4cc964dec",
+        "320b51ef48315adacb82cfd2443e8229566aaaf1",
+    );
+    let nife = contract_lock(
+        "52748df97b435160190471de1953a2e4d713f0d1",
+        "ea82da26fd9e8637c3383afd7e53127662044762",
+    );
+    let error = contract_pins_agree(NEW_REVISION, &display, &nife).unwrap_err();
+    assert!(
+        error.contains("a48dd443513375ebfe03098032bb13c4cc964dec")
+            && error.contains("52748df97b435160190471de1953a2e4d713f0d1"),
         "{error}"
     );
 }
@@ -174,7 +301,7 @@ fn a_patched_contract_crate_is_refused_as_patched() {
          source = \"git+https://github.com/nifeos/user_mode_runtime?rev={runtime}#{runtime}\"\n"
     );
     let regular = contract_lock(&"1".repeat(40), &runtime);
-    let error = contract_pins_agree(&patched, &regular).unwrap_err();
+    let error = contract_pins_agree(NEW_REVISION, &patched, &regular).unwrap_err();
     assert!(
         error.contains("moho_abi") && error.contains("patched"),
         "{error}"

@@ -656,7 +656,7 @@ pub(crate) fn allocation_pressure() -> (usize, usize, usize) {
 pub fn alloc() -> Option<PageFrame> {
     let mut guard = ALLOCATOR.lock();
     let allocator = guard.as_mut()?;
-    let frame = allocator.alloc();
+    let frame = allocator.allocate();
     note_allocation(allocator, 1, frame.is_some());
     frame
 }
@@ -666,7 +666,7 @@ pub fn alloc() -> Option<PageFrame> {
 pub(crate) fn alloc_contiguous(count: usize) -> Option<PageFrame> {
     let mut guard = ALLOCATOR.lock();
     let allocator = guard.as_mut()?;
-    let run = allocator.alloc_contiguous(count);
+    let run = allocator.allocate_contiguous(count).ok();
     note_allocation(allocator, count, run.is_some());
     run
 }
@@ -686,7 +686,9 @@ pub(crate) fn alloc_contiguous_aligned_zeroed(
     let run = {
         let mut guard = ALLOCATOR.lock();
         let allocator = guard.as_mut()?;
-        let run = allocator.alloc_contiguous_aligned(count, align_frames);
+        let run = allocator
+            .allocate_contiguous_aligned(count, align_frames)
+            .ok();
         note_allocation(allocator, count, run.is_some());
         run
     }?;
@@ -738,7 +740,7 @@ fn zero_frames(frame: PageFrame, count: usize) {
 /// under the same lock, so the page never shows a count the allocator never had.
 fn publish_counts(allocator: &PageFrameAllocator<'_>) {
     let s = allocator.stats();
-    crate::machine_statistics::frames(s.frames, s.free_frames());
+    crate::machine_statistics::frames(s.frames(), s.free_frames());
 }
 
 pub fn free(frame: PageFrame) {
@@ -1562,9 +1564,9 @@ pub(crate) fn print_summary() {
 
     println!(
         "  memory           : {} MiB total, {} MiB free ({} KiB in use)",
-        mebibytes(s.frames),
+        mebibytes(s.frames()),
         mebibytes(s.free_frames()),
-        kibibytes(s.used_frames),
+        kibibytes(s.used_frames()),
     );
 }
 
@@ -1627,7 +1629,7 @@ mod tests {
         // wrong). 16 MiB is well below every machine this kernel has run on (QEMU's 256 MiB
         // runner default, the VisionFive 2's 4 GiB tree) and well above what a cell-width or
         // endianness bug would produce.
-        let total_bytes = s.frames as u64 * FRAME_BYTES;
+        let total_bytes = s.frames() as u64 * FRAME_BYTES;
         assert!(
             total_bytes >= 16 * 1024 * 1024,
             "unexpectedly small RAM size: {total_bytes} bytes; likely a misparsed reg property"
@@ -1636,7 +1638,7 @@ mod tests {
         // Some memory must already be spoken for: at minimum the kernel image, the
         // bitmap, and the device tree. A zero here means we reserved nothing, which
         // means we are about to hand out our own code.
-        assert!(s.used_frames > 0, "nothing is reserved?");
+        assert!(s.used_frames() > 0, "nothing is reserved?");
         assert!(s.free_frames() > 0, "no free memory at all?");
     }
 
@@ -1787,8 +1789,8 @@ mod tests {
         let b = crate::memory::alloc_contiguous(8).unwrap();
 
         assert_eq!(
-            crate::memory::stats().unwrap().used_frames,
-            before.used_frames + 9
+            crate::memory::stats().unwrap().used_frames(),
+            before.used_frames() + 9
         );
 
         crate::memory::free(a);

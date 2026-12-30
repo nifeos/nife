@@ -19,7 +19,7 @@ nifefs = { version = "0.1.0", git = "https://github.com/nifeos/nifefs", rev = "0
 # The EL0 program profiles' file-name grammar the coverage merge reads back (milestone 781 (measure kernel and service coverage under QEMU), part 2).
 coverage_wire = { version = "0.1.0", path = "../crates/coverage_wire" }
 # The address-space map, milestone 206 (a program image has under 896 KiB): every archived program is checked against its image band.
-moho_abi = { version = "0.1.0-pre.2", git = "https://github.com/nifeos/moho_abi", rev = "a48dd443513375ebfe03098032bb13c4cc964dec" }
+moho_abi = { version = "0.1.0-pre.4", git = "https://github.com/nifeos/moho_abi", tag = "v0.1.0-pre.4" }
 # The documentation store (milestone 40). The index is built HERE, on a host with a heap and no
 # constraints, because the guest has neither: there is no directory iteration in this system, so
 # "what pages exist" cannot be discovered at runtime and has to be computed at image time. Only the
@@ -31,7 +31,7 @@ c_program_fixture = { path = "../crates/c_program_fixture" }
 # The FS wire contract's crate stays out: everything xtask read from it was the test fixture,
 # which is the pinned `nifeos/file_system_fixture` since milestone 886 (the filesystem test fixture
 # moves to its own crate).
-file_system_fixture = { version = "0.1.0", git = "https://github.com/nifeos/file_system_fixture", rev = "1d2a1b93a6a7866ba240b12e6cd0525e1019c42a" }
+file_system_fixture = { version = "0.1.0", git = "https://github.com/nifeos/file_system_fixture", rev = "19ddd81ae959ab58d5a415b557887612ff54e6cf" }
 # Milestone 121 (`ripgrep` on nife: enumeration as a capability)'s priced tree: the image builder stages it with the same function a host
 # comparison stages it with, so the two cannot be walks over different shapes.
 walk_pricing = { version = "0.1.0", path = "../crates/walk_pricing" }
@@ -136,7 +136,7 @@ program_asks = { version = "0.1.0", path = "../crates/program_asks" }
 static_elf = "0.1.0"
 # The ext4 package lives in `nifeos/ext4`; this pin makes Cargo fetch the checkout whose
 # `ext4_server_program` and `rsext4_volume` xtask builds for the image and file disks.
-ext4_server = { version = "0.0.0", git = "https://github.com/nifeos/ext4", rev = "40046f131205f75c9f9e6609f70e437bb352cbc7" }
+ext4_server = { version = "0.0.0", git = "https://github.com/nifeos/ext4", rev = "bff248185bd8b27b2df5222bfe0ae2d0b4c33a35" }
 # Recipes and package declarations are TOML (calef, 2026-09-27; JSON refused for having no comments,
 # YAML too). A §46 (thin primitives or whole subsystems) dependency, taken rather than written: it is
 # host-only and never on the shipping graph, no target reads a recipe, it parses a format calef chose
