@@ -74,7 +74,9 @@ pub(crate) fn adopt_borrowed_address_space(bound: crate::user::BoundSpace) {
 
     // SAFETY: the registry drops the space when its owner is reaped, and does not count this
     // borrower, so the owner must not end while this thread runs. `dump_live_programs` upholds
-    // that: it suspends the owner before it spawns this thread, after the suite has ended.
+    // that: it suspends the owner and then skips the target when a suspension was refused or when
+    // `thread_has_finished` holds for the target's thread (for a process, for every member), and
+    // spawns this thread only for a target that passed that check.
     unsafe { crate::arch::mmu::switch_user_root(bound.ttbr0()) };
 }
 

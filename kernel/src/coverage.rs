@@ -92,21 +92,34 @@ pub(crate) fn dump_live_programs() {
         if !crate::user::space_is_instrumented(target.space) {
             continue;
         }
-        dumped += 1;
-        match target.process {
+        let suspended = match target.process {
             Some(pid) => {
                 let mut member_cursor = 0usize;
+                let mut all = true;
                 while let Some((member_slot, tid)) =
                     crate::sched::next_process_member(pid, member_cursor)
                 {
                     member_cursor = member_slot + 1;
-                    let _ = crate::sched::suspend_thread_control_block(tid);
+                    if crate::sched::suspend_thread_control_block(tid).is_err() {
+                        all = false;
+                        break;
+                    }
                 }
+                all
             }
-            None => {
-                let _ = crate::sched::suspend_thread_control_block(target.thread);
-            }
+            None => crate::sched::suspend_thread_control_block(target.thread).is_ok(),
+        };
+        if !suspended {
+            continue;
         }
+        let finished = match target.process {
+            Some(pid) => crate::sched::process_has_finished(pid),
+            None => crate::sched::thread_has_finished(target.thread),
+        };
+        if finished {
+            continue;
+        }
+        dumped += 1;
         if let Some(dump_tid) = crate::sched::spawn_dump_thread(
             target.space,
             target.entry,
