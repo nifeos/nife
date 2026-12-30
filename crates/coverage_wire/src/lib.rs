@@ -286,8 +286,9 @@ mod tests {
     #[test]
     fn record_header_and_chunk_round_trip() {
         let mut buffer = [0u8; 132];
-        let header = encode_record_header("kernel-unit.profraw", &mut buffer).unwrap();
-        assert_eq!(&header[..4], &20u32.to_le_bytes());
+        let name = "kernel-unit.profraw";
+        let header = encode_record_header(name, &mut buffer).unwrap();
+        assert_eq!(&header[..4], &(name.len() as u32).to_le_bytes());
         let mut stream = header.to_vec();
         stream.extend_from_slice(&chunk_header(5).unwrap());
         stream.extend_from_slice(b"hello");
