@@ -37,6 +37,9 @@
 #![allow(missing_docs)]
 #![no_main]
 
+use components::block_server_window::{
+    data_partition_window, window_for_badge, window_size_bytes_i64,
+};
 use designware_mobile_storage::host_controller::{HostController, RegisterWindowAndClock};
 use designware_mobile_storage::sd::{self, BusWidth, Card};
 use designware_mobile_storage::{command as c, registers};
@@ -47,8 +50,6 @@ use partition_window::{TABLE_BLOCKS, Window};
 use startup_page_contract::StartupWindow;
 use user_mode_runtime::mapped_window::{MappedWindow, PAGE_BYTES};
 use user_mode_runtime::{exit, receive_request, reply, send};
-
-use crate::block_server_window::{data_partition_window, window_for_badge, window_size_bytes_i64};
 
 /// The request endpoint.
 const REQ: u64 = 0;
