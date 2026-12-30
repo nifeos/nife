@@ -495,7 +495,7 @@ fn host_pass_alone_passes() -> bool {
     ok
 }
 
-/// **The host pass**: every host crate's tests, the vendored RedoxFS no_std build and the TLS
+/// **The host pass**: every host crate's tests, the vendored RedoxFS `no_std` build and the TLS
 /// graph's host tests. Skipped, and said so, under `--no-host`, and skipped under `--test`.
 fn host_pass(filtered: bool) -> bool {
     // `!filtered` because `--test` names a KERNEL test: the host crates already have
