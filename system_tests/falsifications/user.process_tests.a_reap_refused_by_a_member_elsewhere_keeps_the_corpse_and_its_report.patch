@@ -7,7 +7,7 @@ region's residents and not at the members elsewhere of its processes. The refusa
 the members-elsewhere check after the region's process has been ended, which kills the member
 that still runs.
 
-Expected to fail: "a refused REAP ended the running member".
+Expected to fail: "a refused REAP ended the process whose member still ran".
 
 diff --git a/kernel/src/sched/region_reaping.rs b/kernel/src/sched/region_reaping.rs
 --- a/kernel/src/sched/region_reaping.rs
