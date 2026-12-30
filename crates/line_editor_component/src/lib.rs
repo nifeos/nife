@@ -183,7 +183,16 @@ pub mod supervisor {
     /// largest, [`INSTANCE_PAGES`](super::INSTANCE_PAGES)'s margin.
     ///
     /// Name: provisional, minted 2026-10-19 (UTC) by the lane for milestone 23.
+    #[cfg(not(feature = "coverage"))]
     pub const STAND_IN_PAGES: u64 = 48;
+    /// Pages a stand-in is built out of under the `coverage` feature: an instrumented
+    /// `terminal_supervisor` image is 35 segment pages (text 15, rodata 10, data 10) against 10,
+    /// so its four-page stack, startup page, thread and page tables need 72 pages in place of 48.
+    /// 72 is the budget `components/src/timetable.rs` gives an instrumented instance.
+    ///
+    /// Name: provisional, minted 2026-12-30 (UTC) by lane/5544-aarch64-coverage-image.
+    #[cfg(feature = "coverage")]
+    pub const STAND_IN_PAGES: u64 = 72;
     /// **How long the supervisor waits for `Operation::QUIESCE` to be answered before it treats
     /// `line_editor` as hung**, in milliseconds of the counter `user_mode_runtime::counter_ticks` reads. The
     /// measurement behind it is beside the bounded quiesce in `components/src/terminal_supervisor.rs`.
@@ -315,8 +324,12 @@ const _: () = assert!(
 const _: () = assert!(supervisor::BUDGET_PAGES == 160);
 // A stand-in more than that, and no more, written out for the same reason: a graphical session's
 // pool has few pages to spare, so a spawner that passes a swap endpoint pays for exactly what the
-// bounded quiesce builds.
+// bounded quiesce builds. The coverage sum is 160 + 72, larger because the instrumented stand-in
+// takes 72 pages in place of 48.
+#[cfg(not(feature = "coverage"))]
 const _: () = assert!(supervisor::SWAPPING_BUDGET_PAGES == 208);
+#[cfg(feature = "coverage")]
+const _: () = assert!(supervisor::SWAPPING_BUDGET_PAGES == 232);
 #[cfg(test)]
 mod tests {
     use super::supervisor::{image_lengths, unpack_image_lengths};

@@ -8,8 +8,18 @@ license.workspace = true
 [lints]
 workspace = true
 
+[features]
+# **Gives the instrumented terminal stand-in its larger page budget.** Only `cargo xtask coverage`
+# enables it. Feature name provisional.
+coverage = []
+
 [dependencies]
 # The capability half of the terminal contract (milestone 23 (a capability-routed component OS with
 # live replacement)): what a supervisor must route to a `line_editor` it can replace, beside the wire
 # half in `moho_abi::terminal`, from which `hot_swap_contract` takes its quiesce word.
 capability_plan = { version = "0.1.0", path = "../capability_plan" }
+
+# A dev-dependency on itself with the feature on, so cargo-mutants' own test build compiles it
+# (`script/lint`, "mutation compiles every feature of the crates it scores").
+[dev-dependencies]
+line_editor_component = { version = "0.1.0", path = ".", features = ["coverage"] }
