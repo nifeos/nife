@@ -7,8 +7,7 @@
 use super::*;
 
 /// The program that serves every boot disk: `ext4_server_program`, since milestone 1131 (ext4
-/// becomes the launch store, and Linux reads the image). `redoxfs_server` serves only RedoxFS's own
-/// tests, on disks those tests attach.
+/// becomes the launch store, and Linux reads the image).
 ///
 /// Name: provisional, minted 2026-12-08 (UTC) by lane/1131-ext4-cut-over.
 pub const FILE_SERVER: &str = "ext4_server_program";
@@ -22,15 +21,6 @@ pub fn fs_server_image() -> Option<&'static [u8]> {
     program(FILE_SERVER)
 }
 
-/// `redoxfs_server`'s binary, for RedoxFS's own tests, or `None`. On `x86_64` it builds with
-/// `--cfg aes_force_soft` (`.cargo/config.toml`), since that target has no vector register for
-/// `aes` to use.
-///
-/// Name: provisional, minted 2026-12-08 (UTC) by lane/1131-ext4-cut-over.
-pub fn redoxfs_server_image() -> Option<&'static [u8]> {
-    program("redoxfs_server")
-}
-
 /// The reason a test gives when there is no FS service to talk to. One string, because a dozen
 /// files share one cause and a reader comparing two runs should not have to decide whether two
 /// wordings mean the same thing.
@@ -40,17 +30,6 @@ pub fn redoxfs_server_image() -> Option<&'static [u8]> {
 pub const NO_FS_SERVER: &str = "no file service on this boot: either nothing packed an \
                                 ext4_server_program into this archive, or this machine has no \
                                 file disk for one to serve";
-
-/// RedoxFS's `mkfs` binary, or `None`. Same package as [`redoxfs_server_image`], same
-/// vendored engine underneath it, so it is absent for exactly the same reason and on exactly the
-/// same targets; a separate accessor only so a skipped test names the program it actually wanted.
-pub fn mkfs_image() -> Option<&'static [u8]> {
-    program("mkfs")
-}
-
-/// The reason a test gives when [`mkfs_image`] is `None`.
-pub const NO_MKFS: &str = "no mkfs in this archive (nothing built one for this target before \
-                           the archive was packed)";
 
 /// The binary carrying the block server's role, `block_driver` on every architecture.
 ///

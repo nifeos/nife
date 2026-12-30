@@ -1357,7 +1357,7 @@ pub(crate) fn boot_slot() -> Option<u8> {
 
 /// **Whether this boot came from the internal NVMe disk** (`arch::x86_64::machine`), from the
 /// `boot_slot::medium` token `uefi_loader` writes. `false` for a stick, a `-kernel` boot, and every
-/// other architecture, all of which leave the internal disk unmounted: RedoxFS writes on mount, and
+/// other architecture, all of which leave the internal disk unmounted: the ext4 server writes on mount, and
 /// a boot that did not come from the disk has not been asked to change it (the live stick
 /// proposal's G2; calef's ruling on PR #1652, 2026-10-04 UTC).
 #[cfg_attr(not(target_arch = "x86_64"), allow(dead_code))]

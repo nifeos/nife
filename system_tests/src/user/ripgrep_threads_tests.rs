@@ -153,7 +153,7 @@ fn threaded_run(line: &str, workers: usize, before_counting: impl FnOnce()) {
         line,
         &mut got,
     ) else {
-        crate::testing::skip!("no RedoxFS disk attached");
+        crate::testing::skip!("no file disk attached");
     };
     let text = core::str::from_utf8(&got[..len]).unwrap_or("<not utf-8>");
     crate::println!(

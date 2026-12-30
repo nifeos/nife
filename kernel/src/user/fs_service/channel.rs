@@ -18,13 +18,13 @@ pub(super) const DMA_VA: u64 = moho_abi::layout::PAIR_PAGES
     .start()
     .get(); // block server DMA region, 1 + BLK_PAGES pages (components/src/block_driver_roles.rs)
 /// Where the FS server maps the clock page, read-only: the address `date` reads it at
-/// (`redoxfs_server.rs` `CLOCK_VA`).
+/// (`ext4_server_program`'s `CLOCK_VIRTUAL_ADDRESS`).
 pub(super) const CLOCK_PAGE_FS: u64 = moho_abi::layout::PAIR_PAGES
     .page(memory_address_kinds::VirtualCpuAddress::new(0x00c0_0000))
     .start()
     .get();
-pub(super) const BLK_PAGE_FS: u64 = 0x5000_0000; // FS server's block region (redoxfs_server.rs BLK_PAGE)
-// FS server's file region (redoxfs_server.rs FILE_PAGE): BLK_PAGES pages above BLK_PAGE_FS, so the
+pub(super) const BLK_PAGE_FS: u64 = 0x5000_0000; // FS server's block region (`ext4_server_program`'s `BLK_PAGE`)
+// FS server's file region (`ext4_server_program`'s `FILE_PAGE`): BLK_PAGES pages above BLK_PAGE_FS, so the
 // block channel cannot walk into it.
 pub(super) const FILE_PAGE_FS: u64 = BLK_PAGE_FS + (BLK_PAGES as u64) * FRAME_BYTES;
 pub(super) const FILE_VA_CLIENT: u64 = 0x0000_0000_0060_0000; // client's file page (fs_test_client/channel.rs FILE_VA)

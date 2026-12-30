@@ -33,10 +33,9 @@ pub fn pci_block_server_was_granted_direct() -> Option<bool> {
 }
 
 /// **The untyped budget an `ext4_server_program` heap draws from, in frames**: 1032, 4 MiB of heap
-/// and 8 frames of page tables. The program's `HEAP_MAXIMUM` is the same 4 MiB. Only the ext4
-/// server takes it: the main file service (every boot disk is ext4) and the ext4 leg's own disk.
-/// The RedoxFS server, which only the crash test still starts, draws from
-/// [`CRASH_BUDGET_PAGES`](super::crash::CRASH_BUDGET_PAGES) instead.
+/// and 8 frames of page tables. The program's `HEAP_MAXIMUM` is the same 4 MiB. Every ext4 server
+/// takes it: the main file service (every boot disk is ext4), the ext4 leg's own disk, and the ext4
+/// crash test's two.
 ///
 /// Sized by measurement. Across the whole riscv64 suite, with the server's held checkpoint images
 /// bounded at 512 KiB, its heap peaked at 0.84 MiB live, the geometric growth had committed 2 MiB,
@@ -75,7 +74,7 @@ type Service = (RendezvousId, PhysicalMemoryAddress, Readiness);
 pub type Readiness = Option<(Option<RendezvousId>, RendezvousId)>;
 
 /// Wire the block server and the FS server if this boot has not already, else hand back what is
-/// already running. `None` means no RedoxFS disk is attached.
+/// already running. `None` means no file disk is attached.
 pub(super) fn ensure(blk_image: &'static [u8], fs_server_image: &'static [u8]) -> Option<Service> {
     use core::sync::atomic::Ordering;
 
@@ -115,8 +114,8 @@ fn wire_servers(
             let (ep, ready, shared) = spawn_block_server(blk_image, dev)?;
             (ep, Some(ready), shared, 0)
         }
-        // Only when the boot came from that disk: RedoxFS writes on mount, so a stick booted on an
-        // installed machine must not mount it (`boot_slot::medium`, calef, PR #1652, 2026-10-04).
+        // Only when the boot came from that disk: the ext4 server writes on mount, so a stick
+        // booted on an installed machine must not mount it (`boot_slot::medium`, calef, PR #1652, 2026-10-04).
         None if crate::virtual_io::find_block_device_n(0).is_none()
             && crate::memory::booted_from_nvme() =>
         {
@@ -347,15 +346,13 @@ pub(super) struct FsServer {
     pub(super) file_ep: RendezvousId,
     pub(super) file_shared: PhysicalMemoryAddress,
     pub(super) ready: RendezvousId,
-    /// The untyped budget this server's heap draws from, in frames:
-    /// [`EXT4_SERVER_BUDGET_PAGES`] for the ext4 server, or [`CRASH_BUDGET_PAGES`] for the crash
-    /// test's two RedoxFS servers, since an untyped is a reservation. The ext4 crash test's two
-    /// take the ext4 server's.
+    /// The untyped budget this server's heap draws from, in frames: [`EXT4_SERVER_BUDGET_PAGES`]
+    /// for every ext4 server, the crash test's two included, since an untyped is a reservation.
     pub(super) budget_pages: u64,
     /// The crash injection, straight into the process's START arguments:
     /// `(which WRITE request to die in, block writes to allow first, bytes of the last one that
     /// reach the platter)`. All zero disables it, which is every FS server but the crash test's
-    /// first one. See `redoxfs_server/src/bin/redoxfs_server.rs`.
+    /// first one. See `ext4_server_program`'s `main.rs` in nifeos/ext4.
     pub(super) crash: (u64, u64, u64),
     /// How many pool windows beyond window 0 this server maps. The main service
     /// maps all of [`CLIENT_WINDOWS`] (so `CLIENT_WINDOWS - 1` extra), so a badged client's request
@@ -404,8 +401,8 @@ fn server_maps(slot: usize) -> &'static mut [Mapping; SERVER_MAPS_LEN] {
         "FS server slot {slot}'s mapping list was claimed twice; one server per slot per boot",
     );
     let lists = SERVER_MAPS.get();
-    // SAFETY: `slot` is below `FS_SERVERS` (every caller passes a literal 0, `ext4::EXT4_SLOT` or
-    // one of `crash::CrashDisk`'s slots, and indexing checks it), and the claim bit above
+    // SAFETY: `slot` is below `FS_SERVERS` (every caller passes a literal 0, `ext4::EXT4_SLOT`, or
+    // the crash test's 2 or 3, and indexing checks it), and the claim bit above
     // guarantees this is the only live reference to this slot's list for the life of the boot; the
     // other slots' lists are disjoint elements.
     unsafe { &mut (*lists)[slot] }
@@ -414,9 +411,9 @@ fn server_maps(slot: usize) -> &'static mut [Mapping; SERVER_MAPS_LEN] {
 /// Spawn one FS server described by `cfg`: a heap budget, the block-service endpoint (client
 /// side), the file-service endpoint (server side), and both shared pages. No device, no DMA.
 ///
-/// It also gets [`FS_STACK_PAGES`] of poisoned stack below `USER_STACK_VA`, since RedoxFS
-/// overflows one page on its first `open`. They are not freed on death: a one-time cost per FS
-/// server a boot starts.
+/// It also gets [`FS_STACK_PAGES`] of poisoned stack below `USER_STACK_VA`, sized by measurement;
+/// see `stack_watermark`. They are not freed on death: a one-time cost per FS server a boot
+/// starts.
 pub(super) fn spawn_fs_server(fs_server_image: &'static [u8], cfg: FsServer) {
     let budget =
         crate::memory_region::create(cfg.budget_pages).expect("no heap budget for the FS server");

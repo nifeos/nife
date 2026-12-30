@@ -53,7 +53,7 @@ fn unmodified_ripgrep_runs_and_has_no_arguments_to_run_on() {
             .expect("no file server program in the initial ramdisk"),
         image,
     ) else {
-        crate::testing::skip!("no RedoxFS disk attached");
+        crate::testing::skip!("no file disk attached");
     };
     super::std_tests::assert_fs_service_ready(rg.readiness);
 
@@ -196,7 +196,7 @@ fn a_walk_without_enumerate_is_refused_rather_than_empty() {
         directory::rights::READ | directory::rights::DESCEND,
         &mut got,
     ) else {
-        crate::testing::skip!("no RedoxFS disk attached");
+        crate::testing::skip!("no file disk attached");
     };
     let text = core::str::from_utf8(&got[..len]).unwrap_or("<not utf-8>");
     assert_eq!(
@@ -249,7 +249,7 @@ fn a_walk_through_a_confined_grant_is_priced() {
         directory::rights::ENUMERATE | directory::rights::READ | directory::rights::DESCEND,
         &mut got,
     ) else {
-        crate::testing::skip!("no RedoxFS disk attached");
+        crate::testing::skip!("no file disk attached");
     };
     let text = core::str::from_utf8(&got[..len]).unwrap_or("<not utf-8>");
     crate::println!("    the priced walk:\n{text}");
@@ -309,7 +309,7 @@ fn a_walk_through_a_bound_grant_is_priced() {
         tree::ROOT,
         directory::rights::ENUMERATE | directory::rights::READ | directory::rights::DESCEND,
     ) else {
-        crate::testing::skip!("no RedoxFS disk attached");
+        crate::testing::skip!("no file disk attached");
     };
     let mut got = [0u8; 2048];
     let len = super::std_tests::drain_sink(spawned.report, &mut got, "std_exerciser (bound walk)");
@@ -362,7 +362,7 @@ fn a_bound_grant_reaches_nothing_outside_it() {
         tree::ROOT,
         rights::ENUMERATE | rights::READ | rights::DESCEND,
     ) else {
-        crate::testing::skip!("no RedoxFS disk attached");
+        crate::testing::skip!("no file disk attached");
     };
     // A request's name is read from the window its badge names: the grant's own for the badge,
     // window 0 for the kernel's unbadged calls.
@@ -520,7 +520,7 @@ fn ripgrep_searches_the_tree_it_was_granted() {
         tree::RG_SEARCH,
         &mut got,
     ) else {
-        crate::testing::skip!("no RedoxFS disk attached");
+        crate::testing::skip!("no file disk attached");
     };
     let text = core::str::from_utf8(&got[..len]).unwrap_or("<not utf-8>");
     assert!(
@@ -569,7 +569,7 @@ fn ripgrep_without_enumerate_is_refused_rather_than_empty() {
         tree::RG_SEARCH,
         &mut got,
     ) else {
-        crate::testing::skip!("no RedoxFS disk attached");
+        crate::testing::skip!("no file disk attached");
     };
     let text = core::str::from_utf8(&got[..len]).unwrap_or("<not utf-8>");
     assert!(
@@ -606,7 +606,7 @@ fn ripgrep_reaches_a_named_file_without_enumerate() {
         tree::RG_NAMED,
         &mut got,
     ) else {
-        crate::testing::skip!("no RedoxFS disk attached");
+        crate::testing::skip!("no file disk attached");
     };
     assert_eq!(
         core::str::from_utf8(&got[..len]).unwrap_or("<not utf-8>"),

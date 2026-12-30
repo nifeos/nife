@@ -302,7 +302,7 @@ fn badge_of_every_message(ep: RendezvousId) -> u64 {
 /// `RECEIVE_CAPABILITY`, and an unbadged one still arrives with 0** (ruling on #1494, 2026-10-03
 /// UTC, amending §230 (badged endpoint capabilities)).
 ///
-/// The consumer whose behaviour this changes is `redoxfs_server`, which reads `RECEIVE_CAPABILITY`'s badge to
+/// The consumer whose behaviour this changes is `ext4_server_program`, which reads `RECEIVE_CAPABILITY`'s badge to
 /// pick a client's window and scope. Before the change, a client that `SEND`s rather than `CALL`s
 /// through its badged capability arrived as badge 0, the unscoped value; now it arrives as itself.
 /// The second half pins the value every unbadged sender in the tree still relies on.

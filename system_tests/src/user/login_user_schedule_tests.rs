@@ -38,7 +38,7 @@ fn a_login_session_with_pending_work_refuses_logout_until_the_work_is_gone() {
         crate::testing::skip!(fs_service::NO_FS_SERVER);
     }
     let Some(w) = wired() else {
-        crate::testing::skip!("no virtio-rng device or no RedoxFS disk attached");
+        crate::testing::skip!("no virtio-rng device or no file disk attached");
     };
     free_terminal(&w);
     let cli =
@@ -104,7 +104,7 @@ fn a_users_schedule_outlives_their_login_and_ends_when_they_empty_it() {
         crate::testing::skip!(fs_service::NO_FS_SERVER);
     }
     let Some(w) = wired() else {
-        crate::testing::skip!("no virtio-rng device or no RedoxFS disk attached");
+        crate::testing::skip!("no virtio-rng device or no file disk attached");
     };
     free_terminal(&w);
     let cli =
@@ -207,7 +207,7 @@ fn suspending_a_user_ends_their_schedule_and_refuses_them_until_resumed() {
         crate::testing::skip!(fs_service::NO_FS_SERVER);
     }
     let Some(w) = wired() else {
-        crate::testing::skip!("no virtio-rng device or no RedoxFS disk attached");
+        crate::testing::skip!("no virtio-rng device or no file disk attached");
     };
     fs_service::set_root_list(login_contract::SUSPENDED_LIST, None);
     free_terminal(&w);
@@ -362,7 +362,7 @@ fn a_durable_session_is_re_derived_at_start_up_unless_suspended() {
     }
     // Brings up the file service and both home subtrees, and so orders this after them.
     if wired().is_none() {
-        crate::testing::skip!("no virtio-rng device or no RedoxFS disk attached");
+        crate::testing::skip!("no virtio-rng device or no file disk attached");
     }
     let Some((cred, _, _)) = credential_tests::provisioned() else {
         crate::testing::skip!("no virtio-rng device");

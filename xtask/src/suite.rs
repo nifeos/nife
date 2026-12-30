@@ -22,11 +22,10 @@ use crate::archive::{
 use crate::arguments::{Flag, Words};
 use crate::disk::{
     disk_path, ext4_crash_disk_builds, ext4_crash_disk_path, file_servers_build, make_file_disk,
-    mkblankdisk, mkdisk, mkgptdisk, mknvmedisk, mkredoxfs_crash, nvme_disk_path,
+    mkblankdisk, mkdisk, mkgptdisk, mknvmedisk, nvme_disk_path,
 };
 use crate::disk_check::{
     blank_check_after_run, ext4_crash_disk_is_whole_after_run, file_disk_check_after_run,
-    redoxfs_crash_check_after_run,
 };
 use crate::farm::build_std_programs;
 use crate::host::{
@@ -841,16 +840,17 @@ fn aarch64_kept_mmio_system_tests() -> bool {
 ///
 /// Name: provisional, minted 2026-12-04 (UTC) by milestone/1065-aarch64-its-msi.
 fn remake_test_disks() -> bool {
-    make_file_disk() && mkredoxfs_crash() && mkgptdisk() && mkblankdisk() && mknvmedisk()
+    make_file_disk() && mkgptdisk() && mkblankdisk() && mknvmedisk()
 }
 
-/// **The aarch64 leg's images**: the FS server, the userspace archive, the RedoxFS, GPT, blank and
-/// NVMe test disks. Everything the kernel test images read from the host, built before either
-/// image boots. Shared with `cargo xtask coverage`, which boots the same images instrumented.
+/// **The aarch64 leg's images**: the FS server, the userspace archive, the file disk, the GPT,
+/// blank and NVMe test disks. Everything the kernel test images read from the host, built before
+/// either image boots. Shared with `cargo xtask coverage`, which boots the same images
+/// instrumented.
 pub(crate) fn prepare_aarch64_images() -> bool {
-    // The FS server (milestone 32 phase 2), for the aarch64 bare target, before `user()` so
-    // has_initial_ramdisk_aarch64 packs it; then the RedoxFS test images the runner attaches as
-    // extra mmio disks.
+    // The FS server (milestone 32 (a real filesystem behind a capability FS server) phase 2), for
+    // the aarch64 bare target, before `user()` so has_initial_ramdisk_aarch64 packs it; then the
+    // test images the runner attaches as extra mmio disks.
     file_servers_build(TARGET) && user() && remake_test_disks()
 }
 
@@ -872,7 +872,7 @@ fn riscv64_suite(filtered: bool) -> bool {
     // Fresh images for this leg: the aarch64 leg writes the shared image, and reusing it would
     // order-couple the legs. The cross-boot write failure this separates out is a tracked item in
     // nifeos/record:notes/fs-server.md, with its recipe.
-    if !make_file_disk() || !mkredoxfs_crash() || !mkgptdisk() || !mkblankdisk() || !mknvmedisk() {
+    if !make_file_disk() || !mkgptdisk() || !mkblankdisk() || !mknvmedisk() {
         return false;
     }
     // SAFETY: `set_var`/`remove_var` became unsafe in edition 2024 because they race other
@@ -923,14 +923,13 @@ fn x86_64_suite(filtered: bool, machines: X86Machines) -> bool {
     );
     // The FS server before the archive that packs it (milestone 164 (x86_64 userspace can't build
     // `aes`, and therefore `fs_server`)), as on the other legs. The
-    // runner attaches five fixtures as virtio-blk-pci functions (milestones 215, 303 and 420), so
-    // this leg builds all five, regenerating every image the earlier legs wrote so it is not
+    // runner attaches four fixtures as virtio-blk-pci functions (milestones 215, 303 and 420), so
+    // this leg builds all four, regenerating every image the earlier legs wrote so it is not
     // order-coupled to them.
     if !file_servers_build(X86_TARGET)
         || !has_initial_ramdisk_x86()
         || !mkdisk()
         || !make_file_disk()
-        || !mkredoxfs_crash()
         || !mkgptdisk()
         || !mkblankdisk()
         || !mknvmedisk()
@@ -943,10 +942,10 @@ fn x86_64_suite(filtered: bool, machines: X86Machines) -> bool {
     // copies pipe bytes into a String and never touches the environment.
     unsafe { std::env::set_var("NIFE_INITIAL_RAMDISK", x86_initial_ramdisk_path()) };
     // **`NIFE_DISK` names the fixture set, not one disk**, exactly as it does on both other
-    // runners. This one derives the `-pci.img`, `-file.img`, `-redoxfs-crash.img`, `-gpt.img`
-    // and `-blank.img` siblings from it and attaches those as the first through fifth
-    // virtio-blk-pci functions (milestones 215, 303 and 420); `q35` has no virtio-mmio bus, so
-    // the image the variable itself names is not attached anywhere here.
+    // runners. This one derives the `-pci.img`, `-file.img`, `-gpt.img` and `-blank.img` siblings
+    // from it and attaches those as the first through fourth virtio-blk-pci functions
+    // (milestones 215, 303 and 420); `q35` has no virtio-mmio bus, so the image the variable
+    // itself names is not attached anywhere here.
     //
     // SAFETY: `set_var` became unsafe in edition 2024 because it races other threads. xtask is
     // single-threaded here: this runs on the main thread before the child that reads it is
@@ -962,10 +961,11 @@ fn x86_64_suite(filtered: bool, machines: X86Machines) -> bool {
     // spawned, and the only thread xtask ever starts (the transcript reader in
     // swish_check_leg) copies pipe bytes into a String and never touches the environment.
     unsafe { std::env::set_var("NIFE_NET", "1") };
-    // **This leg's runner owes all five block fixtures, and the system suite is told so**
-    // (milestone 420). The runner attaches the crash, GPT and blank disks softly because a bench or
-    // a boot-check has none, so a runner that lost those lines boots a smaller machine and every
-    // test that wants them skips green. `system_tests/build.rs` bakes this in and the roster test
+    // **This leg's runner owes all four block fixtures, and the system suite is told so**
+    // (milestone 420 (x86_64 has one fixture of five and no NIC, GPU, keyboard or RNG)). The runner
+    // attaches the GPT and blank disks softly because a bench or a boot-check has none, so a
+    // runner that lost those lines boots a smaller machine and every test that wants them skips
+    // green. `system_tests/build.rs` bakes this in and the roster test
     // fails by name when it is set and a fixture is missing. Name provisional. `uefi_test` unsets
     // it: the OVMF runner attaches the nifefs disk alone.
     //
@@ -1084,13 +1084,7 @@ fn x86_64_on_amd_vi() -> bool {
     // Every fixture the runner attaches, for the freshness rule the leg above states: this
     // machine's suite writes the blank disk (the write-half test runs here too), so starting
     // from the VT-d leg's damage would be order-coupled.
-    if !mkdisk()
-        || !make_file_disk()
-        || !mkredoxfs_crash()
-        || !mkgptdisk()
-        || !mkblankdisk()
-        || !mknvmedisk()
-    {
+    if !mkdisk() || !make_file_disk() || !mkgptdisk() || !mkblankdisk() || !mknvmedisk() {
         return false;
     }
     // SAFETY: `set_var` became unsafe in edition 2024 because it races other threads. xtask
@@ -1114,13 +1108,12 @@ fn x86_64_on_amd_vi() -> bool {
     amd
 }
 
-/// FS-level consistency after the runs (milestone 32 (a real filesystem: RedoxFS behind a
-/// capability FS server) phase 2): reopen the images with the host tool and confirm the FS server's
-/// writes persisted and the filesystems still parse. The images are the last leg's: x86_64 in a
-/// full run, riscv64 when `--arch x86_64` was not asked for, aarch64 when it was the only leg. No
-/// crash test runs on x86_64 (the twins in `filesystem_tests` and `riscv64_virtual_io_tests` are cfg-gated
-/// to their ISAs), so after an x86_64 leg the crash check is skipped: a check whose subject did not
-/// happen is worse than no check. See nifeos/record:notes/xtask-test.md.
+/// FS-level consistency after the runs (milestone 32 (a real filesystem behind a capability FS
+/// server) phase 2): reopen the images with the host tools and confirm the FS server's writes
+/// persisted and the filesystems still parse. The images are the last leg's: x86_64 in a full run,
+/// riscv64 when `--arch x86_64` was not asked for, aarch64 when it was the only leg. The crash
+/// test runs in its own boot through `cargo xtask ext4-crash`, so there is no crash check here.
+/// See nifeos/record:notes/xtask-test.md.
 fn images_after_the_run(legs: ArchLegs, x86_machines: X86Machines, filtered: bool) -> bool {
     // **Not under a filter** (milestone 210 (no kernel test can be run by name, so one
     // falsification costs a whole suite)), for the same reason the `--arch x86_64` guard
@@ -1139,25 +1132,22 @@ fn images_after_the_run(legs: ArchLegs, x86_machines: X86Machines, filtered: boo
         return !x86_machines.runs_a_suite()
             || (file_disk_check_after_run() && blank_check_after_run());
     }
-    // Both images: the shared fixture (the write persisted, the filesystem still parses), the
-    // crash test's own disk (milestone 37 (prove RedoxFS's crash consistency): after a kill
-    // mid-transaction, `cut` is one payload whole), and milestone 57
-    // (partitioning and formatting a real drive, and extended attributes)'s blank disk, where the
-    // guest wrote both the partition table and the filesystem inside it.
-    file_disk_check_after_run() && redoxfs_crash_check_after_run() && blank_check_after_run()
+    // Both images: the shared fixture (the write persisted, the filesystem still parses), and
+    // milestone 57 (partitioning and formatting a real drive, and extended attributes)'s blank
+    // disk, where the guest wrote both the partition table and the filesystem inside it.
+    file_disk_check_after_run() && blank_check_after_run()
 }
 
-/// **`cargo xtask ext4-crash <architecture>`: milestone 37's crash test on ext4**, the ext4 twin of
-/// the RedoxFS crash test and its two helpers (a prerequisite of milestone 1132 (RedoxFS leaves the
-/// tree)). [`ext4_crash_disk_builds`] builds the disk with `rsext4`, `script/test` boots the suite
-/// filtered to `ext4_crash_` with that disk as the ext4 leg's block device 5 (`NIFE_EXT4_DISK`,
+/// **`cargo xtask ext4-crash <architecture>`: milestone 37 (crash consistency)'s crash test on
+/// ext4**. [`ext4_crash_disk_builds`] builds the disk with `rsext4`, `script/test` boots the suite
+/// filtered to `ext4_crash_` with that disk as the ext4 leg's block device 4 (`NIFE_EXT4_DISK`,
 /// required by `NIFE_EXT4_SERVER_REQUIRED`), and [`ext4_crash_disk_is_whole_after_run`] judges what
 /// the killed and the recovering server left with `e2fsck` and `debugfs`. The `ext4-server-qemu` CI
 /// rows run it after the round trip, on every architecture.
 ///
-/// A boot of its own rather than a disk in every boot: an ordinary riscv64 boot already takes seven
-/// of the `virt` machine's eight mmio transports and the ext4 leg's disk the eighth, so a further
-/// disk would be dropped there; and the ext4 leg's disk is the one a crash run on ext4 needs.
+/// A boot of its own rather than a disk in every boot: the round trip's workload and this kill
+/// would share one volume, and each would make the other's verdict depend on their order
+/// (`ext4_crash_tests.rs`, module doc).
 ///
 /// Name: provisional, minted 2026-12-08 (UTC) by lane/1132-ext4-crash-twins.
 pub(crate) fn ext4_crash_passes() -> bool {

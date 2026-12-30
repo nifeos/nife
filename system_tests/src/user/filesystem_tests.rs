@@ -1,5 +1,5 @@
 //! `filesystem_tests`: the storage path from a userspace driver up: the virtio disk, `std::fs`
-//! through a granted directory, the redoxfs server, and per-file grants under attack.
+//! through a granted directory, the ext4 server, and per-file grants under attack.
 //!
 //! A test with a RISC-V twin in `riscv64_virtual_io_tests` is gated to aarch64 here rather than run
 //! twice. The twin drives the same property through the same `block_driver` and `net_stack`
@@ -15,7 +15,7 @@ use core::sync::atomic::Ordering;
 // The std-transcript and FS-readiness assertions live in `std_tests` so both ISAs share one copy.
 // The three the `std::fs` test needs are wider because that test also runs on `x86_64`.
 #[cfg(target_arch = "aarch64")]
-use super::std_tests::{assert_a_kill_mid_transaction_recovers, assert_attrs};
+use super::std_tests::assert_attrs;
 #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
 use super::std_tests::{assert_fs_service_ready, assert_std_transcript_from, std_fs_expected};
 #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
@@ -70,7 +70,7 @@ fn a_userspace_driver_reads_a_file_from_a_virtual_io_disk() {
 
 /// `std::fs` end to end over the FS-service contract (milestone 27 phase two, the FS half).
 ///
-/// A Rust program granted one directory capability opens, reads and stats the RedoxFS image's
+/// A Rust program granted one directory capability opens, reads and stats the ext4 image's
 /// file and prints its bytes, so the assertion covers disk, block server, FS server, file
 /// contract, std's PAL and stdout. Unlike the hand-written client's test, it shows the mapping to
 /// a granted directory holds inside std, refusing `..`, an absolute path and a nested path.
@@ -78,7 +78,7 @@ fn a_userspace_driver_reads_a_file_from_a_virtual_io_disk() {
 // RISC-V twin: `riscv64_virtual_io_tests::std_fs_reads_a_file_through_a_granted_directory_capability`.
 // It also runs on `x86_64` (milestone 303 (x86_64's FS service has a server and no disk it can
 // find)), where it is the only test that writes `scratch`:
-// `xtask::redoxfs_check_after_run` reopens that image after the last leg, and without this write
+// `xtask::file_disk_check_after_run` reopens that image after the last leg, and without this write
 // it would check a regenerated placeholder.
 #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
 #[test_case]
@@ -106,17 +106,18 @@ fn std_fs_reads_a_file_through_a_granted_directory_capability() {
     assert_std_transcript_from(spawned.report, spawned.thread, &want[..n], "std fs", true);
 }
 
-/// The RedoxFS filesystem service, end to end (milestone 32 (a real filesystem: RedoxFS behind a
-/// capability FS server) phase 2). See nifeos/record:notes/fs-server.md.
+/// The ext4 filesystem service, end to end (milestone 32 (a real filesystem behind a capability FS
+/// server) phase 2). See nifeos/record:notes/fs-server.md.
 ///
-/// A block server, an FS server and a client, all confined; the client opens `motd` through a
+/// A block server, the ext4 server and a client, all confined; the client opens `motd` through a
 /// granted directory capability and round-trips a pattern through `scratch`. It names nothing but
 /// its directory rendezvous, so success is the capability contract holding: designation is
-/// authorization, the handle is a server-minted token, and an engine we did not write runs confined.
-// RISC-V twin: `riscv64_virtual_io_tests::the_redoxfs_server_serves_redoxfs_over_a_capability_contract`; gated to aarch64, see the module doc.
+/// authorization, and the handle is a server-minted token.
+// RISC-V twin: `riscv64_virtual_io_tests::the_file_server_serves_ext4_over_a_capability_contract`; gated to aarch64, see the module doc.
+/// Falsification: replayable `system_tests/falsifications/user.filesystem_tests.the_file_server_serves_ext4_over_a_capability_contract.patch`
 #[cfg(target_arch = "aarch64")]
 #[test_case]
-fn the_redoxfs_server_serves_redoxfs_over_a_capability_contract() {
+fn the_file_server_serves_ext4_over_a_capability_contract() {
     if fs_service::fs_server_image().is_none() {
         crate::testing::skip!(fs_service::NO_FS_SERVER);
     }
@@ -127,8 +128,8 @@ fn the_redoxfs_server_serves_redoxfs_over_a_capability_contract() {
         program("fs_test_client").expect("no fs_test_client program in the initial ramdisk"),
         0, // the end-to-end proof role, not the benchmark loop
     ) else {
-        // No RedoxFS disk attached to this run. Nothing to test; do not fail.
-        crate::testing::skip!("no RedoxFS disk attached");
+        // No file disk attached to this run. Nothing to test; do not fail.
+        crate::testing::skip!("no file disk attached");
     };
 
     // The two servers' readiness sentinels, if this test is the one that wired them (the
@@ -147,7 +148,7 @@ fn the_redoxfs_server_serves_redoxfs_over_a_capability_contract() {
     assert_eq!(
         &head.to_le_bytes()[..],
         &file_system_fixture::MOTD[..8],
-        "the client read the wrong motd bytes off the RedoxFS image",
+        "the client read the wrong motd bytes off the file disk",
     );
     assert_attrs(attrs);
 }
@@ -169,7 +170,7 @@ fn a_read_only_per_file_grant_survives_an_attacker() {
     }
     let Some(verdict) = attack_a_grant(caretaker_start_conventions::grant::rights::READ, false)
     else {
-        crate::testing::skip!("no RedoxFS disk attached");
+        crate::testing::skip!("no file disk attached");
     };
     assert_eq!(
         verdict,
@@ -196,7 +197,7 @@ fn a_read_only_per_file_grant_reads_its_files_attributes_and_writes_none() {
     use file_system_fixture::escape;
     let Some(verdict) = attack_a_grant(caretaker_start_conventions::grant::rights::READ, false)
     else {
-        crate::testing::skip!("no RedoxFS disk attached");
+        crate::testing::skip!("no file disk attached");
     };
     assert_eq!(
         verdict & escape::GRANTED_ATTRIBUTES_FAILED,
@@ -231,7 +232,7 @@ fn a_writable_per_file_grant_writes_that_file_and_still_only_that_file() {
             | caretaker_start_conventions::grant::rights::WRITE,
         true,
     ) else {
-        crate::testing::skip!("no RedoxFS disk attached");
+        crate::testing::skip!("no file disk attached");
     };
     // `WROTE_ATTRIBUTE` is the third way to change a file, after bytes and length; a direction check
     // that covered only the first two would leave one open.
@@ -246,7 +247,7 @@ fn a_writable_per_file_grant_writes_that_file_and_still_only_that_file() {
 }
 
 /// Wire a per-file grant of the given direction, run the attacker against it, and return its
-/// verdict bitmap. `None` when no RedoxFS disk is attached (nothing to test; do not fail).
+/// verdict bitmap. `None` when no file disk is attached (nothing to test; do not fail).
 #[cfg(target_arch = "aarch64")]
 fn attack_a_grant(rights: u64, writable: bool) -> Option<u64> {
     let Some((report, held)) = fs_service::start_granted(
@@ -310,49 +311,26 @@ fn describe_escape(v: u64) -> &'static str {
     }
 }
 
-/// A kill mid-transaction, on the real device (milestone 37, DECISIONS §34 condition 1).
-/// The host sweep proves the property over every fault point against a reconstructed platter;
-/// this proves it once through the whole stack, with a real virtio write torn in half, a real
-/// FS-server process killed inside its own transaction, and a real second process recovering the
-/// disk it left behind. See `std_tests::assert_a_kill_mid_transaction_recovers`.
-// RISC-V twin: `riscv64_virtual_io_tests::a_kill_mid_transaction_leaves_the_filesystem_consistent`; gated to aarch64, see the module doc.
-#[cfg(target_arch = "aarch64")]
-#[test_case]
-fn a_kill_mid_transaction_leaves_the_filesystem_consistent() {
-    if fs_service::redoxfs_server_image().is_none() {
-        crate::testing::skip!("no RedoxFS server program in the initial ramdisk");
-    }
-    if !fs_service::is_crash_disk_present() {
-        crate::testing::skip!("no crash disk attached");
-    }
-    assert_a_kill_mid_transaction_recovers(
-        fs_service::CrashDisk::RedoxFs,
-        blk_image(),
-        fs_service::redoxfs_server_image()
-            .expect("no RedoxFS server program in the initial ramdisk"),
-        program("fs_test_client").expect("no fs_test_client program in the initial ramdisk"),
-    );
-}
-
 /// The FS server's stack is sized by measurement, and this is the measurement.
 ///
 /// It runs after both FS clients, so the poison in the server's stack pages has been overwritten
-/// to the depth RedoxFS reached across a mount, reads, writes, a create and two truncates. It
-/// prints the number and fails if less than a quarter of the grant is left. An overflow kills the
-/// server mid-request and leaves its client blocked, which only the per-test ceiling
+/// to the depth the ext4 server reached across a mount, reads, writes, a create and two truncates.
+/// It prints the number and fails if less than a quarter of the grant is left. An overflow kills
+/// the server mid-request and leaves its client blocked, which only the per-test ceiling
 /// notices. See nifeos/record:notes/fs-server.md and nifeos/record:notes/fs-server/stack-sizing.md.
-// RISC-V twin: `riscv64_virtual_io_tests::the_redoxfs_servers_stack_still_has_headroom`; gated to aarch64, see the module doc.
+// RISC-V twin: `riscv64_virtual_io_tests::the_file_servers_stack_still_has_headroom`; gated to aarch64, see the module doc.
+/// Falsification: replayable `system_tests/falsifications/user.filesystem_tests.the_file_servers_stack_still_has_headroom.patch`
 #[cfg(target_arch = "aarch64")]
 #[test_case]
-fn the_redoxfs_servers_stack_still_has_headroom() {
+fn the_file_servers_stack_still_has_headroom() {
     let Some((used, total)) = fs_service::fs_stack_used() else {
         crate::testing::skip!("no FS service wired this boot");
     };
     crate::println!("    (FS server stack high-water: {used} of {total} bytes) ");
     assert!(
         used * 4 <= total * 3,
-        "the FS server used {used} of {total} stack bytes: under a quarter left. RedoxFS \
-         recurses in 8 KiB frames, so the next verb that deepens a tree walk will overflow and \
-         the server will die mid-request. Raise FS_STACK_PAGES.",
+        "the FS server used {used} of {total} stack bytes: under a quarter left. The next verb \
+         that deepens the ext4 server's stack may overflow it and the server will die \
+         mid-request. Raise FS_STACK_PAGES.",
     );
 }

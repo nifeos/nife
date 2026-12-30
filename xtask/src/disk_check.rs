@@ -5,20 +5,19 @@
 
 use std::path::PathBuf;
 
-use crate::disk::{blank_disk_path, crash_disk_path, ext4_crash_disk_path, file_disk_path};
+use crate::disk::{blank_disk_path, ext4_crash_disk_path, file_disk_path};
 use crate::host::capture;
 use crate::installed_files::{installed_files, one_install_added};
 
 /// After a test run, read the blank disk back **from the host** and check what the guest put on it:
-/// the partition table with `globally_unique_id_partition_table`, and the filesystem
-/// inside the data partition, read in place by the pinned engine through `tools/redoxfs_host`.
-/// Returns whether both hold.
+/// the partition table with `globally_unique_id_partition_table`, and the filesystem inside the
+/// data partition, judged by Linux's `e2fsck -fn` and `debugfs`. Returns whether both hold.
 ///
-/// This is a different program, on a different operating system, with a different engine build,
+/// This is a different program, on a different operating system, with a different implementation,
 /// opening the file the run left behind; if it and the in-guest check ever disagreed, the guest
 /// would be the one to doubt. The partition is named by type GUID, not slot number, as the guest's
-/// `mkfs` finds it: the type is what the partition is, and the slot is this table's current order.
-/// See nifeos/record:notes/host-recovery/devices-and-partitions.md.
+/// `ext4_formatter` finds it: the type is what the partition is, and the slot is this table's
+/// current order. See nifeos/record:notes/host-recovery/devices-and-partitions.md.
 ///
 /// # BUGS
 /// - The table is not checked against the image's size (`check_disk_size`); the protective MBR's
@@ -88,29 +87,36 @@ pub(crate) fn blank_check_after_run() -> bool {
         return false;
     }
 
-    // The filesystem inside it, opened by the pinned engine on the host, at the offset the tool
-    // works out from the same table this function just checked.
-    let data_type = format!("{moho_data:X}");
+    // The filesystem inside it, sliced out and judged by Linux's own tools: `e2fsck -fn` must
+    // find the copy clean, and `debugfs` must read back the file the guest's `ext4_formatter`
+    // wrote.
+    let start = blank::DATA.0 as usize * lba;
+    let end = (blank::DATA.1 as usize + 1) * lba;
+    if img.len() < end {
+        eprintln!(
+            "BLANK IMAGE CHECK FAILED: {path} is {} bytes, too short for the Moho data partition",
+            img.len()
+        );
+        return false;
+    }
+    let partition = path.replace(".img", "-data.img");
+    if let Err(e) = std::fs::write(&partition, &img[start..end]) {
+        eprintln!("BLANK IMAGE CHECK FAILED: cannot write {partition}: {e}");
+        return false;
+    }
+    let Some(copy) = ext4_check_copy(&partition, "BLANK IMAGE CHECK", "blank image") else {
+        return false;
+    };
     let out = capture(
-        "cargo",
-        &[
-            "run",
-            "--quiet",
-            "--manifest-path",
-            "tools/redoxfs_host/Cargo.toml",
-            "--",
-            "cat",
-            &path,
-            blank::MADE_NAME,
-            "--partition-type",
-            &data_type,
-        ],
+        "debugfs",
+        &["-R", &format!("cat /{}", blank::MADE_NAME), &copy],
     );
     match out.as_deref() {
         Some(s) if s.as_bytes() == blank::MADE_BODY => {
             eprintln!(
-                "blank image: the guest partitioned it ({} partitions, distinct v4 GUIDs) and the \
-                 host engine reads `{}` out of the filesystem the guest created",
+                "blank image: the guest partitioned it ({} partitions, distinct v4 GUIDs) and \
+                 `e2fsck` and `debugfs` find the ext4 filesystem `ext4_formatter` created clean \
+                 and holding `{}`",
                 parts.len(),
                 blank::MADE_NAME,
             );
@@ -118,56 +124,10 @@ pub(crate) fn blank_check_after_run() -> bool {
         }
         other => {
             eprintln!(
-                "BLANK IMAGE CHECK FAILED: the host tool did not read the guest's file back (got \
-                 {:?}). The table is fine, so this is the filesystem `mkfs` made.",
-                other.unwrap_or("<host tool error: the partition did not even open>"),
-            );
-            false
-        }
-    }
-}
-
-/// After a test run, reopen the **crash** image with the host tool and confirm the property holds
-/// from outside the guest: `cut` reads back as exactly one of the two payloads, whole.
-///
-/// This is the half a cache cannot fake. The guest's verifier read the file back through an FS
-/// server that had just mounted the damaged disk; this is a different process, on the host, with the
-/// pinned engine, opening the image the run left behind. It also proves the image is still a
-/// consistent RedoxFS at all, because `cat` cannot succeed on one that is not.
-pub(crate) fn redoxfs_crash_check_after_run() -> bool {
-    let out = capture(
-        "cargo",
-        &[
-            "run",
-            "--quiet",
-            "--manifest-path",
-            "tools/redoxfs_host/Cargo.toml",
-            "--",
-            "cat",
-            &crash_disk_path(),
-            file_system_fixture::crash::NAME,
-        ],
-    );
-    let want_a = file_system_fixture::crash::A;
-    let want_b = file_system_fixture::crash::B;
-    match out.as_deref() {
-        Some(s) if s.as_bytes() == want_a => {
-            eprintln!(
-                "crash image: `cut` holds payload A, whole (the interrupted write is absent)"
-            );
-            true
-        }
-        Some(s) if s.as_bytes() == want_b => {
-            eprintln!(
-                "crash image: `cut` holds payload B, whole (the interrupted write completed)"
-            );
-            true
-        }
-        other => {
-            eprintln!(
-                "CRASH CONSISTENCY FAILED: after a kill mid-transaction the image's `cut` is \
-                 neither payload whole (got {:?}). A write must be wholly present or wholly absent.",
-                other.unwrap_or("<host tool error: the image did not even open>"),
+                "BLANK IMAGE CHECK FAILED: `debugfs` did not read the guest's file back (got \
+                 {:?}). The table is fine and `e2fsck` found the volume clean, so this is the \
+                 filesystem `ext4_formatter` made.",
+                other.unwrap_or("<debugfs error: the volume did not even open>"),
             );
             false
         }
@@ -255,11 +215,10 @@ fn ext4_check_copy(original: &str, failed: &str, passed: &str) -> Option<String>
     }
 }
 
-/// **After the ext4 crash boot, judge its disk with Linux's tools**: the ext4 twin of
-/// [`redoxfs_crash_check_after_run`], and the same property, held by a second implementation. The
-/// journal the killed server left is replayed by `e2fsck` (on a copy), the volume must then be
-/// clean under `e2fsck -fn`, and `debugfs` must read `cut` as payload A or payload B whole: never
-/// the initial value, a mixture or a length nobody wrote.
+/// **After the ext4 crash boot, judge its disk with Linux's tools**: the same property, held by a
+/// second implementation. The journal the killed server left is replayed by `e2fsck` (on a copy),
+/// the volume must then be clean under `e2fsck -fn`, and `debugfs` must read `cut` as payload A or
+/// payload B whole: never the initial value, a mixture or a length nobody wrote.
 ///
 /// The guest's verifier already read `cut` through a recovering `ext4_server`; this is the same
 /// question asked of e2fsprogs, so a recovery that only `rsext4` understands does not pass.

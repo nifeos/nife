@@ -135,13 +135,13 @@ pub fn wait_for_service(readiness: Readiness) {
         assert_eq!(
             crate::sched::ipc_receive(blk_ready)[0],
             caretaker_start_conventions::READY,
-            "the block server did not bring the RedoxFS device up",
+            "the block server did not bring the file disk up",
         );
     }
     assert_eq!(
         crate::sched::ipc_receive(fs_ready)[0],
         caretaker_start_conventions::READY,
-        "the FS server did not open the RedoxFS image",
+        "the FS server did not open the filesystem volume",
     );
 }
 

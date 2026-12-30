@@ -22,7 +22,7 @@ static TRANSCRIPT: test_and_set_lock::SpinLock<([u8; TRANSCRIPT_MAXIMUM], Option
 pub(super) const TRANSCRIPT_MAXIMUM: usize = 8192;
 
 /// Run the script if nothing has yet, and hand back everything the shell printed. `None` when
-/// this boot has no RedoxFS disk attached, which is the same skip every FS test takes.
+/// this boot has no file disk attached, which is the same skip every FS test takes.
 /// Shared with [`language_tests`], which asserts about the tail of this same script: **one shell
 /// runs it, once**, and a second module wiring its own would be a second live process for no new
 /// coverage.
@@ -85,7 +85,7 @@ fn listing_counts(printed: &[u8]) -> (u64, u64, u64) {
 fn one_builtin_two_destinations_and_the_same_bytes() {
     let mut buf = [0u8; TRANSCRIPT_MAXIMUM];
     let Some(n) = transcript(&mut buf) else {
-        crate::testing::skip!("no RedoxFS disk attached");
+        crate::testing::skip!("no file disk attached");
     };
     let t = &buf[..n];
 
@@ -131,7 +131,7 @@ fn one_builtin_two_destinations_and_the_same_bytes() {
 fn naming_a_file_to_a_reader_is_the_operator_left_out() {
     let mut buf = [0u8; TRANSCRIPT_MAXIMUM];
     let Some(n) = transcript(&mut buf) else {
-        crate::testing::skip!("no RedoxFS disk attached");
+        crate::testing::skip!("no file disk attached");
     };
     let t = &buf[..n];
     let operand = counts(&answer(t, b"wc out.txt")[2..]);
@@ -157,7 +157,7 @@ fn naming_a_file_to_a_reader_is_the_operator_left_out() {
 fn a_named_file_reaches_the_head_of_a_pipeline() {
     let mut buf = [0u8; TRANSCRIPT_MAXIMUM];
     let Some(n) = transcript(&mut buf) else {
-        crate::testing::skip!("no RedoxFS disk attached");
+        crate::testing::skip!("no file disk attached");
     };
     let t = &buf[..n];
     let printed = &answer(t, b"wc out.txt")[2..];
@@ -180,7 +180,7 @@ fn a_named_file_reaches_the_head_of_a_pipeline() {
 fn one_program_two_destinations_and_the_same_bytes() {
     let mut buf = [0u8; TRANSCRIPT_MAXIMUM];
     let Some(n) = transcript(&mut buf) else {
-        crate::testing::skip!("no RedoxFS disk attached");
+        crate::testing::skip!("no file disk attached");
     };
     let t = &buf[..n];
 
@@ -224,7 +224,7 @@ fn one_program_two_destinations_and_the_same_bytes() {
 fn append_keeps_what_truncate_throws_away() {
     let mut buf = [0u8; TRANSCRIPT_MAXIMUM];
     let Some(n) = transcript(&mut buf) else {
-        crate::testing::skip!("no RedoxFS disk attached");
+        crate::testing::skip!("no file disk attached");
     };
     let t = &buf[..n];
 
@@ -273,7 +273,7 @@ fn append_keeps_what_truncate_throws_away() {
 fn a_redirection_that_cannot_be_backed_is_still_refused() {
     let mut buf = [0u8; TRANSCRIPT_MAXIMUM];
     let Some(n) = transcript(&mut buf) else {
-        crate::testing::skip!("no RedoxFS disk attached");
+        crate::testing::skip!("no file disk attached");
     };
     let t = &buf[..n];
 

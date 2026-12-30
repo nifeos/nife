@@ -15,7 +15,7 @@ use super::*;
 /// Both read one slot layout: FILE at 0, REPORT at 1, SYNC at 2, which sequences them so the test
 /// does not depend on a race. `shared` puts both on one window, the witness's negative control.
 ///
-/// Returns `(readiness, victim_report, held)`, or `None` when no RedoxFS disk is attached or the
+/// Returns `(readiness, victim_report, held)`, or `None` when no file disk is attached or the
 /// pool has no free window. Provisional name; an architect names functions.
 #[cfg_attr(not(any(test, feature = "system_tests")), allow(dead_code))]
 pub fn start_shared_frame_witness(
