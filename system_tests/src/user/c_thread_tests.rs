@@ -287,7 +287,7 @@ fn unmodified_hackbench_threads_over_socket_pairs() {
 #[test_case]
 fn the_c_library_keeps_the_pieces_fio_needed() {
     // Under `cargo xtask test` the program was built and every machine but the one OVMF boots (the
-    // nifefs disk alone) has the RedoxFS disk, so there an absence is a broken gate, not a skip.
+    // nifefs disk alone) has the file disk, so there an absence is a broken gate, not a skip.
     let required = !env!("NIFE_C_LIBRARY_CONTRACT_REQUIRED").is_empty();
     let disk_owed = required
         && (!cfg!(target_arch = "x86_64") || !env!("NIFE_X86_FIXTURES_REQUIRED").is_empty());
@@ -317,9 +317,9 @@ fn the_c_library_keeps_the_pieces_fio_needed() {
     ) else {
         assert!(
             !disk_owed,
-            "no RedoxFS disk attached, or no server for it in this archive; this leg has both"
+            "no file disk attached, or no server for it in this archive; this leg has both"
         );
-        crate::testing::skip!("no RedoxFS disk attached");
+        crate::testing::skip!("no file disk attached");
     };
     let text = core::str::from_utf8(&got[..len]).unwrap_or("<not utf-8>");
     crate::println!("    c_library_contract printed:\n{text}");

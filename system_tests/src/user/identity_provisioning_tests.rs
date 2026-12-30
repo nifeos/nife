@@ -168,7 +168,7 @@ fn provisioning_creates_a_working_credential_and_a_real_subtree() {
         crate::testing::skip!(fs_service::NO_FS_SERVER);
     }
     let Some(w) = wired() else {
-        crate::testing::skip!("no virtio-rng device or no RedoxFS disk attached");
+        crate::testing::skip!("no virtio-rng device or no file disk attached");
     };
     assert_eq!(
         w.fresh,
@@ -211,7 +211,7 @@ fn a_duplicate_identity_is_refused_without_disturbing_the_original() {
         crate::testing::skip!(fs_service::NO_FS_SERVER);
     }
     let Some(w) = wired() else {
-        crate::testing::skip!("no virtio-rng device or no RedoxFS disk attached");
+        crate::testing::skip!("no virtio-rng device or no file disk attached");
     };
     assert_eq!(
         w.duplicate,

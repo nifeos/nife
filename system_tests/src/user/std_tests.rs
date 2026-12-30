@@ -187,29 +187,27 @@ fn printable(bytes: &[u8]) -> &str {
 /// 37, condition 1 of DECISIONS §34 (ext4 is the primary filesystem and the launch store)),
 /// asserted identically on each ISA (rule 5, §19 (architectural parity is a tenet)).
 ///
-/// A block server brings up the crash test's own disk and an FS server mounts it. The driver writes
-/// payload A, reads it back and reports it acknowledged; its second write hits the injector, which
-/// tears a block at 2048 bytes and traps with the commit unwritten (`CUT` says the kill was the
-/// injector's). A second FS-server process mounts the disk, its readiness sentinel the consistency
-/// result, and a client reads the payload. Either payload passes; a mixture, a length nobody wrote
-/// or the pre-boot contents fail. See nifeos/record:notes/fs-server/crash-consistency.md.
+/// A block server brings up the ext4 crash disk (block device 4, attached as `NIFE_EXT4_DISK`) and
+/// `ext4_server_program` mounts it. The driver writes payload A, reads it back and reports it
+/// acknowledged; its second write hits the injector, which tears a block at 2048 bytes and traps
+/// with the commit unwritten (`CUT` says the kill was the injector's). A second FS-server process
+/// mounts the disk, its readiness sentinel the consistency result, and a client reads the payload.
+/// Either payload passes; a mixture, a length nobody wrote or the pre-boot contents fail. See
+/// nifeos/record:notes/fs-server/crash-consistency.md.
 ///
-/// `disk` says which filesystem: RedoxFS on its fixture disk, or `ext4_server_program` on the ext4
-/// leg's disk (`ext4_crash_tests`, the ext4 twin). `fs_server_image` must be that filesystem's
-/// server.
+/// `fs_server_image` must be `ext4_server_program`.
 pub(super) fn assert_a_kill_mid_transaction_recovers(
-    disk: fs_service::CrashDisk,
     blk_image: &'static [u8],
     fs_server_image: &'static [u8],
     client_image: &'static [u8],
 ) {
     use caretaker_start_conventions::READY;
     use file_system_fixture::{SUCCESS, crash};
-    // The caller has already established the disk is there (`fs_service::is_crash_disk_present`)
+    // The caller has already established the disk is there (`fs_service::is_ext4_disk_present`)
     // and skipped its own `#[test_case]` if it is not. This `expect` is that guard restated where
     // it can fail loudly: a `None` here means the disk went away between the two calls, which is a
     // machine fault rather than an absent fixture, and it must not be reported as a skip.
-    let run = fs_service::start_crash(disk, blk_image, fs_server_image, client_image)
+    let run = fs_service::start_crash(blk_image, fs_server_image, client_image)
         .expect("the crash disk was present a moment ago and the block server still refused it");
     assert_eq!(
         crate::sched::ipc_receive(run.blk_ready)[0],
@@ -237,7 +235,7 @@ pub(super) fn assert_a_kill_mid_transaction_recovers(
          test, and the recovery below would be measuring the wrong thing",
     );
 
-    let (ready, report) = fs_service::recover_crash(disk, fs_server_image, client_image);
+    let (ready, report) = fs_service::recover_crash(fs_server_image, client_image);
     assert_eq!(
         crate::sched::ipc_receive(ready)[0],
         READY,
@@ -318,7 +316,7 @@ pub(super) fn assert_fs_service_ready(readiness: fs_service::Readiness) {
 
 /// Build the exact bytes `std_exerciser` prints when it is granted a directory capability, into
 /// `buf`; returns the length. Not a `const` because the motd's contents are spliced in from the
-/// shared fixture, and that is the load-bearing part: those bytes came off the RedoxFS image,
+/// shared fixture, and that is the load-bearing part: those bytes came off the ext4 file disk,
 /// through the FS server, through `std::fs`, and out the stdout endpoint.
 pub(super) fn std_fs_expected(buf: &mut [u8; 768]) -> usize {
     // The lengths spelled out below are the motd's; if the fixture changes, fail here rather

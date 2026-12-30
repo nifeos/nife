@@ -280,14 +280,14 @@ if [ -n "$NIFE_DISK" ]; then
     #
     # **The ordinals are the addresses.** `find_block_device_n` counts modern virtio-pci functions
     # in bus:device.function order, and the kernel asks for the boot disk at 0, the file disk at 1,
-    # then the crash, GPT, blank and ext4 disks at 2, 3, 4 and 5. So each is pinned at an address
+    # then the GPT, blank and ext4 disks at 2, 3 and 4. So each is pinned at an address
     # that ascends in that order, as `q35`'s runner gets by command-line order. The boot disk sits
     # at 0x10.0, requester id 128, past the first leaf of the SMMU's two-level stream table (ids 0
     # to 63), so the confinement test proves a stream the kernel reaches through a second leaf:
     # milestone 1066 (the IOMMU device tables on aarch64 and riscv64 grow past 64 devices). The test
     # asserts the id, so moving the disk below 64 fails it rather than quietly proving less. The
     # file disk's slot 0x12 is on line 2, which is neither the display's (0x11, line 1) nor the
-    # keyboard's (0x13, line 3); the e1000e takes 0x14. The rest follow: 0x15 to 0x18.
+    # keyboard's (0x13, line 3); the e1000e takes 0x14. The rest follow: 0x16 to 0x18.
     #
     # The boot disk is the `-pci.img` sibling of NIFE_DISK; mkdisk writes both, and the image NIFE_DISK
     # names itself is attached nowhere here (the second mmio copy it served is gone). A missing
@@ -305,13 +305,6 @@ if [ -n "$NIFE_DISK" ]; then
     FILE_DISK="${NIFE_DISK%.img}-file.img"
     if [ -f "$FILE_DISK" ]; then
         DISK="$DISK -drive file=$FILE_DISK,if=none,format=raw,id=hd2 -device virtio-blk-pci,drive=hd2,$BLK_PCI,addr=0x12.0"
-    fi
-    # The crash test's own RedoxFS image (milestone 37 (prove RedoxFS's crash consistency)): the test deliberately leaves a filesystem
-    # half-written, and doing that to the shared image would couple every other FS test's result to
-    # whether this one ran first (DECISIONS §27 (the filesystem service)'s order-coupled gate). Soft, like the others.
-    CRASH_DISK="${NIFE_DISK%.img}-redoxfs-crash.img"
-    if [ -f "$CRASH_DISK" ]; then
-        DISK="$DISK -drive file=$CRASH_DISK,if=none,format=raw,id=hd3 -device virtio-blk-pci,drive=hd3,$BLK_PCI,addr=0x15.0"
     fi
     # The GPT-partitioned image (milestone 57 (partitioning and formatting a real drive and extended attributes)), which `disk_service::GPT_DISK` asks for. It carries
     # no filesystem: the bytes are the `sgdisk` fixture from
@@ -567,7 +560,7 @@ fi
 # BOTH transports, because the entropy service must be the same binary on either bus (DECISIONS §18)
 # and a random source that works on one is not a random source. The mmio one goes on the mmio bus
 # alongside the disks; it is a slot the block-device scan skips, since that scan matches on DeviceID
-# and an RNG reports 4, so the nifefs=0 / file=1 / crash=2 ordering above is unaffected.
+# and an RNG reports 4, so the nifefs=0 / file=1 / gpt=2 ordering above is unaffected.
 #
 # The PCI one is behind the SMMU (iommu_platform=on) on the same terms as the GPU and the keyboard:
 # the buffer this device writes into is where the system's key material comes from, so it is the last

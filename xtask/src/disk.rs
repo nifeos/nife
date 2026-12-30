@@ -1,5 +1,5 @@
-//! The disks a boot is given: the virtio image, the RedoxFS images the FS server opens, the
-//! GPT and NVMe fixtures, and the blank disk milestone 57 writes a table onto.
+//! The disks a boot is given: the virtio image, the file disk the FS server opens, the GPT and
+//! NVMe fixtures, and the blank disk milestone 57 writes a table onto.
 //!
 //! Every one is remade per boot, so a run meets a fresh fixture rather than whatever the last
 //! one wrote.
@@ -73,8 +73,7 @@ pub(crate) fn nifefs_disk() -> Option<Vec<u8>> {
 //
 // Each server binary is out-of-workspace, built for the bare targets, release so the initial
 // ramdisk stays small. The file disk is made HOST-side by `ext4_from_tree` with `rsext4`, the
-// implementation the ext4 server opens it with; the server never formats. RedoxFS's own crash and
-// blank disks are made by the redoxfs_host tool. See notes/fs-server.md.
+// implementation the ext4 server opens it with; the server never formats. See notes/fs-server.md.
 // ===========================================================================================
 
 /// Build the file servers' ELFs for `triple`: the ext4 server program, which serves every boot
@@ -513,19 +512,6 @@ pub(crate) fn file_disk_path() -> String {
 /// Name: provisional, minted 2026-12-08 (UTC) by lane/1131-ext4-cut-over.
 pub(crate) fn file_disk_tree() -> std::path::PathBuf {
     workspace_root().join("target/file-disk-tree")
-}
-
-/// Drive the `redoxfs_host` tool (its own workspace) by `--manifest-path`, quietly. Returns success.
-pub(crate) fn redoxfs_host(args: &[&str]) -> bool {
-    let mut v = vec![
-        "run",
-        "--quiet",
-        "--manifest-path",
-        "tools/redoxfs_host/Cargo.toml",
-        "--",
-    ];
-    v.extend_from_slice(args);
-    run("cargo", &v)
 }
 
 /// **Write `image` as an ext4 volume of `mebibytes` MiB holding `tree`**, with `ext4_from_tree`
@@ -1031,7 +1017,7 @@ fn with_note_version(bytes: &[u8], version: u32) -> Result<Vec<u8>, String> {
     Ok(out)
 }
 
-/// **Put a package on the RedoxFS image for the target to install** (milestone 198 rung 3a). Copies
+/// **Put a package on the file disk for the target to install** (milestone 198 rung 3a). Copies
 /// the package the archive build just made for `architecture` (`<packages>/<stem>.nifepkg`, the
 /// same bytes whose digest it packed into the image's catalogue) to [`DOWNLOADED_PACKAGE`], a
 /// tampered copy to [`TAMPERED_PACKAGE`], and an unvouched program to [`INSTALLED_UNVOUCHED`].
@@ -1671,40 +1657,8 @@ fn stage_subtree() -> Option<String> {
     Some(root.display().to_string())
 }
 
-/// Where the **crash test's** RedoxFS image is written (milestone 37). The runners derive exactly
-/// this name from `NIFE_DISK`, the way they derive the shared one.
-pub(crate) fn crash_disk_path() -> String {
-    workspace_root()
-        .join("target/nifefs-redoxfs-crash.img")
-        .display()
-        .to_string()
-}
-
-/// Build the crash test's image: an empty filesystem with one file, `cut`, holding a known value.
-///
-/// **Its own disk, and regenerated every run, both deliberately** (milestone 37, DECISIONS §34
-/// condition 1). The crash test kills an FS server mid-transaction and leaves the filesystem
-/// half-written on purpose. Pointing it at the shared fixture would make every other FS test's
-/// result depend on whether this one had run first, and keeping the image across runs would make
-/// each run's starting state a function of the last one's damage. Both are the order-coupled fixture
-/// DECISIONS §27 (the filesystem service contract) spent a day on, so `NIFE_KEEP_FILE_DISK`
-/// deliberately does **not** apply here: the cross-boot case is interesting for the shared disk
-/// and is nothing but noise for this one.
-pub(crate) fn mkredoxfs_crash() -> bool {
-    let img = crash_disk_path();
-    let initial = workspace_root().join("target/redoxfs-crash-initial.tmp");
-    if std::fs::write(&initial, file_system_fixture::crash::INITIAL).is_err() {
-        eprintln!("mkredoxfs_crash: cannot stage the fixture file");
-        return false;
-    }
-    let initial = initial.display().to_string();
-    redoxfs_host(&["mkfs", &img, "16"])
-        && redoxfs_host(&["put", &img, file_system_fixture::crash::NAME, &initial])
-}
-
-/// **Where the ext4 crash test's disk is written**: the ext4 twin of [`crash_disk_path`]. `cargo
-/// xtask ext4-crash` attaches it as `NIFE_EXT4_DISK`, the ext4 leg's block device 5, in a boot of
-/// its own.
+/// **Where the ext4 crash test's disk is written**. `cargo xtask ext4-crash` attaches it as
+/// `NIFE_EXT4_DISK`, the ext4 leg's block device 4, in a boot of its own.
 ///
 /// Name: provisional, minted 2026-12-08 (UTC) by lane/1132-ext4-crash-twins.
 pub(crate) fn ext4_crash_disk_path() -> String {
@@ -1714,10 +1668,10 @@ pub(crate) fn ext4_crash_disk_path() -> String {
         .to_string()
 }
 
-/// **Build the ext4 crash test's image**, the ext4 twin of [`mkredoxfs_crash`]: an ext4 volume
-/// that `rsext4` (the implementation that serves it) formats with its journal, holding one file,
-/// `cut`, at its known initial value. Its own disk and rebuilt every run, for the reasons
-/// [`mkredoxfs_crash`] gives.
+/// **Build the ext4 crash test's image**: an ext4 volume that `rsext4` (the implementation that
+/// serves it) formats with its journal, holding one file, `cut`, at its known initial value. Its
+/// own disk and rebuilt every run: a test that kills the server mid-transaction must not share an
+/// image another test reads, and a run's starting state must not be the last run's damage.
 ///
 /// Name: provisional, minted 2026-12-08 (UTC) by lane/1132-ext4-crash-twins.
 pub(crate) fn ext4_crash_disk_builds() -> bool {
@@ -1849,10 +1803,10 @@ pub(crate) fn mknvmedisk() -> bool {
 /// Build milestone 57's write-half disk: 64 MiB of **zeros**, and that is the whole point.
 ///
 /// It carries no table, no filesystem and no fixture, because what the guest is going to do to it is
-/// write both. Regenerated every run and never shared, for milestone 37's reason (DECISIONS §27): a
-/// test that partitions a disk cannot be pointed at an image another test reads, and a test whose
-/// starting state is last run's damage is not reproducible on its own. `NIFE_KEEP_FILE_DISK` does
-/// not apply here for the same reason it does not apply to the crash image.
+/// write both. Regenerated every run and never shared, for milestone 37 (crash consistency)'s
+/// reason (DECISIONS §27): a test that partitions a disk cannot be pointed at an image another
+/// test reads, and a test whose starting state is last run's damage is not reproducible on its
+/// own.
 pub(crate) fn mkblankdisk() -> bool {
     let path = blank_disk_path();
     let bytes = std::vec![0u8; (moho_abi::blank_disk::DISK_BLOCKS * moho_abi::blank_disk::LOGICAL_BLOCK_BYTES) as usize];

@@ -168,7 +168,7 @@ fn unmodified_sqlite_speedtest1_runs_in_memory() {
     let mut got = [0u8; 16384];
     let line = c_program_fixture::SPEEDTEST1_MEMDB;
     let Some(len) = run("speedtest1", line, &mut got) else {
-        crate::testing::skip!("no RedoxFS disk attached");
+        crate::testing::skip!("no file disk attached");
     };
     let text = core::str::from_utf8(&got[..len]).unwrap_or("<not utf-8>");
     crate::println!("    speedtest1 --memdb printed {len} bytes:\n{text}");
@@ -189,7 +189,7 @@ fn unmodified_sqlite_speedtest1_runs_on_a_file() {
     let mut got = [0u8; 16384];
     let line = c_program_fixture::SPEEDTEST1_FILE;
     let Some(len) = run("speedtest1", line, &mut got) else {
-        crate::testing::skip!("no RedoxFS disk attached");
+        crate::testing::skip!("no file disk attached");
     };
     let text = core::str::from_utf8(&got[..len]).unwrap_or("<not utf-8>");
     crate::println!("    speedtest1 on a file printed {len} bytes:\n{text}");
@@ -214,7 +214,7 @@ fn unmodified_ioping_times_reads_in_a_granted_directory() {
     skip_without!("ioping", env!("NIFE_IOPING_REQUIRED"), "906");
     let mut got = [0u8; 8192];
     let Some(len) = run("ioping", c_program_fixture::IOPING, &mut got) else {
-        crate::testing::skip!("no RedoxFS disk attached");
+        crate::testing::skip!("no file disk attached");
     };
     let text = core::str::from_utf8(&got[..len]).unwrap_or("<not utf-8>");
     crate::println!("    ioping printed {len} bytes:\n{text}");

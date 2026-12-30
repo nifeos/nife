@@ -1,4 +1,4 @@
-//! The block-device roster, the disk surveyor, and the blank disk's partitioner and `mkfs`.
+//! The block-device roster, the disk surveyor, and the blank disk's partitioner and `ext4_formatter`.
 //!
 //! The kernel's part is two separate authorities. It writes one roster page
 //! (`moho_abi::block_roster`) that lists every block device and is handed out read-only, a listing
@@ -28,13 +28,13 @@ use crate::capability_object::{
 use crate::sched::RendezvousId;
 
 /// Which mmio block device the surveyor is given. The runners attach the GPT-partitioned image as
-/// the FOURTH mmio disk, after nifefs (0), RedoxFS (1) and the crash image (2); see
-/// `helpers/qemu-runner-*.sh`, which explain why command-line order is reversed.
-const GPT_DISK: usize = 3;
+/// the third block device, after nifefs (0) and the file disk (1); see `helpers/qemu-runner-*.sh`,
+/// which explain why command-line order is reversed.
+const GPT_DISK: usize = 2;
 
-/// Which mmio block device the write half is given: the fifth, a 64 MiB image of zeros the runner
+/// Which mmio block device the write half is given: the fourth, a 64 MiB image of zeros the runner
 /// regenerates every boot and no other test reads (§27 (the filesystem service)).
-const BLANK_DISK: usize = 4;
+const BLANK_DISK: usize = 3;
 
 /// Where the surveyor maps the roster in its own address space. The program chooses it; the
 /// kernel names it only so the probe's test can assert its fault landed exactly here.
@@ -165,7 +165,7 @@ fn roster_page() -> Result<(PhysicalMemoryAddress, usize), RosterOverflow> {
 
 /// Wire and spawn the surveyor over the GPT-partitioned test disk.
 ///
-/// `None` when the machine has no fourth mmio block device, which is every boot the runner did not
+/// `None` when the machine has no third mmio block device, which is every boot the runner did not
 /// build the GPT image for. That is a fact about the machine and not a failure: the caller skips.
 pub fn start(blk_image: &'static [u8], surveyor_image: &'static [u8]) -> Option<Wiring> {
     let dev = crate::virtual_io::find_block_device_n(GPT_DISK)?;
@@ -373,7 +373,8 @@ const PARTITION_SLOT_ENTROPY: u64 = 2;
 const PARTITION_SLOT_BUDGET: u64 = 3;
 const PARTITION_SLOT_BLK_PAGE: u64 = 4;
 
-// `mkfs`'s capability table. Must match redoxfs_server/src/bin/mkfs.rs. Slots 1 and 2 are the holes; slot 0 is the
+// `ext4_formatter`'s capability table. Must match nifeos/ext4's
+// `ext4/ext4_server_program/src/bin/ext4_formatter.rs`. Slots 1 and 2 are the holes; slot 0 is the
 // heap budget, which is also what pays for the tables that map slot 4.
 const MAKER_SLOT_BUDGET: u64 = 0;
 const MAKER_SLOT_BLK: u64 = 1;
@@ -381,15 +382,14 @@ const MAKER_SLOT_ENTROPY: u64 = 2;
 const MAKER_SLOT_REPORT: u64 = 3;
 const MAKER_SLOT_BLK_PAGE: u64 = 4;
 
-/// Stack pages for `mkfs`, sized for RedoxFS, which recurses and commits transactions on the stack.
-///
-/// A full file-server workload peaks at 34 pages (`fs_service::fs_stack_used`), so 48 is 40%
-/// headroom. It is not the server's 96 because a boot runs five of these and never frees their
-/// stacks. See nifeos/record:notes/block-devices.md, "The kernel's wiring".
+/// Stack pages for the filesystem maker, `ext4_formatter`. 48 was sized for the maker it replaced;
+/// `ext4_formatter`'s own depth is not measured. It is not the server's 96 because a boot runs five
+/// of these and never frees their stacks. See nifeos/record:notes/block-devices.md, "The kernel's
+/// wiring".
 const MAKER_STACK_PAGES: u64 = 48;
 
-/// The untyped budget every `mkfs` process draws its heap from, the same for the runs meant to be
-/// refused, so a refusal cannot be explained by a smaller budget.
+/// The untyped budget every filesystem maker process draws its heap from, the same for the runs
+/// meant to be refused, so a refusal cannot be explained by a smaller budget.
 ///
 /// 1.5 MiB is four times a real mount's 352 KiB high-water (§27), and no more, because an untyped
 /// is a reservation and a test boot has 128 MiB.
@@ -401,8 +401,8 @@ static BLANK_WIRED: AtomicBool = AtomicBool::new(false);
 static BLANK_BLK_EP: AtomicU64 = AtomicU64::new(0);
 static BLANK_SHARED: AtomicU64 = AtomicU64::new(0);
 
-/// The untyped region the last `mkfs` process was given, so the next one can hand it back
-/// first. Zero means none yet. See [`start_maker`].
+/// The untyped region the last filesystem maker process was given, so the next one can hand it
+/// back first. Zero means none yet. See [`start_maker`].
 static LAST_BUDGET: AtomicU64 = AtomicU64::new(0);
 
 /// The blank disk's block service: the endpoint clients `CALL`, the page they share with the
@@ -416,7 +416,7 @@ pub struct BlankDisk {
 
 /// Bring the blank disk up under a block server, or hand back the one already running.
 ///
-/// `None` when the machine has no fifth mmio block device, which is every boot the runner did not
+/// `None` when the machine has no fourth mmio block device, which is every boot the runner did not
 /// build the blank image for. A fact about the machine, so the caller skips.
 pub fn blank_disk(blk_image: &'static [u8]) -> Option<BlankDisk> {
     if BLANK_WIRED.load(Ordering::Acquire) {
@@ -509,8 +509,8 @@ pub fn start_partitioner(
     report
 }
 
-/// Spawn `mkfs` over the blank disk in `role`, with or without either half of the pair it needs
-/// (`entropy`, `with_disk`), and return its report endpoint.
+/// Spawn the filesystem maker, `ext4_formatter`, over the blank disk in `role`, with or without
+/// either half of the pair it needs (`entropy`, `with_disk`), and return its report endpoint.
 ///
 /// The budget, the stack and the shared page are the same in every wiring, so only the missing
 /// capability can explain a refusal.
@@ -528,7 +528,8 @@ pub fn start_maker(
     if previous != 0 {
         crate::memory_region::destroy(previous);
     }
-    let budget = crate::memory_region::create(MAKER_BUDGET_PAGES).expect("no heap budget for mkfs");
+    let budget = crate::memory_region::create(MAKER_BUDGET_PAGES)
+        .expect("no heap budget for the filesystem maker");
     LAST_BUDGET.store(budget, Ordering::Relaxed);
     let blk_ep = disk.blk_ep;
     let blk_shared = disk.blk_shared;
@@ -537,7 +538,7 @@ pub fn start_maker(
     let mut stack = [PhysicalMemoryAddress::new(0); MAKER_STACK_PAGES as usize];
     for f in stack.iter_mut() {
         *f = crate::memory::alloc()
-            .expect("no frame for the mkfs stack")
+            .expect("no frame for the filesystem maker's stack")
             .physical_address();
     }
 
@@ -557,27 +558,27 @@ pub fn start_maker(
         // Every slot placed with `grant_at`, so a withheld capability leaves a hole rather than
         // renumbering the slots above it (nifeos/record:notes/abi.md, section 4).
         crate::sched::grant_at(MAKER_SLOT_BUDGET, memory_region_capability(budget))
-            .expect("mkfs slot 0 was occupied");
+            .expect("filesystem maker slot 0 was occupied");
         if with_disk {
             crate::sched::grant_at(MAKER_SLOT_BLK, rendezvous_capability(blk_ep, Rights::WRITE))
-                .expect("mkfs slot 1 was occupied");
+                .expect("filesystem maker slot 1 was occupied");
         }
         if has_entropy {
             crate::sched::grant_at(MAKER_SLOT_ENTROPY, rendezvous_capability(ep, Rights::WRITE))
-                .expect("mkfs slot 2 was occupied");
+                .expect("filesystem maker slot 2 was occupied");
         }
         crate::sched::grant_at(
             MAKER_SLOT_REPORT,
             rendezvous_capability(report, Rights::WRITE),
         )
-        .expect("mkfs slot 3 was occupied");
+        .expect("filesystem maker slot 3 was occupied");
         // Granted in every run, even those meant to be refused, so a missing page cannot explain a
         // refusal. Its tables come out of slot 0, the program's own heap budget.
         crate::sched::grant_at(
             MAKER_SLOT_BLK_PAGE,
             page_frame_capability(blk_shared, Rights::READ.union(Rights::WRITE)),
         )
-        .expect("mkfs slot 4 was occupied");
+        .expect("filesystem maker slot 4 was occupied");
         run(
             image,
             Spawn {
@@ -590,7 +591,7 @@ pub fn start_maker(
             },
         )
     })
-    .expect("could not spawn mkfs");
+    .expect("could not spawn the filesystem maker");
 
     report
 }

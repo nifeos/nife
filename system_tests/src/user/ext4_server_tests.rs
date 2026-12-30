@@ -14,8 +14,8 @@ use super::*;
 /// Skip unless this is the ext4 leg, which says so with `NIFE_EXT4_SERVER_REQUIRED`; fail where
 /// it is and its disk is missing. Every archive packs the program, since it serves every boot disk.
 ///
-/// The flag decides, not the disk: without the leg's disk, block device 5 is the first PCI disk
-/// on a board with five virtio-mmio disks, and that carries no volume of the leg's making.
+/// The flag decides, not the disk: without the leg's disk, block device 4 is the first PCI disk
+/// on a board with four virtio-mmio disks, and that carries no volume of the leg's making.
 macro_rules! skip_without_the_ext4_leg {
     () => {
         assert!(
@@ -27,7 +27,7 @@ macro_rules! skip_without_the_ext4_leg {
         }
         assert!(
             fs_service::is_ext4_disk_present(),
-            "no ext4 disk at block device 5, and NIFE_EXT4_SERVER_REQUIRED is set: the runner did \
+            "no ext4 disk at block device 4, and NIFE_EXT4_SERVER_REQUIRED is set: the runner did \
              not attach NIFE_EXT4_DISK"
         );
     };
@@ -82,15 +82,15 @@ fn ext4_server_writes_a_drive_linux_formatted() {
 /// **`ext4_formatter` makes an ext4 filesystem in the Moho data partition, and cannot without
 /// both the disk and the entropy rendezvous.** The write half's steps
 /// (`disk_tests::the_write_half_needs_a_disk_and_an_entropy_rendezvous_and_holds_nothing_else`)
-/// run with the ext4 formatter in `mkfs`'s place: it refuses with no entropy and with no disk,
-/// neither refusal leaves a filesystem, and with both it formats the partition and writes the file
-/// a second process then reads. `tools/ext4_oracle/qemu_round_trip.py` judges the partition
-/// afterwards with `e2fsck -fn` and `debugfs`.
+/// now use `ext4_formatter` too: it refuses with no entropy and with no disk, neither refusal
+/// leaves a filesystem, and with both it formats the partition and writes the file a second
+/// process then reads. `tools/ext4_oracle/qemu_round_trip.py` judges the partition afterwards with
+/// `e2fsck -fn` and `debugfs`.
 ///
 /// It runs on a blank disk no test has partitioned, and skips when the write half got there first:
-/// that test's host check reads the RedoxFS filesystem it made, which a format here would replace.
-/// Every archive carries the formatter, since `packages/base-image.toml` lists it; the ext4 leg's
-/// filter runs this test alone of the two.
+/// that test's host check reads the ext4 filesystem it made, which a format here would replace.
+/// Every archive carries the formatter, since `packages/base-image.toml` lists it; this test stays
+/// for the ext4 leg's filtered boot.
 ///
 /// Falsification: unfalsified. A replay needs the ext4 leg, which only the `ext4-server-qemu` CI
 /// rows run.
@@ -118,7 +118,10 @@ fn ext4_server_formatter_needs_a_disk_and_an_entropy_rendezvous() {
     );
     let [_, partitions, ..] = crate::sched::ipc_receive(report);
     if partitions != 0 {
-        crate::testing::skip!("the write half partitioned the blank disk first in this boot");
+        crate::testing::skip!(
+            "the write half partitioned the blank disk first in this boot: its host check reads \
+             the ext4 filesystem it made"
+        );
     }
     let entropy = super::disk_tests::entropy_rendezvous();
     let Some(entropy) = entropy else {

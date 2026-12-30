@@ -1,0 +1,21 @@
+Falsifies `system_tests::user::filesystem_tests::the_ext4_servers_stack_still_has_headroom`.
+
+Architecture: aarch64
+
+The defect is `fs_stack_used` returning the whole stack as used, so the high-water
+instrument reports every byte spent and the headroom assertion fires.
+
+Expected to fail: the assertion "the FS server used {used} of {total} stack bytes: under a
+quarter left". What this replay does not show: under `--test` the unpatched test skips,
+since no FS server is wired, and the patch replaces the reading, so a red shows that the
+assertion is live, not that an `FS_STACK_PAGES` that is too small is caught.
+
+diff --git a/kernel/src/user/fs_service/stack_watermark.rs b/kernel/src/user/fs_service/stack_watermark.rs
+--- a/kernel/src/user/fs_service/stack_watermark.rs
++++ b/kernel/src/user/fs_service/stack_watermark.rs
+@@ -98,4 +98,4 @@ pub fn fs_stack_used() -> Option<(u64, u64)> {
+         }
+     }
+-    wired.then_some((deepest, total))
++    wired.then_some((total, total))
+ }

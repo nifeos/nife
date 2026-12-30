@@ -25,7 +25,7 @@ struct Outcome {
 /// Run `rm` once inside a `fs_nameset_caretaker` holding `name` in [`tree::RMTREE`] with exactly
 /// `rights`, with `flags`: the grant the shell plans for `rm <name>`.
 ///
-/// `None` when no RedoxFS disk is attached (nothing to test; do not fail).
+/// `None` when no file disk is attached (nothing to test; do not fail).
 fn run_rm(rights: u64, name: &str, flags: u64) -> Option<Outcome> {
     let (report, verdict, held) = fs_service::start_granted_set(
         dir_capability_tests::blk_server_image(),
@@ -102,7 +102,7 @@ fn rm_r_takes_the_subtree_it_was_granted_and_a_narrower_grant_cannot_begin() {
         crate::testing::skip!(fs_service::NO_FS_SERVER);
     }
     let Some(refused) = run_rm(directory::rights::REMOVE_TREE, tree::RM_DOOMED, 0) else {
-        crate::testing::skip!("no RedoxFS disk attached");
+        crate::testing::skip!("no file disk attached");
     };
     assert_eq!(
         refused.status,
@@ -163,7 +163,7 @@ fn rm_f_ignores_a_name_that_is_not_there_and_success_says_nothing() {
         crate::testing::skip!(fs_service::NO_FS_SERVER);
     }
     let Some(loud) = run_rm(directory::rights::REMOVE_TREE, tree::RM_MISSING, 0) else {
-        crate::testing::skip!("no RedoxFS disk attached");
+        crate::testing::skip!("no file disk attached");
     };
     assert_eq!(
         loud.status,

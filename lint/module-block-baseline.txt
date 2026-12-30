@@ -7439,7 +7439,6 @@ kernel/src/user/fs_service/client_windows.rs::release_window_after_test
 
 kernel/src/user/fs_service/crash.rs::CrashRun
 
-kernel/src/user/fs_service/crash.rs::is_crash_disk_present
 
 kernel/src/user/fs_service/crash.rs::recover_crash
 
@@ -7467,13 +7466,11 @@ kernel/src/user/fs_service/file_sink.rs::start_file_source
 
 kernel/src/user/fs_service/images.rs::NO_FS_SERVER
 
-kernel/src/user/fs_service/images.rs::NO_MKFS
 
 kernel/src/user/fs_service/images.rs::blk_server_image
 
 kernel/src/user/fs_service/images.rs::fs_server_image
 
-kernel/src/user/fs_service/images.rs::mkfs_image
 
 kernel/src/user/fs_service/set_grant.rs::SetGrant
 

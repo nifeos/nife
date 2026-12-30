@@ -45,7 +45,7 @@ pub struct SetGrant<'a> {
 
 /// Wire `grant` and the program confined to it. Returns the program's report endpoint, its verdict
 /// endpoint when [`SetGrant::verdict`] asked for one, and what ends the grant, or `None` when no
-/// RedoxFS disk is attached.
+/// file disk is attached.
 #[cfg_attr(not(any(test, feature = "system_tests")), allow(dead_code))]
 pub fn start_granted_set(
     blk_image: &'static [u8],

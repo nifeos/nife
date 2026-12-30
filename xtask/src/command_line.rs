@@ -37,7 +37,7 @@ pub(crate) fn main() -> ExitCode {
                 unsafe { std::env::set_var("NIFE_RNG", "1") };
                 // **The filesystem the prompt's `>` and `<` need** (milestone 50). The FS server first,
                 // because `user()` packs the initial ramdisk and the boot loads it out of there by
-                // name, and the RedoxFS image because the runner attaches it only when the file exists.
+                // name, and the file disk because the runner attaches it only when the file exists.
                 // Both are rebuilt per boot, so the prompt always meets a fresh fixture rather than
                 // whatever the last session wrote.
                 file_servers_build(TARGET)
@@ -143,10 +143,9 @@ pub(crate) fn main() -> ExitCode {
         // The boot ladder's gate (milestone 268, item 6): boot every architecture's default kernel
         // and fail if its self-test verdict is not green. See script/boot-check.
         "boot-check" => boot_check(),
-        // Milestone 37 (prove RedoxFS's crash consistency)'s crash test on ext4, in a boot of its
-        // own, judged by e2fsprogs: the ext4 twin of the RedoxFS crash test (milestone 1132
-        // (RedoxFS leaves the tree)'s prerequisite). Name provisional, minted 2026-12-08 (UTC) by
-        // lane/1132-ext4-crash-twins. See xtask/src/suite.rs.
+        // Milestone 37 (crash consistency)'s crash test on ext4, in a boot of its own, judged by
+        // e2fsprogs. Name provisional, minted 2026-12-08 (UTC) by lane/1132-ext4-crash-twins. See
+        // xtask/src/suite.rs.
         "ext4-crash" => suite::ext4_crash_passes(),
         "test" => test(),
         // Milestone 781 (measure kernel and service coverage under QEMU): the kernel's unit-test

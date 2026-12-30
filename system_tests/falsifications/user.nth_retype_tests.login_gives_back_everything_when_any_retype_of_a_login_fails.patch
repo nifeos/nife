@@ -3,7 +3,7 @@ Falsifies `system_tests::user::nth_retype_tests::login_gives_back_everything_whe
 Architecture: aarch64, riscv64
 
 Two legs: the hunk is portable userspace code; x86_64 skips the test, as it
-skips every `login_tests` test, for want of a RedoxFS disk on its test boot.
+skips every `login_tests` test, for want of a file disk on its test boot.
 
 The defect is the one milestone 757 (a test kernel fails a process on its Nth retype) found and
 fixed, put back for one of its three objects: `build_child_space` returns `Err` without deleting the

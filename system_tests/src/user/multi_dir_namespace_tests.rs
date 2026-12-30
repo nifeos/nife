@@ -14,7 +14,7 @@ pub(super) fn blk_server_image() -> &'static [u8] {
 /// over its sibling `other`), run the two-directory witness against them, and return its verdict
 /// bitmap.
 ///
-/// `None` when no RedoxFS disk is attached (nothing to test; do not fail), the same convention
+/// `None` when no file disk is attached (nothing to test; do not fail), the same convention
 /// [`dir_capability_tests`] uses.
 fn two_dir_witness() -> Option<u64> {
     let Some(report) = fs_service::start_granted_two_dirs(
@@ -70,7 +70,7 @@ fn a_process_holding_two_directory_capabilities_reaches_both_and_crosses_neither
         crate::testing::skip!(fs_service::NO_FS_SERVER);
     }
     let Some(v) = two_dir_witness() else {
-        crate::testing::skip!("no RedoxFS disk attached");
+        crate::testing::skip!("no file disk attached");
     };
     let want = t::OPENED_A | t::OPENED_B;
     let leaked = v & !want;
@@ -96,7 +96,7 @@ const TWO_TREE_RIGHTS: u64 =
 const ROLE_TWO_TREES: u64 = 6;
 
 /// Wire the **real shell** into the same two caretakers [`two_dir_witness`] uses, and run its
-/// two-tree script. `None` when no RedoxFS disk is attached.
+/// two-tree script. `None` when no file disk is attached.
 ///
 /// The rights are read-only on purpose: the script moves, lists, opens and plans, and writes
 /// nothing, so it can run against an image other tests have already written to and leave it as it
@@ -150,7 +150,7 @@ fn a_shell_holding_two_trees_moves_between_them_and_crosses_neither() {
         crate::testing::skip!(fs_service::NO_FS_SERVER);
     }
     let Some(v) = two_tree_shell() else {
-        crate::testing::skip!("no RedoxFS disk attached");
+        crate::testing::skip!("no file disk attached");
     };
     let want = tt::PWD_STARTS_AT_ROOT
         | tt::LISTED_ROOT

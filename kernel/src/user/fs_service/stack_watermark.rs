@@ -13,10 +13,10 @@ use super::*;
 /// Extra stack pages for the FS server, below the single page `run` maps, so the process gets
 /// `1 + FS_STACK_PAGES` pages in one contiguous run down from [`USER_STACK_TOP`].
 ///
-/// RedoxFS recurses with 8 KiB frames, and its depth tracks the tree's, which grows with the image.
-/// Against a measured high-water of 135,696 bytes, `1 + 96` pages (397,312 bytes) leaves room for
-/// about thirty more activations. [`fs_stack_used`] measures it and
-/// `the_redoxfs_servers_stack_still_has_headroom` fails when it is too small.
+/// Against a measured high-water of 87872 bytes on aarch64 and 87704 bytes on riscv64, 2026-12-30,
+/// `1 + 96` pages (397,312 bytes) leaves room for about thirty more activations.
+/// [`fs_stack_used`] measures the high-water across every FS server a boot starts, and
+/// `the_ext4_servers_stack_still_has_headroom` fails when under a quarter is left.
 pub(super) const FS_STACK_PAGES: u64 = 96;
 
 /// The pattern every FS-server stack page is filled with before the process starts. Nothing but
@@ -27,14 +27,14 @@ pub(super) const FS_STACK_PAGES: u64 = 96;
 const STACK_POISON: u64 = 0xC71C_5E57_C71C_5E57;
 
 /// How many FS servers one boot can start, and therefore how many banks of poisoned stack pages
-/// [`FS_STACK_PHYS`] holds: the ordinary one, the crash test's two (the server killed
-/// mid-transaction, and the one that mounts the disk it left behind), the ext4 leg's test-only
-/// server (`ext4::EXT4_SLOT`), and the ext4 crash test's two (`crash::CrashDisk::Ext4`).
+/// [`FS_STACK_PHYS`] holds: the ordinary one, the ext4 leg's test-only server (`ext4::EXT4_SLOT`),
+/// and the ext4 crash test's two (the server killed mid-transaction, and the one that mounts the
+/// disk it left behind).
 ///
 /// They cannot share stack frames. The killed server is still executing its trap when the
 /// recovery server starts, so reusing its pages would have one process writing another's stack,
 /// and the bug would present as the recovery mount failing for no reason.
-pub(super) const FS_SERVERS: usize = 6;
+pub(super) const FS_SERVERS: usize = 4;
 
 /// A fresh frame filled with [`STACK_POISON`], for one of the FS server's stack pages, and
 /// remembered in [`FS_STACK_PHYS`] so the depth actually reached can be read back afterwards.
