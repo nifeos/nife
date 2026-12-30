@@ -27,7 +27,7 @@ use moho_abi::rights;
 // does is that the two cannot drift, and a per-consumer subset would throw that away.
 #[allow(dead_code)]
 use moho_abi::socket::*;
-use network_time_protocol::{Query, Reject, Timestamp};
+use network_time_protocol::{PacketError, Query, Timestamp};
 use user_mode_runtime::socket_frame::Frame;
 use user_mode_runtime::{
     call, call_receiving, counter_hertz, counter_ticks, exit, map_page_frame,
@@ -207,7 +207,7 @@ fn client(server_ip: u64, server_port: u64) -> ! {
             Err(reject) => {
                 last_reject = reject_code(reject);
                 // A kiss-o'-death is an instruction, and the instruction is to stop.
-                if matches!(reject, Reject::KissOfDeath(_)) {
+                if matches!(reject, PacketError::KissOfDeath { .. }) {
                     break;
                 }
                 poll_gap();
@@ -291,6 +291,7 @@ fn stamp(unix_nanoseconds: u64) -> Option<Timestamp> {
         unix_nanoseconds / moho_abi::clock::NANOSECONDS_PER_SECOND,
         (unix_nanoseconds % moho_abi::clock::NANOSECONDS_PER_SECOND) as u32,
     )
+    .ok()
 }
 
 /// The poll interval, asleep on a timer (milestone 106 (a wait that ends on either the interrupt or
@@ -329,24 +330,24 @@ fn poll_gap() {
     }
 }
 
-/// A stable small integer for each `Reject`, so a test (and one day a log) can name which check
+/// A stable small integer for each `PacketError`, so a test (and one day a log) can name which check
 /// refused a packet. The enum is the security story of unauthenticated NTP; collapsing it to a bool
 /// at the first opportunity would throw that away.
-fn reject_code(r: Reject) -> u64 {
+fn reject_code(r: PacketError) -> u64 {
     match r {
-        Reject::Length(_) => 1,
-        Reject::Version(_) => 2,
-        Reject::Mode(_) => 3,
-        Reject::KissOfDeath(_) => 4,
-        Reject::Stratum(_) => 5,
-        Reject::Unsynchronized => 6,
-        Reject::OriginMismatch => 7,
-        Reject::TransmitZero => 8,
-        Reject::ServerOrderReversed => 9,
-        Reject::ClientOrderReversed => 10,
-        Reject::NegativeDelay => 11,
-        Reject::RootDistance => 12,
-        Reject::ReferenceAfterTransmit => 13,
+        PacketError::Length { .. } => 1,
+        PacketError::Version { .. } => 2,
+        PacketError::Mode { .. } => 3,
+        PacketError::KissOfDeath { .. } => 4,
+        PacketError::Stratum { .. } => 5,
+        PacketError::Unsynchronized => 6,
+        PacketError::OriginMismatch => 7,
+        PacketError::TransmitZero => 8,
+        PacketError::ServerOrderReversed => 9,
+        PacketError::ClientOrderReversed => 10,
+        PacketError::NegativeDelay => 11,
+        PacketError::RootDistance => 12,
+        PacketError::ReferenceAfterTransmit => 13,
     }
 }
 

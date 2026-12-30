@@ -40,6 +40,7 @@ updates:
         - "jh7110_pci_express"
         - "jh7110_watchdog"
         - "line_editor"
+        - "network_time_protocol"
         - "non_volatile_memory_express"
         - "pci_configuration_space"
         - "static_elf"
