@@ -2020,6 +2020,8 @@ echo "==> the unsafe listing of the crates the kernel links matches Cargo.lock"
 command -v cargo >/dev/null || { echo "lint: the kernel dependency unsafe check needs cargo" >&2; exit 1; }
 python3 helpers/kernel_dependency_unsafe.py --selftest
 python3 helpers/kernel_dependency_unsafe.py --check
+# The test proves a kernel-linked update without evidence is refused and one with it passes.
+python3 helpers/kernel_dependency_update.py --selftest
 
 # The same failure one level down: a TARGET the host build never selects.
 #
