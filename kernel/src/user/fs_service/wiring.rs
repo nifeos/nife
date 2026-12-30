@@ -6,8 +6,8 @@
 //! Name: provisional (lane `maintainer/last-three-over-2000`, 2026-10-12 UTC), for the module and
 //! the file.
 
+use driver_process_contract::block::{DATA_PARTITION_BADGE, file_server_badge};
 use driver_process_contract::device_hand_off::BlockDriverRole;
-use driver_process_contract::non_volatile_memory_express::DATA_PARTITION_BADGE;
 use memory_address_kinds::PhysicalMemoryAddress;
 
 use super::*;
@@ -15,6 +15,12 @@ use crate::user::virtual_io_grant;
 
 /// The block server's role in the driver binary, the same number on either grant.
 const ROLE_BLK_SERVER: u64 = BlockDriverRole::Serve as u64;
+
+/// Extra stack pages the block server maps below [`USER_STACK_VA`], beyond the one base page
+/// `run` gives it: `find_data_partition` took 4,776 bytes of stack in a debug build and 1,112 in
+/// release when #5452 measured it on the x86_64 host, so 1 base page plus these 3 makes 4, the
+/// same total as `BLOCK_DRIVER_STACK_PAGES` in the supervision tree.
+const BLOCK_SERVER_EXTRA_STACK_PAGES: usize = 3;
 
 /// Which grant [`spawn_block_server`] last gave a PCI disk: 0 before any, 1 mediated, 2 direct.
 static PCI_BLOCK_SERVER_GRANT: core::sync::atomic::AtomicU8 = core::sync::atomic::AtomicU8::new(0);
@@ -62,15 +68,17 @@ pub(super) static FILE_SHARED: core::sync::atomic::AtomicU64 =
 /// server's readiness endpoints.
 ///
 /// The block server's half is itself an `Option`: a boot that mounts the NVMe disk borrows the
-/// server `non_volatile_memory_express_service` runs, whose sentinel may already be taken. `None`
-/// there means "already up", a different fact from the outer `None`'s "somebody else wired it".
+/// server `non_volatile_memory_express_service` runs, whose sentinel may already be taken, and the
+/// virtio arm drains its own readiness word to choose the file server's badge. `None` there means
+/// "no sentinel left to drain", a different fact from the outer `None`'s "somebody else wired it".
 type Service = (RendezvousId, PhysicalMemoryAddress, Readiness);
 
 /// The two sentinels a caller has to drain before the service is running, and `None` when an
 /// earlier caller in this boot already drained them.
 ///
 /// The block server's half is itself an `Option` for the reason [`Service`] gives above: a boot
-/// that borrows an already-running block service has no sentinel of its own left to wait for.
+/// that borrows an already-running block service has no sentinel of its own left to wait for, and
+/// the virtio arm has drained its own readiness word.
 pub type Readiness = Option<(Option<RendezvousId>, RendezvousId)>;
 
 /// Wire the block server and the FS server if this boot has not already, else hand back what is
@@ -95,7 +103,8 @@ pub(super) fn ensure(blk_image: &'static [u8], fs_server_image: &'static [u8]) -
 /// Wire and spawn the block server and the FS server. `blk_image` is the driver binary carrying
 /// the block-server role (hello on aarch64, `block_driver` on riscv); `fs_server_image` is the same on
 /// both ISAs. Returns `(blk_ready, ready, file_ep, file_shared)`, where `blk_ready` is `None` when
-/// the block service was already running (see [`nvme_disk`]).
+/// the block service was already running (see [`nvme_disk`]) or when the virtio arm drained its
+/// own readiness word to choose the file server's badge.
 fn wire_servers(
     blk_image: &'static [u8],
     fs_server_image: &'static [u8],
@@ -112,7 +121,15 @@ fn wire_servers(
     {
         Some(dev) => {
             let (ep, ready, shared) = spawn_block_server(blk_image, dev)?;
-            (ep, Some(ready), shared, 0)
+            let [word, has_table, ..] = crate::sched::ipc_receive(ready);
+            assert_eq!(
+                word,
+                caretaker_start_conventions::READY,
+                "the virtio block server did not bring the file disk up",
+            );
+            // `None` refuses the file service on a readiness word that is not a table answer.
+            let badge = file_server_badge(has_table)?;
+            (ep, None, shared, badge)
         }
         // Only when the boot came from that disk: the ext4 server writes on mount, so a stick
         // booted on an installed machine must not mount it (`boot_slot::medium`, calef, PR #1652, 2026-10-04).
@@ -219,6 +236,30 @@ fn spawn_block_server_direct(
     }
     let direct = virtual_io_grant::carve(d, window, BlockDriverRole::Serve, 1 + BLK_PAGES)?;
     let blk_shared = PhysicalMemoryAddress::new(direct.region.get() + FRAME_BYTES); // the data pages start right after the rings page
+    let mut stack = [PhysicalMemoryAddress::new(0); BLOCK_SERVER_EXTRA_STACK_PAGES];
+    for page in stack.iter_mut() {
+        *page = crate::memory::alloc_zeroed()
+            .expect("no stack page for the block server")
+            .physical_address();
+    }
+    let mut maps = [Mapping {
+        va: 0,
+        phys: PhysicalMemoryAddress::new(0),
+        flags: Flags::user_data(),
+    };
+        driver_process_contract::virtual_io::MAXIMUM_REGISTER_PAGES
+            + virtual_io_grant::MAXIMUM_DATA_PLANE_PAGES
+            + 1
+            + BLOCK_SERVER_EXTRA_STACK_PAGES];
+    maps[..direct.maps().len()].copy_from_slice(direct.maps());
+    for (k, &phys) in stack.iter().enumerate() {
+        maps[direct.maps().len() + k] = Mapping {
+            va: super::USER_STACK_VA - (k as u64 + 1) * FRAME_BYTES,
+            phys,
+            flags: Flags::user_data(),
+        };
+    }
+    let maps_len = direct.maps().len() + BLOCK_SERVER_EXTRA_STACK_PAGES;
     crate::arch::interrupt_controller::enable(intid);
     let driver = crate::sched::spawn(move || {
         run(
@@ -235,7 +276,7 @@ fn spawn_block_server_direct(
                     rendezvous_capability(blk_ready, Rights::WRITE),
                     rendezvous_capability(blk_ready, Rights::WRITE), // slot 3: signal readiness once
                 ],
-                maps: direct.maps(),
+                maps: &maps[..maps_len],
                 windows: &direct.windows,
             },
         )
@@ -291,23 +332,41 @@ fn spawn_block_server_mediated(
         }
         return None;
     }
+    let mut stack = [PhysicalMemoryAddress::new(0); BLOCK_SERVER_EXTRA_STACK_PAGES];
+    for page in stack.iter_mut() {
+        *page = crate::memory::alloc_zeroed()
+            .expect("no stack page for the block server")
+            .physical_address();
+    }
     crate::arch::interrupt_controller::enable(intid);
     let driver = crate::sched::spawn(move || {
         // The driver's death gives the slot back (§16 (object revocation), amendment of
         // 2026-10-27).
         crate::virtual_io::bind_to_current_thread(vid);
-        // The rings page, then the BLK_PAGES data pages, contiguous at DMA_VA.
+        // The rings page, then the BLK_PAGES data pages, contiguous at DMA_VA, then the stack.
         let mut maps = [Mapping {
             va: 0,
             phys: PhysicalMemoryAddress::new(0),
             flags: Flags::user_data(),
-        }; 1 + BLK_PAGES];
+        }; 1 + BLK_PAGES + BLOCK_SERVER_EXTRA_STACK_PAGES];
         maps[0] = Mapping {
             va: DMA_VA,
             phys: dma,
             flags: Flags::user_data(),
         };
-        map_channel(&mut maps[1..], DMA_VA + FRAME_BYTES, blk_shared, BLK_PAGES);
+        map_channel(
+            &mut maps[1..1 + BLK_PAGES],
+            DMA_VA + FRAME_BYTES,
+            blk_shared,
+            BLK_PAGES,
+        );
+        for (k, &phys) in stack.iter().enumerate() {
+            maps[1 + BLK_PAGES + k] = Mapping {
+                va: super::USER_STACK_VA - (k as u64 + 1) * FRAME_BYTES,
+                phys,
+                flags: Flags::user_data(),
+            };
+        }
         run(
             blk_image,
             Spawn {
@@ -340,7 +399,9 @@ pub(super) struct FsServer {
     pub(super) slot: usize,
     pub(super) blk_ep: RendezvousId,
     /// The badge slot 1's block endpoint capability carries. The NVMe arm passes
-    /// [`DATA_PARTITION_BADGE`]; every virtio and crash-test server is unbadged.
+    /// [`DATA_PARTITION_BADGE`]; the virtio arm passes it when the block server's ready word says
+    /// the disk has a partition table, and a raw disk with none keeps the unbadged endpoint; every
+    /// crash-test server is unbadged.
     pub(super) blk_badge: u64,
     pub(super) blk_shared: PhysicalMemoryAddress,
     pub(super) file_ep: RendezvousId,

@@ -6,8 +6,21 @@
 //! program's spawner holds its device capabilities and the filesystem server's file endpoint, and
 //! the progenitor keeps none of them but the endpoint its clients call.
 //!
+//! On a virtio disk the driver starts in a tree of its own so the progenitor can read word 1 of
+//! its readiness message, which says whether the disk has a partition table; the file server and
+//! the clock then start in a second tree, and the file server gets the endpoint badged
+//! `DATA_PARTITION_BADGE` only when the disk has a partition table. A raw disk keeps the unbadged
+//! endpoint.
+//!
+//! # BUGS
+//!
+//! - No gate boots a partitioned virtio file disk: every boot that wires the file service uses a
+//!   raw ext4 volume, so the arm that hands the file server the badged endpoint is exercised only
+//!   by the block server's system tests, not through the progenitor.
+//!
 //! Name: provisional, minted 2026-11-29 (UTC) by lane/811-supervision-on-boot.
 
+use driver_process_contract::block::{DATA_PARTITION_BADGE, file_server_badge};
 use process_builder::supervision_tree::Program as Supervised;
 use supervision_contract::tree_plan::{Grant, Map, Reset, Source, WindowKind};
 
@@ -25,6 +38,10 @@ const DISK_DIRECT_MEMORY_ACCESS_PEEK_VIRTUAL_ADDRESS: u64 = moho_abi::layout::PA
 /// `block_driver`'s block-server role. Must match `components/src/block_driver.rs`'s
 /// `VIRTUAL_IO_BLK_SERVER`.
 const BLOCK_SERVER_ROLE: u64 = 32;
+
+/// Pages of stack the block driver gets: 1 base page plus 3 extra, because `find_data_partition`
+/// took 4,776 bytes of stack in a debug build when #5452 measured it on the x86_64 host.
+const BLOCK_DRIVER_STACK_PAGES: u64 = 4;
 
 /// Where `block_driver` maps its DMA run. Must match `components/src/block_driver_roles.rs`'s
 /// `DIRECT_MEMORY_ACCESS_BASE_VIRTUAL_ADDRESS`.
@@ -307,9 +324,48 @@ pub(super) fn start_tree(
     let run = disk.run();
     let data = must(page_slice(run, 1, moho_abi::block::TRANSFER_BLOCKS as u64));
 
+    // Tree 1: the block driver alone, so the progenitor can read word 1 of its readiness message
+    // before choosing the file server's badge.
     let driver = BlockDriver::new(disk, block_endpoint, memory);
+    let out = (spawn_endpoint, &mut started.refusals);
+    let built = start_tree_with_clock(
+        memory,
+        (fs, table),
+        out,
+        &[driver.program(driver_image)],
+        None,
+    );
+    if built.is_none() {
+        drop_capabilities(&[block_endpoint, data]);
+        disk.drop();
+        capability_delete(file_endpoint);
+        let out = (spawn_endpoint, &mut started.refusals);
+        start_tree_with_clock(memory, (fs, table), out, &[], clock.as_ref());
+        return started;
+    }
+    let Some(has_table) = await_driver_ready(spawn_endpoint, console, &mut started.early) else {
+        drop_capabilities(&[block_endpoint, data]);
+        disk.drop();
+        capability_delete(file_endpoint);
+        let out = (spawn_endpoint, &mut started.refusals);
+        start_tree_with_clock(memory, (fs, table), out, &[], clock.as_ref());
+        return started;
+    };
+    let Some(badge) = file_server_badge(has_table) else {
+        drop_capabilities(&[block_endpoint, data]);
+        disk.drop();
+        capability_delete(file_endpoint);
+        let out = (spawn_endpoint, &mut started.refusals);
+        start_tree_with_clock(memory, (fs, table), out, &[], clock.as_ref());
+        return started;
+    };
+    let file_block = if badge == DATA_PARTITION_BADGE {
+        must(badged(block_endpoint, badge))
+    } else {
+        block_endpoint
+    };
     let server_passed = [
-        (block_endpoint, passing(moho_abi::rights::WRITE)),
+        (file_block, passing(moho_abi::rights::WRITE)),
         (file_endpoint, passing(moho_abi::rights::READ)),
         (
             data,
@@ -318,14 +374,19 @@ pub(super) fn start_tree(
         (g.fs_page, passing(moho_abi::rights::WRITE)),
         (g.clock_page, passing(moho_abi::rights::READ)),
     ];
-    let programs = [
-        driver.program(driver_image),
-        file_system_program(server, &server_passed),
-    ];
     let out = (spawn_endpoint, &mut started.refusals);
-    let built = start_tree_with_clock(memory, (fs, table), out, &programs, clock.as_ref());
+    let built = start_tree_with_clock(
+        memory,
+        (fs, table),
+        out,
+        &[file_system_program(server, &server_passed)],
+        clock.as_ref(),
+    );
     // The tree holds its own copies now; the pool stays, since window slices come from it.
     drop_capabilities(&[block_endpoint, data]);
+    if file_block != block_endpoint {
+        capability_delete(file_block);
+    }
     disk.drop();
     let Some(supervised) = built else {
         capability_delete(file_endpoint);
@@ -454,12 +515,14 @@ impl BlockDriver {
 
     /// The plan entry, for the checked `image`.
     fn program<'a>(&'a self, image: &'a [u8]) -> Supervised<'a> {
-        let pages = must(segment_pages(image).ok_or(())) + 1 + INSTANCE_OVERHEAD_PAGES;
+        let pages = must(segment_pages(image).ok_or(()))
+            + BLOCK_DRIVER_STACK_PAGES
+            + INSTANCE_OVERHEAD_PAGES;
         Supervised {
             label: BLOCK_DRIVER_LABEL,
             instance_pages: pages,
             budget_pages: pages + SUB_SERVER_SCRATCH_PAGES,
-            stack_pages: 1,
+            stack_pages: BLOCK_DRIVER_STACK_PAGES,
             first_arguments: self.first_arguments,
             restart_arguments: self.restart_arguments,
             passed: &self.passed[..self.passed_count],
@@ -587,6 +650,16 @@ fn await_ready(
     })
 }
 
+/// Keep `message` in the first `None` slot of `early`, dropping it when the array is full.
+fn keep_early(
+    early: &mut [Option<(u64, u64, u64, u64)>; EARLY_MAXIMUM],
+    message: (u64, u64, u64, u64),
+) {
+    if let Some(slot) = early.iter_mut().find(|slot| slot.is_none()) {
+        *slot = Some(message);
+    }
+}
+
 /// [`await_ready`], with `verdict` saying what each report `(w0, [w1, w2])` means: `Some(true)`
 /// for a program ready, `Some(false)` for the service refused, `None` for neither.
 pub(super) fn await_reports(
@@ -594,19 +667,15 @@ pub(super) fn await_reports(
     console: u64,
     ready: usize,
     early: &mut [Option<(u64, u64, u64, u64)>; EARLY_MAXIMUM],
-    verdict: impl Fn(u64, [u64; 2]) -> Option<bool>,
+    mut verdict: impl FnMut(u64, [u64; 2]) -> Option<bool>,
 ) -> bool {
     let mut heard = 0;
-    let mut kept = 0;
     while heard < ready {
         let Message {
             w0, w1, w2, badge, ..
         } = receive_message(spawn_endpoint).into_message();
         if badge != spawn_protocol::SUPERVISION_BADGE {
-            if let Some(slot) = early.get_mut(kept) {
-                *slot = Some((badge, w0, w1, w2));
-                kept += 1;
-            }
+            keep_early(early, (badge, w0, w1, w2));
             continue;
         }
         announce_tree_report(console, w0, w1);
@@ -617,4 +686,26 @@ pub(super) fn await_reports(
         }
     }
     true
+}
+
+/// **Word 1 of the block driver's readiness message**, or `None` when the tree failed or gave up
+/// first. Announces tree reports through [`await_reports`] and keeps other senders' messages in
+/// `early`.
+fn await_driver_ready(
+    spawn_endpoint: u64,
+    console: u64,
+    early: &mut [Option<(u64, u64, u64, u64)>; EARLY_MAXIMUM],
+) -> Option<u64> {
+    let mut word = None;
+    let ready = await_reports(spawn_endpoint, console, 1, early, |w0, [w1, _]| match w0 {
+        caretaker_start_conventions::READY => {
+            word = Some(w1);
+            Some(true)
+        }
+        supervision_contract::REPORT_FAILED | supervision_contract::REPORT_SUP_GAVE_UP => {
+            Some(false)
+        }
+        _ => None,
+    });
+    ready.then_some(word).flatten()
 }

@@ -368,11 +368,15 @@ fn grant_real_time_clock(information: &mut BootInformation) {
 /// service's two servers into the progenitor's supervision tree, whose instances are made of this
 /// budget too: the filesystem server's 2048-page heap, its stack and image, the block driver, and
 /// the four supervision programs around them. Step 4's clock service adds 256: its instance (about
-/// 70 pages), its scratch and its spawner. A machine that cannot give this much in one run does
-/// not boot. The budget itself is what the machine has (see [`build_region_pages`]).
+/// 70 pages), its scratch and its spawner. A second supervision tree for the virtio file service
+/// adds its instance (256) and budget (256) pages; the block driver's stack grows from 1 to 4
+/// pages (3 more); and the block driver's 24 KiB partition table buffer (`TABLE`, `TABLE_BLOCKS`
+/// filesystem blocks of `.bss`, counted by `segment_pages` into `BlockDriver::program`'s
+/// `budget_pages`) adds 6 pages. A machine that cannot give this much in one run does not boot.
+/// The budget itself is what the machine has (see [`build_region_pages`]).
 ///
 /// Name: provisional, minted 2026-11-29 (UTC) by lane/811-supervision-on-boot.
-const PROGENITOR_BUILD_PAGES: u64 = 12288 + 3584 + 256;
+const PROGENITOR_BUILD_PAGES: u64 = 12288 + 3584 + 256 + 512 + 3 + 6;
 
 /// **The frames the kernel keeps for itself after the progenitor's budget is cut**: one
 /// kernel-placed page for each thread that can exist (`address_space_registry::take_thread_page`),
