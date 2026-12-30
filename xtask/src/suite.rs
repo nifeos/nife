@@ -854,6 +854,18 @@ pub(crate) fn prepare_aarch64_images() -> bool {
     file_servers_build(TARGET) && user() && remake_test_disks()
 }
 
+/// **The riscv64 leg's images**: the FS server, the userspace archive and the test disks. Shared
+/// with `cargo xtask coverage`, which boots the same images instrumented.
+pub(crate) fn prepare_riscv64_images() -> bool {
+    file_servers_build(RISCV64_TARGET) && has_initial_ramdisk_riscv64() && remake_test_disks()
+}
+
+/// **The x86_64 leg's images**: the FS server, the userspace archive and the test disks. Shared
+/// with `cargo xtask coverage`, which boots the same images instrumented.
+pub(crate) fn prepare_x86_64_images() -> bool {
+    file_servers_build(X86_TARGET) && has_initial_ramdisk_x86() && mkdisk() && remake_test_disks()
+}
+
 /// **The riscv64 leg**: its own archive and fresh images, then both test images.
 fn riscv64_suite(filtered: bool) -> bool {
     eprintln!();
@@ -865,14 +877,11 @@ fn riscv64_suite(filtered: bool) -> bool {
     // disk, so build the riscv archive and point the runner at IT, not at the aarch64 archive
     // `cargo()` exports: the riscv ELF loader must never be handed aarch64 ELFs. The disk is
     // arch-neutral (a nifefs data image) and was built by mkdisk() above.
-    // The riscv FS server, before the riscv archive that packs it.
-    if !file_servers_build(RISCV64_TARGET) || !has_initial_ramdisk_riscv64() {
-        return false;
-    }
-    // Fresh images for this leg: the aarch64 leg writes the shared image, and reusing it would
-    // order-couple the legs. The cross-boot write failure this separates out is a tracked item in
+    // The riscv FS server, before the riscv archive that packs it, and fresh images for this leg:
+    // the aarch64 leg writes the shared image, and reusing it would order-couple the legs. The
+    // cross-boot write failure this separates out is a tracked item in
     // nifeos/record:notes/fs-server.md, with its recipe.
-    if !make_file_disk() || !mkredoxfs_crash() || !mkgptdisk() || !mkblankdisk() || !mknvmedisk() {
+    if !prepare_riscv64_images() {
         return false;
     }
     // SAFETY: `set_var`/`remove_var` became unsafe in edition 2024 because they race other
@@ -926,15 +935,7 @@ fn x86_64_suite(filtered: bool, machines: X86Machines) -> bool {
     // runner attaches five fixtures as virtio-blk-pci functions (milestones 215, 303 and 420), so
     // this leg builds all five, regenerating every image the earlier legs wrote so it is not
     // order-coupled to them.
-    if !file_servers_build(X86_TARGET)
-        || !has_initial_ramdisk_x86()
-        || !mkdisk()
-        || !make_file_disk()
-        || !mkredoxfs_crash()
-        || !mkgptdisk()
-        || !mkblankdisk()
-        || !mknvmedisk()
-    {
+    if !prepare_x86_64_images() {
         return false;
     }
     // SAFETY: `set_var` became unsafe in edition 2024 because it races other threads. xtask is

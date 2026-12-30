@@ -9,16 +9,18 @@
 #
 #     script/coverage            the host crates, gated at the per-file floor (CI runs this)
 #     script/coverage --kernel   the kernel's unit-test image and the whole-system test image on
-#                                aarch64, instrumented and booted under QEMU, together with the
-#                                whole-system image's EL0 programs, each with its own
-#                                programs/<image>/<name>-<id>.profraw profile, merged into one
-#                                report (milestone 781 (measure kernel and service coverage under
+#                                aarch64, riscv64 and x86_64, instrumented and booted under QEMU,
+#                                together with the whole-system image's EL0 programs, each with
+#                                its own programs/<image>/<name>-<id>.profraw profile, merged into
+#                                a report per architecture under target/kernel-coverage/<arch>/
+#                                (milestone 781 (measure kernel and service coverage under
 #                                QEMU)); a report, never a gate, and in no CI job
 #
 # `--kernel` is `cargo xtask coverage`: it builds both images and their EL0 programs with
 # `-C instrument-coverage`, boots each bounded, merges the counters the kernel and the programs
-# wrote to the host through semihosting into one report, and fails when fewer program profiles
-# arrive than the kernel counted. QEMU's EL0 semihosting is enabled only for that run. It needs
+# wrote to the host into a report per architecture, and fails when fewer program profiles arrive
+# than the kernel counted. riscv64 semihosting and the x86_64 debug console are enabled only for
+# that run, and `cargo xtask coverage` splits the x86_64 chunked stream into profiles. It needs
 # QEMU and clang, not cargo-llvm-cov. nifeos/record:notes/kernel-coverage.md has the method and
 # the numbers.
 #
