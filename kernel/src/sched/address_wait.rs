@@ -67,7 +67,7 @@ fn user_word(
     if !flags.is_user_accessible()
         || flags.is_device()
         || (access == WordAccess::Write && !flags.is_writable())
-        || crate::memory::frame_is_allocated(phys.get()) != Some(true)
+        || crate::memory::frame_is_allocated(phys) != Some(true)
     {
         return None;
     }

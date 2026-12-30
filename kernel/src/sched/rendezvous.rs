@@ -4,8 +4,6 @@
 //! Name: provisional (milestone 840's lane, 2026-10-11 UTC; §271 (the scheduler file splits into
 //! submodules of `sched`)).
 
-use memory_address_kinds::PhysicalMemoryAddress;
-
 use super::*;
 
 /// Why creating an rendezvous failed. The two causes need telling apart because they call for opposite
@@ -45,15 +43,14 @@ pub(super) fn try_create_rendezvous_from(region: u64) -> Result<RendezvousId, Re
     // anyway, because "happens to be" is the kind of truth that stops being one silently.
     // SAFETY: fresh page, exclusively ours, direct-mapped.
     unsafe {
-        (crate::arch::mmu::phys_to_virt(PhysicalMemoryAddress::new(phys)).get() as *mut Rendezvous)
-            .write(Rendezvous::new());
+        (crate::arch::mmu::phys_to_virt(phys).get() as *mut Rendezvous).write(Rendezvous::new());
     };
 
     // The check above counts live entries, so a table with no free slot can still refuse the
     // insert. Then the count the retype took goes back; the page stays spent.
     let Some(name) = sched
         .rendezvous_table
-        .insert_with_key(|_| RendezvousPageAddress::new(phys))
+        .insert_with_key(|_| RendezvousPageAddress::new(phys.get()))
         .ok()
         .map(Key::to_bits)
     else {

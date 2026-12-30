@@ -18,7 +18,7 @@ harnesses, which this patch leaves untouched.
 diff --git a/src/sched/region_reaping.rs b/src/sched/region_reaping.rs
 --- a/src/sched/region_reaping.rs
 +++ b/src/sched/region_reaping.rs
-@@ -713,7 +713,7 @@ fn closes_region_for_collect(
+@@ -725,7 +725,7 @@ fn closes_region_for_collect(
  const fn survey_includes(
      supervising_rendezvous: Option<RendezvousId>,
 -    invoked_rendezvous: RendezvousId,

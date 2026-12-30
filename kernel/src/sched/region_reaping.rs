@@ -5,7 +5,7 @@
 //! Name: provisional (milestone 840's lane, 2026-10-11 UTC; §271 (the scheduler file splits into
 //! submodules of `sched`)).
 
-use memory_address_kinds::VirtualCpuAddress;
+use memory_address_kinds::{PhysicalMemoryAddress, VirtualCpuAddress};
 
 use super::*;
 
@@ -167,8 +167,8 @@ pub(super) fn next_slot_in<T, const N: usize>(
 /// could still run. Without `collecting`, the caller has closed `region` already.
 pub(super) fn reap_region_objects(
     region: u64,
-    base: u64,
-    end: u64,
+    base: PhysicalMemoryAddress,
+    end: PhysicalMemoryAddress,
     collecting: Option<(RendezvousId, ThreadId)>,
 ) -> Result<(), ()> {
     let mut guard = IPC_TABLES.lock();
@@ -183,7 +183,7 @@ pub(super) fn reap_region_objects(
     }
     // A TCB sits at the start of its page, so the thread pointer translated back is its page.
     let page_of = |t: &Thread| {
-        crate::arch::mmu::virt_to_phys(VirtualCpuAddress::new(t as *const Thread as u64)).get()
+        crate::arch::mmu::virt_to_phys(VirtualCpuAddress::new(t as *const Thread as u64))
     };
 
     // Rendezvous phase, first and refusal or not: draining a rendezvous wakes its waiters, which
@@ -194,7 +194,9 @@ pub(super) fn reap_region_objects(
     while let Some((slot, name)) = next_slot_in(
         &sched.rendezvous_table,
         cursor,
-        |entry: &RendezvousPageAddress| (base..end).contains(&entry.address()),
+        |entry: &RendezvousPageAddress| {
+            (base..end).contains(&PhysicalMemoryAddress::new(entry.address()))
+        },
     ) {
         cursor = slot + 1;
 
@@ -312,15 +314,18 @@ pub(super) fn reap_region_objects(
 /// member its process's end marked killed on its way into a block reports that end, as
 /// [`process::reap_corpses`] makes it. Each pass writes one to `Finished` or `Dead`, so the rescan
 /// terminates. Caller holds `IPC_TABLES`.
-fn finish_blocked_residents(sched: &mut IpcTables, base: u64, end: u64) {
+fn finish_blocked_residents(
+    sched: &mut IpcTables,
+    base: PhysicalMemoryAddress,
+    end: PhysicalMemoryAddress,
+) {
     loop {
         let doomed = sched
             .threads
             .iter_mut()
             .find(|t| {
                 let phys =
-                    crate::arch::mmu::virt_to_phys(VirtualCpuAddress::new(&raw const **t as u64))
-                        .get();
+                    crate::arch::mmu::virt_to_phys(VirtualCpuAddress::new(&raw const **t as u64));
                 base <= phys
                     && phys < end
                     && region_reap_verdict(t.handshake.state, t.handshake.on_cpu || t.being_reaped)
@@ -335,7 +340,11 @@ fn finish_blocked_residents(sched: &mut IpcTables, base: u64, end: u64) {
 
 /// Refuse the pass for a member elsewhere that can still run, or, with nothing left to refuse it,
 /// detach the corpses elsewhere. Caller holds `IPC_TABLES`.
-fn settle_members_outside(sched: &mut IpcTables, base: u64, end: u64) -> Result<(), ()> {
+fn settle_members_outside(
+    sched: &mut IpcTables,
+    base: PhysicalMemoryAddress,
+    end: PhysicalMemoryAddress,
+) -> Result<(), ()> {
     if let Some(t) = process::member_outside(sched, base, end) {
         record_refusal(ReclaimRefusal::resident(t));
         return Err(());
@@ -495,10 +504,12 @@ fn reap_closed(
         record_refusal(ReclaimRefusal::NoRegion);
         return Err(());
     };
+    let base = PhysicalMemoryAddress::new(base);
+    let end = PhysicalMemoryAddress::new(base.get() + size);
     // Threads first (IPC_TABLES), then the address spaces (the registry's lock, which takes
     // IPC_TABLES beneath it).
-    reap_region_objects(region, base, base + size, collecting)?;
-    crate::user::reap_address_spaces_in_region(base, base + size);
+    reap_region_objects(region, base, end, collecting)?;
+    crate::user::reap_address_spaces_in_region(base.get(), end.get());
     if subtree {
         loop {
             match crate::memory_region::remove_deepest_descendant(region) {
@@ -615,16 +626,15 @@ const fn collect_takes(
 /// with one process-table lookup per thread. Caller holds `IPC_TABLES`.
 fn collect_refuses(
     sched: &IpcTables,
-    base: u64,
-    end: u64,
+    base: PhysicalMemoryAddress,
+    end: PhysicalMemoryAddress,
     ep: RendezvousId,
     tid: ThreadId,
 ) -> bool {
     let in_region = |t: &Thread| {
-        (base..end).contains(
-            &crate::arch::mmu::virt_to_phys(VirtualCpuAddress::new(t as *const Thread as u64))
-                .get(),
-        )
+        (base..end).contains(&crate::arch::mmu::virt_to_phys(VirtualCpuAddress::new(
+            t as *const Thread as u64,
+        )))
     };
     let Some(corpse) = sched.threads.get(tid) else {
         return true;
@@ -638,7 +648,9 @@ fn collect_refuses(
         let member = t
             .process
             .and_then(|pid| sched.processes.get(process_entry(pid)))
-            .is_some_and(|entry| (base..end).contains(&entry.address()));
+            .is_some_and(|entry| {
+                (base..end).contains(&PhysicalMemoryAddress::new(entry.address()))
+            });
         if !resident && !member {
             continue;
         }
@@ -679,8 +691,8 @@ fn closes_after_checks(refuses: impl FnOnce() -> bool, close: impl FnOnce() -> b
 fn closes_region_for_collect(
     sched: &IpcTables,
     region: u64,
-    base: u64,
-    end: u64,
+    base: PhysicalMemoryAddress,
+    end: PhysicalMemoryAddress,
     ep: RendezvousId,
     tid: ThreadId,
 ) -> bool {

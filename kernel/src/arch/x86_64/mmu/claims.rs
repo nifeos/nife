@@ -68,8 +68,8 @@ fn ram_claims(each: &mut dyn FnMut(Claim)) {
     // 1. Every RAM region, except the kernel image's own frames: the image lives at a different
     //    base, so a direct-map entry for them would be a second, writable alias of `.text`. The
     //    image is on the allocator's forbidden list, so nothing needs them by physical address.
-    let image_lo = memory::image_start();
-    let image_hi = memory::image_end();
+    let image_lo = memory::image_start().get();
+    let image_hi = memory::image_end().get();
     for (start, size) in memory::ram_regions() {
         let end = start + size;
         each(Claim {

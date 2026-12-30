@@ -48,7 +48,7 @@ pub fn walk_user(root: PhysicalMemoryAddress, va: u64) -> page_tables::Walk {
     // only tables `readable` admits: frames the allocator manages, which the direct map covers.
     let mapper = unsafe { Mapper::<_, _, Ia32e>::new(root, Half::Low, || None, phys_to_ptr) };
     mapper.walk(VirtualCpuAddress::new(va), |table| {
-        memory::frame_is_allocated(table.get()).is_some()
+        memory::frame_is_allocated(table).is_some()
     })
 }
 

@@ -915,8 +915,8 @@ pub(crate) fn bring_up_memory(info: &BootInfo) -> usize {
     let modules = reachable_loader_modules(initial_ramdisk(info), boot_file(info));
     let mut forbidden = [device_tree_blob::Region::new(0, 0); 3];
     forbidden[0] = device_tree_blob::Region::new(
-        crate::memory::image_start(),
-        crate::memory::image_end() - crate::memory::image_start(),
+        crate::memory::image_start().get(),
+        crate::memory::image_end().get() - crate::memory::image_start().get(),
     );
     let mut forbidden_count = 1;
     if let Some(m) = modules.initial_ramdisk {

@@ -1484,6 +1484,7 @@ fn run_seed(stage: &mut Stage, seed: u64) -> Census {
         crate::memory_region::retype_run(region, 1)
             .expect("frame")
             .0
+            .get()
     });
     let mut model = FUZZ_MODEL.lock();
     model.reset();

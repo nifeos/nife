@@ -105,7 +105,7 @@ pub fn create_process_from(region: u64, space: u64) -> Result<ProcessId, moho_ab
         // SAFETY: a fresh page retyped for this process alone, direct-mapped; both writes are
         // inside it by the assertion on `TABLE_OFFSET`.
         unsafe {
-            page_at(phys).write(ProcessPage {
+            page_at(phys.get()).write(ProcessPage {
                 space: Some(bound),
                 space_name: space,
                 members: 0,
@@ -116,13 +116,13 @@ pub fn create_process_from(region: u64, space: u64) -> Result<ProcessId, moho_ab
                 #[cfg(feature = "coverage")]
                 first_entry: None,
             });
-            crate::thread::write_empty_capability_table(table_at(phys).cast_mut());
+            crate::thread::write_empty_capability_table(table_at(phys.get()).cast_mut());
         }
         // The check above counts live entries, so a table with no free slot can still refuse the
         // insert. Then the count the retype took goes back; the page stays spent.
         let Some(pid) = sched
             .processes
-            .insert_with_key(|_| ProcessPageAddress::new(phys))
+            .insert_with_key(|_| ProcessPageAddress::new(phys.get()))
             .ok()
             .map(generational_table::Key::to_bits)
         else {
@@ -741,10 +741,14 @@ pub fn destroy(pid: ProcessId) -> Result<(), moho_abi::Error> {
 /// member left loses its name, and its space falls to the registry sweep that follows
 /// ([`forget_empty`] does the forgetting, once this region's own threads are gone). Caller holds
 /// `IPC_TABLES`.
-pub(super) fn reap_region(sched: &mut IpcTables, base: u64, end_: u64) {
+pub(super) fn reap_region(
+    sched: &mut IpcTables,
+    base: PhysicalMemoryAddress,
+    end_: PhysicalMemoryAddress,
+) {
     // End each one still live, in one pass of the registry. Its members are ended below.
     for (pid, entry) in sched.processes.iter() {
-        if (base..end_).contains(&entry.address())
+        if (base..end_).contains(&PhysicalMemoryAddress::new(entry.address()))
             && let Some(process) = process_of(sched, pid.to_bits())
         {
             let _ = mark_ended(process, [moho_abi::fault::EVENT_EXIT, 0, 0]);
@@ -764,17 +768,27 @@ pub(super) fn reap_region(sched: &mut IpcTables, base: u64, end_: u64) {
 type ProcessTable = generational_table::Table<ProcessPageAddress, MAXIMUM_PROCESSES>;
 
 /// Is `t` a member of a process whose page is in `[base, end)`?
-fn member_of_doomed(processes: &ProcessTable, t: &Thread, base: u64, end_: u64) -> bool {
+fn member_of_doomed(
+    processes: &ProcessTable,
+    t: &Thread,
+    base: PhysicalMemoryAddress,
+    end_: PhysicalMemoryAddress,
+) -> bool {
     t.process
         .and_then(|pid| processes.get(process_entry(pid)))
-        .is_some_and(|entry| (base..end_).contains(&entry.address()))
+        .is_some_and(|entry| (base..end_).contains(&PhysicalMemoryAddress::new(entry.address())))
 }
 
 /// [`member_of_doomed`], for a thread whose own page is outside `[base, end)`.
-fn elsewhere(processes: &ProcessTable, t: &Thread, base: u64, end_: u64) -> bool {
-    !(base..end_).contains(
-        &crate::arch::mmu::virt_to_phys(VirtualCpuAddress::new(t as *const Thread as u64)).get(),
-    ) && member_of_doomed(processes, t, base, end_)
+fn elsewhere(
+    processes: &ProcessTable,
+    t: &Thread,
+    base: PhysicalMemoryAddress,
+    end_: PhysicalMemoryAddress,
+) -> bool {
+    !(base..end_).contains(&crate::arch::mmu::virt_to_phys(VirtualCpuAddress::new(
+        t as *const Thread as u64,
+    ))) && member_of_doomed(processes, t, base, end_)
 }
 
 /// Can `t` never run again, with no core standing on it and no reaper holding it?
@@ -808,7 +822,11 @@ fn detach(sched: &mut IpcTables, tid: ThreadId) -> bool {
 /// Name: provisional, minted 2026-12-02 (UTC) by lane/reap-refusal-keeps-the-corpse.
 #[cold]
 #[inline(never)]
-pub(super) fn detach_corpses_outside(sched: &mut IpcTables, base: u64, end_: u64) {
+pub(super) fn detach_corpses_outside(
+    sched: &mut IpcTables,
+    base: PhysicalMemoryAddress,
+    end_: PhysicalMemoryAddress,
+) {
     loop {
         let processes = &sched.processes;
         let corpse = sched
@@ -830,7 +848,11 @@ pub(super) fn detach_corpses_outside(sched: &mut IpcTables, base: u64, end_: u64
 /// Name: provisional, minted 2026-12-02 (UTC) by lane/reap-refusal-keeps-the-corpse.
 #[cold]
 #[inline(never)]
-pub(super) fn member_outside(sched: &mut IpcTables, base: u64, end_: u64) -> Option<&Thread> {
+pub(super) fn member_outside(
+    sched: &mut IpcTables,
+    base: PhysicalMemoryAddress,
+    end_: PhysicalMemoryAddress,
+) -> Option<&Thread> {
     let processes = &sched.processes;
     sched
         .threads
@@ -843,11 +865,15 @@ pub(super) fn member_outside(sched: &mut IpcTables, base: u64, end_: u64) -> Opt
 /// a region's teardown, after its own threads have been removed (each leaving its process). `Err` if
 /// one still has a member, which [`member_outside`] refuses before anything is removed. Caller
 /// holds `IPC_TABLES`.
-pub(super) fn forget_empty(sched: &mut IpcTables, base: u64, end_: u64) -> Result<(), ()> {
-    let doomed = |phys: u64| base <= phys && phys < end_;
+pub(super) fn forget_empty(
+    sched: &mut IpcTables,
+    base: PhysicalMemoryAddress,
+    end_: PhysicalMemoryAddress,
+) -> Result<(), ()> {
+    let doomed = |phys: PhysicalMemoryAddress| base <= phys && phys < end_;
     loop {
         let empty = sched.processes.iter().find_map(|(pid, entry)| {
-            (doomed(entry.address())
+            (doomed(PhysicalMemoryAddress::new(entry.address()))
                 && process_of(sched, pid.to_bits()).is_some_and(|p| p.members == 0))
             .then_some(pid)
         });
@@ -857,7 +883,7 @@ pub(super) fn forget_empty(sched: &mut IpcTables, base: u64, end_: u64) -> Resul
     if sched
         .processes
         .iter()
-        .any(|(_, entry)| doomed(entry.address()))
+        .any(|(_, entry)| doomed(PhysicalMemoryAddress::new(entry.address())))
     {
         Err(())
     } else {
