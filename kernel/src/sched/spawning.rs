@@ -81,7 +81,8 @@ pub(crate) fn adopt_borrowed_address_space(bound: crate::user::BoundSpace) {
 }
 
 /// **Start a kernel thread that enters the instrumented program `space` at `entry` on `user_sp`
-/// with `args`**, borrowing the space until it exits. Name provisional.
+/// with `args`**, borrowing the space until it exits. On x86_64 under `coverage` the thread is
+/// granted port 0xe9, and only that port, for its framed profile stream. Name provisional.
 ///
 /// Name: provisional, minted 2026-12-27 (UTC) by lane/5360-el0-program-coverage.
 #[cfg(feature = "coverage")]
@@ -96,8 +97,6 @@ pub(crate) fn spawn_dump_thread(
             return;
         };
         adopt_borrowed_address_space(bound);
-        // The grant is only for the dump thread, only under `coverage`, and only for port 0xe9:
-        // the ring-3 dump writes its framed profile stream there.
         #[cfg(all(feature = "coverage", target_arch = "x86_64"))]
         {
             let mut guard = IPC_TABLES.lock();

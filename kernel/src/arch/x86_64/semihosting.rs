@@ -36,15 +36,13 @@ pub(crate) const EXIT_FAILURE: u32 = 1;
 const DEBUG_EXIT_PORT: u16 = 0xf4;
 
 /// Terminate the QEMU guest with `code`. [`EXIT_SUCCESS`] is a clean exit; anything else fails the
-/// run.
+/// run. A coverage build writes its counters to the host first, on every exit path.
 ///
 /// The value written is `code >> 1` so that the status QEMU reports is `code` itself: the device
 /// computes `(written << 1) | 1`, so writing 1 yields 3 and writing 0 yields 1. That arithmetic
 /// lives here rather than at the call sites, which name only the two constants above.
 #[cfg_attr(not(any(test, feature = "system_tests")), allow(dead_code))]
 pub fn exit(code: u32) -> ! {
-    // A coverage build writes its counters to the host first, on every exit path: the failing
-    // runs are the ones whose coverage a reader most wants. See kernel/src/coverage.rs.
     #[cfg(feature = "coverage")]
     crate::coverage::dump();
 

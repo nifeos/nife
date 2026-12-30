@@ -435,7 +435,7 @@ case "${NIFE_AIA:-0}" in
         ;;
 esac
 
-# **EL0 semihosting only under coverage** (milestone 781, part 3). Without it riscv64 gets no
+# **EL0 semihosting only under coverage** (milestone 781 (measure kernel and service coverage under QEMU), part 3). Without it riscv64 gets no
 # semihosting flag, so OpenSBI's generic platform does not take semihosting as its console on an
 # ordinary boot. A coverage boot also lets an EL0 program open host files and run host commands
 # with QEMU's privileges, so `userspace=on` is limited to `NIFE_COVERAGE_PROFILE`.

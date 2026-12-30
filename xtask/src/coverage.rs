@@ -233,6 +233,38 @@ fn coverage_arch(root: &Path, arch: &str, target: &str) -> bool {
         return false;
     }
 
+    let saved = set_instrumentation(arch);
+    let out_str = out.display().to_string();
+    let mut runs = ImageRuns {
+        boots_passed: true,
+        expected_programs: 0,
+        elfs: Vec::new(),
+        profiles: Vec::new(),
+    };
+    for image in &IMAGES {
+        run_image(
+            root,
+            arch,
+            target,
+            &out,
+            &programs_root,
+            &programs_current,
+            image,
+            &out_str,
+            &mut runs,
+        );
+    }
+    restore_instrumentation(&saved);
+
+    let program_profiles = collect_program_profiles(&programs_root);
+    report_coverage_succeeds(root, &out, target, &programs_root, &program_profiles, &runs)
+}
+
+/// **Save the instrumentation variables and set them for `arch`**, returning the saved values so
+/// [`restore_instrumentation`] can put them back. Name provisional.
+///
+/// Name: provisional, minted 2026-12-30 (UTC) by lane/5361-riscv64-x86_64-coverage.
+fn set_instrumentation(arch: &str) -> Vec<(&'static str, Option<std::ffi::OsString>)> {
     // Saved so the next architecture's `build_suite_programs` and `prepare_arch_images` build
     // uninstrumented std programs and file servers. An empty `RUSTFLAGS` would still replace the
     // target's configured flags, so an unset variable is removed rather than set empty.
@@ -246,11 +278,13 @@ fn coverage_arch(root: &Path, arch: &str, target: &str) -> bool {
     .map(|name| (name, std::env::var_os(name)))
     .collect();
 
-    // SAFETY: as above. Instrument both images and every crate they link. Set only now, after the
-    // userspace archive is built: nothing built before this line is instrumented. The explicit
-    // `--target` below keeps build scripts and proc macros uninstrumented. Incremental builds are
-    // off because cargo splits a crate into extra objects that the linker drops when nothing refers
-    // to them, taking their coverage records out of the report in an ordinary clone.
+    // SAFETY: `set_var` is unsafe in edition 2024 because it races other threads. xtask is
+    // single-threaded here, before any child is spawned. Instrument both images and every crate
+    // they link. Set only now, after the userspace archive is built: nothing built before this
+    // line is instrumented. The explicit `--target` below keeps build scripts and proc macros
+    // uninstrumented. Incremental builds are off because cargo splits a crate into extra objects
+    // that the linker drops when nothing refers to them, taking their coverage records out of the
+    // report in an ordinary clone.
     //
     // `RUSTFLAGS` replaces the target's configured flags (finding 3 of nifeos/nife#5350), so
     // x86_64 repeats the two that configure it: `relocation-model=static` and `aes_force_soft`.
@@ -274,111 +308,124 @@ fn coverage_arch(root: &Path, arch: &str, target: &str) -> bool {
             std::env::set_var("CFLAGS_x86_64_unknown_none", "-mno-red-zone");
         }
     }
+    saved
+}
 
-    let out_str = out.display().to_string();
-    let mut runs = ImageRuns {
-        boots_passed: true,
-        expected_programs: 0,
-        elfs: Vec::new(),
-        profiles: Vec::new(),
-    };
-    for image in &IMAGES {
-        let profile = image_profile_path(&out, arch, image);
-        let report = report_profile_path(&out, image);
-        // On x86_64 these are two files, and an earlier run's `.profraw` must not be reported as
-        // this run's.
-        let _ = std::fs::remove_file(&profile);
-        let _ = std::fs::remove_file(&report);
-        let absolute_profile = std::path::absolute(&profile).unwrap_or_else(|_| profile.clone());
-        // SAFETY: as above. The host path the kernel's channel writes; `kernel/build.rs` reads it
-        // and re-runs when it changes, before that image's cargo call.
-        unsafe { std::env::set_var("NIFE_COVERAGE_PROFILE", &absolute_profile) };
-        eprintln!(
-            "--- {} {arch}, instrumented (QEMU, bounded to {} s) ---",
-            image.label, image.bound_seconds
-        );
-        let elf = kernel_test_elf_with(
-            image.package,
-            target,
-            "coverage",
-            &["--features", "coverage", "--target-dir", &out_str],
-        );
-        let mut booted = false;
-        if let Some(elf) = &elf {
-            let _ = std::fs::remove_dir_all(&programs_current);
-            let prepared = match std::fs::create_dir_all(&programs_current) {
-                Ok(()) => true,
-                Err(e) => {
-                    eprintln!(
-                        "coverage: cannot create {}: {e}",
-                        programs_current.display()
-                    );
-                    false
-                }
-            };
-            if prepared {
-                let (passed, dumped) = boot_image(root, arch, image, elf);
-                booted = passed;
-                if !passed {
-                    eprintln!(
-                        "coverage: the instrumented {} image did not pass; reporting what it covered",
-                        image.label
-                    );
-                }
-                match dumped {
-                    Some(count) => runs.expected_programs += count,
-                    None => {
-                        eprintln!(
-                            "coverage: the instrumented {} image printed no coverage: <n> live programs dumped line",
-                            image.label
-                        );
-                        runs.boots_passed = false;
-                    }
-                }
-                if arch == "x86_64" && !split_x86_stream(&profile, &report, &programs_current) {
-                    booted = false;
-                }
-                if programs_current.exists() {
-                    let destination = programs_root.join(image.programs_dir);
-                    if let Err(e) = std::fs::rename(&programs_current, &destination) {
-                        eprintln!(
-                            "coverage: cannot rename {} to {}: {e}",
-                            programs_current.display(),
-                            destination.display()
-                        );
-                        runs.boots_passed = false;
-                    }
-                }
-            } else {
-                runs.boots_passed = false;
-            }
-        }
-        if !booted {
-            runs.boots_passed = false;
-        }
-        if arch == "x86_64" {
-            if report.is_file() && report.metadata().map(|m| m.len()).unwrap_or(0) > 0 {
-                runs.profiles.push(report);
-            }
-        } else if profile.is_file() && profile.metadata().map(|m| m.len()).unwrap_or(0) > 0 {
-            runs.profiles.push(profile);
-        }
-        runs.elfs.push(elf);
-    }
-
-    // Restore the variables this architecture changed, removing each that was unset before.
-    // SAFETY: as above, and the child that read them has already exited.
+/// **Restore the instrumentation variables**, removing each that was unset before. Name
+/// provisional.
+///
+/// Name: provisional, minted 2026-12-30 (UTC) by lane/5361-riscv64-x86_64-coverage.
+fn restore_instrumentation(saved: &[(&'static str, Option<std::ffi::OsString>)]) {
+    // SAFETY: `set_var` and `remove_var` are unsafe in edition 2024 because they race other
+    // threads. xtask is single-threaded here, and the child that read them has already exited.
     unsafe {
-        for (name, value) in &saved {
+        for (name, value) in saved {
             match value {
                 Some(value) => std::env::set_var(name, value),
                 None => std::env::remove_var(name),
             }
         }
     }
+}
 
-    let program_profiles = collect_program_profiles(&programs_root);
-    report_coverage_succeeds(root, &out, target, &programs_root, &program_profiles, &runs)
+/// **Build, boot and record one instrumented image of `arch`.** Name provisional.
+///
+/// Name: provisional, minted 2026-12-30 (UTC) by lane/5361-riscv64-x86_64-coverage.
+#[allow(clippy::too_many_arguments)]
+fn run_image(
+    root: &Path,
+    arch: &str,
+    target: &str,
+    out: &Path,
+    programs_root: &Path,
+    programs_current: &Path,
+    image: &Image,
+    out_str: &str,
+    runs: &mut ImageRuns,
+) {
+    let profile = image_profile_path(out, arch, image);
+    let report = report_profile_path(out, image);
+    // On x86_64 these are two files, and an earlier run's `.profraw` must not be reported as this
+    // run's.
+    let _ = std::fs::remove_file(&profile);
+    let _ = std::fs::remove_file(&report);
+    let absolute_profile = std::path::absolute(&profile).unwrap_or_else(|_| profile.clone());
+    // SAFETY: `set_var` is unsafe in edition 2024 because it races other threads. xtask is
+    // single-threaded here, before any child is spawned. The host path the kernel's channel
+    // writes; `kernel/build.rs` reads it and re-runs when it changes, before that image's cargo
+    // call.
+    unsafe { std::env::set_var("NIFE_COVERAGE_PROFILE", &absolute_profile) };
+    eprintln!(
+        "--- {} {arch}, instrumented (QEMU, bounded to {} s) ---",
+        image.label, image.bound_seconds
+    );
+    let elf = kernel_test_elf_with(
+        image.package,
+        target,
+        "coverage",
+        &["--features", "coverage", "--target-dir", out_str],
+    );
+    let mut booted = false;
+    if let Some(elf) = &elf {
+        let _ = std::fs::remove_dir_all(programs_current);
+        let prepared = match std::fs::create_dir_all(programs_current) {
+            Ok(()) => true,
+            Err(e) => {
+                eprintln!(
+                    "coverage: cannot create {}: {e}",
+                    programs_current.display()
+                );
+                false
+            }
+        };
+        if prepared {
+            let (passed, dumped) = boot_image(root, arch, image, elf);
+            booted = passed;
+            if !passed {
+                eprintln!(
+                    "coverage: the instrumented {} image did not pass; reporting what it covered",
+                    image.label
+                );
+            }
+            match dumped {
+                Some(count) => runs.expected_programs += count,
+                None => {
+                    eprintln!(
+                        "coverage: the instrumented {} image printed no coverage: <n> live programs dumped line",
+                        image.label
+                    );
+                    runs.boots_passed = false;
+                }
+            }
+            if arch == "x86_64" && !split_x86_stream(&profile, &report, programs_current) {
+                booted = false;
+            }
+            if programs_current.exists() {
+                let destination = programs_root.join(image.programs_dir);
+                if let Err(e) = std::fs::rename(programs_current, &destination) {
+                    eprintln!(
+                        "coverage: cannot rename {} to {}: {e}",
+                        programs_current.display(),
+                        destination.display()
+                    );
+                    runs.boots_passed = false;
+                }
+            }
+        } else {
+            runs.boots_passed = false;
+        }
+    }
+    if !booted {
+        runs.boots_passed = false;
+    }
+    if arch == "x86_64" {
+        if report.is_file() && report.metadata().map(|m| m.len()).unwrap_or(0) > 0 {
+            runs.profiles.push(report);
+        }
+    } else if profile.is_file() && profile.metadata().map(|m| m.len()).unwrap_or(0) > 0 {
+        runs.profiles.push(profile);
+    }
+    runs.elfs.push(elf);
 }
 
 /// Collect every nonempty program profile file one directory below `programs_root`, sorted.

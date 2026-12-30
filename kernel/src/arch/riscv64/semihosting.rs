@@ -39,15 +39,14 @@ const FINISHER_PASS: u32 = 0x5555;
 const FINISHER_FAIL: u32 = 0x3333;
 
 /// Terminate the QEMU guest with `code` (0 = success). Drives the `sifive_test` finisher: `PASS` for
-/// a clean exit, `FAIL` with the code in the high bits otherwise.
+/// a clean exit, `FAIL` with the code in the high bits otherwise. A coverage build writes its
+/// counters to the host first, on every exit path.
 #[cfg_attr(
     all(not(any(test, feature = "system_tests")), not(feature = "board")),
     allow(dead_code)
 )]
 #[cfg(not(feature = "board"))]
 pub fn exit(code: u32) -> ! {
-    // A coverage build writes its counters to the host first, on every exit path: the failing
-    // runs are the ones whose coverage a reader most wants. See kernel/src/coverage.rs.
     #[cfg(feature = "coverage")]
     crate::coverage::dump();
 
@@ -98,14 +97,12 @@ impl HostFile {
             (path.len() - 1) as u64,
         ];
         let handle = call(SYS_OPEN, block.as_ptr() as u64);
-        // The host returns -1 for a file it could not open.
         (handle as i64 != -1).then_some(Self(handle))
     }
 
     /// Write all of `bytes`. False when the host reports any byte unwritten.
     pub(crate) fn write(&mut self, bytes: &[u8]) -> bool {
         let block = [self.0, bytes.as_ptr() as u64, bytes.len() as u64];
-        // `SYS_WRITE` returns the number of bytes NOT written.
         call(SYS_WRITE, block.as_ptr() as u64) == 0
     }
 }

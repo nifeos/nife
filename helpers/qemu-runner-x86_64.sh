@@ -497,7 +497,7 @@ fi
 # duplicates /dev/null onto itself and nothing piped in ever reaches the serial port. The
 # descriptor is saved before the job is backgrounded, and closed in the child so QEMU inherits no
 # stray fd.
-# **The coverage file channel, only under coverage** (milestone 781, part 3). The guest writes
+# **The coverage file channel, only under coverage** (milestone 781 (measure kernel and service coverage under QEMU), part 3). The guest writes
 # its framed profile stream to `isa-debugcon` on port 0xe9 (`coverage_wire::X86_64_COVERAGE_PORT`),
 # which QEMU writes to the file `NIFE_COVERAGE_PROFILE` names. Ordinary boots attach neither, so
 # they keep only `isa-debug-exit`.

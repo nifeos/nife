@@ -137,13 +137,13 @@ pub const X86_64_COVERAGE_PORT: u16 = 0xe9;
 /// The longest record name a framed profile stream may carry, in bytes.
 ///
 /// Name: provisional, minted 2026-12-30 (UTC) by lane/5361-riscv64-x86_64-coverage.
-pub const MAX_RECORD_NAME: usize = 128;
+pub const MAXIMUM_RECORD_NAME: usize = 128;
 
-/// Whether `name` is a file name a record may carry: nonempty, at most [`MAX_RECORD_NAME`] bytes,
+/// Whether `name` is a file name a record may carry: nonempty, at most [`MAXIMUM_RECORD_NAME`] bytes,
 /// no `/` or NUL, and neither `.` nor `..`.
 fn record_name_is_valid(name: &str) -> bool {
     !name.is_empty()
-        && name.len() <= MAX_RECORD_NAME
+        && name.len() <= MAXIMUM_RECORD_NAME
         && !name.contains(['/', '\0'])
         && name != "."
         && name != ".."
@@ -180,7 +180,7 @@ pub fn chunk_header(length: usize) -> Option<[u8; 4]> {
 /// Name: provisional, minted 2026-12-30 (UTC) by lane/5361-riscv64-x86_64-coverage.
 pub fn decode_record_header(stream: &[u8]) -> Option<(&str, &[u8])> {
     let length = u32::from_le_bytes(stream.get(..4)?.try_into().ok()?) as usize;
-    if length == 0 || length > MAX_RECORD_NAME || stream.len() < 4 + length {
+    if length == 0 || length > MAXIMUM_RECORD_NAME || stream.len() < 4 + length {
         return None;
     }
     let name = core::str::from_utf8(&stream[4..4 + length]).ok()?;
@@ -306,7 +306,7 @@ mod tests {
     fn record_header_refuses_invalid_names() {
         let mut buffer = [0u8; 132];
         assert_eq!(encode_record_header("", &mut buffer), None);
-        let long = "a".repeat(MAX_RECORD_NAME + 1);
+        let long = "a".repeat(MAXIMUM_RECORD_NAME + 1);
         assert_eq!(encode_record_header(&long, &mut buffer), None);
         for name in ["a/b", "a\0b", ".", ".."] {
             assert_eq!(encode_record_header(name, &mut buffer), None);
@@ -317,7 +317,7 @@ mod tests {
             stream[4..4 + name.len()].copy_from_slice(name.as_bytes());
             assert_eq!(decode_record_header(&stream[..4 + name.len()]), None);
         }
-        stream[..4].copy_from_slice(&(MAX_RECORD_NAME as u32 + 1).to_le_bytes());
+        stream[..4].copy_from_slice(&(MAXIMUM_RECORD_NAME as u32 + 1).to_le_bytes());
         assert_eq!(decode_record_header(&stream), None);
     }
 
