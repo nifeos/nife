@@ -79,7 +79,8 @@ impl HostFile {
     pub(crate) fn create(path: &'static str) -> Option<Self> {
         let path = path.strip_suffix('\0')?;
         let name = path.rsplit('/').next().unwrap_or(path);
-        let header = coverage_wire::encode_record_header(name, &mut [0u8; 132])?;
+        let mut buffer = [0u8; 132];
+        let header = coverage_wire::encode_record_header(name, &mut buffer)?;
         write_to_host(header);
         Some(Self(()))
     }

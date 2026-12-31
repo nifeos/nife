@@ -339,7 +339,8 @@ mod channel {
         /// Start a record named by the part of `path` after its last `/`.
         pub(super) fn create(path: &str) -> Option<Self> {
             let name = path.rsplit('/').next().unwrap_or(path);
-            let header = coverage_wire::encode_record_header(name, &mut [0u8; 132])?;
+            let mut buffer = [0u8; 132];
+            let header = coverage_wire::encode_record_header(name, &mut buffer)?;
             write_to_port(header);
             Some(Self(()))
         }
