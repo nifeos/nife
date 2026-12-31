@@ -19,6 +19,11 @@
 //! pass `confirm-boot` and fail here. Boot 4 shows `member digest mismatch`, starts slot 0, reaches
 //! a shell, and leaves slot 1 at priority 0. Boot 5 refuses both slots with their header phrases,
 //! boots the image in this file, and leaves both attribute words unchanged.
+//!
+//! The gate also replaces the installed chooser on the EFI system partition before the first
+//! version 2 slot: it writes a non-booting placeholder over the installed chooser, stages the
+//! version 2 slot (which replaces the chooser before writing the slot), and boots. Boot 5's
+//! `jig list` shows the composed catalog from the new chooser's embedded fallback image.
 
 //! Name: provisional, minted 2026-11-01 (UTC) by lane/976-part-3-the-update-boot-gate. The verb
 //! `update-boot` follows `confirm-boot` and `rollback-boot`, the gates it shares its boots with.
@@ -29,8 +34,11 @@
 //! - **Version 2 slot staging by the host.** The composed kernel, archive and system manifest go
 //!   into slot 1 as a version 2 slot through `rollback::stage_an_upgrade`, written by the gate, so
 //!   the chooser loads the kernel and archive itself and copies the two header digests to the
-//!   command line. This does not prove a device updater, which does not exist yet (parts 4 and 5
-//!   of the milestone).
+//!   command line. The gate still stages the upgrade from the host rather than by a device updater
+//!   (part 5 of the milestone).
+//! - The old chooser is a placeholder, not an old chooser binary: no old chooser binary is built
+//!   here. The torn-write behavior of the replacement is proved by the crate's host tests and not
+//!   by QEMU.
 //! - `jig list` prints names and versions, not digests, so the catalog is checked by what the shell
 //!   shows of it.
 //! - No gate covers the freeing of the kernel and archive pages on a failed launch; that would need
@@ -76,10 +84,12 @@ fn the_composed_upgrade() -> Option<Upgrade> {
             kernel: composed.join("kernel"),
             archive: composed.join("initrd.img"),
             manifest: composed.join("system-manifest"),
+            chooser: composed.join("esp/EFI/BOOT/BOOTX64.EFI"),
         }),
         both_refused_boot: true,
         catalog_lines,
         not_in_catalog,
+        old_chooser: Some(b"old chooser, not an EFI image".to_vec()),
     })
 }
 

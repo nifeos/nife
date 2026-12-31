@@ -62,6 +62,7 @@ use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
 use boot_slot::{SlotHeader, State};
+use chooser_replacement::FlushableSectorDevice;
 use globally_unique_id_partition_table as gpt;
 use gpt::{Entry, PartitionTable};
 
@@ -85,7 +86,8 @@ pub(crate) const TRIAL_PRIORITY: u8 = 3;
 /// see `BUGS`.
 pub(crate) const TRIAL_TRIES: u8 = 1;
 
-/// **What a gate stages into slot 1**: a version 1 image file, or a version 2 slot's three files.
+/// **What a gate stages into slot 1**: a version 1 image file, or a version 2 slot's three files
+/// and the new chooser to install on the EFI system partition before the slot is written.
 #[derive(Clone)]
 pub(crate) enum UpgradeImage {
     VersionOne(PathBuf),
@@ -93,7 +95,80 @@ pub(crate) enum UpgradeImage {
         kernel: PathBuf,
         archive: PathBuf,
         manifest: PathBuf,
+        /// The new chooser's file: the composed image's `esp/EFI/BOOT/BOOTX64.EFI`.
+        chooser: PathBuf,
     },
+}
+
+/// **The EFI system partition as a sector device**: 512-byte sectors inside the disk file,
+/// starting at `first_sector`.
+struct EspDevice<'a> {
+    file: &'a mut std::fs::File,
+    first_sector: u64,
+    sector_count: u64,
+}
+
+impl EspDevice<'_> {
+    fn byte_offset(&self, index: u64) -> Result<u64, std::io::Error> {
+        if index >= self.sector_count {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "sector past the EFI system partition",
+            ));
+        }
+        Ok((self.first_sector + index) * LBA)
+    }
+}
+
+impl file_allocation_table::SectorDevice for EspDevice<'_> {
+    type Error = std::io::Error;
+
+    fn sector_size(&self) -> file_allocation_table::SectorSize {
+        file_allocation_table::SectorSize::Bytes512
+    }
+
+    fn read_sector(&mut self, index: u64, buffer: &mut [u8]) -> Result<(), std::io::Error> {
+        let offset = self.byte_offset(index)?;
+        self.file.seek(SeekFrom::Start(offset))?;
+        self.file.read_exact(buffer)
+    }
+}
+
+impl file_allocation_table::WritableSectorDevice for EspDevice<'_> {
+    fn write_sector(&mut self, index: u64, buffer: &[u8]) -> Result<(), std::io::Error> {
+        let offset = self.byte_offset(index)?;
+        self.file.seek(SeekFrom::Start(offset))?;
+        self.file.write_all(buffer)
+    }
+}
+
+impl chooser_replacement::FlushableSectorDevice for EspDevice<'_> {
+    fn flush(&mut self) -> Result<(), std::io::Error> {
+        self.file.sync_data()
+    }
+}
+
+/// **The EFI system partition's entry**, if the table holds exactly one.
+fn esp_partition(parts: &[Entry]) -> Option<&Entry> {
+    let mut found: Option<&Entry> = None;
+    let mut count = 0usize;
+    for part in parts {
+        if part.type_guid == gpt::guid::types::EFI_SYSTEM {
+            found = Some(part);
+            count += 1;
+        }
+    }
+    if count == 1 {
+        return found;
+    }
+    if count == 0 {
+        eprintln!("rollback-boot: the installed disk has no EFI system partition");
+    } else {
+        eprintln!(
+            "rollback-boot: the installed disk has {count} EFI system partitions, expected one"
+        );
+    }
+    None
 }
 
 /// **The gate.** `true` only if the machine went back to slot 0 on its own.
@@ -218,11 +293,19 @@ pub(crate) fn stage_an_upgrade(disk: &Path, image: &UpgradeImage) -> bool {
     let partition_size_bytes =
         (parts[second].last_logical_block_address - parts[second].first_logical_block_address + 1)
             * LBA;
+    let esp = match image {
+        UpgradeImage::VersionOne(_) => None,
+        UpgradeImage::VersionTwo { .. } => match esp_partition(&parts) {
+            Some(entry) => Some(*entry),
+            None => return false,
+        },
+    };
     if !stage_image_bytes(
         &mut file,
         parts[second].first_logical_block_address,
         image,
         partition_size_bytes,
+        esp.as_ref(),
     ) {
         return false;
     }
@@ -252,6 +335,7 @@ pub(crate) fn stage_an_upgrade(disk: &Path, image: &UpgradeImage) -> bool {
             kernel,
             archive,
             manifest,
+            chooser: _,
         } => eprintln!(
             "rollback-boot: slot 1 written as version 2 from {}, {}, {}, on trial",
             kernel.display(),
@@ -268,12 +352,14 @@ pub(crate) fn stage_an_upgrade(disk: &Path, image: &UpgradeImage) -> bool {
 }
 
 /// Write `image` into the slot at `first_logical_block_address`, refusing before any write when
-/// the files or the version 2 layout are refused.
+/// the files or the version 2 layout are refused. A version 2 slot replaces the installed chooser
+/// on the ESP first and reads it back before writing the slot.
 fn stage_image_bytes(
     file: &mut std::fs::File,
     first_logical_block_address: u64,
     image: &UpgradeImage,
     partition_size_bytes: u64,
+    esp: Option<&Entry>,
 ) -> bool {
     match image {
         UpgradeImage::VersionOne(boot_file) => {
@@ -286,7 +372,14 @@ fn stage_image_bytes(
             kernel,
             archive,
             manifest,
+            chooser,
         } => {
+            let Some(esp) = esp else {
+                eprintln!(
+                    "rollback-boot: the installed disk has no EFI system partition for the chooser"
+                );
+                return false;
+            };
             let Some(kernel) = read_upgrade_file(kernel) else {
                 return false;
             };
@@ -304,6 +397,55 @@ fn stage_image_bytes(
                         return false;
                     }
                 };
+            let Some(chooser_bytes) = read_upgrade_file(chooser) else {
+                return false;
+            };
+            let sector_count = esp.last_logical_block_address - esp.first_logical_block_address + 1;
+            let replacement = {
+                let mut device = EspDevice {
+                    file: &mut *file,
+                    first_sector: esp.first_logical_block_address,
+                    sector_count,
+                };
+                chooser_replacement::ensure_reads_version_2(&mut device, &chooser_bytes)
+            };
+            match replacement {
+                Ok(chooser_replacement::Outcome::Replaced) => {
+                    eprintln!("rollback-boot: replaced the installed chooser with the new chooser")
+                }
+                Ok(chooser_replacement::Outcome::AlreadyReadsVersion2) => eprintln!(
+                    "rollback-boot: the installed chooser already reads slot header version 2"
+                ),
+                Ok(_) => {
+                    eprintln!("rollback-boot: the chooser replacement returned no outcome");
+                    return false;
+                }
+                Err(error) => {
+                    eprintln!("rollback-boot: the installed chooser was not replaced: {error}");
+                    return false;
+                }
+            }
+            let read_back = {
+                let mut device = EspDevice {
+                    file: &mut *file,
+                    first_sector: esp.first_logical_block_address,
+                    sector_count,
+                };
+                chooser_replacement::read_chooser(&mut device)
+            };
+            match read_back {
+                Ok(bytes) if bytes == chooser_bytes => {}
+                Ok(_) => {
+                    eprintln!(
+                        "rollback-boot: the ESP chooser does not read back as the new chooser"
+                    );
+                    return false;
+                }
+                Err(error) => {
+                    eprintln!("rollback-boot: the ESP chooser could not be read back: {error}");
+                    return false;
+                }
+            }
             write_slot_bytes(file, first_logical_block_address, &bytes)
         }
     }
@@ -316,6 +458,93 @@ fn read_upgrade_file(path: &Path) -> Option<Vec<u8>> {
         Err(e) => {
             eprintln!("rollback-boot: could not read {}: {e}", path.display());
             None
+        }
+    }
+}
+
+/// **Write `bytes` over the installed chooser on `disk`'s EFI system partition.** The gate's
+/// setup helper for an old chooser that does not read version 2 slot headers.
+pub(crate) fn write_esp_chooser(disk: &Path, bytes: &[u8]) -> bool {
+    let Ok(mut file) = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(disk)
+    else {
+        eprintln!(
+            "rollback-boot: could not open {} to write the old chooser",
+            disk.display()
+        );
+        return false;
+    };
+    let mut head = [0u8; PRIMARY_BYTES];
+    if file.read_exact(&mut head).is_err() {
+        eprintln!("rollback-boot: could not read the partition table");
+        return false;
+    }
+    let Some((_, parts, _)) = installed_table(&head) else {
+        return false;
+    };
+    let Some(esp) = esp_partition(&parts) else {
+        return false;
+    };
+    let sector_count = esp.last_logical_block_address - esp.first_logical_block_address + 1;
+    let device = EspDevice {
+        file: &mut file,
+        first_sector: esp.first_logical_block_address,
+        sector_count,
+    };
+    let mut volume =
+        match file_allocation_table::WritableVolume::open(device, file_allocation_table::NoClock) {
+            Ok(volume) => volume,
+            Err(error) => {
+                eprintln!("rollback-boot: could not open the EFI system partition: {error}");
+                return false;
+            }
+        };
+    let result: Result<(), String> = (|| {
+        let entry = volume
+            .get_mut()
+            .lookup(chooser_replacement::CHOOSER_PATH)
+            .map_err(|error| format!("look up the chooser: {error}"))?;
+        let mut writer = volume
+            .open_file_writer(&entry)
+            .map_err(|error| format!("open the chooser: {error}"))?;
+        let mut written = 0usize;
+        while written < bytes.len() {
+            let n = writer
+                .write(&bytes[written..])
+                .map_err(|error| format!("write the chooser: {error}"))?;
+            if n == 0 {
+                return Err("write the chooser: a write accepted no byte".to_string());
+            }
+            written += n;
+        }
+        writer
+            .set_len(bytes.len() as u32)
+            .map_err(|error| format!("set the chooser length: {error}"))?;
+        drop(writer);
+        volume
+            .mark_clean()
+            .map_err(|error| format!("mark the volume clean: {error}"))?;
+        Ok(())
+    })();
+    match result {
+        Ok(()) => {
+            let mut device = volume.into_device();
+            match device.flush() {
+                Ok(()) => {
+                    eprintln!("rollback-boot: wrote the old chooser into the ESP");
+                    true
+                }
+                Err(error) => {
+                    eprintln!("rollback-boot: could not flush the old chooser: {error}");
+                    false
+                }
+            }
+        }
+        Err(complaint) => {
+            eprintln!("rollback-boot: could not write the old chooser: {complaint}");
+            false
         }
     }
 }
