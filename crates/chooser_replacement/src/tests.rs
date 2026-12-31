@@ -143,17 +143,18 @@ fn write_chooser(device: &mut MemoryDevice, name: &str, bytes: &[u8]) {
     let entry = volume
         .create_file(boot_directory, name)
         .expect("creates chooser");
-    let mut writer = volume.open_file_writer(&entry).expect("opens writer");
-    let mut written = 0;
-    while written < bytes.len() {
-        let n = writer.write(&bytes[written..]).expect("writes");
-        assert_ne!(n, 0);
-        written += n;
+    {
+        let mut writer = volume.open_file_writer(&entry).expect("opens writer");
+        let mut written = 0;
+        while written < bytes.len() {
+            let n = writer.write(&bytes[written..]).expect("writes");
+            assert_ne!(n, 0);
+            written += n;
+        }
+        writer
+            .set_len(bytes.len() as u32)
+            .expect("sets the file length");
     }
-    writer
-        .set_len(bytes.len() as u32)
-        .expect("sets the file length");
-    drop(writer);
     volume.mark_clean().expect("marks the volume clean");
 }
 

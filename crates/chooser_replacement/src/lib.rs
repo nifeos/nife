@@ -50,7 +50,7 @@
 //! - A device that reorders unflushed writes can, on a power cut before the first flush, leave
 //!   `BOOTX64.NEW` with a damaged chain that `remove_file` refuses. A retry then returns an error
 //!   until a tool repairs the volume. The old chooser still boots.
-
+//!
 //! Name: provisional. The crate, [`CHOOSER_PATH`], [`SECOND_PATH`], [`OLD_COPY_PATH`], [`Outcome`]
 //! and its variants, [`Error`] and its variants, [`FlushableSectorDevice`],
 //! [`ensure_reads_version_2`] and [`read_chooser`] are all unratified.
@@ -413,10 +413,12 @@ fn prepare_second<D: FlushableSectorDevice>(
     device: &mut D,
     new_chooser: &[u8],
 ) -> Result<(), Error<D::Error>> {
-    let mut volume = WritableVolume::open(&mut *device, NoClock).map_err(Error::Open)?;
-    let result = prepare_second_in(&mut volume, new_chooser);
-    let clean = volume.mark_clean();
-    drop(volume);
+    let (result, clean) = {
+        let mut volume = WritableVolume::open(&mut *device, NoClock).map_err(Error::Open)?;
+        let result = prepare_second_in(&mut volume, new_chooser);
+        let clean = volume.mark_clean();
+        (result, clean)
+    };
     match result {
         Ok(()) => clean.map_err(Error::Chain),
         Err(error) => {
@@ -428,10 +430,12 @@ fn prepare_second<D: FlushableSectorDevice>(
 
 /// Step 6's mismatch path: remove `BOOTX64.NEW` through a writable volume and mark it clean.
 fn remove_second<D: FlushableSectorDevice>(device: &mut D) -> Result<(), Error<D::Error>> {
-    let mut volume = WritableVolume::open(&mut *device, NoClock).map_err(Error::Open)?;
-    let result = remove_path_in(&mut volume, SECOND_PATH);
-    let clean = volume.mark_clean();
-    drop(volume);
+    let (result, clean) = {
+        let mut volume = WritableVolume::open(&mut *device, NoClock).map_err(Error::Open)?;
+        let result = remove_path_in(&mut volume, SECOND_PATH);
+        let clean = volume.mark_clean();
+        (result, clean)
+    };
     match result {
         Ok(()) => clean.map_err(Error::Chain),
         Err(error) => {
@@ -441,7 +445,7 @@ fn remove_second<D: FlushableSectorDevice>(device: &mut D) -> Result<(), Error<D
     }
 }
 
-/// The step 7 NoFreeSlot path: remove `BOOTX64.NEW` and flush.
+/// The step 7 `NoFreeSlot` path: remove `BOOTX64.NEW` and flush.
 fn remove_second_and_flush<D: FlushableSectorDevice>(
     device: &mut D,
 ) -> Result<(), Error<D::Error>> {
@@ -451,16 +455,18 @@ fn remove_second_and_flush<D: FlushableSectorDevice>(
 
 /// Step 8: remove `BOOTX64.OLD`, freeing the old chain and its slot.
 fn free_old_chain<D: FlushableSectorDevice>(device: &mut D) -> Result<(), Error<D::Error>> {
-    let mut volume = WritableVolume::open(&mut *device, NoClock).map_err(Error::Open)?;
-    let result = (|| -> Result<(), Error<D::Error>> {
-        let entry = volume
-            .get_mut()
-            .lookup(OLD_COPY_PATH)
-            .map_err(Error::Lookup)?;
-        volume.remove_file(&entry).map_err(Error::Write)
-    })();
-    let clean = volume.mark_clean();
-    drop(volume);
+    let (result, clean) = {
+        let mut volume = WritableVolume::open(&mut *device, NoClock).map_err(Error::Open)?;
+        let result = (|| -> Result<(), Error<D::Error>> {
+            let entry = volume
+                .get_mut()
+                .lookup(OLD_COPY_PATH)
+                .map_err(Error::Lookup)?;
+            volume.remove_file(&entry).map_err(Error::Write)
+        })();
+        let clean = volume.mark_clean();
+        (result, clean)
+    };
     match result {
         Ok(()) => {
             clean.map_err(Error::Chain)?;
@@ -690,11 +696,13 @@ fn clean_up_in<D: WritableSectorDevice>(
 
 /// Step 2c: clean up leftovers when the installed chooser already reads version 2.
 fn clean_up<D: FlushableSectorDevice>(device: &mut D) -> Result<(), Error<D::Error>> {
-    let mut volume = WritableVolume::open(&mut *device, NoClock).map_err(Error::Open)?;
-    let mut remembered = Vec::new();
-    let result = clean_up_in(&mut volume, &mut remembered);
-    let clean = volume.mark_clean();
-    drop(volume);
+    let (result, clean, remembered) = {
+        let mut volume = WritableVolume::open(&mut *device, NoClock).map_err(Error::Open)?;
+        let mut remembered = Vec::new();
+        let result = clean_up_in(&mut volume, &mut remembered);
+        let clean = volume.mark_clean();
+        (result, clean, remembered)
+    };
     let removed_any = match result {
         Ok(removed) => {
             clean.map_err(Error::Chain)?;

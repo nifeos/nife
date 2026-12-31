@@ -506,23 +506,24 @@ pub(crate) fn write_esp_chooser(disk: &Path, bytes: &[u8]) -> bool {
             .get_mut()
             .lookup(chooser_replacement::CHOOSER_PATH)
             .map_err(|error| format!("look up the chooser: {error}"))?;
-        let mut writer = volume
-            .open_file_writer(&entry)
-            .map_err(|error| format!("open the chooser: {error}"))?;
-        let mut written = 0usize;
-        while written < bytes.len() {
-            let n = writer
-                .write(&bytes[written..])
-                .map_err(|error| format!("write the chooser: {error}"))?;
-            if n == 0 {
-                return Err("write the chooser: a write accepted no byte".to_string());
+        {
+            let mut writer = volume
+                .open_file_writer(&entry)
+                .map_err(|error| format!("open the chooser: {error}"))?;
+            let mut written = 0usize;
+            while written < bytes.len() {
+                let n = writer
+                    .write(&bytes[written..])
+                    .map_err(|error| format!("write the chooser: {error}"))?;
+                if n == 0 {
+                    return Err("write the chooser: a write accepted no byte".to_string());
+                }
+                written += n;
             }
-            written += n;
+            writer
+                .set_len(bytes.len() as u32)
+                .map_err(|error| format!("set the chooser length: {error}"))?;
         }
-        writer
-            .set_len(bytes.len() as u32)
-            .map_err(|error| format!("set the chooser length: {error}"))?;
-        drop(writer);
         volume
             .mark_clean()
             .map_err(|error| format!("mark the volume clean: {error}"))?;
