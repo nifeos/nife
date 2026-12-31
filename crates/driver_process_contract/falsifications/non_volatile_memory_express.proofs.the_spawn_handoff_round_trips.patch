@@ -7,9 +7,10 @@ data plane then addresses twice the LBA it was told, and nothing between the two
 Expected to fail: the harness's `assert_eq!(Handoff::unpack(h.pack()), Some(h))`.
 
 diff --git a/src/non_volatile_memory_express.rs b/src/non_volatile_memory_express.rs
+index f394855207..6380a16cf8 100644
 --- a/src/non_volatile_memory_express.rs
 +++ b/src/non_volatile_memory_express.rs
-@@ -490,7 +490,7 @@ impl Handoff {
+@@ -483,7 +483,7 @@ impl Handoff {
      pub fn pack(&self) -> [u64; 2] {
          [
              (self.dstrd as u64) << 32
