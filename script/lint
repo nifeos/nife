@@ -1721,10 +1721,18 @@ fi
 # has no watcher, and nothing else would notice. The set is the one `script/supply-chain` runs
 # cargo-deny over, with the same exclusion for the same reason (vendor/ carries upstream's
 # lockfiles, which `script/vendor-watch` covers). A change to one exclusion list belongs in both.
+#
+# The workspaces share manifests under `crates/`, so one `cargo` entry must cover every committed
+# lockfile: separate entries open separate pull requests that each rewrite the shared manifest
+# with only their own lockfiles (nifeos/nife#5439). And every crate pinned by a git tag must have,
+# as the first `group-by: dependency-name` group that matches it, one with no `update-types`:
+# Dependabot reports a git tag's latest version as its commit SHA, which `update-types` cannot
+# classify, so such a crate would otherwise be opened once per directory, again splitting the
+# lockfiles.
 echo "==> every committed Cargo.lock has an update watcher"
 # lint-scope: code
 python3 - "$(dirname "$0")/.." <<'PY'
-import os, re, subprocess, sys
+import fnmatch, os, re, subprocess, sys, tomllib
 
 root = sys.argv[1]
 locks = subprocess.run(['git', '-C', root, 'ls-files', '*Cargo.lock'], check=True,
@@ -1737,21 +1745,49 @@ for lock in locks:
     want.add('/' + d if d else '/')
 
 # A line-oriented read rather than a YAML parser: lint runs without third-party Python, and the
-# file's shape is ours. Inside a `package-ecosystem: cargo` entry, `directory: "/x"` and the
-# `- "/x"` items under `directories:` both name a watched directory.
-have, cargo = set(), False
+# file's shape is ours. Each `- package-ecosystem:` block is one entry. Inside a cargo entry,
+# `directory: "/x"` and the `- "/x"` items under `directories:` name watched directories, and the
+# `groups:` block names each group with its patterns, group-by and whether it sets update-types.
 with open(os.path.join(root, '.github', 'dependabot.yml')) as f:
-    for line in f:
-        line = line.split('#', 1)[0].rstrip()
-        m = re.match(r'\s*-\s*package-ecosystem:\s*"?([\w-]+)"?', line)
-        if m:
-            cargo = m.group(1) == 'cargo'
-            continue
-        if not cargo:
-            continue
-        m = re.match(r'\s*(?:directory:|-)\s*"?(/[^"\s]*)"?\s*$', line)
-        if m:
-            have.add(m.group(1).rstrip('/') or '/')
+    text = f.read()
+entries = []
+for block in re.split(r'(?m)^(?=  - package-ecosystem:)', text):
+    if not block.startswith('  - package-ecosystem: cargo'):
+        continue
+    dirs = set()
+    for m in re.finditer(r'(?m)^\s*(?:directory:|-)\s*"?(/[^"\s]*)"?\s*$', block):
+        dirs.add(m.group(1).rstrip('/') or '/')
+    groups = []
+    gm = re.search(r'(?m)^    groups:\n(.*?)(?=^    [A-Za-z]|\Z)', block, re.S)
+    if gm:
+        for part in re.split(r'(?m)^(?=      [A-Za-z0-9_|-]+:\s*$)', gm.group(1)):
+            hm = re.match(r'      ([A-Za-z0-9_|-]+):[ \t]*$', part, re.M)
+            if not hm:
+                continue
+            group = {'name': hm.group(1), 'patterns': [], 'group_by': None,
+                     'update_types': bool(re.search(r'(?m)^        update-types:', part))}
+            gb = re.search(r'(?m)^        group-by:\s*"?([\w-]+)"?\s*$', part)
+            if gb:
+                group['group_by'] = gb.group(1)
+            pm = re.search(r'(?m)^        patterns:(.*)$', part)
+            if pm:
+                inline = pm.group(1).strip()
+                if inline:
+                    group['patterns'] += [a or b or c for a, b, c in re.findall(
+                        r'"([^"]+)"|\'([^\']+)\'|([A-Za-z0-9_.*-]+)', inline)]
+                else:
+                    for line in part[pm.end():].splitlines():
+                        item = re.match(r'^          -\s*"?([^"\s]+)"?\s*$', line)
+                        if item:
+                            group['patterns'].append(item.group(1))
+                        elif line.strip() and not line.startswith('          '):
+                            break
+            groups.append(group)
+    entries.append({'dirs': dirs, 'groups': groups})
+
+have = set()
+for entry in entries:
+    have |= entry['dirs']
 
 missing = sorted(want - have)
 stale = sorted(have - want)
@@ -1768,6 +1804,61 @@ if missing or stale:
           file=sys.stderr)
     print('nifeos/record:design/decisions/0081-dependency-upgrades.md.', file=sys.stderr)
     sys.exit(1)
+
+covering = [e for e in entries if want <= e['dirs']]
+if len(covering) != 1:
+    print('lint: the committed Cargo.lock directories must all be in one cargo entry of', file=sys.stderr)
+    print('lint: .github/dependabot.yml; separate entries open separate pull requests, and a', file=sys.stderr)
+    print('lint: bump of a crate that several workspaces lock then rewrites the shared manifest', file=sys.stderr)
+    print("lint: with only one entry's lockfiles (nifeos/nife#5439).", file=sys.stderr)
+    sys.exit(1)
+entry = covering[0]
+overlap = sorted(d for d in have if sum(d in e['dirs'] for e in entries) > 1)
+if overlap:
+    print(f'lint: .github/dependabot.yml names {", ".join(overlap)} in more than one cargo entry',
+          file=sys.stderr)
+    sys.exit(1)
+
+manifests = subprocess.run(['git', '-C', root, 'ls-files', '*Cargo.toml'], check=True,
+                           capture_output=True, text=True).stdout.split()
+tagged = set()
+
+def collect(table):
+    if not isinstance(table, dict):
+        return
+    for name, spec in table.items():
+        if isinstance(spec, dict):
+            if isinstance(spec.get('git'), str) and isinstance(spec.get('tag'), str):
+                tagged.add(name)
+            else:
+                collect(spec)
+
+for path in manifests:
+    if path.startswith('vendor/'):
+        continue
+    with open(os.path.join(root, path), 'rb') as f:
+        collect(tomllib.load(f))
+
+def matches(group, name):
+    return any(fnmatch.fnmatchcase(name, p) for p in group['patterns'])
+
+def first_by_name(name):
+    return next((g for g in entry['groups']
+                 if g['group_by'] == 'dependency-name' and matches(g, name)), None)
+
+uncovered = [name for name in sorted(tagged)
+             if (first_by_name(name) or {'update_types': True})['update_types']]
+if uncovered:
+    for name in uncovered:
+        print(f'lint: tag-pinned crate {name} is not matched by a group with no update-types and '
+              f'group-by: dependency-name in .github/dependabot.yml', file=sys.stderr)
+    print("Add it to the `own-crates` group's patterns, which has no update-types and groups by",
+          file=sys.stderr)
+    print('dependency-name; a group with update-types refuses a git tag update and Dependabot then',
+          file=sys.stderr)
+    print('opens one pull request per directory (nifeos/nife#5439).', file=sys.stderr)
+    sys.exit(1)
+
 print(f'update watchers: all {len(want)} committed Cargo.lock directories are in dependabot.yml')
 PY
 
