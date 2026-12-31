@@ -755,7 +755,7 @@ http_response = { version = "0.1.0", path = "../crates/http_response" }
 # Milestone 384 (in a capability system the resolver is a grant): the DNS exchange in
 # `net_stack`'s socket-contract client, against the runners' name server peer.
 domain_name_stub_resolver = { version = "0.1.0-pre.4", git = "https://github.com/partsfoundry/domain_name_stub_resolver", tag = "v0.1.0-pre.4" }
-globally_unique_id_partition_table = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/globally_unique_id_partition_table", tag = "v0.1.0-pre.1" }
+globally_unique_id_partition_table = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/globally_unique_id_partition_table", tag = "v0.1.0-pre.2" }
 # RFC 9562's UUID: what `uuid` prints and what `disk_partitioner` and `system_installer` stamp
 # before the partition table stores it mixed-endian. Taken, not written: ruled A on #2548
 # (§46 (thin primitives or whole subsystems)), default features off, so `no_std` with no dependencies of its own.

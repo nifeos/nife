@@ -646,10 +646,10 @@ dependencies = [
 
 [[package]]
 name = "globally_unique_id_partition_table"
-version = "0.1.0-pre.1"
-source = "git+https://github.com/partsfoundry/globally_unique_id_partition_table?tag=v0.1.0-pre.1#dcf6916bf25d55bc6a97354ae73bf836ded5d039"
+version = "0.1.0-pre.2"
+source = "git+https://github.com/partsfoundry/globally_unique_id_partition_table?tag=v0.1.0-pre.2#c5357e7f5a083c31368e8d7f6a4ffc2de108ed43"
 dependencies = [
- "master_boot_record",
+ "master_boot_record 0.1.0-pre.1 (git+https://github.com/partsfoundry/master_boot_record?tag=v0.1.0-pre.1)",
  "uuid",
 ]
 
@@ -896,7 +896,7 @@ dependencies = [
  "job_mix",
  "login_contract",
  "machine_discovery",
- "master_boot_record",
+ "master_boot_record 0.1.0-pre.1 (git+https://github.com/partsfoundry/master_boot_record?rev=9ba485558990df74ba3cc36176e550cc5a921438)",
  "measured_boot",
  "memory_address_kinds",
  "memory_corruption_canary_gate",
@@ -1023,6 +1023,11 @@ version = "0.1.0"
 dependencies = [
  "loom",
 ]
+
+[[package]]
+name = "master_boot_record"
+version = "0.1.0-pre.1"
+source = "git+https://github.com/partsfoundry/master_boot_record?tag=v0.1.0-pre.1#e7dbc30aa09a0a14b431dc570b165cb2b8caace7"
 
 [[package]]
 name = "master_boot_record"
