@@ -58,10 +58,12 @@ pub(super) const SWISH_CHECK_X86_LINE_SECONDS: u64 = 45;
 /// boot** (milestone 722 (swish-check fails a leg that costs five times the others per line),
 /// provisional): the committed baseline [`leg_cost_verdict`] compares a boot against.
 ///
-/// The rows are CI's, so CI keeps its tight limits. The first-boot rows and the `x86_64` rows are
-/// the means CI's `swish-check` jobs printed on 2026-10-03 UTC (runs 37141733965 and 37141058488),
-/// the `x86_64` second-boot rows repeating the first-boot values; a median sits at or under a mean,
-/// so the rows are loose on purpose. The first-boot rows are unchanged from 2026-10-03. The
+/// The rows are CI's, so CI keeps its tight limits. The `aarch64`, `riscv64` and `x86_64` KVM rows
+/// (the `x86_64` KVM second-boot row repeating the first-boot value) are the means CI's
+/// `swish-check` jobs printed on 2026-10-03 UTC (runs 37141733965 and 37141058488); the two
+/// `x86_64` TCG rows are the 128-line mean of 364.5 s that run 37089120726 printed on 2026-10-03
+/// UTC. A median sits at or under a mean, so those rows are loose on purpose. The first-boot rows
+/// are unchanged from 2026-10-03. The
 /// `aarch64` and `riscv64` second-boot rows are the highest second-boot median of the eleven
 /// `merge_group` runs of `ci.yml` on 2026-12-30 and 2026-12-31 UTC: 52906788063, 52885878216,
 /// 52859979105, 52788942862, 52787565877, 52779536848, 52765565976, 52757913282, 52757381456,
