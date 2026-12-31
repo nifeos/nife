@@ -6,7 +6,8 @@ publish = false
 license.workspace = true
 
 # Replace the installed chooser on an EFI system partition before the first version 2 slot is
-# written (milestone 1006). The host gate and the device updater share this crate so both replace
+# written (milestone 1006 (what an OS update writes into a boot slot)). The host gate and the
+# device updater share this crate so both replace
 # the file the same way. `no_std` with `alloc`, host-tested.
 
 [lints]

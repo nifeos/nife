@@ -1,5 +1,5 @@
-//! **Replace the installed chooser before the first version 2 slot is written** (milestone 1006,
-//! part 4; ruled 2026-11-01 (UTC) in
+//! **Replace the installed chooser before the first version 2 slot is written** (milestone 1006
+//! (what an OS update writes into a boot slot), part 4; ruled 2026-11-01 (UTC) in
 //! `nifeos/record:design/roadmap/1006-what-an-os-update-writes-into-a-slot.md`, question 4).
 //!
 //! An installed disk holds the chooser at `EFI/BOOT/BOOTX64.EFI`. An old chooser reads only
