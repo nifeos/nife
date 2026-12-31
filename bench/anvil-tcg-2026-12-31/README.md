@@ -41,13 +41,13 @@ From the medians:
 | the two address-space switches | 54097 | the median `ctx_switch` less two times the median `null_system_call` (63867 minus 2 times 4885); the `ctx_switch` row also pays two yield entries |
 | the rest | 10635 | what remains of the median `call_reply_el0` (79387 minus 14655 minus 54097) |
 
-These are emulated figures.
+These figures come from the emulator.
 
 ## Refused boots
 
 One boot refused its own measurement before these five. Its load line was
 `70.68 68.48 58.20 55/2573 1991620` (the 1, 5 and 15 minute averages, then running and total
-tasks), and its `ipc_rtt_el0` timed window crossed the 1 Hz bench tick, so the kernel panicked on
+tasks). Its `ipc_rtt_el0` timed window crossed the 1 Hz bench tick, so the kernel panicked on
 `1 preemption tick(s) landed in ipc_rtt_el0's timed window`. The five logs in this directory are the
 passing boots.
 
@@ -55,12 +55,13 @@ passing boots.
 
 QEMU emulates the guest on an x86_64 host, so these figures are emulator wall-clock nanoseconds,
 comparable only with other TCG runs. This directory claims nothing about another machine. It states
-no ratio between a TCG figure and seL4's 96 ns, and no claim that the matched comparison is
-measured; those wait for nifeos/nife#5589.
+no ratio between a TCG figure and seL4's 96 ns, and it makes no claim to measure the matched
+comparison; those wait for nifeos/nife#5589.
 
 ## What one system call fewer would save
 
-The number milestone 467's Revisit asks for is the recorded HVF `null_system_call`: 30 ns, with a
+The number the Revisit of milestone 467 (ReplyRecv fusion: the IPC round trip in two system calls
+instead of three) asks for is the recorded HVF `null_system_call`. That figure is 30 ns, with a
 range of 27 to 33 ns, from `nifeos/record:notes/arm-plan-under-hvf.md`, 2026-10-21, on patagonia
 under HVF. One system call fewer in each round trip would save that number; the TCG
 `null_system_call` in the table above is not that saving.
