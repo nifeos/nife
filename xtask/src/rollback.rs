@@ -411,7 +411,7 @@ fn stage_image_bytes(
             };
             match replacement {
                 Ok(chooser_replacement::Outcome::Replaced) => {
-                    eprintln!("rollback-boot: replaced the installed chooser with the new chooser")
+                    eprintln!("rollback-boot: replaced the installed chooser with the new chooser");
                 }
                 Ok(chooser_replacement::Outcome::AlreadyReadsVersion2) => eprintln!(
                     "rollback-boot: the installed chooser already reads slot header version 2"
