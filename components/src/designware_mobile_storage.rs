@@ -13,6 +13,10 @@
 //! `non_volatile_memory_express` is. He considered `designware_sd_storage` and `sd_and_emmc_storage`,
 //! then answered "`designware_mobile_storage`". Refused those two (against the crate's name).
 
+//! The unbadged endpoint serves the kernel spawn window and the `DATA_PARTITION_BADGE` endpoint
+//! serves the Moho data partition bounded by that window; no file server is wired to the SD card
+//! yet, so only the storage bench (unbadged) starts it today.
+//!
 //! # BUGS
 //!
 //! - **Only the storage bench starts it.** A bench boot on radon has read and written through it,
@@ -21,6 +25,10 @@
 //! - **One request at a time**, polled, one `CMD18` or `CMD25` per request.
 //! - **`FLUSH` asks the card for its status** and counts; an SD card at default speed has no cache
 //!   this driver turned on, so there is nothing else to flush.
+//! - No test runs the lookup or the marked endpoint of this server: the tests of the shared
+//!   functions in `block_server_window` are the only cover. The lookup runs only when the spawn
+//!   window starts at card block 0, and no starter gives such a window today, so the marked
+//!   endpoint answers `BadState` on every current boot.
 
 #![no_std]
 // Program entry points, not the crates/ library surface milestone 68 (code-quality gates: one
@@ -29,12 +37,16 @@
 #![allow(missing_docs)]
 #![no_main]
 
+use components::block_server_window::{
+    data_partition_window, window_for_badge, window_size_bytes_i64,
+};
 use designware_mobile_storage::host_controller::{HostController, RegisterWindowAndClock};
 use designware_mobile_storage::sd::{self, BusWidth, Card};
 use designware_mobile_storage::{command as c, registers};
 use driver_process_contract::designware_mobile_storage::Handoff;
 use moho_abi::block;
 use moho_abi::service_error::Code;
+use partition_window::{TABLE_BLOCKS, Window};
 use startup_page_contract::StartupWindow;
 use user_mode_runtime::mapped_window::{MappedWindow, PAGE_BYTES};
 use user_mode_runtime::{exit, receive_request, reply, send};
@@ -103,6 +115,20 @@ fn transfer() -> &'static mut [u8] {
     unsafe { mapped(&TRANSFER).as_mut_slice() }
 }
 
+/// The partition table buffer, in `.bss`.
+static mut TABLE: [u8; TABLE_BLOCKS * block::BLOCK_BYTES] = [0; TABLE_BLOCKS * block::BLOCK_BYTES];
+
+/// The partition table buffer.
+///
+/// # Safety
+/// This program has one thread and cannot be given a second, so there is no second reference.
+/// Taking the raw pointer first is what `static_mut_refs` asks for.
+fn table() -> &'static mut [u8] {
+    let p = &raw mut TABLE;
+    // SAFETY: see above.
+    unsafe { &mut *p }
+}
+
 program_coverage::program_entry!(start);
 
 fn start(arg0: u64, arg1: u64, arg2: u64) -> ! {
@@ -131,19 +157,40 @@ fn start(arg0: u64, arg1: u64, arg2: u64) -> ! {
     }
     // Read the window's first block before saying ready, `non_volatile_memory_express`'s
     // discipline: ready means a client that asks will be answered.
-    let first = transfer_blocks(&mut host, &card, &h, 0, 1, false);
+    let first = transfer_blocks(&mut host, &card, h.window, 0, 1, false);
     let report = if first >= 0 {
         caretaker_start_conventions::READY
     } else {
         STEP_FIRST_READ
     };
+    // Read the card's first sectors by PIO into the private table buffer when the spawn window
+    // covers them, so the marked endpoint can serve the Moho data partition; a read error leaves
+    // the marked endpoint refused, not the whole card served.
+    let table_bytes = TABLE_BLOCKS * block::BLOCK_BYTES;
+    let data_window: Option<Window> =
+        if h.window.first == 0 && h.window.sectors >= (table_bytes / sd::BLOCK_BYTES) as u64 {
+            let chunks = table()[..table_bytes]
+                .as_chunks_mut::<{ sd::BLOCK_BYTES }>()
+                .0;
+            match sd::read_blocks(&mut host, &card, 0, chunks) {
+                Ok(()) => data_partition_window(
+                    &table()[..],
+                    sd::BLOCK_BYTES,
+                    card.blocks().saturating_mul(sd::BLOCK_BYTES as u64),
+                    h.window,
+                ),
+                Err(_) => None,
+            }
+        } else {
+            None
+        };
     send(
         READY,
         report,
         h.window.sectors * sd::BLOCK_BYTES as u64,
         card.blocks(),
     );
-    serve(host, card, h)
+    serve(host, card, h, data_window)
 }
 
 /// Move `count` blocks from window block `block` through the transfer region. The `blk` answer:
@@ -151,15 +198,15 @@ fn start(arg0: u64, arg1: u64, arg2: u64) -> ! {
 fn transfer_blocks(
     host: &mut HostController<Page>,
     card: &Card,
-    h: &Handoff,
+    window: Window,
     block: u64,
     count: usize,
     write: bool,
 ) -> i64 {
-    let Some(lba) = h.window.translate(block, count as u64) else {
+    let Some(lba) = window.translate(block, count as u64) else {
         return Code::InvalidInput.word();
     };
-    if write && !h.window.writable {
+    if write && !window.writable {
         return Code::ReadOnlyFilesystem.word();
     }
     // The transfer region is whole pages, so whole 512-byte blocks.
@@ -178,7 +225,7 @@ fn transfer_blocks(
 }
 
 /// The serve loop: one endpoint, one wait point, forever.
-fn serve(mut host: HostController<Page>, card: Card, h: Handoff) -> ! {
+fn serve(mut host: HostController<Page>, card: Card, h: Handoff, data_window: Option<Window>) -> ! {
     let mut flushes = 0i64;
     loop {
         let req = receive_request(REQ);
@@ -192,10 +239,21 @@ fn serve(mut host: HostController<Page>, card: Card, h: Handoff) -> ! {
             reply(reply_capability, Code::InvalidInput.word() as u64, 0);
             continue;
         };
+        let window = match window_for_badge(req.badge, h.window, data_window) {
+            Ok(window) => window,
+            Err(code) => {
+                reply(reply_capability, code.word() as u64, 0);
+                continue;
+            }
+        };
         let r0 = match block::operation(w0) {
-            block::Operation::READ => transfer_blocks(&mut host, &card, &h, block, count, false),
-            block::Operation::WRITE => transfer_blocks(&mut host, &card, &h, block, count, true),
-            block::Operation::GET_SIZE_BYTES => (h.window.sectors * sd::BLOCK_BYTES as u64) as i64,
+            block::Operation::READ => {
+                transfer_blocks(&mut host, &card, window, block, count, false)
+            }
+            block::Operation::WRITE => {
+                transfer_blocks(&mut host, &card, window, block, count, true)
+            }
+            block::Operation::GET_SIZE_BYTES => window_size_bytes_i64(window),
             // An SD card's block is 512 bytes (SDHC and SDXC fix it there), the unit it writes.
             block::Operation::GET_LOGICAL_BLOCK_BYTES => sd::BLOCK_BYTES as i64,
             block::Operation::FLUSH => {
