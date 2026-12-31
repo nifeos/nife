@@ -1749,10 +1749,10 @@ for lock in locks:
 # `directory: "/x"` and the `- "/x"` items under `directories:` name watched directories, and the
 # `groups:` block names each group with its patterns, group-by and whether it sets update-types.
 with open(os.path.join(root, '.github', 'dependabot.yml')) as f:
-    text = f.read()
+    text = ''.join(line.split('#', 1)[0].rstrip() + '\n' for line in f)
 entries = []
 for block in re.split(r'(?m)^(?=  - package-ecosystem:)', text):
-    if not block.startswith('  - package-ecosystem: cargo'):
+    if not re.match(r'  - package-ecosystem:\s*"?cargo"?\n', block):
         continue
     dirs = set()
     for m in re.finditer(r'(?m)^\s*(?:directory:|-)\s*"?(/[^"\s]*)"?\s*$', block):
@@ -1850,13 +1850,13 @@ uncovered = [name for name in sorted(tagged)
              if (first_by_name(name) or {'update_types': True})['update_types']]
 if uncovered:
     for name in uncovered:
-        print(f'lint: tag-pinned crate {name} is not matched by a group with no update-types and '
-              f'group-by: dependency-name in .github/dependabot.yml', file=sys.stderr)
-    print("Add it to the `own-crates` group's patterns, which has no update-types and groups by",
+        print(f'lint: tag-pinned crate {name}: the first group-by: dependency-name group matching it in '
+              f'.github/dependabot.yml is missing or has update-types', file=sys.stderr)
+    print("Add it to the `own-crates` group's patterns, and keep `own-crates` above `cargo-major`;",
           file=sys.stderr)
-    print('dependency-name; a group with update-types refuses a git tag update and Dependabot then',
+    print('a group with update-types refuses a git tag update and Dependabot then opens one pull',
           file=sys.stderr)
-    print('opens one pull request per directory (nifeos/nife#5439).', file=sys.stderr)
+    print('request per directory (nifeos/nife#5439).', file=sys.stderr)
     sys.exit(1)
 
 print(f'update watchers: all {len(want)} committed Cargo.lock directories are in dependabot.yml')
