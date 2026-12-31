@@ -1,7 +1,7 @@
 # toolchain: nightly-2026-12-30
 # qemu: 11.1.2
 # date: 2026-12-31
-# why: call_reply_el0: new EL0 row (CALL, RECEIVE_CAPABILITY and REPLY round trip, 5000 iters); the other rows move by under 2.2% from the base commit's reading (map_new +2.163%, spawn_el0 +0.498%, map_el0 +0.473%, spawn_reap +0.036%, coremark +0.0003%, rfence_self -0.019%, ipc_rtt_el0 -0.0005%), the new bench code's effect on code generation
+# why: call_reply_el0: new EL0 row (CALL, RECEIVE_CAPABILITY and REPLY round trip, 5000 iters); this change from the base commit's reading: map_new +2.163%, spawn_el0 +0.498%, map_el0 +0.473%, spawn_reap +0.036%, rfence_self -0.019%, ipc_rtt_el0 -0.001%, coremark +0.0003%, the new bench code's effect on code generation; drift already on main at the base commit, absorbed from the old floor: map_new -2.038%, spawn_el0 +0.062%, spawn_reap -0.045%, rfence_self +0.019%, map_el0 +0.014%, ipc_rtt_el0 -0.001%, coremark -0.0003%
 # bench/baseline-riscv64.txt: deterministic icount tick counts (cargo xtask bench --save).
 # Recorded against the QEMU pinned in .qemu-version. icount counts guest instructions, so the
 # emulator version is part of what these numbers mean: script/qemu-check fails when the QEMU on
