@@ -82,5 +82,5 @@ pub fn disk_has_partition_table(
     !all_reads_succeeded || has_partition_table(table, logical_block_size_bytes)
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(target_os = "none")))]
 mod tests;
