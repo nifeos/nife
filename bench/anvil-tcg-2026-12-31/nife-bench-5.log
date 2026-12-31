@@ -1,0 +1,77 @@
+25.69 32.22 44.36 33/1990 2946237
+    Finished `release` profile [optimized] target(s) in 0.31s
+warning: unused import: `Root`
+  --> src/main.rs:45:69
+   |
+45 |     Configured, Entry, IMAGE_INDEX_COPY, Index, Miss, PATH_MAXIMUM, Root, STAND_IN_INDEX_FILE,
+   |                                                                     ^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: `jig` (bin "jig") generated 1 warning (run `cargo fix --bin "jig" -p jig` to apply 1 suggestion)
+    Finished `release` profile [optimized] target(s) in 0.58s
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/calef/projects/nifeos/nife-worktrees/5568-call-reply-el0/target/nife-farm/lib/rustlib/src/rust/library/core)
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+    Finished `release` profile [optimized] target(s) in 0.49s
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/calef/projects/nifeos/nife-worktrees/5568-call-reply-el0/target/nife-farm/lib/rustlib/src/rust/library/core), memchr v2.8.3
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 2`
+    Finished `release` profile [optimized] target(s) in 0.11s
+warning: unused dependency `designware_mobile_storage`
+   --> kernel/Cargo.toml:162:1
+    |
+162 | designware_mobile_storage = { version = "0.1.0-pre.11", git = "https://github.com/partsfoundry/designware_mobile_storage", tag = "v...
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `cargo::unused_dependencies` is set to `warn` by default
+help: consider removing the dependency on `designware_mobile_storage`
+warning: unused dependency `master_boot_record`
+   --> kernel/Cargo.toml:165:1
+    |
+165 | master_boot_record = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/master_boot_record", rev = "9ba485558990df74...
+    | ^^^^^^^^^^^^^^^^^^
+    |
+help: consider removing the dependency on `master_boot_record`
+warning: unused dependency `memory_corruption_canary_gate`
+  --> kernel/Cargo.toml:66:1
+   |
+66 | memory_corruption_canary_gate = { version = "0.1.0", path = "../crates/memory_corruption_canary_gate" }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+help: consider removing the dependency on `memory_corruption_canary_gate`
+warning: unused dependency `self_test_contract`
+  --> kernel/Cargo.toml:96:1
+   |
+96 | self_test_contract = { version = "0.1.0", path = "../crates/self_test_contract" }
+   | ^^^^^^^^^^^^^^^^^^
+   |
+help: consider removing the dependency on `self_test_contract`
+warning: unused dependency `test_times`
+  --> kernel/Cargo.toml:99:1
+   |
+99 | test_times = { version = "0.1.0", path = "../crates/test_times" }
+   | ^^^^^^^^^^
+   |
+help: consider removing the dependency on `test_times`
+warning: `kernel` (manifest) generated 5 warnings
+    Finished `release` profile [optimized] target(s) in 0.25s
+--- bench: HVF, single hart, per-core magnitudes (statistical; medians matter) ---
+  probe: map_new_preemptions 0 over 64 iters
+  probe: cycles_per_tick 16.16 (10140005 cycles over 627265 ticks at cntfrq 62500000)
+  probe: cycles_per_tick_means cycles (PMCCNTR_EL0, PMCCFILTR_EL0 0: EL0+EL1 counted, EL2 not) per tick of CNTVCT_EL0, the generic timer at CNTFRQ_EL0
+
+benchmark             ticks    iters   ticks/iter    ns/iter
+yield_switch         771525     2000          385       6172
+ipc_rtt              659573     1000          659      10553
+relay_rtt           1826902     1000         1826      29230
+call_reply           843080     1000          843      13489
+broker_rtt          1609048     1000         1609      25744
+spawn_reap           354872       64         5544      88718
+map_new               56739       64          886      14184
+coremark            3213245      256        12551     200827
+null_system_call      5575897    20000          278       4460
+ctx_switch         24909726     5000         4981      79711
+ipc_rtt_el0        46096671     5000         9219     147509
+call_reply_el0     26605165     5000         5321      85136
+sink_throughput     19008948    80000          237       3801
+map_el0              342272      500          684      10952
+spawn_el0           3760707      100        37607     601713
