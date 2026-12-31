@@ -236,6 +236,84 @@ fn a_client_held_to_a_missing_data_partition_is_refused_on_virtual_io() {
     restore_block(&disk, 0, &saved[0]);
 }
 
+/// Assert the marked endpoint reports the partition's size and blocks and refuses every request
+/// past them, leaving device blocks 255 and 512 as `patterns` wrote them.
+fn assert_marked_endpoint_holds_to_the_partition(
+    disk: &disk_service::BlankDisk,
+    patterns: [u8; 4],
+) {
+    use moho_abi::block::Operation;
+    shared_block(disk).fill(0x11);
+    assert_eq!(
+        badged_call(disk, Operation::GET_SIZE_BYTES, 1, 0),
+        1 << 20,
+        "the data partition's size is not 1 MiB"
+    );
+    assert_eq!(
+        badged_call(disk, Operation::GET_LOGICAL_BLOCK_BYTES, 1, 0),
+        512,
+        "the data partition's logical block size is not 512"
+    );
+
+    shared_block(disk).fill(0xaa);
+    assert_eq!(
+        badged_call(disk, Operation::READ, 1, 0),
+        0,
+        "badged READ 0 was refused"
+    );
+    assert!(
+        shared_block(disk).iter().all(|&b| b == patterns[1]),
+        "badged READ 0 did not return device block 256"
+    );
+
+    shared_block(disk).fill(0xaa);
+    assert_eq!(
+        badged_call(disk, Operation::READ, 1, 255),
+        0,
+        "badged READ 255 was refused"
+    );
+    assert!(
+        shared_block(disk).iter().all(|&b| b == patterns[2]),
+        "badged READ 255 did not return device block 511"
+    );
+
+    shared_block(disk).fill(0x33);
+    assert_eq!(
+        badged_call(disk, Operation::WRITE, 1, 255),
+        0,
+        "badged WRITE 255 was refused"
+    );
+    read_block(disk, 511);
+    assert!(
+        shared_block(disk).iter().all(|&b| b == 0x33),
+        "badged WRITE 255 did not land on device block 511"
+    );
+
+    for (op, count, block_number, what) in [
+        (Operation::READ, 1usize, 256u64, "READ 256"),
+        (Operation::WRITE, 1, 256, "WRITE 256"),
+        (Operation::WRITE, 2, 255, "a two-block WRITE at 255"),
+        (Operation::READ, 1, u64::MAX, "READ u64::MAX"),
+    ] {
+        assert_eq!(
+            badged_call(disk, op, count, block_number),
+            Code::InvalidInput.word(),
+            "{what} was not refused InvalidInput"
+        );
+    }
+
+    read_block(disk, 255);
+    assert!(
+        shared_block(disk).iter().all(|&b| b == patterns[0]),
+        "a refused badged write changed device block 255"
+    );
+    read_block(disk, 512);
+    assert!(
+        shared_block(disk).iter().all(|&b| b == patterns[3]),
+        "a refused badged write changed device block 512"
+    );
+}
+
 /// **A client held to the data partition reaches nothing else.** The one data partition covers
 /// logical blocks 2048..=4095, device blocks 256..=511; the client reads and writes those, and
 /// every request past them answers `Code::InvalidInput`. The unbadged connection still sees the
@@ -269,75 +347,7 @@ fn a_client_held_to_the_data_partition_reaches_nothing_else_on_virtual_io() {
         write_block(&disk, at);
     }
 
-    shared_block(&disk).fill(0x11);
-    assert_eq!(
-        badged_call(&disk, Operation::GET_SIZE_BYTES, 1, 0),
-        1 << 20,
-        "the data partition's size is not 1 MiB"
-    );
-    assert_eq!(
-        badged_call(&disk, Operation::GET_LOGICAL_BLOCK_BYTES, 1, 0),
-        512,
-        "the data partition's logical block size is not 512"
-    );
-
-    shared_block(&disk).fill(0xaa);
-    assert_eq!(
-        badged_call(&disk, Operation::READ, 1, 0),
-        0,
-        "badged READ 0 was refused"
-    );
-    assert!(
-        shared_block(&disk).iter().all(|&b| b == patterns[1]),
-        "badged READ 0 did not return device block 256"
-    );
-
-    shared_block(&disk).fill(0xaa);
-    assert_eq!(
-        badged_call(&disk, Operation::READ, 1, 255),
-        0,
-        "badged READ 255 was refused"
-    );
-    assert!(
-        shared_block(&disk).iter().all(|&b| b == patterns[2]),
-        "badged READ 255 did not return device block 511"
-    );
-
-    shared_block(&disk).fill(0x33);
-    assert_eq!(
-        badged_call(&disk, Operation::WRITE, 1, 255),
-        0,
-        "badged WRITE 255 was refused"
-    );
-    read_block(&disk, 511);
-    assert!(
-        shared_block(&disk).iter().all(|&b| b == 0x33),
-        "badged WRITE 255 did not land on device block 511"
-    );
-
-    for (op, count, block_number, what) in [
-        (Operation::READ, 1usize, 256u64, "READ 256"),
-        (Operation::WRITE, 1, 256, "WRITE 256"),
-        (Operation::WRITE, 2, 255, "a two-block WRITE at 255"),
-        (Operation::READ, 1, u64::MAX, "READ u64::MAX"),
-    ] {
-        assert_eq!(
-            badged_call(&disk, op, count, block_number),
-            Code::InvalidInput.word(),
-            "{what} was not refused InvalidInput"
-        );
-    }
-
-    read_block(&disk, 255);
-    assert!(
-        shared_block(&disk).iter().all(|&b| b == patterns[0]),
-        "a refused badged write changed device block 255"
-    );
-    read_block(&disk, 512);
-    assert!(
-        shared_block(&disk).iter().all(|&b| b == patterns[3]),
-        "a refused badged write changed device block 512"
-    );
+    assert_marked_endpoint_holds_to_the_partition(&disk, patterns);
 
     assert_eq!(
         call(&disk, Operation::GET_SIZE_BYTES, 1, 0) as u64,
