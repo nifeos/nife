@@ -48,9 +48,10 @@ pub const MAXIMUM_REGISTER_PAGES: usize = 8;
 
 /// **Word 1 of the virtio block server's readiness message**: [`BLOCK_READY_HAS_PARTITION_TABLE`]
 /// when the disk's first sectors carry a partition table signature (a master boot record
-/// signature or a guid partition table (GPT) header), so the file server may be given the
-/// endpoint badged `DATA_PARTITION_BADGE`; zero when the disk has no partition table (a raw test
-/// disk), which keeps the unbadged endpoint. Word 0 is always
+/// signature or a guid partition table (GPT) header), and also when those sectors could not be
+/// read, so the file server may be given the endpoint badged `DATA_PARTITION_BADGE` and the marked
+/// endpoint refuses a disk it cannot look up. Zero only when every read succeeded and the bytes
+/// carry no signature (a raw test disk), which keeps the unbadged endpoint. Word 0 is always
 /// `caretaker_start_conventions::READY`.
 ///
 /// Name: provisional, minted 2026-12-30 (UTC) by lane/5453-data-partition-virtio-sd.

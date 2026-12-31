@@ -370,6 +370,10 @@ pub const INSTALLER_WINDOW: u64 = 1;
 /// Name: provisional, minted 2026-10-18 (UTC) by lane/ioping-direct-io.
 pub const DISK_TREE_WINDOW: u64 = 2;
 
+/// The NVMe data plane's staging for the badge: the lookup is staged in [`PRIVATE_PAGE`] and a
+/// request stages in [`FILESYSTEM_WINDOW`].
+///
+/// Name: provisional, minted 2026-12-30 (UTC) by lane/5453-data-partition-virtio-sd.
 pub use crate::block::DATA_PARTITION_BADGE;
 
 const _: () = assert!(

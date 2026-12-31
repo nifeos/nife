@@ -34,7 +34,7 @@
 //! # BUGS
 //!
 //! - The table is read 512 bytes at a time through page 0, so a disk that refuses transfers smaller
-//!   than its 4096-byte logical block is refused on the marked endpoint, and a raw disk has no file service.
+//!   than its 4096-byte logical block is refused on the marked endpoint; a raw disk of that kind has no file service.
 //!
 //! Name: provisional. The module holds the one program's roles, so it takes the program's name
 //! (`block_driver`) and says what it holds; `virtio` stays reserved for a later library.

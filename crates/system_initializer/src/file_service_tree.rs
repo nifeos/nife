@@ -9,8 +9,8 @@
 //! On a virtio disk the driver starts in a tree of its own so the progenitor can read word 1 of
 //! its readiness message, which says whether the disk has a partition table; the file server and
 //! the clock then start in a second tree, and the file server gets the endpoint badged
-//! `DATA_PARTITION_BADGE` only when the disk has a partition table. A raw disk keeps the unbadged
-//! endpoint.
+//! `DATA_PARTITION_BADGE` only when the disk has a partition table. A raw disk whose first sectors
+//! carry no signature keeps the unbadged endpoint.
 //!
 //! # BUGS
 //!
