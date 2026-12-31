@@ -24,10 +24,9 @@ use crate::capability_object::{Object, Rights};
 use crate::sched;
 
 mod helpers;
-pub(super) use helpers::*;
 // `use super::*` also imports the kernel test support's one-argument `wait_for`; naming this one
 // explicitly shadows that glob and keeps it re-exported to the sibling modules.
-pub(super) use helpers::wait_for;
+pub(super) use helpers::{wait_for, *};
 
 /// **`RETYPE_OBJECT` of a process leaves the address space capability with the caller**, in its
 /// slot with the same rights, and the process becomes the space's holder, so a second process
