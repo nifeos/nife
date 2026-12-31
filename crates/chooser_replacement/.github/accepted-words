@@ -1,0 +1,2 @@
+chooser  the loader half that picks a boot slot and starts it
+flushable  a device whose writes can be forced to the medium

@@ -34,6 +34,8 @@ interfaces = [
     "approval_file",
     "program_asks",
     "boot_slot",
+    # The installed chooser replacement the host gate and the device updater both use (milestone 976 part 5 and milestone 1006).
+    "chooser_replacement",
     # The archive writer: the host composer and the device updater pack the same bytes (milestone 976 (an OS update through a slot), part 4).
     "initial_ramdisk_writer",
     "moho_partition_types",
