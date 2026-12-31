@@ -146,8 +146,10 @@ Decided 2026-10-25 (UTC); [notes/dependency-updates.md](https://github.com/nifeo
 practice.
 
 - [Who merges a bump](https://github.com/nifeos/record/blob/main/notes/dependency-updates.md#who-merges-a-bump)
-  is the rule. When it lets a bump merge, a maintainer session arms it in nife, since nothing there
-  disarms it when Dependabot pushes a newer version
+  is the rule. `.github/workflows/arm.yml` arms a bump that is all ours, and disarms any other at each
+  push. It withholds a kernel-linked bump of ours until its two evidence checks succeed, and does not
+  run again when they finish; a lane gets those results and arms that one. When the rule lets another
+  bump merge, a maintainer session arms it
   ([Dependency reviews](https://github.com/nifeos/agent_workflow/blob/main/skills/queue/SKILL.md#dependency-reviews)).
   Arm only on green, so it queues at once. Compare its head with the reviewed head before and after,
   as "Census pull requests" does, and disarm on a mismatch.
