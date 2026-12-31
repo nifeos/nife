@@ -328,6 +328,17 @@ fn a_client_held_to_the_data_partition_reaches_nothing_else_on_virtual_io() {
         );
     }
 
+    read_block(&disk, 255);
+    assert!(
+        shared_block(&disk).iter().all(|&b| b == patterns[0]),
+        "a refused badged write changed device block 255"
+    );
+    read_block(&disk, 512);
+    assert!(
+        shared_block(&disk).iter().all(|&b| b == patterns[3]),
+        "a refused badged write changed device block 512"
+    );
+
     assert_eq!(
         call(&disk, Operation::GET_SIZE_BYTES, 1, 0) as u64,
         whole_size,
