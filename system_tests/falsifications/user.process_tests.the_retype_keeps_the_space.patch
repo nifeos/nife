@@ -12,9 +12,9 @@ space's slot is empty after the retype.
 diff --git a/kernel/src/system_call/retype.rs b/kernel/src/system_call/retype.rs
 --- a/kernel/src/system_call/retype.rs
 +++ b/kernel/src/system_call/retype.rs
-@@ -79,6 +79,7 @@ pub(super) fn memory_region_retype_object(
-             if !space.rights().allows(Rights::WRITE) {
-                 return Err(Error::NotPermitted);
+@@ -90,7 +90,8 @@ pub(super) fn memory_region_retype_object(
+             if !sched::has_free_slot_from(floor) {
+                 return Err(Error::TableFull);
              }
              let pid = sched::create_process_from(region, name)?;
 +            let _ = sched::delete_current_capability(space_slot);

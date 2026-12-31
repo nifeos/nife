@@ -23,6 +23,14 @@ use crate::sched;
 /// 824 (a retype mints no right its budget lacks)). The root budget is `INTERFACE_RIGHTS`, so the
 /// progenitor still gets every right on what it makes.
 ///
+/// # BUGS
+///
+/// - After the early free-slot check and before `grant_from` files the process capability, another
+///   thread of the caller's process can take the last free slot at or above `floor`; the process
+///   is then made and bound to the space, unnamed, until its region is destroyed, and `grant_from`
+///   answers `TableFull`. The early check reads only occupied slots, so a retired slot at or above
+///   `floor` also passes it and reaches the same outcome.
+///
 /// Name: ratified 2026-11-11 (UTC), beside its neighbors `memory_region_retype` and
 /// `memory_region_split`. Refused `memory_region_retype_obj` (abbreviates "object").
 #[inline(never)]
@@ -78,6 +86,9 @@ pub(super) fn memory_region_retype_object(
             };
             if !space.rights().allows(Rights::WRITE) {
                 return Err(Error::NotPermitted);
+            }
+            if !sched::has_free_slot_from(floor) {
+                return Err(Error::TableFull);
             }
             let pid = sched::create_process_from(region, name)?;
             let slot = sched::grant_from(floor, budget.mint_child(Object::Process(pid)))

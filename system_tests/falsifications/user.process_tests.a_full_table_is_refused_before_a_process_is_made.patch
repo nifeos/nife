@@ -1,0 +1,25 @@
+Falsifies `system_tests::user::process_tests::a_full_table_is_refused_before_a_process_is_made`.
+
+Architecture: aarch64, riscv64, x86_64
+
+The defect, in the `PROCESS` arm of `MemoryRegion::RETYPE_OBJECT`: the arm makes the process before
+it files the process capability, so a full capability table answers `TableFull` with the process
+already made and bound to the space, an object nobody can name.
+
+Expected to fail: "a refused process retype spent a page of the region". Without the early check
+`create_process_from` spends a page before `grant_from` answers `TableFull`, and the retype with one
+slot freed then answers `WrongState`.
+
+diff --git a/kernel/src/system_call/retype.rs b/kernel/src/system_call/retype.rs
+--- a/kernel/src/system_call/retype.rs
++++ b/kernel/src/system_call/retype.rs
+@@ -87,9 +87,6 @@ pub(super) fn memory_region_retype_object(
+             if !space.rights().allows(Rights::WRITE) {
+                 return Err(Error::NotPermitted);
+             }
+-            if !sched::has_free_slot_from(floor) {
+-                return Err(Error::TableFull);
+-            }
+             let pid = sched::create_process_from(region, name)?;
+             let slot = sched::grant_from(floor, budget.mint_child(Object::Process(pid)))
+                 .map_err(|_| Error::TableFull)?;
