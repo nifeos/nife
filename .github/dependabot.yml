@@ -6,8 +6,8 @@
 # (`cooldown`; the rule is partsfoundry/crate-workflows#205, part 4). A security update never waits:
 # `cooldown` applies to version updates alone.
 # Our own workflows and actions (`partsfoundry/*`, `nifeos/*`) are exempt, and so are our own crates.
-# Cargo matches only a crate's name, so each entry's `exclude` lists by name those that its lockfiles
-# take by release tag or from crates.io. Add a crate when its pin moves to a tag; one left out only
+# Cargo matches only a crate's name, so the `exclude` list below names those that a lockfile takes
+# by release tag or from crates.io. Add a crate when its pin moves to a tag; one left out only
 # waits the 7 days. List no name that someone else holds on crates.io, such as `ext4`.
 #
 # Never close one of these pull requests to block a version, since Dependabot then stops proposing
@@ -15,12 +15,46 @@
 # nifeos/record:notes/dependency-updates.md has the whole practice, and who merges which bump.
 version: 2
 updates:
-  # --- Rust dependencies (the workspace root Cargo.toml / Cargo.lock) --------------------------
+  # --- Rust dependencies (every workspace with a committed Cargo.lock) --------------------------
+  #
+  # One cargo entry covers every committed Cargo.lock, because the workspaces share manifests: a
+  # path crate under `crates/` is a member of the root workspace and is reached by `fuzz`, `jig`,
+  # `std_exerciser` and the rest through path dependencies. Dependabot rewrites a shared manifest
+  # in every entry that reads it but only the lockfiles of that entry, so separate entries left
+  # the other lockfiles naming the old tag and `cargo metadata --locked` refused them
+  # (nifeos/nife#5439, measured 2026-12-26). One entry sends an update to every directory it
+  # affects in one pull request.
+  #
+  # `script/lint` keeps this entry complete: every committed Cargo.lock that `script/supply-chain`
+  # checks must appear here, and every crate pinned by release tag must be in `own-crates`.
+  #
+  # Two lockfiles are left out, for the same reasons `script/supply-chain` skips them, and this is
+  # not an `ignore`: no upgrade is foreclosed, because neither lockfile is ours to move.
+  #   - vendor/redoxfs carries upstream's own Cargo.lock byte for byte, and
+  #     `script/vendor-verify` fails on any change to it. `script/vendor-watch` watches those
+  #     upstreams instead.
+  #   - nifeos/record:notes/packages/container-format-measurements/fuzz is a measuring harness kept as
+  #     `Cargo.toml.in`, so nothing can parse it, and it pins exact versions because they are what
+  #     its note measured.
   - package-ecosystem: cargo
-    directory: "/"
+    directories:
+      - "/"
+      - "/c_library"
+      - "/cryptography_exerciser"
+      - "/cryptography_provider"
+      - "/fuzz"
+      - "/jig"
+      - "/mdr"
+      - "/pinned_tls_client"
+      - "/pinned_tls_exerciser"
+      - "/std_exerciser"
+      - "/tools/host_reordering_litmus"
+      - "/tools/jh7110_clock_board_check"
+      - "/tools/jh7110_entropy_board_check"
     schedule:
       interval: weekly
-    open-pull-requests-limit: 5
+    # The three entries this one replaces each allowed 5 open pull requests; 15 keeps that room.
+    open-pull-requests-limit: 15
     cooldown:
       default-days: 7
       exclude:
@@ -78,6 +112,49 @@ updates:
     # `md4`, not about `digest` and `hmac`, which are generic trait crates that legitimately evolve
     # and are pinned here only by their coupling to the other two.
     groups:
+      # Our own crates, by name. A crate of ours is pinned by release tag, and Dependabot reports
+      # the latest tag's commit SHA as its latest version; a group with `update-types` refuses such
+      # an update because the SHA is not a version, and Dependabot then opens one pull request per
+      # directory. This group has no `update-types`, and `group-by: dependency-name` makes each
+      # crate's bump one pull request across every directory that locks it (nifeos/nife#5439).
+      # It stays ahead of `cargo-major`, which also matches these crates: that group refuses a git
+      # tag update and marks the crate handled, so in the other order no pull request opens for it.
+      # `script/lint` fails when a tag-pinned crate is missing from these patterns.
+      #
+      # BUGS: no group here sets `applies-to`, so all of them cover version updates alone. How a
+      # security update to a crate in a shared manifest splits across directories has not been
+      # observed.
+      own-crates:
+        patterns:
+          - "byte_glob"
+          - "capability_table"
+          - "designware_ethernet_quality_of_service"
+          - "designware_mobile_storage"
+          - "device_tree_blob"
+          - "domain_name_stub_resolver"
+          - "e1000e_ethernet"
+          - "ethernet_link_state"
+          - "extensible_host_controller_interface"
+          - "file_allocation_table"
+          - "generational_table"
+          - "globally_unique_id_partition_table"
+          - "intrusive_queue"
+          - "jh7110_audio_output"
+          - "jh7110_clock_and_reset"
+          - "jh7110_entropy"
+          - "jh7110_pci_express"
+          - "jh7110_watchdog"
+          - "line_editor"
+          - "memory_address_kinds"
+          - "moho_abi"
+          - "network_time_protocol"
+          - "non_volatile_memory_express"
+          - "page_frames"
+          - "page_tables"
+          - "pci_configuration_space"
+          - "static_elf"
+          - "universal_serial_bus_host"
+        group-by: dependency-name
       # Ordered before the catch-all: a dependency lands in the first group it matches, and the
       # update-types are disjoint, so minor/patch bumps of these four still ride the group below.
       ntlm-crypto:
@@ -86,97 +163,15 @@ updates:
       cargo-minor-patch:
         patterns: ["*"]
         update-types: ["minor", "patch"]
-
-  # --- Rust dependencies of every other workspace with a committed Cargo.lock ------------------
-  #
-  # Each directory below is its own workspace with its own lockfile, so the root entry above never
-  # sees it. The test of §81 (a dependency stays upgradable) is "if a newer version exists, does
-  # anything here ever tell us?", and for these eleven graphs this entry is what tells us.
-  # `script/lint` keeps this list complete: every committed Cargo.lock that `script/supply-chain`
-  # checks must appear here or in the root entry, so a new workspace cannot join the tree unwatched.
-  #
-  # Two lockfiles are left out, for the same reasons `script/supply-chain` skips them, and this is
-  # not an `ignore`: no upgrade is foreclosed, because neither lockfile is ours to move.
-  #   - vendor/redoxfs carries upstream's own Cargo.lock byte for byte, and
-  #     `script/vendor-verify` fails on any change to it. `script/vendor-watch` watches those
-  #     upstreams instead.
-  #   - nifeos/record:notes/packages/container-format-measurements/fuzz is a measuring harness kept as
-  #     `Cargo.toml.in`, so nothing can parse it, and it pins exact versions because they are what
-  #     its note measured.
-  #
-  # A separate entry from the root rather than more directories on it, so that a red bump in one of
-  # these workspaces does not hold back the root workspace's weekly group, which carries the kernel.
-  - package-ecosystem: cargo
-    directories:
-      - "/c_library"
-      - "/cryptography_exerciser"
-      - "/cryptography_provider"
-      - "/jig"
-      - "/mdr"
-      - "/pinned_tls_client"
-      - "/pinned_tls_exerciser"
-      - "/std_exerciser"
-      - "/tools/host_reordering_litmus"
-      - "/tools/jh7110_entropy_board_check"
-      - "/tools/jh7110_clock_board_check"
-    schedule:
-      interval: weekly
-    open-pull-requests-limit: 5
-    cooldown:
-      default-days: 7
-      exclude:
-        - "byte_glob"
-        - "device_tree_blob"
-        - "domain_name_stub_resolver"
-        - "jh7110_clock_and_reset"
-        - "jh7110_entropy"
-        - "memory_address_kinds"
-        - "moho_abi"
-        - "static_elf"
-    commit-message:
-      prefix: "deps"
-    groups:
-      # Minor and patch bumps across all eleven workspaces, one pull request a week.
-      workspaces-minor-patch:
-        patterns: ["*"]
-        update-types: ["minor", "patch"]
       # A major bump is one pull request per dependency across every workspace that holds it,
       # rather than one per workspace. `rustls` sits in four of these graphs, and the provider
       # those four share implements its traits, so moving it one workspace at a time would be the
       # ntlm-crypto failure above in a new shape (§81 (a dependency stays upgradable) records
       # that incident).
-      workspaces-major:
+      cargo-major:
         patterns: ["*"]
         update-types: ["major"]
         group-by: dependency-name
-
-  # --- The fuzz workspace -----------------------------------------------------------------------
-  - package-ecosystem: cargo
-    directory: "/fuzz"
-    schedule:
-      interval: weekly
-    open-pull-requests-limit: 5
-    cooldown:
-      default-days: 7
-      exclude:
-        - "byte_glob"
-        - "designware_ethernet_quality_of_service"
-        - "device_tree_blob"
-        - "domain_name_stub_resolver"
-        - "ethernet_link_state"
-        - "jh7110_clock_and_reset"
-        - "jh7110_entropy"
-        - "jh7110_pci_express"
-        - "memory_address_kinds"
-        - "moho_abi"
-        - "pci_configuration_space"
-        - "static_elf"
-    commit-message:
-      prefix: "deps"
-    groups:
-      fuzz-minor-patch:
-        patterns: ["*"]
-        update-types: ["minor", "patch"]
 
   # --- GitHub Actions used by .github/workflows/ci.yml ----------------------------------------
   - package-ecosystem: github-actions
