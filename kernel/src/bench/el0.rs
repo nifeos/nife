@@ -1,5 +1,5 @@
 //! **The benchmarks measured from EL0**, through the `os_primitives_benchmarker` program: a null
-//! system call, a switch, IPC, pipe throughput, mapping and spawning.
+//! system call, a switch, IPC, the call/reply round trip, pipe throughput, mapping and spawning.
 //!
 //! Name: provisional (lane `maintainer/last-three-over-2000`, 2026-10-12 UTC), for the module and
 //! the file.
@@ -14,6 +14,8 @@ const EL_CTX_SWITCH: u64 = 2;
 const EL_IPC_SERVER: u64 = 3;
 const EL_IPC_CLIENT: u64 = 4;
 const EL_SPAWN: u64 = 6;
+const EL_CALL_REPLY_SERVER: u64 = 7;
+const EL_CALL_REPLY_CLIENT: u64 = 8;
 
 /// `arg1` for the IPC client when it holds the cycle-counter grant: it reads the counter across its
 /// timed loop and sends a second report. It must equal `IPC_CLIENT_READS_CYCLES` in
@@ -288,6 +290,70 @@ pub(super) fn ipc_rtt_el0() {
         }
     }
     collect_or_fail("ipc_rtt_el0", report, &mut watched[..1]);
+}
+
+/// Call/reply round-trip latency, measured from EL0: a server and a client that self-times a
+/// `CALL` and its `REPLY`, the service shape seL4's `Call` and `ReplyRecv` compare with (three
+/// `svc` traps per round trip: the client's `CALL`, the server's `RECEIVE_CAPABILITY` and its
+/// `REPLY`). The server is spawned first so a call meets a waiting receiver.
+///
+/// Name: provisional, minted 2026-12-31 (UTC) by lane/5568-call-reply-el0, for the function and the row.
+pub(super) fn call_reply_el0() {
+    let Some(image) = crate::trust::require_program("os_primitives_benchmarker") else {
+        println!(
+            "bench: call_reply_el0 skipped (no os_primitives_benchmarker in the initial ramdisk)"
+        );
+        return;
+    };
+    let endpoint = sched::create_rendezvous();
+    let report = sched::create_rendezvous();
+    let window = TickWindow::open("call_reply_el0");
+
+    // Both are supervised on `report`: a dead server would leave the client blocked on its call.
+    // The server never exits, so only the client is collected once the row is printed.
+    let server = sched::spawn(move || {
+        sched::supervise_current_thread(report, 0);
+        crate::user::run(
+            image,
+            crate::user::Spawn {
+                arg0: EL_CALL_REPLY_SERVER,
+                arg1: 0,
+                arg2: 0,
+                grants: &[rendezvous_capability(endpoint, Rights::READ)], // slot 0: RECEIVE requests
+                maps: &[],
+                windows: &[],
+            },
+        )
+    })
+    .expect("bench: could not spawn the call/reply server");
+
+    let client = sched::spawn(move || {
+        sched::supervise_current_thread(report, 0);
+        crate::user::run(
+            image,
+            crate::user::Spawn {
+                arg0: EL_CALL_REPLY_CLIENT,
+                arg1: 0,
+                arg2: 0,
+                grants: &[
+                    rendezvous_capability(report, Rights::WRITE), // slot 0: report the result
+                    rendezvous_capability(endpoint, Rights::WRITE), // slot 1: CALL the server
+                ],
+                maps: &[],
+                windows: &[],
+            },
+        )
+    })
+    .expect("bench: could not spawn the call/reply client");
+
+    let watched = &mut [
+        Watched::new("os_primitives_benchmarker (call/reply client)", client),
+        Watched::new("os_primitives_benchmarker (call/reply server)", server),
+    ];
+    let [ticks, iters, ..] = receive_or_fail("call_reply_el0", report, watched);
+    window.close();
+    println!("bench: call_reply_el0 {ticks} {iters}");
+    collect_or_fail("call_reply_el0", report, &mut watched[..1]);
 }
 
 /// Why the `ipc_rtt_el0` client cannot be given a cycle counter whose difference means anything,

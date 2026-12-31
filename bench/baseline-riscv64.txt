@@ -1,9 +1,7 @@
 # toolchain: nightly-2026-12-30
 # qemu: 11.1.2
-# date: 2026-12-28
-# why: nightly-2026-12-28: re-recorded from nightly-2026-12-27 because the restamp job could not carry it; compiler term on one tree (restamp A/B): relay_rtt and ipc_rtt -1.514/-1.513%, sink_throughput -0.786%, ipc_rtt_el0 -0.543%, broker_rtt and call_reply -0.514/-0.513%, spawn_el0 -0.021%, map_el0 -0.014%, the rest under 0.5%. Against the saved floor: spawn_reap +2.326%, map_new +2.165%, spawn_el0 +1.112%, sink_throughput +0.895%, call_reply and broker_rtt +0.715%, yield_switch +0.281%, ipc_rtt and relay_rtt +0.280%, ctx_switch +0.174%, ipc_rtt_el0 +0.145%, rfence_self -0.113%, map_el0 -0.081%, the rest unchanged
-# why: 2026-12-29: restamped from nightly-2026-12-28 to nightly-2026-12-29 by `cargo xtask bench --restamp`, rows unchanged; compiler term on one machine, largest: map_el0 -0.014% (bounds 0.5% per row, 2% cumulative); cumulative since the last --save: map_el0 -0.014%
-# why: 2026-12-30: restamped from nightly-2026-12-29 to nightly-2026-12-30 by `cargo xtask bench --restamp`, rows unchanged; compiler term on one machine, largest: map_el0 +0.203%, spawn_el0 -0.017% (bounds 0.5% per row, 2% cumulative); cumulative since the last --save: map_el0 +0.189%, spawn_el0 -0.017%
+# date: 2026-12-31
+# why: call_reply_el0: new EL0 row (CALL, RECEIVE_CAPABILITY and REPLY round trip, 5000 iters); the other rows move by under 2.2% from the base commit's reading (map_new +2.163%, spawn_el0 +0.498%, map_el0 +0.473%, spawn_reap +0.036%, coremark +0.0003%, rfence_self -0.019%, ipc_rtt_el0 -0.0005%), the new bench code's effect on code generation
 # bench/baseline-riscv64.txt: deterministic icount tick counts (cargo xtask bench --save).
 # Recorded against the QEMU pinned in .qemu-version. icount counts guest instructions, so the
 # emulator version is part of what these numbers mean: script/qemu-check fails when the QEMU on
@@ -21,13 +19,14 @@ ipc_rtt 14320 1000
 relay_rtt 28630 1000
 call_reply 15500 1000
 broker_rtt 30990 1000
-spawn_reap 11217 64
-map_new 1227 64
+spawn_reap 11216 64
+map_new 1228 64
 rfence_self 5309 512
 coremark 355534 256
 null_system_call 56200 20000
 ctx_switch 57500 5000
-ipc_rtt_el0 201573 5000
+ipc_rtt_el0 201571 5000
+call_reply_el0 130450 5000
 sink_throughput 78900 80000
-map_el0 7405 500
-spawn_el0 53573 100
+map_el0 7441 500
+spawn_el0 53873 100
