@@ -63,10 +63,18 @@ pub(crate) fn load(
     let found = arch::discover(table, services)?;
 
     // --- 2. The kernel, at the physical addresses its linker script chose ---
-    let kernel = place_kernel(table, services)?;
+    let kernel = place_kernel(table, services, embedded::KERNEL)?;
+    let kernel_pages = ((kernel.end - kernel.start) / PAGE) as usize;
 
     // --- 3. The userspace archive, if this build has one ---
-    let module = place_archive(services)?;
+    let module = match place_archive(services, embedded::INITIAL_RAMDISK) {
+        Ok(module) => module,
+        Err(reason) => {
+            // SAFETY: the kernel range came from `place_kernel` and is no longer used.
+            unsafe { boot_services::free_pages(services, kernel.start, kernel_pages) };
+            return Err(reason);
+        }
+    };
 
     // --- 4. This file's own bytes, so the running system can install itself ---
     //
@@ -115,7 +123,7 @@ pub(crate) fn load(
     let usb_settle_microseconds: Option<u32> = None;
 
     // --- 5. The architecture's handover, which ends in the kernel or in an error ---
-    arch::hand_over(
+    let result = arch::hand_over(
         handle,
         table,
         services,
@@ -126,7 +134,71 @@ pub(crate) fn load(
         from_slot,
         on_nvme,
         usb_settle_microseconds,
-    )
+        embedded::LOADER_DIGESTS,
+    );
+    if let Err(reason) = result {
+        if let Some((base, len)) = module {
+            let pages = len.div_ceil(PAGE) as usize;
+            // SAFETY: the archive pages came from `place_archive` and are no longer used.
+            unsafe { boot_services::free_pages(services, base, pages) };
+        }
+        // SAFETY: the kernel range came from `place_kernel` and is no longer used.
+        unsafe { boot_services::free_pages(services, kernel.start, kernel_pages) };
+        return Err(reason);
+    }
+    result
+}
+
+/// **Place and hand over a version 2 slot's kernel and archive**, with the header's two digest
+/// words. Frees the placed kernel and archive on every error path.
+///
+/// Name: provisional, minted 2026-12-30 (UTC) by lane/5442-chooser-version-2-slot.
+#[cfg(target_arch = "x86_64")]
+pub(crate) fn boot_slot_members(
+    handle: Handle,
+    table: &SystemTable,
+    services: &BootServices,
+    slot: u8,
+    kernel: &[u8],
+    archive: &[u8],
+    loader_digests: &str,
+) -> Result<(), &'static str> {
+    let found = arch::discover(table, services)?;
+    let placed = place_kernel(table, services, kernel)?;
+    let kernel_pages = ((placed.end - placed.start) / PAGE) as usize;
+    let module = match place_archive(services, archive) {
+        Ok(module) => module,
+        Err(reason) => {
+            // SAFETY: the kernel range came from `place_kernel` and is no longer used.
+            unsafe { boot_services::free_pages(services, placed.start, kernel_pages) };
+            return Err(reason);
+        }
+    };
+    let settle = usb_settle_microseconds_from_boot_file(handle, table, services);
+    let result = arch::hand_over(
+        handle,
+        table,
+        services,
+        found,
+        &placed,
+        module,
+        None,
+        Some(slot),
+        true,
+        settle,
+        loader_digests,
+    );
+    if let Err(reason) = result {
+        if let Some((base, len)) = module {
+            let pages = len.div_ceil(PAGE) as usize;
+            // SAFETY: the archive pages came from `place_archive` and are no longer used.
+            unsafe { boot_services::free_pages(services, base, pages) };
+        }
+        // SAFETY: the kernel range came from `place_kernel` and is no longer used.
+        unsafe { boot_services::free_pages(services, placed.start, kernel_pages) };
+        return Err(reason);
+    }
+    result
 }
 
 /// The firmware's configuration table as a slice.
@@ -140,22 +212,23 @@ pub(crate) fn configuration_table(table: &SystemTable) -> &[ConfigurationTable] 
 }
 
 /// **Copy the firmware's device tree below the ceiling, naming the archive in `/chosen`**, and
-/// putting the loader's two digests in `/chosen/bootargs` beside it (`embedded::LOADER_DIGESTS`,
-/// milestone 695 (the kernel trusts two digests handed to it by the loader)). aarch64 and riscv64
-/// both do this, identically. A tree with the wrong magic, or a `totalsize` past
-/// `device_tree_blob::MAXIMUM_TOTAL_SIZE_BYTES`, is refused before anything is read past its header
-/// (`uefi_loader::device_tree_from_firmware::bytes`).
+/// putting `words`, the loader's two digests (`measured_boot::loader_digests`), in
+/// `/chosen/bootargs` beside it (milestone 695 (the kernel trusts two digests handed to it by the
+/// loader)). aarch64 and riscv64 both do this, identically. A tree with the wrong magic, or a
+/// `totalsize` past `device_tree_blob::MAXIMUM_TOTAL_SIZE_BYTES`, is refused before anything is
+/// read past its header (`uefi_loader::device_tree_from_firmware::bytes`).
 #[cfg(not(target_arch = "x86_64"))]
 pub(crate) fn copy_device_tree(
     services: &BootServices,
     source: *const u8,
     module: Option<(u64, u64)>,
+    words: &str,
 ) -> Result<u64, &'static str> {
     // SAFETY: the firmware installed this table under the device-tree GUID and it outlives boot
     // services, which is `bytes`'s contract; it checks the magic and the ceiling before any slice.
     let src = unsafe { uefi_loader::device_tree_from_firmware::bytes(source) }?;
     let total = src.len();
-    let words = crate::embedded::LOADER_DIGESTS.as_bytes();
+    let words = words.as_bytes();
     let capacity = device_tree_patch::output_len_with_boot_arguments(src, words)
         .map_err(device_tree_patch::Error::reason)?;
     let pages = (capacity as u64).div_ceil(PAGE) as usize;
