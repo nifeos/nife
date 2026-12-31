@@ -6,7 +6,7 @@
 use memory_address_kinds::PhysicalMemoryAddress;
 use moho_abi::Error;
 
-use super::super::*;
+use super::*;
 use crate::capability_object::{Object, Rights};
 use crate::sched;
 use crate::system_call::invoke;

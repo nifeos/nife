@@ -788,6 +788,12 @@ mod address_wait_tests;
 #[cfg(test)]
 mod process_tests;
 
+/// **The process tests' shared helpers and program stubs**: the constants, the programs each ISA
+/// runs, and `lay_out` and `create_process` for `process_tests` and its sibling modules.
+/// Cross-ISA.
+#[cfg(test)]
+mod process_tests_helpers;
+
 /// **What a supervised member of a process leaves when it does not run to its own end**: a
 /// refused `START`, a kill by its region's reclaim and a removal by it each leave the process, its
 /// supervisor and its space as the contract states. Cross-ISA (DECISIONS §19).

@@ -19,14 +19,12 @@ use moho_abi::Error;
 use moho_abi::address_wait::{PRIVATE, WIDTH_32_BITS};
 use moho_abi::fault::{EVENT_EXIT, FAULT_RENDEZVOUS_SLOT};
 
+// `use super::*` also imports the kernel test support's one-argument `wait_for`; naming this one
+// explicitly shadows that glob and keeps it re-exported to the sibling modules.
+pub(super) use super::process_tests_helpers::{wait_for, *};
 use super::*;
 use crate::capability_object::{Object, Rights};
 use crate::sched;
-
-mod helpers;
-// `use super::*` also imports the kernel test support's one-argument `wait_for`; naming this one
-// explicitly shadows that glob and keeps it re-exported to the sibling modules.
-pub(super) use helpers::{wait_for, *};
 
 /// **`RETYPE_OBJECT` of a process leaves the address space capability with the caller**, in its
 /// slot with the same rights, and the process becomes the space's holder, so a second process
