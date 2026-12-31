@@ -69,7 +69,8 @@ pub(super) fn memory_region_retype_object(
                 .map_err(|_| Error::TableFull)?;
             Ok(slot as i64)
         }
-        // `space_slot` needs `WRITE` on the space and is consumed, as `CONFIGURE` consumes one.
+        // `space_slot` needs `WRITE` on the space; the capability stays with the caller, and the
+        // process becomes the space's holder.
         moho_abi::object_type::PROCESS => {
             let space = sched::current_capability(space_slot).map_err(|_| Error::NoSuchSlot)?;
             let crate::capability_object::Object::AddressSpace(name) = *space.object() else {
@@ -79,7 +80,6 @@ pub(super) fn memory_region_retype_object(
                 return Err(Error::NotPermitted);
             }
             let pid = sched::create_process_from(region, name)?;
-            let _ = sched::delete_current_capability(space_slot);
             let slot = sched::grant_from(floor, budget.mint_child(Object::Process(pid)))
                 .map_err(|_| Error::TableFull)?;
             Ok(slot as i64)

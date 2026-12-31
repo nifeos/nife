@@ -202,7 +202,8 @@ pub(super) fn lay_out(region: u64, programs: &[&[u32]]) -> (u64, u64) {
 /// **A process around `space`, through the real `RETYPE_OBJECT`.** Returns `(capability slot, id)`.
 /// Retyped from the root budget's rights, as the progenitor's are, because the process carries its
 /// budget's rights (milestone 824 (a retype mints no right its budget lacks)) and the joins below
-/// need `BIND`.
+/// need `BIND`. The retype keeps the caller's space capability; this helper asserts it and deletes
+/// that copy before returning, so no caller leaks a slot.
 pub(super) fn create_process(region: u64, space: u64) -> (u64, sched::ProcessId) {
     let untyped = sched::grant(crate::capability_object::memory_region_lending_capability(
         region,
@@ -221,20 +222,77 @@ pub(super) fn create_process(region: u64, space: u64) -> (u64, sched::ProcessId)
         0,
     )
     .expect("RETYPE_OBJECT refused the process") as u64;
-    // The freed slot is the first free one, so the process capability may land in it; what must
-    // not be there any more is the space.
     assert!(
-        !matches!(
-            sched::current_capability(given).map(|c| *c.object()),
-            Ok(Object::AddressSpace(_))
+        matches!(
+            sched::current_capability(given).map(|c| (*c.object(), c.rights())),
+            Ok((Object::AddressSpace(name), rights)) if name == space && rights == Rights::WRITE
         ),
-        "the address-space capability a process was created with was not consumed",
+        "the retype did not leave the address-space capability with the caller",
     );
+    let _ = sched::delete_current_capability(given);
     let _ = sched::delete_current_capability(untyped);
     let Ok(Object::Process(pid)) = sched::current_capability(slot).map(|c| *c.object()) else {
         panic!("RETYPE_OBJECT of a process did not hand back a process capability");
     };
     (slot, pid)
+}
+
+/// **`RETYPE_OBJECT` of a process leaves the address space capability with the caller**, in its
+/// slot with the same rights, and the process becomes the space's holder, so a second process
+/// around the same space is refused `WrongState`.
+///
+/// Falsification: replayable `system_tests/falsifications/user.process_tests.the_retype_keeps_the_space.patch`
+#[test_case]
+fn the_retype_keeps_the_space() {
+    let region = crate::memory_region::create(32).expect("no region");
+    let (space, _) = lay_out(region, &[SPINNER]);
+    let untyped = sched::grant(crate::capability_object::memory_region_root_capability(
+        region,
+    ))
+    .expect("grant");
+    let given = sched::grant(crate::capability_object::address_space_capability(
+        space,
+        Rights::WRITE,
+    ))
+    .expect("grant");
+    let floor = (given & crate::capability_object::KEY_INDEX_MASK) + 4;
+    let process = call(
+        untyped,
+        moho_abi::memory_region::RETYPE_OBJECT,
+        moho_abi::object_type::PROCESS,
+        given,
+        floor,
+    )
+    .expect("RETYPE_OBJECT refused the process") as u64;
+    assert!(
+        matches!(
+            sched::current_capability(process).map(|c| *c.object()),
+            Ok(Object::Process(_))
+        ),
+        "the retype did not hand back a process capability",
+    );
+    assert!(
+        matches!(
+            sched::current_capability(given).map(|c| (*c.object(), c.rights())),
+            Ok((Object::AddressSpace(name), rights)) if name == space && rights == Rights::WRITE
+        ),
+        "the retype did not leave the address-space capability with the caller",
+    );
+    assert_eq!(
+        call(
+            untyped,
+            moho_abi::memory_region::RETYPE_OBJECT,
+            moho_abi::object_type::PROCESS,
+            given,
+            floor,
+        ),
+        Err(Error::WrongState),
+        "a second process took a space another already holds",
+    );
+    for slot in [process, given, untyped] {
+        let _ = sched::delete_current_capability(slot);
+    }
+    sched::reclaim_region(region).expect("the region did not come back");
 }
 
 /// **An embryo from `region`, joined to the process in `process_slot` through the real
