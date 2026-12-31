@@ -13,7 +13,7 @@ Expected to fail: "a process was accepted after consuming the space it named". T
 the space's slot, as a retype that consumed the space would, and the oracle takes the fill as
 lawful.
 
-Replayed red on aarch64, riscv64 and x86_64 on 2026-12-31 (UTC).
+Re-cut for the space kept, 2026-12-31 (UTC); its replay on all three legs is still to run.
 
 diff --git a/system_tests/src/user/confined_fuzzer_tests.rs b/system_tests/src/user/confined_fuzzer_tests.rs
 --- a/system_tests/src/user/confined_fuzzer_tests.rs
