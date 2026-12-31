@@ -784,7 +784,10 @@ pub fn ensure_reads_version_2<D: FlushableSectorDevice>(
     if u32::try_from(new_chooser.len()).is_err() {
         return Err(Error::NewChooserTooLarge);
     }
-    prepare_second(device, new_chooser)?;
+    if let Err(error) = prepare_second(device, new_chooser) {
+        let _ = remove_second_and_flush(device);
+        return Err(error);
+    }
     let wanted = measured_boot::sha256(new_chooser);
     let second_digest = file_digest(device, SECOND_PATH)?;
     if second_digest != wanted {

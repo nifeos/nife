@@ -277,12 +277,22 @@ fn a_volume_without_the_chooser_is_refused() {
 fn a_new_chooser_larger_than_the_volume_is_refused_and_leaves_the_old_chooser() {
     let old = old_chooser();
     let mut device = fresh_volume(&old);
+    let before_free = {
+        let mut volume = Volume::open(&mut device).expect("opens");
+        volume.count_free_clusters().expect("counts")
+    };
     let line = CHOOSER_VERSION_2_LINE.as_bytes();
     let mut big = vec![b'x'; 9 * 1024 * 1024];
     big[..line.len()].copy_from_slice(line);
     let error = ensure_reads_version_2(&mut device, &big).expect_err("refuses");
     assert!(matches!(error, Error::Write(WriteError::VolumeFull)));
     assert_eq!(read_chooser(&mut device).expect("reads"), old);
+    assert!(!lookup_exists(&mut device, SECOND_PATH));
+    let after_free = {
+        let mut volume = Volume::open(&mut device).expect("opens");
+        volume.count_free_clusters().expect("counts")
+    };
+    assert_eq!(after_free, before_free);
 }
 
 #[test]
