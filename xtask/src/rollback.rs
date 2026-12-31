@@ -59,7 +59,7 @@
 //! - The tables it reads are not checked against the image's size (`check_disk_size`).
 
 use std::io::{Read, Seek, SeekFrom, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use boot_slot::{SlotHeader, State};
 use globally_unique_id_partition_table as gpt;
@@ -85,6 +85,17 @@ pub(crate) const TRIAL_PRIORITY: u8 = 3;
 /// see `BUGS`.
 pub(crate) const TRIAL_TRIES: u8 = 1;
 
+/// **What a gate stages into slot 1**: a version 1 image file, or a version 2 slot's three files.
+#[derive(Clone)]
+pub(crate) enum UpgradeImage {
+    VersionOne(PathBuf),
+    VersionTwo {
+        kernel: PathBuf,
+        archive: PathBuf,
+        manifest: PathBuf,
+    },
+}
+
 /// **The gate.** `true` only if the machine went back to slot 0 on its own.
 pub(crate) fn rollback_boot() -> bool {
     if !install::prepare() {
@@ -96,7 +107,7 @@ pub(crate) fn rollback_boot() -> bool {
 
     let disk = install::install_disk_path();
     let boot_file = install::install_esp_dir().join("EFI/BOOT/BOOTX64.EFI");
-    if !stage_an_upgrade(&disk, &boot_file) {
+    if !stage_an_upgrade(&disk, &UpgradeImage::VersionOne(boot_file)) {
         return false;
     }
 
@@ -172,14 +183,7 @@ pub(crate) fn rollback_boot() -> bool {
 ///
 /// The bytes and the bits both go through the same crates the installer uses, so this is the real
 /// format and not a second spelling of it.
-pub(crate) fn stage_an_upgrade(disk: &Path, boot_file: &Path) -> bool {
-    let image = match std::fs::read(boot_file) {
-        Ok(bytes) => bytes,
-        Err(e) => {
-            eprintln!("rollback-boot: could not read {}: {e}", boot_file.display());
-            return false;
-        }
-    };
+pub(crate) fn stage_an_upgrade(disk: &Path, image: &UpgradeImage) -> bool {
     let Ok(mut file) = std::fs::OpenOptions::new()
         .read(true)
         .write(true)
@@ -211,7 +215,15 @@ pub(crate) fn stage_an_upgrade(disk: &Path, boot_file: &Path) -> bool {
         );
         return false;
     };
-    if !write_slot_image(&mut file, parts[second].first_logical_block_address, &image) {
+    let partition_size_bytes =
+        (parts[second].last_logical_block_address - parts[second].first_logical_block_address + 1)
+            * LBA;
+    if !stage_image_bytes(
+        &mut file,
+        parts[second].first_logical_block_address,
+        image,
+        partition_size_bytes,
+    ) {
         return false;
     }
 
@@ -231,16 +243,156 @@ pub(crate) fn stage_an_upgrade(disk: &Path, boot_file: &Path) -> bool {
     }
 
     eprintln!();
-    eprintln!(
-        "rollback-boot: slot 1 written from {}, on trial",
-        boot_file.display()
-    );
+    match image {
+        UpgradeImage::VersionOne(boot_file) => eprintln!(
+            "rollback-boot: slot 1 written from {}, on trial",
+            boot_file.display()
+        ),
+        UpgradeImage::VersionTwo {
+            kernel,
+            archive,
+            manifest,
+        } => eprintln!(
+            "rollback-boot: slot 1 written as version 2 from {}, {}, {}, on trial",
+            kernel.display(),
+            archive.display(),
+            manifest.display()
+        ),
+    }
     eprintln!(
         "               priority {TRIAL_PRIORITY}, {TRIAL_TRIES} try; slot 0 stays at priority \
          {}, confirmed",
         State::installed().priority
     );
     true
+}
+
+/// Write `image` into the slot at `first_logical_block_address`, refusing before any write when
+/// the files or the version 2 layout are refused.
+fn stage_image_bytes(
+    file: &mut std::fs::File,
+    first_logical_block_address: u64,
+    image: &UpgradeImage,
+    partition_size_bytes: u64,
+) -> bool {
+    match image {
+        UpgradeImage::VersionOne(boot_file) => {
+            let Some(bytes) = read_upgrade_file(boot_file) else {
+                return false;
+            };
+            write_slot_image(file, first_logical_block_address, &bytes)
+        }
+        UpgradeImage::VersionTwo {
+            kernel,
+            archive,
+            manifest,
+        } => {
+            let Some(kernel) = read_upgrade_file(kernel) else {
+                return false;
+            };
+            let Some(archive) = read_upgrade_file(archive) else {
+                return false;
+            };
+            let Some(manifest) = read_upgrade_file(manifest) else {
+                return false;
+            };
+            let bytes =
+                match version_two_slot_bytes(&kernel, &archive, &manifest, partition_size_bytes) {
+                    Ok(bytes) => bytes,
+                    Err(complaint) => {
+                        eprintln!("rollback-boot: {complaint}");
+                        return false;
+                    }
+                };
+            write_slot_bytes(file, first_logical_block_address, &bytes)
+        }
+    }
+}
+
+/// Read one upgrade file, saying why when it cannot be read.
+fn read_upgrade_file(path: &Path) -> Option<Vec<u8>> {
+    match std::fs::read(path) {
+        Ok(bytes) => Some(bytes),
+        Err(e) => {
+            eprintln!("rollback-boot: could not read {}: {e}", path.display());
+            None
+        }
+    }
+}
+
+/// **The version 2 slot bytes for three files**: the 4096-byte header block, then each member at
+/// its aligned offset with zero padding, no longer than `partition_size_bytes`.
+fn version_two_slot_bytes(
+    kernel: &[u8],
+    archive: &[u8],
+    manifest: &[u8],
+    partition_size_bytes: u64,
+) -> Result<Vec<u8>, String> {
+    let words = crate::measure::loader_digest_words(archive)
+        .ok_or("the archive carries no progenitor or no program measurements table")?;
+    let digests = measured_boot::loader_digests::parse(&words)
+        .map_err(|refusal| format!("the archive's loader digests do not parse: {refusal:?}"))?;
+    let contents: [&[u8]; 3] = [kernel, archive, manifest];
+    let mut members = [boot_slot::members::Member {
+        tag: boot_slot::members::MemberTag::Kernel,
+        offset: 0,
+        length: 0,
+        digest: [0; 32],
+    }; boot_slot::members::MEMBER_COUNT];
+    let mut next = boot_slot::SLOT_IMAGE_OFFSET;
+    for (i, (tag, bytes)) in boot_slot::members::MemberTag::ALL
+        .into_iter()
+        .zip(contents)
+        .enumerate()
+    {
+        if bytes.is_empty() {
+            return Err(format!("the {tag:?} member is empty"));
+        }
+        let length = bytes.len() as u64;
+        let end = next
+            .checked_add(length)
+            .ok_or_else(|| format!("the {tag:?} member's end overflows"))?;
+        if end > partition_size_bytes {
+            return Err(format!(
+                "the {tag:?} member ends at {end} bytes, past the {partition_size_bytes}-byte \
+                 partition"
+            ));
+        }
+        members[i] = boot_slot::members::Member {
+            tag,
+            offset: next,
+            length,
+            digest: measured_boot::sha256(bytes),
+        };
+        next = end
+            .checked_add(boot_slot::SLOT_IMAGE_OFFSET - 1)
+            .ok_or_else(|| format!("the {tag:?} member's offset overflows"))?
+            / boot_slot::SLOT_IMAGE_OFFSET
+            * boot_slot::SLOT_IMAGE_OFFSET;
+    }
+    let header = boot_slot::members::MemberHeader {
+        members,
+        progenitor: digests.progenitor,
+        base: digests.base,
+    };
+    let mut block = [0u8; boot_slot::SLOT_IMAGE_OFFSET as usize];
+    header
+        .encode(&mut block, partition_size_bytes)
+        .map_err(|refusal| refusal.phrase().to_string())?;
+    let end = members[2]
+        .offset
+        .checked_add(members[2].length)
+        .ok_or_else(|| "the last member's end overflows".to_string())?;
+    let total =
+        usize::try_from(end).map_err(|_| "the slot is too large for this host".to_string())?;
+    let mut slot = vec![0u8; total];
+    slot[..block.len()].copy_from_slice(&block);
+    for (member, bytes) in members.iter().zip(contents) {
+        let at = usize::try_from(member.offset)
+            .map_err(|_| "a member offset is too large for this host".to_string())?;
+        slot[at..at + bytes.len()].copy_from_slice(bytes);
+    }
+    Ok(slot)
 }
 
 /// **The installed disk's table, its entries, and which of them are boot slots**, from the head of
@@ -286,6 +438,22 @@ fn write_slot_image(
         .seek(SeekFrom::Start(first_logical_block_address * LBA))
         .and_then(|_| file.write_all(&header))
         .and_then(|()| file.write_all(image));
+    if let Err(e) = written {
+        eprintln!("rollback-boot: could not write slot 1: {e}");
+        return false;
+    }
+    true
+}
+
+/// **Write raw slot bytes at `first_logical_block_address`**, which already carry their header.
+fn write_slot_bytes(
+    file: &mut std::fs::File,
+    first_logical_block_address: u64,
+    bytes: &[u8],
+) -> bool {
+    let written = file
+        .seek(SeekFrom::Start(first_logical_block_address * LBA))
+        .and_then(|_| file.write_all(bytes));
     if let Err(e) = written {
         eprintln!("rollback-boot: could not write slot 1: {e}");
         return false;
@@ -404,4 +572,87 @@ pub(crate) fn read_table(disk: &Path, out: &mut [u8; PRIMARY_BYTES]) -> bool {
         return false;
     }
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use boot_slot::members::{MemberTag, ParsedHeader};
+
+    use super::*;
+
+    const PARTITION: u64 = 64 << 20;
+
+    fn pack(files: &[(&str, &[u8])]) -> Vec<u8> {
+        let mut image = vec![0u8; nifefs::image_size(files)];
+        nifefs::write_image(files, &mut image).expect("packs");
+        image
+    }
+
+    fn archive() -> Vec<u8> {
+        pack(&[
+            (measured_boot::PROGENITOR, b"a progenitor"),
+            (measured_boot::PROGRAM_MEASUREMENTS, b"swish sha256:..."),
+        ])
+    }
+
+    #[test]
+    fn a_version_two_slot_parses_and_its_members_hash_to_their_digests() {
+        let kernel = b"the kernel bytes";
+        let archive = archive();
+        let manifest = b"progenitor: progenitor\n";
+        let slot = version_two_slot_bytes(kernel, &archive, manifest, PARTITION).expect("builds");
+        let ParsedHeader::Two(header) =
+            boot_slot::members::parse(&slot[..4096], PARTITION).expect("parses")
+        else {
+            panic!("expected a version 2 header");
+        };
+        let want_tags = [MemberTag::Kernel, MemberTag::Archive, MemberTag::Manifest];
+        let want_bytes: [&[u8]; 3] = [kernel, &archive, manifest];
+        let mut expected_offset = boot_slot::SLOT_IMAGE_OFFSET;
+        for (i, (m, want)) in header.members.iter().zip(want_bytes).enumerate() {
+            assert_eq!(m.tag, want_tags[i]);
+            assert_eq!(m.offset, expected_offset);
+            assert_eq!(m.offset % boot_slot::SLOT_IMAGE_OFFSET, 0);
+            assert_eq!(m.length, want.len() as u64);
+            let at = m.offset as usize;
+            let member = &slot[at..at + want.len()];
+            assert_eq!(measured_boot::sha256(member), m.digest);
+            expected_offset = (m.offset + m.length).div_ceil(4096) * 4096;
+        }
+        let words = crate::measure::loader_digest_words(&archive).expect("both entries");
+        let want = measured_boot::loader_digests::parse(&words).expect("parses");
+        assert_eq!(header.progenitor, want.progenitor);
+        assert_eq!(header.base, want.base);
+    }
+
+    #[test]
+    fn flipping_one_member_byte_breaks_its_digest() {
+        let kernel = b"the kernel bytes";
+        let archive = archive();
+        let manifest = b"manifest";
+        let slot = version_two_slot_bytes(kernel, &archive, manifest, PARTITION).expect("builds");
+        let ParsedHeader::Two(header) =
+            boot_slot::members::parse(&slot[..4096], PARTITION).expect("parses")
+        else {
+            panic!("expected a version 2 header");
+        };
+        let member = header.members[0];
+        let at = member.offset as usize;
+        let mut bytes = slot[at..at + member.length as usize].to_vec();
+        bytes[0] ^= 0x01;
+        assert_ne!(measured_boot::sha256(&bytes), member.digest);
+    }
+
+    #[test]
+    fn a_member_that_does_not_fit_or_an_archive_missing_an_entry_is_refused() {
+        let kernel = b"the kernel bytes";
+        let archive = archive();
+        let manifest = b"manifest";
+        // The archive ends past a partition that holds only the header and the kernel.
+        assert!(version_two_slot_bytes(kernel, &archive, manifest, 4096 + 16).is_err());
+        let no_table = pack(&[(measured_boot::PROGENITOR, b"a progenitor")]);
+        assert!(version_two_slot_bytes(kernel, &no_table, manifest, PARTITION).is_err());
+        let no_progenitor = pack(&[(measured_boot::PROGRAM_MEASUREMENTS, b"swish sha256:...")]);
+        assert!(version_two_slot_bytes(kernel, &no_progenitor, manifest, PARTITION).is_err());
+    }
 }

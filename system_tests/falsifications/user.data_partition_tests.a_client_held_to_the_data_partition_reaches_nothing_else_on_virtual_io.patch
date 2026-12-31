@@ -1,0 +1,24 @@
+Falsifies `system_tests::user::data_partition_tests::a_client_held_to_the_data_partition_reaches_nothing_else_on_virtual_io`.
+
+Architecture: aarch64, riscv64, x86_64
+
+The defect: `window_for_badge` ignores the data window for `DATA_PARTITION_BADGE` and answers the
+whole bound, so a marked client sees the whole disk's size and reaches every block.
+
+The test needs the blank-disk fixture attached, which `cargo xtask test --test data_partition_tests`
+does on every test leg, so this replays with no extra setup.
+
+Expected to fail: "the data partition's size is not 1 MiB", the first badged GET_SIZE_BYTES.
+
+diff --git a/components/src/block_server_window.rs b/components/src/block_server_window.rs
+--- a/components/src/block_server_window.rs
++++ b/components/src/block_server_window.rs
+@@ -22,7 +22,7 @@ pub fn window_for_badge(
+     if badge == 0 {
+         Ok(bound)
+     } else if badge == DATA_PARTITION_BADGE {
+-        data_window.ok_or(Code::BadState)
++        Ok(bound)
+     } else {
+         Err(Code::InvalidInput)
+     }

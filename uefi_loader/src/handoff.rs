@@ -30,9 +30,9 @@
 //!   command line: aarch64 and riscv64 hand the kernel a device tree, whose `/chosen/bootargs`
 //!   carries the loader digests and no settle word. A bench that needs a rung on those
 //!   architectures waits on the device-tree path gaining the word (a scope gap under §19
-//!   (architectural parity is a tenet)). An image a chooser started has no device handle, so it
-//!   reads no settle file either; both gaps fail toward the kernel default, never toward a wrong
-//!   rung.
+//!   (architectural parity is a tenet)). A version 2 slot boot reads the settle file from the EFI
+//!   system partition through the chooser, and a version 1 slot image started by the chooser reads
+//!   none. Each gap fails toward the kernel default, never toward a wrong rung.
 
 /// `hvm_start_info`, version 1: the size this loader always writes.
 pub const START_INFO_LEN: usize = 56;
@@ -275,11 +275,12 @@ pub fn encode_settle_microseconds(value: u32, out: &mut [u8]) -> usize {
 /// `boot_slot::medium::NVME` when this boot came from the NVMe disk; `SCREEN_HOLD` under the
 /// `screen_hold` feature; [`SETTLE_TOKEN`] and a decimal number, **only** when the boot volume
 /// carried a settle file naming one (`settle_microseconds`, parsed by
-/// [`parse_settle_microseconds`]); and `loader_digests`, the two digest words the build embedded
-/// beside the archive (`measured_boot::loader_digests`, milestone 695 (the kernel trusts two
-/// digests handed to it by the loader)), empty with no archive. Written here so a host test reads
-/// it back with the kernel's own parsers; nifeos/record:notes/x86-uefi-boot/loader-design.md has
-/// each word's contract.
+/// [`parse_settle_microseconds`]); and `loader_digests`, the two digest words from
+/// `embedded::LOADER_DIGESTS` on an embedded boot and from the version 2 header on a slot boot
+/// (`measured_boot::loader_digests`, milestone 695 (the kernel trusts two digests handed to it by
+/// the loader)), empty with no archive. Written here so a host test reads it back with the
+/// kernel's own parsers; nifeos/record:notes/x86-uefi-boot/loader-design.md has each word's
+/// contract.
 ///
 /// # Panics
 /// If `out` is shorter than [`CMDLINE_LEN`], or `loader_digests` is longer than the two words.
@@ -355,6 +356,68 @@ pub fn cmdline(
     }
     out[n] = 0;
     n
+}
+
+/// **The two digest words for a version 2 slot's header**, encoded into `out`: the progenitor
+/// digest and the base digest the chooser copies to the command line. Returns 0 when `out` is
+/// shorter than `measured_boot::loader_digests::MAXIMUM_BYTES`. It computes no digest.
+///
+/// # Examples
+///
+/// ```
+/// use boot_slot::members::{Member, MemberHeader, MemberTag};
+/// use uefi_loader::handoff::slot_digest_words;
+///
+/// let header = MemberHeader {
+///     members: MemberTag::ALL.map(|tag| Member {
+///         tag,
+///         offset: 4096,
+///         length: 1,
+///         digest: [0; 32],
+///     }),
+///     progenitor: [1; 32],
+///     base: [2; 32],
+/// };
+/// let mut out = [0u8; measured_boot::loader_digests::MAXIMUM_BYTES];
+/// let n = slot_digest_words(&header, &mut out);
+/// let words = core::str::from_utf8(&out[..n]).unwrap();
+/// let parsed = measured_boot::loader_digests::parse(words).unwrap();
+/// assert_eq!(parsed.progenitor, [1; 32]);
+/// assert_eq!(parsed.base, [2; 32]);
+/// ```
+///
+/// Name: provisional, minted 2026-12-30 (UTC) by lane/5442-chooser-version-2-slot.
+pub fn slot_digest_words(header: &boot_slot::members::MemberHeader, out: &mut [u8]) -> usize {
+    let digests = measured_boot::loader_digests::LoaderDigests {
+        progenitor: header.progenitor,
+        base: header.base,
+    };
+    measured_boot::loader_digests::encode(&digests, out)
+}
+
+/// **Do `bytes` hash to the member's digest?** True only when `measured_boot::sha256(bytes)`
+/// equals `member.digest`.
+///
+/// # Examples
+///
+/// ```
+/// use boot_slot::members::{Member, MemberTag};
+/// use uefi_loader::handoff::slot_member_matches;
+///
+/// let bytes = b"a member";
+/// let member = Member {
+///     tag: MemberTag::Kernel,
+///     offset: 4096,
+///     length: bytes.len() as u64,
+///     digest: measured_boot::sha256(bytes),
+/// };
+/// assert!(slot_member_matches(&member, bytes));
+/// assert!(!slot_member_matches(&member, b"a membeR"));
+/// ```
+///
+/// Name: provisional, minted 2026-12-30 (UTC) by lane/5442-chooser-version-2-slot.
+pub fn slot_member_matches(member: &boot_slot::members::Member, bytes: &[u8]) -> bool {
+    measured_boot::sha256(bytes) == member.digest
 }
 
 /// The space between two words of the command line: written at `n` when a word precedes it, and
@@ -889,5 +952,51 @@ mod tests {
     fn a_memory_type_this_loader_has_never_heard_of_is_not_ram() {
         assert_eq!(e820_kind(0xdead_beef), E820_RESERVED);
         assert_eq!(e820_kind(u32::MAX), E820_RESERVED);
+    }
+
+    #[test]
+    fn slot_digest_words_round_trip_through_the_kernels_parser() {
+        let header = boot_slot::members::MemberHeader {
+            members: boot_slot::members::MemberTag::ALL.map(|tag| boot_slot::members::Member {
+                tag,
+                offset: 4096,
+                length: 1,
+                digest: [0; 32],
+            }),
+            progenitor: measured_boot::sha256(b"progenitor"),
+            base: measured_boot::sha256(b"program_measurements"),
+        };
+        let mut out = [0u8; measured_boot::loader_digests::MAXIMUM_BYTES];
+        let n = slot_digest_words(&header, &mut out);
+        assert_eq!(n, measured_boot::loader_digests::MAXIMUM_BYTES);
+        let words = core::str::from_utf8(&out[..n]).expect("ASCII");
+        let parsed = measured_boot::loader_digests::parse(words).expect("the words parse");
+        assert_eq!(parsed.progenitor, header.progenitor);
+        assert_eq!(parsed.base, header.base);
+
+        let mut short = [0xAAu8; measured_boot::loader_digests::MAXIMUM_BYTES - 1];
+        assert_eq!(slot_digest_words(&header, &mut short), 0);
+        assert!(
+            short.iter().all(|b| *b == 0xAA),
+            "a short buffer is untouched"
+        );
+    }
+
+    #[test]
+    fn a_member_matches_only_its_own_bytes() {
+        let bytes = b"the kernel's bytes";
+        let member = boot_slot::members::Member {
+            tag: boot_slot::members::MemberTag::Kernel,
+            offset: 4096,
+            length: bytes.len() as u64,
+            digest: measured_boot::sha256(bytes),
+        };
+        assert!(slot_member_matches(&member, bytes));
+        let mut flipped = bytes.to_vec();
+        flipped[0] ^= 0x01;
+        assert!(!slot_member_matches(&member, &flipped));
+        let mut other = member;
+        other.digest = measured_boot::sha256(b"another file");
+        assert!(!slot_member_matches(&other, bytes));
     }
 }

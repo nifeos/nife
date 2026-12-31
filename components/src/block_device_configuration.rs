@@ -79,13 +79,3 @@ pub(crate) fn logical_block_size_bytes(reported: Option<u32>) -> i64 {
         Some(_) => Code::InvalidInput.word(), // EINVAL
     }
 }
-
-/// The disk's size in bytes (sectors * 512), for `block::Operation::GET_SIZE_BYTES`. RedoxFS asks for this once, at open,
-/// to size its allocator; the value is the whole extent the image lives in. A capacity too large to
-/// state in a non-negative `i64` answers `i64::MAX` rather than overflow or turn negative, which a
-/// client would read as an error.
-pub(crate) fn disk_size_bytes(capacity_sectors: u64) -> i64 {
-    capacity_sectors
-        .saturating_mul(SECTOR_BYTES)
-        .min(i64::MAX as u64) as i64
-}

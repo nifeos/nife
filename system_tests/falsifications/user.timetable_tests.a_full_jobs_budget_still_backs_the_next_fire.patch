@@ -1,0 +1,34 @@
+Falsifies `system_tests::user::timetable_tests::a_full_jobs_budget_still_backs_the_next_fire`.
+
+Architecture: aarch64, riscv64, x86_64
+
+The defect is `fire_row` collecting one child and retrying once, so the region it frees lies
+under a live sibling and the retry is refused.
+
+Expected to fail: "the timetable said instead: timetable: the budget cannot back one instance".
+Confirmed red on 2026-12-31 (UTC) on aarch64, riscv64 and x86_64 with `script/test --arch <arch>
+--no-host --test a_full_jobs_budget_still_backs_the_next_fire`.
+
+diff --git a/components/src/timetable.rs b/components/src/timetable.rs
+--- a/components/src/timetable.rs
++++ b/components/src/timetable.rs
+@@ -364,7 +364,7 @@
+         // region is reused at once, so waiting for all of them would let one long job stop every
+         // other line. A failure with nothing outstanding is wiring.
+         let clock = self.holds_clock && e.manifest.clock;
+-        while !fire(elf, e.program_argument, self.held.report, clock) {
++        if !fire(elf, e.program_argument, self.held.report, clock) {
+             if self.outstanding == 0 {
+                 // Nothing is out to wait for.
+                 say(b"timetable: the budget cannot back one instance\n");
+@@ -372,6 +372,10 @@
+             }
+             collect(&mut self.exits, &mut self.faults);
+             self.outstanding -= 1;
++            if !fire(elf, e.program_argument, self.held.report, clock) {
++                say(b"timetable: the budget cannot back one instance\n");
++                done(E_BUDGET)
++            }
+         }
+         self.outstanding += 1;
+         self.fired += 1;

@@ -955,6 +955,7 @@ name = "line_editor_component"
 version = "0.1.0"
 dependencies = [
  "capability_plan",
+ "line_editor_component",
 ]
 
 [[package]]
@@ -981,6 +982,7 @@ name = "login_contract"
 version = "0.1.0"
 dependencies = [
  "credential_contract",
+ "login_contract",
  "moho_abi",
 ]
 

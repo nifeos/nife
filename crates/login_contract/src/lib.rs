@@ -457,11 +457,24 @@ pub mod durable {
     pub const USER_TIMETABLE_KEEPER_REGION_PAGES: u64 = 192 + 2 * 64;
     /// **What a durable `user_timetable_keeper` builds its timetable from**: the timetable's region (328,
     /// `user_timetable_keeper.rs`'s `TIMETABLE_REGION_PAGES`) and its jobs' budget (128), with room for two
-    /// endpoints. Provisional.
+    /// endpoints. Under the `coverage` feature it is 508: the same region, a jobs budget of 176, and
+    /// the four pages for the two endpoints, because two instrumented 72-page instances and the
+    /// loader's scratch take the place of two 48-page ones and the scratch. Provisional.
+    #[cfg(not(feature = "coverage"))]
     pub const USER_TIMETABLE_KEEPER_BUDGET_PAGES: u64 = 460;
+    /// **What a durable `user_timetable_keeper` builds its timetable from under the `coverage`
+    /// feature**: the timetable's region (328, `user_timetable_keeper.rs`'s
+    /// `TIMETABLE_REGION_PAGES`), its jobs budget (176), and four pages for the two endpoints.
+    /// 176 in place of 128, because two instrumented 72-page instances and the loader's scratch
+    /// take the place of two 48-page ones and the scratch.
+    ///
+    /// Name: provisional, minted 2026-12-30 (UTC) by lane/5544-aarch64-coverage-image.
+    #[cfg(feature = "coverage")]
+    pub const USER_TIMETABLE_KEEPER_BUDGET_PAGES: u64 = 508;
     /// **One durable session's whole budget**: the client's own, `user_timetable_keeper`'s region, and
     /// what it builds from. `login` splits this many pages per durable session, and its spawner
-    /// sizes `login`'s construction budget with it. Provisional.
+    /// sizes `login`'s construction budget with it. Under the `coverage` feature it is 892 in place
+    /// of 844, because `USER_TIMETABLE_KEEPER_BUDGET_PAGES` is 508 in place of 460. Provisional.
     pub const BUDGET_PAGES: u64 = CLIENT_BUDGET_PAGES
         + USER_TIMETABLE_KEEPER_REGION_PAGES
         + USER_TIMETABLE_KEEPER_BUDGET_PAGES;
@@ -625,6 +638,17 @@ pub mod durable {
     }
 }
 
+// The budgets a spawner sizes from are the documented sums. A constant assertion, because the
+// crate's own tests are built with `coverage` on.
+#[cfg(not(feature = "coverage"))]
+const _: () = assert!(
+    durable::USER_TIMETABLE_KEEPER_BUDGET_PAGES == 460 && durable::BUDGET_PAGES == 64 + 320 + 460
+);
+#[cfg(feature = "coverage")]
+const _: () = assert!(
+    durable::USER_TIMETABLE_KEEPER_BUDGET_PAGES == 508 && durable::BUDGET_PAGES == 64 + 320 + 508
+);
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -764,8 +788,6 @@ mod tests {
             moho_abi::file_system::CLIENT_WINDOWS
         );
         assert_eq!(durable::USER_TIMETABLE_KEEPER_REGION_PAGES, 320);
-        assert_eq!(durable::BUDGET_PAGES, 64 + 320 + 460);
-        assert_eq!(durable::BUDGET_PAGES, 844);
     }
 
     /// Skip counts pack one byte each in reason order and saturate at 255, not wrap.

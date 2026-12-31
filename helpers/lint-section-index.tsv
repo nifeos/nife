@@ -65,7 +65,7 @@ stack-depth-symbols	1	-	-	1	-	code	the stack-depth symbol table: a zero-size lin
 review-status	1	-	-	1	-	both	crate reviews keep one closed set of finding states
 -	0	doc	-	0	doc	code	rustdoc (broken intra-doc links)
 -	1	-	-	0	-	code	dependency upgrades stay reachable
--	0	main	-	0	-	code	every committed Cargo.lock has an update watcher
+-	1	-	-	0	-	code	every committed Cargo.lock has an update watcher
 -	1	-	-	0	-	code	the publish allowlist
 -	1	-	-	1	-	both	citations
 -	1	-	-	1	-	both	new citations say what they cite
