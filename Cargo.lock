@@ -225,7 +225,7 @@ dependencies = [
  "designware_mobile_storage",
  "disk_tree",
  "documentation",
- "domain_name_stub_resolver",
+ "domain_name_stub_resolver 0.1.0",
  "driver_process_contract",
  "e1000e_ethernet",
  "extensible_host_controller_interface",
@@ -463,7 +463,7 @@ dependencies = [
 name = "domain_name_resolution_fixture"
 version = "0.1.0"
 dependencies = [
- "domain_name_stub_resolver",
+ "domain_name_stub_resolver 0.1.0",
  "moho_abi",
 ]
 
@@ -471,6 +471,11 @@ dependencies = [
 name = "domain_name_stub_resolver"
 version = "0.1.0-pre.4"
 source = "git+https://github.com/partsfoundry/domain_name_stub_resolver?tag=v0.1.0-pre.4#cea54e8a05958281f0b17e2c198af90e7c2d5e17"
+
+[[package]]
+name = "domain_name_stub_resolver"
+version = "0.1.0"
+source = "git+https://github.com/partsfoundry/domain_name_stub_resolver?tag=v0.1.0#327ca088e6b63ae52995079239b09593123bb64d"
 
 [[package]]
 name = "driver_process_contract"
@@ -1099,7 +1104,7 @@ name = "moho_abi"
 version = "0.1.0-pre.4"
 source = "git+https://github.com/nifeos/moho_abi?tag=v0.1.0-pre.4#52748df97b435160190471de1953a2e4d713f0d1"
 dependencies = [
- "domain_name_stub_resolver",
+ "domain_name_stub_resolver 0.1.0-pre.4",
  "memory_address_kinds",
 ]
 
@@ -1698,7 +1703,7 @@ dependencies = [
  "coremark",
  "credential_contract",
  "domain_name_resolution_fixture",
- "domain_name_stub_resolver",
+ "domain_name_stub_resolver 0.1.0",
  "driver_process_contract",
  "e1000e_ethernet",
  "file_system_fixture",

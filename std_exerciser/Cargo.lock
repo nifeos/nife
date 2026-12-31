@@ -45,7 +45,7 @@ checksum = "a31eee39dddec8330830986fcd7625edb5a24ec90ea038215273bbc3adb08ac6"
 name = "domain_name_resolution_fixture"
 version = "0.1.0"
 dependencies = [
- "domain_name_stub_resolver",
+ "domain_name_stub_resolver 0.1.0",
  "moho_abi",
 ]
 
@@ -53,6 +53,11 @@ dependencies = [
 name = "domain_name_stub_resolver"
 version = "0.1.0-pre.4"
 source = "git+https://github.com/partsfoundry/domain_name_stub_resolver?tag=v0.1.0-pre.4#cea54e8a05958281f0b17e2c198af90e7c2d5e17"
+
+[[package]]
+name = "domain_name_stub_resolver"
+version = "0.1.0"
+source = "git+https://github.com/partsfoundry/domain_name_stub_resolver?tag=v0.1.0#327ca088e6b63ae52995079239b09593123bb64d"
 
 [[package]]
 name = "either"
@@ -86,7 +91,7 @@ name = "moho_abi"
 version = "0.1.0-pre.4"
 source = "git+https://github.com/nifeos/moho_abi?tag=v0.1.0-pre.4#52748df97b435160190471de1953a2e4d713f0d1"
 dependencies = [
- "domain_name_stub_resolver",
+ "domain_name_stub_resolver 0.1.0-pre.4",
  "memory_address_kinds",
 ]
 
