@@ -525,11 +525,18 @@ pub mod medium {
 ///   in this crate cover every byte of the 252 and a sample of the padding on the host.
 ///
 /// Name: provisional. The module, [`members::parse`], [`members::ParsedHeader`], [`members::MemberHeader`], [`members::Member`],
-/// [`members::MemberTag`], [`members::Refusal`], the tag spellings, and the `progenitor` and `base` fields are all unratified.
+/// [`members::MemberTag`], [`members::Refusal`], [`members::CHOOSER_VERSION_2_LINE`], the tag spellings, and the `progenitor` and `base` fields are all unratified.
 pub mod members {
     use globally_unique_id_partition_table::crc;
 
     use crate::{SLOT_IMAGE_OFFSET, SLOT_MAGIC, SLOT_VERSION, SlotHeader};
+
+    /// **The console line a chooser that reads version 2 slot headers prints at boot**, so an
+    /// updater can tell a candidate chooser's image by searching its bytes for it.
+    ///
+    /// Name: provisional, minted 2026-12-31 (UTC) by lane/5443-installed-chooser-replacement.
+    pub const CHOOSER_VERSION_2_LINE: &str =
+        "uefi_loader: chooser reads slot header versions 1 and 2";
 
     /// The layout version this module writes, and the one it reads beside version 1.
     ///

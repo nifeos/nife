@@ -9,6 +9,8 @@
 
 //! # The steps
 //!
+//! First the chooser names the slot header versions it reads on the console, then:
+//!
 //! 1. Find the disk this file is on (a device-path prefix, `uefi_loader::device_path`) and read its
 //!    slots. Another disk's slots are another system's, so a booted stick boots the stick.
 //! 2. Pick the bootable slot of highest priority ([`boot_slot::select_excluding`]).
@@ -168,6 +170,8 @@ pub(crate) fn started_from_slot(handle: Handle, services: &BootServices) -> Opti
 /// firmware console, and a machine that silently did something other than what its disk asked for
 /// is the worst outcome available here.
 pub fn choose(handle: Handle, table: &SystemTable, services: &BootServices) {
+    say(table, boot_slot::members::CHOOSER_VERSION_2_LINE);
+    say(table, "\r\n");
     // **Where this file came from.** Without it there is no telling a stick from the installed
     // disk, and the answer to not knowing is the image in hand: a stick that boots the disk's
     // system is the defect this is here to prevent (the live stick proposal's G1).
