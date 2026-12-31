@@ -467,12 +467,12 @@ fn the_commit_is_flushed_and_ordered() {
             Event::Flush => false,
         })
         .map(|(i, _)| i)
-        .expect("a FAT write in step 8");
+        .expect("a FAT write that frees the old chain");
     assert!(
         device.events[commit + 1..first_fat_after]
             .iter()
             .any(|event| matches!(event, Event::Flush)),
-        "no flush between the commit write and the first FAT write of step 8"
+        "no flush between the commit write and the first FAT write that frees the old chain"
     );
 
     let mut failing = fresh_volume(&old);

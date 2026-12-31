@@ -44,7 +44,7 @@
 //!   retry can clear the bit, and a freed chain's table entries may outlive its directory entry.
 //! - The marker check finds a string in the chooser's bytes and does not prove what code reads; a
 //!   chooser that carried the line as data without reading version 2 would pass it. The crate
-//!   stores the line masked (section 1), so only a chooser built from a program that prints it can
+//!   stores the line masked, so only a chooser built from a program that prints it can
 //!   pass in practice, but the check is still a byte search. `core::hint::black_box` is a hint to
 //!   the compiler and not a guarantee, and nothing checks a built program for the plain line.
 //! - A device that loses or reorders unflushed writes at a power cut can make one retry fail with
@@ -362,7 +362,8 @@ fn remove_path_in<D: WritableSectorDevice>(
     }
 }
 
-/// Step 5's writes on an open volume: remove leftovers, create `BOOTX64.NEW`, write the new chooser.
+/// Prepare `BOOTX64.NEW` on an open volume: remove leftovers, create the file, write the new
+/// chooser.
 fn prepare_second_in<D: WritableSectorDevice>(
     volume: &mut WritableVolume<D, NoClock>,
     new_chooser: &[u8],
@@ -408,7 +409,7 @@ fn prepare_second_in<D: WritableSectorDevice>(
     Ok(())
 }
 
-/// Step 5: prepare and write `BOOTX64.NEW`, then mark the volume clean.
+/// Prepare and write `BOOTX64.NEW`, then mark the volume clean.
 fn prepare_second<D: FlushableSectorDevice>(
     device: &mut D,
     new_chooser: &[u8],
@@ -428,7 +429,7 @@ fn prepare_second<D: FlushableSectorDevice>(
     }
 }
 
-/// Step 6's mismatch path: remove `BOOTX64.NEW` through a writable volume and mark it clean.
+/// Remove `BOOTX64.NEW` through a writable volume and mark it clean.
 fn remove_second<D: FlushableSectorDevice>(device: &mut D) -> Result<(), Error<D::Error>> {
     let (result, clean) = {
         let mut volume = WritableVolume::open(&mut *device, NoClock).map_err(Error::Open)?;
@@ -445,7 +446,7 @@ fn remove_second<D: FlushableSectorDevice>(device: &mut D) -> Result<(), Error<D
     }
 }
 
-/// The step 7 `NoFreeSlot` path: remove `BOOTX64.NEW` and flush.
+/// The `NoFreeSlot` cleanup: remove `BOOTX64.NEW` and flush.
 fn remove_second_and_flush<D: FlushableSectorDevice>(
     device: &mut D,
 ) -> Result<(), Error<D::Error>> {
@@ -453,7 +454,7 @@ fn remove_second_and_flush<D: FlushableSectorDevice>(
     device.flush().map_err(Error::Device)
 }
 
-/// Step 8: remove `BOOTX64.OLD`, freeing the old chain and its slot.
+/// Remove `BOOTX64.OLD`, freeing the old chain and its slot.
 fn free_old_chain<D: FlushableSectorDevice>(device: &mut D) -> Result<(), Error<D::Error>> {
     let (result, clean) = {
         let mut volume = WritableVolume::open(&mut *device, NoClock).map_err(Error::Open)?;
@@ -665,7 +666,7 @@ fn free_named_slots<D: WritableSectorDevice>(
     Ok(())
 }
 
-/// Step 2c's cleanup on an open writable volume: remove uncommitted files, and remember second
+/// Clean up leftovers on an open writable volume: remove uncommitted files, and remember second
 /// names on the current chain.
 fn clean_up_in<D: WritableSectorDevice>(
     volume: &mut WritableVolume<D, NoClock>,
@@ -694,7 +695,7 @@ fn clean_up_in<D: WritableSectorDevice>(
     Ok(removed_any)
 }
 
-/// Step 2c: clean up leftovers when the installed chooser already reads version 2.
+/// Clean up leftovers when the installed chooser already reads version 2.
 fn clean_up<D: FlushableSectorDevice>(device: &mut D) -> Result<(), Error<D::Error>> {
     let (result, clean, remembered) = {
         let mut volume = WritableVolume::open(&mut *device, NoClock).map_err(Error::Open)?;
@@ -724,7 +725,7 @@ fn clean_up<D: FlushableSectorDevice>(device: &mut D) -> Result<(), Error<D::Err
     Ok(())
 }
 
-/// Step 7: create `BOOTX64.OLD` if absent, commit the rename, and free the `BOOTX64.NEW` slot.
+/// Create `BOOTX64.OLD` if absent, commit the rename, and free the `BOOTX64.NEW` slot.
 fn commit_rename<D: FlushableSectorDevice>(device: &mut D) -> Result<(), Error<D::Error>> {
     let details = directory_details(device)?;
     let scan = scan_slots(
