@@ -699,6 +699,7 @@ name = "hot_swap_contract"
 version = "0.1.0"
 dependencies = [
  "capability_plan",
+ "hot_swap_contract",
  "memory_address_kinds",
  "moho_abi",
 ]
