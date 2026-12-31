@@ -58,7 +58,7 @@ const PAGE: usize = moho_abi::file_system::PAGE_BYTES;
 /// The read-only grant page: the granted directory's name at offset 0, as
 /// [`grant::write_page`] lays it out, and nothing else, since this caretaker serves no set. It is
 /// read once at startup, before anything serves.
-const GRANT_VA: u64 = grant::PAGE_VIRTUAL_ADDRESS;
+const GRANT_VA: u64 = grant::PAGE_VIRTUAL_ADDRESS.get();
 
 // SAFETY: the wiring maps one page read/write at PAGE_VA before this program runs (milestone 139
 // round 2; see `user_mode_runtime::mapped_window`, which is what collapsed the hand-rolled write_volatile

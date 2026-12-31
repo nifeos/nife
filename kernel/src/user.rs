@@ -111,7 +111,7 @@ pub mod virtual_io_grant;
 // the tests are the callers; the tour never tears down
 pub mod holding;
 
-/// The RedoxFS filesystem service: a block server, an FS server and a client, confined, and the
+/// The filesystem service: a block server, an FS server and a client, confined, and the
 /// endpoints and shared pages that wire them. `None` if this run has no second MMIO block disk. See
 /// nifeos/record:notes/kernel-wired-services.md.
 #[cfg_attr(not(feature = "system_tests"), allow(dead_code))] // spawned only by the phase-2 test

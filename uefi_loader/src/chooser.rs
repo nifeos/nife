@@ -12,28 +12,44 @@
 //! 1. Find the disk this file is on (a device-path prefix, `uefi_loader::device_path`) and read its
 //!    slots. Another disk's slots are another system's, so a booted stick boots the stick.
 //! 2. Pick the bootable slot of highest priority ([`boot_slot::select_excluding`]).
-//! 3. **Spend a try and write the table back, flushed, before anything else**: an image that hangs
-//!    is caught only by a try already on the disk, on the next boot.
-//! 4. Read the slot header and image, and check the image against the header's checksum.
-//! 5. `LoadImage` from that buffer, `StartImage`, and never come back. A slot failing a check,
-//!    `LoadImage` or `StartImage` is given up ([`boot_slot::State::unreadable`]), the next tried.
+//! 3. Read and parse the slot's 4096-byte header block. A refused header is skipped for this boot
+//!    with no write to the partition table.
+//! 4. **Spend a try and write the table back, flushed, before any image or member is read**: an
+//!    image that hangs is caught only by a try already on the disk, on the next boot.
+//! 5. A version 1 slot's image is read and checked against the header's checksum, then loaded and
+//!    started. A version 2 slot's kernel, archive and manifest members are read, each verified
+//!    against its SHA-256 digest, and the kernel and archive are placed and handed over with the
+//!    header's two digests copied to the command line; the manifest is verified but not handed to
+//!    the kernel. A failed size, read, checksum, digest, allocation or `LoadImage` gives the slot
+//!    up ([`boot_slot::State::unreadable`]); `StartImage` returning, or a failed handover, skips it
+//!    for this boot with no write.
 
 //! # BUGS (the full accounts are in nifeos/record:notes/boot-slots.md)
 //!
 //! - Only disks the firmware connected are seen; `install-boot` names the disk as a second option.
 //! - The logical block size is assumed to be 512; other disks are skipped.
-//! - A power cut during step 3's four block writes can leave the copies disagreeing. Untested.
+//! - A power cut during step 4's four block writes can leave the copies disagreeing. Untested.
 //! - The writes go primary-first, so for a moment neither copy parses (`ROLE_CONFIRM`'s do not).
 //! - Nothing reads the backup table when the primary fails to parse, and the header's disk size is
 //!   never compared with the device's (`check_disk_size`), so a table cloned whole from a disk of
 //!   another size parses.
 //! - An image started from a slot has no boot file, so it cannot install onto a second disk, and
 //!   [`booted_from_nvme`] assumes NVMe without looking.
+//! - Each version 2 member's read buffer stays allocated as `EfiLoaderData`, which the kernel treats
+//!   as reserved, so that memory is lost to the booted system. A version 1 boot loses the image it
+//!   read the same way.
+//! - When a launch fails inside `hand_over`, the AP trampoline page stays allocated. A later launch
+//!   in the same boot then prints the "no AP trampoline page" warning although this loader holds the
+//!   page; the kernel does not read the warning. The page is not freed, because a refused request
+//!   cannot tell this loader's page from the firmware's.
+//! - A firmware that refuses `ExitBootServices` on every boot parks every boot of a confirmed slot;
+//!   a slot on trial has spent its try, so a later boot falls back.
 //! - x86_64 only: milestone 568 (the boot file has nowhere to go on a device-tree machine).
 
 use core::ffi::c_void;
 use core::ptr::{self, NonNull};
 
+use boot_slot::members::{Member, MemberHeader, MemberTag, ParsedHeader};
 use boot_slot::{SlotHeader, State, select_excluding};
 use globally_unique_id_partition_table as gpt;
 use gpt::{Entry, PartitionTable};
@@ -69,6 +85,9 @@ const MAXIMUM_PARTITIONS: usize = 16;
 /// The logical block size this chooser reads and writes. See `BUGS`.
 const LBA: usize = 512;
 
+/// The whole slot header block, which a version 2 header fills.
+const SLOT_BLOCK: usize = boot_slot::SLOT_IMAGE_OFFSET as usize;
+
 /// Blocks of the primary table: the protective MBR, the header, and the 32-block entry array.
 const PRIMARY_BLOCKS: usize = 34;
 
@@ -95,6 +114,8 @@ struct Scratch {
     primary: Aligned<{ PRIMARY_BLOCKS * LBA }>,
     /// One block of scratch for the backup header, which is the only block written on its own.
     block: Aligned<LBA>,
+    /// The 4096-byte header block read from a candidate slot.
+    header: Aligned<SLOT_BLOCK>,
     /// The `LoadOptions` handed to a chain-loaded image: [`STARTED_BY_CHOOSER`] and a digit.
     options: [u8; 16],
 }
@@ -176,9 +197,20 @@ pub fn choose(handle: Handle, table: &SystemTable, services: &BootServices) {
 
     let mut tried = 0u64;
     while let Some(slot) = select_excluding(&disk.states[..disk.slots], tried) {
-        // **The try is spent here, before anything is read and long before anything is started.**
-        // Everything below this line can hang the machine, and the whole point of the design is
-        // that a hang costs a try anyway.
+        let inspected = disk.inspect(table, slot, scratch);
+        if matches!(inspected, Inspected::Refused) {
+            tried |= 1 << slot;
+            continue;
+        }
+        if matches!(inspected, Inspected::Unreadable) {
+            tried |= 1 << slot;
+            disk.states[slot] = disk.states[slot].unreadable();
+            let _ = disk.write_back(table, services, slot, scratch);
+            continue;
+        }
+        // **The try is spent here, after the header block parsed and before any image or member
+        // is read.** Everything below this line can hang the machine, and the whole point of the
+        // design is that a hang costs a try anyway.
         let spent = disk.states[slot].attempted();
         if spent != disk.states[slot] {
             disk.states[slot] = spent;
@@ -193,7 +225,14 @@ pub fn choose(handle: Handle, table: &SystemTable, services: &BootServices) {
         }
 
         tried |= 1 << slot;
-        match disk.start(handle, table, services, slot, scratch) {
+        let outcome = match inspected {
+            Inspected::One(header) => {
+                disk.launch_one(handle, table, services, slot, header, scratch)
+            }
+            Inspected::Two(header) => disk.launch_two(handle, table, services, slot, &header),
+            Inspected::Refused | Inspected::Unreadable => continue,
+        };
+        match outcome {
             Started::Unreadable => {
                 // A failure the chooser watched happen. Give up on the slot now rather than over
                 // three reboots of a machine somebody is waiting on.
@@ -212,11 +251,32 @@ pub fn choose(handle: Handle, table: &SystemTable, services: &BootServices) {
 
 /// Why a slot did not boot. There is no success arm: a slot that starts never comes back.
 enum Started {
-    /// `StartImage` was never reached: the header, the checksum or `LoadImage` said no.
+    /// The header, a checksum, a digest, `LoadImage` or a member read said no.
     Unreadable,
-    /// The image started and returned, which for a nife boot image means it failed with the
-    /// firmware console still up and has already said why.
+    /// The image started and returned, or the slot was refused for this boot; nothing more is
+    /// written for it.
     Refused,
+}
+
+/// What inspecting a slot's header block found, before any try is spent.
+///
+/// The version 2 variant carries the whole 232-byte header; it stays inline because this binary has
+/// no allocator to box into.
+#[allow(clippy::large_enum_variant)]
+enum Inspected {
+    One(SlotHeader),
+    Two(MemberHeader),
+    Refused,
+    Unreadable,
+}
+
+/// Print `uefi_loader: boot slot <N>: <phrase>` for a slot refused before launch.
+fn say_refusal(table: &SystemTable, slot: usize, phrase: &str) {
+    say(table, "uefi_loader: boot slot ");
+    say_decimal(table, slot as u32);
+    say(table, ": ");
+    say(table, phrase);
+    say(table, "\r\n");
 }
 
 /// The candidate disk, its table, and the slot state read off it.
@@ -471,38 +531,107 @@ impl Disk {
         unsafe { ((*self.block_io).flush_blocks)(self.block_io) == SUCCESS }
     }
 
-    /// Read the slot's header and image, and start it. Returns only on failure.
-    fn start(
-        &self,
-        handle: Handle,
-        table: &SystemTable,
-        services: &BootServices,
-        slot: usize,
-        scratch: &mut Scratch,
-    ) -> Started {
-        let first = self.parts[self.at[slot]].first_logical_block_address;
-        let block = &mut scratch.block.0;
-        // SAFETY: `block_io` is the firmware's protocol and `block` is one page-aligned block.
+    /// Read and parse the slot's 4096-byte header block. Writes nothing to the disk.
+    fn inspect(&self, table: &SystemTable, slot: usize, scratch: &mut Scratch) -> Inspected {
+        let part = &self.parts[self.at[slot]];
+        let first = part.first_logical_block_address;
+        let header_block = &mut scratch.header.0;
+        // SAFETY: `block_io` is the firmware's protocol and `header_block` is one page-aligned block.
         if unsafe {
             ((*self.block_io).read_blocks)(
                 self.block_io,
                 self.media_id,
                 first,
-                LBA,
-                block.as_mut_ptr().cast(),
+                SLOT_BLOCK,
+                header_block.as_mut_ptr().cast(),
             ) != SUCCESS
         } {
             say(table, "uefi_loader: boot slot ");
             say_decimal(table, slot as u32);
             say(table, " would not read\r\n");
-            return Started::Unreadable;
+            return Inspected::Unreadable;
         }
-        let Some(header) = SlotHeader::decode(block) else {
-            say(table, "uefi_loader: boot slot ");
-            say_decimal(table, slot as u32);
-            say(table, " holds no image\r\n");
-            return Started::Unreadable;
+        let partition_size_bytes = (part.last_logical_block_address - first + 1) * LBA as u64;
+        let header_block: &[u8] = header_block;
+        match boot_slot::members::parse(header_block, partition_size_bytes) {
+            Ok(ParsedHeader::One(header)) => Inspected::One(header),
+            Ok(ParsedHeader::Two(header)) => Inspected::Two(header),
+            Err(refusal) => {
+                say_refusal(table, slot, refusal.phrase());
+                Inspected::Refused
+            }
+        }
+    }
+
+    /// Read one version 2 member's bytes into firmware pages below 4 GiB, or say why not.
+    fn read_member(
+        &self,
+        table: &SystemTable,
+        services: &BootServices,
+        slot: usize,
+        member: &Member,
+    ) -> Option<&'static [u8]> {
+        let blocks = member.length.div_ceil(LBA as u64);
+        let pages = (blocks * LBA as u64).div_ceil(PAGE) as usize;
+        let Some(base) = allocate_below(services, pages, efi::LOADER_DATA) else {
+            say(table, "uefi_loader: no memory for a boot slot's image\r\n");
+            return None;
         };
+        let first = self.parts[self.at[slot]].first_logical_block_address;
+        // SAFETY: `pages` covers `blocks` whole blocks at `base`, which the firmware just granted
+        // exclusively and which is page-aligned.
+        if unsafe {
+            ((*self.block_io).read_blocks)(
+                self.block_io,
+                self.media_id,
+                first + member.offset / LBA as u64,
+                (blocks * LBA as u64) as usize,
+                base as *mut c_void,
+            ) != SUCCESS
+        } {
+            say_refusal(table, slot, "member would not read");
+            return None;
+        }
+        // SAFETY: the firmware granted the range and the read above filled it.
+        Some(unsafe { core::slice::from_raw_parts(base as *const u8, member.length as usize) })
+    }
+
+    /// Read and verify the member with `tag`, or return `None` after saying why.
+    fn read_verified_member(
+        &self,
+        table: &SystemTable,
+        services: &BootServices,
+        slot: usize,
+        header: &MemberHeader,
+        tag: MemberTag,
+    ) -> Option<&'static [u8]> {
+        let Some(member) = header.members.iter().find(|m| m.tag == tag) else {
+            say_refusal(
+                table,
+                slot,
+                boot_slot::members::Refusal::MissingTag.phrase(),
+            );
+            return None;
+        };
+        let bytes = self.read_member(table, services, slot, member)?;
+        if !uefi_loader::handoff::slot_member_matches(member, bytes) {
+            say_refusal(table, slot, "member digest mismatch");
+            return None;
+        }
+        Some(bytes)
+    }
+
+    /// Launch a version 1 slot: read its image, check its checksum, and start it.
+    fn launch_one(
+        &self,
+        handle: Handle,
+        table: &SystemTable,
+        services: &BootServices,
+        slot: usize,
+        header: SlotHeader,
+        scratch: &mut Scratch,
+    ) -> Started {
+        let first = self.parts[self.at[slot]].first_logical_block_address;
         if header.image_len == 0 || header.image_len > BOOT_FILE_MAXIMUM {
             say(table, "uefi_loader: boot slot ");
             say_decimal(table, slot as u32);
@@ -583,6 +712,54 @@ impl Disk {
         say(table, "uefi_loader: boot slot ");
         say_decimal(table, slot as u32);
         say(table, " came back, so it did not boot\r\n");
+        Started::Refused
+    }
+
+    /// Launch a version 2 slot: read and verify its three members, then hand the kernel and
+    /// archive over with the header's two digest words.
+    fn launch_two(
+        &self,
+        handle: Handle,
+        table: &SystemTable,
+        services: &BootServices,
+        slot: usize,
+        header: &MemberHeader,
+    ) -> Started {
+        let Some(kernel) =
+            self.read_verified_member(table, services, slot, header, MemberTag::Kernel)
+        else {
+            return Started::Unreadable;
+        };
+        let Some(archive) =
+            self.read_verified_member(table, services, slot, header, MemberTag::Archive)
+        else {
+            return Started::Unreadable;
+        };
+        if self
+            .read_verified_member(table, services, slot, header, MemberTag::Manifest)
+            .is_none()
+        {
+            return Started::Unreadable;
+        }
+
+        say(table, "uefi_loader: starting boot slot ");
+        say_decimal(table, slot as u32);
+        say(table, "\r\n");
+        say(table, "uefi_loader: started from boot slot ");
+        say_decimal(table, slot as u32);
+        say(table, "\r\n");
+
+        let mut words_buf = [0u8; measured_boot::loader_digests::MAXIMUM_BYTES];
+        let n = uefi_loader::handoff::slot_digest_words(header, &mut words_buf);
+        let Ok(words) = core::str::from_utf8(&words_buf[..n]) else {
+            return Started::Refused;
+        };
+        if let Err(reason) = crate::loading::boot_slot_members(
+            handle, table, services, slot as u8, kernel, archive, words,
+        ) {
+            say_refusal(table, slot, reason);
+            return Started::Refused;
+        }
         Started::Refused
     }
 }

@@ -146,7 +146,7 @@ impl Threads {
         let page = crate::kmem::page()?;
         // A kernel thread's TCB page is `kmem`'s and comes home to it at death; if the table is
         // full it never held a Thread, so recycle now.
-        let name = self.insert_at(page, f);
+        let name = self.insert_at(page.get(), f);
         if name.is_none() {
             crate::kmem::recycle(page);
         }
@@ -161,7 +161,7 @@ impl Threads {
         build: impl FnOnce(ThreadId, *mut Thread) -> bool,
     ) -> Option<ThreadId> {
         let page = crate::kmem::page()?;
-        let name = self.insert_at_in_place(page, build);
+        let name = self.insert_at_in_place(page.get(), build);
         if name.is_none() {
             crate::kmem::recycle(page);
         }
@@ -306,9 +306,9 @@ impl Threads {
         // aarch64 and riscv64)): a dead driver's route binds again.
         super::release_interrupts_owned_by(tid);
         if from_kmem {
-            crate::kmem::recycle(
-                crate::arch::mmu::virt_to_phys(VirtualCpuAddress::new(ptr as u64)).get(),
-            );
+            crate::kmem::recycle(crate::arch::mmu::virt_to_phys(VirtualCpuAddress::new(
+                ptr as u64,
+            )));
         } else if let Some(region) = paid_by {
             // The slot is free, so the region's subtree holds one thread fewer.
             crate::memory_region::release_object(region, crate::memory_region::ObjectKind::Thread);

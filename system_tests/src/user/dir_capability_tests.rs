@@ -15,7 +15,7 @@ pub(super) fn blk_server_image() -> &'static [u8] {
 /// the names the attacker creates distinct, because all three runs share one image within a
 /// boot and an `EEXIST` would otherwise read as a refusal.
 ///
-/// `None` when no RedoxFS disk is attached (nothing to test; do not fail).
+/// `None` when no file disk is attached (nothing to test; do not fail).
 pub(super) fn attack_a_subtree(rights: u64, run: u64) -> Option<u64> {
     let Some((report, _, held)) = fs_service::start_granted_dir(
         blk_server_image(),
@@ -131,7 +131,7 @@ fn a_read_only_directory_capability_reaches_its_subtree_and_nothing_above_it() {
         directory::rights::DESCEND | directory::rights::READ | directory::rights::ENUMERATE,
         1,
     ) else {
-        crate::testing::skip!("no RedoxFS disk attached");
+        crate::testing::skip!("no file disk attached");
     };
     assert_verdict(
         v,
@@ -154,7 +154,7 @@ fn a_full_directory_capability_does_everything_inside_and_nothing_outside() {
         crate::testing::skip!(fs_service::NO_FS_SERVER);
     }
     let Some(v) = attack_a_subtree(directory::rights::ALL, 2) else {
-        crate::testing::skip!("no RedoxFS disk attached");
+        crate::testing::skip!("no file disk attached");
     };
     assert_verdict(
         v,
@@ -189,7 +189,7 @@ fn an_append_only_directory_capability_adds_and_cannot_walk_or_list() {
         directory::rights::READ | directory::rights::WRITE | directory::rights::CREATE,
         3,
     ) else {
-        crate::testing::skip!("no RedoxFS disk attached");
+        crate::testing::skip!("no file disk attached");
     };
     assert_verdict(
         v,
@@ -234,7 +234,7 @@ fn a_name_set_capability_reads_its_attributes_and_still_names_only_its_set() {
             verdict: false,
         },
     ) else {
-        crate::testing::skip!("no RedoxFS disk attached");
+        crate::testing::skip!("no file disk attached");
     };
     let [tag, v, ..] = sched::ipc_receive(report);
     held.release_or_fail("a name-set grant and its witness");

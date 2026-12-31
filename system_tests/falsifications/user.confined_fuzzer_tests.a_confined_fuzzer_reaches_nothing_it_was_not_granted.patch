@@ -23,7 +23,7 @@ diff --git a/kernel/src/memory_region.rs b/kernel/src/memory_region.rs
 index e4a795600f..f081c563a5 100644
 --- a/kernel/src/memory_region.rs
 +++ b/kernel/src/memory_region.rs
-@@ -361,21 +361,12 @@ pub fn retype_object_page(region: u64, kind: ObjectKind) -> Option<u64> {
+@@ -361,21 +361,12 @@ pub fn retype_object_page(region: u64, kind: ObjectKind) -> Option<PhysicalMemoryAddress> {
      if crate::retype_fault::fails_now() {
          return None;
      }
@@ -41,13 +41,13 @@ index e4a795600f..f081c563a5 100644
 -    if let Some(reached) = reached {
 -        log_ceiling_refusal(Counted::Object(kind), region, reached);
 -    }
--    let phys = page? * FRAME_BYTES;
+-    let phys = PhysicalMemoryAddress::new(page? * FRAME_BYTES);
 +    // FALSIFICATION (milestone 779's confined fuzzer): the page comes from the machine's free
 +    // list, not from the caller's region, so a confined process that retypes an object reaches a
 +    // page it was never granted. The conductor's capability oracle must say so.
 +    let _ = (region, kind);
 +    let page = memory::alloc_contiguous(1)?.physical_address().get() / FRAME_BYTES;
-+    let phys = page * FRAME_BYTES;
++    let phys = PhysicalMemoryAddress::new(page * FRAME_BYTES);
  
      // SAFETY: as retype_page: exclusively ours, direct-mapped; zero before anyone reads it.
      unsafe {

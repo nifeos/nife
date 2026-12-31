@@ -122,6 +122,18 @@ pub(crate) fn allocate_pages(
     (status == SUCCESS).then_some(base)
 }
 
+/// Hand a page range back to the firmware, ignoring its status as [`free_pool`] does.
+///
+/// # Safety
+/// `base` must have come from `allocate_pages` and must not be used afterwards.
+///
+/// Name: provisional, minted 2026-12-30 (UTC) by lane/5442-chooser-version-2-slot.
+pub(crate) unsafe fn free_pages(services: &BootServices, base: u64, pages: usize) {
+    // SAFETY: a boot service (see this module's header), with a range the caller's contract says
+    // came from `allocate_pages` and is no longer used.
+    unsafe { (services.free_pages)(base, pages) };
+}
+
 /// `HandleProtocol`: the interface `handle` carries for `guid`, or `None` when it carries none.
 /// Only the x86_64 loader asks a handle for a protocol: it reads its own file and its disks.
 #[cfg(target_arch = "x86_64")]

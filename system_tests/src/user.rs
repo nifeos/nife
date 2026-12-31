@@ -63,8 +63,8 @@ pub(crate) const PCI_RNG_ATTACHED: bool = !env!("NIFE_RNG_ATTACHED").is_empty();
 /// Name: provisional, minted 2026-12-09 (UTC) by milestone/1203-runners-virtio-pci.
 pub(crate) const MMIO_RNG_KEPT: bool =
     cfg!(target_arch = "aarch64") && !env!("NIFE_RNG_ATTACHED").is_empty();
-/// True only on the PVH leg, whose runner attaches all five block fixtures (the OVMF leg attaches
-/// one and unsets the variable, so its smaller set is not graded against five).
+/// True only on the PVH leg, whose runner attaches all four block fixtures (the OVMF leg attaches
+/// one and unsets the variable, so its smaller set is not graded against four).
 pub(crate) const X86_FIXTURES_REQUIRED: bool =
     cfg!(target_arch = "x86_64") && !env!("NIFE_X86_FIXTURES_REQUIRED").is_empty();
 
@@ -495,7 +495,7 @@ mod address_space_tests;
 #[cfg(all(test, initial_ramdisk))]
 mod capability_tests;
 
-/// **Storage from a userspace driver up**: the virtio disk, `std::fs`, the redoxfs server and
+/// **Storage from a userspace driver up**: the virtio disk, `std::fs`, the file server and
 /// per-file grants.
 #[cfg(all(test, initial_ramdisk))]
 mod filesystem_tests;
@@ -507,9 +507,9 @@ mod filesystem_tests;
 #[cfg(all(test, initial_ramdisk))]
 mod ext4_server_tests;
 
-/// **A kill mid-transaction leaves an ext4 volume consistent**: milestone 37 (prove RedoxFS's crash
-/// consistency)'s crash test with `ext4_server_program` in place of the RedoxFS server, in a boot
-/// of its own (`cargo xtask ext4-crash`). Skips unless an ext4 leg attached the disk.
+/// **A kill mid-transaction leaves an ext4 volume consistent**: milestone 37 (crash consistency)'s
+/// crash test on `ext4_server_program`, in a boot of its own (`cargo xtask ext4-crash`). Skips
+/// unless an ext4 leg attached the disk.
 #[cfg(all(test, initial_ramdisk))]
 mod ext4_crash_tests;
 
@@ -929,7 +929,7 @@ mod pipeline_tests;
 /// **`>` and `<` at a prompt that holds a filesystem** (milestone 50, notes/pipes.md).
 ///
 /// [`pipeline_tests`]'s shell with one more capability: a directory at slot 4, narrowed by a
-/// `fs_subtree_caretaker` to one subtree of the real RedoxFS image. The refusal in
+/// `fs_subtree_caretaker` to one subtree of the real ext4 image. The refusal in
 /// `pipeline_tests::a_redirection_a_shell_cannot_back_is_refused_rather_than_dropped` and the file
 /// written here differ by that one slot. Every assertion is "same producer, two destinations, the
 /// same bytes", the only shape that tells a working redirection from a plausible one: a `>` that

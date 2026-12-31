@@ -1343,12 +1343,11 @@ jobs:
   # Linux formatted, on each architecture, and Linux's tools judge it afterwards. Each leg runs
   # tools/ext4_oracle/qemu_round_trip.py, which formats a 64 MiB image with `mkfs.ext4` holding a
   # borg repository and a script, boots the kernel suite filtered to `ext4_server_` with the image
-  # as a sixth virtio disk and the test-only server program packed, and then holds it to `e2fsck
+  # as a fifth virtio disk and the test-only server program packed, and then holds it to `e2fsck
   # -fn`, `debugfs` and `borg check --verify-data`. Each then runs `cargo xtask ext4-crash`:
-  # milestone 37 (prove RedoxFS's crash consistency)'s kill mid-transaction with `ext4_server` in
-  # place of RedoxFS, in a boot of its own on a disk rsext4 made, judged by `e2fsck` and `debugfs`
-  # (the ext4 twin of the RedoxFS crash test, which milestone 1132 (RedoxFS leaves the tree) needs).
-  # Only these legs attach the sixth disk; every image packs the program, which serves every boot
+  # milestone 37 (crash consistency)'s kill mid-transaction with `ext4_server` on a disk `rsext4`
+  # made, in a boot of its own, judged by `e2fsck` and `debugfs`.
+  # Only these legs attach the fifth disk; every image packs the program, which serves every boot
   # disk (milestone 1131). A heavy gate: it runs in the merge group, on a push to `main` and on a
   # pull request carrying `full-ci`, as the clause above `test-host` says. Every leg runs on arm64,
   # x86_64 under TCG as in `test-shard`. A matrix, because none of its names is a required context;
@@ -2344,6 +2343,74 @@ jobs:
         if: always()
         run: python3 vendor/crate-workflows/helpers/job_budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
 
+  # Provisional job id and name, minted 2026-12-30 UTC by lane/5520-arm-own-code-on-green. It is
+  # not a required check. It fails on a Dependabot pull request when the evidence is missing, which
+  # sends the update to a lane, and on any other pull request it prints the same message as a
+  # `::warning::` and passes, since the merge queue runs and requires both evidence checks;
+  # `arm-gate` in nifeos/nife#5539 is what holds the arming.
+  dependency-evidence:
+    name: kernel dependency evidence (a kernel-linked update carries its icount table and boot file size)
+    runs-on: ubuntu-26.04
+    needs: [gate, bench, boot-file-size-check]
+    if: ${{ !cancelled() && needs.gate.outputs.run != 'false' && needs.gate.outputs.prose != 'true' }}
+    timeout-minutes: 10
+    steps:
+      - name: Start the job wall-time clock
+        run: echo "JOB_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        id: checkout_first_1
+        timeout-minutes: 2
+        continue-on-error: true  # outcome: re-raised
+        with:
+          fetch-depth: 0
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        timeout-minutes: 3
+        if: steps.checkout_first_1.outcome != 'success'
+        with:
+          fetch-depth: 0
+      - name: dependency evidence
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          BENCH_RESULT: ${{ needs.bench.result }}
+          BOOT_RESULT: ${{ needs.boot-file-size-check.result }}
+        run: |
+          case "$EVENT_NAME" in
+            merge_group|push|schedule)
+              echo "not a pull request; the evidence check runs on the pull request"
+              exit 0
+              ;;
+            workflow_dispatch)
+              base="$(git merge-base origin/main HEAD)"
+              ;;
+            *)
+              base="$(sh vendor/crate-workflows/helpers/scope-merge-base.sh "$BASE_REF" "$BASE_SHA")"
+              ;;
+          esac
+          err="$(mktemp)"
+          status=0
+          python3 helpers/kernel_dependency_update.py evidence --base "$base" --bench-result "$BENCH_RESULT" --boot-result "$BOOT_RESULT" 2>"$err" || status=$?
+          if [ "$status" -eq 0 ]; then
+            rm -f "$err"
+            exit 0
+          fi
+          if [ "$EVENT_NAME" = "pull_request" ] && [ "$PR_AUTHOR" != "dependabot[bot]" ]; then
+            while IFS= read -r line; do
+              echo "::warning::$line"
+            done < "$err"
+            rm -f "$err"
+            exit 0
+          fi
+          cat "$err" >&2
+          rm -f "$err"
+          exit "$status"
+      - name: Check the job's wall time against its budget
+        if: always()
+        run: python3 vendor/crate-workflows/helpers/job_budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
+
   interleavings:
     name: interleavings (loom, every thread interleaving of the atomic protocols)
     runs-on: ubuntu-26.04
@@ -3090,7 +3157,7 @@ jobs:
         id: deny
         run: echo "version=$(cat .cargo-deny-version)" >> "$GITHUB_OUTPUT"
       - if: steps.merge-group-gate.outputs.skip != 'true'
-        uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
+        uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
         with:
           tool: cargo-deny@${{ steps.deny.outputs.version }}
       # The published .crate tarballs script/vendor-verify hashes. Keyed on the pin files, so
@@ -3328,7 +3395,7 @@ jobs:
         name: Install the pinned toolchain
         run: helpers/rustup-retry.sh toolchain install
       - if: steps.merge-group-gate.outputs.skip != 'true'
-        uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
+        uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
         with:
           tool: cargo-llvm-cov
       # No rust-cache in this job (calef, #1814, 2026-10-07 UTC): a hit gained under half a minute,

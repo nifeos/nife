@@ -426,27 +426,7 @@ done
 python3 helpers/clippy_record.py host cargo clippy --workspace --exclude kernel --exclude system_tests $bare_excludes \
     --all-targets -- -D warnings
 
-# The RedoxFS host tool (tools/redoxfs_host) is its own workspace, outside ours on purpose (it wraps
-# the vendored engine, which we do not want in our gates; see Cargo.toml). Lint it on its own so our
-# code there is still held to -D warnings. The engine it depends on is external to its workspace too,
-# so clippy does not lint upstream redoxfs, only our tool.
-echo "==> clippy: redoxfs_host (its own workspace)"
-# lint-scope: code
-# lint-lane: redoxfs_host
-python3 helpers/clippy_record.py tools/redoxfs_host/clippy cargo clippy \
-    --manifest-path tools/redoxfs_host/Cargo.toml --all-targets -- -D warnings
-
-# redoxfs_server is its own workspace too (it wraps the vendored RedoxFS engine, which we keep out of our
-# gates). Only the rustdoc pass reached it before milestone 41, so its own code was never clippy'd,
-# and there was a real `deref_addrof` sitting in `second_mount` when this line was added. `-D warnings`
-# applies to local crates only, so the vendored engine's own warnings do not fail the run.
-echo "==> clippy: redoxfs_server (its own workspace)"
-# lint-scope: code
-# lint-lane: redoxfs_server
-python3 helpers/clippy_record.py redoxfs_server/clippy cargo clippy \
-    --manifest-path redoxfs_server/Cargo.toml --all-targets -- -D warnings
-
-# The fuzz workspace (milestone 42), a fourth. `cargo clippy` is `cargo check` semantics, so this
+# The fuzz workspace (milestone 42 (Supply chain and fuzzing in CI)). `cargo clippy` is `cargo check` semantics, so this
 # does NOT link libFuzzer or need a sanitizer; it type-checks four fuzz targets and the four crates
 # under test, which are already built by the pass above. A fuzz target is ordinary Rust that nothing
 # else compiles, which makes it exactly the kind of code that rots: it is the one place in the tree
@@ -1070,8 +1050,8 @@ rm -f "/tmp/nife-rule-1.$$"
 echo "rule 1: no asm outside kernel/src/arch/"
 
 # A program in `components` or `fixtures` enters through `program_coverage::program_entry!`, which
-# wraps the runtime's macro so an instrumented program can dump its coverage; `redoxfs_server`
-# keeps `user_mode_runtime::program_entry!`. Neither may write its own `_start`. On x86_64 the
+# wraps the runtime's macro so an instrumented program can dump its coverage. It may not write its
+# own `_start`. On x86_64 the
 # kernel enters a thread with `rsp % 16 == 0` and the psABI promises `rsp % 16 == 8`, so a plain
 # `extern "C" fn _start` misplaces every 16-byte-aligned local; the macro's one-`call` shim is the
 # fix (the `user_mode_runtime` crate's design notes, "Entering a process"). `loaded_image_check`
@@ -1079,9 +1059,9 @@ echo "rule 1: no asm outside kernel/src/arch/"
 # `$$` for the reason rule 1 gives above.
 echo "==> programs enter through program_entry!"
 # lint-scope: code
-if git grep -nE 'extern "C" fn _start' -- 'components/src' 'fixtures/src' 'redoxfs_server/src' \
+if git grep -nE 'extern "C" fn _start' -- 'components/src' 'fixtures/src' \
     > "/tmp/nife-program-entry.$$" 2>/dev/null; then
-    echo "lint: a program writes its own _start; use program_coverage::program_entry!(start) in components and fixtures, and user_mode_runtime::program_entry!(start) in redoxfs_server:" >&2
+    echo "lint: a program writes its own _start; use program_coverage::program_entry!(start) in components and fixtures:" >&2
     cat "/tmp/nife-program-entry.$$" >&2
     rm -f "/tmp/nife-program-entry.$$"
     exit 1
@@ -1645,9 +1625,9 @@ echo "==> crate reviews keep one closed set of finding states"
 # there were TEN, including a whole crate's worth in `moho_abi` where nested modules linked crate-root
 # items without a path, plus `name[24]` in a comment that markdown read as a link.
 #
-# Split four ways because the workspace is not one target: the bare crates document for aarch64
-# (riscv64 would refuse `xtask`, which needs std), `xtask` is a host tool, redoxfs_server is its own
-# workspace, and the kernel documents its private items on a pass of its own (below).
+# Split three ways because the workspace is not one target: the bare crates document for aarch64
+# (riscv64 would refuse `xtask`, which needs std), `xtask` is a host tool, and the kernel documents
+# its private items on a pass of its own (below).
 #
 # `serial_console` (milestone 216 (nothing in this tree can read a board)) is the second host-only
 # member and joins `xtask` on the host line. It opens a serial port and spawns `stty`, so it is
@@ -1693,7 +1673,6 @@ RUSTDOCFLAGS="$DOCFLAGS" cargo doc --no-deps --quiet -p kernel --lib --document-
     --target aarch64-unknown-none-softfloat
 RUSTDOCFLAGS="$DOCFLAGS" cargo doc --no-deps --quiet -p xtask -p serial_console -p stick_maker \
     -p sealed_pair -p walk_pricing -p c_library_errno
-RUSTDOCFLAGS="$DOCFLAGS" cargo doc --no-deps --quiet --manifest-path redoxfs_server/Cargo.toml --lib
 # BUGS: only the two lints in DOCFLAGS are denied. Every other rustdoc lint stays warn, so a
 # warning class can ride this section green for days: 65 `rustdoc::private_intra_doc_links`
 # warnings (public docs linking items the 2026-10-18 visibility sweep, "narrow N items no other
@@ -1990,8 +1969,8 @@ print(f"host pass: {len(bare)} bare-metal crates, derived once ({emitter})")
 PYEOF
 # The wiring half: each consumer must CALL the derivation (comments do not count), and no hand copy
 # of the set may exist anywhere. A hand list growing back is the 2026-08-03 failure wearing today's
-# clothes; if a crate has host logic worth testing, the better fix is what redoxfs_server/Cargo.toml
-# does (`user_mode_runtime` behind an optional `el0` feature; milestone 244 measured the trade).
+# clothes; if a crate has host logic worth testing, the better fix is putting the bare-metal-only
+# dependency behind an optional feature (milestone 244 measured the trade).
 python3 helpers/host_exclusion_wiring.py --selftest
 python3 helpers/host_exclusion_wiring.py --check
 
@@ -2020,6 +1999,8 @@ echo "==> the unsafe listing of the crates the kernel links matches Cargo.lock"
 command -v cargo >/dev/null || { echo "lint: the kernel dependency unsafe check needs cargo" >&2; exit 1; }
 python3 helpers/kernel_dependency_unsafe.py --selftest
 python3 helpers/kernel_dependency_unsafe.py --check
+# The test proves a kernel-linked update without evidence is refused and one with it passes.
+python3 helpers/kernel_dependency_update.py --selftest
 
 # The same failure one level down: a TARGET the host build never selects.
 #
@@ -3834,7 +3815,7 @@ echo "==> the lint ratchet (the clippy sections' saved diagnostics, judged; no c
 # skips this one, as it skipped the pass it replaces, and the marker below is what tells
 # helpers/lint-no-cargo.awk that: this section starts no cargo itself.
 # needs-cargo-output: judges target/lint-clippy, which the clippy sections above write
-# lint-waits-for: host,aarch64,x86_64,x86_64_user,riscv64,redoxfs_host,redoxfs_server,fuzz
+# lint-waits-for: host,aarch64,x86_64,x86_64_user,riscv64,fuzz
 python3 helpers/lint_ratchet.py --check target/lint-clippy
 echo "==> function length (§283: 100 code lines, no function exempt)"
 # lint-scope: code
@@ -4817,7 +4798,7 @@ if ! command -v cargo-machete >/dev/null 2>&1; then
     echo "lint: cargo-machete not found; run script/bootstrap (it installs it)." >&2
     exit 1
 fi
-cargo machete crates kernel components fixtures xtask redoxfs_server tools/redoxfs_host >/dev/null
+cargo machete crates kernel components fixtures xtask >/dev/null
 echo "unused dependencies: none in our packages"
 
 # A `#[test]` inside a `#[cfg(kani)]` module never runs, and nothing says so. `cargo test` does not

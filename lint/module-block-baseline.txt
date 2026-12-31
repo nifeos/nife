@@ -7439,7 +7439,6 @@ kernel/src/user/fs_service/client_windows.rs::release_window_after_test
 
 kernel/src/user/fs_service/crash.rs::CrashRun
 
-kernel/src/user/fs_service/crash.rs::is_crash_disk_present
 
 kernel/src/user/fs_service/crash.rs::recover_crash
 
@@ -7467,13 +7466,11 @@ kernel/src/user/fs_service/file_sink.rs::start_file_source
 
 kernel/src/user/fs_service/images.rs::NO_FS_SERVER
 
-kernel/src/user/fs_service/images.rs::NO_MKFS
 
 kernel/src/user/fs_service/images.rs::blk_server_image
 
 kernel/src/user/fs_service/images.rs::fs_server_image
 
-kernel/src/user/fs_service/images.rs::mkfs_image
 
 kernel/src/user/fs_service/set_grant.rs::SetGrant
 
@@ -7852,212 +7849,111 @@ pinned_tls_client/src/lib.rs::root_der
 
 pinned_tls_exerciser/src/main.rs
 
-redoxfs_server/src/bin/mkfs.rs
 
-redoxfs_server/src/bin/mkfs.rs::R_FAILED
 
-redoxfs_server/src/bin/mkfs.rs::R_FOUND
 
-redoxfs_server/src/bin/mkfs.rs::R_MADE
 
-redoxfs_server/src/bin/mkfs.rs::R_NO_DISK
 
-redoxfs_server/src/bin/mkfs.rs::R_NO_ENTROPY
 
-redoxfs_server/src/bin/mkfs.rs::R_NO_FILE
 
-redoxfs_server/src/bin/mkfs.rs::R_NO_FS
 
-redoxfs_server/src/bin/mkfs.rs::R_NO_PARTITION
 
-redoxfs_server/src/bin/redoxfs_server.rs
 
-redoxfs_server/src/bin/redoxfs_server.rs::AFTER_BLOCKS
 
-redoxfs_server/src/bin/redoxfs_server.rs::ARMED
 
-redoxfs_server/src/bin/redoxfs_server.rs::AT_WRITE
 
-redoxfs_server/src/bin/redoxfs_server.rs::BLOCKS
 
-redoxfs_server/src/bin/redoxfs_server.rs::TEAR_BYTES
 
-redoxfs_server/src/bin/redoxfs_server.rs::WRITES_SEEN
 
-redoxfs_server/src/bin/redoxfs_server.rs::note_write
 
-redoxfs_server/src/bin/redoxfs_server.rs::tear_now
 
-redoxfs_server/src/bin/second_mount.rs
 
-redoxfs_server/src/block.rs
 
-redoxfs_server/src/block.rs::BLOCK
 
-redoxfs_server/src/block.rs::BlockDisk
 
-redoxfs_server/src/block.rs::BlockIo
 
-redoxfs_server/src/block.rs::CACHE_SLOTS
 
-redoxfs_server/src/block.rs::CachedDisk
 
-redoxfs_server/src/block.rs::inner
 
-redoxfs_server/src/block.rs::new
 
 
-redoxfs_server/src/crash.rs
 
 
-redoxfs_server/src/crash.rs::MemIo
 
-redoxfs_server/src/crash.rs::Recording
 
 
-redoxfs_server/src/crash.rs::blank_image
 
 
-redoxfs_server/src/crash.rs::header_at
 
-redoxfs_server/src/crash.rs::into_log
 
-redoxfs_server/src/crash.rs::is_commit
 
-redoxfs_server/src/crash.rs::log
 
-redoxfs_server/src/crash.rs::new
 
-redoxfs_server/src/crash.rs::only_this_generation
 
-redoxfs_server/src/dispatch.rs
 
-redoxfs_server/src/dispatch.rs::ServeEdges
 
-redoxfs_server/src/dispatch.rs::handle
 
-redoxfs_server/src/lib.rs
 
-redoxfs_server/src/memo.rs::Child
 
-redoxfs_server/src/memo.rs::FILE_BUDGET
 
-redoxfs_server/src/memo.rs::Memo
 
-redoxfs_server/src/memo.rs::NAME_BUDGET
 
-redoxfs_server/src/memo.rs::file
 
-redoxfs_server/src/memo.rs::forget
 
-redoxfs_server/src/memo.rs::forget_file
 
-redoxfs_server/src/memo.rs::is_large
 
-redoxfs_server/src/memo.rs::keep_file
 
-redoxfs_server/src/memo.rs::keep_found
 
-redoxfs_server/src/memo.rs::keep_listing
 
-redoxfs_server/src/memo.rs::listing
 
-redoxfs_server/src/memo.rs::lookup
 
-redoxfs_server/src/memo.rs::mark_large
 
-redoxfs_server/src/memo.rs::would_keep
 
-redoxfs_server/src/names.rs::copy_in
 
-redoxfs_server/src/server.rs::Server
 
-redoxfs_server/src/server.rs::admit
 
-redoxfs_server/src/server.rs::bind
 
-redoxfs_server/src/server.rs::claim
 
-redoxfs_server/src/server.rs::close
 
-redoxfs_server/src/server.rs::create_file
 
-redoxfs_server/src/server.rs::create_file_at
 
-redoxfs_server/src/server.rs::disk_mut
 
-redoxfs_server/src/server.rs::fstat
 
-redoxfs_server/src/server.rs::get_xattr
 
-redoxfs_server/src/server.rs::into_disk
 
-redoxfs_server/src/server.rs::list_xattr
 
-redoxfs_server/src/server.rs::make_dir
 
-redoxfs_server/src/server.rs::mtime
 
-redoxfs_server/src/server.rs::open
 
-redoxfs_server/src/server.rs::open_dir
 
-redoxfs_server/src/server.rs::open_file
 
-redoxfs_server/src/server.rs::open_file_at
 
-redoxfs_server/src/server.rs::open_file_path
 
-redoxfs_server/src/server.rs::read
 
-redoxfs_server/src/server.rs::read_dir
 
-redoxfs_server/src/server.rs::remove_xattr
 
-redoxfs_server/src/server.rs::rename
 
-redoxfs_server/src/server.rs::rmdir
 
-redoxfs_server/src/server.rs::scoped
 
-redoxfs_server/src/server.rs::set_mtime_at
 
-redoxfs_server/src/server.rs::set_mtime_now
 
-redoxfs_server/src/server.rs::set_xattr
 
-redoxfs_server/src/server.rs::statfs
 
-redoxfs_server/src/server.rs::truncate
 
-redoxfs_server/src/server.rs::unbind
 
-redoxfs_server/src/server.rs::unlink
 
-redoxfs_server/src/server.rs::write
 
 
-redoxfs_server/src/tests/directory_capability.rs
 
-redoxfs_server/src/tests/entries.rs
 
-redoxfs_server/src/tests/extended_attributes.rs
 
-redoxfs_server/src/tests/name_window.rs
 
-redoxfs_server/src/walk_model.rs::Counting
 
-redoxfs_server/src/walk_model.rs::Requests
 
-redoxfs_server/src/walk_model.rs::Walked
 
-redoxfs_server/src/walk_model.rs::new
 
-redoxfs_server/src/walk_model.rs::stage
 
-redoxfs_server/src/walk_model.rs::total
 
-redoxfs_server/src/walk_model.rs::walk
 
 std_exerciser/src/bin/std_grep.rs
 
@@ -8322,61 +8218,34 @@ system_tests/src/user/uuid_tests.rs
 
 system_tests/src/user/x86_port_tests.rs
 
-tools/redoxfs_host/src/attributes.rs::Attr
-
-tools/redoxfs_host/src/attributes.rs::attrs
-
-tools/redoxfs_host/src/extract.rs::ExtractStats
-
-tools/redoxfs_host/src/extract.rs::extract
-
-tools/redoxfs_host/src/host_xattr.rs
-
-tools/redoxfs_host/src/host_xattr.rs::get
-
-tools/redoxfs_host/src/host_xattr.rs::get
 
 
-tools/redoxfs_host/src/host_xattr.rs::set
-
-tools/redoxfs_host/src/host_xattr.rs::set
 
 
-tools/redoxfs_host/src/lib.rs
 
-tools/redoxfs_host/src/listing.rs::Kind
 
-tools/redoxfs_host/src/listing.rs::LsEntry
 
-tools/redoxfs_host/src/listing.rs::cat
 
-tools/redoxfs_host/src/listing.rs::label
 
-tools/redoxfs_host/src/listing.rs::ls
 
-tools/redoxfs_host/src/main.rs
 
-tools/redoxfs_host/src/partition_table.rs::PartitionInfo
 
-tools/redoxfs_host/src/partition_table.rs::TableInfo
 
-tools/redoxfs_host/src/partition_table.rs::partitions
 
-tools/redoxfs_host/src/volume.rs::PartitionDisk
 
-tools/redoxfs_host/src/volume.rs::PartitionSelector
 
-tools/redoxfs_host/src/volume.rs::Volume
 
-tools/redoxfs_host/src/volume.rs::image
 
-tools/redoxfs_host/src/volume.rs::partition
 
-tools/redoxfs_host/src/write.rs::import
 
-tools/redoxfs_host/src/write.rs::mkfs
 
-tools/redoxfs_host/src/write.rs::put
+
+
+
+
+
+
+
 
 uefi_loader/src/arch/aarch64/mod.rs
 

@@ -149,7 +149,6 @@ pub fn user_address_space_create(region: u64) -> Result<u64, moho_abi::Error> {
         region,
         crate::memory_region::ObjectKind::AddressSpace,
     )
-    .map(PhysicalMemoryAddress::new)
     .ok_or(moho_abi::Error::OutOfMemory)?;
     mmu::share_kernel_half(root); // RISC-V single-satp: the process root carries the kernel high half
 

@@ -37,7 +37,7 @@ pub struct TwoDirGrant {
 }
 
 /// Wire two subtree caretakers on this boot's one FS server and the program that holds both, and
-/// return its report endpoint. `None` when no RedoxFS disk is attached.
+/// return its report endpoint. `None` when no file disk is attached.
 ///
 /// Both caretakers map the same file-channel frame, which is safe because the program has at most
 /// one `CALL` in flight. See nifeos/record:notes/fs-server/kernel-wiring.md.

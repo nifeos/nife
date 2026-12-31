@@ -56,9 +56,9 @@ const SYSTEM_INSTALLER_BUDGET_PAGES: u64 = 64;
 /// `GloballyUniqueIdPartitionTable::create`.
 const SYSTEM_INSTALLER_STACK_PAGES: usize = 8;
 
-/// `ext4_formatter`'s create role, from `tools/ext4_server_program/src/bin/ext4_formatter.rs`, which
-/// keeps `mkfs`'s roles and report words. Spelled here for the same reason
-/// `disk_tests` spells it: the kernel's convention with a program it spawns.
+/// `ext4_formatter`'s create role, from `tools/ext4_server_program/src/bin/ext4_formatter.rs`.
+/// Spelled here for the same reason `disk_tests` spells it: the kernel's convention with a program
+/// it spawns.
 const ROLE_MAKE: u64 = 0;
 /// `ext4_formatter`'s "a filesystem was created and a file written into it" verdict, ASCII `MKFSD`.
 const R_MADE: u64 = 0x_4D_4B_46_53_44;

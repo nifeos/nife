@@ -1,0 +1,18 @@
+Falsifies `system_tests::user::filesystem_tests::the_file_server_serves_ext4_over_a_capability_contract`.
+
+Architecture: aarch64
+
+The defect is `fs_test_client`'s proof reporting one flipped bit in the motd head it
+read, so the kernel's assertion on the bytes it got back is tested rather than assumed.
+
+Expected to fail: the assertion "the client read the wrong motd bytes off the file disk".
+
+diff --git a/fixtures/src/fs_test_client/proof.rs b/fixtures/src/fs_test_client/proof.rs
+--- a/fixtures/src/fs_test_client/proof.rs
++++ b/fixtures/src/fs_test_client/proof.rs
+@@ -91,4 +91,4 @@ pub(crate) fn proof() -> ! {
+     // Report the motd head, the success sentinel, and the attribute witness's bitmap; the kernel
+     // asserts all three, and the third against an exact expected set.
+-    send(REPORT, u64::from_le_bytes(head), fixture::SUCCESS, attrs);
++    send(REPORT, u64::from_le_bytes(head) ^ 1, fixture::SUCCESS, attrs);
+     exit();

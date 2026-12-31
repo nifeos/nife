@@ -96,7 +96,7 @@ fn build_loader(target: &str, kernel: &str, archive: &str, extra: &[(&str, &str)
 
 /// `BOOTX64.EFI`: exactly what `cargo xtask uefi-image` stages for xenon, copied.
 fn payload_x86_64() -> bool {
-    // The archive's packer builds `mkfs` and the FS server and refuses to pack without them, so the
+    // The archive's packer builds `ext4_formatter` and the FS server and refuses to pack without them, so the
     // file this stick installs never partitions the disk and leaves the data partition empty: the
     // stick installs what the gate proves.
     uefi_image()

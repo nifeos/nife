@@ -15,8 +15,6 @@
 //!   other services' cleanup paths are not swept: each needs a fresh `login` per N, a teardown
 //!   `holding.rs` cannot do. All of it is
 //!   `nifeos/record:design/roadmap/0786-sweep-the-other-long-lived-services-under-the-retype-fault.md`.
-//! - **x86_64 skips the `login` sweep** (its test boot attaches no RedoxFS disk);
-//!   [`the_nth_retype_fails_as_an_empty_region_would_and_no_other`] runs there too.
 //! - **It sees leaks, not wrong answers past the first**: beyond `DENIED`, a working next exchange
 //!   and the two counters, nothing is checked.
 
@@ -173,7 +171,7 @@ fn login_gives_back_everything_when_any_retype_of_a_login_fails() {
         crate::testing::skip!(fs_service::NO_FS_SERVER);
     }
     let Some(w) = wired() else {
-        crate::testing::skip!("no virtio-rng device or no RedoxFS disk attached");
+        crate::testing::skip!("no virtio-rng device or no file disk attached");
     };
     free_terminal(&w);
     let cli =
@@ -288,9 +286,9 @@ fn run_script() -> ([Result<i64, moho_abi::Error>; 3], u64) {
 
 /// **The mechanism, on every architecture, with no service in the way.** For each N, the Nth of
 /// three retypes this thread makes is answered `OutOfMemory` and moves the region not at all, and
-/// the other two succeed. Armed on some other thread, nothing fails and nothing is counted. This is
-/// the half of milestone 757 that runs where `login`'s sweep skips (x86_64 attaches no RedoxFS disk
-/// to the test boot), and it is what says the hook sits in all three spending functions.
+/// the other two succeed. Armed on some other thread, nothing fails and nothing is counted. The
+/// `login` sweep runs on x86_64 too, since x86_64 attaches the file disk at ordinal 1, and this is
+/// what says the hook sits in all three spending functions.
 ///
 /// Falsification: replayable `system_tests/falsifications/user.nth_retype_tests.the_nth_retype_fails_as_an_empty_region_would_and_no_other.patch`
 #[test_case]

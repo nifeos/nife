@@ -531,7 +531,7 @@ def reached(i, col, kind, s, stripped, states, reds):
 UNMEASURED = [
     "kernel/src", "components/src", "crates/supervision_contract",
     "crates/hot_swap_contract", "crates/system_initializer", "crates/boot_ladder",
-    "crates/capability_witness_contract", "redoxfs_server", "cryptography_provider", "entropy_backend",
+    "crates/capability_witness_contract", "cryptography_provider", "entropy_backend",
 ]
 NOT_PRODUCT = ("components/src/socket_test_client.rs", "kernel/src/soak.rs")
 RESULT_KINDS = ("question", "err_return", "err_value", "err_arm", "refusal", "status_arm")

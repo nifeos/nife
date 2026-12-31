@@ -8,9 +8,9 @@
 # RISC-V's OpenSBI): QEMU's `q35` reads the PVH note in our ELF, loads the segments at their
 # physical addresses and enters the 32-bit trampoline directly. See kernel/src/arch/x86_64/boot.s.
 #
-# WHAT IS HERE, device by device: all five disk fixtures the other two runners build, every one a
+# WHAT IS HERE, device by device: all four disk fixtures the other two runners build, every one a
 # `virtio-blk-pci` function, in the ordinal order `find_block_device_n` counts (nifefs=0,
-# file=1, crash=2, gpt=3, blank=4); an NVMe controller (below, decisions §86's x86_64/VT-d data
+# file=1, gpt=2, blank=3); an NVMe controller (below, decisions §86's x86_64/VT-d data
 # point, because the kernel-resident NVMe driver is arch-neutral); an `e1000e` NIC under `NIFE_NET`
 # (milestone 494, the network card a PC actually has; there is no `virtio-net-pci`, because the
 # virtio-net tests' driver is not this port's NIC); a `virtio-rng-pci` under `NIFE_RNG`; and, under
@@ -306,19 +306,14 @@ if [ -n "$NIFE_DISK" ]; then
     if [ -f "$FILE_DISK" ]; then
         DISK="$DISK -drive file=$FILE_DISK,if=none,format=raw,id=hd2 -device virtio-blk-pci,drive=hd2,disable-legacy=on,iommu_platform=on"
     fi
-    # The crash disk (milestone 37 (prove RedoxFS's crash consistency)), the GPT disk and the
-    # blank disk (milestone 57 (partitioning and formatting a real drive and extended attributes)),
-    # the THIRD through FIFTH functions, when a leg built them. Soft, like the file disk above: `cargo
-    # xtask bench` and `boot-check` set NIFE_DISK without building these, and a fixture's absence
-    # is the test's own skip line rather than a broken boot. The order extends the contract the
-    # two functions above ride on: one function per fixture, in command-line order, so the
-    # ordinals stay nifefs=0, file=1, crash=2, gpt=3, blank=4. Those are the numbers
-    # `fs_service::crash` (CRASH_DISK_INDEX) and `disk_service` (GPT_DISK, BLANK_DISK) name, the
-    # same ordinals the mmio slots carry on the other two runners.
-    CRASH_DISK="${NIFE_DISK%.img}-redoxfs-crash.img"
-    if [ -f "$CRASH_DISK" ]; then
-        DISK="$DISK -drive file=$CRASH_DISK,if=none,format=raw,id=hd3 -device virtio-blk-pci,drive=hd3,disable-legacy=on,iommu_platform=on"
-    fi
+    # The GPT disk and the blank disk (milestone 57 (partitioning and formatting a real drive and
+    # extended attributes)), the THIRD and FOURTH functions, when a leg built them. Soft, like the
+    # file disk above: `cargo xtask bench` and `boot-check` set NIFE_DISK without building these,
+    # and a fixture's absence is the test's own skip line rather than a broken boot. The order
+    # extends the contract the two functions above ride on: one function per fixture, in
+    # command-line order, so the ordinals stay nifefs=0, file=1, gpt=2, blank=3. Those are the
+    # numbers `disk_service` (GPT_DISK, BLANK_DISK) names, the same ordinals the mmio slots carry
+    # on the other two runners.
     GPT_DISK_IMG="${NIFE_DISK%.img}-gpt.img"
     if [ -f "$GPT_DISK_IMG" ]; then
         DISK="$DISK -drive file=$GPT_DISK_IMG,if=none,format=raw,id=hd4 -device virtio-blk-pci,drive=hd4,disable-legacy=on,iommu_platform=on"
@@ -327,7 +322,7 @@ if [ -n "$NIFE_DISK" ]; then
     if [ -f "$BLANK_DISK_IMG" ]; then
         DISK="$DISK -drive file=$BLANK_DISK_IMG,if=none,format=raw,id=hd5 -device virtio-blk-pci,drive=hd5,disable-legacy=on,iommu_platform=on"
     fi
-    # The ext4 disk (milestone 190 (ext4, read and write)), ordinal 5, after the blank one. Attached
+    # The ext4 disk (milestone 190 (ext4, read and write)), ordinal 4, after the blank one. Attached
     # only when NIFE_EXT4_DISK names it, which only the ext4 leg
     # (`tools/ext4_oracle/qemu_round_trip.py`) sets; a named file that is missing is an error. Name
     # provisional, minted 2026-12-01 (UTC) by lane/190-ext4-server-qemu.

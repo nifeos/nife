@@ -252,18 +252,22 @@ HOST_TOOL_CRATES = frozenset(c for c, b in CRATE_BUCKETS.items() if b == 'host')
 # the main one, so it is matched by path. `std_exerciser`'s and `entropy_backend`'s headers give the
 # reason they stay out: build-std flags and a `getrandom_backend` cfg the workspace crates must
 # never inherit. By its own header each runs on nife at EL0 and never as kernel code:
-# `redoxfs_server`'s `el0` feature is the filesystem server; `std_exerciser`, `cryptography_exerciser`,
-# `pinned_tls_exerciser`, `jig` and `mdr` are std programs for the `*-unknown-nife` targets;
+# `std_exerciser`, `cryptography_exerciser`, `pinned_tls_exerciser`, `jig` and `mdr` are std
+# programs for the `*-unknown-nife` targets;
 # `entropy_backend` is the `getrandom` backend in every userspace `std` program;
 # `cryptography_provider` and `pinned_tls_client` are the TLS glue those programs link; `c_library` is
-# the C library C programs link. `helpers/trust_boundary.py` reads each as a userspace root, and its
+# the C library C programs link. The file server left the tree in nifeos/nife#5355, and its three
+# past directory names (`redoxfs_server/`, `fs_server/` and `fs-server/`) stay in the list so that
+# `script/metrics --backfill` still counts historical weeks. `helpers/trust_boundary.py` reads each
+# as a userspace root, and its
 # `--check-rows` fails on a workspace of its own that this list and its host list both miss.
 USERSPACE_ONLY_DIRS = ('redoxfs_server/', 'std_exerciser/', 'entropy_backend/',
                        'cryptography_exerciser/', 'cryptography_provider/', 'c_library/', 'jig/',
                        'mdr/', 'pinned_tls_client/', 'pinned_tls_exerciser/',
                        # `fs_server/` (2026-08-01 to 2026-08-25) and `fs-server/` (before that) are
-                       # `redoxfs_server`'s own past names (its Cargo.toml header has the history);
-                       # a historical week's tree carries whichever name was current, never both.
+                       # the file server's past names; it left the tree in nifeos/nife#5355, and its
+                       # three past directory names stay so that `script/metrics --backfill` still
+                       # counts historical weeks.
                        'fs_server/', 'fs-server/')
 
 # `uefi_loader` is neither side: it runs once, before the kernel starts, with the full privilege of

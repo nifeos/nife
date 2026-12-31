@@ -83,7 +83,7 @@ pub(super) fn kernel_display() -> (sched::RendezvousId, PhysicalMemoryAddress, u
         }
     })
     .expect("could not spawn the display stand-in");
-    (ep, PhysicalMemoryAddress::new(screen), region)
+    (ep, screen, region)
 }
 
 /// The size both display stand-ins answer the size query with: the framebuffer contract's.

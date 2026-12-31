@@ -18,6 +18,7 @@ fmt one rustfmt command
 lint script/lint is a few hundred checks and none is timed yet; a per-check record is follow-on work in milestone 808's block
 fastpath-footprint one build and one count
 boot-file-size-check one build and one size check
+dependency-evidence one command; nothing inside it is an item
 interleavings one command, script/interleaving-check
 build-is-reproducible two builds and a compare
 image-permissions one build and one check

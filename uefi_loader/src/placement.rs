@@ -15,23 +15,24 @@ pub struct Placed {
     pub end: u64,
 }
 
-/// Place the embedded kernel by its physical addresses, zeroed first so every `.bss` and `NOLOAD`
+/// Place the kernel by its physical addresses, zeroed first so every `.bss` and `NOLOAD`
 /// section arrives zeroed.
 pub(crate) fn place_kernel(
     table: &SystemTable,
     services: &BootServices,
+    kernel: &[u8],
 ) -> Result<Placed, &'static str> {
     // `static_elf::Elf::parse` validates everything before this loader moves a byte: bounds, overlap,
     // W^X, the entry point inside an executable segment.
-    let kernel = image::parse(embedded::KERNEL)?;
+    let kernel = image::parse(kernel)?;
     let (start, end) =
         image::physical_span(kernel.segments().map(image::SegmentPlacement::from), PAGE)
-            .ok_or("the embedded kernel has no loadable segments")?;
+            .ok_or("the kernel has no loadable segments")?;
     let entry = image::physical_entry(
         kernel.entry(),
         kernel.segments().map(image::SegmentPlacement::from),
     )
-    .ok_or("the embedded kernel's entry point is in no segment")?;
+    .ok_or("the kernel's entry point is in no segment")?;
 
     // `AllocateAddress`, not `AllocateMaxAddress`: the kernel is linked for exactly this range
     // (`kernel/link-<arch>.ld`'s `PHYS_START`) and there is nowhere else to put it. A firmware that
@@ -56,9 +57,8 @@ pub(crate) fn place_kernel(
     // memory correct.
     for segment in kernel.segments() {
         // SAFETY: `physical_span` covers every segment, and the range it covers was just allocated;
-        // the source is a slice of this binary's own `.rodata`. They cannot overlap: the source is
-        // in the firmware's allocation for this image and the destination is a range the firmware
-        // handed out separately.
+        // the source is either this image's `.rodata` or a slot member's own allocation, each
+        // granted apart from the destination range.
         unsafe {
             ptr::copy_nonoverlapping(
                 segment.data().as_ptr(),
@@ -70,23 +70,23 @@ pub(crate) fn place_kernel(
     Ok(Placed { entry, start, end })
 }
 
-/// Copy the archive to memory below the architecture's ceiling, if this build has one.
-pub(crate) fn place_archive(services: &BootServices) -> Result<Option<(u64, u64)>, &'static str> {
-    if embedded::INITIAL_RAMDISK.is_empty() {
+/// Copy the archive to memory below the architecture's ceiling, if there is one.
+pub(crate) fn place_archive(
+    services: &BootServices,
+    archive: &[u8],
+) -> Result<Option<(u64, u64)>, &'static str> {
+    if archive.is_empty() {
         return Ok(None);
     }
-    let pages = (embedded::INITIAL_RAMDISK.len() as u64).div_ceil(PAGE) as usize;
+    let pages = (archive.len() as u64).div_ceil(PAGE) as usize;
     let base = allocate_below(services, pages, efi::LOADER_DATA)
         .ok_or("no memory below the kernel's reach for the userspace archive")?;
-    // SAFETY: `pages` covers the archive and the range was just granted exclusively.
+    // SAFETY: `pages` covers the archive and the range was just granted exclusively; the source is
+    // either this image's `.rodata` or a slot member's own allocation, granted apart from it.
     unsafe {
-        ptr::copy_nonoverlapping(
-            embedded::INITIAL_RAMDISK.as_ptr(),
-            base as *mut u8,
-            embedded::INITIAL_RAMDISK.len(),
-        );
+        ptr::copy_nonoverlapping(archive.as_ptr(), base as *mut u8, archive.len());
     }
-    Ok(Some((base, embedded::INITIAL_RAMDISK.len() as u64)))
+    Ok(Some((base, archive.len() as u64)))
 }
 
 /// **The removable-media path the firmware found this image at**, which is the path its own file is

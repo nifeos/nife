@@ -484,7 +484,7 @@ fn an_installed_space_stays_installed_across_a_timer_tick() {
 /// Falsification: replayable `system_tests/falsifications/user.address_space_tests.a_dead_user_thread_frees_its_whole_address_space.patch`
 #[test_case]
 fn a_dead_user_thread_frees_its_whole_address_space() {
-    let used = || crate::memory::stats().expect("no allocator").used_frames;
+    let used = || crate::memory::stats().expect("no allocator").used_frames();
 
     // Warm up first: the first user thread pays for page tables in untouched kernel VA, and the
     // steady state is what must hold. Subjects go to this core (DECISIONS §28 (SMP placement)

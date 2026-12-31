@@ -439,7 +439,7 @@ fn grant_build_region(tid: crate::thread::ThreadId) {
 /// Who serves the filesystem [`grant_file_service`] found.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum FileServiceArm {
-    /// None: this boot has no RedoxFS disk.
+    /// None: this boot has no file disk.
     Absent,
     /// The kernel mounted it and granted the endpoint.
     Mounted,
@@ -461,7 +461,7 @@ enum FileServiceArm {
 /// window per client out of the pool with `moho_abi::page_frame::SLICE` (milestone 599 (a frame per
 /// filesystem client channel)), and passes the disk's capabilities to the spawner that builds its
 /// driver. Returns the endpoint's rights, which `a2` tells the progenitor (0 for no file service,
-/// the ordinary case with no RedoxFS disk attached), the pool's physical base, and who serves it.
+/// the ordinary case with no file disk attached), the pool's physical base, and who serves it.
 fn grant_file_service(
     tid: crate::thread::ThreadId,
     information: &mut BootInformation,
@@ -475,7 +475,7 @@ fn grant_file_service(
         && crate::memory::booted_from_nvme()
     {
         // The arm the kernel's mounted path took for this disk, which still decides whether to
-        // mount it: RedoxFS writes on mount, so a stick booted on an installed machine must not.
+        // mount it: the ext4 server writes on mount, so a stick booted on an installed machine must not.
         (
             grant_non_volatile_memory_express_disk(tid, information),
             FileServiceArm::NonVolatileMemoryExpress,

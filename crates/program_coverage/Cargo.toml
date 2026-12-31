@@ -10,7 +10,7 @@ workspace = true
 
 [dependencies]
 # The runtime's `ProgramEntry` trait and `exit`, which every program already links.
-user_mode_runtime = { version = "0.1.0", git = "https://github.com/nifeos/user_mode_runtime", rev = "320b51ef48315adacb82cfd2443e8229566aaaf1" }
+user_mode_runtime = { version = "0.1.0", git = "https://github.com/nifeos/user_mode_runtime", rev = "ea82da26fd9e8637c3383afd7e53127662044762" }
 coverage_wire = { version = "0.1.0", path = "../coverage_wire", optional = true }
 minicov = { version = "=0.3.9", default-features = false, optional = true }
 

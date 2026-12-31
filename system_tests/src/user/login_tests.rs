@@ -117,7 +117,7 @@ fn set_run_unvouched_list(list: Option<&[u8]>) {
 /// `login_denies_an_authenticated_identity_with_no_provisioned_subtree`.
 ///
 /// Memoized, because the construction budget is never reclaimed (`components/src/login.rs`'s BUGS).
-/// Returns `None` with no virtio-rng or no RedoxFS disk, both legitimate configurations, so a
+/// Returns `None` with no virtio-rng or no file disk, both legitimate configurations, so a
 /// caller skips rather than fails.
 pub(super) fn wired() -> Option<ls::Wiring> {
     use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -212,7 +212,7 @@ fn login_grants_a_working_capability_set_to_the_identity_it_verified() {
         crate::testing::skip!(fs_service::NO_FS_SERVER);
     }
     let Some(w) = wired() else {
-        crate::testing::skip!("no virtio-rng device or no RedoxFS disk attached");
+        crate::testing::skip!("no virtio-rng device or no file disk attached");
     };
     free_terminal(&w);
     // No owner's list: `login` must give the run-unvouched capability to nobody (DECISIONS §221
@@ -261,7 +261,7 @@ fn login_denies_a_wrong_secret_and_sends_nothing_further() {
         crate::testing::skip!(fs_service::NO_FS_SERVER);
     }
     let Some(w) = wired() else {
-        crate::testing::skip!("no virtio-rng device or no RedoxFS disk attached");
+        crate::testing::skip!("no virtio-rng device or no file disk attached");
     };
     free_terminal(&w);
     let cli =
@@ -283,7 +283,7 @@ fn two_different_identities_get_independently_working_channels_and_correct_attri
         crate::testing::skip!(fs_service::NO_FS_SERVER);
     }
     let Some(w) = wired() else {
-        crate::testing::skip!("no virtio-rng device or no RedoxFS disk attached");
+        crate::testing::skip!("no virtio-rng device or no file disk attached");
     };
     free_terminal(&w);
     // The owner's list names bob and not alice (DECISIONS §221 ruling 2), so one read of one file
@@ -372,7 +372,7 @@ fn two_clients_connecting_together_get_independent_channels_and_neither_observes
         crate::testing::skip!(fs_service::NO_FS_SERVER);
     }
     let Some(w) = wired() else {
-        crate::testing::skip!("no virtio-rng device or no RedoxFS disk attached");
+        crate::testing::skip!("no virtio-rng device or no file disk attached");
     };
     free_terminal(&w);
     let cli =
@@ -448,7 +448,7 @@ fn the_login_service_serves_past_the_old_capability_table_ceiling() {
         crate::testing::skip!(fs_service::NO_FS_SERVER);
     }
     let Some(w) = wired() else {
-        crate::testing::skip!("no virtio-rng device or no RedoxFS disk attached");
+        crate::testing::skip!("no virtio-rng device or no file disk attached");
     };
     free_terminal(&w);
     let cli =
@@ -502,7 +502,7 @@ fn login_scopes_each_identity_to_its_own_provisioned_subtree() {
         crate::testing::skip!(fs_service::NO_FS_SERVER);
     }
     let Some(w) = wired() else {
-        crate::testing::skip!("no virtio-rng device or no RedoxFS disk attached");
+        crate::testing::skip!("no virtio-rng device or no file disk attached");
     };
     free_terminal(&w);
     let cli =
@@ -591,7 +591,7 @@ fn login_denies_an_authenticated_identity_with_no_provisioned_subtree() {
         crate::testing::skip!(fs_service::NO_FS_SERVER);
     }
     let Some(w) = wired() else {
-        crate::testing::skip!("no virtio-rng device or no RedoxFS disk attached");
+        crate::testing::skip!("no virtio-rng device or no file disk attached");
     };
     free_terminal(&w);
     let cli =
@@ -662,7 +662,7 @@ fn caretaker_teardown_reclaims_a_full_session_worth_of_memory() {
         crate::testing::skip!(fs_service::NO_FS_SERVER);
     }
     let Some(w) = wired() else {
-        crate::testing::skip!("no virtio-rng device or no RedoxFS disk attached");
+        crate::testing::skip!("no virtio-rng device or no file disk attached");
     };
     free_terminal(&w);
     let cli =
@@ -742,7 +742,7 @@ fn login_hands_out_the_terminal_once_and_denies_a_concurrent_second_login_until_
         crate::testing::skip!(fs_service::NO_FS_SERVER);
     }
     let Some(w) = wired() else {
-        crate::testing::skip!("no virtio-rng device or no RedoxFS disk attached");
+        crate::testing::skip!("no virtio-rng device or no file disk attached");
     };
     free_terminal(&w);
     let cli =
@@ -850,7 +850,7 @@ fn login_hands_a_listed_session_the_run_unvouched_capability_and_it_cannot_be_pa
         crate::testing::skip!(fs_service::NO_FS_SERVER);
     }
     let Some(w) = wired() else {
-        crate::testing::skip!("no virtio-rng device or no RedoxFS disk attached");
+        crate::testing::skip!("no virtio-rng device or no file disk attached");
     };
     free_terminal(&w);
     set_run_unvouched_list(Some(b"# the owner's list\nalice\n"));

@@ -30,7 +30,7 @@ struct Pool {
     /// early (the idle thread's stack) and cannot fragment-fail at that point.
     region: Option<u64>, // [P]
     /// Dead object pages, ready for reuse. Bounded by the carve itself.
-    free: [u64; KERNEL_OBJ_PAGES as usize], // [P]
+    free: [PhysicalMemoryAddress; KERNEL_OBJ_PAGES as usize], // [P]
     free_len: usize, // [P]
 }
 
@@ -44,14 +44,14 @@ static POOL: InterruptSafeMutualExclusionLock<Pool> = InterruptSafeMutualExclusi
     rank::KMEM,
     Pool {
         region: None,
-        free: [0; KERNEL_OBJ_PAGES as usize],
+        free: [PhysicalMemoryAddress::new(0); KERNEL_OBJ_PAGES as usize],
         free_len: 0,
     },
 );
 
 /// One page of the kernel's budget, zeroed, recycled if a dead object's page is waiting, carved
 /// from the region otherwise. `None` when the carve is exhausted (raise `KERNEL_OBJ_PAGES`).
-pub fn page() -> Option<u64> {
+pub fn page() -> Option<PhysicalMemoryAddress> {
     let phys = {
         let mut pool = POOL.lock();
         if pool.free_len > 0 {
@@ -63,8 +63,7 @@ pub fn page() -> Option<u64> {
             // SAFETY: the page is the pool's own, off every live structure, direct-mapped.
             unsafe {
                 core::ptr::write_bytes(
-                    crate::arch::mmu::phys_to_virt(PhysicalMemoryAddress::new(phys)).get()
-                        as *mut u8,
+                    crate::arch::mmu::phys_to_virt(phys).get() as *mut u8,
                     0,
                     FRAME_BYTES as usize,
                 );
@@ -102,7 +101,7 @@ pub fn page() -> Option<u64> {
 
 /// A dead object's page comes home. The caller guarantees nothing references it any more (the
 /// object was dropped in place, its mappings unmapped); the next `page()` may hand it out.
-pub(crate) fn recycle(phys: u64) {
+pub(crate) fn recycle(phys: PhysicalMemoryAddress) {
     let mut pool = POOL.lock();
     debug_assert!(
         pool.free_len < pool.free.len(),

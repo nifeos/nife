@@ -129,7 +129,10 @@ fn initialize_from_device_tree() {
         }
     };
 
-    claim(Region::new(image_start(), image_end() - image_start()));
+    claim(Region::new(
+        image_start().get(),
+        image_end().get() - image_start().get(),
+    ));
     claim(Region::new(dtb_phys, dtb.total_size_bytes() as u64));
     // The loader's two digests, from `/chosen/bootargs`, read while the tree is the boot map's.
     crate::trust::record_loader_digests(dtb.boot_arguments().expect("cannot read /chosen"));
@@ -653,7 +656,7 @@ pub(crate) fn allocation_pressure() -> (usize, usize, usize) {
 pub fn alloc() -> Option<PageFrame> {
     let mut guard = ALLOCATOR.lock();
     let allocator = guard.as_mut()?;
-    let frame = allocator.alloc();
+    let frame = allocator.allocate();
     note_allocation(allocator, 1, frame.is_some());
     frame
 }
@@ -663,7 +666,7 @@ pub fn alloc() -> Option<PageFrame> {
 pub(crate) fn alloc_contiguous(count: usize) -> Option<PageFrame> {
     let mut guard = ALLOCATOR.lock();
     let allocator = guard.as_mut()?;
-    let run = allocator.alloc_contiguous(count);
+    let run = allocator.allocate_contiguous(count).ok();
     note_allocation(allocator, count, run.is_some());
     run
 }
@@ -683,7 +686,9 @@ pub(crate) fn alloc_contiguous_aligned_zeroed(
     let run = {
         let mut guard = ALLOCATOR.lock();
         let allocator = guard.as_mut()?;
-        let run = allocator.alloc_contiguous_aligned(count, align_frames);
+        let run = allocator
+            .allocate_contiguous_aligned(count, align_frames)
+            .ok();
         note_allocation(allocator, count, run.is_some());
         run
     }?;
@@ -735,7 +740,7 @@ fn zero_frames(frame: PageFrame, count: usize) {
 /// under the same lock, so the page never shows a count the allocator never had.
 fn publish_counts(allocator: &PageFrameAllocator<'_>) {
     let s = allocator.stats();
-    crate::machine_statistics::frames(s.frames, s.free_frames());
+    crate::machine_statistics::frames(s.frames(), s.free_frames());
 }
 
 pub fn free(frame: PageFrame) {
@@ -783,8 +788,8 @@ pub fn free_page_frames() -> usize {
 ///
 /// Name: provisional (lane `maintainer/pipeline-fetch-fault`, 2026-10-14 UTC).
 #[cfg_attr(not(target_arch = "x86_64"), allow(dead_code))] // the x86_64 kill report is the caller
-pub fn frame_is_allocated(pa: u64) -> Option<bool> {
-    let address = PhysicalMemoryAddress::new(pa & !(FRAME_BYTES - 1));
+pub fn frame_is_allocated(pa: PhysicalMemoryAddress) -> Option<bool> {
+    let address = PhysicalMemoryAddress::new(pa.get() & !(FRAME_BYTES - 1));
     ALLOCATOR
         .lock()
         .as_ref()?
@@ -808,13 +813,13 @@ pub(crate) fn largest_free_run() -> usize {
 /// Is this address inside the kernel image?
 #[cfg_attr(not(any(test, feature = "system_tests")), allow(dead_code))] // this file's bootstrap tests are the callers
 pub fn is_in_kernel_image(addr: u64) -> bool {
-    (image_start()..image_end()).contains(&addr)
+    (image_start().get()..image_end().get()).contains(&addr)
 }
 
 /// Where the kernel image begins and ends, per the linker.
 #[cfg_attr(not(any(test, feature = "system_tests")), allow(dead_code))] // this file's bootstrap tests are the callers
 pub fn image_bounds() -> (u64, u64) {
-    (image_start(), image_end())
+    (image_start().get(), image_end().get())
 }
 
 /// Is this frame currently marked used?
@@ -1354,7 +1359,7 @@ pub(crate) fn boot_slot() -> Option<u8> {
 
 /// **Whether this boot came from the internal NVMe disk** (`arch::x86_64::machine`), from the
 /// `boot_slot::medium` token `uefi_loader` writes. `false` for a stick, a `-kernel` boot, and every
-/// other architecture, all of which leave the internal disk unmounted: RedoxFS writes on mount, and
+/// other architecture, all of which leave the internal disk unmounted: the ext4 server writes on mount, and
 /// a boot that did not come from the disk has not been asked to change it (the live stick
 /// proposal's G2; calef's ruling on PR #1652, 2026-10-04 UTC).
 #[cfg_attr(not(target_arch = "x86_64"), allow(dead_code))]
@@ -1559,9 +1564,9 @@ pub(crate) fn print_summary() {
 
     println!(
         "  memory           : {} MiB total, {} MiB free ({} KiB in use)",
-        mebibytes(s.frames),
+        mebibytes(s.frames()),
         mebibytes(s.free_frames()),
-        kibibytes(s.used_frames),
+        kibibytes(s.used_frames()),
     );
 }
 
@@ -1573,18 +1578,18 @@ pub(crate) fn print_summary() {
 /// would reserve frames that don't exist and hand out the ones that hold our code.
 ///
 /// `pub(crate)` because `x86_64` assembles its own forbidden list and needs the image's bounds.
-pub(crate) fn image_start() -> u64 {
+pub(crate) fn image_start() -> PhysicalMemoryAddress {
     unsafe extern "C" {
         static __image_start: core::ffi::c_void;
     }
-    virt_to_phys(VirtualCpuAddress::new((&raw const __image_start) as u64)).get()
+    virt_to_phys(VirtualCpuAddress::new((&raw const __image_start) as u64))
 }
 
-pub(crate) fn image_end() -> u64 {
+pub(crate) fn image_end() -> PhysicalMemoryAddress {
     unsafe extern "C" {
         static __image_end: core::ffi::c_void;
     }
-    virt_to_phys(VirtualCpuAddress::new((&raw const __image_end) as u64)).get()
+    virt_to_phys(VirtualCpuAddress::new((&raw const __image_end) as u64))
 }
 
 fn align_up(value: u64, to: u64) -> u64 {
@@ -1624,7 +1629,7 @@ mod tests {
         // wrong). 16 MiB is well below every machine this kernel has run on (QEMU's 256 MiB
         // runner default, the VisionFive 2's 4 GiB tree) and well above what a cell-width or
         // endianness bug would produce.
-        let total_bytes = s.frames as u64 * FRAME_BYTES;
+        let total_bytes = s.frames() as u64 * FRAME_BYTES;
         assert!(
             total_bytes >= 16 * 1024 * 1024,
             "unexpectedly small RAM size: {total_bytes} bytes; likely a misparsed reg property"
@@ -1633,7 +1638,7 @@ mod tests {
         // Some memory must already be spoken for: at minimum the kernel image, the
         // bitmap, and the device tree. A zero here means we reserved nothing, which
         // means we are about to hand out our own code.
-        assert!(s.used_frames > 0, "nothing is reserved?");
+        assert!(s.used_frames() > 0, "nothing is reserved?");
         assert!(s.free_frames() > 0, "no free memory at all?");
     }
 
@@ -1784,8 +1789,8 @@ mod tests {
         let b = crate::memory::alloc_contiguous(8).unwrap();
 
         assert_eq!(
-            crate::memory::stats().unwrap().used_frames,
-            before.used_frames + 9
+            crate::memory::stats().unwrap().used_frames(),
+            before.used_frames() + 9
         );
 
         crate::memory::free(a);

@@ -168,7 +168,7 @@ fn controlled_display() -> (sched::RendezvousId, PhysicalMemoryAddress, u64) {
         }
     })
     .expect("could not spawn the test's display stand-in");
-    (ep, PhysicalMemoryAddress::new(screen), region)
+    (ep, screen, region)
 }
 
 /// The scanout's witness, the screen half of `display_service::TerminalWiring` with the terminal's

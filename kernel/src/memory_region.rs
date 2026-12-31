@@ -256,7 +256,7 @@ pub fn has_children(region: u64) -> bool {
 /// pointer to nowhere followed at speed, and because a process should not see the previous
 /// contents of its own untyped.
 pub fn retype_page(region: u64) -> Option<PhysicalMemoryAddress> {
-    retype_run(region, 1).map(|(phys, _)| PhysicalMemoryAddress::new(phys))
+    retype_run(region, 1).map(|(phys, _)| phys)
 }
 
 /// **Retype a run of pages out of the region** (`MemoryRegion::RETYPE`'s count), zeroed, returning
@@ -265,7 +265,7 @@ pub fn retype_page(region: u64) -> Option<PhysicalMemoryAddress> {
 /// no pages, so the mapping is made here. `None`, with the region's watermark unmoved, when it does
 /// not fit: the proved arithmetic in `memory_regions::retype_new_watermark` decides, and this only
 /// does the I/O.
-pub fn retype_run(region: u64, requested: u64) -> Option<(u64, u64)> {
+pub fn retype_run(region: u64, requested: u64) -> Option<(PhysicalMemoryAddress, u64)> {
     carve_run(region, requested, false)
 }
 
@@ -281,7 +281,7 @@ pub fn retype_run(region: u64, requested: u64) -> Option<(u64, u64)> {
 pub struct RunInFlight {
     region: u64,
     /// The first page's physical address.
-    pub phys: u64,
+    pub phys: PhysicalMemoryAddress,
     /// The run's length in pages, never zero.
     pub count: u64,
 }
@@ -317,7 +317,7 @@ pub fn has_runs_in_flight(region: u64) -> bool {
 
 /// The carve and the zeroing behind [`retype_run`] and [`retype_run_in_flight`]; `in_flight`
 /// takes the hold in the carve's borrow.
-fn carve_run(region: u64, requested: u64, in_flight: bool) -> Option<(u64, u64)> {
+fn carve_run(region: u64, requested: u64, in_flight: bool) -> Option<(PhysicalMemoryAddress, u64)> {
     // The test kernel's Nth-retype fault (milestone 757, provisional): refused before the lock,
     // so the region is left exactly as an exhausted one would be. Absent from every other build.
     #[cfg(feature = "system_tests")]
@@ -331,14 +331,14 @@ fn carve_run(region: u64, requested: u64, in_flight: bool) -> Option<(u64, u64)>
     } else {
         REGIONS.lock().retype_run(typed(region), count)?
     };
-    let phys = page * FRAME_BYTES;
+    let phys = PhysicalMemoryAddress::new(page * FRAME_BYTES);
 
     // SAFETY: the run is inside a region we carved from the allocator and own exclusively, and it
     // is contiguous because a region's watermark is; the direct map reaches all of it. Zero it
     // before anyone can read a stale descriptor out of it.
     unsafe {
         core::ptr::write_bytes(
-            crate::arch::mmu::phys_to_virt(PhysicalMemoryAddress::new(phys)).get() as *mut u8,
+            crate::arch::mmu::phys_to_virt(phys).get() as *mut u8,
             0,
             (count * FRAME_BYTES) as usize,
         );
@@ -354,7 +354,7 @@ fn carve_run(region: u64, requested: u64, in_flight: bool) -> Option<(u64, u64)>
 /// when one of them is at its ceiling for `kind`. A caller whose object then fails to reach its
 /// kernel table, or that later removes it from that table before the region is reclaimed, calls
 /// [`release_object`].
-pub fn retype_object_page(region: u64, kind: ObjectKind) -> Option<u64> {
+pub fn retype_object_page(region: u64, kind: ObjectKind) -> Option<PhysicalMemoryAddress> {
     // The test kernel's Nth-retype fault (milestone 757, provisional): refused before the lock,
     // so the region is left exactly as an exhausted one would be. Absent from every other build.
     #[cfg(feature = "system_tests")]
@@ -375,12 +375,12 @@ pub fn retype_object_page(region: u64, kind: ObjectKind) -> Option<u64> {
     if let Some(reached) = reached {
         log_ceiling_refusal(Counted::Object(kind), region, reached);
     }
-    let phys = page? * FRAME_BYTES;
+    let phys = PhysicalMemoryAddress::new(page? * FRAME_BYTES);
 
     // SAFETY: as retype_page: exclusively ours, direct-mapped; zero before anyone reads it.
     unsafe {
         core::ptr::write_bytes(
-            crate::arch::mmu::phys_to_virt(PhysicalMemoryAddress::new(phys)).get() as *mut u8,
+            crate::arch::mmu::phys_to_virt(phys).get() as *mut u8,
             0,
             FRAME_BYTES as usize,
         );

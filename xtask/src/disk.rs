@@ -1,5 +1,6 @@
-//! The disks a boot is given: the virtio image, the RedoxFS images the FS server opens, the
-//! GPT and NVMe fixtures, and the blank disk milestone 57 writes a table onto.
+//! The disks a boot is given: the virtio image, the file disk the FS server opens, the GPT and
+//! NVMe fixtures, and the blank disk milestone 57 (partitioning and formatting a real drive and
+//! extended attributes) writes a table onto.
 //!
 //! Every one is remade per boot, so a run meets a fresh fixture rather than whatever the last
 //! one wrote.
@@ -69,22 +70,21 @@ pub(crate) fn nifefs_disk() -> Option<Vec<u8>> {
 }
 
 // ===========================================================================================
-// The file servers and the file disk.
+// The ext4 server program and its formatter, and the file disk.
 //
-// Each server binary is out-of-workspace, built for the bare targets, release so the initial
+// The server binary is out-of-workspace, built for the bare targets, release so the initial
 // ramdisk stays small. The file disk is made HOST-side by `ext4_from_tree` with `rsext4`, the
-// implementation the ext4 server opens it with; the server never formats. RedoxFS's own crash and
-// blank disks are made by the redoxfs_host tool. See notes/fs-server.md.
+// implementation the ext4 server opens it with; the server never formats. See notes/fs-server.md.
 // ===========================================================================================
 
-/// Build the file servers' ELFs for `triple`: the ext4 server program, which serves every boot
-/// disk (milestone 1131 (ext4 becomes the launch store, and Linux reads the image)), and the
-/// RedoxFS server with `mkfs`. Each is its own workspace, so each takes `--manifest-path` and its
+/// Build the ext4 server program and its formatter for `triple`: the server program, which serves
+/// every boot disk (milestone 1131 (ext4 becomes the launch store, and Linux reads the image)), and
+/// `ext4_formatter`. The package is its own workspace, so it takes `--manifest-path` and its
 /// artifacts land under its own `target/`.
 ///
 /// Name: provisional, minted 2026-12-08 (UTC) by lane/1131-ext4-cut-over.
 pub(crate) fn file_servers_build(triple: &str) -> bool {
-    ext4_server_program_build(triple) && redoxfs_server_only_build(triple)
+    ext4_server_program_build(triple)
 }
 
 /// The root of the `nifeos/ext4` checkout Cargo fetched for the pin.
@@ -265,6 +265,10 @@ pub(crate) fn ext4_program_elf(triple: &str, name: &str) -> Result<String, Strin
 /// `nifeos/display:compositor_program/src/main.rs` cross the same boundary and take the same
 /// three steps. Those orders are written rules; `nifeos/display`'s `AGENTS.md` still gives the
 /// first order alone and takes the correction in that repository.
+///
+/// One named `nifeos/display` revision is accepted once as an exception to the contract-pin
+/// order; [`contract_pins_agree`] holds its five exact revisions and the follow-up pull request
+/// that removes it.
 fn display_checkout_root() -> Option<std::path::PathBuf> {
     let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
     let manifest = workspace_root().join("Cargo.toml");
@@ -376,16 +380,51 @@ fn contract_revisions_from_lock(lock: &str) -> Result<[(&'static str, String); 2
     ])
 }
 
+/// The `nifeos/display` revision accepted once as an exception to the contract-pin order.
+const DISPLAY_CONTRACT_EXCEPTION_REVISION: &str = "5da7aabea17546417572e4339a8705866884e5d3";
+/// The `moho_abi` revision that display revision's `compositor_program/Cargo.lock` pins.
+const DISPLAY_CONTRACT_EXCEPTION_MOHO_ABI: &str = "a48dd443513375ebfe03098032bb13c4cc964dec";
+/// The `user_mode_runtime` revision that display revision's `compositor_program/Cargo.lock` pins.
+const DISPLAY_CONTRACT_EXCEPTION_USER_MODE_RUNTIME: &str =
+    "320b51ef48315adacb82cfd2443e8229566aaaf1";
+/// The `moho_abi` revision nife's lock pins alongside the exception.
+const NIFE_CONTRACT_EXCEPTION_MOHO_ABI: &str = "52748df97b435160190471de1953a2e4d713f0d1";
+/// The `user_mode_runtime` revision nife's lock pins alongside the exception.
+const NIFE_CONTRACT_EXCEPTION_USER_MODE_RUNTIME: &str = "ea82da26fd9e8637c3383afd7e53127662044762";
+
 /// Whether `compositor_program`'s lockfile and nife's pin the same `moho_abi` and
 /// `user_mode_runtime` revisions, or why they do not.
-fn contract_pins_agree(display_lock: &str, nife_lock: &str) -> Result<(), String> {
+///
+/// **The one-time display exception.** The `nifeos/display` revision
+/// `5da7aabea17546417572e4339a8705866884e5d3` predates nife's move to `moho_abi`
+/// `52748df97b435160190471de1953a2e4d713f0d1` and `user_mode_runtime`
+/// `ea82da26fd9e8637c3383afd7e53127662044762`; its `compositor_program/Cargo.lock` pins
+/// `moho_abi` `a48dd443513375ebfe03098032bb13c4cc964dec` and `user_mode_runtime`
+/// `320b51ef48315adacb82cfd2443e8229566aaaf1`. When `display_revision` is exactly that
+/// revision, the display lock's two revisions are exactly those, and nife's lock's two
+/// revisions are exactly the newer pair, this returns `Ok(())`. Every other mismatch is refused
+/// with the same message as before. The follow-up pull request takes the merged `nifeos/display`
+/// revision and removes this exception.
+fn contract_pins_agree(
+    display_revision: &str,
+    display_lock: &str,
+    nife_lock: &str,
+) -> Result<(), String> {
     let display = contract_revisions_from_lock(display_lock)?;
     let nife = contract_revisions_from_lock(nife_lock)?;
-    for ((name, display_revision), (_, nife_revision)) in display.iter().zip(nife.iter()) {
-        if display_revision != nife_revision {
+    if display_revision == DISPLAY_CONTRACT_EXCEPTION_REVISION
+        && display[0].1 == DISPLAY_CONTRACT_EXCEPTION_MOHO_ABI
+        && display[1].1 == DISPLAY_CONTRACT_EXCEPTION_USER_MODE_RUNTIME
+        && nife[0].1 == NIFE_CONTRACT_EXCEPTION_MOHO_ABI
+        && nife[1].1 == NIFE_CONTRACT_EXCEPTION_USER_MODE_RUNTIME
+    {
+        return Ok(());
+    }
+    for ((name, display_locked), (_, nife_locked)) in display.iter().zip(nife.iter()) {
+        if display_locked != nife_locked {
             return Err(format!(
-                "{name} revision differs: compositor_program pins {display_revision}, \
-                 nife pins {nife_revision}"
+                "{name} revision differs: compositor_program pins {display_locked}, \
+                 nife pins {nife_locked}"
             ));
         }
     }
@@ -413,7 +452,14 @@ pub(crate) fn compositor_program_build(target: &str) -> bool {
             return false;
         }
     };
-    if let Err(error) = contract_pins_agree(&display_lock, &nife_lock) {
+    let display_revision = match display_pin_revision() {
+        Ok(revision) => revision,
+        Err(error) => {
+            eprintln!("compositor: {error}");
+            return false;
+        }
+    };
+    if let Err(error) = contract_pins_agree(&display_revision, &display_lock, &nife_lock) {
         eprintln!("compositor: {error}");
         return false;
     }
@@ -452,48 +498,6 @@ pub(crate) fn compositor_program_elf(target: &str) -> Result<String, String> {
         .to_string())
 }
 
-/// The FS server's own build, which [`file_servers_build`] wraps.
-fn redoxfs_server_only_build(triple: &str) -> bool {
-    run(
-        "cargo",
-        &[
-            "build",
-            "--manifest-path",
-            "redoxfs_server/Cargo.toml",
-            // Both binaries out of the one package: the server that opens an image and never
-            // creates, and `mkfs` (milestone 57), which creates one and never serves.
-            "--bin",
-            "redoxfs_server",
-            "--bin",
-            "mkfs",
-            "--no-default-features",
-            "--features",
-            "el0",
-            "--release",
-            "--target",
-            triple,
-        ],
-    )
-}
-
-/// The FS-server ELF path for a target triple (always the release profile; see `file_servers_build`).
-pub(crate) fn redoxfs_server_elf(triple: &str) -> String {
-    workspace_root()
-        .join(format!(
-            "redoxfs_server/target/{triple}/release/redoxfs_server"
-        ))
-        .display()
-        .to_string()
-}
-
-/// The `mkfs` ELF path for a target triple. Same package, same profile, same build.
-pub(crate) fn mkfs_elf(triple: &str) -> String {
-    workspace_root()
-        .join(format!("redoxfs_server/target/{triple}/release/mkfs"))
-        .display()
-        .to_string()
-}
-
 /// **Where the file disk is written**: the ext4 volume at block slot 1 that the file server
 /// serves. The runners derive exactly this name from `NIFE_DISK` (`${NIFE_DISK%.img}-file.img`),
 /// so the two stay in lockstep.
@@ -513,19 +517,6 @@ pub(crate) fn file_disk_path() -> String {
 /// Name: provisional, minted 2026-12-08 (UTC) by lane/1131-ext4-cut-over.
 pub(crate) fn file_disk_tree() -> std::path::PathBuf {
     workspace_root().join("target/file-disk-tree")
-}
-
-/// Drive the `redoxfs_host` tool (its own workspace) by `--manifest-path`, quietly. Returns success.
-pub(crate) fn redoxfs_host(args: &[&str]) -> bool {
-    let mut v = vec![
-        "run",
-        "--quiet",
-        "--manifest-path",
-        "tools/redoxfs_host/Cargo.toml",
-        "--",
-    ];
-    v.extend_from_slice(args);
-    run("cargo", &v)
 }
 
 /// **Write `image` as an ext4 volume of `mebibytes` MiB holding `tree`**, with `ext4_from_tree`
@@ -1031,7 +1022,7 @@ fn with_note_version(bytes: &[u8], version: u32) -> Result<Vec<u8>, String> {
     Ok(out)
 }
 
-/// **Put a package on the RedoxFS image for the target to install** (milestone 198 rung 3a). Copies
+/// **Put a package on the file disk for the target to install** (milestone 198 rung 3a). Copies
 /// the package the archive build just made for `architecture` (`<packages>/<stem>.nifepkg`, the
 /// same bytes whose digest it packed into the image's catalogue) to [`DOWNLOADED_PACKAGE`], a
 /// tampered copy to [`TAMPERED_PACKAGE`], and an unvouched program to [`INSTALLED_UNVOUCHED`].
@@ -1671,40 +1662,8 @@ fn stage_subtree() -> Option<String> {
     Some(root.display().to_string())
 }
 
-/// Where the **crash test's** RedoxFS image is written (milestone 37). The runners derive exactly
-/// this name from `NIFE_DISK`, the way they derive the shared one.
-pub(crate) fn crash_disk_path() -> String {
-    workspace_root()
-        .join("target/nifefs-redoxfs-crash.img")
-        .display()
-        .to_string()
-}
-
-/// Build the crash test's image: an empty filesystem with one file, `cut`, holding a known value.
-///
-/// **Its own disk, and regenerated every run, both deliberately** (milestone 37, DECISIONS §34
-/// condition 1). The crash test kills an FS server mid-transaction and leaves the filesystem
-/// half-written on purpose. Pointing it at the shared fixture would make every other FS test's
-/// result depend on whether this one had run first, and keeping the image across runs would make
-/// each run's starting state a function of the last one's damage. Both are the order-coupled fixture
-/// DECISIONS §27 (the filesystem service contract) spent a day on, so `NIFE_KEEP_FILE_DISK`
-/// deliberately does **not** apply here: the cross-boot case is interesting for the shared disk
-/// and is nothing but noise for this one.
-pub(crate) fn mkredoxfs_crash() -> bool {
-    let img = crash_disk_path();
-    let initial = workspace_root().join("target/redoxfs-crash-initial.tmp");
-    if std::fs::write(&initial, file_system_fixture::crash::INITIAL).is_err() {
-        eprintln!("mkredoxfs_crash: cannot stage the fixture file");
-        return false;
-    }
-    let initial = initial.display().to_string();
-    redoxfs_host(&["mkfs", &img, "16"])
-        && redoxfs_host(&["put", &img, file_system_fixture::crash::NAME, &initial])
-}
-
-/// **Where the ext4 crash test's disk is written**: the ext4 twin of [`crash_disk_path`]. `cargo
-/// xtask ext4-crash` attaches it as `NIFE_EXT4_DISK`, the ext4 leg's block device 5, in a boot of
-/// its own.
+/// **Where the ext4 crash test's disk is written**. `cargo xtask ext4-crash` attaches it as
+/// `NIFE_EXT4_DISK`, the ext4 leg's block device 4, in a boot of its own.
 ///
 /// Name: provisional, minted 2026-12-08 (UTC) by lane/1132-ext4-crash-twins.
 pub(crate) fn ext4_crash_disk_path() -> String {
@@ -1714,10 +1673,10 @@ pub(crate) fn ext4_crash_disk_path() -> String {
         .to_string()
 }
 
-/// **Build the ext4 crash test's image**, the ext4 twin of [`mkredoxfs_crash`]: an ext4 volume
-/// that `rsext4` (the implementation that serves it) formats with its journal, holding one file,
-/// `cut`, at its known initial value. Its own disk and rebuilt every run, for the reasons
-/// [`mkredoxfs_crash`] gives.
+/// **Build the ext4 crash test's image**: an ext4 volume that `rsext4` (the implementation that
+/// serves it) formats with its journal, holding one file, `cut`, at its known initial value. Its
+/// own disk and rebuilt every run: a test that kills the server mid-transaction must not share an
+/// image another test reads, and a run's starting state must not be the last run's damage.
 ///
 /// Name: provisional, minted 2026-12-08 (UTC) by lane/1132-ext4-crash-twins.
 pub(crate) fn ext4_crash_disk_builds() -> bool {
@@ -1849,10 +1808,10 @@ pub(crate) fn mknvmedisk() -> bool {
 /// Build milestone 57's write-half disk: 64 MiB of **zeros**, and that is the whole point.
 ///
 /// It carries no table, no filesystem and no fixture, because what the guest is going to do to it is
-/// write both. Regenerated every run and never shared, for milestone 37's reason (DECISIONS §27): a
-/// test that partitions a disk cannot be pointed at an image another test reads, and a test whose
-/// starting state is last run's damage is not reproducible on its own. `NIFE_KEEP_FILE_DISK` does
-/// not apply here for the same reason it does not apply to the crash image.
+/// write both. Regenerated every run and never shared, for milestone 37 (crash consistency)'s
+/// reason (DECISIONS §27 (the filesystem service)): a test that partitions a disk cannot be
+/// pointed at an image another test reads, and a test whose starting state is last run's damage
+/// is not reproducible on its own.
 pub(crate) fn mkblankdisk() -> bool {
     let path = blank_disk_path();
     let bytes = std::vec![0u8; (moho_abi::blank_disk::DISK_BLOCKS * moho_abi::blank_disk::LOGICAL_BLOCK_BYTES) as usize];

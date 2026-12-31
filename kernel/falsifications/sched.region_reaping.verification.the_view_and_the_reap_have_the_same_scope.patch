@@ -28,7 +28,7 @@ falsification proves the harness catches THAT defect and not the class.
 diff --git a/src/sched/region_reaping.rs b/src/sched/region_reaping.rs
 --- a/src/sched/region_reaping.rs
 +++ b/src/sched/region_reaping.rs
-@@ -560,13 +560,7 @@ const fn reap_decision(
+@@ -571,13 +571,7 @@ const fn reap_decision(
      dead: bool,
  ) -> Reap {
      match supervising_rendezvous {

@@ -164,7 +164,8 @@ impl Rng {
 /// words 2 to 5.
 type Entry = (u64, [u64; 4], [&'static [u64]; 4]);
 
-/// Every method the interface defines: the kernel dispatcher's own list.
+/// Every method the interface defines, except what `method_entries.in` names as left out: the
+/// kernel dispatcher's own list.
 const METHODS: &[Entry] = &include!("../../kernel/src/system_call/method_entries.in");
 
 /// One call: a system call number and its six words.

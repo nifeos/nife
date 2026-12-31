@@ -126,11 +126,12 @@ pub fn hand_over(
     // only. The gap and its direction are recorded in `uefi_loader::handoff` BUGS; when the
     // device-tree path gains the word, this parameter is where the request arrives.
     _settle_microseconds: Option<u32>,
+    loader_digests: &str,
 ) -> Result<(), &'static str> {
     if kernel.end > ALLOCATION_CEILING + 1 {
         return Err("the kernel is linked above what its own boot map reaches");
     }
-    let device_tree = copy_device_tree(services, found.device_tree, module)?;
+    let device_tree = copy_device_tree(services, found.device_tree, module, loader_digests)?;
     say(
         table,
         "uefi_loader: kernel placed, exiting boot services\r\n",
