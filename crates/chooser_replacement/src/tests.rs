@@ -184,7 +184,7 @@ fn different_new_chooser() -> Vec<u8> {
 }
 
 fn clusters(bytes: &[u8], bytes_per_cluster: usize) -> u32 {
-    ((bytes.len() + bytes_per_cluster - 1) / bytes_per_cluster) as u32
+    bytes.len().div_ceil(bytes_per_cluster) as u32
 }
 
 fn lookup_exists(device: &mut MemoryDevice, path: &str) -> bool {
