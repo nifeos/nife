@@ -213,6 +213,21 @@ fn read_path(device: &mut MemoryDevice, path: &str) -> Vec<u8> {
 }
 
 #[test]
+fn a_line_across_a_read_boundary_is_found() {
+    let line = CHOOSER_VERSION_2_LINE.as_bytes();
+    for offset in (512 - line.len())..=512 {
+        let mut installed = vec![b'x'; offset + line.len() + 64];
+        installed[offset..offset + line.len()].copy_from_slice(line);
+        let mut device = fresh_volume(&installed);
+        let before = device.bytes.clone();
+        let outcome = ensure_reads_version_2(&mut device, &new_chooser()).expect("leaves alone");
+        assert_eq!(outcome, Outcome::AlreadyReadsVersion2, "offset {offset}");
+        assert_eq!(device.writes, 0, "offset {offset}");
+        assert_eq!(device.bytes, before, "offset {offset}");
+    }
+}
+
+#[test]
 fn an_old_chooser_is_replaced_and_the_old_chain_is_freed() {
     let old = old_chooser();
     let new = new_chooser();
@@ -297,8 +312,10 @@ fn a_new_chooser_larger_than_the_volume_is_refused_and_leaves_the_old_chooser() 
 
 #[test]
 fn a_cut_at_any_write_leaves_a_chooser_and_a_retry_finishes() {
-    let old = old_chooser();
-    let new = new_chooser();
+    let old = vec![b'o'; 3000];
+    let line = CHOOSER_VERSION_2_LINE.as_bytes();
+    let mut new = vec![b'n'; 5000];
+    new[..line.len()].copy_from_slice(line);
     let mut probe = fresh_volume(&old);
     assert_eq!(
         ensure_reads_version_2(&mut probe, &new).expect("replaces"),
