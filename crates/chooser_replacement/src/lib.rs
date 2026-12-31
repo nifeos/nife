@@ -47,9 +47,9 @@
 //!   stores the line masked (section 1), so only a chooser built from a program that prints it can
 //!   pass in practice, but the check is still a byte search. `core::hint::black_box` is a hint to
 //!   the compiler and not a guarantee, and nothing checks a built program for the plain line.
-//! - A device that reorders unflushed writes can, on a power cut before the first flush, leave
-//!   `BOOTX64.NEW` with a damaged chain that `remove_file` refuses. A retry then returns an error
-//!   until a tool repairs the volume. The old chooser still boots.
+//! - A device that loses or reorders unflushed writes at a power cut can make one retry fail with
+//!   a broken chain (`Error::Write`), before the commit or after it. The next retry succeeds, and
+//!   clusters may stay allocated. The old or the new chooser stays readable.
 //!
 //! Name: provisional. The crate, [`CHOOSER_PATH`], [`SECOND_PATH`], [`OLD_COPY_PATH`], [`Outcome`]
 //! and its variants, [`Error`] and its variants, [`FlushableSectorDevice`],
