@@ -295,7 +295,9 @@ pub(super) fn ipc_rtt_el0() {
 /// Call/reply round-trip latency, measured from EL0: a server and a client that self-times a
 /// `CALL` and its `REPLY`, the service shape seL4's `Call` and `ReplyRecv` compare with (three
 /// `svc` traps per round trip: the client's `CALL`, the server's `RECEIVE_CAPABILITY` and its
-/// `REPLY`). The server is spawned first so a call meets a waiting receiver.
+/// `REPLY`). The server is spawned first so a call meets a waiting receiver. Both programs are
+/// supervised on `report`, since a dead server would leave the client blocked on its call; the
+/// server never exits, so only the client is collected once the row is printed.
 ///
 /// Name: provisional, minted 2026-12-31 (UTC) by lane/5568-call-reply-el0, for the function and the row.
 pub(super) fn call_reply_el0() {
@@ -309,8 +311,6 @@ pub(super) fn call_reply_el0() {
     let report = sched::create_rendezvous();
     let window = TickWindow::open("call_reply_el0");
 
-    // Both are supervised on `report`: a dead server would leave the client blocked on its call.
-    // The server never exits, so only the client is collected once the row is printed.
     let server = sched::spawn(move || {
         sched::supervise_current_thread(report, 0);
         crate::user::run(
