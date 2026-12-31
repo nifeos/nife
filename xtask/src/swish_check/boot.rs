@@ -530,7 +530,7 @@ fn drive_the_prompt(
         "line",
         &took,
     );
-    report_line_times(arch, leg.kvm, line_seconds, took, failed);
+    report_line_times(arch, leg.kvm, leg.fresh, line_seconds, took, failed);
     // The boot ends inside a session (the shell waits on it), so the launches are the last thing
     // typed.
     if failed.is_empty()
@@ -1444,6 +1444,7 @@ fn type_one_line(
 fn report_line_times(
     arch: &str,
     kvm: bool,
+    fresh: bool,
     line_seconds: u64,
     mut took: Vec<(&str, Duration)>,
     failed: &mut Vec<String>,
@@ -1464,12 +1465,14 @@ fn report_line_times(
     // **The leg's median line against its own baseline** (milestone 722 (swish-check
     // fails a leg that costs five times the others per line)): a cost defect
     // shows as a leg far off its own history, which a per-line bound sized to hide a real hang
-    // cannot see. See [`LEG_COST_BASELINE`] for why this is not a comparison between legs.
+    // cannot see. Each boot is held to its own row. See [`LEG_COST_BASELINE`] for why this is
+    // not a comparison between legs.
     let accel = if kvm { "kvm" } else { "tcg" };
+    let boot = if fresh { "first" } else { "second" };
     let seconds: Vec<f64> = took.iter().map(|(_, d)| d.as_secs_f64()).collect();
-    let cost = leg_cost_verdict(arch, accel, &seconds);
+    let cost = leg_cost_verdict(arch, accel, boot, &seconds);
     eprintln!(
-        "swish-check ({arch}): median {:.2}s a line under {accel}{}",
+        "swish-check ({arch}): median {:.2}s a line under {accel}, {boot} boot{}",
         cost.median,
         match cost.baseline {
             Some(b) => format!(
@@ -1481,8 +1484,9 @@ fn report_line_times(
     );
     if cost.over {
         failed.push(format!(
-            "{arch} under {accel} costs a median {:.2}s a line, over {LEG_COST_FACTOR}x its \
-             baseline {:.2}s. A leg this far off its own history is a cost defect rather than \
+            "{arch} under {accel} on its {boot} boot costs a median {:.2}s a line, over \
+             {LEG_COST_FACTOR}x its baseline {:.2}s. A leg this far off its own history is a cost \
+             defect rather than \
              a hang (milestone 628 was a runnable boot thread halting until the next tick; \
              nifeos/record:notes/benchmarks/swish-check-x86-leg.md). If this host is simply slower, measure \
              it and add a row to `LEG_COST_BASELINE` with the source.",
