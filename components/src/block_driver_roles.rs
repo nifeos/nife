@@ -28,24 +28,28 @@
 //! the DHCP frames and the Internet Protocol header checksum. The ring layout's proof is in
 //! `direct_memory_access_validator`. See nifeos/record:notes/virtual-io.md ("The driver crate") and nifeos/record:notes/dma.md.
 //!
-//! Reuse: write, under §46 (thin primitives or whole subsystems). Ruled by calef on 2026-10-24
-//! (UTC), option D, on milestone 784 (reuse what the tree wrote)'s items (c1) to (c4).
-//! `virtio-drivers` assumes a driver lays out its own virtqueues, and nife's confinement does not
-//! allow that: the kernel builds every ring itself, eight entries at fixed offsets, Kani-proved in
-//! `direct_memory_access_validator`, so no driver can aim device DMA. See
-//! nifeos/record:design/roadmap/0784-reuse-what-the-tree-wrote/the-virtio-drivers-stay-ours.md.
+//! Reuse: write, under §46 (thin primitives or whole subsystems), ruled by calef on 2026-10-24 (UTC),
+//! option D; see nifeos/record:design/roadmap/0784-reuse-what-the-tree-wrote/the-virtio-drivers-stay-ours.md.
+//!
+//! # BUGS
+//!
+//! - The table is read 512 bytes at a time through page 0, so a disk that refuses transfers smaller
+//!   than its 4096-byte logical block is refused on the marked endpoint; a raw disk of that kind has no file service.
 //!
 //! Name: provisional. The module holds the one program's roles, so it takes the program's name
-//! (`block_driver`) and says what it holds. The name `virtio` stays reserved for a library cut later
-//! from what the six copies of the virtio-mmio handshake share.
+//! (`block_driver`) and says what it holds; `virtio` stays reserved for a later library.
 
+use driver_process_contract::virtual_io::BLOCK_READY_HAS_PARTITION_TABLE;
 use moho_abi::block;
 use moho_abi::service_error::Code;
+use partition_window::Window;
 use user_mode_runtime::virtual_io::{read_register, virtual_io_ring_barrier, write_register};
 use user_mode_runtime::{
     exit, interrupt_acknowledge, interrupt_wait, receive_request, reply, send,
 };
 
+use crate::block_server_table::{bring_up_has_partition_table, request_window};
+use crate::block_server_window::window_size_bytes_i64;
 use crate::virtual_io_direct_transport as direct;
 pub(crate) use crate::virtual_io_net_registers::{
     CONFIGURATION_GENERATION_REGISTER, DEVICE_CONFIGURATION_REGISTER,
@@ -168,7 +172,7 @@ const FEATURE_INDIRECT_DESCRIPTORS_LOW_WORD: u32 = 1 << 28;
 
 /// (`VIRTIO_BLK_T_IN`) A read: the device writes the data buffer.
 #[doc(alias = "VIRTIO_BLK_T_IN")]
-const BLOCK_REQUEST_READ: u32 = 0;
+pub(crate) const BLOCK_REQUEST_READ: u32 = 0;
 /// (`VIRTIO_BLK_T_OUT`) A write: the device reads the data buffer.
 #[doc(alias = "VIRTIO_BLK_T_OUT")]
 const BLOCK_REQUEST_WRITE: u32 = 1;
@@ -211,13 +215,13 @@ use moho_abi::virtual_io::{
     USED_RING_OFFSET_BYTES,
 };
 const REQUEST_HEADER_OFFSET_BYTES: u64 = 0x200; // 16-byte blk request header
-const DATA_OFFSET_BYTES: u64 = 0x400; // 512-byte block buffer
+pub(crate) const DATA_OFFSET_BYTES: u64 = 0x400; // 512-byte block buffer
 const STATUS_OFFSET_BYTES: u64 = 0x600; // 1-byte status
 
 /// The length of a test role's data buffer at [`DATA_OFFSET_BYTES`]: one 512-byte block.
 ///
 /// Name: provisional, minted 2026-11-22 (UTC) by lane 1113-finish-review.
-const DATA_BUFFER_BYTES: usize = 512;
+pub(crate) const DATA_BUFFER_BYTES: usize = 512;
 
 /// Read a device register: through the kernel on a mediated grant, where reads are DMA-safe so
 /// any register is allowed, or from the mapped structures on a direct one ([`direct::read`]).
@@ -305,7 +309,7 @@ fn direct_memory_access_write<T: Copy>(offset: u64, value: T) {
 
 /// Read a `T` at byte `offset` of the DMA page. Panics, rather than read, when the access would leave
 /// the page or is misaligned for `T`.
-fn direct_memory_access_read<T: Copy>(offset: u64) -> T {
+pub(crate) fn direct_memory_access_read<T: Copy>(offset: u64) -> T {
     assert!(
         window_access_fits(
             offset,
@@ -1095,7 +1099,7 @@ fn submit_answer(queue: &Queue, chain: &[Descriptor]) -> Result<u16, i64> {
 /// data buffer at `data` (an offset in the DMA region and a length) if the request moves any, and
 /// the status byte the device writes. A read (`T_IN`) marks the data descriptor device-writable
 /// and a write (`T_OUT`) does not; the kernel checks every address on NOTIFY, whatever the flag.
-fn submit_block_request(
+pub(crate) fn submit_block_request(
     direct_memory_access_physical_address: u64,
     request_type: u32,
     sector: u64,
@@ -1682,6 +1686,11 @@ const BLOCK_READY_ENDPOINT: u64 = 3;
 /// to, exactly once each. The transfer unit is one filesystem block; the bulk rides in the shared
 /// page, the control (opcode, block index, result) rides in the message, the §10 split.
 ///
+/// The unbadged endpoint serves the whole disk and the `DATA_PARTITION_BADGE` endpoint the Moho
+/// data partition only, reading the table into a private buffer and refusing `BadState` when the
+/// disk has no unique data partition. The ready word's word 1 is `BLOCK_READY_HAS_PARTITION_TABLE`
+/// or 0, and a failed read of the first sectors reports one.
+///
 /// Name: provisional, minted 2026-11-19 (UTC) by lane 1113-names-qemu-test. Renamed from
 /// `run_blk_server`, because `blk` is a failing abbreviation (nifeos/record:design/naming.md).
 pub fn run_block_server(direct_memory_access_physical_address: u64) -> ! {
@@ -1695,17 +1704,28 @@ pub fn run_block_server(direct_memory_access_physical_address: u64) -> ! {
     // The logical block size, read once: the device's `blk_size`, or 512 when it reports none.
     let logical_block_size_bytes =
         logical_block_size_bytes(negotiated.block_size.then(read_block_size));
+    let logical_block_size = usize::try_from(logical_block_size_bytes).unwrap_or(0);
+    let has_table = bring_up_has_partition_table(
+        direct_memory_access_physical_address,
+        capacity_sectors,
+        logical_block_size,
+    );
     // The device is up: signal readiness, so a hang here (bring-up) is distinct from a hang in the
     // first read completion. SEND rendezvous, so this also paces the test past bring-up.
     send(
         BLOCK_READY_ENDPOINT,
         caretaker_start_conventions::READY,
-        0,
+        if has_table {
+            BLOCK_READY_HAS_PARTITION_TABLE
+        } else {
+            0
+        },
         0,
     );
     // How many device flushes have completed. Answered back on every successful `block::Operation::FLUSH`, so a
     // client can tell a real round trip from a constant yes: see `moho_abi::block::Operation::FLUSH`.
     let mut flushes: i64 = 0;
+    let mut cached_data_partition: Option<Window> = None;
     loop {
         // RECEIVE_CAPABILITY: (first word, the Reply, second word = the starting block index). The Reply is
         // typed by the kernel's `x4` (milestone 706 (a `CALL` server can tell a Reply from a
@@ -1713,6 +1733,7 @@ pub fn run_block_server(direct_memory_access_physical_address: u64) -> ! {
         // with nobody to answer.
         let request = receive_request(BLOCK_REQUEST_ENDPOINT);
         let (first_word, block) = (request.w0, request.w1);
+        let badge = request.badge;
         let to = request.delivered.into_reply();
         // Refuse a count past the shared region: a request is never trusted to stay inside it just
         // because its packing could spell a larger count, and a clamped transfer would move fewer
@@ -1725,27 +1746,46 @@ pub fn run_block_server(direct_memory_access_physical_address: u64) -> ! {
         };
         let count = count as u64;
         let operation = block::operation(first_word);
+        let window = match request_window(
+            badge,
+            direct_memory_access_physical_address,
+            capacity_sectors,
+            logical_block_size,
+            &mut cached_data_partition,
+        ) {
+            Ok(window) => window,
+            Err(code) => {
+                if let Some(to) = to {
+                    reply(to, code.word() as u64, 0);
+                }
+                continue;
+            }
+        };
         let answer: i64 = match operation {
             block::Operation::READ | block::Operation::WRITE => {
-                match transfer_first_sector(block, count, capacity_sectors) {
-                    // InvalidInput: some block of the request lies past the end of the disk.
+                match window.translate(block, count) {
+                    // InvalidInput: some block of the request lies outside the window.
                     None => Code::InvalidInput.word(),
                     Some(sector) => {
-                        let done = if operation == block::Operation::READ {
-                            block_read(direct_memory_access_physical_address, sector, count)
+                        if operation == block::Operation::WRITE && !window.writable {
+                            Code::ReadOnlyFilesystem.word()
                         } else {
-                            block_write(direct_memory_access_physical_address, sector, count)
-                        };
-                        // InputOutputError: the device took the request and completed it with a non-OK status.
-                        if done {
-                            0
-                        } else {
-                            Code::InputOutputError.word()
+                            let done = if operation == block::Operation::READ {
+                                block_read(direct_memory_access_physical_address, sector, count)
+                            } else {
+                                block_write(direct_memory_access_physical_address, sector, count)
+                            };
+                            // InputOutputError: the device took the request and completed it with a non-OK status.
+                            if done {
+                                0
+                            } else {
+                                Code::InputOutputError.word()
+                            }
                         }
                     }
                 }
             }
-            block::Operation::GET_SIZE_BYTES => disk_size_bytes(capacity_sectors),
+            block::Operation::GET_SIZE_BYTES => window_size_bytes_i64(window),
             block::Operation::GET_LOGICAL_BLOCK_BYTES => logical_block_size_bytes,
             // The one verb that can refuse for a reason outside this program. A device that never
             // offered the feature gets Unsupported rather than a zero, because a zero here is a lie
@@ -1769,15 +1809,6 @@ pub fn run_block_server(direct_memory_access_physical_address: u64) -> ! {
     }
 }
 
-/// The first sector of a `count`-block transfer starting at filesystem block `block`, or `None`
-/// when any block of it lies past a disk of `capacity_sectors` sectors, or when the arithmetic
-/// would overflow. The block index arrives from a client, so nothing about it is trusted.
-fn transfer_first_sector(block: u64, count: u64, capacity_sectors: u64) -> Option<u64> {
-    let first = block.checked_mul(SECTORS_PER_BLOCK)?;
-    let end = first.checked_add(count.checked_mul(SECTORS_PER_BLOCK)?)?;
-    (count >= 1 && end <= capacity_sectors).then_some(first)
-}
-
 /// Complete a block-server request by waiting on the completion interrupt, not by polling the used
 /// ring, with [`complete`]. `true` if the device completed with `VIRTIO_BLK_S_OK`. It does not
 /// panic on another status: the long-lived block server's death would block every filesystem
@@ -1788,7 +1819,7 @@ fn transfer_first_sector(block: u64, count: u64, capacity_sectors: u64) -> Optio
 /// The wait has no bound, unlike a test role's. Giving up would leave the request on the ring with
 /// its descriptors at head 0, and the next request would rewrite them while the device may still
 /// read them; a server that stops answering is the safer failure.
-fn complete_block_server_request(used_before: u16) -> bool {
+pub(crate) fn complete_block_server_request(used_before: u16) -> bool {
     // QEMU completes inside `NOTIFY`, so the interrupt is usually already pending and the kernel's
     // pending-signal count (milestone 9 (a virtio-blk driver at EL0, and an interrupt becomes a
     // message)) returns this WAIT at once.
@@ -1800,7 +1831,7 @@ fn complete_block_server_request(used_before: u16) -> bool {
 /// straight into the data pages, which are the FS server's shared region: no per-block loop and no
 /// copy (milestone 138 (close the read gap: a 4 KiB request must stop moving 128 KiB) step 4),
 /// since a device round trip costs far more than the transfer. The caller has checked the range
-/// with [`transfer_first_sector`]. `true` if the device reported success.
+/// with [`Window::translate`]. `true` if the device reported success.
 fn block_read(direct_memory_access_physical_address: u64, sector: u64, count: u64) -> bool {
     let used_before = submit_block_server_transfer(
         direct_memory_access_physical_address,

@@ -13,6 +13,7 @@
 
 #![cfg_attr(not(test), no_std)]
 
+pub mod block;
 pub mod clock;
 pub mod compositor_input;
 pub mod designware_ethernet;

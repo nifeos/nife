@@ -21,7 +21,7 @@ bench = false
 [dependencies]
 # The commit under test. `build.sh --crate-commit <sha>` replaces it for one build without editing
 # this file; the payload prints whichever commit it was built against.
-jh7110_entropy = { version = "0.3.0-pre.4", git = "https://github.com/partsfoundry/jh7110_entropy", tag = "v0.3.0-pre.4" }
+jh7110_entropy = { version = "0.3.0-pre.4", git = "https://github.com/partsfoundry/jh7110_entropy", tag = "v0.3.0-pre.5" }
 jh7110_clock_and_reset = "0.1.0"
 device_tree_blob = "0.2.0"
 # For `self_reset`.

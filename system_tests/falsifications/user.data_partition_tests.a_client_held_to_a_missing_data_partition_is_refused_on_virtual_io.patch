@@ -1,0 +1,26 @@
+Falsifies `system_tests::user::data_partition_tests::a_client_held_to_a_missing_data_partition_is_refused_on_virtual_io`.
+
+Architecture: aarch64, riscv64, x86_64
+
+The defect: a client badged `DATA_PARTITION_BADGE` whose disk has no unique Moho data partition
+falls back to the whole disk bound instead of being refused. The lookup still refuses, the server
+still answers, and every verb reaches the whole device.
+
+The test needs the blank-disk fixture attached, which `cargo xtask test --test data_partition_tests`
+does on every test leg, so this replays with no extra setup.
+
+Expected to fail: "GET_SIZE_BYTES with DATA_PARTITION_BADGE was not refused BadState", the first
+badged call on the all-zero block.
+
+diff --git a/components/src/block_server_window.rs b/components/src/block_server_window.rs
+--- a/components/src/block_server_window.rs
++++ b/components/src/block_server_window.rs
+@@ -22,7 +22,7 @@ pub fn window_for_badge(
+     if badge == 0 {
+         Ok(bound)
+     } else if badge == DATA_PARTITION_BADGE {
+-        data_window.ok_or(Code::BadState)
++        Ok(data_window.unwrap_or(bound))
+     } else {
+         Err(Code::InvalidInput)
+     }

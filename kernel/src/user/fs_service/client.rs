@@ -129,8 +129,8 @@ pub fn wait_for_service(readiness: Readiness) {
     let Some((blk_ready, fs_ready)) = readiness else {
         return;
     };
-    // `None` means the block service was already running when this one was wired, so its sentinel
-    // has been drained by whoever started it and there is nothing here to wait for.
+    // `None` means the block service's sentinel has already been drained: the service was already
+    // running, or the virtio arm drained its own readiness word to choose the file server's badge.
     if let Some(blk_ready) = blk_ready {
         assert_eq!(
             crate::sched::ipc_receive(blk_ready)[0],

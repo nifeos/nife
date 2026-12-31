@@ -1,0 +1,73 @@
+name: arm
+
+# Observed failing: 2026-12-30, by script: helpers/kernel_dependency_update.py --selftest
+#   refuses a kernel-linked update without its evidence and passes one with it.
+
+# Calls partsfoundry/crate-workflows' reusable arm workflow for Dependabot pull requests only.
+# pull_request_target because a Dependabot pull_request run gets a read-only token and no secret.
+# At this pin the called workflow reads the pull request through the API and never checks it out.
+# The decide job holds no secret. Only the called arm workflow mints the release App token, using
+# the automation environment's AUTOMATION_APP_ID and AUTOMATION_APP_KEY when the caller passes
+# environment: automation.
+
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  decide:
+    name: kernel dependency evidence gate
+    if: ${{ github.event.pull_request.user.login == 'dependabot[bot]' }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+      checks: read
+    outputs:
+      withhold: ${{ steps.check.outputs.withhold }}
+    steps:
+      - name: Start the job wall-time clock
+        run: echo "JOB_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        id: checkout_first_1
+        timeout-minutes: 2
+        continue-on-error: true  # outcome: re-raised
+        with:
+          fetch-depth: 0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        timeout-minutes: 3
+        if: steps.checkout_first_1.outcome != 'success'
+        with:
+          fetch-depth: 0
+      - name: Check whether the update needs its kernel-class evidence
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NUMBER: ${{ github.event.pull_request.number }}
+        run: python3 helpers/kernel_dependency_update.py arm-gate --repository "$GITHUB_REPOSITORY" --pull-request "$EVENT_NUMBER" --kernel-crates notes/kernel-dependency-unsafe/crates.tsv --github-output "$GITHUB_OUTPUT"
+      - name: Check the job's wall time against its budget
+        if: always()
+        run: python3 vendor/crate-workflows/helpers/job_budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
+
+  arm:
+    name: arm
+    needs: decide
+    if: ${{ always() && github.event.pull_request.user.login == 'dependabot[bot]' }}
+    permissions:
+      contents: read
+      pull-requests: read
+    concurrency:
+      group: arm-${{ github.event.pull_request.number }}
+      cancel-in-progress: false
+    uses: partsfoundry/crate-workflows/.github/workflows/arm.yml@8cd55dbd925f5943a2f47246b91e717cf39f8de1 # 5520
+    with:
+      environment: automation
+      withhold: ${{ needs.decide.outputs.withhold != 'false' }}
+    secrets:
+      AUTOMATION_APP_ID: ${{ secrets.AUTOMATION_APP_ID }}
+      AUTOMATION_APP_KEY: ${{ secrets.AUTOMATION_APP_KEY }}
