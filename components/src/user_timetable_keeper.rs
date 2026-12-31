@@ -77,7 +77,12 @@ const TIMETABLE_PAGE_VA: u64 = 0x0600_0000;
 /// from 32 to 104. This program's own test fails if it is short.
 const TIMETABLE_REGION_PAGES: u64 = 328;
 /// The budget the timetable fires jobs from: two 48-page instances and the loader's scratch.
+#[cfg(not(feature = "coverage"))]
 const JOB_BUDGET_PAGES: u64 = 128;
+/// The budget the timetable fires jobs from under the `coverage` feature: two 72-page instances
+/// (`components/src/timetable.rs`'s `INSTANCE_PAGES`) and the loader's scratch.
+#[cfg(feature = "coverage")]
+const JOB_BUDGET_PAGES: u64 = 176;
 // What this process splits must fit what `login` gives it, with the two endpoints' pages beside.
 const _: () = assert!(
     TIMETABLE_REGION_PAGES + JOB_BUDGET_PAGES
