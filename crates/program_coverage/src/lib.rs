@@ -24,8 +24,7 @@
 //!   marker only in the images it loads itself.
 //! - A program that exits, traps or panics before the end of the suite dumps nothing: the dump is
 //!   requested only at the end of the boot.
-//! - The std programs, `redoxfs_server` and `ext4_server` are built without instrumentation and
-//!   are not measured.
+//! - The std programs and `ext4_server` are built without instrumentation and are not measured.
 //! - C and other foreign programs do not use `program_entry!` and are not measured.
 //! - The compositor program is built from nifeos/display and is not measured.
 //! - The programs run at `opt-level` `s` without LLVM inlining, so a coverage boot does not run

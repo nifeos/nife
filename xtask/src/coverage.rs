@@ -20,8 +20,8 @@
 //!
 //! # BUGS
 //!
-//! - Std programs, `redoxfs_server`, `ext4_server`, `process_builder` children, C and foreign
-//!   programs, and programs that ended before the end of the suite are not measured here.
+//! - Std programs, `ext4_server`, `process_builder` children, C and foreign programs, and programs
+//!   that ended before the end of the suite are not measured here.
 //! - The compositor program is built from nifeos/display and is not measured.
 //! - The programs run at `opt-level` `s` without LLVM inlining, so a coverage boot does not run
 //!   the code of an ordinary debug build.
@@ -287,9 +287,9 @@ fn set_instrumentation(arch: &str) -> Vec<(&'static str, Option<std::ffi::OsStri
     // report in an ordinary clone.
     //
     // `RUSTFLAGS` replaces the target's configured flags (finding 3 of nifeos/nife#5350), so
-    // x86_64 repeats the two that configure it: `relocation-model=static` and `aes_force_soft`.
+    // x86_64 repeats the one that configures it: `relocation-model=static`.
     let rustflags = if arch == "x86_64" {
-        "-C instrument-coverage -Zno-profiler-runtime -C relocation-model=static --cfg aes_force_soft"
+        "-C instrument-coverage -Zno-profiler-runtime -C relocation-model=static"
     } else {
         "-C instrument-coverage -Zno-profiler-runtime"
     };

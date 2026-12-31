@@ -21,8 +21,7 @@
 //!
 //! - EL0-built `process_builder` programs are unmarked and are not measured.
 //! - Programs that exited before the end of the boot are not measured.
-//! - The std programs, `redoxfs_server` and `ext4_server` are built without instrumentation and
-//!   are not measured.
+//! - The std programs and `ext4_server` are built without instrumentation and are not measured.
 //! - Foreign and C programs are not measured.
 //! - The dump thread borrows the address space and never releases it: the boot ends by semihosting
 //!   exit after the dump.
