@@ -567,8 +567,6 @@ pub(super) fn drop_revoked_outgoing_capability(
 ///
 /// Name: provisional.
 pub(crate) fn has_free_slot_from(floor: u64) -> bool {
-    // The mask shifts a `u64` by `floor`, which the early return keeps below the table's size: a
-    // table wider than 64 slots would shift by 64.
     const _: () = assert!(crate::capability_object::CAPABILITY_TABLE_SLOTS <= u64::BITS as usize);
     let Some(t) = current_capabilities() else {
         return false;

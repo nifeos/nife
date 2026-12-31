@@ -24,7 +24,6 @@ use crate::sched;
 /// progenitor still gets every right on what it makes.
 ///
 /// # BUGS
-///
 /// - After the early free-slot check and before `grant_from` files the process capability, another
 ///   thread of the caller's process can take the last free slot at or above `floor`; the process
 ///   is then made and bound to the space, unnamed, until its region is destroyed, and `grant_from`
@@ -77,8 +76,7 @@ pub(super) fn memory_region_retype_object(
                 .map_err(|_| Error::TableFull)?;
             Ok(slot as i64)
         }
-        // `space_slot` needs `WRITE` on the space; the capability stays with the caller, and the
-        // process becomes the space's holder.
+        // `space_slot` needs `WRITE` on the space; it stays with the caller, and the process becomes the space's holder.
         moho_abi::object_type::PROCESS => {
             let space = sched::current_capability(space_slot).map_err(|_| Error::NoSuchSlot)?;
             let crate::capability_object::Object::AddressSpace(name) = *space.object() else {
