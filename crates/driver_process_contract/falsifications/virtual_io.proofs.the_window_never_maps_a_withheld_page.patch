@@ -8,10 +8,10 @@ Expected to fail: the harness's withheld-range `assert!`: the window now holds a
 overlaps, which is the MSI-X table mapped into the driver.
 
 diff --git a/src/virtual_io.rs b/src/virtual_io.rs
-index 4668b3ebef..a6e51560e8 100644
+index 27663ec516..53ba5fabe0 100644
 --- a/src/virtual_io.rs
 +++ b/src/virtual_io.rs
-@@ -409,7 +409,7 @@ pub fn register_window(
+@@ -410,7 +410,7 @@ pub fn register_window(
              }
              if withheld
                  .iter()
