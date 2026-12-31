@@ -8,9 +8,10 @@ Expected to fail: `assert!(logical_block_address + span <= w.first + w.sectors)`
 ending one block past the window.
 
 diff --git a/src/lib.rs b/src/lib.rs
+index 987346c06a..600b75e92a 100644
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -89,7 +89,7 @@ impl Window {
+@@ -87,7 +87,7 @@ impl Window {
          let Some(end) = block.checked_add(count) else {
              return None;
          };
