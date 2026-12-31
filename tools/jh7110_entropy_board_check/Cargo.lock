@@ -25,8 +25,8 @@ checksum = "85fe30b1643321789bf8fc693e9a903a0984bf695b8f44c9e45fb387739f2077"
 
 [[package]]
 name = "jh7110_entropy"
-version = "0.3.0-pre.4"
-source = "git+https://github.com/partsfoundry/jh7110_entropy?tag=v0.3.0-pre.4#d7ec947cdb0634fbf09bb00be4f3af71eed19246"
+version = "0.3.0-pre.5"
+source = "git+https://github.com/partsfoundry/jh7110_entropy?tag=v0.3.0-pre.5#3cd5354cdb25f080817c8555815cfcea430f617e"
 
 [[package]]
 name = "jh7110_entropy_board_check"

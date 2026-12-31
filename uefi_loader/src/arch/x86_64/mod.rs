@@ -134,6 +134,9 @@ pub fn hand_over(
     // volume carried a digits only settle file (`placement::SETTLE_FILE_PATH`). `None` forwards
     // no token, and the kernel keeps its default wait.
     settle_microseconds: Option<u32>,
+    // **The two digest words on the command line**: the build's embedded pair for an embedded
+    // boot, or a version 2 slot header's pair for a slot boot.
+    loader_digests: &str,
 ) -> Result<(), &'static str> {
     reserve_ap_page(table, services);
     let mut handoff = allocate_handoff(services)?;
@@ -170,6 +173,12 @@ pub fn hand_over(
     // SAFETY: `handle` is this image's, and `map.key` is from the `GetMemoryMap` just above with
     // nothing allocated since, which is the specification's condition for this call.
     if unsafe { (services.exit_boot_services)(handle, map.key) } != SUCCESS {
+        if from_slot.is_some() {
+            // A chooser-started slot has already spent its try, and the chooser writes nothing
+            // after this; a confirmed slot spends none, so every boot parks until the firmware
+            // stops refusing.
+            park();
+        }
         return Err("ExitBootServices refused the map key");
     }
 
@@ -180,6 +189,7 @@ pub fn hand_over(
         from_slot,
         on_nvme,
         settle_microseconds,
+        loader_digests,
         handoff.cmdline_at,
     );
     write_start_info(&handoff, &found, module, boot_file, written, cmdline);
@@ -352,6 +362,7 @@ fn write_cmdline(
     from_slot: Option<u8>,
     on_nvme: bool,
     settle_microseconds: Option<u32>,
+    loader_digests: &str,
     cmdline_at: u64,
 ) -> u64 {
     // The command line, NUL-terminated, in the page reserved for it above. Written after
@@ -369,7 +380,7 @@ fn write_cmdline(
         from_slot,
         on_nvme,
         settle_microseconds,
-        crate::embedded::LOADER_DIGESTS,
+        loader_digests,
         &mut token,
     );
     if written == 0 {

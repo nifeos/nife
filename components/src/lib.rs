@@ -19,6 +19,8 @@
 
 mod block_device_configuration;
 pub mod block_driver_roles;
+mod block_server_table;
+pub mod block_server_window;
 pub mod graphics_answer;
 pub mod jh7110_clock_and_reset_answer;
 
