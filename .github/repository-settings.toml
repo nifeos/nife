@@ -10,3 +10,6 @@ reason = "the repository calls one reusable workflow of nifeos/agent_workflow"
 [[actions_allowed]]
 pattern = "Swatinem/rust-cache@*"
 reason = "the repository caches Rust builds with this action"
+[[actions_allowed]]
+pattern = "partsfoundry/crate-workflows/.github/workflows/*@*"
+reason = "the repository calls the shared arm workflow"
