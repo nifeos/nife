@@ -14,14 +14,15 @@
 //! 2. Pick the bootable slot of highest priority ([`boot_slot::select_excluding`]).
 //! 3. Read and parse the slot's 4096-byte header block. A refused header is skipped for this boot
 //!    with no write to the partition table.
-//! 4. **Spend a try and write the table back, flushed, before anything else**: an image that hangs
-//!    is caught only by a try already on the disk, on the next boot.
+//! 4. **Spend a try and write the table back, flushed, before any image or member is read**: an
+//!    image that hangs is caught only by a try already on the disk, on the next boot.
 //! 5. A version 1 slot's image is read and checked against the header's checksum, then loaded and
 //!    started. A version 2 slot's kernel, archive and manifest members are read, each verified
 //!    against its SHA-256 digest, and the kernel and archive are placed and handed over with the
 //!    header's two digests copied to the command line; the manifest is verified but not handed to
-//!    the kernel. A slot failing a check, `LoadImage`, `StartImage` or the handover is given up
-//!    ([`boot_slot::State::unreadable`]), or skipped for this boot if refused.
+//!    the kernel. A failed size, read, checksum, digest, allocation or `LoadImage` gives the slot
+//!    up ([`boot_slot::State::unreadable`]); `StartImage` returning, or a failed handover, skips it
+//!    for this boot with no write.
 
 //! # BUGS (the full accounts are in nifeos/record:notes/boot-slots.md)
 //!
@@ -207,9 +208,9 @@ pub fn choose(handle: Handle, table: &SystemTable, services: &BootServices) {
             let _ = disk.write_back(table, services, slot, scratch);
             continue;
         }
-        // **The try is spent here, before anything is read and long before anything is started.**
-        // Everything below this line can hang the machine, and the whole point of the design is
-        // that a hang costs a try anyway.
+        // **The try is spent here, after the header block parsed and before any image or member
+        // is read.** Everything below this line can hang the machine, and the whole point of the
+        // design is that a hang costs a try anyway.
         let spent = disk.states[slot].attempted();
         if spent != disk.states[slot] {
             disk.states[slot] = spent;
@@ -734,13 +735,11 @@ impl Disk {
         else {
             return Started::Unreadable;
         };
+        if self
+            .read_verified_member(table, services, slot, header, MemberTag::Manifest)
+            .is_none()
         {
-            let Some(manifest) =
-                self.read_verified_member(table, services, slot, header, MemberTag::Manifest)
-            else {
-                return Started::Unreadable;
-            };
-            let _ = manifest;
+            return Started::Unreadable;
         }
 
         say(table, "uefi_loader: starting boot slot ");

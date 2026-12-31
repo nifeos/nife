@@ -4,8 +4,11 @@
 //! `confirm-boot` stages a copy of the image it just installed. This gate stages the composed
 //! kernel, archive and system manifest that `cargo xtask base-image x86_64 --release` writes
 //! instead, as a version 2 slot whose archive's catalog lists exactly the packages the image used.
-//! Then it runs `confirm-boot`'s three boots unchanged (`confirm::confirm_an_upgrade`), and a
-//! fourth boot with both slot headers damaged.
+//! Then it runs `confirm-boot`'s three boots unchanged (`confirm::confirm_an_upgrade`), and two
+//! more boots of its own: boot 4 stages the upgrade again, flips one byte of slot 1's kernel
+//! member, and asserts the chooser refuses the digest, marks slot 1 unreadable, and boots slot 0;
+//! boot 5 stages the upgrade again, damages both slot headers, and asserts both slots are refused
+//! with their phrases while the image in this file boots and both attribute words stay unchanged.
 //!
 //! # What it asserts
 //!
@@ -13,8 +16,9 @@
 //! confirms; boot 3 chooses slot 1 with no tries left. And one thing more, from boot 2's `jig list`:
 //! the lines of the composed archive's own catalog appear, and no line of a package the installing
 //! image vouches for and the composed one does not. A slot that held the install image again would
-//! pass `confirm-boot` and fail here. Boot 4 refuses both slots with their header phrases, boots
-//! the image in this file, and leaves both attribute words unchanged.
+//! pass `confirm-boot` and fail here. Boot 4 shows `member digest mismatch`, starts slot 0, reaches
+//! a shell, and leaves slot 1 at priority 0. Boot 5 refuses both slots with their header phrases,
+//! boots the image in this file, and leaves both attribute words unchanged.
 
 //! Name: provisional, minted 2026-11-01 (UTC) by lane/976-part-3-the-update-boot-gate. The verb
 //! `update-boot` follows `confirm-boot` and `rollback-boot`, the gates it shares its boots with.
@@ -29,6 +33,8 @@
 //!   of the milestone).
 //! - `jig list` prints names and versions, not digests, so the catalog is checked by what the shell
 //!   shows of it.
+//! - No gate covers the freeing of the kernel and archive pages on a failed launch; that would need
+//!   a fault injected into the loader.
 //! - Everything `confirm-boot` lists: x86_64 only, one OVMF, no power cut, several minutes under
 //!   TCG, so it is not in `script/test`'s default legs and no workflow runs it.
 
@@ -39,7 +45,8 @@ use crate::rollback::UpgradeImage;
 const ARCHITECTURE: &str = "x86_64";
 
 /// **The gate.** `true` only if the composed image, staged into slot 1, was confirmed by its own
-/// boot and then chosen again with no tries left, with its own catalog on the console.
+/// boot, chosen again with no tries left, refused on a member digest mismatch, and refused with
+/// slot 0 when both slot headers are damaged, with its own catalog on the console.
 pub(crate) fn update_boot() -> bool {
     confirm_an_upgrade("update-boot", the_composed_upgrade)
 }
