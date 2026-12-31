@@ -78,7 +78,7 @@ pub fn find_data_partition(
 }
 
 /// **Whether the disk's first sectors carry a partition table**: a master boot record (MBR)
-/// signature (`0x55 0xAA` at bytes 510..512) or a GUID Partition Table (GPT) header signature
+/// signature (`0x55 0xAA` at bytes 510..512) or a guid partition table (GPT) header signature
 /// (`EFI PART` at byte `logical_block_size_bytes`).
 /// `table` is the disk's first sectors as read by the driver; a slice too short for the signature
 /// it would check has no signature there. A corrupt table whose signature is present counts as a
