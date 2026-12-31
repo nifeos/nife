@@ -35,6 +35,8 @@
 //!   per-architecture tables are in the transcript.
 //! - On x86_64 the profiles share one stream, so a program whose dump thread dies mid-write makes
 //!   the stream malformed and loses the kernel profile with it.
+//! - The instrumented images get four times each test's tick budget, so a coverage run does not
+//!   catch a test that is too slow.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;

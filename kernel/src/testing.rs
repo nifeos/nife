@@ -201,6 +201,17 @@ fn fewest_ticks_since_test_start() -> (u64, usize) {
         .unwrap_or((0, crate::arch::boot_cpu_id()))
 }
 
+/// **How many times the per-test budget is stretched under the `coverage` feature.** An instrumented
+/// image runs several times slower than the ordinary one, and a coverage boot is a report rather
+/// than a gate, so the per-test ceiling is longer there: the riscv64 instrumented test
+/// `nth_retype_tests::login_gives_back_everything_when_any_retype_of_a_login_fails` passed 90 s
+/// while making progress. The wall-clock backstop follows from the stored budget, so it stretches
+/// by the same factor.
+///
+/// Name: provisional, minted 2026-12-30 (UTC) by lane/5361-riscv64-x86_64-coverage.
+#[cfg(feature = "coverage")]
+const COVERAGE_BUDGET_FACTOR: u64 = 4;
+
 /// The running test's budget in seconds of ticks, and its name, for the failure report. The name is
 /// a `&'static str` split into pointer and length so the tick path never takes a lock; it is only
 /// reassembled on the failure path.
@@ -1198,7 +1209,10 @@ impl<T: Fn()> Testable for T {
         // this way the watchdog never sees a live budget with a stale name or tick.
         TEST_NAME_PTR.store(name.as_ptr() as *mut u8, Ordering::Relaxed);
         TEST_NAME_LEN.store(name.len(), Ordering::Relaxed);
-        TEST_BUDGET_SECONDS.store(budget_seconds_for(name), Ordering::Relaxed);
+        let budget = budget_seconds_for(name);
+        #[cfg(feature = "coverage")]
+        let budget = budget.saturating_mul(COVERAGE_BUDGET_FACTOR);
+        TEST_BUDGET_SECONDS.store(budget, Ordering::Relaxed);
         for (c, start) in TEST_START_TICKS.iter().enumerate() {
             start.store(crate::arch::timer::ticks_on(c), Ordering::Relaxed);
         }
