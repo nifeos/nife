@@ -459,16 +459,16 @@ fn a_scheduled_entry_holds_what_the_plan_said_and_a_refused_one_never_runs() {
     t.reclaim();
 }
 
-/// **A jobs budget that fills still backs the next fire: a refused fire collects every
-/// outstanding child before its retry** (nifeos/nife#5549).
+/// **A jobs budget that fills still backs the next fire: a refused fire collects children until
+/// it fits** (nifeos/nife#5549).
 ///
 /// The eight-fire run on the shipped document leaves two heartbeats outstanding when the 176-page
-/// budget fills; `fire_row` must drain both before the retry, because a region freed under a live
-/// sibling is not reused.
+/// budget fills; `fire_row` collects one child at a time until the fire fits, because a region
+/// freed under a live sibling is not reused.
 ///
-/// Falsification: replayable `system_tests/falsifications/user.timetable_tests.a_full_jobs_budget_drains_every_child_before_the_next_fire.patch`
+/// Falsification: replayable `system_tests/falsifications/user.timetable_tests.a_full_jobs_budget_still_backs_the_next_fire.patch`
 #[test_case]
-fn a_full_jobs_budget_drains_every_child_before_the_next_fire() {
+fn a_full_jobs_budget_still_backs_the_next_fire() {
     let t = spawn_timetable_with(
         &PLANNED_PROGRAMS,
         TIGHT_BUDGET_FIRES,
