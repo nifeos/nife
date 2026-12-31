@@ -56,11 +56,13 @@ pub(crate) fn uefi_image_command() -> bool {
     let release = args.iter().any(|a| a == "--release");
     if release {
         RELEASE.store(true, Ordering::Relaxed);
-        // The image an install writes carries `mkfs` and the FS server, which the archive packs
-        // only if something built them (`install::prepare` says why), so the size it budgets is
-        // measured with them in.
+        // The image an install writes carries `ext4_formatter` and the FS server, which the archive
+        // packs only if something built them (`install::prepare` says why), so the size it budgets
+        // is measured with them in.
         if !crate::disk::file_servers_build(X86_TARGET) {
-            eprintln!("uefi-image: could not build the FS server and mkfs for {X86_TARGET}");
+            eprintln!(
+                "uefi-image: could not build the FS server and ext4_formatter for {X86_TARGET}"
+            );
             return false;
         }
     }

@@ -63,8 +63,8 @@ paths = ["notes/project-metrics/", "notes/mutation-testing/", "notes/kernel-depe
 
 [[home]]
 status = "undecided"
-reason = "documentation; the site, a package or the records is an open question"
-paths = ["vendor/README.md", "vendor/upstream-status.md"]
+reason = "documentation and the vendored engine, which leaves in nifeos/nife#5356; the site, a package or the records is an open question"
+paths = ["vendor/"]
 
 [[home]]
 status = "undecided"

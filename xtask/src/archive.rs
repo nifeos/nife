@@ -3,7 +3,6 @@
 //! One packer per ISA, over the same program list, plus the check that every program the
 //! tree loads by name is declared in a manifest the packer reads.
 
-use crate::disk::{mkfs_elf, redoxfs_server_elf};
 use crate::farm::{
     c_program_elf, cryptography_exerciser_elf, jig_elf, mdr_elf, package_fetch_exerciser_elf,
     pinned_tls_exerciser_elf, std_exerciser_elf, std_heap_contention_elf, std_rayon_elf,
@@ -47,7 +46,7 @@ pub(crate) fn build_programs(target: &str) -> bool {
         let saved_incremental = std::env::var_os("CARGO_INCREMENTAL");
         let saved_opt_level = std::env::var_os("CARGO_PROFILE_DEV_OPT_LEVEL");
         let rustflags = if target == X86_TARGET {
-            "-C instrument-coverage -Zno-profiler-runtime -Zinline-llvm=no -C relocation-model=static --cfg aes_force_soft"
+            "-C instrument-coverage -Zno-profiler-runtime -Zinline-llvm=no -C relocation-model=static"
         } else {
             "-C instrument-coverage -Zno-profiler-runtime -Zinline-llvm=no"
         };
@@ -319,7 +318,7 @@ pub(crate) fn bin_names(manifest: &str) -> Result<Vec<String>, String> {
 }
 
 /// **Whether `name` is an archive entry built outside `components/` and `fixtures/`**: a program
-/// `packages/base-image.toml` lists (`jig`, `mdr`, the file servers, `ext4_formatter` and `mkfs`),
+/// `packages/base-image.toml` lists (`jig`, `mdr`, the ext4 server program and `ext4_formatter`),
 /// one of [`TEST_PROGRAMS`] and [`BASALT_PROGRAMS`], or the compositor program from the pinned
 /// `nifeos/display` checkout. Each archive builds or requires exactly these
 /// ([`blobs_built_elsewhere`]). [`check_declared_programs`] and the lookup test both ask.
@@ -477,9 +476,7 @@ pub(crate) fn has_initial_ramdisk_x86() -> bool {
     let Some(mut blobs) = declared_program_blobs("initial-ramdisk-x86", bin) else {
         return false;
     };
-    // Everything else it lists, built for this target. The FS server and `mkfs` build here
-    // (milestone 164 (x86_64 userspace can't build `aes`)) only because `.cargo/config.toml` sets
-    // `--cfg aes_force_soft` for it.
+    // Everything else it lists, built for this target.
     let Some(elsewhere) =
         blobs_built_elsewhere("initial-ramdisk-x86", X86_TARGET, "x86_64-unknown-nife")
     else {
@@ -636,9 +633,8 @@ fn listed_programs() -> Result<Vec<String>, String> {
 /// archive is never packed without an entry it lists ([`listed_programs`]).
 ///
 /// - The programs `packages/base-image.toml` lists that no `[[bin]]` builds: `jig` and `mdr` from
-///   the patched farm, the ext4 server program and `ext4_formatter`, the RedoxFS server and `mkfs`
-///   from their own workspaces. A listed program this does not know how to build is refused by
-///   name.
+///   the patched farm, the ext4 server program and `ext4_formatter` from their own workspace. A
+///   listed program this does not know how to build is refused by name.
 /// - [`TEST_PROGRAMS`] and the compositor program from the pinned `nifeos/display` checkout, when
 ///   [`PACKS_TEST_PROGRAMS`] is set.
 /// - [`BASALT_PROGRAMS`], when [`is_basalt_packed`]; fetched, never built here.
@@ -661,8 +657,8 @@ fn blobs_built_elsewhere(
         let (name, built, elf) = match name.as_str() {
             "jig" => ("jig", crate::farm::build_jig(triple), jig_elf(triple)),
             "mdr" => ("mdr", crate::farm::build_mdr(triple), mdr_elf(triple)),
-            "redoxfs_server" | "mkfs" | "ext4_server_program" | "ext4_formatter" => {
-                // One build makes all four.
+            "ext4_server_program" | "ext4_formatter" => {
+                // One build makes both.
                 let built = file_servers_built || crate::disk::file_servers_build(target);
                 file_servers_built = built;
                 let result = if built {
@@ -671,7 +667,6 @@ fn blobs_built_elsewhere(
                     Err(format!("building the file servers for {target} failed"))
                 };
                 match name.as_str() {
-                    "mkfs" => ("mkfs", result, mkfs_elf(target).into()),
                     "ext4_server_program" => {
                         let (result, elf) =
                             match crate::disk::ext4_program_elf(target, "ext4_server_program") {
@@ -683,7 +678,7 @@ fn blobs_built_elsewhere(
                             };
                         ("ext4_server_program", result, elf)
                     }
-                    "ext4_formatter" => {
+                    _ => {
                         let (result, elf) =
                             match crate::disk::ext4_program_elf(target, "ext4_formatter") {
                                 Ok(path) => (result, std::path::PathBuf::from(path)),
@@ -694,7 +689,6 @@ fn blobs_built_elsewhere(
                             };
                         ("ext4_formatter", result, elf)
                     }
-                    _ => ("redoxfs_server", result, redoxfs_server_elf(target).into()),
                 }
             }
             other => {

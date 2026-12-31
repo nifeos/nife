@@ -223,6 +223,10 @@ def cargo_crates(texts, tracked):
     tracked_set = set(tracked)
     by_dir, crates, errors = {}, {}, []
     for path in sorted(p for p in texts if p == 'Cargo.toml' or p.endswith('/Cargo.toml')):
+        # A Cargo package under vendor/ is somebody else's code pinned by script/vendor-verify, not
+        # a package of this tree; its paths still have a home in packages/homes.toml.
+        if path.startswith('vendor/'):
+            continue
         try:
             manifest = tomllib.loads(texts[path])
         except tomllib.TOMLDecodeError as e:

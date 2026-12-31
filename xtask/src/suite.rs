@@ -495,9 +495,8 @@ fn host_pass_alone_passes() -> bool {
     ok
 }
 
-/// **The host pass**: every host crate's tests, the vendored RedoxFS round trip and `no_std` build,
-/// the FS server's core and the TLS graph's host tests. Skipped, and said so, under `--no-host`,
-/// and skipped under `--test`.
+/// **The host pass**: every host crate's tests, the vendored RedoxFS `no_std` build and the TLS
+/// graph's host tests. Skipped, and said so, under `--no-host`, and skipped under `--test`.
 fn host_pass(filtered: bool) -> bool {
     // `!filtered` because `--test` names a KERNEL test: the host crates already have
     // `cargo test <name>`, which is what milestone 210 exists to give the kernel, and running the
@@ -508,8 +507,8 @@ fn host_pass(filtered: bool) -> bool {
     let no_host = std::env::args().any(|a| a == "--no-host");
     if no_host && !filtered {
         eprintln!(
-            "--- host tests, the vendored redoxfs round trip and the TLS graph's host tests: SKIPPED \
-             under --no-host ---"
+            "--- host tests, the vendored redoxfs no_std build and the TLS graph's host tests: \
+             SKIPPED under --no-host ---"
         );
     }
     if !no_host && !filtered {
@@ -586,30 +585,6 @@ fn host_tests() -> bool {
         return false;
     }
 
-    // The vendored RedoxFS pin (vendor/redoxfs, milestone 32), both halves of vendor/README.md's
-    // promise, by --manifest-path because the engine and the host tool are their own workspaces,
-    // outside our clippy/fmt gates. The host tool's round trip (mkfs, put, ls, cat) runs against
-    // the pinned engine; the engine's no_std core is built for both bare-metal targets below,
-    // because upstream does not CI the no_std path.
-    eprintln!();
-    eprintln!("--- vendored redoxfs: host round trip + no_std core (both targets) ---");
-    if !run(
-        "cargo",
-        &["test", "--manifest-path", "tools/redoxfs_host/Cargo.toml"],
-    ) {
-        return false;
-    }
-    // The FS server's sans-IO core (redoxfs_server, its own workspace): open, read, write, close against
-    // a real RedoxFS image in memory, in milliseconds. This proves the filesystem logic for BOTH the
-    // read and write paths on the host, which the on-device test can only do for reads today.
-    eprintln!();
-    eprintln!("--- redoxfs_server sans-IO core (host, its own workspace) ---");
-    if !run(
-        "cargo",
-        &["test", "--manifest-path", "redoxfs_server/Cargo.toml"],
-    ) {
-        return false;
-    }
     // The TLS graph's host tests (milestone 855 (the TLS graph enters the gated build)): the
     // provider's own checks, and the pinned client against `helpers/tls-peer`, which is Python's
     // `ssl` and so OpenSSL, the same peer the guest meets. Each is its own workspace, so the
@@ -626,6 +601,11 @@ fn host_tests() -> bool {
             return false;
         }
     }
+    // The vendored RedoxFS pin (vendor/redoxfs, milestone 32): the engine's no_std core is built
+    // for both bare-metal targets, because upstream does not CI the no_std path. It is its own
+    // workspace, by --manifest-path, outside our clippy/fmt gates.
+    eprintln!();
+    eprintln!("--- vendored redoxfs: no_std core (both targets) ---");
     for target in [TARGET, RISCV64_TARGET] {
         if !run(
             "cargo",

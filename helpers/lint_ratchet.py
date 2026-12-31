@@ -91,9 +91,6 @@ CONFIGURATIONS = {
     'system_tests': ('-p', 'system_tests', 'aarch64-unknown-none-softfloat', '--all-targets'),
     'riscv64': ('-p', 'kernel', 'riscv64imac-unknown-none-elf'),
     'x86_64': ('-p', 'kernel', 'x86_64-unknown-none'),
-    'redoxfs_server/clippy': ('--manifest-path', 'redoxfs_server/Cargo.toml', '--all-targets'),
-    'tools/redoxfs_host/clippy': ('--manifest-path', 'tools/redoxfs_host/Cargo.toml',
-                                  '--all-targets'),
     'fuzz/clippy': ('--manifest-path', 'fuzz/Cargo.toml', '--all-targets'),
 }
 # Files whose change cannot alter what clippy reports (the freshness rule's exception): prose,
@@ -458,7 +455,7 @@ def saved_cases():
         case('--check on such a directory exits non-zero and prints the files',
              status == 1 and 'host.json' in printed.getvalue())
         case('every required configuration is checked, not only those present',
-             len(CONFIGURATIONS) == 8)
+             len(CONFIGURATIONS) == 6)
     case('newest_input names a file of the tree', newest_input()[1] != '')
     return cases
 

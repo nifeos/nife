@@ -12,8 +12,7 @@
 //! # BUGS
 //!
 //! - The layout and [`SlotHeader`] are ratified; change them through the header's version field.
-//!   Version 2 is [`members`]; the chooser still reads only version 1 until it adopts
-//!   [`members::parse`].
+//!   Version 2 is [`members`], its header 252 bytes with the progenitor and base digests.
 //! - Confirmation proves nothing off the boot path, and a machine that never confirms rolls back a
 //!   working upgrade, which fails safe. See `nifeos/record:notes/boot-slots.md`, "What marks a trial boot
 //!   successful".
@@ -167,10 +166,12 @@ impl State {
     ///
     /// This is the one place nife writes a zero priority, and the reason is that the failure is
     /// one the chooser can see for itself. Tries exist to bound a failure that happens *after* the
-    /// handoff, where nothing is watching. A header that does not decode, or an image whose
-    /// checksum is wrong, is a failure the chooser observed with its own eyes, and spending three
-    /// reboots to re-observe it would be three reboots of a machine somebody is waiting on.
-    /// ChromeOS does the same thing for an invalid kernel header.
+    /// handoff, where nothing is watching. An image whose checksum is wrong, a member read failure,
+    /// a member digest mismatch, or no memory for a slot's image or member is a failure the chooser
+    /// observed with its own eyes, and spending three reboots to re-observe it would be three
+    /// reboots of a machine somebody is waiting on. ChromeOS does the same thing for an invalid
+    /// kernel header. A header that does not decode is refused and skipped for that boot with no
+    /// write to the partition table.
     pub const fn unreadable(&self) -> State {
         State {
             priority: 0,
@@ -500,8 +501,10 @@ pub mod medium {
 /// | 8 | 4 | [`members::MEMBERS_VERSION`], little-endian |
 /// | 12 | 4 | reserved, zero |
 /// | 16 | 56 each | three entries: tag 8, offset 8, length 8, SHA-256 digest 32 |
-/// | 184 | 4 | CRC-32 of bytes 0 to 183, little-endian |
-/// | 188 | 3908 | zero, to the end of the [`SLOT_IMAGE_OFFSET`] block |
+/// | 184 | 32 | the progenitor's SHA-256 digest |
+/// | 216 | 32 | the base digest: SHA-256 of the archive's `program_measurements` table |
+/// | 248 | 4 | CRC-32 of bytes 0 to 248, little-endian |
+/// | 252 | 3844 | zero, to the end of the [`SLOT_IMAGE_OFFSET`] block |
 ///
 /// Members start at multiples of [`SLOT_IMAGE_OFFSET`], in table order, without overlap, inside
 /// the partition. Every refusal is a [`members::Refusal`] with a fixed phrase for the chooser to print.
@@ -519,10 +522,10 @@ pub mod medium {
 ///   new version, cannot silently pass a table without it.
 /// - A fuzz target for [`members::parse`] is not added: `.github/ci-job-budgets` holds the fuzz job at
 ///   eighteen targets, and a nineteenth means splitting the job into shards. The byte-flip tests
-///   in this crate cover every byte of the 188 and a sample of the padding on the host.
+///   in this crate cover every byte of the 252 and a sample of the padding on the host.
 ///
 /// Name: provisional. The module, [`members::parse`], [`members::ParsedHeader`], [`members::MemberHeader`], [`members::Member`],
-/// [`members::MemberTag`], [`members::Refusal`] and the tag spellings are all unratified.
+/// [`members::MemberTag`], [`members::Refusal`], the tag spellings, and the `progenitor` and `base` fields are all unratified.
 pub mod members {
     use globally_unique_id_partition_table::crc;
 
@@ -536,7 +539,7 @@ pub mod members {
     /// Bytes of the version 2 header that carry anything; the rest of the block is zero.
     ///
     /// Name: provisional, minted 2026-11-01 (UTC) by lane/976-part-4a-the-version-2-slot-header.
-    pub const MEMBERS_HEADER_BYTES: usize = 188;
+    pub const MEMBERS_HEADER_BYTES: usize = 252;
 
     /// How many members a version 2 header holds. There is no count field: the number is the layout.
     ///
@@ -547,14 +550,18 @@ pub mod members {
     const ENTRY_BYTES: usize = 56;
     /// Where the table starts.
     const TABLE_START: usize = 16;
+    /// Where the progenitor digest sits, after the table.
+    const PROGENITOR_START: usize = TABLE_START + MEMBER_COUNT * ENTRY_BYTES;
+    /// Where the base digest sits, after the progenitor digest.
+    const BASE_START: usize = PROGENITOR_START + 32;
     /// Where the CRC-32 sits; it covers everything before it.
-    const CRC_START: usize = TABLE_START + MEMBER_COUNT * ENTRY_BYTES;
+    const CRC_START: usize = BASE_START + 32;
     /// Bytes of the reserved field (12 to 15).
     const RESERVED: core::ops::Range<usize> = 12..16;
     /// The block size as a `usize`, for slicing.
     const BLOCK: usize = SLOT_IMAGE_OFFSET as usize;
 
-    const _: () = assert!(CRC_START == 184 && CRC_START + 4 == MEMBERS_HEADER_BYTES);
+    const _: () = assert!(CRC_START == 248 && CRC_START + 4 == MEMBERS_HEADER_BYTES);
 
     /// **Which file a table entry names.** A closed set; any other 8 bytes is [`Refusal::UnknownTag`].
     ///
@@ -610,18 +617,27 @@ pub mod members {
         pub digest: [u8; 32],
     }
 
-    /// **The decoded version 2 header**: the three members in table order.
+    /// **The decoded version 2 header**: the three members in table order, and the two loader
+    /// digests the chooser copies to the command line.
     ///
     /// Name: provisional, minted 2026-11-01 (UTC) by lane/976-part-4a-the-version-2-slot-header.
     #[derive(Clone, Copy, PartialEq, Eq, Debug)]
     pub struct MemberHeader {
         /// The table, in the order the entries sit in the header (and so in the partition).
         pub members: [Member; MEMBER_COUNT],
+        /// The SHA-256 of the archive's `progenitor` entry, copied to `nife.progenitor`.
+        pub progenitor: [u8; 32],
+        /// The SHA-256 of the archive's `program_measurements` table, copied to `nife.base`.
+        pub base: [u8; 32],
     }
 
     /// **A header this module reads**: version 1's single image or version 2's three members.
     ///
+    /// The version 2 variant carries the whole 232-byte header. It stays inline because this crate
+    /// is `no_std` with no allocator to box into, and because the value is `Copy`.
+    ///
     /// Name: provisional, minted 2026-11-01 (UTC) by lane/976-part-4a-the-version-2-slot-header.
+    #[allow(clippy::large_enum_variant)]
     #[derive(Clone, Copy, PartialEq, Eq, Debug)]
     pub enum ParsedHeader {
         /// A version 1 header, as [`SlotHeader::decode`] reads it.
@@ -752,6 +768,8 @@ pub mod members {
                 out[at + 16..at + 24].copy_from_slice(&m.length.to_le_bytes());
                 out[at + 24..at + 56].copy_from_slice(&m.digest);
             }
+            out[PROGENITOR_START..BASE_START].copy_from_slice(&self.progenitor);
+            out[BASE_START..CRC_START].copy_from_slice(&self.base);
             let own = crc::crc32(&out[0..CRC_START]);
             out[CRC_START..CRC_START + 4].copy_from_slice(&own.to_le_bytes());
             Ok(())
@@ -776,7 +794,11 @@ pub mod members {
     ///     length: 100,
     ///     digest: [7; 32],
     /// });
-    /// let header = MemberHeader { members };
+    /// let header = MemberHeader {
+    ///     members,
+    ///     progenitor: [4; 32],
+    ///     base: [5; 32],
+    /// };
     /// let mut block = [0u8; 4096];
     /// header.encode(&mut block, 1 << 20).unwrap();
     /// assert_eq!(parse(&block, 1 << 20), Ok(ParsedHeader::Two(header)));
@@ -841,7 +863,15 @@ pub mod members {
             m.digest.copy_from_slice(&bytes[at + 24..at + 56]);
         }
         check_layout(&members, partition_size_bytes)?;
-        Ok(ParsedHeader::Two(MemberHeader { members }))
+        let mut progenitor = [0u8; 32];
+        progenitor.copy_from_slice(&bytes[PROGENITOR_START..BASE_START]);
+        let mut base = [0u8; 32];
+        base.copy_from_slice(&bytes[BASE_START..CRC_START]);
+        Ok(ParsedHeader::Two(MemberHeader {
+            members,
+            progenitor,
+            base,
+        }))
     }
 
     #[cfg(test)]
@@ -872,6 +902,8 @@ pub mod members {
                         digest: [3; 32],
                     },
                 ],
+                progenitor: [4; 32],
+                base: [5; 32],
             }
         }
 
@@ -888,7 +920,7 @@ pub mod members {
         }
 
         #[test]
-        fn a_version_two_header_round_trips_and_fills_exactly_188_bytes() {
+        fn a_version_two_header_round_trips_and_fills_exactly_252_bytes() {
             let header = sample();
             let block = block_of(&header);
             assert_eq!(parse(&block, PARTITION), Ok(ParsedHeader::Two(header)));
@@ -902,6 +934,23 @@ pub mod members {
             assert_eq!(&block[16..24], b"KERNEL\0\0");
             assert_eq!(&block[72..80], b"ARCHIVE\0");
             assert_eq!(&block[128..136], b"MANIFEST");
+            assert_eq!(&block[184..216], &[4; 32]);
+            assert_eq!(&block[216..248], &[5; 32]);
+            assert_eq!(&block[248..252], &crc::crc32(&block[0..248]).to_le_bytes());
+            assert!(block[252..].iter().all(|b| *b == 0));
+
+            // Two headers differing only in one digest field round-trip to their own values.
+            let mut other = header;
+            other.progenitor = [9; 32];
+            let other_block = block_of(&other);
+            assert_eq!(parse(&other_block, PARTITION), Ok(ParsedHeader::Two(other)));
+            assert_eq!(&other_block[184..216], &[9; 32]);
+            assert_eq!(&other_block[216..248], &[5; 32]);
+            other.base = [10; 32];
+            let base_block = block_of(&other);
+            assert_eq!(parse(&base_block, PARTITION), Ok(ParsedHeader::Two(other)));
+            assert_eq!(&base_block[184..216], &[9; 32]);
+            assert_eq!(&base_block[216..248], &[10; 32]);
         }
 
         #[test]
@@ -964,18 +1013,52 @@ pub mod members {
         }
 
         #[test]
+        fn a_changed_digest_needs_a_new_checksum_and_then_parses() {
+            for at in [184usize, 216] {
+                let mut block = block_of(&sample());
+                block[at] ^= 0x01;
+                assert_eq!(parse(&block, PARTITION), Err(Refusal::CrcMismatch), "{at}");
+                reseal(&mut block);
+                match parse(&block, PARTITION) {
+                    Ok(ParsedHeader::Two(header)) => {
+                        if at == 184 {
+                            assert_eq!(header.progenitor, {
+                                let mut want = sample().progenitor;
+                                want[0] ^= 0x01;
+                                want
+                            });
+                            assert_eq!(header.base, sample().base);
+                        } else {
+                            assert_eq!(header.progenitor, sample().progenitor);
+                            assert_eq!(header.base, {
+                                let mut want = sample().base;
+                                want[0] ^= 0x01;
+                                want
+                            });
+                        }
+                    }
+                    other => panic!("{at}: {other:?}"),
+                }
+            }
+        }
+
+        #[test]
         fn nonzero_reserved_bytes_are_refused() {
-            for at in RESERVED {
+            for at in [12, 13, 14, 15, 252, 253, 4095] {
                 let mut block = block_of(&sample());
                 block[at] = 1;
                 reseal(&mut block);
-                assert_eq!(parse(&block, PARTITION), Err(Refusal::NonzeroReservedBytes));
+                assert_eq!(
+                    parse(&block, PARTITION),
+                    Err(Refusal::NonzeroReservedBytes),
+                    "{at}"
+                );
             }
         }
 
         #[test]
         fn nonzero_padding_is_refused_wherever_it_sits() {
-            for at in [MEMBERS_HEADER_BYTES, 189, 1000, BLOCK - 1] {
+            for at in [MEMBERS_HEADER_BYTES, 253, 1000, BLOCK - 1] {
                 let mut block = block_of(&sample());
                 block[at] = 1;
                 assert_eq!(
@@ -1101,7 +1184,7 @@ pub mod members {
         }
 
         #[test]
-        fn flipping_any_byte_of_the_188_is_refused_or_changes_the_content_legally() {
+        fn flipping_any_byte_of_the_252_is_refused_or_changes_the_content_legally() {
             let original = sample();
             let block = block_of(&original);
             // All 255 masks at every byte take sixteen minutes under Miri, which flips each byte
@@ -1140,7 +1223,7 @@ pub mod members {
         #[test]
         fn flipping_any_padding_byte_is_refused() {
             let block = block_of(&sample());
-            // Each flip scans the padding up to `at`, so all 3,908 bytes take 38 minutes under
+            // Each flip scans the padding up to `at`, so all 3,844 bytes take 38 minutes under
             // Miri. Miri samples every 61st byte (prime) plus the last; native runs every byte.
             let stride = if cfg!(miri) { 61 } else { 1 };
             let sites = (MEMBERS_HEADER_BYTES..BLOCK)
