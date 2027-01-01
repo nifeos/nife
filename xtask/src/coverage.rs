@@ -164,6 +164,8 @@ fn set_runner_env(arch: &str) {
         // SAFETY: as above. The system suite is told its runner owes every fixture, as the leg
         // tells it.
         "aarch64" => unsafe { std::env::set_var("NIFE_PCI_FIXTURES_REQUIRED", "1") },
+        // SAFETY: as above. The x86_64 system suite is told its runner owes every fixture, as
+        // the leg tells it.
         "x86_64" => unsafe { std::env::set_var("NIFE_X86_FIXTURES_REQUIRED", "1") },
         _ => {}
     }
