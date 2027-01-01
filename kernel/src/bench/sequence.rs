@@ -68,6 +68,7 @@ fn every_row() -> ! {
     null_system_call_el0();
     ctx_switch_el0();
     ipc_rtt_el0();
+    call_reply_el0();
     #[cfg(any(target_arch = "aarch64", target_arch = "riscv64"))]
     ipc_thread_scaling();
     #[cfg(any(target_arch = "aarch64", target_arch = "riscv64"))]

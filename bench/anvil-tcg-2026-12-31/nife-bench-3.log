@@ -1,0 +1,89 @@
+24.50 35.11 46.59 22/1902 2904089
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Finished `release` profile [optimized] target(s) in 0.51s
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+warning: unused import: `Root`
+  --> src/main.rs:45:69
+   |
+45 |     Configured, Entry, IMAGE_INDEX_COPY, Index, Miss, PATH_MAXIMUM, Root, STAND_IN_INDEX_FILE,
+   |                                                                     ^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: `jig` (bin "jig") generated 1 warning (run `cargo fix --bin "jig" -p jig` to apply 1 suggestion)
+    Finished `release` profile [optimized] target(s) in 0.61s
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/calef/projects/nifeos/nife-worktrees/5568-call-reply-el0/target/nife-farm/lib/rustlib/src/rust/library/core)
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Finished `release` profile [optimized] target(s) in 0.55s
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/calef/projects/nifeos/nife-worktrees/5568-call-reply-el0/target/nife-farm/lib/rustlib/src/rust/library/core), memchr v2.8.3
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 2`
+    Finished `release` profile [optimized] target(s) in 0.07s
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+warning: unused dependency `designware_mobile_storage`
+   --> kernel/Cargo.toml:162:1
+    |
+162 | designware_mobile_storage = { version = "0.1.0-pre.11", git = "https://github.com/partsfoundry/designware_mobile_storage", tag = "v...
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `cargo::unused_dependencies` is set to `warn` by default
+help: consider removing the dependency on `designware_mobile_storage`
+warning: unused dependency `master_boot_record`
+   --> kernel/Cargo.toml:165:1
+    |
+165 | master_boot_record = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/master_boot_record", rev = "9ba485558990df74...
+    | ^^^^^^^^^^^^^^^^^^
+    |
+help: consider removing the dependency on `master_boot_record`
+warning: unused dependency `memory_corruption_canary_gate`
+  --> kernel/Cargo.toml:66:1
+   |
+66 | memory_corruption_canary_gate = { version = "0.1.0", path = "../crates/memory_corruption_canary_gate" }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+help: consider removing the dependency on `memory_corruption_canary_gate`
+warning: unused dependency `self_test_contract`
+  --> kernel/Cargo.toml:96:1
+   |
+96 | self_test_contract = { version = "0.1.0", path = "../crates/self_test_contract" }
+   | ^^^^^^^^^^^^^^^^^^
+   |
+help: consider removing the dependency on `self_test_contract`
+warning: unused dependency `test_times`
+  --> kernel/Cargo.toml:99:1
+   |
+99 | test_times = { version = "0.1.0", path = "../crates/test_times" }
+   | ^^^^^^^^^^
+   |
+help: consider removing the dependency on `test_times`
+warning: `kernel` (manifest) generated 5 warnings
+    Finished `release` profile [optimized] target(s) in 0.34s
+--- bench: HVF, single hart, per-core magnitudes (statistical; medians matter) ---
+  probe: map_new_preemptions 0 over 64 iters
+  probe: cycles_per_tick 16.12 (10111734 cycles over 627158 ticks at cntfrq 62500000)
+  probe: cycles_per_tick_means cycles (PMCCNTR_EL0, PMCCFILTR_EL0 0: EL0+EL1 counted, EL2 not) per tick of CNTVCT_EL0, the generic timer at CNTFRQ_EL0
+
+benchmark             ticks    iters   ticks/iter    ns/iter
+yield_switch         750561     2000          375       6004
+ipc_rtt             1086577     1000         1086      17385
+relay_rtt           1085720     1000         1085      17371
+call_reply          1057999     1000         1057      16927
+broker_rtt          1834156     1000         1834      29346
+spawn_reap           599488       64         9367     149872
+map_new               85249       64         1332      21312
+coremark            2432715      256         9502     152044
+null_system_call      6107411    20000          305       4885
+ctx_switch         22434703     5000         4486      71791
+ipc_rtt_el0        48480527     5000         9696     155137
+call_reply_el0     24742211     5000         4948      79175
+sink_throughput     13585607    80000          169       2717
+map_el0              280914      500          561       8989
+spawn_el0           4980106      100        49801     796816
