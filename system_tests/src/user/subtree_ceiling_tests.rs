@@ -76,8 +76,8 @@ fn fill(budget: u64, object_type: u64) -> u32 {
 }
 
 /// Make processes, each from a fresh space, until a ceiling refuses, then bare spaces until the
-/// space ceiling does: `(processes, spaces)` made. A process consumes a space, so both ceilings
-/// meet here. Each capability is deleted as it is made.
+/// space ceiling does: `(processes, spaces)` made. A process holds the space it is made around, so
+/// both ceilings meet here. Each capability is deleted as it is made.
 fn fill_processes_and_spaces(budget: u64) -> (u32, u32) {
     let mut processes = 0;
     for _ in 0..ATTEMPTS {
@@ -97,6 +97,7 @@ fn fill_processes_and_spaces(budget: u64) -> (u32, u32) {
         ) {
             Ok(slot) => {
                 let _ = sched::delete_current_capability(slot as u64);
+                let _ = sched::delete_current_capability(space as u64);
                 processes += 1;
             }
             Err(e) => {

@@ -565,8 +565,8 @@ impl Conductor {
     }
 
     /// Judge every slot fuzzer `x`'s step filled, which includes a slot that was full and now
-    /// holds a different object: a `PROCESS` retype deletes the address space it consumes and may
-    /// then file the new process in that very slot. Returns the slot the step justified, if any, and
+    /// holds a different object: a `PROCESS` retype keeps the address space capability and fills
+    /// the process slot at or above `floor`. Returns the slot the step justified, if any, and
     /// whether that fill was a one-shot Reply. A delivery is deferred to the quiet point instead.
     fn judge_fills(&mut self, x: usize, call: &Call, now: &Snap) -> (Option<u64>, bool) {
         let mut fills = [0usize; 2];
@@ -811,8 +811,8 @@ impl Conductor {
                     spent_from
                         .is_some_and(|(base, span)| page >= base && page + size <= base + span)
                 };
-                // A process takes its page from the region and consumes the address space it
-                // names, which is a rule about more than where its page lies.
+                // A process takes its page from the region and keeps the address space it names,
+                // which is a rule about more than where its page lies.
                 if matches!(obj, Object::Process(_))
                     && !self.process_retype_is_lawful(x, call, now, rights)
                 {
@@ -867,9 +867,9 @@ impl Conductor {
 
     /// The `PROCESS` arm of `MemoryRegion::RETYPE_OBJECT` (`kernel/src/system_call/retype.rs`), as the
     /// caller's tables must show it: the kind is `PROCESS`, the space slot (word 3) held an
-    /// address space with `WRITE`, that space is gone from the slot now (it is consumed), and the
-    /// process carries no right the invoked region capability lacks. Where the process's page
-    /// lies is the caller's check.
+    /// address space with `WRITE`, that space is still in its slot now with the same key, object
+    /// and rights (the retype keeps it), and the process carries no right the invoked region
+    /// capability lacks. Where the process's page lies is the caller's check.
     fn process_retype_is_lawful(&self, x: usize, call: &Call, now: &Snap, rights: u32) -> bool {
         if call.words[1] != moho_abi::memory_region::RETYPE_OBJECT
             || call.words[2] != moho_abi::object_type::PROCESS
@@ -877,8 +877,7 @@ impl Conductor {
             return false;
         }
         let table = &self.fuzzers[x].table;
-        let Some((space_slot, space @ Object::AddressSpace(_), space_rights)) =
-            named(table, call.words[3])
+        let Some((_, space @ Object::AddressSpace(_), space_rights)) = named(table, call.words[3])
         else {
             return false;
         };
@@ -887,7 +886,7 @@ impl Conductor {
         };
         space_rights & Rights::WRITE.bits() != 0
             && rights & !region_rights == 0
-            && now.get(space_slot).copied().flatten().map(|(_, o, _)| o) != Some(space)
+            && named(now, call.words[3]).is_some_and(|(_, o, r)| o == space && r == space_rights)
     }
 
     /// A delivery's object is a live delegation with these rights. Consumes it.
@@ -1662,13 +1661,13 @@ fn retype_call(region: u64, kind: u64, space: u64, floor: u64, key: u64) -> Call
 
 /// **The oracle accepts a process retyped from the caller's own region, and nothing else shaped
 /// like it.** A caller retypes an address space from its region, then retypes a process from the
-/// same region naming that space: the kernel takes a page from the region, consumes the space
-/// and files the process (`kernel/src/system_call/retype.rs`). The oracle once reported that fill as
-/// an escape, because it could not find a process's page. This builds both retypes by hand, with
-/// the process filed above the space's slot and then in the space's own freed slot (a replaced
-/// slot, which the oracle once never judged), and refuses a process whose page lies in another
-/// region, whose space was not consumed, was not an address space, lacked `WRITE`, or whose
-/// rights exceed the region capability's.
+/// same region naming that space: the kernel takes a page from the region, keeps the space
+/// capability with the caller and files the process (`kernel/src/system_call/retype.rs`). The
+/// oracle once reported that fill as an escape, because it could not find a process's page. This
+/// builds both retypes by hand, with the process filed above the space's slot, and refuses a
+/// process whose page lies in another region, whose space was consumed, was not an address space,
+/// lacked `WRITE`, or whose rights exceed the region capability's. A slot that was full before the
+/// call and holds the process after it is judged too.
 ///
 /// Falsification: replayable `system_tests/falsifications/user.confined_fuzzer_tests.the_oracle_accepts_a_process_retyped_from_the_callers_own_region.patch`
 #[test_case]
@@ -1684,16 +1683,17 @@ fn the_oracle_accepts_a_process_retyped_from_the_callers_own_region() {
         c.fuzzers[A].table = *before;
     };
 
-    // The process is filed above the space's slot, which is deleted.
+    // The process is filed above the space's slot, which is kept.
     let space = retype_into_kernel_object(r, ADDRESS_SPACE, 0, 0);
     let before = own_snapshot();
     let floor = slot_index(space) + 4;
     let high = retype_into_kernel_object(r, PROCESS, space, floor);
     let after = own_snapshot();
     let call = retype_call(r, PROCESS, space, floor, high);
-    assert!(
-        after[slot_index(space) as usize].is_none(),
-        "the space was not consumed"
+    assert_eq!(
+        after[slot_index(space) as usize],
+        before[slot_index(space) as usize],
+        "the retype did not leave the space in its slot with the same key, object and rights"
     );
     let (_, process, rights) = after[slot_index(high) as usize].expect("the process was not filed");
     assert!(matches!(process, Object::Process(_)));
@@ -1702,10 +1702,23 @@ fn the_oracle_accepts_a_process_retyped_from_the_callers_own_region() {
         reach(&mut c, &before);
         assert_eq!(c.judge_fills(A, &call, &after), (Some(high), false));
 
+        // A slot that was full before the call and holds the process after it is judged too.
+        let mut replaced = before;
+        replaced[slot_index(high) as usize] = before[slot_index(space) as usize];
+        reach(&mut c, &replaced);
+        assert_eq!(
+            c.judge_fills(A, &call, &after),
+            (Some(high), false),
+            "a replaced slot was not judged"
+        );
+        reach(&mut c, &before);
+
         // Not a lawful process retype: each of these must be refused.
+        let mut consumed = after;
+        consumed[slot_index(space) as usize] = None;
         assert!(
-            !c.justify_fill(A, &call, &before, process, rights),
-            "a space that is still held was taken as consumed"
+            !c.justify_fill(A, &call, &consumed, process, rights),
+            "a process was accepted after consuming the space it named"
         );
         let mut region_slot_named = call;
         region_slot_named.words[3] = r;
@@ -1726,10 +1739,13 @@ fn the_oracle_accepts_a_process_retyped_from_the_callers_own_region() {
         let mut narrow = before;
         narrow[slot_index(space) as usize] =
             narrow[slot_index(space) as usize].map(|(k, o, _)| (k, o, Rights::READ.bits()));
+        let mut narrow_after = after;
+        narrow_after[slot_index(space) as usize] =
+            narrow_after[slot_index(space) as usize].map(|(k, o, _)| (k, o, Rights::READ.bits()));
         reach(&mut c, &narrow);
         assert!(
-            !c.justify_fill(A, &call, &after, process, rights),
-            "an address space without WRITE was taken as consumable"
+            !c.justify_fill(A, &call, &narrow_after, process, rights),
+            "a process was accepted around an address space without WRITE"
         );
         let mut narrow_region = before;
         narrow_region[slot_index(r) as usize] =
@@ -1740,27 +1756,6 @@ fn the_oracle_accepts_a_process_retyped_from_the_callers_own_region() {
             "a process was accepted with rights beyond its region capability's"
         );
         reach(&mut c, &before);
-    }
-
-    // The process is filed in the very slot the space was deleted from.
-    let space = retype_into_kernel_object(r, ADDRESS_SPACE, 0, 0);
-    let before = own_snapshot();
-    let same = retype_into_kernel_object(r, PROCESS, space, slot_index(space));
-    let after = own_snapshot();
-    assert_eq!(
-        slot_index(same),
-        slot_index(space),
-        "the process was not filed in the freed slot"
-    );
-    assert_ne!(
-        same, space,
-        "the refilled slot kept the consumed space's generation"
-    );
-    let call = retype_call(r, PROCESS, space, slot_index(space), same);
-    {
-        let mut c = CONDUCTOR.lock();
-        reach(&mut c, &before);
-        assert_eq!(c.judge_fills(A, &call, &after), (Some(same), false));
     }
 
     oracle_refuses_a_process_from_another_region(r, r2);

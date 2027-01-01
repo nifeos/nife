@@ -1,0 +1,23 @@
+Falsifies `system_tests::user::process_tests::the_retype_keeps_the_space`.
+
+Architecture: aarch64, riscv64, x86_64
+
+The defect, in the `PROCESS` arm of `MemoryRegion::RETYPE_OBJECT`: the retype deletes the caller's
+address space capability instead of leaving it with the caller, so the builder cannot keep the
+space it built the process around to hand the child a narrowed copy.
+
+Expected to fail: "the retype did not leave the address-space capability with the caller". The
+space's slot is empty after the retype.
+
+diff --git a/kernel/src/system_call/retype.rs b/kernel/src/system_call/retype.rs
+--- a/kernel/src/system_call/retype.rs
++++ b/kernel/src/system_call/retype.rs
+@@ -90,7 +90,8 @@ pub(super) fn memory_region_retype_object(
+             if !sched::has_free_slot_from(floor) {
+                 return Err(Error::TableFull);
+             }
+             let pid = sched::create_process_from(region, name)?;
++            let _ = sched::delete_current_capability(space_slot);
+             let slot = sched::grant_from(floor, budget.mint_child(Object::Process(pid)))
+                 .map_err(|_| Error::TableFull)?;
+             Ok(slot as i64)
