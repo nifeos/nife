@@ -1676,7 +1676,7 @@ week,kind,unit,commits,commits_crossing,commits_touching_another,commits_excludi
 2026W53,crate,video_terminal,2,2,2,1,1
 2026W53,crate,vmstat,1,1,1,0,0
 2026W53,crate,walk_pricing,1,1,1,0,0
-2026W53,crate,xtask,29,16,14,26,13
+2026W53,crate,xtask,30,16,14,27,13
 2026W53,package,boot,8,5,3,7,4
 2026W53,package,contracts,27,14,11,25,12
 2026W53,package,display,2,2,2,1,1
@@ -1684,7 +1684,7 @@ week,kind,unit,commits,commits_crossing,commits_touching_another,commits_excludi
 2026W53,package,ext4,1,1,1,0,0
 2026W53,package,filesystem,1,1,1,0,0
 2026W53,package,fixtures,7,7,7,5,5
-2026W53,package,host-tools,31,17,11,28,14
+2026W53,package,host-tools,32,17,11,29,14
 2026W53,package,init,16,12,12,15,11
 2026W53,package,jig,1,1,1,0,0
 2026W53,package,kernel,26,21,20,20,15

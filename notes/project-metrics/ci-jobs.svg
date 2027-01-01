@@ -130,13 +130,13 @@
 <path class="seg s6" d="M589.8,324.0 V256.5 Q589.8,255.1 591.2,255.1 H591.2 Q592.5,255.1 592.5,256.5 V324.0 Z"><title>2026W52, boot-check: 12.9</title></path>
 <path class="seg s7" d="M593.5,324.0 V263.3 Q593.5,261.9 594.9,261.9 H594.9 Q596.3,261.9 596.3,263.3 V324.0 Z"><title>2026W52, rg-threads-x86_64: 11.7</title></path>
 <text class="mut" x="582.4" y="342" font-size="10" text-anchor="middle">2026W52</text>
-<path class="seg s0" d="M612.6,324.0 V271.3 Q612.6,269.9 613.9,269.9 H613.9 Q615.3,269.9 615.3,271.3 V324.0 Z"><title>2026W53, prove (verify): 10.2</title></path>
+<path class="seg s0" d="M612.6,324.0 V271.3 Q612.6,270.0 613.9,270.0 H613.9 Q615.3,270.0 615.3,271.3 V324.0 Z"><title>2026W53, prove (verify): 10.2</title></path>
 <path class="seg s1" d="M616.3,324.0 V292.6 Q616.3,291.2 617.7,291.2 H617.7 Q619.0,291.2 619.0,292.6 V324.0 Z"><title>2026W53, fuzz: 6.2</title></path>
-<path class="seg s2" d="M620.0,324.0 V239.9 Q620.0,238.5 621.4,238.5 H621.4 Q622.7,238.5 622.7,239.9 V324.0 Z"><title>2026W53, swish-check: 16.1</title></path>
-<path class="seg s3" d="M623.7,324.0 V261.5 Q623.7,260.2 625.1,260.2 H625.1 Q626.5,260.2 626.5,261.5 V324.0 Z"><title>2026W53, cpu-matrix: 12</title></path>
-<path class="seg s4" d="M627.5,324.0 V266.6 Q627.5,265.2 628.8,265.2 H628.8 Q630.2,265.2 630.2,266.6 V324.0 Z"><title>2026W53, test: 11.1</title></path>
-<path class="seg s5" d="M631.2,324.0 V256.0 Q631.2,254.6 632.5,254.6 H632.5 Q633.9,254.6 633.9,256.0 V324.0 Z"><title>2026W53, rg-threads: 13.0</title></path>
-<path class="seg s6" d="M634.9,324.0 V256.7 Q634.9,255.4 636.3,255.4 H636.3 Q637.6,255.4 637.6,256.7 V324.0 Z"><title>2026W53, boot-check: 12.9</title></path>
+<path class="seg s2" d="M620.0,324.0 V239.8 Q620.0,238.4 621.4,238.4 H621.4 Q622.7,238.4 622.7,239.8 V324.0 Z"><title>2026W53, swish-check: 16.1</title></path>
+<path class="seg s3" d="M623.7,324.0 V261.1 Q623.7,259.8 625.1,259.8 H625.1 Q626.5,259.8 626.5,261.1 V324.0 Z"><title>2026W53, cpu-matrix: 12.1</title></path>
+<path class="seg s4" d="M627.5,324.0 V266.4 Q627.5,265.1 628.8,265.1 H628.8 Q630.2,265.1 630.2,266.4 V324.0 Z"><title>2026W53, test: 11.1</title></path>
+<path class="seg s5" d="M631.2,324.0 V256.1 Q631.2,254.8 632.5,254.8 H632.5 Q633.9,254.8 633.9,256.1 V324.0 Z"><title>2026W53, rg-threads: 13.0</title></path>
+<path class="seg s6" d="M634.9,324.0 V257.1 Q634.9,255.8 636.3,255.8 H636.3 Q637.6,255.8 637.6,257.1 V324.0 Z"><title>2026W53, boot-check: 12.8</title></path>
 <path class="seg s7" d="M638.6,324.0 V261.3 Q638.6,259.9 640.0,259.9 H640.0 Q641.3,259.9 641.3,261.3 V324.0 Z"><title>2026W53, rg-threads-x86_64: 12.1</title></path>
 <text class="mut" x="627.5" y="342" font-size="10" text-anchor="middle">2026W53</text>
 <line class="tr" x1="86.5" y1="228.2" x2="131.6" y2="245.3" stroke-width="2"/>
