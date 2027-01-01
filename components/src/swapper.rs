@@ -949,7 +949,21 @@ fn plan_queued(w: &Wiring, front: u64) -> QueuedPlans {
 /// real wait is 250 to 260 ms. Wall time under TCG, and this fixture's bound only: too short
 /// destroys a healthy component mid-work, too long costs only a longer down window. The
 /// measurement is in nifeos/record:notes/hung-component/what-counts-as-hung.md.
+#[cfg(not(feature = "coverage"))]
 const QUIESCE_BOUND_MILLISECONDS: u64 = 250;
+
+/// **How long the operator waits for `OPERATION_QUIESCE` under the `coverage` feature**, in
+/// milliseconds of the counter `user_mode_runtime::counter_ticks` reads.
+///
+/// An instrumented x86_64 whole-system image was still parking a member of the hung domain when
+/// the ordinary 250 ms bound expired: the survey after the verdict found 2 blocked members and 1
+/// awake of 3, and the bound includes starting the instrumented stand-in that carries the
+/// quiesce. The instrumented image runs several times slower, so the bound is four times as long;
+/// a longer bound costs only a longer down window in a coverage report.
+///
+/// Name: provisional, minted 2027-01-01 (UTC) by lane/5609-coverage-quiesce-bound.
+#[cfg(feature = "coverage")]
+const QUIESCE_BOUND_MILLISECONDS: u64 = 1000;
 
 /// What a bounded quiesce found.
 enum Quiesce {
