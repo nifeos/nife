@@ -77,7 +77,8 @@ Unit-specific details of the bench are kept off-tree by the maintainers.
 
 - **W1:** device 1, the Ultra on controller port 1, printed `exchange 1 mass_storage waited 1000 ms`,
   `exchange 1 mass_storage get_max_lun Ok(LogicalUnit(0))` and `exchange 1 mass_storage inquiry
-  ended Passed`. The same drive had given no answer to `GET_MAX_LUN` sent at once in five earlier
+  ended Passed`. That image printed the waited line before `get_max_lun`; nifeos/nife#5481 moves it
+  after the inquiry. The same drive had given no answer to `GET_MAX_LUN` sent at once in five earlier
   boots. Device 4, the Cruzer on port 4, printed the same three results, so the control passed.
 - **L0:** `delay_use` was 1; the script set it to 0 for the capture and wrote it back to 1. The four
   `usbmon` lines show `SET_CONFIGURATION` completed at timestamp 1679943272 and `GET_MAX_LUN`
