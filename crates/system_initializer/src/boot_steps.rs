@@ -624,7 +624,7 @@ fn start_network(
 
 /// Retype the terminal plumbing and build what prints: the console, the system log service and
 /// the line discipline. The pair is the console's two device facts: whether the kernel wired a
-/// screen, and the UART's register shape (`moho_abi::uart`). Returns the terminal endpoint, which the
+/// screen, and the UART's register shape (`moho_abi::uart`). Returns, once the line discipline is serving, the terminal endpoint, which the
 /// line discipline serves and every keystroke source and the shell hold `WRITE` on
 /// (`nifeos/record:notes/terminal-contract.md`), the shell's two pages, and the console's request
 /// endpoint.
@@ -699,6 +699,13 @@ pub(super) fn start_terminal_stack(
     for c in [reply, con_shared, request] {
         capability_delete(c);
     }
+    // `build_terminal` starts the supervisor, which builds and configures `line_editor` on another
+    // core. A CALL is answered only once `line_editor` serves, so this waits for its address space
+    // and current-CPU page frame to be allocated before the boot self-test's `budget` check
+    // brackets the machine's free-frame count. The reply's count is not needed.
+    let probe = moho_abi::terminal::request(moho_abi::terminal::Operation::INTERRUPT_COUNT, 0)
+        .expect("INTERRUPT_COUNT takes count 0");
+    let _ = call(term_ep, probe, 0);
     Terminal {
         ep: term_ep,
         out: term_out,
