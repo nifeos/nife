@@ -182,6 +182,65 @@ fn a_table_asked_for_with_a_bad_logical_block_size_is_refused() {
 }
 
 #[test]
+fn a_disk_with_no_signature_has_no_partition_table() {
+    assert!(!has_partition_table(&[], LOGICAL_BLOCK_BYTES));
+    assert!(!has_partition_table(
+        &[0u8; TABLE_BLOCKS * block::BLOCK_BYTES],
+        LOGICAL_BLOCK_BYTES
+    ));
+}
+
+#[test]
+fn a_boot_record_signature_is_a_partition_table_at_either_block_size() {
+    let mut bytes = [0u8; TABLE_BLOCKS * block::BLOCK_BYTES];
+    bytes[510..512].copy_from_slice(&[0x55, 0xaa]);
+    assert!(has_partition_table(&bytes, 512));
+    assert!(has_partition_table(&bytes, 4096));
+}
+
+#[test]
+fn a_table_header_signature_is_a_partition_table_only_at_its_own_block_size() {
+    let mut at_512 = [0u8; TABLE_BLOCKS * block::BLOCK_BYTES];
+    at_512[512..520].copy_from_slice(b"EFI PART");
+    assert!(has_partition_table(&at_512, 512));
+    assert!(!has_partition_table(&at_512, 4096));
+
+    let mut at_4096 = [0u8; TABLE_BLOCKS * block::BLOCK_BYTES];
+    at_4096[4096..4104].copy_from_slice(b"EFI PART");
+    assert!(has_partition_table(&at_4096, 4096));
+    assert!(!has_partition_table(&at_4096, 512));
+}
+
+#[test]
+fn an_invalid_block_size_still_checks_only_the_boot_record_signature() {
+    let mut with_boot_record = [0u8; TABLE_BLOCKS * block::BLOCK_BYTES];
+    with_boot_record[510..512].copy_from_slice(&[0x55, 0xaa]);
+    let mut with_header = [0u8; TABLE_BLOCKS * block::BLOCK_BYTES];
+    with_header[512..520].copy_from_slice(b"EFI PART");
+    for block_size in [0, 256, 8192] {
+        assert!(
+            has_partition_table(&with_boot_record, block_size),
+            "block size {block_size}"
+        );
+        assert!(
+            !has_partition_table(&with_header, block_size),
+            "block size {block_size}"
+        );
+    }
+}
+
+#[test]
+fn the_staged_table_carries_its_header_signature_at_its_block_size() {
+    let bytes = table(LOGICAL_BLOCK_BYTES, DISK_BYTES, &[data_partition()]);
+    assert!(has_partition_table(&bytes, LOGICAL_BLOCK_BYTES));
+    assert!(!has_partition_table(&bytes, 4096));
+
+    let bytes = table(4096, DISK_BYTES, &[entry(MOHO_DATA, 0x11, 256, 511)]);
+    assert!(has_partition_table(&bytes, 4096));
+    assert!(!has_partition_table(&bytes, LOGICAL_BLOCK_BYTES));
+}
+
+#[test]
 fn the_window_arithmetic_matches_its_blocks() {
     assert_eq!(TABLE_BLOCKS, 6);
     let w = Window {

@@ -54,28 +54,41 @@ pub(super) const SWISH_CHECK_LINE_SECONDS: u64 = 30;
 /// this bound's evidence, are in nifeos/record:notes/swish-check-harness.md, "Timeouts and what a leg costs".
 pub(super) const SWISH_CHECK_X86_LINE_SECONDS: u64 = 45;
 
-/// **What one leg's median line costs when it is healthy, per architecture and accelerator**
-/// (milestone 722 (swish-check fails a leg that costs five times the others per line),
-/// provisional): the committed baseline [`leg_cost_verdict`] compares a leg against.
+/// **What one leg's median line costs when it is healthy, per architecture, accelerator and
+/// boot** (milestone 722 (swish-check fails a leg that costs five times the others per line),
+/// provisional): the committed baseline [`leg_cost_verdict`] compares a boot against.
 ///
-/// Seconds a line, the mean CI's `swish-check` jobs printed on 2026-10-03 UTC (runs 37141733965
-/// and 37141058488); a median sits at or under it, so the rows are loose on purpose. A leg is held
+/// The rows are CI's, so CI keeps its tight limits. The `aarch64`, `riscv64` and `x86_64` KVM rows
+/// (the `x86_64` KVM second-boot row repeating the first-boot value) are the means CI's
+/// `swish-check` jobs printed on 2026-10-03 UTC (runs 37141733965 and 37141058488); the two
+/// `x86_64` TCG rows are the 128-line mean of 364.5 s that run 37089120726 printed on 2026-10-03
+/// UTC. A median sits at or under a mean, so those rows are loose on purpose. The first-boot rows
+/// are unchanged from 2026-10-03. The
+/// `aarch64` and `riscv64` second-boot rows are the highest second-boot median of the eleven
+/// `merge_group` runs of `ci.yml` on 2026-12-30 and 2026-12-31 UTC: 52906788063, 52885878216,
+/// 52859979105, 52788942862, 52787565877, 52779536848, 52765565976, 52757913282, 52757381456,
+/// 52731020888 and 52712038142. Anvil's second boot (1.10 aarch64, 1.60 riscv64, 2026-12-31 UTC)
+/// passes under them. The `x86_64` TCG second-boot value was not measured: anvil opens `/dev/kvm`,
+/// so its `x86_64` leg runs under KVM, and the two `x86_64` TCG rows keep 2.85. A leg is held
 /// to its own row, not its peers', because emulated `x86_64` legitimately costs about fourteen
 /// times aarch64. A leg with no row is reported and not failed. The sources, and what the check
 /// catches and misses, are in nifeos/record:notes/swish-check-harness.md, "Timeouts and what a leg costs".
-const LEG_COST_BASELINE: &[(&str, &str, f64)] = &[
-    ("aarch64", "tcg", 0.20),
-    ("riscv64", "tcg", 0.21),
-    ("x86_64", "kvm", 0.26),
-    ("x86_64", "tcg", 2.85),
+const LEG_COST_BASELINE: &[(&str, &str, &str, f64)] = &[
+    ("aarch64", "tcg", "first", 0.20),
+    ("aarch64", "tcg", "second", 0.50),
+    ("riscv64", "tcg", "first", 0.21),
+    ("riscv64", "tcg", "second", 0.60),
+    ("x86_64", "kvm", "first", 0.26),
+    ("x86_64", "kvm", "second", 0.26),
+    ("x86_64", "tcg", "first", 2.85),
+    ("x86_64", "tcg", "second", 2.85),
 ];
 
 /// How many times its own baseline a leg's median line may cost before the leg fails.
 pub(super) const LEG_COST_FACTOR: f64 = 5.0;
 
-/// A boot that typed fewer lines than this reports its median and is not judged: the second boot's
-/// eight lines are mostly a fixed cost of reaching a prompt, and eight samples is one slow line from
-/// any median at all.
+/// A boot that typed fewer lines than this reports its median and is not judged: the one-line boots
+/// are mostly a fixed cost, and a few samples are one slow line from any median at all.
 const LEG_COST_MINIMUM_LINES: usize = 20;
 
 /// The leg's median seconds a line, its baseline row if it has one, and whether it is over.
@@ -87,8 +100,10 @@ pub(super) struct LegCost {
 }
 
 /// Judge one boot's per-line times against [`LEG_COST_BASELINE`]. Pure, so the rule is tested on
-/// the host without a boot. `accel` is `"kvm"` or `"tcg"`.
-pub(super) fn leg_cost_verdict(arch: &str, accel: &str, seconds: &[f64]) -> LegCost {
+/// the host without a boot. `accel` is `"kvm"` or `"tcg"`. `boot` is `"first"` for a boot on a
+/// fresh disk and `"second"` for any boot that reuses one, of which only the after-reboot boot
+/// types enough lines to be judged.
+pub(super) fn leg_cost_verdict(arch: &str, accel: &str, boot: &str, seconds: &[f64]) -> LegCost {
     let mut sorted = seconds.to_vec();
     sorted.sort_by(|a, b| a.partial_cmp(b).expect("a duration is a number"));
     let median = match sorted.len() {
@@ -98,8 +113,8 @@ pub(super) fn leg_cost_verdict(arch: &str, accel: &str, seconds: &[f64]) -> LegC
     };
     let baseline = LEG_COST_BASELINE
         .iter()
-        .find(|(a, x, _)| *a == arch && *x == accel)
-        .map(|(_, _, s)| *s);
+        .find(|(a, x, b, _)| *a == arch && *x == accel && *b == boot)
+        .map(|(_, _, _, s)| *s);
     let over = seconds.len() >= LEG_COST_MINIMUM_LINES
         && baseline.is_some_and(|b| median > b * LEG_COST_FACTOR);
     LegCost {

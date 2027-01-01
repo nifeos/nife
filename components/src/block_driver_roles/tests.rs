@@ -1,6 +1,7 @@
 //! Host tests of the checks the driver makes before it touches the DMA page or the device, and of
 //! the logic it runs on the page's bytes: the accessors' window check, the block server's range
-//! check, the descriptor chain's links, the completion wait's bound, the generation-bracketed configuration read, the directory lookup, the
+//! check through `Window::translate`, the descriptor chain's links, the completion wait's bound,
+//! the generation-bracketed configuration read, the directory lookup, the
 //! write test's pattern, the DHCP DISCOVER and its checksum, and the DHCP OFFER parse.
 //!
 //! Name: provisional, minted 2026-11-11 (UTC) by maintainer/virtio-block-server-robustness.
@@ -43,38 +44,54 @@ fn window_access_fits_holds_the_access_inside_the_window_and_aligned() {
 /// A transfer is admitted only when every block of it lies on the disk; a block index from a
 /// client that would overflow the sector arithmetic is refused, not wrapped.
 #[test]
-fn transfer_first_sector_refuses_a_request_past_the_end_of_the_disk() {
+fn window_translate_refuses_a_request_past_the_end_of_the_disk() {
     let sectors_per_block = SECTORS_PER_BLOCK;
     let capacity = 100 * sectors_per_block; // a disk of 100 filesystem blocks
-    assert_eq!(transfer_first_sector(0, 1, capacity), Some(0));
-    assert_eq!(
-        transfer_first_sector(99, 1, capacity),
-        Some(99 * sectors_per_block)
-    );
-    assert_eq!(
-        transfer_first_sector(84, 16, capacity),
-        Some(84 * sectors_per_block)
-    );
-    assert_eq!(transfer_first_sector(100, 1, capacity), None);
-    assert_eq!(transfer_first_sector(85, 16, capacity), None);
-    assert_eq!(transfer_first_sector(0, 0, capacity), None);
-    assert_eq!(transfer_first_sector(u64::MAX, 1, capacity), None);
-    assert_eq!(
-        transfer_first_sector(u64::MAX / sectors_per_block, 1, u64::MAX),
-        None
-    );
-    assert_eq!(transfer_first_sector(0, 1, 0), None);
+    let window = Window {
+        first: 0,
+        sectors: capacity,
+        writable: true,
+    };
+    assert_eq!(window.translate(0, 1), Some(0));
+    assert_eq!(window.translate(99, 1), Some(99 * sectors_per_block));
+    assert_eq!(window.translate(84, 16), Some(84 * sectors_per_block));
+    assert_eq!(window.translate(100, 1), None);
+    assert_eq!(window.translate(85, 16), None);
+    assert_eq!(window.translate(0, 0), None);
+    assert_eq!(window.translate(u64::MAX, 1), None);
+    let whole = Window {
+        first: 0,
+        sectors: u64::MAX,
+        writable: true,
+    };
+    assert_eq!(whole.translate(u64::MAX / sectors_per_block, 1), None);
+    let empty = Window {
+        first: 0,
+        sectors: 0,
+        writable: true,
+    };
+    assert_eq!(empty.translate(0, 1), None);
     // A disk whose size is not a whole number of blocks: the partial block at the end is refused.
-    assert_eq!(transfer_first_sector(1, 1, 2 * sectors_per_block - 1), None);
+    let partial = Window {
+        first: 0,
+        sectors: 2 * sectors_per_block - 1,
+        writable: true,
+    };
+    assert_eq!(partial.translate(1, 1), None);
 }
 
 /// `block::GET_SIZE_BYTES` never answers a negative number, which a client would read as an error.
 #[test]
-fn disk_size_bytes_saturates_rather_than_turn_negative() {
-    assert_eq!(disk_size_bytes(0), 0);
-    assert_eq!(disk_size_bytes(8), 4096);
-    assert_eq!(disk_size_bytes(u64::MAX / 512), i64::MAX);
-    assert_eq!(disk_size_bytes(u64::MAX), i64::MAX);
+fn window_size_bytes_i64_saturates_rather_than_turn_negative() {
+    let window = |sectors| Window {
+        first: 0,
+        sectors,
+        writable: true,
+    };
+    assert_eq!(window_size_bytes_i64(window(0)), 0);
+    assert_eq!(window_size_bytes_i64(window(8)), 4096);
+    assert_eq!(window_size_bytes_i64(window(u64::MAX / 512)), i64::MAX);
+    assert_eq!(window_size_bytes_i64(window(u64::MAX)), i64::MAX);
 }
 
 /// `block::GET_LOGICAL_BLOCK_BYTES` answers the device's `blk_size`, 512 when the device reports
