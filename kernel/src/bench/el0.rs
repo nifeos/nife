@@ -174,24 +174,25 @@ pub(super) fn null_system_call_el0() {
     collect_or_fail("null_system_call", report, watched);
 }
 
+/// Returns once both programs have exited, because a peer left running would take turns with the
+/// programs of the next row.
 pub(super) fn ctx_switch_el0() {
     let report = sched::create_rendezvous();
     // The peer first, so the timer always has something to switch to.
     let window = TickWindow::open("ctx_switch");
-    // The yielder is not watched: it reports nothing, and the switcher finishes without it.
-    if spawn_os_primitives_benchmarker(EL_YIELDER, report, false).is_none() {
+    let Some(yielder) = spawn_os_primitives_benchmarker(EL_YIELDER, report, true) else {
         window.close();
         println!("bench: ctx_switch skipped (no os_primitives_benchmarker in the initial ramdisk)");
         return;
-    }
+    };
     let Some(switcher) = spawn_os_primitives_benchmarker(EL_CTX_SWITCH, report, true) else {
         window.close();
         return;
     };
-    let watched = &mut [Watched::new(
-        "os_primitives_benchmarker (ctx_switch)",
-        switcher,
-    )];
+    let watched = &mut [
+        Watched::new("os_primitives_benchmarker (yielder)", yielder),
+        Watched::new("os_primitives_benchmarker (ctx_switch)", switcher),
+    ];
     let [ticks, iters, ..] = receive_or_fail("ctx_switch", report, watched);
     window.close();
     println!("bench: ctx_switch {ticks} {iters}");
