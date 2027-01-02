@@ -85,9 +85,8 @@ fn next_offset(state: &mut u64, unit: usize) -> i64 {
 /// `tag`.
 ///
 /// `direct` adds `O_DIRECT` (no page cache) and `dsync` adds `O_DSYNC` (durable on the medium
-/// before the write returns). nife sits between the two: its FS server commits each write's ext4
-/// transaction before replying but sends no `VIRTIO_BLK_T_FLUSH` unless a client asks
-/// (`moho_abi::file_system::Operation::SYNC`, milestone 55 (Time Machine: SMB3 with Apple's extensions, and mDNS)).
+/// before the write returns). nife's FS server commits each write's ext4 transaction, with its
+/// device flushes, before replying, so `dsync` is the nearer match for durability.
 /// A `path` under `/dev` is the raw block device: nothing is unlinked or created, and the result
 /// is the floor under both filesystems. notes/benchmarks/host-programs.md has the reasoning.
 fn phases(path: &[u8], tag: &str, direct: bool, dsync: bool, unit: usize) {
