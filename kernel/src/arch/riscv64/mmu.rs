@@ -1174,15 +1174,17 @@ pub(crate) fn reserved_root() -> u64 {
 /// `#[inline(always)]`, with [`write_satp`], so both stay in `.text.hot` with the context switch.
 /// See nifeos/record:notes/riscv-port/memory.md.
 ///
+/// In the round-trip division image (nifeos/nife#5611) a variant other than `AsShipped` writes the
+/// register with `instructions::write_satp`, never this module's [`write_satp`], which fences by
+/// itself when the tag is not trusted, then runs exactly the chosen fence, even when `satp` is
+/// unchanged.
+///
 /// # Safety
 /// `satp` must be a value [`ttbr0_value`] composed over a **live** `AddressSpace`'s root, or
 /// [`reserved_root`]. Same contract as [`write_satp`]; see the aarch64 twin for why the liveness
 /// half of it cannot be carried by a type instead.
 #[inline(always)]
 pub(crate) unsafe fn switch_user_root(satp: u64) {
-    // The round-trip division image's fence variants (nifeos/nife#5611). `instructions::write_satp`
-    // and never this module's `write_satp`, which fences by itself when the tag is not trusted, so
-    // exactly the chosen fence runs, even when `satp` is unchanged.
     #[cfg(all(feature = "round_trip_division", target_arch = "riscv64"))]
     {
         use crate::round_trip_division::{SwitchFence, switch_fence};

@@ -135,6 +135,9 @@ pub fn take_ipc_refused() -> bool {
 /// rendezvous IPC primitive returns: `true` means the rendezvous was stale or revoked while the
 /// thread blocked, so the caller gets an error instead of the placeholder result. Kernel-side IPC
 /// never sets it, because kernel endpoints are never revoked.
+///
+/// Takes `IPC_TABLES`. The round-trip division image (nifeos/nife#5611) marks after the lock is
+/// dropped, so it binds the answer first.
 pub fn take_ipc_aborted() -> bool {
     round_trip_mark!(AbortCheckEntered);
     let mut guard = IPC_TABLES.lock();
@@ -142,7 +145,6 @@ pub fn take_ipc_aborted() -> bool {
         return false;
     };
     let tid = current_thread_id();
-    // The round-trip division image marks after the lock is dropped, so it binds the answer first.
     #[cfg(all(feature = "round_trip_division", target_arch = "riscv64"))]
     {
         let aborted = sched
