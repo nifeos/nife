@@ -1,7 +1,7 @@
 # toolchain: nightly-2026-12-30
 # qemu: 11.1.2
 # date: 2027-01-02
-# why: the plain bench boot attaches the initial ramdisk, so the rows measured from user mode run on x86_64 (nifeos/nife#5586)
+# why: ctx_switch_el0 waits for its peer to exit, so ipc_rtt_el0 no longer shares the processor with it (nifeos/nife#5619)
 # bench/baseline-x86_64.txt: deterministic icount tick counts (cargo xtask bench --save).
 # Recorded against the QEMU pinned in .qemu-version. icount counts guest instructions, so the
 # emulator version is part of what these numbers mean: script/qemu-check fails when the QEMU on
@@ -27,7 +27,7 @@ map_new 51770 64
 coremark 29535158 256
 null_system_call 4060005 20000
 ctx_switch 4730009 5000
-ipc_rtt_el0 16060700 5000
+ipc_rtt_el0 11845010 5000
 call_reply_el0 10650009 5000
 sink_throughput 6202504 80000
 map_el0 688440 500

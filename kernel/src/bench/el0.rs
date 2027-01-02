@@ -174,28 +174,54 @@ pub(super) fn null_system_call_el0() {
     collect_or_fail("null_system_call", report, watched);
 }
 
-pub(super) fn ctx_switch_el0() {
+/// Returns once both programs have exited when `collect_peer` is true, because a peer left running
+/// would take turns with the programs of the next row. With `collect_peer` false the yielder is
+/// spawned unsupervised and not watched, as the bench boot had it before nifeos/nife#5619, which
+/// the `behind_the_yielder` passes keep: a supervised thread that nobody collects would wait on
+/// the report rendezvous.
+///
+/// Name: provisional, minted 2027-01-02 (UTC) by lane/5619-context-switch-peer-exits.
+fn ctx_switch_row(collect_peer: bool) {
     let report = sched::create_rendezvous();
     // The peer first, so the timer always has something to switch to.
     let window = TickWindow::open("ctx_switch");
-    // The yielder is not watched: it reports nothing, and the switcher finishes without it.
-    if spawn_os_primitives_benchmarker(EL_YIELDER, report, false).is_none() {
+    let Some(yielder) = spawn_os_primitives_benchmarker(EL_YIELDER, report, collect_peer) else {
         window.close();
         println!("bench: ctx_switch skipped (no os_primitives_benchmarker in the initial ramdisk)");
         return;
-    }
+    };
     let Some(switcher) = spawn_os_primitives_benchmarker(EL_CTX_SWITCH, report, true) else {
         window.close();
         return;
     };
-    let watched = &mut [Watched::new(
-        "os_primitives_benchmarker (ctx_switch)",
-        switcher,
-    )];
+    let mut watched = [
+        Watched::new("os_primitives_benchmarker (yielder)", yielder),
+        Watched::new("os_primitives_benchmarker (ctx_switch)", switcher),
+    ];
+    let watched: &mut [Watched] = if collect_peer {
+        &mut watched
+    } else {
+        &mut watched[1..]
+    };
     let [ticks, iters, ..] = receive_or_fail("ctx_switch", report, watched);
     window.close();
     println!("bench: ctx_switch {ticks} {iters}");
     collect_or_fail("ctx_switch", report, watched);
+}
+
+/// `ctx_switch_row` with the yielder collected: returns once both programs have exited, because a
+/// peer left running would take turns with the programs of the next row.
+pub(super) fn ctx_switch_el0() {
+    ctx_switch_row(true);
+}
+
+/// `ctx_switch_row` leaving its peer running, the order the bench boot had before nifeos/nife#5619,
+/// which the figures recorded before it carry: the `behind_the_yielder` passes use it.
+///
+/// Name: provisional, minted 2027-01-02 (UTC) by lane/5619-context-switch-peer-exits.
+#[cfg(all(feature = "round_trip_division", target_arch = "riscv64"))]
+pub(super) fn ctx_switch_el0_leaving_peer() {
+    ctx_switch_row(false);
 }
 
 /// IPC round-trip latency, measured from EL0 (lmbench's `lat_pipe`): a server and a client that

@@ -20,8 +20,6 @@ const TOUCH_TURNS: u64 = 1_000;
 const PASSES: u64 = 5;
 /// Passes of the marked rows and of `behind_the_yielder`.
 const SHORT_PASSES: u64 = 3;
-/// Yields that outlast what `ctx_switch_el0`'s peer has left of its 14,096.
-const DRAIN_YIELDS: u64 = 20_000;
 
 /// 32 consecutive 4 KiB pages of the kernel image.
 #[repr(C, align(4096))]
@@ -85,15 +83,6 @@ fn unit_costs() {
     });
 }
 
-/// `ctx_switch_el0`, then enough yields that its peer has exited: left running, the peer adds its
-/// switches to the next user-mode row.
-fn ctx_switch_el0_and_drain() {
-    ctx_switch_el0();
-    for _ in 0..DRAIN_YIELDS {
-        sched::yield_now();
-    }
-}
-
 /// Run `row` with `fence` in force, and put the shipping switch back.
 fn run_under(fence: SwitchFence, row: fn()) {
     marks::set_switch_fence(fence);
@@ -117,9 +106,10 @@ fn run_marked(fence: SwitchFence, skip: u64, entries: u64, row: fn()) {
 ///
 /// `user_only` runs only when the ASID tag is trusted or 0 bits wide: with a narrower tag two spaces
 /// can share one, and a fence of one tag would not keep them apart. The `behind_the_yielder` passes
-/// keep the order of the ordinary bench boot, the peer still running into `ipc_rtt_el0`. A marked
-/// window skips at least twice the 64 warm-up iterations (which make 256 and 192 entries; it skips
-/// 512 and 510), ends inside the 5,000 timed ones and holds 4,000 round trips.
+/// keep the order the bench boot had before nifeos/nife#5619, which the figures recorded before it
+/// carry: the peer still runs into `ipc_rtt_el0`. A marked window skips at least twice the 64
+/// warm-up iterations (which make 256 and 192 entries; it skips 512 and 510), ends inside the 5,000
+/// timed ones and holds 4,000 round trips.
 ///
 /// Name: provisional, minted 2027-01-02 (UTC) by lane/5611-round-trip-division.
 pub(super) fn division() -> ! {
@@ -149,7 +139,7 @@ pub(super) fn division() -> ! {
     let rows: [fn(); 5] = [
         ipc_rtt,
         call_reply,
-        ctx_switch_el0_and_drain,
+        ctx_switch_el0,
         ipc_rtt_el0,
         call_reply_el0,
     ];
@@ -166,7 +156,7 @@ pub(super) fn division() -> ! {
     }
     for k in 0..SHORT_PASSES {
         println!("division: run={k} variant=behind_the_yielder marks=off");
-        ctx_switch_el0();
+        ctx_switch_el0_leaving_peer();
         ipc_rtt_el0();
     }
     for k in 0..SHORT_PASSES {

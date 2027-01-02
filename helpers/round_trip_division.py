@@ -174,7 +174,7 @@ def report(log):
     print("\n## The ctx_switch_el0 peer\n")
     print(
         f"`ipc_rtt_el0` behind the yielder less the same row as shipped: {extra:.1f} cycles a "
-        "round trip, which the recorded figures carry too much."
+        "round trip, which the figures recorded before nifeos/nife#5619 carry too much."
     )
 
     empty = log["units"]["empty"]
