@@ -15,7 +15,7 @@ diff --git a/kernel/src/system_call/address_space.rs b/kernel/src/system_call/ad
 index 339118231d..4c77d50d3d 100644
 --- a/kernel/src/system_call/address_space.rs
 +++ b/kernel/src/system_call/address_space.rs
-@@ -125,7 +125,7 @@ fn address_space_layout_into(
+@@ -127,7 +127,7 @@ fn address_space_layout_into(
              return Err(Error::BadPointer);
          };
          if !page_tables::is_user_page_virtual_address::<crate::arch::mmu::Format>(va)

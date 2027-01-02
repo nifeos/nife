@@ -13,7 +13,7 @@ diff --git a/kernel/src/arch/aarch64/mmu.rs b/kernel/src/arch/aarch64/mmu.rs
 index 4d5b73d87e..995790d847 100644
 --- a/kernel/src/arch/aarch64/mmu.rs
 +++ b/kernel/src/arch/aarch64/mmu.rs
-@@ -977,7 +977,7 @@ pub(crate) fn flush_tlb(va: VirtualCpuAddress) {
+@@ -1059,7 +1059,7 @@ pub(crate) fn flush_tlb(va: VirtualCpuAddress) {
      unsafe {
          core::arch::asm!(
              "dsb ishst",             // our page table write must land first

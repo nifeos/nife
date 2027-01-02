@@ -15,7 +15,7 @@ Nothing here is architecture-specific, so one patch serves every leg.
 diff --git a/kernel/src/system_call/address_space.rs b/kernel/src/system_call/address_space.rs
 --- a/kernel/src/system_call/address_space.rs
 +++ b/kernel/src/system_call/address_space.rs
-@@ -171,7 +171,7 @@ fn device_flags(rights: Rights, mode: u64) -> Result<page_tables::Flags, Error>
+@@ -189,7 +189,7 @@ fn device_flags(rights: Rights, mode: u64) -> Result<page_tables::Flags, Error>
              Ok(page_tables::Flags::user_device())
          }
          moho_abi::address_space::MAP_READ_ONLY if rights.allows(Rights::READ) => {

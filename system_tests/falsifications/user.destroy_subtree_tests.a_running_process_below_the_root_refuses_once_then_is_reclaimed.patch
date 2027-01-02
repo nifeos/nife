@@ -16,7 +16,7 @@ Replayed red on aarch64, riscv64 and x86_64 on 2026-12-10 (UTC), at "the first D
 diff --git a/kernel/src/system_call/memory_region.rs b/kernel/src/system_call/memory_region.rs
 --- a/kernel/src/system_call/memory_region.rs
 +++ b/kernel/src/system_call/memory_region.rs
-@@ -202,7 +202,7 @@ pub(super) fn memory_region_destroy(region: u64) -> Result<i64, Error> {
+@@ -204,7 +204,7 @@ pub(super) fn memory_region_destroy(region: u64) -> Result<i64, Error> {
  /// Name: provisional, minted 2026-12-10 (UTC) by lane/memory-region-destroy-subtree.
  #[inline(never)]
  pub(super) fn memory_region_destroy_subtree(region: u64) -> Result<i64, Error> {

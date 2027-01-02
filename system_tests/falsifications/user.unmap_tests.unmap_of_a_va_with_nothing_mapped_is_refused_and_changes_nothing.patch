@@ -12,7 +12,7 @@ Expected to fail: the first case, a `va` never mapped, which gets `Ok(0)` where 
 diff --git a/kernel/src/system_call/address_space.rs b/kernel/src/system_call/address_space.rs
 --- a/kernel/src/system_call/address_space.rs
 +++ b/kernel/src/system_call/address_space.rs
-@@ -202,9 +202,7 @@ fn address_space_unmap(name: u64, va: u64) -> Result<i64, Error> {
+@@ -220,9 +220,7 @@ fn address_space_unmap(name: u64, va: u64) -> Result<i64, Error> {
          // and a record with no page is still one a later revoke would act on.
          let unmapped = mmu::unmap_user_at(root, va);
          let forgotten = hold.forget_mapping_at(root, va);

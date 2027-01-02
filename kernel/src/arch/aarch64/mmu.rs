@@ -869,15 +869,15 @@ pub(crate) fn next_mapped_at(
 /// A newly valid leaf needs a barrier, not an invalidate; the batch issues it once, in `Drop`, so
 /// no early return skips it.
 pub(crate) struct UserMapBatch {
-    lo: u64,
-    hi: u64,
+    lo: VirtualCpuAddress,
+    hi: VirtualCpuAddress,
 }
 
 impl UserMapBatch {
     pub(crate) const fn new() -> Self {
         Self {
-            lo: u64::MAX,
-            hi: 0,
+            lo: VirtualCpuAddress::new(u64::MAX),
+            hi: VirtualCpuAddress::new(0),
         }
     }
 
@@ -887,17 +887,19 @@ impl UserMapBatch {
         va: VirtualCpuAddress,
         phys: PhysicalMemoryAddress,
         flags: Flags,
-        mut alloc: impl FnMut() -> Option<u64>,
+        alloc: impl FnMut() -> Option<PhysicalMemoryAddress>,
     ) -> Result<(), MapError> {
         let root = ttbr0_root();
 
-        let alloc = || alloc().map(PhysicalMemoryAddress::new);
         // SAFETY: as `map_current_user_page_frame`.
         let mut mapper =
             unsafe { Mapper::<_, _, Aarch64>::new(root, Half::Low, alloc, phys_to_ptr) };
         mapper.map(va, phys, flags)?;
-        self.lo = self.lo.min(va.get());
-        self.hi = self.hi.max(va.get() + PAGE_SIZE);
+        self.lo = self.lo.min(va);
+        self.hi = self.hi.max(
+            va.checked_add(PAGE_SIZE)
+                .expect("a mapped user page has a next address"),
+        );
         Ok(())
     }
 }
@@ -921,11 +923,10 @@ pub(crate) fn map_current_user_page_frame(
     va: VirtualCpuAddress,
     phys: PhysicalMemoryAddress,
     flags: Flags,
-    mut alloc: impl FnMut() -> Option<u64>,
+    alloc: impl FnMut() -> Option<PhysicalMemoryAddress>,
 ) -> Result<(), MapError> {
     let root = ttbr0_root();
 
-    let alloc = || alloc().map(PhysicalMemoryAddress::new);
     // SAFETY: `root` is the live low-half table this thread owns; Half::Low refuses a high
     // address; the direct map makes `phys_to_ptr` valid for any page `alloc` returns.
     let mut mapper = unsafe { Mapper::<_, _, Aarch64>::new(root, Half::Low, alloc, phys_to_ptr) };

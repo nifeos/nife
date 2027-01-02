@@ -74,16 +74,20 @@ pub(super) fn page_frame_map(
     // One invalidate for the whole run, when this drops.
     let mut batch = mmu::UserMapBatch::new();
     for k in 0..count {
-        let (page_phys, page_va) = (
-            phys.get() + k * page_tables::PAGE_SIZE,
-            run_page_virtual_address(va, k),
-        );
+        let Some(page_phys) = k
+            .checked_mul(page_tables::PAGE_SIZE)
+            .and_then(|offset| phys.checked_add(offset))
+        else {
+            unmap_run_prefix(&mut hold, root, phys, va, k);
+            return Err(Error::BadPointer);
+        };
+        let page_va = run_page_virtual_address(va, k);
         // Recorded before the leaf, and refused there when the space already maps the page
         // executable: unrecordable means unmappable (§13 (capability revocation and untyped
         // reclamation)). The source is `phys`, the run's base, which a `REVOKE` scopes by
         // (DECISIONS §132 (what `PageFrame::REVOKE` owes an overlapping run)).
         let recorded = match hold.record_mapping(
-            PhysicalMemoryAddress::new(page_phys),
+            page_phys,
             root,
             page_va,
             flags,
@@ -97,15 +101,9 @@ pub(super) fn page_frame_map(
         };
         // Each table is recorded as it is retyped: its region need not be this space's, and its
         // `DESTROY` must find the table to cut it out of this walk (`revoke::revoke_region`).
-        if let Err(e) = batch.map(
-            page_va,
-            PhysicalMemoryAddress::new(page_phys),
-            flags,
-            || {
-                hold.retype_table(region, root, page_va)
-                    .map(|table| table.get())
-            },
-        ) {
+        if let Err(e) = batch.map(page_va, page_phys, flags, || {
+            hold.retype_table(region, root, page_va)
+        }) {
             // All or nothing, as `MAP_INTO`.
             hold.forget_recorded(root, recorded);
             unmap_run_prefix(&mut hold, root, phys, va, k);
@@ -139,7 +137,10 @@ pub(super) fn page_frame_slice(slot: u64, first: u64, len: u64) -> Result<i64, E
         if end > count.get() {
             return Err(Error::InvalidArgument);
         }
-        let base = PhysicalMemoryAddress::new(phys.get() + first * page_frames::FRAME_BYTES);
+        let base = first
+            .checked_mul(page_frames::FRAME_BYTES)
+            .and_then(|offset| phys.checked_add(offset))
+            .ok_or(Error::InvalidArgument)?;
         Ok(crate::capability_object::page_frame_run_capability(
             base,
             len,
@@ -158,7 +159,7 @@ pub(super) fn page_frame_slice(slot: u64, first: u64, len: u64) -> Result<i64, E
 #[inline(never)]
 pub(super) fn page_frame_revoke(
     slot: u64,
-    phys: u64,
+    phys: PhysicalMemoryAddress,
     count: core::num::NonZeroU64,
 ) -> Result<i64, Error> {
     // The seam holds the invoker after its rights check, so a test can take its capability away
@@ -167,8 +168,8 @@ pub(super) fn page_frame_revoke(
     crate::delegation_pause::here(); // no lock held
     let authority = crate::sched::RevokeAuthority {
         slot,
-        object: Object::PageFrame(PhysicalMemoryAddress::new(phys), count),
+        object: Object::PageFrame(phys, count),
     };
-    crate::revoke::revoke_page_frame_run(phys, count.get(), Some(authority))?;
+    crate::revoke::revoke_page_frame_run(phys.get(), count.get(), Some(authority))?;
     Ok(0)
 }
