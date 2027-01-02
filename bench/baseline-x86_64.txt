@@ -1,10 +1,7 @@
 # toolchain: nightly-2026-12-30
 # qemu: 11.1.2
-# date: 2026-12-27
-# why: nightly-2026-12-27: re-recorded from nightly-2026-12-26 because the restamp job could not carry it; compiler term on one tree (restamp A/B): ipc_rtt and relay_rtt -1.736/-1.737%, tss_iomap_lazy_nop -1.371%, tss_iomap_lazy_switch -1.086%, yield_switch -0.594%, call_reply and broker_rtt -0.580%, spawn_reap -0.033%, the rest under 0.5%. Against the saved floor: call_reply and broker_rtt +0.66%, spawn_reap +0.94%, map_new +0.25%, the rest unchanged
-# why: 2026-12-28: restamped from nightly-2026-12-27 to nightly-2026-12-28 by `cargo xtask bench --restamp`, rows unchanged; compiler term on one machine, largest: spawn_reap -0.314% (bounds 0.5% per row, 2% cumulative); cumulative since the last --save: spawn_reap -0.314%
-# why: 2026-12-29: restamped from nightly-2026-12-28 to nightly-2026-12-29 by `cargo xtask bench --restamp`, rows unchanged; compiler term on one machine, largest: none (bounds 0.5% per row, 2% cumulative); cumulative since the last --save: spawn_reap -0.314%
-# why: 2026-12-30: restamped from nightly-2026-12-29 to nightly-2026-12-30 by `cargo xtask bench --restamp`, rows unchanged; compiler term on one machine, largest: spawn_reap +0.033% (bounds 0.5% per row, 2% cumulative); cumulative since the last --save: spawn_reap -0.281%
+# date: 2027-01-02
+# why: the plain bench boot attaches the initial ramdisk, so the rows measured from user mode run on x86_64 (nifeos/nife#5586)
 # bench/baseline-x86_64.txt: deterministic icount tick counts (cargo xtask bench --save).
 # Recorded against the QEMU pinned in .qemu-version. icount counts guest instructions, so the
 # emulator version is part of what these numbers mean: script/qemu-check fails when the QEMU on
@@ -28,3 +25,10 @@ broker_rtt 2741009 1000
 spawn_reap 512882 64
 map_new 51770 64
 coremark 29535158 256
+null_system_call 4060005 20000
+ctx_switch 4730009 5000
+ipc_rtt_el0 16060700 5000
+call_reply_el0 10650009 5000
+sink_throughput 6202504 80000
+map_el0 688440 500
+spawn_el0 3251507 100
