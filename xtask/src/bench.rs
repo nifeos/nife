@@ -329,19 +329,22 @@ fn bench_riscv64(real: bool, check: bool, save: bool, features: &str) -> bool {
 }
 
 /// **The `x86_64` benchmark path** (DECISIONS §121's amendment, milestone 161 item 4): the same
-/// suite, `_el0` benches self-skipping (no initial ramdisk), plus `tss_iomap_switch`, the cost of
-/// §121 (what a device capability is when the device has no page)'s option 1: `yield_switch` with
-/// an I/O-bitmap write per switch-in (`kernel/src/arch/x86_64/segments.rs`).
+/// suite, the `_el0` benches included (every mode attaches the x86_64 initial ramdisk), plus
+/// `tss_iomap_switch`, the cost of §121 (what a device capability is when the device has no
+/// page)'s option 1: `yield_switch` with an I/O-bitmap write per switch-in
+/// (`kernel/src/arch/x86_64/segments.rs`).
 ///
 /// Default is TCG plus `-icount shift=0,sleep=off`, gated against `bench/baseline-x86_64.txt`;
-/// `--real` is plain TCG, statistical and never gating. The bench boot runs no virtio, so it needs
-/// no disk, and neither `mkdisk` nor `user()`. `cargo xtask bench --x86 [--real]
+/// `--real` is plain TCG, statistical and never gating. The plain bench boot runs no virtio, so it
+/// needs no disk and no `mkdisk`; `has_initial_ramdisk_x86` builds the programs, so no `user()`
+/// either. `cargo xtask bench --x86 [--real]
 /// [--check|--save]`; why icount works here though `icount()` refuses x86_64 is in
 /// nifeos/record:notes/benchmarks/x86-instruments.md.
 fn bench_x86(real: bool, check: bool, save: bool, features: &str) -> bool {
-    // `--keyboard` needs `keyboard_driver`, and the plain x86_64 bench boot has no initial ramdisk.
-    // Built before the kernel, whose build measures the archive's programs. `--smp` is the
-    // filesystem comparison (milestone 1133): the archive, the disks and a second core.
+    // Every mode boots with the initial ramdisk: the rows measured from user mode spawn programs
+    // from it, and `--keyboard` needs `keyboard_driver`. Built before the kernel, whose build
+    // measures the archive's programs. `--smp` is the filesystem comparison (milestone 1133): also
+    // the disks and a second core.
     let smp = std::env::args().any(|a| a == "--smp");
     if smp && (!real || check || save) {
         eprintln!(
@@ -349,7 +352,10 @@ fn bench_x86(real: bool, check: bool, save: bool, features: &str) -> bool {
         );
         return false;
     }
-    if (keyboard() || is_virtual_io_run() || smp) && (!has_initial_ramdisk_x86() || !mkdisk()) {
+    if !has_initial_ramdisk_x86() {
+        return false;
+    }
+    if (keyboard() || is_virtual_io_run() || smp) && !mkdisk() {
         return false;
     }
     if smp && !make_file_disk() {
@@ -373,12 +379,14 @@ fn bench_x86(real: bool, check: bool, save: bool, features: &str) -> bool {
     let mut cmd = Command::new("helpers/qemu-runner-x86_64.sh");
     cmd.arg(format!("target/{X86_TARGET}/{}/kernel", profile_dir()));
     // `cargo_profiled` runs `host::runner_env`, which exports the aarch64 initial ramdisk, a disk and
-    // a NIC for every later child. The x86_64 bench boot has none of the three: measured boot
+    // a NIC for every later child. The x86_64 bench boot inherits none of the three: measured boot
     // refuses the aarch64 archive after the `coremark` row and halts before `bench: done`
-    // (nifeos/nife#4122). The keyboard run sets its own archive below.
+    // (nifeos/nife#4122). Every mode then sets the x86_64 archive, and the modes that need a disk
+    // set one below.
     for name in ["NIFE_INITIAL_RAMDISK", "NIFE_DISK", "NIFE_NET"] {
         cmd.env_remove(name);
     }
+    cmd.env("NIFE_INITIAL_RAMDISK", x86_initial_ramdisk_path());
     // One core, pinned rather than inherited from the runner, whose default is 2. Two cores are a
     // different instrument: still deterministic, but `spawn_reap`'s parent spins until the reaper
     // on the other core runs, and unrelated edits swing rows by 40 to 90%
@@ -407,9 +415,6 @@ fn bench_x86(real: bool, check: bool, save: bool, features: &str) -> bool {
         );
     }
 
-    if keyboard() || is_virtual_io_run() || smp {
-        cmd.env("NIFE_INITIAL_RAMDISK", x86_initial_ramdisk_path());
-    }
     if is_virtual_io_run() || smp {
         cmd.env("NIFE_DISK", disk_path());
     }
