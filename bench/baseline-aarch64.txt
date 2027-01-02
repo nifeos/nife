@@ -1,7 +1,7 @@
 # toolchain: nightly-2026-12-30
 # qemu: 11.1.2
-# date: 2026-12-31
-# why: call_reply_el0: new EL0 row (CALL, RECEIVE_CAPABILITY and REPLY round trip, 5000 iters); this change from the base commit's reading: spawn_el0 +1.014%, map_el0 +0.641%, map_new +0.041%, spawn_reap -0.011%, the new bench code's effect on code generation; drift already on main at the base commit, absorbed from the old floor: ipc_rtt -1.771%, relay_rtt -1.772%, call_reply -1.101%, broker_rtt -1.101%, sink_throughput -0.852%, ipc_rtt_el0 -0.727%, spawn_el0 -0.152%, map_new -0.041%, spawn_reap -0.008%
+# date: 2027-01-02
+# why: ctx_switch_el0 waits for its peer to exit, so ipc_rtt_el0 no longer shares the processor with it (nifeos/nife#5619)
 # bench/baseline-aarch64.txt: deterministic icount tick counts (cargo xtask bench --save).
 # Recorded against the QEMU pinned in .qemu-version. icount counts guest instructions, so the
 # emulator version is part of what these numbers mean: script/qemu-check fails when the QEMU on
@@ -17,15 +17,15 @@
 yield_switch 80000 2000
 ipc_rtt 83187 1000
 relay_rtt 166312 1000
-call_reply 84188 1000
-broker_rtt 168313 1000
-spawn_reap 65257 64
+call_reply 84187 1000
+broker_rtt 168312 1000
+spawn_reap 65269 64
 map_new 7374 64
 coremark 1451164 256
 null_system_call 243750 20000
 ctx_switch 289375 5000
-ipc_rtt_el0 1025581 5000
+ipc_rtt_el0 766563 5000
 call_reply_el0 651875 5000
-sink_throughput 400156 80000
+sink_throughput 400157 80000
 map_el0 39405 500
-spawn_el0 327488 100
+spawn_el0 327588 100
