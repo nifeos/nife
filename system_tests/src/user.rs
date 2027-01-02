@@ -129,6 +129,11 @@ macro_rules! wired_or_skip {
     };
 }
 
+/// **The virtio block server's marked endpoint holds a client to the Moho data partition**
+/// (nifeos/nife#5453).
+#[cfg(all(test, initial_ramdisk))]
+mod data_partition_tests;
+
 /// **Reading a real disk's partition table, and the difference between listing and holding**
 /// (milestone 57).
 ///
@@ -787,6 +792,12 @@ mod address_wait_tests;
 /// contract's refusals hold. Cross-ISA (DECISIONS §19).
 #[cfg(test)]
 mod process_tests;
+
+/// **The process tests' shared helpers and program stubs**: the constants, the programs each ISA
+/// runs, and `lay_out` and `create_process` for `process_tests` and its sibling modules.
+/// Cross-ISA.
+#[cfg(test)]
+mod process_tests_helpers;
 
 /// **What a supervised member of a process leaves when it does not run to its own end**: a
 /// refused `START`, a kill by its region's reclaim and a removal by it each leave the process, its

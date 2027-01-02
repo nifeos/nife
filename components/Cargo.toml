@@ -61,13 +61,14 @@ graphical_session_reset_probe = []
 # shipped image. Name: provisional, minted 2026-12-01 (UTC) by lane/1060-xhci-bench-probe.
 xhci_port_probe = []
 # **Arms the coverage marker, the EL0 dump and the LLVM profiling runtime for every program in this
-# package, and gives the instrumented terminal stand-in its larger page budget and the durable
-# timetable's jobs two instrumented instances.** Only `cargo xtask coverage` enables it
-# (lane/5360-el0-program-coverage). Feature name provisional.
+# package, gives the instrumented terminal stand-in, the swap instances and the durable timetable's
+# jobs their larger page budgets, and gives the hung-component quiesce bound four times as long.**
+# Only `cargo xtask coverage` enables it (lane/5360-el0-program-coverage). Feature name provisional.
 coverage = [
     "program_coverage/coverage",
     "line_editor_component/coverage",
     "login_contract/coverage",
+    "hot_swap_contract/coverage",
 ]
 
 # The console server (milestone 19f (run a real workload).3): the second program lifted out of

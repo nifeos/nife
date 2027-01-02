@@ -74,12 +74,15 @@ pub(crate) fn adopt_borrowed_address_space(bound: crate::user::BoundSpace) {
 
     // SAFETY: the registry drops the space when its owner is reaped, and does not count this
     // borrower, so the owner must not end while this thread runs. `dump_live_programs` upholds
-    // that: it suspends the owner before it spawns this thread, after the suite has ended.
+    // that: it suspends the owner and then skips the target when a suspension was refused or when
+    // `thread_has_finished` holds for the target's thread (for a process, for every member), and
+    // spawns this thread only for a target that passed that check.
     unsafe { crate::arch::mmu::switch_user_root(bound.ttbr0()) };
 }
 
 /// **Start a kernel thread that enters the instrumented program `space` at `entry` on `user_sp`
-/// with `args`**, borrowing the space until it exits. Name provisional.
+/// with `args`**, borrowing the space until it exits. On x86_64 under `coverage` the thread is
+/// granted port 0xe9, and only that port, for its framed profile stream. Name provisional.
 ///
 /// Name: provisional, minted 2026-12-27 (UTC) by lane/5360-el0-program-coverage.
 #[cfg(feature = "coverage")]
@@ -94,6 +97,21 @@ pub(crate) fn spawn_dump_thread(
             return;
         };
         adopt_borrowed_address_space(bound);
+        #[cfg(all(feature = "coverage", target_arch = "x86_64"))]
+        {
+            let mut guard = IPC_TABLES.lock();
+            let current = current_thread_id();
+            if let Some(t) = guard
+                .as_mut()
+                .and_then(|sched| sched.threads.get_mut(current))
+            {
+                t.port_range_grant = Some((coverage_wire::X86_64_COVERAGE_PORT, 1));
+                crate::arch::segments::set_port_range_grant(Some((
+                    coverage_wire::X86_64_COVERAGE_PORT,
+                    1,
+                )));
+            }
+        }
         crate::user::enter_at_on_current(entry, user_sp, args)
     })
 }

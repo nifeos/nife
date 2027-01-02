@@ -66,7 +66,18 @@ const ROLE_DEPUTY: u64 = 6;
 const ROLE_HUNG_WITHOUT_DEVICE: u64 = 7;
 /// The pages one instance's region holds (`hot_swap_contract::INSTANCE_PAGES`). The hung test asserts
 /// the operator's budget got exactly one instance back, so both sides name one constant.
+///
+/// Under the `coverage` feature it is 40, the smallest multiple of 8 that holds an instrumented
+/// `rust_swappable`; see `hot_swap_contract::INSTANCE_PAGES`.
+///
+/// Name: provisional, minted 2026-12-31 (UTC) by lane/5361-riscv64-x86_64-coverage.
+#[cfg(not(feature = "coverage"))]
 const INSTANCE_PAGES: u64 = 32;
+/// The pages one instance's region holds under the `coverage` feature: 40.
+///
+/// Name: provisional, minted 2026-12-31 (UTC) by lane/5361-riscv64-x86_64-coverage.
+#[cfg(feature = "coverage")]
+const INSTANCE_PAGES: u64 = 40;
 /// The one blob layout any build in this tree writes (`hot_swap_contract::LAYOUT_1`). The refusing
 /// replacement names it as the layout it could not read, so both sides name one constant.
 const LAYOUT_1: u64 = 1;

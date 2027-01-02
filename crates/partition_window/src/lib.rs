@@ -10,8 +10,6 @@
 //!   its backup is good.
 //! - A table whose device size differs from the disk's is accepted when the partition fits, because
 //!   a disk cloned onto a larger one is not an attack.
-//! - Only Non-Volatile Memory Express (NVMe) uses the lookup, and virtio and the Secure
-//!   Digital (SD) card follow in nifeos/nife#5453.
 //!
 //! Name: provisional, minted 2026-12-28 (UTC) by lane/5450-installed-ext4-partition.
 
@@ -21,7 +19,7 @@
 #[cfg(feature = "lookup")]
 mod lookup;
 #[cfg(feature = "lookup")]
-pub use lookup::{LookupError, TABLE_BLOCKS, find_data_partition};
+pub use lookup::{LookupError, TABLE_BLOCKS, find_data_partition, has_partition_table};
 use moho_abi::block;
 
 /// A sector: 512 bytes, the unit a disk's window is measured in.
@@ -44,8 +42,8 @@ pub const SECTORS_PER_BLOCK: u64 = (block::BLOCK_BYTES as u64) / SECTOR_BYTES;
 pub struct Window {
     /// The first sector.
     pub first: u64,
-    /// How many sectors. A whole number of `blk` blocks; the SD card's `Handoff::unpack` refuses
-    /// anything else.
+    /// How many sectors. A whole number of `blk` blocks; the Secure Digital (SD) card's
+    /// `Handoff::unpack` refuses anything else.
     pub sectors: u64,
     /// Whether `WRITE` is served. A read-only window answers it `EROFS`.
     pub writable: bool,

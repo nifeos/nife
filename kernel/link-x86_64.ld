@@ -168,9 +168,19 @@ SECTIONS
     .rodata : AT(ADDR(.rodata) - KERNEL_VA_BASE) ALIGN(4096) {
         __rodata_start = .;
         *(.rodata .rodata.*)
-        . = ALIGN(4096);
-        __rodata_end = .;
     }
+
+    /* The names of the instrumented functions, which the coverage profile carries. An output
+     * section of its own because `llvm-cov` finds the names by the section's name in the ELF.
+     * It is read-only memory inside the `.rodata` range the MMU maps. Empty, and so absent, in
+     * every build without `-C instrument-coverage`. See kernel/src/coverage.rs. */
+    __llvm_prf_names : AT(ADDR(__llvm_prf_names) - KERNEL_VA_BASE) {
+        __start___llvm_prf_names = .;
+        KEEP(*(__llvm_prf_names))
+        __stop___llvm_prf_names = .;
+    }
+    . = ALIGN(4096);
+    __rodata_end = .;
 
     /* The AP real-mode trampoline (milestone 161's SMP item): linked at the fixed LOW physical
      * address it is copied to and executed from (AP_TRAMPOLINE_PHYS, above), rather than at the
@@ -186,9 +196,10 @@ SECTIONS
      * mutated (the first zeroed and filled with page-table entries by boot.s before any Rust runs,
      * the second written into as threads use their stacks), so a trampoline whose *source* bytes
      * landed there would read back corrupted the moment `prepare` tries to copy them, on every boot
-     * after the first `CPU_ON`-equivalent call. Placed instead right after `.rodata`: ordinary,
-     * file-backed, and never written by anything at runtime. */
-    __ap_trampoline_lma = ADDR(.rodata) - KERNEL_VA_BASE + SIZEOF(.rodata);
+     * after the first `CPU_ON`-equivalent call. Placed instead right after `__rodata_end`, the
+     * page-aligned end after `__llvm_prf_names`, the last read-only section: ordinary, file-backed,
+     * and never written by anything at runtime. */
+    __ap_trampoline_lma = __rodata_end - KERNEL_VA_BASE;
     __resume_after_ap_trampoline = .;
     .ap_trampoline AP_TRAMPOLINE_PHYS : AT(__ap_trampoline_lma) ALIGN(16) {
         __ap_trampoline_start = .;
@@ -216,6 +227,21 @@ SECTIONS
          * everything else, where a stray one shows up as a build-visible size instead. */
         *(.got .got.plt)
         *(.data.rel.ro .data.rel.ro.*)
+        /* The coverage instrument's per-function records and counters, mapped writable with the
+         * rest of `.data` because the counters are bumped in place. The profiling runtime finds
+         * them by these `__start_` and `__stop_` names, which the linker would define itself for
+         * orphan sections but not for sections placed inside another output section. Empty in
+         * every build without `-C instrument-coverage`. See kernel/src/coverage.rs. */
+        . = ALIGN(8);
+        __start___llvm_prf_data = .;
+        KEEP(*(__llvm_prf_data))
+        __stop___llvm_prf_data = .;
+        __start___llvm_prf_cnts = .;
+        KEEP(*(__llvm_prf_cnts))
+        __stop___llvm_prf_cnts = .;
+        __start___llvm_prf_bits = .;
+        KEEP(*(__llvm_prf_bits))
+        __stop___llvm_prf_bits = .;
         . = ALIGN(4096);
         __data_end = .;
     }

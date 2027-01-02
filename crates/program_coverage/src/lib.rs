@@ -2,8 +2,9 @@
 //! EL0 (exception level 0) half of the coverage dump** (milestone 781 (measure kernel and service coverage under QEMU), part 2). Under the `coverage` feature an
 //! instrumented program carries a marker the kernel finds at load time, and when the kernel
 //! starts it again with the dump magic in start word 0 it writes its LLVM (Low Level Virtual
-//! Machine) counters to a host file through aarch64 EL0 semihosting and exits. Without the feature
-//! this is the same entry macro the runtime provides, with nothing added.
+//! Machine) counters to the host through aarch64 or riscv64 EL0 semihosting or the x86_64 debug
+//! console stream, and exits. Without the feature this is the same entry macro the runtime
+//! provides, with nothing added.
 //!
 //! Name: provisional, minted 2026-12-27 (UTC) by lane/5360-el0-program-coverage.
 //!
@@ -23,14 +24,12 @@
 //!   marker only in the images it loads itself.
 //! - A program that exits, traps or panics before the end of the suite dumps nothing: the dump is
 //!   requested only at the end of the boot.
-//! - The std programs, `redoxfs_server` and `ext4_server` are built without instrumentation and
-//!   are not measured.
+//! - The std programs and `ext4_server` are built without instrumentation and are not measured.
 //! - C and other foreign programs do not use `program_entry!` and are not measured.
 //! - The compositor program is built from nifeos/display and is not measured.
 //! - The programs run at `opt-level` `s` without LLVM inlining, so a coverage boot does not run
 //!   the code of an ordinary debug build.
 //! - The timetable's instances get 72 pages in place of 48.
-//! - The coverage feature supports aarch64 only so far; riscv64 and x86_64 wait for part 3.
 
 #![no_std]
 
@@ -92,14 +91,14 @@ pub fn is_dump_requested(word0: u64) -> bool {
 
 /// **Write this program's coverage counters to the host and exit.**
 ///
-/// Under the `coverage` feature on aarch64, builds `<name>-<id>.profraw` in the stored directory,
-/// creates it through the EL0 semihosting channel, captures coverage with `minicov`, closes the
-/// file and exits. Any refusal goes straight to `user_mode_runtime::exit()`. Without the feature
-/// it exits at once.
+/// Under the `coverage` feature, builds `<name>-<id>.profraw` in the stored directory, creates it
+/// through this architecture's channel (aarch64 or riscv64 EL0 semihosting, or the x86_64 debug
+/// console stream), captures coverage with `minicov`, closes the file and exits. Any refusal goes
+/// straight to `user_mode_runtime::exit()`. Without the feature it exits at once.
 ///
 /// Name: provisional, minted 2026-12-27 (UTC) by lane/5360-el0-program-coverage.
 pub fn dump_and_exit(id: u64) -> ! {
-    #[cfg(all(feature = "coverage", target_arch = "aarch64"))]
+    #[cfg(feature = "coverage")]
     {
         if let Some((directory, name)) = stored_strings() {
             let mut name_buffer = [0u8; 128];
@@ -117,7 +116,7 @@ pub fn dump_and_exit(id: u64) -> ! {
         }
         user_mode_runtime::exit()
     }
-    #[cfg(not(all(feature = "coverage", target_arch = "aarch64")))]
+    #[cfg(not(feature = "coverage"))]
     {
         let _ = id;
         user_mode_runtime::exit()
@@ -132,7 +131,7 @@ pub fn dump_and_exit(id: u64) -> ! {
 #[unsafe(no_mangle)]
 pub static PROGRAM_COVERAGE_MARKER: [u8; 32] = coverage_wire::MARKER;
 
-#[cfg(all(feature = "coverage", target_arch = "aarch64"))]
+#[cfg(feature = "coverage")]
 fn stored_strings() -> Option<(&'static str, &'static str)> {
     let directory_pointer = DIRECTORY_POINTER.load(Ordering::Relaxed);
     let directory_len = DIRECTORY_LENGTH_BYTES.load(Ordering::Relaxed);
@@ -157,10 +156,10 @@ fn stored_strings() -> Option<(&'static str, &'static str)> {
     Some((directory, name))
 }
 
-#[cfg(all(feature = "coverage", target_arch = "aarch64"))]
+#[cfg(feature = "coverage")]
 struct CoverageWriter(channel::HostFile);
 
-#[cfg(all(feature = "coverage", target_arch = "aarch64"))]
+#[cfg(feature = "coverage")]
 impl minicov::CoverageWriter for CoverageWriter {
     fn write(&mut self, data: &[u8]) -> Result<(), minicov::CoverageWriteError> {
         if self.0.write(data) {
@@ -170,11 +169,6 @@ impl minicov::CoverageWriter for CoverageWriter {
         }
     }
 }
-
-#[cfg(all(feature = "coverage", not(target_arch = "aarch64")))]
-compile_error!(
-    "program_coverage's coverage feature is aarch64 only so far (provisional, lane/5360-el0-program-coverage)"
-);
 
 /// **The process entry point, wrapped so an instrumented program can dump its coverage.**
 ///
@@ -227,9 +221,12 @@ macro_rules! program_entry {
     };
 }
 
-#[cfg(all(feature = "coverage", target_arch = "aarch64"))]
+#[cfg(all(
+    feature = "coverage",
+    any(target_arch = "aarch64", target_arch = "riscv64")
+))]
 mod channel {
-    //! A file on the host, opened and written through aarch64 EL0 semihosting.
+    //! A file on the host, opened and written through aarch64 or riscv64 EL0 semihosting.
 
     const OPEN_OPERATION: u64 = 0x01;
     const WRITE_OPERATION: u64 = 0x05;
@@ -273,7 +270,9 @@ mod channel {
         }
     }
 
-    /// One semihosting call: operation in `x0`, parameter block in `x1`, result in `x0`.
+    /// One semihosting call: operation in `x0` or `a0`, parameter block in `x1` or `a1`, result
+    /// back in the same register as the operation.
+    #[cfg(target_arch = "aarch64")]
     fn call(operation: u64, block: u64) -> u64 {
         let mut result = operation;
         // SAFETY: `hlt #0xf000` is the aarch64 semihosting trap; the runner enables EL0
@@ -286,5 +285,83 @@ mod channel {
             );
         }
         result
+    }
+
+    /// One semihosting call: operation in `a0`, parameter block in `a1`, result back in `a0`.
+    #[cfg(target_arch = "riscv64")]
+    fn call(operation: u64, block: u64) -> u64 {
+        let mut result = operation;
+        // SAFETY: the RISC-V semihosting sequence, answered by QEMU run with
+        // `-semihosting-config` and `userspace=on` under coverage, and `block` names a live array
+        // the operation reads. The sequence must stay uncompressed and within one 16-byte-aligned
+        // block, which QEMU's `trans_ebreak` requires to recognize it.
+        unsafe {
+            core::arch::asm!(
+                ".option push",
+                ".option norvc",
+                ".balign 16",
+                "slli zero, zero, 0x1f",
+                "ebreak",
+                "srai zero, zero, 7",
+                ".option pop",
+                inout("a0") result,
+                in("a1") block,
+            );
+        }
+        result
+    }
+}
+
+#[cfg(all(feature = "coverage", target_arch = "x86_64"))]
+mod channel {
+    //! The x86_64 debug console stream: records framed as a name header and length-prefixed chunks.
+
+    /// Write `bytes` to the coverage port, one byte at a time.
+    fn write_to_port(bytes: &[u8]) {
+        for &byte in bytes {
+            // SAFETY: the kernel grants the dump thread port 0xe9 only under `coverage`, and this
+            // write is a byte of the framed profile stream to the runner's `isa-debugcon`.
+            unsafe {
+                core::arch::asm!(
+                    "out dx, al",
+                    in("dx") coverage_wire::X86_64_COVERAGE_PORT,
+                    in("al") byte,
+                    options(nostack, preserves_flags),
+                );
+            }
+        }
+    }
+
+    /// A record of the host profile stream, closed by writing the zero-length terminator.
+    pub(super) struct HostFile(());
+
+    impl HostFile {
+        /// Start a record named by the part of `path` after its last `/`.
+        pub(super) fn create(path: &str) -> Option<Self> {
+            let name = path.rsplit('/').next().unwrap_or(path);
+            let mut buffer = [0u8; 132];
+            let header = coverage_wire::encode_record_header(name, &mut buffer)?;
+            write_to_port(header);
+            Some(Self(()))
+        }
+
+        /// Write all of `bytes` as one chunk; true for an empty slice or when framed and written.
+        pub(super) fn write(&mut self, bytes: &[u8]) -> bool {
+            if bytes.is_empty() {
+                return true;
+            }
+            let Some(header) = coverage_wire::chunk_header(bytes.len()) else {
+                return false;
+            };
+            write_to_port(&header);
+            write_to_port(bytes);
+            true
+        }
+    }
+
+    impl Drop for HostFile {
+        fn drop(&mut self) {
+            write_to_port(&0u32.to_le_bytes());
+        }
     }
 }

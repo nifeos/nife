@@ -449,3 +449,12 @@ week,crate,breaking,additions,commits,commits_crossing
 2026W52,package_archive,0,0,4,4
 2026W52,std_runtime_contract,0,0,1,1
 2026W52,supervision_contract,0,0,1,1
+2026W53,boot_slot,2,2,2,1
+2026W53,capability_plan,0,0,1,1
+2026W53,capability_witness_contract,0,0,1,1
+2026W53,grant_plan,0,0,1,1
+2026W53,hot_swap_contract,0,0,1,1
+2026W53,installed_programs,0,0,1,1
+2026W53,login_contract,0,0,2,2
+2026W53,std_runtime_contract,0,0,1,1
+2026W53,supervision_contract,0,0,1,1

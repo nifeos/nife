@@ -331,11 +331,11 @@ fn exchange(host: &mut Host, d: usize, path: Path, found: &Found) {
     }
     if let Some(storage) = found.storage {
         crate::host::sleep_microseconds(u64::from(host.settle_microseconds));
+        inquire(host, d, path, storage);
         line!(
             "exchange {path} mass_storage waited {} us",
             host.settle_microseconds
         );
-        inquire(host, d, path, storage);
     }
     if let Some(serial) = found.serial {
         line_coding(host, d, path, serial.control_interface());
