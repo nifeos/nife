@@ -16,7 +16,7 @@ diff --git a/kernel/src/sched/process.rs b/kernel/src/sched/process.rs
 +    let capability = {
 +        let capabilities =
 +            super::current_capabilities().ok_or(moho_abi::Error::NoSuchSlot)?;
-+        delegation.derive(&capabilities.lock())?
++        delegation.derive(&capabilities)?
 +    };
 +    #[cfg(feature = "system_tests")]
 +    crate::delegation_pause::here(); // no lock held
