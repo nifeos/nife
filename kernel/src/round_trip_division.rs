@@ -1,14 +1,8 @@
-//! **The marks and switch variants of the round-trip division image** (nifeos/nife#5611): the
-//! message path reads the cycle counter at fixed points, and each interval is charged to the pair
-//! (previous mark, this mark), so the intervals tile the round trip, user code included. The
-//! `bench::division` boot arms it and prints what it gathered, and `helpers/round_trip_division.py`
-//! reads the log.
-//!
-//! Only the `round_trip_mark!` macro exists in every build, and it expands to nothing unless the
-//! `round_trip_division` feature is on and the target is riscv64. Everything else is behind that.
-//!
-//! One hart with traps masked at every mark, so the counters use plain loads and stores, never
-//! `fetch_add`.
+//! **The marks and switch variants of the round-trip division image** (nifeos/nife#5611): the path
+//! charges the cycles between two fixed points to that pair, so the intervals tile the round trip.
+//! `bench::division` arms and prints them; `helpers/round_trip_division.py` reads the log. Only
+//! `round_trip_mark!` exists in other builds, empty: the feature and riscv64 gate the rest. Marks
+//! run on one hart with traps masked, so the counters take plain loads and stores, no `fetch_add`.
 //!
 //! Name: provisional, minted 2027-01-02 (UTC) by lane/5611-round-trip-division.
 //!
