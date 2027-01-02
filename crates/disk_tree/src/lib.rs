@@ -40,7 +40,7 @@ pub const ROOT_RIGHTS: u64 =
     directory::rights::ENUMERATE | directory::rights::READ | directory::rights::DESCEND;
 
 /// Open handles across every client, the root included. The table is per server, as
-/// as the file server's is, because a caretaker translates its client's numbers into these.
+/// the file server's is, because a caretaker translates its client's numbers into these.
 ///
 /// Name: provisional, minted 2026-10-18 (UTC) by lane/ioping-direct-io.
 pub const HANDLES: usize = 32;
