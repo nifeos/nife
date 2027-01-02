@@ -704,7 +704,7 @@ fn page_frame_map_refuses_a_run_that_ends_past_the_user_half() {
 }
 
 /// **The method table holds every method `moho_abi` defines and nothing else** (decision 1128 step
-/// 10): exactly 45 numbers in `0..=0xFFFF` have a definition, the ones the interface names among
+/// 10): exactly 47 numbers in `0..=0xFFFF` have a definition, the ones the interface names among
 /// them, and a number with any bit above 15 has none, so a stray high bit in word 1 cannot alias a
 /// real method.
 ///
@@ -715,8 +715,8 @@ fn the_method_table_defines_exactly_the_interfaces_methods() {
         .filter(|&m| arguments::method_definition(m).is_some())
         .count();
     assert_eq!(
-        defined, 46,
-        "the table does not hold exactly the 46 methods moho_abi defines"
+        defined, 47,
+        "the table does not hold exactly the 47 methods moho_abi defines"
     );
     for method in [
         moho_abi::rendezvous::SEND,

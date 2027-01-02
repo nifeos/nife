@@ -1,0 +1,24 @@
+Falsifies `system_tests::user::process_tests::an_insert_copy_carries_only_the_narrowed_rights`.
+
+Architecture: aarch64, riscv64, x86_64
+
+The defect: `delegate_capability` derives the copy with `Rights::ALL` instead of the requested narrowing.
+
+Expected to fail: "the copy carries rights wider than READ"
+
+diff --git a/kernel/src/sched/process.rs b/kernel/src/sched/process.rs
+--- a/kernel/src/sched/process.rs
++++ b/kernel/src/sched/process.rs
+@@ -255,7 +255,11 @@
+             .threads
+             .capabilities(super::current_thread_id())
+             .ok_or(moho_abi::Error::NoSuchSlot)?;
+-        delegation.derive(&capabilities.lock())?
++        super::Delegation {
++            slot: delegation.slot,
++            rights: crate::capability_object::Rights::ALL,
++        }
++        .derive(&capabilities.lock())?
+     };
+     let phys = sched
+         .processes

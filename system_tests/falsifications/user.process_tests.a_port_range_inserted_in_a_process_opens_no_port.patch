@@ -1,0 +1,38 @@
+Falsifies `system_tests::user::process_tests::a_port_range_inserted_in_a_process_opens_no_port`.
+
+Architecture: x86_64
+
+The defect: `delegate_capability` caches a writable `PortRange` into every thread of `pid`, so the member's `out` is permitted and it exits instead of faulting.
+
+Expected to fail: "the member's out was permitted, so it exited instead of faulting"
+
+diff --git a/kernel/src/sched/process.rs b/kernel/src/sched/process.rs
+--- a/kernel/src/sched/process.rs
++++ b/kernel/src/sched/process.rs
+@@ -272,6 +272,7 @@
+     // SAFETY: the table in this process's page, which stays retyped while its name resolves,
+     // and its name is not removed under this hold of `IPC_TABLES`.
+     let table = unsafe { &*table_at(phys) };
++    let cached = capability;
+     let landed = match target {
+         None => table.lock().insert(capability),
+         Some(slot) => table.lock().insert_at(slot, capability),
+@@ -282,6 +283,18 @@
+         capability_table::Error::NoSuchSlot => moho_abi::Error::InvalidArgument,
+         _ => moho_abi::Error::TableFull,
+     })?;
++    #[cfg(target_arch = "x86_64")]
++    if let crate::capability_object::Object::PortRange(base, count) = *cached.object()
++        && cached
++            .rights()
++            .allows(crate::capability_object::Rights::WRITE)
++    {
++        for t in sched.threads.iter_mut() {
++            if t.process == Some(pid) {
++                t.port_range_grant = Some((base, count));
++            }
++        }
++    }
+     Ok(landed)
+ }
+ 

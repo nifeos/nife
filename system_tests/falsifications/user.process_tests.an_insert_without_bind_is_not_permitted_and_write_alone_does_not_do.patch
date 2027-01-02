@@ -1,0 +1,20 @@
+Falsifies `system_tests::user::process_tests::an_insert_without_bind_is_not_permitted_and_write_alone_does_not_do`.
+
+Architecture: aarch64, riscv64, x86_64
+
+The defect: `process_invoke` checks `Rights::WRITE` in place of `Rights::BIND` for `CAPABILITY_INSERT`.
+
+Expected to fail: "a process capability without BIND admitted the insert"
+
+diff --git a/kernel/src/system_call/object_methods.rs b/kernel/src/system_call/object_methods.rs
+--- a/kernel/src/system_call/object_methods.rs
++++ b/kernel/src/system_call/object_methods.rs
+@@ -213,7 +213,7 @@
+             Ok(0)
+         }
+         moho_abi::process::CAPABILITY_INSERT => {
+-            if !rights.allows(Rights::BIND) {
++            if !rights.allows(Rights::WRITE) {
+                 return Err(Error::NotPermitted);
+             }
+             let target = (a2 != 0).then(|| a2 - 1);

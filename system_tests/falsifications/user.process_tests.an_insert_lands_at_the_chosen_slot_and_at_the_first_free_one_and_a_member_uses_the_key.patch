@@ -1,0 +1,26 @@
+Falsifies `system_tests::user::process_tests::an_insert_lands_at_the_chosen_slot_and_at_the_first_free_one_and_a_member_uses_the_key`.
+
+Architecture: aarch64, riscv64, x86_64
+
+The defect: `delegate_capability` ignores its `target` and always inserts into the first free slot.
+
+Expected to fail: "the insert at target 5 did not land in slot 4"
+
+diff --git a/kernel/src/sched/process.rs b/kernel/src/sched/process.rs
+--- a/kernel/src/sched/process.rs
++++ b/kernel/src/sched/process.rs
+@@ -272,11 +272,9 @@
+     // SAFETY: the table in this process's page, which stays retyped while its name resolves,
+     // and its name is not removed under this hold of `IPC_TABLES`.
+     let table = unsafe { &*table_at(phys) };
+-    let landed = match target {
+-        None => table.lock().insert(capability),
+-        Some(slot) => table.lock().insert_at(slot, capability),
+-    }
+-    .map(capability_table::Key::bits)
++    let _ = target;
++    let landed = table.lock().insert(capability)
++        .map(capability_table::Key::bits)
+     .map_err(|refusal| match refusal {
+         capability_table::Error::SlotOccupied => moho_abi::Error::SlotOccupied,
+         capability_table::Error::NoSuchSlot => moho_abi::Error::InvalidArgument,

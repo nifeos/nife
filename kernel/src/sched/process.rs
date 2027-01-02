@@ -216,6 +216,68 @@ pub(super) fn join(
     Ok(space)
 }
 
+/// **`Process::CAPABILITY_INSERT`**: copy the capability in `delegation.slot`, narrowed to
+/// `delegation.rights`, into the table `pid`'s threads share, at `target` (`None` first free,
+/// `Some(slot)` slot `slot`), and answer its key. The source is read and the copy filed under one
+/// hold of `IPC_TABLES`, so a revocation runs before the read (refused) or after the filing (found);
+/// process resolution and the end check share that hold. The caller's table lock drops before the
+/// process's is taken, so two tables are never locked at once, even by a member of `pid`.
+///
+/// Refusals: `NoSuchSlot` for an empty source, `NotPermitted` without `GRANT` or on a widening,
+/// `Gone` for an ended or unresolved process, `WrongState` while no thread has joined, and
+/// `SlotOccupied`, `InvalidArgument` or `TableFull` as the thread method answers them; nothing changes on refusal.
+///
+/// # BUGS
+/// - The reserved fault slot stays as it is: a member's `START` takes
+///   `abi::fault::FAULT_RENDEZVOUS_SLOT` from the shared table and is supervised on it. The loader
+///   fills it before the first member runs; a member of a running process can take it between the
+///   insert and `START`, as before this method. `START` needs `WRITE` on the thread, only removes a
+///   capability, and gains no authority; an argument naming the supervisor is out of scope.
+/// - On `x86_64`, a `PortRange` inserted in a process is cached in no thread, so the capability
+///   lands and opens no port, as one delegated by `SEND_CAPABILITY` does today. No shipped process
+///   holds one: every driver is a plain thread.
+pub(crate) fn delegate_capability(
+    pid: ProcessId,
+    delegation: super::Delegation,
+    target: Option<u64>,
+) -> Result<u64, moho_abi::Error> {
+    let mut guard = IPC_TABLES.lock();
+    let sched = guard.as_mut().ok_or(moho_abi::Error::NoSuchSlot)?;
+    let capability = {
+        let capabilities = sched
+            .threads
+            .capabilities(super::current_thread_id())
+            .ok_or(moho_abi::Error::NoSuchSlot)?;
+        delegation.derive(&capabilities.lock())?
+    };
+    let phys = sched
+        .processes
+        .get(process_entry(pid))
+        .ok_or(moho_abi::Error::Gone)?
+        .address();
+    let process = process_of(sched, pid).ok_or(moho_abi::Error::Gone)?;
+    if process.ended {
+        return Err(moho_abi::Error::Gone);
+    }
+    if process.members == 0 {
+        return Err(moho_abi::Error::WrongState);
+    }
+    // SAFETY: the table in this process's page, which stays retyped while its name resolves,
+    // and its name is not removed under this hold of `IPC_TABLES`.
+    let table = unsafe { &*table_at(phys) };
+    let landed = match target {
+        None => table.lock().insert(capability),
+        Some(slot) => table.lock().insert_at(slot, capability),
+    }
+    .map(capability_table::Key::bits)
+    .map_err(|refusal| match refusal {
+        capability_table::Error::SlotOccupied => moho_abi::Error::SlotOccupied,
+        capability_table::Error::NoSuchSlot => moho_abi::Error::InvalidArgument,
+        _ => moho_abi::Error::TableFull,
+    })?;
+    Ok(landed)
+}
+
 /// **Remember the first member's entry and stack pointer for the coverage dump**, only while the
 /// process has one member and has none recorded yet. Provisional name.
 ///

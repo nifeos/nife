@@ -1,0 +1,47 @@
+Falsifies `system_tests::user::revocation_window_tests::a_revoke_inside_a_process_capability_insert_leaves_the_process_no_copy`.
+
+Architecture: aarch64, riscv64, x86_64
+
+The defect: `delegate_capability` reads and derives the source before taking `IPC_TABLES`, with the delegation seam after the read, so a revocation between them misses the copy filed afterwards.
+
+Expected to fail: "a PageFrame revoked while its CAPABILITY_INSERT was in progress was filed in the process's table"
+
+diff --git a/kernel/src/sched/process.rs b/kernel/src/sched/process.rs
+--- a/kernel/src/sched/process.rs
++++ b/kernel/src/sched/process.rs
+@@ -248,15 +248,15 @@
+     delegation: super::Delegation,
+     target: Option<u64>,
+ ) -> Result<u64, moho_abi::Error> {
++    let capability = {
++        let capabilities =
++            super::current_capabilities().ok_or(moho_abi::Error::NoSuchSlot)?;
++        delegation.derive(&capabilities.lock())?
++    };
++    #[cfg(feature = "system_tests")]
++    crate::delegation_pause::here(); // no lock held
+     let mut guard = IPC_TABLES.lock();
+     let sched = guard.as_mut().ok_or(moho_abi::Error::NoSuchSlot)?;
+-    let capability = {
+-        let capabilities = sched
+-            .threads
+-            .capabilities(super::current_thread_id())
+-            .ok_or(moho_abi::Error::NoSuchSlot)?;
+-        delegation.derive(&capabilities.lock())?
+-    };
+     let phys = sched
+         .processes
+         .get(process_entry(pid))
+
+diff --git a/kernel/src/system_call/object_methods.rs b/kernel/src/system_call/object_methods.rs
+--- a/kernel/src/system_call/object_methods.rs
++++ b/kernel/src/system_call/object_methods.rs
+@@ -217,8 +217,6 @@
+                 return Err(Error::NotPermitted);
+             }
+             let target = (a2 != 0).then(|| a2 - 1);
+-            #[cfg(feature = "system_tests")]
+-            crate::delegation_pause::here(); // no lock held
+             let slot = sched::delegate_capability(
+                 pid,
+                 sched::Delegation {

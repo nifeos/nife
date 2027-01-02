@@ -1,0 +1,20 @@
+Falsifies `system_tests::user::process_tests::an_insert_into_a_used_slot_answers_its_generation_and_a_bare_slot_number_is_refused`.
+
+Architecture: aarch64, riscv64, x86_64
+
+The defect: `delegate_capability` answers the slot index instead of the capability key.
+
+Expected to fail: "the answer was the bare slot number, not the slot's new key"
+
+diff --git a/kernel/src/sched/process.rs b/kernel/src/sched/process.rs
+--- a/kernel/src/sched/process.rs
++++ b/kernel/src/sched/process.rs
+@@ -282,7 +282,7 @@
+         capability_table::Error::NoSuchSlot => moho_abi::Error::InvalidArgument,
+         _ => moho_abi::Error::TableFull,
+     })?;
+-    Ok(landed)
++    Ok(landed & crate::capability_object::KEY_INDEX_MASK)
+ }
+ 
+ /// **Remember the first member's entry and stack pointer for the coverage dump**, only while the
