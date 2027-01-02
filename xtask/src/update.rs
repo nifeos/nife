@@ -37,8 +37,8 @@
 //!   command line. The gate still stages the upgrade from the host rather than by a device updater
 //!   (part 5 of the milestone).
 //! - The old chooser is a placeholder, not an old chooser binary: no old chooser binary is built
-//!   here. The torn-write behavior of the replacement is proved by the crate's host tests and not
-//!   by QEMU.
+//!   here. The crate's host tests cover a cut between sector writes, and QEMU does not. A torn
+//!   commit write is not survivable (`chooser_replacement`'s `BUGS`).
 //! - `jig list` prints names and versions, not digests, so the catalog is checked by what the shell
 //!   shows of it.
 //! - No gate covers the freeing of the kernel and archive pages on a failed launch; that would need

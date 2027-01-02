@@ -42,6 +42,8 @@
 //! - A cut during a replacement leaves the volume's dirty bit set, and may leave clusters
 //!   allocated to no file. `file_allocation_table` leaves a volume found dirty as dirty, so no
 //!   retry can clear the bit, and a freed chain's table entries may outlive its directory entry.
+//! - A power cut that tears the commit's sector write can leave `BOOTX64.EFI` unreadable as
+//!   either chooser.
 //! - The marker check finds a string in the chooser's bytes and does not prove what code reads; a
 //!   chooser that carried the line as data without reading version 2 would pass it. The crate
 //!   stores the line masked, so only a chooser built from a program that prints it can
