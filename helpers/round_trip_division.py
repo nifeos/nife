@@ -66,7 +66,7 @@ def parse(text):
     log = {
         "clock": [],
         "rows": {},  # (variant, row) -> {run: ticks an iteration}
-        "marked": {},  # (variant, row) -> {run: {"edges": {(from, to): cycles}, "marks": n}}
+        "marked": {},  # (variant, row) -> {run: {"edges": {(from, to): cycles}, "inside", "marks"}}
         "units": {},  # name -> cycles a turn
         "user_only": True,
         "done": False,
@@ -90,11 +90,11 @@ def parse(text):
                 log["rows"].setdefault((variant, m[1]), {})[run] = int(m[2]) / int(m[3])
             else:
                 runs = log["marked"].setdefault((variant, m[1]), {})
-                marked = runs[run] = {"edges": {}, "marks": None}
+                marked = runs[run] = {"edges": {}, "inside": None, "marks": None}
         elif marked is not None and (m := EDGE.match(line)):
             marked["edges"][(m[1], m[2])] = int(m[3])
         elif marked is not None and (m := INSIDE.match(line)):
-            marked["marks"] = int(m[2])
+            marked["inside"], marked["marks"] = int(m[1]), int(m[2])
         elif m := UNIT.match(line):
             log["units"][m[1]] = int(m[2]) / int(m[3])
     return log
@@ -185,7 +185,8 @@ def report(log):
         if name != "empty":
             print(f"| {name} | {log['units'][name] - empty:.2f} |")
 
-    armed = log["units"]["mark_armed"] - empty
+    # What a mark adds beyond the `mark_off` check, which the unmarked row pays too.
+    added = log["units"]["mark_armed"] - log["units"]["mark_off"]
     print("\n## Marked rows, cycles a round trip\n")
     print(
         "`REPLY` is the only operation that goes from `entry` straight to `exit`, so that pair is "
@@ -197,6 +198,9 @@ def report(log):
         for row in MARKED_ROWS:
             runs = list(log["marked"][(variant, row)].values())
             marks = statistics.median(r["marks"] for r in runs) / ROUND_TRIPS
+            # No interval holds the time between a mark's two counter reads.
+            inside = statistics.median(r["inside"] for r in runs) / ROUND_TRIPS
+            share = marks * added - inside
             pairs = sorted({pair for r in runs for pair in r["edges"]})
             interval = {
                 pair: statistics.median(r["edges"].get(pair, 0) for r in runs) / ROUND_TRIPS
@@ -207,8 +211,8 @@ def report(log):
             unmarked = median(variant, row)
             print(f"\n### {row}, {variant}\n")
             print(
-                f"{marks:.2f} marks a round trip; at the `mark_armed` unit cost, the instrument's "
-                f"share is {marks * armed:.1f} cycles.\n"
+                f"{marks:.2f} marks a round trip; the instrument's share of the marked sum is "
+                f"{share:.1f} cycles.\n"
             )
             print("| from | to | cycles |")
             print("|---|---|---|")
@@ -245,7 +249,8 @@ def fixture():
     """A short good log: every run and row once each, with round numbers."""
     clock = "bench-probe: cycles_per_tick 250.00 (25000000 cycles over 100000 ticks at cntfrq 4000000)"
     lines = ["bench: cntfrq 4000000", "division: asid_bits 16 trusted true", clock]
-    lines += [f"division-unit: {name} 100000 10000" for name in UNITS]
+    unit_cycles = {"mark_off": 20000, "mark_armed": 400000}
+    lines += [f"division-unit: {name} {unit_cycles.get(name, 100000)} 10000" for name in UNITS]
 
     def section(k, variant, marks, rows):
         lines.append(f"division: run={k} variant={variant} marks={marks}")
@@ -274,7 +279,9 @@ def selftest():
     moved_clock = good.split("division: done")[0].rsplit("25000000 cycles", 1)
     moved_clock = "25100000 cycles".join(moved_clock) + "division: done\nbench: done\n"
     cases = (
+        # 2 marks a round trip at 40 - 2 cycles each, less 20 cycles inside them.
         ("a good log", good, 0, "Sum: 110.0, 5.5% of 2000.0 unmarked."),
+        ("its share", good, 0, "share of the marked sum is 56.0 cycles."),
         (
             "a missing run",
             good.replace("run=4 variant=full marks", "run=9 variant=full marks"),

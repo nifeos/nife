@@ -118,8 +118,8 @@ fn run_marked(fence: SwitchFence, skip: u64, entries: u64, row: fn()) {
 /// `user_only` runs only when the ASID tag is trusted or 0 bits wide: with a narrower tag two spaces
 /// can share one, and a fence of one tag would not keep them apart. The `behind_the_yielder` passes
 /// keep the order of the ordinary bench boot, the peer still running into `ipc_rtt_el0`. A marked
-/// window skips 64 warm-up iterations at four and three system calls each, ends inside the 5,000
-/// timed ones and holds 4,000 round trips.
+/// window skips at least twice the 64 warm-up iterations (which make 256 and 192 entries; it skips
+/// 512 and 510), ends inside the 5,000 timed ones and holds 4,000 round trips.
 ///
 /// Name: provisional, minted 2027-01-02 (UTC) by lane/5611-round-trip-division.
 pub(super) fn division() -> ! {

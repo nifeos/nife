@@ -745,6 +745,14 @@ for feat in storage_bench storage_bench_self_reset storage_read_matrix audio_ben
     cargo clippy -p kernel --features "$feat" --target riscv64imac-unknown-none-elf -- -D warnings
 done
 
+# `round_trip_division` (nifeos/nife#5611): the bench image that divides the message round trip into
+# cycles. riscv64 only. No gate runs the image, so without this line its arms rot unseen.
+echo "==> clippy: kernel --features round_trip_division (riscv64, the binary only)"
+# lint-scope: code
+# lint-lane: riscv64
+# lint-target-dir: riscv64
+cargo clippy -p kernel --features round_trip_division --target riscv64imac-unknown-none-elf -- -D warnings
+
 # `bench_driver_under_test` (§86 (whether an NVMe driver can leave the kernel): the first bench run
 # of a driver, ruled 2026-12-10 UTC): a bench build that counts one named driver as bench-proven.
 # riscv64 only, because the board without an IOMMU is the machine it is for; the variable names one

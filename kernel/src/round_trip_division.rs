@@ -11,12 +11,15 @@
 //! `fetch_add`.
 //!
 //! Name: provisional, minted 2027-01-02 (UTC) by lane/5611-round-trip-division.
-
+//!
 //! # BUGS
 //!
-//! - No gate builds the feature.
-//! - The marks add cache lines and about a dozen calls to a round trip, which is why the reader
-//!   compares their sum with the unmarked row.
+//! - No gate runs the image.
+//! - The marks add cache lines and 32 calls to a round trip of `ipc_rtt_el0`, 24 to one of
+//!   `call_reply_el0`, which is why the reader compares their sum with the unmarked row.
+//! - Rows with the marks off still pay the checks of the phase and the fence variant, 3 to 5
+//!   percent more instructions than the ordinary bench boot under icount, so a comparison with a
+//!   recorded figure carries that too.
 //! - The hardware's TLB-miss counters would show the refills directly and are not read.
 
 /// **A fixed point on the message path.** `round_trip_mark!(Entry)` records it in the division
