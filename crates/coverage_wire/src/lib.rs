@@ -337,6 +337,20 @@ mod tests {
     }
 
     #[test]
+    fn decode_accepts_a_maximum_name_and_a_stream_that_ends_at_its_length() {
+        let mut buffer = [0u8; 132];
+        let name = "a".repeat(MAXIMUM_RECORD_NAME);
+        let header = encode_record_header(&name, &mut buffer).unwrap();
+        assert_eq!(header.len(), 4 + MAXIMUM_RECORD_NAME);
+        assert_eq!(decode_record_header(header), Some((name.as_str(), &[][..])));
+
+        let mut chunk = [0u8; 7];
+        chunk[..4].copy_from_slice(&3u32.to_le_bytes());
+        chunk[4..].copy_from_slice(b"abc");
+        assert_eq!(decode_chunk(&chunk), Some((&b"abc"[..], &[][..])));
+    }
+
+    #[test]
     fn decode_chunk_terminator_is_empty() {
         let (chunk, rest) = decode_chunk(&[0, 0, 0, 0, 7, 8]).unwrap();
         assert!(chunk.is_empty());
