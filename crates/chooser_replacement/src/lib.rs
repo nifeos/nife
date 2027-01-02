@@ -294,6 +294,7 @@ struct Scan {
     chooser: Option<(Place, [u8; SLOT_BYTES])>,
     second: Option<(Place, [u8; SLOT_BYTES])>,
     free: Option<Place>,
+    free_is_end: bool,
 }
 
 /// The EFI/BOOT directory's boot sector, chain, the two short names, and whether the old copy is
@@ -531,6 +532,7 @@ fn scan_slots<D: SectorDevice>(
         chooser: None,
         second: None,
         free: None,
+        free_is_end: false,
     };
     for cluster in chain {
         let first_sector = boot
@@ -549,17 +551,23 @@ fn scan_slots<D: SectorDevice>(
                     offset,
                 };
                 match Slot::parse(&raw, boot.file_allocation_table_type()) {
-                    Slot::Free | Slot::End => {
+                    Slot::Free => {
                         if scan.free.is_none() {
                             scan.free = Some(place);
                         }
                     }
+                    Slot::End => {
+                        if scan.free.is_none() {
+                            scan.free = Some(place);
+                            scan.free_is_end = true;
+                        }
+                    }
                     Slot::Used(DirectoryEntry::Short(short)) => {
                         let name = short.name();
-                        if name == chooser_name && scan.chooser.is_none() {
+                        if name == chooser_name {
                             scan.chooser = Some((place, raw));
                         }
-                        if name == second_name && scan.second.is_none() {
+                        if name == second_name {
                             scan.second = Some((place, raw));
                         }
                     }
@@ -599,6 +607,59 @@ fn free_slot<D: WritableSectorDevice>(device: &mut D, place: Place) -> Result<()
     device
         .write_sector(place.sector, &sector[..size])
         .map_err(Error::Device)
+}
+
+/// Clear the first byte of the slot after an end marker when it is not zero, so stale slots
+/// after the marker stay hidden once a used entry takes its place.
+fn clear_after_end<D: WritableSectorDevice>(
+    device: &mut D,
+    boot: BootSector,
+    chain: &[Cluster],
+    place: Place,
+) -> Result<(), Error<D::Error>> {
+    let size = boot.sector_size().size_bytes();
+    let next = if place.offset + SLOT_BYTES < size {
+        Some(Place {
+            sector: place.sector,
+            offset: place.offset + SLOT_BYTES,
+        })
+    } else {
+        let mut after = false;
+        let mut found = None;
+        for cluster in chain {
+            let first_sector = boot
+                .cluster_first_sector(*cluster)
+                .ok_or(Error::Chain(ChainError::NotADataCluster(*cluster)))?;
+            for index in 0..boot.sectors_per_cluster() {
+                let sector = first_sector + u64::from(index);
+                if after {
+                    found = Some(Place { sector, offset: 0 });
+                    break;
+                }
+                if sector == place.sector {
+                    after = true;
+                }
+            }
+            if found.is_some() {
+                break;
+            }
+        }
+        found
+    };
+    let Some(next) = next else {
+        return Ok(());
+    };
+    let mut sector = [0u8; SectorSize::MAXIMUM_BYTES];
+    device
+        .read_sector(next.sector, &mut sector[..size])
+        .map_err(Error::Device)?;
+    if sector[next.offset] != 0 {
+        sector[next.offset] = 0;
+        device
+            .write_sector(next.sector, &sector[..size])
+            .map_err(Error::Device)?;
+    }
+    Ok(())
 }
 
 /// The EFI/BOOT directory's boot sector and chain.
@@ -742,6 +803,11 @@ fn commit_rename<D: FlushableSectorDevice>(device: &mut D) -> Result<(), Error<D
             remove_second_and_flush(device)?;
             return Err(Error::NoFreeSlot);
         };
+        // An end marker is the first zero slot; writing over it exposes the next slot, which
+        // may hold stale bytes, so it becomes the end marker first.
+        if scan.free_is_end {
+            clear_after_end(device, details.boot, &details.chain, free_place)?;
+        }
         let mut old_raw = chooser_raw;
         old_raw[..11].copy_from_slice(b"BOOTX64 OLD");
         write_slot(device, free_place, &old_raw)?;

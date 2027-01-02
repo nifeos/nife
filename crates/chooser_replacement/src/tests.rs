@@ -1,16 +1,25 @@
-use alloc::vec;
 use alloc::vec::Vec;
+use alloc::{format, vec};
 
 use boot_slot::members::CHOOSER_VERSION_2_LINE;
 use file_allocation_table::{
-    DirectoryCluster, FileAllocationTableType, FormatOptions, FormatPlan, LookupError, NoClock,
-    SectorDevice, SectorSize, Volume, WritableSectorDevice, WritableVolume, WriteError,
+    ChainError, DirectoryCluster, FileAllocationTableType, FileReadError, FormatOptions,
+    FormatPlan, LookupError, NoClock, OpenError, ReadError, SectorDevice, SectorSize, Volume,
+    WritableSectorDevice, WritableVolume, WriteError,
 };
 
 use super::*;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct TestError;
+
+impl core::fmt::Display for TestError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str("test error")
+    }
+}
+
+impl core::error::Error for TestError {}
 
 #[derive(Debug, Clone)]
 enum Event {
@@ -117,12 +126,17 @@ impl FlushableSectorDevice for MemoryDevice {
     }
 }
 
-fn formatted() -> MemoryDevice {
-    let mut device = MemoryDevice::new(16_384 * 512);
+fn formatted_with(sectors_per_cluster: u32) -> MemoryDevice {
+    let sectors = if sectors_per_cluster == 1 {
+        16_384
+    } else {
+        65_536
+    };
+    let mut device = MemoryDevice::new(sectors as usize * 512);
     let plan = FormatPlan::new(
-        FormatOptions::new(SectorSize::Bytes512, 16_384)
+        FormatOptions::new(SectorSize::Bytes512, sectors)
             .with_file_allocation_table_type(FileAllocationTableType::Fat16)
-            .with_sectors_per_cluster(1),
+            .with_sectors_per_cluster(sectors_per_cluster),
         &mut NoClock,
     )
     .expect("formats");
@@ -130,7 +144,11 @@ fn formatted() -> MemoryDevice {
     device
 }
 
-fn write_chooser(device: &mut MemoryDevice, name: &str, bytes: &[u8]) {
+fn formatted() -> MemoryDevice {
+    formatted_with(1)
+}
+
+fn write_chooser_ahead(device: &mut MemoryDevice, name: &str, bytes: &[u8], ahead: usize) {
     let mut volume = WritableVolume::open(&mut *device, NoClock).expect("opens");
     let efi = volume
         .create_directory(DirectoryCluster::ROOT, "EFI")
@@ -140,6 +158,12 @@ fn write_chooser(device: &mut MemoryDevice, name: &str, bytes: &[u8]) {
         .create_directory(efi_directory, "BOOT")
         .expect("creates BOOT");
     let boot_directory = boot.directory_cluster().expect("BOOT is a directory");
+    for index in 0..ahead {
+        let dummy = format!("A{index:02}.TXT");
+        volume
+            .create_file(boot_directory, &dummy)
+            .expect("creates a file ahead of the chooser");
+    }
     let entry = volume
         .create_file(boot_directory, name)
         .expect("creates chooser");
@@ -158,11 +182,32 @@ fn write_chooser(device: &mut MemoryDevice, name: &str, bytes: &[u8]) {
     volume.mark_clean().expect("marks the volume clean");
 }
 
+fn write_chooser(device: &mut MemoryDevice, name: &str, bytes: &[u8]) {
+    write_chooser_ahead(device, name, bytes, 0);
+}
+
 fn fresh_volume(old: &[u8]) -> MemoryDevice {
     let mut device = formatted();
     write_chooser(&mut device, "BOOTX64.EFI", old);
     device.reset();
     device
+}
+
+fn fresh_volume_with(old: &[u8], sectors_per_cluster: u32, ahead: usize) -> MemoryDevice {
+    let mut device = formatted_with(sectors_per_cluster);
+    write_chooser_ahead(&mut device, "BOOTX64.EFI", old, ahead);
+    device.reset();
+    device
+}
+
+fn directory_names(device: &mut MemoryDevice, path: &str) -> Vec<[u8; 11]> {
+    let mut volume = Volume::open(&mut *device).expect("opens");
+    let entry = volume.lookup(path).expect("looks up");
+    let directory = entry.directory_cluster().expect("is a directory");
+    volume
+        .named_entries(directory)
+        .map(|entry| entry.expect("entry").short_name())
+        .collect()
 }
 
 fn old_chooser() -> Vec<u8> {
@@ -310,13 +355,12 @@ fn a_new_chooser_larger_than_the_volume_is_refused_and_leaves_the_old_chooser() 
     assert_eq!(after_free, before_free);
 }
 
-#[test]
-fn a_cut_at_any_write_leaves_a_chooser_and_a_retry_finishes() {
+fn cut_at_any_write(sectors_per_cluster: u32, ahead: usize) {
     let old = vec![b'o'; 3000];
     let line = CHOOSER_VERSION_2_LINE.as_bytes();
     let mut new = vec![b'n'; 5000];
     new[..line.len()].copy_from_slice(line);
-    let mut probe = fresh_volume(&old);
+    let mut probe = fresh_volume_with(&old, sectors_per_cluster, ahead);
     assert_eq!(
         ensure_reads_version_2(&mut probe, &new).expect("replaces"),
         Outcome::Replaced
@@ -325,7 +369,8 @@ fn a_cut_at_any_write_leaves_a_chooser_and_a_retry_finishes() {
     assert!(w > 0);
     let mut saw_second_before_commit = false;
     for budget in 0..w {
-        let mut device = fresh_volume(&old);
+        let mut device = fresh_volume_with(&old, sectors_per_cluster, ahead);
+        let before = directory_names(&mut device, "EFI/BOOT");
         device.write_budget = Some(budget);
         let result = ensure_reads_version_2(&mut device, &new);
         assert!(result.is_err(), "budget {budget} of {w} should cut");
@@ -364,11 +409,26 @@ fn a_cut_at_any_write_leaves_a_chooser_and_a_retry_finishes() {
         assert_eq!(read_chooser(&mut device).expect("reads"), new);
         assert!(!lookup_exists(&mut device, SECOND_PATH));
         assert!(!lookup_exists(&mut device, OLD_COPY_PATH));
+        assert_eq!(
+            directory_names(&mut device, "EFI/BOOT"),
+            before,
+            "budget {budget}: the other entries of EFI/BOOT changed"
+        );
     }
     assert!(
         saw_second_before_commit,
         "no cut saw BOOTX64.NEW holding the new chooser before the commit"
     );
+}
+
+#[test]
+fn a_cut_at_any_write_leaves_a_chooser_and_a_retry_finishes() {
+    cut_at_any_write(1, 0);
+}
+
+#[test]
+fn a_cut_at_any_write_with_eight_sectors_per_cluster_leaves_a_chooser_and_a_retry_finishes() {
+    cut_at_any_write(8, 20);
 }
 
 #[test]
@@ -480,6 +540,202 @@ fn the_commit_is_flushed_and_ordered() {
     let error = ensure_reads_version_2(&mut failing, &new).expect_err("refuses");
     assert!(matches!(error, Error::Device(_)));
     assert_eq!(read_chooser(&mut failing).expect("reads"), old);
+}
+
+#[test]
+fn the_marker_is_found_in_pieces_of_any_length() {
+    let line = CHOOSER_VERSION_2_LINE.as_bytes();
+    for piece in 1..=130usize {
+        for offset in 0..=line.len() {
+            let mut bytes = vec![b'x'; offset + line.len() + 3];
+            bytes[offset..offset + line.len()].copy_from_slice(line);
+            let mut scan = MarkerScan::new();
+            for chunk in bytes.chunks(piece) {
+                scan.feed(chunk);
+            }
+            assert!(scan.found, "piece {piece} offset {offset}");
+        }
+        let mut absent = vec![b'x'; 2 * piece + line.len()];
+        absent[piece] = b'y';
+        let mut scan = MarkerScan::new();
+        for chunk in absent.chunks(piece) {
+            scan.feed(chunk);
+        }
+        assert!(!scan.found, "piece {piece} without the line");
+    }
+}
+
+#[test]
+fn a_marker_of_exactly_the_line_length_is_found() {
+    let line = CHOOSER_VERSION_2_LINE.as_bytes();
+    assert!(contains_marker(line));
+    assert!(!contains_marker(&line[..line.len() - 1]));
+    assert!(!contains_marker(&[]));
+    let mut device = fresh_volume(line);
+    let before = device.bytes.clone();
+    assert_eq!(
+        ensure_reads_version_2(&mut device, &new_chooser()).expect("leaves alone"),
+        Outcome::AlreadyReadsVersion2
+    );
+    assert_eq!(device.writes, 0);
+    assert_eq!(device.bytes, before);
+    let mut device = fresh_volume(&old_chooser());
+    assert_eq!(
+        ensure_reads_version_2(&mut device, line).expect("replaces"),
+        Outcome::Replaced
+    );
+    assert_eq!(read_chooser(&mut device).expect("reads"), line);
+}
+
+#[test]
+fn every_error_variant_displays_and_names_its_source() {
+    let cases: Vec<(Error<TestError>, &str, bool)> = vec![
+        (
+            Error::Open(ReadError::Device(TestError)),
+            "the volume could not be opened",
+            true,
+        ),
+        (
+            Error::OpenFile(OpenError::IsADirectory),
+            "the file could not be opened",
+            true,
+        ),
+        (
+            Error::Lookup(LookupError::NotFound),
+            "a path could not be looked up",
+            true,
+        ),
+        (
+            Error::Chain(ChainError::Device(TestError)),
+            "a cluster chain could not be followed",
+            true,
+        ),
+        (
+            Error::Write(WriteError::VolumeFull),
+            "a write was refused",
+            true,
+        ),
+        (
+            Error::Read(FileReadError::ShorterThanItsSize),
+            "a file read was refused",
+            true,
+        ),
+        (Error::ShortWrite, "a write accepted no byte", false),
+        (
+            Error::Device(TestError),
+            "the device refused a read, write or flush",
+            true,
+        ),
+        (
+            Error::NoChooser,
+            "the installed chooser is not on the volume",
+            false,
+        ),
+        (Error::NotADirectory, "EFI/BOOT is not a directory", false),
+        (
+            Error::ChooserIsALongName,
+            "the installed chooser has a long name",
+            false,
+        ),
+        (
+            Error::NewChooserReadsVersionOne,
+            "the new chooser does not name version 2 slot headers",
+            false,
+        ),
+        (
+            Error::NewChooserTooLarge,
+            "the new chooser is too large for a FAT file",
+            false,
+        ),
+        (
+            Error::DigestMismatch,
+            "the bytes read back do not hash to the new chooser",
+            false,
+        ),
+        (
+            Error::NoFreeSlot,
+            "the EFI/BOOT directory has no free slot for the old copy",
+            false,
+        ),
+        (
+            Error::EntryMissing,
+            "the directory scan did not find a short entry the lookup found",
+            false,
+        ),
+    ];
+    for (error, text, has_source) in cases {
+        assert_eq!(format!("{error}"), text);
+        assert_eq!(
+            core::error::Error::source(&error).is_some(),
+            has_source,
+            "{text}"
+        );
+    }
+    let source = core::error::Error::source(&Error::Device(TestError)).expect("a source");
+    assert_eq!(format!("{source}"), "test error");
+}
+
+#[test]
+fn stale_entries_after_the_end_marker_stay_hidden() {
+    let old = old_chooser();
+    let mut device = fresh_volume(&old);
+    let base = {
+        let mut volume = Volume::open(&mut device).expect("opens");
+        let boot = *volume.boot_sector();
+        let entry = volume.lookup("EFI/BOOT").expect("looks up");
+        let directory = entry.directory_cluster().expect("directory");
+        let sector = boot
+            .cluster_first_sector(Cluster::from(directory))
+            .expect("sector");
+        sector as usize * 512
+    };
+    let chooser_slot = device.bytes[base + 2 * 32..base + 3 * 32].to_vec();
+    for (index, name) in [
+        (5, b"STALE1  TXT"),
+        (6, b"STALE2  TXT"),
+        (7, b"STALE3  TXT"),
+    ] {
+        let mut slot = chooser_slot.clone();
+        slot[..11].copy_from_slice(name);
+        device.bytes[base + index * 32..base + (index + 1) * 32].copy_from_slice(&slot);
+    }
+    assert!(!lookup_exists(&mut device, "EFI/BOOT/STALE1.TXT"));
+    let outcome = ensure_reads_version_2(&mut device, &new_chooser()).expect("replaces");
+    assert_eq!(outcome, Outcome::Replaced);
+    assert_eq!(device.bytes[base + 5 * 32], 0);
+    assert!(!lookup_exists(&mut device, "EFI/BOOT/STALE1.TXT"));
+    assert!(!lookup_exists(&mut device, "EFI/BOOT/STALE2.TXT"));
+    assert!(!lookup_exists(&mut device, "EFI/BOOT/STALE3.TXT"));
+}
+
+#[test]
+fn clear_after_end_clears_a_stale_slot_in_the_next_sector() {
+    let mut device = formatted_with(8);
+    write_chooser_ahead(&mut device, "BOOTX64.EFI", &old_chooser(), 12);
+    device.reset();
+    let (boot, chain, first_sector, base) = {
+        let mut volume = Volume::open(&mut device).expect("opens");
+        let boot = *volume.boot_sector();
+        let entry = volume.lookup("EFI/BOOT").expect("looks up");
+        let directory = entry.directory_cluster().expect("directory");
+        let chain: Vec<Cluster> = volume
+            .chain(Cluster::from(directory))
+            .collect::<Result<_, _>>()
+            .expect("chain");
+        let first_sector = boot.cluster_first_sector(chain[0]).expect("sector");
+        (boot, chain, first_sector, first_sector as usize * 512)
+    };
+    let chooser_slot = device.bytes[base + 2 * 32..base + 3 * 32].to_vec();
+    let mut stale = chooser_slot;
+    stale[..11].copy_from_slice(b"STALE   TXT");
+    device.bytes[base + 16 * 32..base + 17 * 32].copy_from_slice(&stale);
+    assert_eq!(device.bytes[base + 15 * 32], 0);
+    let place = Place {
+        sector: first_sector,
+        offset: 15 * 32,
+    };
+    clear_after_end(&mut device, boot, &chain, place).expect("clears");
+    assert_eq!(device.bytes[base + 16 * 32], 0);
 }
 
 #[test]
