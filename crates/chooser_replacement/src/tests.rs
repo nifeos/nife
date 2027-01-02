@@ -673,6 +673,11 @@ fn every_error_variant_displays_and_names_its_source() {
             "the directory scan did not find a short entry the lookup found",
             false,
         ),
+        (
+            Error::SecondSharesChooserChain,
+            "BOOTX64.NEW shares the installed chooser's first cluster",
+            false,
+        ),
     ];
     for (error, text, has_source) in cases {
         assert_eq!(format!("{error}"), text);
@@ -761,6 +766,72 @@ fn clear_after_end_clears_a_stale_slot_in_the_next_sector() {
     };
     clear_after_end(&mut device, boot, &chain, place).expect("clears");
     assert_eq!(device.bytes[base + 16 * 32], 0);
+}
+
+#[test]
+fn a_read_only_chooser_is_replaced_and_the_old_copy_is_removed() {
+    let old = old_chooser();
+    let new = new_chooser();
+    let mut device = fresh_volume(&old);
+    let base = efi_boot_base(&mut device);
+    device.bytes[base + 2 * 32 + 11] |= 0x01;
+    assert_eq!(
+        ensure_reads_version_2(&mut device, &new).expect("replaces"),
+        Outcome::Replaced
+    );
+    assert_eq!(read_chooser(&mut device).expect("reads"), new);
+    assert!(!lookup_exists(&mut device, OLD_COPY_PATH));
+    for _ in 0..3 {
+        assert_eq!(
+            ensure_reads_version_2(&mut device, &new).expect("leaves alone"),
+            Outcome::AlreadyReadsVersion2
+        );
+    }
+    assert_eq!(read_chooser(&mut device).expect("reads"), new);
+    assert!(!lookup_exists(&mut device, OLD_COPY_PATH));
+}
+
+#[test]
+fn a_duplicate_chooser_entry_is_rewritten_at_the_first_slot() {
+    let old = old_chooser();
+    let new = new_chooser();
+    let mut device = fresh_volume(&old);
+    let base = efi_boot_base(&mut device);
+    let chooser_slot = device.bytes[base + 2 * 32..base + 3 * 32].to_vec();
+    device.bytes[base + 3 * 32..base + 4 * 32].copy_from_slice(&chooser_slot);
+    assert_eq!(
+        ensure_reads_version_2(&mut device, &new).expect("replaces"),
+        Outcome::Replaced
+    );
+    assert_eq!(read_chooser(&mut device).expect("reads"), new);
+    assert!(!lookup_exists(&mut device, SECOND_PATH));
+    assert!(!lookup_exists(&mut device, OLD_COPY_PATH));
+    assert_eq!(
+        ensure_reads_version_2(&mut device, &new).expect("leaves alone"),
+        Outcome::AlreadyReadsVersion2
+    );
+    assert_eq!(read_chooser(&mut device).expect("reads"), new);
+}
+
+#[test]
+fn a_second_entry_that_shares_the_chooser_chain_is_refused_without_a_write() {
+    let old = old_chooser();
+    let new = new_chooser();
+    let mut device = fresh_volume(&old);
+    let base = efi_boot_base(&mut device);
+    let mut second_slot = device.bytes[base + 2 * 32..base + 3 * 32].to_vec();
+    second_slot[..11].copy_from_slice(b"BOOTX64 NEW");
+    device.bytes[base + 3 * 32..base + 4 * 32].copy_from_slice(&second_slot);
+    let before = device.bytes.clone();
+    device.reset();
+    for _ in 0..2 {
+        let error = ensure_reads_version_2(&mut device, &new).expect_err("refuses");
+        assert!(matches!(error, Error::SecondSharesChooserChain));
+        assert_eq!(device.writes, 0);
+        assert_eq!(device.bytes, before);
+        assert_eq!(read_chooser(&mut device).expect("reads"), old);
+        assert!(lookup_exists(&mut device, SECOND_PATH));
+    }
 }
 
 #[test]

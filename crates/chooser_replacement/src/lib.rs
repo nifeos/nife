@@ -137,6 +137,9 @@ pub enum Error<E> {
     NoFreeSlot,
     /// The directory scan did not find a short entry the FAT lookup found.
     EntryMissing,
+    /// `EFI/BOOT/BOOTX64.NEW` shares the installed chooser's first cluster, so removing it would
+    /// free the chooser's chain.
+    SecondSharesChooserChain,
 }
 
 impl<E> core::fmt::Display for Error<E> {
@@ -160,6 +163,9 @@ impl<E> core::fmt::Display for Error<E> {
             Error::DigestMismatch => "the bytes read back do not hash to the new chooser",
             Error::NoFreeSlot => "the EFI/BOOT directory has no free slot for the old copy",
             Error::EntryMissing => "the directory scan did not find a short entry the lookup found",
+            Error::SecondSharesChooserChain => {
+                "BOOTX64.NEW shares the installed chooser's first cluster"
+            }
         })
     }
 }
@@ -377,7 +383,16 @@ fn prepare_second_in<D: WritableSectorDevice>(
     if chooser.long_name().is_some() {
         return Err(Error::ChooserIsALongName);
     }
-    remove_path_in(volume, SECOND_PATH)?;
+    match volume.get_mut().lookup(SECOND_PATH) {
+        Ok(entry) => {
+            if entry.first_cluster() == chooser.first_cluster() {
+                return Err(Error::SecondSharesChooserChain);
+            }
+            volume.remove_file(&entry).map_err(Error::Write)?;
+        }
+        Err(LookupError::NotFound) => {}
+        Err(error) => return Err(Error::Lookup(error)),
+    }
     match volume.get_mut().lookup(OLD_COPY_PATH) {
         Ok(entry) => {
             if entry.first_cluster() != chooser.first_cluster() {
@@ -566,10 +581,10 @@ fn scan_slots<D: SectorDevice>(
                     Slot::Used(DirectoryEntry::Short(short)) => {
                         let name = short.name();
                         if name == chooser_name {
-                            scan.chooser = Some((place, raw));
+                            scan.chooser.get_or_insert((place, raw));
                         }
                         if name == second_name {
-                            scan.second = Some((place, raw));
+                            scan.second.get_or_insert((place, raw));
                         }
                     }
                     Slot::Used(DirectoryEntry::LongName(_)) => {}
@@ -808,9 +823,11 @@ fn commit_rename<D: FlushableSectorDevice>(device: &mut D) -> Result<(), Error<D
         // may hold stale bytes, so it becomes the end marker first.
         if scan.free_is_end {
             clear_after_end(device, details.boot, &details.chain, free_place)?;
+            device.flush().map_err(Error::Device)?;
         }
         let mut old_raw = chooser_raw;
         old_raw[..11].copy_from_slice(b"BOOTX64 OLD");
+        old_raw[11] &= !0x01;
         write_slot(device, free_place, &old_raw)?;
         device.flush().map_err(Error::Device)?;
     }
@@ -853,7 +870,9 @@ pub fn ensure_reads_version_2<D: FlushableSectorDevice>(
         return Err(Error::NewChooserTooLarge);
     }
     if let Err(error) = prepare_second(device, new_chooser) {
-        let _ = remove_second_and_flush(device);
+        if !matches!(error, Error::SecondSharesChooserChain) {
+            let _ = remove_second_and_flush(device);
+        }
         return Err(error);
     }
     let wanted = measured_boot::sha256(new_chooser);
