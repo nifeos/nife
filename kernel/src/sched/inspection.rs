@@ -277,6 +277,21 @@ pub(crate) fn thread_has_finished(tid: ThreadId) -> bool {
     }
 }
 
+/// **Whether every thread of process `pid` is gone or has ended.** Name provisional.
+///
+/// Name: provisional, minted 2026-12-30 (UTC) by lane/5361-riscv64-x86_64-coverage.
+#[cfg(feature = "coverage")]
+pub(crate) fn process_has_finished(pid: ProcessId) -> bool {
+    let guard = IPC_TABLES.lock();
+    let Some(sched) = guard.as_ref() else {
+        return true;
+    };
+    !sched.threads.iter_from(0).any(|(_, thread)| {
+        thread.process == Some(pid)
+            && !matches!(thread.handshake.state, State::Finished | State::Dead)
+    })
+}
+
 /// The user PC recorded in `tid`'s trap frame, at the top of its kernel stack: [`dump_threads`]'s
 /// lookup, for a test (milestone 71 (the thread-start fault)). `None` if the name does not resolve
 /// or the thread has no kernel stack. A zero means nothing wrote a frame where the trap path will
