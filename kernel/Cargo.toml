@@ -555,6 +555,11 @@ watchdog_probe = []
 # Name provisional, like everything a lane mints: `cycle_counter_grant` is the field it builds
 # (`Thread::cycle_counter_grant`) rather than a new word for it. Names are an architect's.
 cycle_counter_grant = []
+# One riscv64 bench image that divides the message round trip into cycles
+# (nifeos/nife#5611): marks of the cycle counter along the path, and variants of the switch fence.
+# Off by default; `script/lint` compiles it and no gate runs it. riscv64 only: elsewhere it builds
+# the ordinary bench boot. Name provisional.
+round_trip_division = ["bench", "cycle_counter_grant"]
 # E3's footprint-perturbation experiment (milestone 134,
 # nifeos/record:design/roadmap/0134-the-measurements-that-decide.md): adds a large, reachable-but-never-taken
 # function to the IPC fastpath's call graph, roughly doubling `ipc_fastpath`'s measured footprint,

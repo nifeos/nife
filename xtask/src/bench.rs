@@ -650,7 +650,9 @@ fn run_bench(
     let runner_pid = child.id();
 
     let stdout = child.stdout.take().expect("piped stdout");
-    let (results, cntfrq, done) = read_bench_lines(stdout, |line| {
+    // `--extra-features` is the one way to name the round-trip division feature.
+    let echo = std::env::args().any(|a| a.split(',').any(|f| f == "round_trip_division"));
+    let (results, cntfrq, done) = read_bench_lines(stdout, echo, |line| {
         if let Some(sock) = &monitor
             && line.starts_with(KEYBOARD_PRESS_CUE)
         {
@@ -701,8 +703,11 @@ fn run_bench(
 /// panic, and it has to fail the gate rather than hang it.
 ///
 /// `on_line` sees every line first, so a host actor can answer a cue (`--keyboard`'s key presses).
+/// With `echo`, each line that begins `bench` or `division` also goes to stdout unchanged, so a
+/// saved log has the form of a board's console (nifeos/nife#5611).
 fn read_bench_lines(
     stdout: impl std::io::Read,
+    echo: bool,
     mut on_line: impl FnMut(&str),
 ) -> (Vec<(String, u64, u64)>, u64, bool) {
     // Read lines until the guest says it is done, then kill it: it is parked in wfi and will
@@ -715,6 +720,9 @@ fn read_bench_lines(
     let mut lines = reader.lines();
     while let Some(Ok(line)) = lines.next() {
         on_line(&line);
+        if echo && (line.starts_with("bench") || line.starts_with("division")) {
+            println!("{line}");
+        }
         if line.starts_with("[PANIC]") {
             // The panic's message is the line after its location.
             let message = lines.next().and_then(Result::ok).unwrap_or_default();
@@ -1055,7 +1063,7 @@ mod tests {
                    1 preemption tick(s) landed in ipc_rtt's timed window\n\
                    bench: ipc_rtt 175709 1000\n\
                    bench: done\n";
-        let (results, cntfrq, done) = super::read_bench_lines(out.as_bytes(), |_| {});
+        let (results, cntfrq, done) = super::read_bench_lines(out.as_bytes(), false, |_| {});
         assert!(!done);
         assert_eq!(cntfrq, 10_000_000);
         assert_eq!(results, vec![("yield_switch".to_string(), 183_330, 2000)]);

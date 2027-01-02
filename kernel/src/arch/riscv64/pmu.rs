@@ -216,6 +216,16 @@ pub(crate) fn counts_through_the_cycle_csr() -> bool {
     outcome() == CycleCounter::Running && CYCLE_CSR.load(Ordering::Relaxed) == 0xc00
 }
 
+/// The `cycle` CSR, read directly. Call only after `el0_cycle_counter_refusal()` returned `None`,
+/// which means firmware lets S-mode read it.
+///
+/// Name: provisional, minted 2027-01-02 (UTC) by lane/5611-round-trip-division.
+#[cfg(all(feature = "round_trip_division", target_arch = "riscv64"))]
+#[inline(always)]
+pub(crate) fn read_cycle() -> u64 {
+    super::instructions::read_cycle()
+}
+
 /// How wide the counter is, in bits, or `None` when there is none.
 pub(crate) fn cycle_counter_width() -> Option<u32> {
     if outcome() != CycleCounter::Running {

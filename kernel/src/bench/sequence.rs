@@ -9,6 +9,10 @@ use super::*;
 /// (milestone 1133 (filesystem operations on one ext4 volume, through nife and through Linux)),
 /// which is the instrument of the comparison with Linux and needs none of the primitives.
 pub fn run() -> ! {
+    #[cfg(all(feature = "round_trip_division", target_arch = "riscv64"))]
+    if core::hint::black_box(true) {
+        division()
+    }
     // A `const`, not a `cfg` on the other path, so every row stays compiled and referenced.
     if cfg!(feature = "filesystem_rows_only") {
         filesystem_rows();
