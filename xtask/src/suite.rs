@@ -506,9 +506,7 @@ fn host_pass(filtered: bool) -> bool {
     // `--no-host` says so in the log so a transcript cannot be read as one that ran the host pass.
     let no_host = std::env::args().any(|a| a == "--no-host");
     if no_host && !filtered {
-        eprintln!(
-            "--- host tests and the TLS graph's host tests: SKIPPED under --no-host ---"
-        );
+        eprintln!("--- host tests and the TLS graph's host tests: SKIPPED under --no-host ---");
     }
     if !no_host && !filtered {
         let began = std::time::Instant::now();
