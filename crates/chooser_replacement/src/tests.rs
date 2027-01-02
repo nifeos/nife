@@ -835,6 +835,52 @@ fn a_second_entry_that_shares_the_chooser_chain_is_refused_without_a_write() {
 }
 
 #[test]
+fn the_end_marker_clear_is_flushed_before_the_old_copy_is_written() {
+    let old = old_chooser();
+    let new = new_chooser();
+    let mut device = fresh_volume_with(&old, 8, 11);
+    let base = efi_boot_base(&mut device);
+    let chooser_slot = device.bytes[base + 13 * 32..base + 14 * 32].to_vec();
+    device.bytes[base + 16 * 32..base + 17 * 32].copy_from_slice(&chooser_slot);
+    device.record_data = true;
+    assert_eq!(
+        ensure_reads_version_2(&mut device, &new).expect("replaces"),
+        Outcome::Replaced
+    );
+    let next_sector = (base / 512) as u64 + 1;
+    let clear = device
+        .events
+        .iter()
+        .position(|event| matches!(event, Event::Write { sector, .. } if *sector == next_sector))
+        .expect("a write that clears the stale slot in the next sector");
+    let old_copy = device
+        .events
+        .iter()
+        .position(|event| match event {
+            Event::Write { data, .. } => data.get(480..491) == Some(&b"BOOTX64 OLD"[..]),
+            Event::Flush => false,
+        })
+        .expect("a write of the old copy at slot 15");
+    assert!(
+        device.events[clear + 1..old_copy]
+            .iter()
+            .any(|event| matches!(event, Event::Flush)),
+        "no flush between the end-marker clear and the BOOTX64.OLD write"
+    );
+}
+
+#[test]
+fn a_full_directory_returns_no_free_slot_and_removes_the_new_chooser() {
+    let old = old_chooser();
+    let new = new_chooser();
+    let mut device = fresh_volume_with(&old, 1, 12);
+    let error = ensure_reads_version_2(&mut device, &new).expect_err("refuses");
+    assert!(matches!(error, Error::NoFreeSlot));
+    assert_eq!(read_chooser(&mut device).expect("reads"), old);
+    assert!(!lookup_exists(&mut device, SECOND_PATH));
+}
+
+#[test]
 fn the_stored_marker_is_not_the_line() {
     let line = CHOOSER_VERSION_2_LINE.as_bytes();
     assert_eq!(MASKED.len(), line.len());

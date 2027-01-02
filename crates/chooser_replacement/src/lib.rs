@@ -533,7 +533,8 @@ fn directory_details<D: SectorDevice>(device: &mut D) -> Result<DirectoryDetails
     })
 }
 
-/// Scan every slot of every sector of the EFI/BOOT chain for the two short names and a free place.
+/// Scan the EFI/BOOT directory's sectors up to the first `Slot::End` slot for the first short
+/// entry of each name and the first free or end slot.
 fn scan_slots<D: SectorDevice>(
     device: &mut D,
     boot: BootSector,
