@@ -45,7 +45,7 @@ kernel = { version = "0.1.0", path = "../kernel", features = ["system_tests"] }
 # The clock service's RTC kinds, which the clock tests compare the machine's against.
 driver_process_contract = { version = "0.1.0", path = "../crates/driver_process_contract" }
 # The partition table the two data-partition tests write over the disk's first block.
-globally_unique_id_partition_table = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/globally_unique_id_partition_table", tag = "v0.1.0-pre.1" }
+globally_unique_id_partition_table = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/globally_unique_id_partition_table", tag = "v0.1.0-pre.2" }
 # The NTPv4 wire format (milestone 51 (wall-clock time, the `date` command, and an NTP service)).
 # The kernel's NTP tests read the request the client actually put on the wire, so the version, mode
 # and port they assert on come from the same definition the client serialised from rather than from
