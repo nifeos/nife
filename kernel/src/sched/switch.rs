@@ -206,6 +206,7 @@ pub fn schedule() {
     // Rule 2: no interrupts across the decision or the switch, or the timer could choose again in
     // between. `was_enabled` is on this thread's stack, so it is still here when a switch returns.
     let was_enabled = crate::arch::interrupts::disable();
+    round_trip_mark!(SwitchEntered);
 
     // The incoming cycle-counter grant: written under the lock, installed after it drops, `false`
     // unless the block switches. See `install_cycle_counter_grant`.
@@ -282,6 +283,7 @@ pub fn schedule() {
     // Rule 1: THE LOCK IS RELEASED HERE, before the switch. Holding it across `switch_to` would
     // leave it held by a thread that is not running, and the next thread to want it would spin
     // forever waiting for a thread that can only be scheduled by taking the lock.
+    round_trip_mark!(Decided);
 
     if let Some((prev_slot, next_ctx, next_root, prev_fp, next_fp)) = switch {
         // The incoming address space first: `TTBR0_EL1` is shared, and a thread resuming at EL0
@@ -294,11 +296,13 @@ pub fn schedule() {
         // though the lock is not held. The lock is released on purpose (rule 1, above), which is
         // exactly why this obligation cannot be a borrow and has to be a sentence.
         unsafe { crate::arch::mmu::switch_user_root(next_root) };
+        round_trip_mark!(RootInstalled);
 
         // The cycle-counter grant, for the same instant: one shared register that must say what the
         // incoming thread was granted. No `unsafe`, because the register names no memory.
         #[cfg(any(test, feature = "system_tests", feature = "cycle_counter_grant"))]
         install_cycle_counter_grant(next_cycle_counter);
+        round_trip_mark!(GrantInstalled);
 
         // The register file, beside `switch_to` rather than in it: `switch_to` saves what a call
         // may destroy, and this moves what a thread owns. `crate::fp::hand_over` has the cases.
@@ -316,10 +320,12 @@ pub fn schedule() {
         // This call does not return here. It returns *in another thread*, at the point where
         // that thread last called `switch_to`. We come back only when somebody switches to us.
         unsafe { switch_to(prev_slot, next_ctx) };
+        round_trip_mark!(Resumed);
 
         // We are now the incoming thread, resuming. Reap whoever we switched away from, if it had
         // finished: it is off its stack now, and we are on the same core that set `to_reap`.
         finish_switch();
+        round_trip_mark!(SwitchFinished);
     }
 
     crate::arch::interrupts::restore(was_enabled);

@@ -187,6 +187,7 @@ static SENDS_BLOCKED: core::sync::atomic::AtomicU64 = core::sync::atomic::Atomic
     unsafe(link_section = ".text.hot.sched.ipc_send_badged")
 )]
 pub fn ipc_send_badged(ep: RendezvousId, msg: [u64; 3], badge: u64) {
+    round_trip_mark!(OperationEntered);
     // E3's footprint-perturbation experiment (milestone 134): reachable but never taken; see
     // `crate::fastpath_pad` for what this is and why it costs nothing when the feature is off.
     #[cfg(feature = "fastpath_pad")]
@@ -252,6 +253,7 @@ pub fn ipc_send_badged(ep: RendezvousId, msg: [u64; 3], badge: u64) {
     unsafe(link_section = ".text.hot.sched.ipc_receive")
 )]
 pub fn ipc_receive(ep: RendezvousId) -> [u64; 5] {
+    round_trip_mark!(OperationEntered);
     let immediate = {
         let mut guard = IPC_TABLES.lock();
         let sched = guard.as_mut().expect("no scheduler");
@@ -752,6 +754,7 @@ pub(super) fn collected_sender_delivery(
     unsafe(link_section = ".text.hot.sched.ipc_receive_capability")
 )]
 pub fn inter_process_communication_receive_capability(ep: RendezvousId) -> [u64; 6] {
+    round_trip_mark!(OperationEntered);
     let immediate = {
         let mut guard = IPC_TABLES.lock();
         let sched = guard.as_mut().expect("no scheduler");
@@ -880,6 +883,7 @@ pub fn ipc_call(ep: RendezvousId, msg: [u64; 2]) -> [u64; 3] {
     unsafe(link_section = ".text.hot.sched.ipc_call_badged")
 )]
 pub fn ipc_call_badged(ep: RendezvousId, msg: [u64; 2], badge: u64) -> [u64; 3] {
+    round_trip_mark!(OperationEntered);
     // E3's footprint padding (`crate::fastpath_pad`), on the CALL side as well as the SEND side:
     // the CALL/reply closure is the shape real services run. One call site per shape.
     #[cfg(feature = "fastpath_pad")]

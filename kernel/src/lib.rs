@@ -30,6 +30,10 @@
 #![test_runner(crate::testing::runner)]
 #![reexport_test_harness_main = "test_main"]
 
+// The marks and switch variants of the round-trip division image (nifeos/nife#5611). Before every
+// module that uses its macro, which `#[macro_use]` scopes textually.
+#[macro_use]
+mod round_trip_division;
 mod arch;
 #[cfg(feature = "bench")]
 mod bench;

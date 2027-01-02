@@ -136,14 +136,30 @@ pub fn take_ipc_refused() -> bool {
 /// thread blocked, so the caller gets an error instead of the placeholder result. Kernel-side IPC
 /// never sets it, because kernel endpoints are never revoked.
 pub fn take_ipc_aborted() -> bool {
+    round_trip_mark!(AbortCheckEntered);
     let mut guard = IPC_TABLES.lock();
     let Some(sched) = guard.as_mut() else {
         return false;
     };
     let tid = current_thread_id();
-    sched
-        .threads
-        .get_mut(tid)
-        .map(|t| t.handshake.take_aborted())
-        .unwrap_or(false)
+    // The round-trip division image marks after the lock is dropped, so it binds the answer first.
+    #[cfg(all(feature = "round_trip_division", target_arch = "riscv64"))]
+    {
+        let aborted = sched
+            .threads
+            .get_mut(tid)
+            .map(|t| t.handshake.take_aborted())
+            .unwrap_or(false);
+        drop(guard);
+        round_trip_mark!(AbortChecked);
+        aborted
+    }
+    #[cfg(not(all(feature = "round_trip_division", target_arch = "riscv64")))]
+    {
+        sched
+            .threads
+            .get_mut(tid)
+            .map(|t| t.handshake.take_aborted())
+            .unwrap_or(false)
+    }
 }
