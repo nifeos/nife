@@ -255,15 +255,6 @@ pub(super) const MAXIMUM_KERNEL_EP_CHUNKS: usize =
 pub(super) static IPC_TABLES: crate::sync::InterruptSafeQueueLock<Option<IpcTables>> =
     crate::sync::InterruptSafeQueueLock::new_queued(rank::IPC_TABLES, None);
 
-/// Take `IPC_TABLES` and drop it: the round-trip division image's unit cost of one uncontended hold
-/// (nifeos/nife#5611).
-///
-/// Name: provisional, minted 2027-01-02 (UTC) by lane/5611-round-trip-division.
-#[cfg(all(feature = "round_trip_division", target_arch = "riscv64"))]
-pub fn take_and_drop_tables_lock() {
-    drop(IPC_TABLES.lock());
-}
-
 /// [`IPC_TABLES`], held.
 ///
 /// Name: provisional, minted 2026-12-08 (UTC) by lane/ipc-tables-ticket-lock.
@@ -318,3 +309,12 @@ pub(super) struct IpcTablesImage(pub(super) Option<IpcTables>);
 
 // SAFETY: the value is const-built and immutable, and the only use is a bytewise copy.
 unsafe impl Sync for IpcTablesImage {}
+
+/// Take `IPC_TABLES` and drop it: the round-trip division image's unit cost of one uncontended hold
+/// (nifeos/nife#5611).
+///
+/// Name: provisional, minted 2027-01-02 (UTC) by lane/5611-round-trip-division.
+#[cfg(all(feature = "round_trip_division", target_arch = "riscv64"))]
+pub fn take_and_drop_tables_lock() {
+    drop(IPC_TABLES.lock());
+}

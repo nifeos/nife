@@ -57,6 +57,8 @@ fn unit(name: &str, turns: u64, f: impl FnMut()) {
     print_unit(name, cycles_of(turns, f), turns);
 }
 
+/// Print each unit cost. The armed mark is disarmed as soon as its turns end, or every later row
+/// would be a marked one.
 fn unit_costs() {
     unit("empty", UNIT_TURNS, || {});
     unit("interrupts_disable_restore", UNIT_TURNS, || {
@@ -74,7 +76,6 @@ fn unit_costs() {
     unit("mark_off", UNIT_TURNS, || marks::mark(Mark::Calibrate));
     marks::arm_for_calibration();
     let armed = cycles_of(UNIT_TURNS, || marks::mark(Mark::Calibrate));
-    // Before anything else runs, or every later row would be a marked one.
     marks::disarm();
     print_unit("mark_armed", armed, UNIT_TURNS);
     unit("pages_touched", TOUCH_TURNS, touch_pages);
@@ -114,6 +115,12 @@ fn run_marked(fence: SwitchFence, skip: u64, entries: u64, row: fn()) {
 
 /// Print the division and halt. Never returns.
 ///
+/// `user_only` runs only when the ASID tag is trusted or 0 bits wide: with a narrower tag two spaces
+/// can share one, and a fence of one tag would not keep them apart. The `behind_the_yielder` passes
+/// keep the order of the ordinary bench boot, the peer still running into `ipc_rtt_el0`. A marked
+/// window skips 64 warm-up iterations at four and three system calls each, ends inside the 5,000
+/// timed ones and holds 4,000 round trips.
+///
 /// Name: provisional, minted 2027-01-02 (UTC) by lane/5611-round-trip-division.
 pub(super) fn division() -> ! {
     println!();
@@ -125,8 +132,6 @@ pub(super) fn division() -> ! {
     let asid_bits = mmu::asid_bits();
     let trusted = mmu::asid_tagging_is_trusted();
     println!("division: asid_bits {asid_bits} trusted {trusted}");
-    // With a tag that is narrow but not 0 bits wide, two spaces can share a tag, and a fence of one
-    // tag would not keep them apart.
     let user_only = trusted || asid_bits == 0;
     if !user_only {
         println!("division: user_only unavailable");
@@ -159,7 +164,6 @@ pub(super) fn division() -> ! {
             }
         }
     }
-    // The order of the ordinary bench boot, the peer still running into `ipc_rtt_el0`.
     for k in 0..SHORT_PASSES {
         println!("division: run={k} variant=behind_the_yielder marks=off");
         ctx_switch_el0();
@@ -171,8 +175,6 @@ pub(super) fn division() -> ! {
                 continue;
             }
             println!("division: run={k} variant={} marks=on", fence.name());
-            // 64 warm-up iterations at four and three system calls each; both windows end inside
-            // the 5,000 timed iterations and hold 4,000 round trips.
             run_marked(fence, 512, 16_000, ipc_rtt_el0);
             run_marked(fence, 510, 12_000, call_reply_el0);
         }
