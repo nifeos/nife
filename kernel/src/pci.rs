@@ -215,8 +215,7 @@ pub(crate) fn survey_host(host: usize) -> usize {
     // what stays mapped. `pci_configuration_space::walk` clamps this to 256 itself.
     let described = crate::memory::pci_host_regions(host)
         .map_or(0, |((_, size), _)| (size / BUS_BYTES).min(256) as u16);
-    // Every described bus is readable during the survey, so a configuration window built while it
-    // runs covers all of them; the store after the walk narrows the count to the buses found.
+    // Every described bus is readable during the survey; the store after the walk narrows it.
     ECAM_BUSES[host].store(described.max(1), Ordering::Relaxed);
 
     let (mut functions, mut highest) = (0usize, 0u8);

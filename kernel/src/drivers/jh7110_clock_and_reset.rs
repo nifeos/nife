@@ -178,12 +178,8 @@ pub unsafe fn bring_up<D>(
                     report.rejected += 1;
                     continue;
                 };
-                // A read-modify-write of a word this controller dedicates to one clock, so there
-                // is no neighbouring field to preserve beyond what the read already carries.
                 let before = window.read_volatile::<u32>(offset);
                 window.write_volatile::<u32>(offset, before | CLOCK_ENABLE);
-                // Read back rather than assumed: a window with nothing behind it accepts the
-                // store and reads zero, and that is the case this exists to catch.
                 let after = window.read_volatile::<u32>(offset);
                 if report.clocks < MAXIMUM_RECORDED_CLOCKS {
                     report.clock_before[report.clocks] = before;
@@ -203,15 +199,11 @@ pub unsafe fn bring_up<D>(
                     continue;
                 };
                 let before = window.read_volatile::<u32>(offset);
-                // A parent wider than the multiplexer field is refused and nothing is stored.
                 let Ok(word) = ClockWord::from_bits(before).with_parent(parent) else {
                     report.rejected += 1;
                     continue;
                 };
-                // A read-modify-write of this clock's own word, replacing only the parent field
-                // (`ClockWord::with_parent`), so the enable bit and divider are kept.
                 window.write_volatile::<u32>(offset, word.to_bits());
-                // Read back, for `EnableClock`'s reason.
                 report.select_parent_after = window.read_volatile::<u32>(offset);
                 report.select_parent_before = before;
                 report.had_select_parent = true;
@@ -230,14 +222,6 @@ pub unsafe fn bring_up<D>(
                     continue;
                 };
                 let before = window.read_volatile::<u32>(assert_offset);
-                // A read-modify-write, and it must be one: this word holds up to 32 resets and
-                // clobbering it would release or hold every other line in the domain. Two programs
-                // write it: this walk, whose callers (the PCI Express root port's bring-up and the
-                // soak's watchdog) both run on the boot thread, and the clock and reset server,
-                // which stores only while it answers a call and whose every caller is a starter on
-                // that same boot thread (`user::jh7110_clock_and_reset_service`). The boot thread
-                // is in one of the two at a time, so the read and the write cannot be separated by
-                // another writer.
                 window.write_volatile::<u32>(assert_offset, before & !bit.mask);
                 let mut polls = 0;
                 let mut seen;

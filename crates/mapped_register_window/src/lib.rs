@@ -70,6 +70,8 @@
 
 mod sealed {
     /// The seal: only this crate names it, so only this crate implements [`super::RegisterValue`].
+    ///
+    /// Name: provisional, minted 2027-01-02 (UTC) by lane/5564-mmio-register-window.
     pub trait Sealed {}
     impl Sealed for u8 {}
     impl Sealed for u16 {}
