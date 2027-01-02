@@ -401,6 +401,20 @@ pub(super) fn read_time() -> u64 {
     t
 }
 
+/// **Cycle counter for RDCYCLE** (`cycle`, RISC-V Unprivileged ISA, Zicntr).
+/// `csrr cycle`. Legal only where firmware left `mcounteren.CY` set.
+///
+/// Name: provisional, minted 2027-01-02 (UTC) by lane/5611-round-trip-division.
+#[cfg(all(feature = "round_trip_division", target_arch = "riscv64"))]
+#[inline(always)]
+#[doc(alias = "cycle count")]
+pub(super) fn read_cycle() -> u64 {
+    let value: u64;
+    // SAFETY: reads a CSR. No side effects.
+    unsafe { asm!("csrr {}, cycle", out(reg) value, options(nomem, nostack, preserves_flags)) };
+    value
+}
+
 /// **Supervisor Counter-Enable Register** (`scounteren`, RISC-V Privileged Architecture).
 /// `csrr scounteren`. `scounteren` is mandatory in S-mode, so the read cannot be illegal. Built with
 /// its only callers, the cycle-counter grant and its test.

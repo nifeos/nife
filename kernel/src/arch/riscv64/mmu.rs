@@ -1174,12 +1174,38 @@ pub(crate) fn reserved_root() -> u64 {
 /// `#[inline(always)]`, with [`write_satp`], so both stay in `.text.hot` with the context switch.
 /// See nifeos/record:notes/riscv-port/memory.md.
 ///
+/// In the round-trip division image (nifeos/nife#5611) a variant other than `AsShipped` writes the
+/// register with `instructions::write_satp`, never this module's [`write_satp`], which fences by
+/// itself when the tag is not trusted, then runs exactly the chosen fence, even when `satp` is
+/// unchanged.
+///
 /// # Safety
 /// `satp` must be a value [`ttbr0_value`] composed over a **live** `AddressSpace`'s root, or
 /// [`reserved_root`]. Same contract as [`write_satp`]; see the aarch64 twin for why the liveness
 /// half of it cannot be carried by a type instead.
 #[inline(always)]
 pub(crate) unsafe fn switch_user_root(satp: u64) {
+    #[cfg(all(feature = "round_trip_division", target_arch = "riscv64"))]
+    {
+        use crate::round_trip_division::{SwitchFence, switch_fence};
+        let fence = switch_fence();
+        if fence != SwitchFence::AsShipped {
+            // SAFETY: this function's own `# Safety` contract is the one this write needs.
+            // `UserOnly` is set only when the ASID tag is trusted or 0 bits wide, so entries of
+            // another space are either told apart or dropped.
+            unsafe { instructions::write_satp(satp) };
+            match fence {
+                SwitchFence::AsShipped => {}
+                SwitchFence::Full => instructions::sfence_vma_all(),
+                SwitchFence::FullTwice => {
+                    instructions::sfence_vma_all();
+                    instructions::sfence_vma_all();
+                }
+                SwitchFence::UserOnly => instructions::sfence_vma_asid(0),
+            }
+            return;
+        }
+    }
     if read_satp() == satp {
         return;
     }
@@ -1187,6 +1213,36 @@ pub(crate) unsafe fn switch_user_root(satp: u64) {
     // forwards, it does not weaken. `satp` is already a composed value (from `ttbr0_value` or
     // `reserved_root`), so it is written directly.
     unsafe { write_satp(satp) };
+}
+
+/// Write the live `satp` back with the bare `csrw`, no fence: the round-trip division image's unit
+/// cost of the write (nifeos/nife#5611). The read of the live value is part of the turn.
+///
+/// Name: provisional, minted 2027-01-02 (UTC) by lane/5611-round-trip-division.
+#[cfg(all(feature = "round_trip_division", target_arch = "riscv64"))]
+#[inline(always)]
+pub(crate) fn time_unit_satp_rewrite() {
+    let satp = read_satp();
+    // SAFETY: the value is the live one, so it names the root this hart already runs on.
+    unsafe { instructions::write_satp(satp) };
+}
+
+/// One full `sfence.vma`, alone (nifeos/nife#5611).
+///
+/// Name: provisional, minted 2027-01-02 (UTC) by lane/5611-round-trip-division.
+#[cfg(all(feature = "round_trip_division", target_arch = "riscv64"))]
+#[inline(always)]
+pub(crate) fn time_unit_fence_full() {
+    instructions::sfence_vma_all();
+}
+
+/// One `sfence.vma` of ASID 0's non-global translations, alone (nifeos/nife#5611).
+///
+/// Name: provisional, minted 2027-01-02 (UTC) by lane/5611-round-trip-division.
+#[cfg(all(feature = "round_trip_division", target_arch = "riscv64"))]
+#[inline(always)]
+pub(crate) fn time_unit_fence_user_only() {
+    instructions::sfence_vma_asid(0);
 }
 
 /// Serializes edits to the kernel's live tables across harts, at aarch64's lock rank.

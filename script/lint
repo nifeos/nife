@@ -341,6 +341,9 @@ python3 -I tools/jh7110_clock_board_check/results.py --selftest >/dev/null
 # The judge of a crate's hardware run (milestone 1035 (a crate names the version that ran on hardware)) reads logs only a board produces, so its
 # selftest is what keeps the six conditions right between bench sessions.
 python3 -I helpers/crate_hardware_run.py --selftest >/dev/null
+# The reader of the round-trip division boot's log (nifeos/nife#5611): no gate builds that image, so
+# its selftest is what holds the reader between bench sessions.
+python3 -I helpers/round_trip_division.py --selftest >/dev/null
 # helpers/verify-parallel-selftest.sh proves the shards, the join and the one slot; the heavy-job
 # slots section above runs it, so it is not run twice.
 
@@ -741,6 +744,14 @@ for feat in storage_bench storage_bench_self_reset storage_read_matrix audio_ben
     echo "==> clippy: kernel --features $feat (riscv64, the binary only)"
     cargo clippy -p kernel --features "$feat" --target riscv64imac-unknown-none-elf -- -D warnings
 done
+
+# `round_trip_division` (nifeos/nife#5611): the bench image that divides the message round trip into
+# cycles. riscv64 only. No gate runs the image, so without this line its arms rot unseen.
+echo "==> clippy: kernel --features round_trip_division (riscv64, the binary only)"
+# lint-scope: code
+# lint-lane: riscv64
+# lint-target-dir: riscv64
+cargo clippy -p kernel --features round_trip_division --target riscv64imac-unknown-none-elf -- -D warnings
 
 # `bench_driver_under_test` (§86 (whether an NVMe driver can leave the kernel): the first bench run
 # of a driver, ruled 2026-12-10 UTC): a bench build that counts one named driver as bench-proven.

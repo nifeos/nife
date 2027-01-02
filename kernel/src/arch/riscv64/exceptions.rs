@@ -483,12 +483,14 @@ extern "C" fn riscv64_trap_body(frame: &mut TrapFrame) -> bool {
 
     match code {
         CAUSE_ECALL_U => {
+            round_trip_mark!(Entry);
             // `sepc` points at the 4-byte `ecall`; step over it. Wrapping keeps the overflow check
             // off the system call path: `sepc` is a user address, far below `2^64 - 4`.
             frame.sepc = frame.sepc.wrapping_add(4);
             #[cfg(any(test, feature = "system_tests"))]
             SVC_COUNT.fetch_add(1, Ordering::Relaxed);
             crate::system_call::dispatch(frame);
+            round_trip_mark!(Exit);
         }
         // An illegal instruction under `FS == Off` may be a first FP use. Open the unit and retry
         // without decoding: a genuinely illegal one traps again with `FS` on. Set the frame's FS,
