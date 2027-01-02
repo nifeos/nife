@@ -34,7 +34,7 @@ impl FileAttr {
 
     pub fn file_type(&self) -> FileType {
         // Metadata is reached by opening the name, and an open answers only "file" or "directory".
-        // BUGS: an entry `read_dir` lists as `Other` that a server still opens (redoxfs_server opens
+        // BUGS: an entry `read_dir` lists as `Other` that a server still opens (a server that opens
         // a socket as a file) is reported here as a regular file.
         let kind = if self.dir {
             fsproto::directory_entry::Kind::Directory
@@ -47,13 +47,13 @@ impl FileAttr {
     /// **`Metadata::modified`** (milestone 64, rank 19), from the `GET_MODIFICATION_TIME_UNIX_SECONDS` [`stat`] issued.
     ///
     /// The value is the contract's, Unix seconds, and it is only as true as the server that stamped
-    /// it. **A file written on this system carries the FS server's logical clock, not a wall-clock
-    /// time**: `redoxfs_server` has no clock grant, so every mutation stamps a counter that starts
-    /// at 1 on each mount (notes/touch.md's `BUGS`). Such a file reads as a moment in early 1970,
-    /// orders correctly against other writes in the same boot, and orders wrongly against a file
-    /// the host tool made. That is recorded in notes/std/file-times.md's BUGS and
-    /// proposed as its own piece of work; it is not something this function can detect, because
-    /// `SET_MODIFICATION_TIME_AT_UNIX_SECONDS` may legitimately assert a small number too.
+    /// it. **A file changed while the clock is not set carries a stand-in time, not a wall-clock
+    /// time**: `ext4_server` reads the clock page, and until the clock is set the first change is
+    /// stamped 1,600,000,000 (September 2020) and each later one a second more. Such a file orders
+    /// correctly against other writes in the same boot, and may order wrongly against a file the
+    /// host tool made. That is recorded in notes/std/file-times.md's BUGS; this function cannot
+    /// detect it, because `SET_MODIFICATION_TIME_AT_UNIX_SECONDS` may legitimately assert the same
+    /// number.
     pub fn modified(&self) -> io::Result<SystemTime> {
         match self.mtime {
             Mtime::Seconds(s) => {
@@ -101,7 +101,7 @@ impl FileAttr {
         unsupported()
     }
 
-    /// RedoxFS keeps a creation time, but no verb carries it across the contract.
+    /// The store keeps a creation time, but no verb carries it across the contract.
     pub fn created(&self) -> io::Result<SystemTime> {
         unsupported()
     }

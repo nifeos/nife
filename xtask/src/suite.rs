@@ -495,8 +495,8 @@ fn host_pass_alone_passes() -> bool {
     ok
 }
 
-/// **The host pass**: every host crate's tests, the vendored RedoxFS `no_std` build and the TLS
-/// graph's host tests. Skipped, and said so, under `--no-host`, and skipped under `--test`.
+/// **The host pass**: every host crate's tests and the TLS graph's host tests. Skipped, and said
+/// so, under `--no-host`, and skipped under `--test`.
 fn host_pass(filtered: bool) -> bool {
     // `!filtered` because `--test` names a KERNEL test: the host crates already have
     // `cargo test <name>`, which is what milestone 210 exists to give the kernel, and running the
@@ -507,8 +507,7 @@ fn host_pass(filtered: bool) -> bool {
     let no_host = std::env::args().any(|a| a == "--no-host");
     if no_host && !filtered {
         eprintln!(
-            "--- host tests, the vendored redoxfs no_std build and the TLS graph's host tests: \
-             SKIPPED under --no-host ---"
+            "--- host tests and the TLS graph's host tests: SKIPPED under --no-host ---"
         );
     }
     if !no_host && !filtered {
@@ -598,26 +597,6 @@ fn host_tests() -> bool {
         "pinned_tls_client/Cargo.toml",
     ] {
         if !run("cargo", &["test", "--locked", "--manifest-path", manifest]) {
-            return false;
-        }
-    }
-    // The vendored RedoxFS pin (vendor/redoxfs, milestone 32): the engine's no_std core is built
-    // for both bare-metal targets, because upstream does not CI the no_std path. It is its own
-    // workspace, by --manifest-path, outside our clippy/fmt gates.
-    eprintln!();
-    eprintln!("--- vendored redoxfs: no_std core (both targets) ---");
-    for target in [TARGET, RISCV64_TARGET] {
-        if !run(
-            "cargo",
-            &[
-                "build",
-                "--manifest-path",
-                "vendor/redoxfs/Cargo.toml",
-                "--no-default-features",
-                "--target",
-                target,
-            ],
-        ) {
             return false;
         }
     }

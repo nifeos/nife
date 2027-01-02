@@ -28,11 +28,7 @@ updates:
   # `script/lint` keeps this entry complete: every committed Cargo.lock that `script/supply-chain`
   # checks must appear here, and every crate pinned by release tag must be in `own-crates`.
   #
-  # Two lockfiles are left out, for the same reasons `script/supply-chain` skips them, and this is
-  # not an `ignore`: no upgrade is foreclosed, because neither lockfile is ours to move.
-  #   - vendor/redoxfs carries upstream's own Cargo.lock byte for byte, and
-  #     `script/vendor-verify` fails on any change to it. `script/vendor-watch` watches those
-  #     upstreams instead.
+  # One harness is left out, and this is not an ignore: no upgrade is foreclosed, because its pins are not ours to move.
   #   - nifeos/record:notes/packages/container-format-measurements/fuzz is a measuring harness kept as
   #     `Cargo.toml.in`, so nothing can parse it, and it pins exact versions because they are what
   #     its note measured.

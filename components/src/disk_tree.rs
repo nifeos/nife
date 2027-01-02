@@ -37,7 +37,7 @@ const BLK_PAGE: u64 = moho_abi::layout::SERVICE_WINDOWS
     .page(memory_address_kinds::VirtualCpuAddress::new(0x5000_0000))
     .start()
     .get();
-/// The client windows, directly above the block channel, as `redoxfs_server` lays them out:
+/// The client windows, directly above the block channel, as the file server lays them out:
 /// `file_system::CLIENT_WINDOWS` windows of `file_system::MAXIMUM_TRANSFER_BYTES` bytes in one run, window `badge` per
 /// request (milestone 599 (a frame per filesystem client channel)'s pattern).
 const FILE_PAGE: u64 = BLK_PAGE + block::MAXIMUM_TRANSFER_BYTES as u64;

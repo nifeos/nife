@@ -114,7 +114,7 @@ pub(super) fn open_reply(w0: u64, want: u64) -> io::Result<(u64, u64)> {
 /// identical and only the verb and the walk's rights differ, which is why `CREATE` matches `OPEN`.
 ///
 /// The walk asks for `CREATE` *and* what the caller will do with the file, because a file handle
-/// carries `parent & (READ | WRITE)` (`redoxfs_server`'s `create_file_at`): a descent that asked
+/// carries `parent & (READ | WRITE)`: a descent that asked
 /// only for `CREATE` would mint a file nobody can write (notes/std/fs-descent.md). `EEXIST` here
 /// means somebody created the name after the open reported `NotFound`; it surfaces as
 /// `AlreadyExists` rather than being retried, so a lost race never becomes a caller writing over a

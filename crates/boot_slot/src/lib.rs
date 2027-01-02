@@ -441,7 +441,7 @@ pub mod cmdline {
 /// **Which medium this boot came from, on the kernel's command line** (the live stick proposal's
 /// G2; calef ruled the token on PR #1652, 2026-10-04 UTC). `uefi_loader` writes `boot-medium=nvme`
 /// when the file it was started from is on an NVMe disk, and the kernel mounts the internal NVMe
-/// filesystem only then, because RedoxFS writes on mount. **Absence is the safe answer**: a stick,
+/// filesystem only then, because mounting a filesystem writes to it. **Absence is the safe answer**: a stick,
 /// a `-kernel` boot and an older loader all leave the internal disk alone. It sits beside
 /// [`cmdline`] as the same kind of token two programs agree on (rule 7). Key and value are
 /// provisional. See `nifeos/record:notes/boot-slots/the-command-line.md`.

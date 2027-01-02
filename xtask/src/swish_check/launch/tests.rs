@@ -36,7 +36,7 @@ fn the_rg_walk_line_types_what_the_disk_was_staged_for() {
 #[test]
 fn the_rg_walk_verdict_ignores_order_and_catches_a_dropped_or_doubled_match() {
     let host = "crates/a/x.rs:// BUGS\ncrates/b/c/y.rs:## BUGS\ncrates/b/c/y.rs:## BUGS\n";
-    // RedoxFS lists `b` before `a`: the same answer.
+    // A filesystem may list `b` before `a`: the same answer.
     let guest = "crates/b/c/y.rs:## BUGS\ncrates/a/x.rs:// BUGS\ncrates/b/c/y.rs:## BUGS\n";
     assert!(super::rg_walk_verdict(guest, host).is_ok());
     // A walk that never descended into `b/c` is the failure this line exists for.

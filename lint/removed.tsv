@@ -39,3 +39,9 @@ redoxfs_server/Cargo.toml	2026-12-30	5bf4130aed74273b2dd1b1c20614e0df4f481e35	th
 tools/redoxfs_host/Cargo.toml	2026-12-30	5bf4130aed74273b2dd1b1c20614e0df4f481e35	the RedoxFS server, host tool, package and fuzz target left the tree in nifeos/nife#5355
 packages/redoxfs.package.toml	2026-12-30	5bf4130aed74273b2dd1b1c20614e0df4f481e35	the RedoxFS server, host tool, package and fuzz target left the tree in nifeos/nife#5355
 fuzz/fuzz_targets/redoxfs_server_session.rs	2026-12-30	5bf4130aed74273b2dd1b1c20614e0df4f481e35	the RedoxFS server, host tool, package and fuzz target left the tree in nifeos/nife#5355
+vendor/redoxfs/Cargo.toml	2027-01-02	0663aebcf994967207ce730045430229dc02763f	the vendored RedoxFS engine and its prose left the tree in nifeos/nife#5356
+vendor/redoxfs.pin	2027-01-02	0663aebcf994967207ce730045430229dc02763f	the vendored RedoxFS engine and its prose left the tree in nifeos/nife#5356
+vendor/redoxfs.divergence.patch	2027-01-02	0663aebcf994967207ce730045430229dc02763f	the vendored RedoxFS engine and its prose left the tree in nifeos/nife#5356
+patches/redoxfs-no-std-create-uuid.patch	2027-01-02	0663aebcf994967207ce730045430229dc02763f	the vendored RedoxFS engine and its prose left the tree in nifeos/nife#5356
+patches/redoxfs-no-std-vec-import.patch	2027-01-02	0663aebcf994967207ce730045430229dc02763f	the vendored RedoxFS engine and its prose left the tree in nifeos/nife#5356
+bench/record-level-sweep.sh	2027-01-02	0663aebcf994967207ce730045430229dc02763f	the vendored RedoxFS engine and its prose left the tree in nifeos/nife#5356

@@ -85,7 +85,7 @@ fn next_offset(state: &mut u64, unit: usize) -> i64 {
 /// `tag`.
 ///
 /// `direct` adds `O_DIRECT` (no page cache) and `dsync` adds `O_DSYNC` (durable on the medium
-/// before the write returns). nife sits between the two: its FS server commits each write's RedoxFS
+/// before the write returns). nife sits between the two: its FS server commits each write's ext4
 /// transaction before replying but sends no `VIRTIO_BLK_T_FLUSH` unless a client asks
 /// (`moho_abi::file_system::Operation::SYNC`, milestone 55 (Time Machine: SMB3 with Apple's extensions, and mDNS)).
 /// A `path` under `/dev` is the raw block device: nothing is unlinked or created, and the result
@@ -121,7 +121,7 @@ fn phases(path: &[u8], tag: &str, direct: bool, dsync: bool, unit: usize) {
 
     // Let Linux's work after the write phase (jbd2's checkpoint even under `O_DSYNC`, a file of
     // dirty pages when buffered) finish outside the read phases' windows. nife has none to wait for:
-    // RedoxFS commits inside the request.
+    // the file server commits inside the request.
     unsafe {
         sync();
         usleep(250_000);

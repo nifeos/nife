@@ -19,6 +19,9 @@
 #
 # `".."` means "extend clippy's defaults", not "replace them". Without it, the built-in list
 # (GitHub, OAuth, TeX, ...) is discarded and those start warning.
+#
+# `RedoxFS` names the engine that left the tree in milestone 1132 (RedoxFS leaves the tree); the
+# ident stays so dated prose need not backtick it.
 doc-valid-idents = [
     "..",
     # Projects, products and vendors.

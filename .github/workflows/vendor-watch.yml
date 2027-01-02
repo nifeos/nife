@@ -4,20 +4,18 @@ name: vendor watch
 #   neither `exit 1` arm (transient, 404) has run. Dispatching it on a branch with one pin's
 #   coordinates broken would stage the 404 arm. See nifeos/record:notes/observed-failing.md.
 
-# **Has RedoxFS moved?** Asked monthly, answered before somebody has to remember to ask.
+# **Has a vendored pin moved?** Asked weekly, answered before somebody has to remember to ask.
 #
 # `script/vendor-verify` proves the vendored tree is the published tarball plus our recorded
 # patches, which is a claim about the past; it never asks what upstream has published since.
-# Dependabot cannot cover the gap either, because `vendor/redoxfs` is deliberately its own
-# workspace and so sits outside the Cargo graph dependabot walks. Milestone 203 is that gap, and
-# nifeos/record:design/decisions/0081-dependency-upgrades.md's rule that a dependency stays upgradable had
+# Dependabot cannot cover the gap either, because the pinned trees under `vendor/` hold no Cargo
+# manifest, so Dependabot never sees them. nifeos/record:design/decisions/0081-dependency-upgrades.md's rule that a dependency stays upgradable had
 # `vendor/` as its blind spot until this ran.
 #
 # **This is toolchain-bump.yml's shape, on purpose.** One PR, updated in place on a fixed branch,
 # rather than one per run. Silent when there is nothing to do. It proposes; it never applies, and it
 # must never push to `main`: a newer version is not automatically a better one, this tree pinned
-# deliberately, and what to do about a gap (which of the five divergences still apply, whether the
-# store's safety claim survives) is a judgment nothing here can make.
+# deliberately, and what to do about a gap (which divergences still apply) is a judgment nothing here can make.
 #
 # **Weekly, changed from monthly on 2026-09-17 by calef, and the old reasoning is kept below because
 # it was wrong in an instructive way.** It read: *"Monthly rather than weekly, measured rather than
@@ -43,7 +41,7 @@ name: vendor watch
 # **Idempotence is a property of the artifact, not of a memory.** `vendor/upstream-status.md`
 # carries no timestamp, so an unchanged upstream regenerates a byte-identical file and `git diff`
 # is empty. That is the whole state machine: a diff means something moved, no diff means silence.
-# Nothing here has to remember what it reported last month, which is what a state file would have
+# Nothing here has to remember what it reported last week, which is what a state file would have
 # been and what would then have been the thing to go stale.
 
 on:
@@ -131,10 +129,10 @@ jobs:
 
       # **A transient failure is deliberately quiet, and this is the one judgment call in the file.**
       # The hazard runs both ways: a watcher that fails silently when the network is down is worse
-      # than none, and a watcher that shouts every time GitLab is slow gets muted inside a week. The
-      # split is by cost. One missed monthly run adds at most a month of lag against release gaps
+      # than none, and a watcher that shouts every time a forge is slow gets muted inside a week. The
+      # split is by cost. One missed weekly run adds at most a week of lag against release gaps
       # measured in months, so it is a red run in the Actions tab and nothing more. A 404 is not
-      # that: the crate was renamed or the project moved, it will fail identically every month from
+      # that: the crate was renamed or the project moved, it will fail identically every week from
       # now on, and nobody is prompted to look at the Actions tab (which is exactly how
       # toolchain-drift's red went unseen on 2026-07-31). So that case escalates to a pull request,
       # below, and this step only fails the run.
@@ -142,7 +140,7 @@ jobs:
         if: steps.watch.outputs.code == '2'
         run: |
           echo "vendor-watch could not reach an endpoint after three attempts. This run is red and"
-          echo "no pull request was opened. One missed month is within tolerance; if this repeats,"
+          echo "no pull request was opened. One missed week is within tolerance; if this repeats,"
           echo "the failure is not transient and the 404 path above should have caught it."
           exit 1
 
@@ -173,35 +171,24 @@ jobs:
             exit 0
           fi
 
-          procedure="**What to do about it** is \`vendor/README.md\`'s \"Bumping a pin\" section, and
-          the short version is that none of it is mechanical: raise the pin, re-apply the five
-          divergences, regenerate with \`script/vendor-verify --write-patch\`, extend
-          \`vendor/README.md\`'s exhaustive list, then run the suite and milestone 37's crash
-          injector, because the store's safety claim is the thing a bump risks.
-
-          A bump is also allowed to *fail*, and that is a result rather than a defect: three of the
-          five divergences are re-applied forever and can stop applying outright if upstream
-          restructures what they touch. If that happens, the honest outcome is a decision (take the
-          new version and rewrite the divergences, stay put and record why, or fork permanently and
-          stop pretending the pin tracks upstream), and that decision is an architect's rather
-          than a lane's."
+          procedure="**What to do about it** is \`vendor/README.md\`'s \"Bumping a pin\" section. Raise the pin, re-apply its divergence patch if it has one, regenerate with \`script/vendor-verify --write-patch\`, update \`vendor/README.md\`, then run \`script/vendor-verify\` and \`script/lint\`. A bump may fail, and that is a result: if the divergence no longer applies, whether to rewrite it, stay put or fork is an architect's decision."
 
           if [ "$CODE" = "3" ]; then
-            title="vendor: the RedoxFS upstream watch is BROKEN (it can no longer see upstream)"
+            title="vendor: a vendored pin's upstream watch is BROKEN (it can no longer see upstream)"
             draft="--draft"
             git commit -m "vendor: the upstream watch can no longer reach upstream
 
           NOT a proposal to merge. script/vendor-watch got a 404 or a 410, which means the crate or
-          the GitLab project moved or was removed rather than that the network was slow. It will
-          fail identically every month until somebody fixes the pin's coordinates.
+          the upstream project moved or was removed rather than that the network was slow. It will
+          fail identically every week until somebody fixes the pin's coordinates.
 
           Opened as a pull request because the alternative was a red run in the Actions tab, which
           has no badge and notifies nobody."
             body="**Lane:** $branch, opened by a scheduled workflow; $PR_AUTHOR is the author GitHub shows.
 
           **The watch itself is broken.** \`script/vendor-watch\` exited 3, which it reserves for a
-          404 or a 410: the crates.io crate or the \`vcs_url\` GitLab project has moved, been renamed,
-          or been removed. Retrying will not help, and every future monthly run fails the same way.
+          404 or a 410: the crates.io crate or the \`vcs_url\` upstream project has moved, been renamed,
+          or been removed. Retrying will not help, and every future weekly run fails the same way.
 
           This is a **draft on purpose.** The fix is a commit to this branch correcting the pin's
           coordinates in \`vendor/*.pin\` (\`name\`, \`vcs_url\`, \`vcs_branch\`). See the run log for
@@ -209,11 +196,11 @@ jobs:
 
           You are reading this instead of nothing because a red run in the Actions tab has no badge
           and sends no notification. A transient failure (exit 2) deliberately does NOT get a pull
-          request, because a watcher that cries whenever GitLab is slow is one nobody reads."
+          request, because a watcher that cries whenever a forge is slow is one nobody reads."
           elif [ "$bumped" = "yes" ]; then
-            title="vendor: RedoxFS has published a newer version (pin raised, do not merge as-is)"
+            title="vendor: a vendored pin has published a newer version (pin raised, do not merge as-is)"
             draft="--draft"
-            git commit -m "vendor: raise the RedoxFS pin, and let vendor-verify say what that costs
+            git commit -m "vendor: raise a vendored pin, and let vendor-verify say what that costs
 
           The pin's version, url and sha256 now name the newest published release. The divergence
           patch is deliberately UNTOUCHED, so script/vendor-verify fails on this branch, and that
@@ -225,21 +212,21 @@ jobs:
           done; the first real bump is what tells us whether it is mechanical."
             body="**Lane:** $branch, opened by a scheduled workflow; $PR_AUTHOR is the author GitHub shows.
 
-          **Upstream has published a newer RedoxFS.** \`vendor/upstream-status.md\` in this diff says
+          **Upstream has published a newer version of a vendored pin.** \`vendor/upstream-status.md\` in this diff says
           which versions, when, and what has landed in upstream git alongside them.
 
           The pin's \`version\`, \`url\` and \`sha256\` are raised and **the divergence patch is
           untouched**, so \`script/supply-chain\` (which runs \`script/vendor-verify\`) will be red
           here. That red is the point, not a defect in the PR: it is the exact list of what stops
-          matching when the tarball changes underneath our five recorded divergences.
+          matching when the tarball changes underneath our recorded divergences.
 
           **Draft on purpose and must not be merged as-is.**
 
           $procedure"
           else
-            title="vendor: RedoxFS upstream has moved since the pin"
+            title="vendor: a vendored pin's upstream has moved since the pin"
             draft=""
-            git commit -m "vendor: record what RedoxFS upstream has done since the pin
+            git commit -m "vendor: record what a vendored pin's upstream has done since the pin
 
           No new release, so nothing to bump; upstream git has moved. This lands the report where a
           reader of vendor/ meets it rather than leaving it in a run log nobody opens, which is the
@@ -248,14 +235,14 @@ jobs:
           Merging this asserts only that we have looked."
             body="**Lane:** $branch, opened by a scheduled workflow; $PR_AUTHOR is the author GitHub shows.
 
-          **RedoxFS upstream git has moved since our pin**, though nothing new has been published to
+          **A vendored pin's upstream git has moved since our pin**, though nothing new has been published to
           crates.io. The diff is \`vendor/upstream-status.md\`: the commit subjects, merge commits
           dropped, and whether upstream has touched any file our divergence patch also touches.
 
           Nothing in the tree changes behaviour. **Merging this asserts only that we have looked**,
           and lands the gap where a reader of \`vendor/\` meets it instead of in a run log.
 
-          Read the subjects rather than the count. A \`fix:\` in the record layer is a different
+          Read the subjects rather than the count. A \`fix:\` in a file we run is a different
           prompt from a dependency bump, and telling those apart is the whole reason this reports
           subjects instead of a number.
 
@@ -280,8 +267,8 @@ jobs:
             gh pr create --head "$branch" --base main --title "$title" --body "$body" $draft
           else
             gh pr edit "$existing" --title "$title" --body "$body"
-            # Draft state has to move BOTH ways: last month's run may have left a mergeable
-            # report PR that this month's pin bump must un-ready.
+            # Draft state has to move BOTH ways: last week's run may have left a mergeable
+            # report PR that this week's pin bump must un-ready.
             if [ -n "$draft" ]; then
               gh pr ready "$existing" --undo || true
             else
@@ -296,9 +283,9 @@ jobs:
             gh pr merge "$branch" --auto --merge || echo "::warning::could not arm the pull request"
           fi
 
-      # **A broken watch stays red, not just the month it broke.** The step above opens a pull
+      # **A broken watch stays red, not just the week it broke.** The step above opens a pull
       # request the first time a 404 appears, because the status file changes. It would then go
-      # quiet: the second month regenerates the same "could not be checked" report, `git diff` is
+      # quiet: the second week regenerates the same "could not be checked" report, `git diff` is
       # empty, and a permanently broken watch would report success forever. That is the exact
       # failure this milestone exists to prevent, one level up, so the run stays red for as long as
       # the watch cannot see upstream.

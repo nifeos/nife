@@ -158,7 +158,7 @@ in [the boot appendix](https://github.com/nifeos/record/blob/main/notes/pipes/th
 
 ## EXAMPLES
 
-At a real prompt, on the RedoxFS fixture. `script/console` is the aarch64 spelling and builds
+At a real prompt, on the ext4 file disk. `script/console` is the aarch64 spelling and builds
 everything it needs (the FS server into the initrd, and the image, because the runner attaches the
 disk only when the file is there). RISC-V has no `xtask` verb for the interactive boot, so it is two
 commands:

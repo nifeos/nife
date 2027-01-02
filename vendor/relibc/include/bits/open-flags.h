@@ -210,7 +210,7 @@
  * nife: added 2026-10-18 (UTC) for ioping (milestone 834), with Linux's generic value. The library
  * keeps the flag on the descriptor and `fcntl(F_SETFL)` may set or clear it, as on Linux. Whether a
  * read skips a cache is the server's doing, not the library's, and the file contract has no way to
- * ask: `redoxfs_server` caches, so the flag there changes nothing (BUGS, `c_library/README.md`).
+ * ask: a file server may cache, so the flag there changes nothing (BUGS, `c_library/README.md`).
  */
 #define O_DIRECT 16384
 #endif

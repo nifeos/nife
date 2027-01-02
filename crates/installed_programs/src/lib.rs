@@ -19,7 +19,7 @@
 //! - A table is read whole into the caller's buffer, about 140 bytes a row.
 //! - A generation holds at most [`GENERATION_MAXIMUM_BYTES`], 64 KiB: about 650 rows with their
 //!   pointers. Past it every reader refuses the table and every writer refuses to write it.
-//! - Nothing makes the `current` write atomic; a torn write on RedoxFS was not checked.
+//! - Nothing makes the `current` write atomic; a torn write was not checked.
 //!
 //! Name: ratified 2026-10-18. Each row is a program, keyed by its
 //! executable's digest, that may run, and vouching goes through the same installer as install and

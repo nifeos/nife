@@ -5,7 +5,7 @@
 # this is a loader by any reading; refused `bootloader`, because it is generic enough to name almost
 # anything in an operating system and says nothing about which firmware speaks to it.
 #
-# WHY IT IS A WORKSPACE MEMBER AND NOT AN EXCLUDED PACKAGE like `fuzz` or `vendor/redoxfs`. Its
+# WHY IT IS A WORKSPACE MEMBER AND NOT AN EXCLUDED PACKAGE like `fuzz`. Its
 # library half is ordinary `no_std` Rust that compiles and tests on the host, so it belongs in the
 # workspace where `script/lint`, `script/fmt` and the host test suite already reach it. Only the
 # BINARY half is target-specific, and `required-features` below is what keeps that out of every

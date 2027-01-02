@@ -1,6 +1,6 @@
 # The fuzz workspace (milestone 42's second leg).
 #
-# **Its own workspace, deliberately**, the same shape as vendor/redoxfs. A fuzz target
+# **Its own workspace, deliberately**. A fuzz target
 # links libFuzzer's `main`, is built with a sanitizer and `-Zbuild-std`, and is not something
 # `cargo build --workspace` should ever try to produce. Keeping it out of the main workspace is what
 # lets `script/test`, `script/lint` and `script/coverage` stay exactly as fast as they were.
@@ -156,6 +156,6 @@ doc = false
 bench = false
 
 # Empty, which makes this directory a workspace root of its own rather than a member of the tree's.
-# The root Cargo.toml excludes it as well, belt and braces, the same as vendor/redoxfs.
+# The root Cargo.toml excludes it as well, belt and braces.
 [workspace]
 

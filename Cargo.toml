@@ -100,13 +100,7 @@ members = [
     "crates/program_coverage",
 ]
 
-# The vendored RedoxFS engine (vendor/redoxfs) is deliberately kept OUT of this workspace: it is its
-# own workspace root (an empty [workspace] in its Cargo.toml) and is excluded here. This is what
-# keeps our `-D warnings` clippy gate and `cargo fmt` off upstream code we do not own. It is checked
-# by script/vendor-verify and built for its bare targets by `cargo xtask test`'s host pass, until it
-# leaves in nifeos/nife#5356. See vendor/README.md.
-#
-# `fuzz` is excluded for a different reason (milestone 42): its targets link libFuzzer's `main`, are
+# `fuzz` is excluded (milestone 42 (supply chain and fuzzing in CI)): its targets link libFuzzer's `main`, are
 # built with a sanitizer and `-Zbuild-std`, and are meaningless to `cargo build`. It is its own
 # workspace root as well, so this entry is belt and braces; it is here so a reader of this list sees
 # every directory in the tree that is a package and is not ours to build in the ordinary way. A
@@ -114,10 +108,7 @@ members = [
 # directory, so they leave with it; each of those is excluded here for the same reason.
 # The ext4 package and its oracle live in `nifeos/ext4`; the crates this workspace still
 # builds from it are pinned as git dependencies in `xtask/Cargo.toml`.
-exclude = [
-    "vendor/redoxfs",
-    "fuzz",
-]
+exclude = ["fuzz"]
 
 # Shared package metadata. Each member opts in with `license.workspace = true`, so the
 # dual license is declared in exactly one place. MIT OR Apache-2.0 is the Rust-ecosystem
@@ -161,9 +152,8 @@ unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)', 'cfg(loom)'] }
 #
 # The line is worth its one row for the two things the edition default does not give. A reader of
 # the lint policy can see the rule, which is the whole reason milestone 68 put lint policy in one
-# place. And a package at an older edition cannot quietly escape it. That is not hypothetical: the
-# fiftieth package in the tree, `vendor/redoxfs`, is edition 2021, and an external crate pulled into
-# the workspace arrives at whatever edition its author chose.
+# place. And a package at an older edition cannot quietly escape it. That is not hypothetical: an
+# external crate pulled into the workspace arrives at whatever edition its author chose.
 #
 # See nifeos/record:notes/unsafe-obligations.md for the survey, and for the three things neither lint can reach.
 unsafe_op_in_unsafe_fn = "warn"

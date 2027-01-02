@@ -274,7 +274,7 @@ fn long_path_refused() {
 }
 
 /// **The `std::fs` transcript** (milestone 27 (Rust `std` on the native ABI) phase two, the FS
-/// half): `File`, `Read`, `read_to_string` and `metadata`, served by the RedoxFS FS server over the
+/// half): `File`, `Read`, `read_to_string` and `metadata`, served by the ext4 FS server over the
 /// §27 contract through the one directory capability this process holds. `motd` is already open:
 /// opening it was the probe that chose this branch.
 ///
@@ -417,7 +417,7 @@ fn fs_demo(mut motd: File) {
 }
 
 /// **The namespace verbs** (milestone 64): `create_dir`, `read_dir`, `rename`, `remove_file`,
-/// `remove_dir`, bound end to end on a real RedoxFS image.
+/// `remove_dir`, bound end to end on a real ext4 image.
 ///
 /// It cleans up before it starts, not after: `NIFE_KEEP_FILE_DISK=1` runs the suite against an image
 /// a previous boot wrote (the cross-boot write case), so it must be idempotent, and the

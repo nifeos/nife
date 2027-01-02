@@ -26,8 +26,8 @@ down, which makes them roadmap items rather than reports.
   That budget is the mechanism, not a bug. A process exhausting a *kernel* resource, or another
   process's, is in scope.
 - Findings in upstream code we vendor, unless our configuration is what makes them exploitable.
-  Send those upstream too; we carry redoxfs at a pinned version ([vendor/README.md](../vendor/README.md)) and would rather
-  the fix land where everyone gets it. Tell us as well, so the pin can move.
+  Send those upstream too; we carry copies of upstream code ([vendor/README.md](../vendor/README.md)) and would rather
+  the fix land where everyone gets it. Tell us as well, so our copy can move.
 - Reports produced by a scanner with no analysis attached. DECISIONS §35 (what a scanner is for
   here) is the standing policy:
   every finding gets a disposition and a dismissal is a written argument. That cuts both ways, and a

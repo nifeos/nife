@@ -374,8 +374,8 @@ FALSIFICATION = re.compile(
 
 # Directories holding `#[kani::proof]` that belong to no workspace package, expressed as path
 # prefixes because that is all a text-only derivation has. `patches/` is our `std` platform layer.
-# `vendor/` (`vendor/redoxfs`, and the `kani-lint-shim` vendored from crate-workflows) is already
-# outside every caller's file set.
+# `vendor/` (the `kani-lint-shim` vendored from crate-workflows) is already outside every caller's
+# file set.
 NOT_A_PACKAGE = ('patches/',)
 
 # Workspace roots apart from the main one whose harnesses `script/verify` proves, each a row of its
