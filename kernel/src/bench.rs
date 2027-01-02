@@ -18,6 +18,10 @@ mod timing;
 use timing::*;
 mod sequence;
 pub use sequence::*;
+#[cfg(all(feature = "round_trip_division", target_arch = "riscv64"))]
+mod division;
+#[cfg(all(feature = "round_trip_division", target_arch = "riscv64"))]
+use division::*;
 mod switch;
 use switch::*;
 mod ipc;

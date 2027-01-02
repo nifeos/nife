@@ -364,7 +364,7 @@ pub(super) fn call_reply_el0() {
 /// the core must have a running `PMCCNTR_EL0`. On riscv64 the kernel's counter must be the `cycle`
 /// CSR itself, which proves firmware lets a lower mode read it. `x86_64`'s TSC is ambient.
 #[cfg(feature = "cycle_counter_grant")]
-fn el0_cycle_counter_refusal() -> Option<&'static str> {
+pub(super) fn el0_cycle_counter_refusal() -> Option<&'static str> {
     if crate::smp::online_cpus().count() != 1 {
         return Some("more than one core online, and the cycle counters are per core");
     }

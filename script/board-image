@@ -12,6 +12,8 @@
 #   script/board-image --tftp --extra-features disk_read_bench   # the read-only NVMe bench boot (163)
 #   NIFE_BENCH_DRIVER_UNDER_TEST=designware_ethernet script/board-image --tftp --extra-features bench_driver_under_test
 #                                             # a driver's first bench run: it counts as bench-proven (§86)
+#   script/board-image --tftp --bench --extra-features round_trip_division
+#                                             # the message round trip divided into cycles (#5611)
 #   script/board-image --card /mnt/nife      # and copy the matched set onto an already-formatted card
 #   script/board-image --tftp                 # a boot script that fetches over the network first (257)
 #   script/board-image --tftp --server 10.0.0.5   # ...from an address you name rather than one read here
