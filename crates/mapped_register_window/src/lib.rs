@@ -9,7 +9,7 @@
 //! nifeos/nife#5564: a register address is a `memory_address_kinds::PhysicalMemoryAddress`, and a
 //! driver reaches registers through a register-window type made from a physical range when it is
 //! mapped.
-//!
+
 //! # Examples
 //!
 //! ```rust
@@ -35,7 +35,7 @@
 //! let upper_half = window.sub_window(8, 8);
 //! assert_eq!(upper_half.read_volatile::<u64>(0), 0x0123_4567_89AB_CDEF);
 //! ```
-//!
+
 //! An access past the end panics instead of touching memory outside the window:
 //!
 //! ```should_panic
@@ -51,7 +51,7 @@
 //! # };
 //! window.read_volatile::<u32>(32); // one past the last valid u32, deliberately
 //! ```
-//!
+
 //! # BUGS
 //!
 //! - Accesses are native-endian. A register whose bytes a device defines in another byte order is
@@ -60,13 +60,15 @@
 //!   read before a payload read, stays the caller's, with whatever barrier that device needs.
 //! - The window carries no arrays and no value wider than 64 bits: [`RegisterValue`] is implemented
 //!   for `u8`, `u16`, `u32` and `u64` only.
-//!
+
 //! Name: provisional, minted 2027-01-02 (UTC) by lane/5564-mmio-register-window; considered
 //! `RegisterWindow` (taken by `driver_process_contract::virtual_io::RegisterWindow`, a page plan and
 //! not an accessor), `IoMem` (Asterinas's name, and `mem` is spelled out in this tree) and
 //! `RegisterBlock` (names the hardware block, not the mapping).
 
 #![cfg_attr(not(test), no_std)]
+
+use memory_address_kinds::{PhysicalMemoryAddress, VirtualCpuAddress};
 
 mod sealed {
     /// The seal: only this crate names it, so only this crate implements [`super::RegisterValue`].
@@ -271,7 +273,7 @@ mod tests {
 
     #[test]
     #[should_panic(expected = "not 4-byte aligned")]
-    fn a_misaligned_access_panics() {
+    fn an_access_at_an_odd_offset_panics() {
         let mut storage = [0u64; 8];
         window(&mut storage).read_volatile::<u32>(2);
     }
