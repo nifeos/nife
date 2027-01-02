@@ -28,4 +28,4 @@ doc_markdown = "warn"
 # The reply statuses and the reject codes each case expects.
 moho_abi = { version = "0.1.0-pre.4", git = "https://github.com/nifeos/moho_abi", tag = "v0.1.0-pre.4" }
 # The reject reasons the refused cases name.
-domain_name_stub_resolver = { version = "0.1.0-pre.4", git = "https://github.com/partsfoundry/domain_name_stub_resolver", tag = "v0.1.0-pre.4" }
+domain_name_stub_resolver = { version = "0.1.0-pre.4", git = "https://github.com/partsfoundry/domain_name_stub_resolver", tag = "v0.1.0" }
