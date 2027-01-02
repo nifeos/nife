@@ -1,0 +1,168 @@
+name: coverage (kernel and services under QEMU)
+
+# Observed failing: 2027-01-02, by script: a temporary uncommitted edit to xtask/src/coverage.rs
+#   adding the line `fn staged_failure( {` (an unclosed delimiter), run as `script/coverage
+#   --kernel`, exited 101 at the cargo build of xtask with the first error line `error: this file
+#   contains an unclosed delimiter`. A real red needs a broken coverage run on a hosted runner, and
+#   the driver's non-zero exit is the arm that turns this job red.
+#
+# **Item 4a of milestone 781 (measure kernel and service coverage under QEMU)**: the scheduled
+# report of `script/coverage --kernel` in the Pacific-night window (about 08:00 to 13:00 UTC). A
+# report and never a gate: it holds no required check, no pull request or merge group runs the
+# job, and only `schedule` and `workflow_dispatch` reach it. The `pull_request` trigger with
+# `types: [closed]` and `paths` on this file is registration only, the pattern of
+# `.github/workflows/kernel-mutants-census.yml`: it fires when a pull request that changes this
+# file closes. It does not register a new file before that: on 2027-01-02 (UTC) a dispatch against
+# this lane's branch was refused with `HTTP 404: workflow coverage-qemu.yml not found on the
+# default branch`.
+#
+# **What the job does.** It runs `script/coverage --kernel` on `ubuntu-26.04-arm` (4 cpus,
+# 16 GiB), which builds the kernel's unit-test image and the whole-system test image and their EL0
+# programs with `-C instrument-coverage` for aarch64, riscv64 and x86_64, boots them under QEMU,
+# merges the profiles, renders the HTML report and lcov file per architecture and runs
+# `helpers/error_paths.py`. This workflow appends each architecture's error-path tables to the run
+# summary and uploads the reports and per-path records as artifacts.
+#
+# **The schedule and the sizing.** Measured on 2027-01-02 (UTC) in a cold run in a fresh worktree,
+# restricted to four cores with `taskset -c 0-3` on an 80-core x86_64 Linux host with 125 GiB of
+# memory: W = 1:09:28 (4168 s) wall time, M = 1,176,772,608 bytes (the largest `anon` plus `shmem`
+# sample), with `memory.peak` 3,713,777,664 bytes including page cache. From W, T = 1.5 * W + 30
+# minutes rounded up to a quarter hour is 135 minutes, the job's `timeout-minutes`, and L = 13:00
+# minus T rounded down is 10:45 UTC, the latest UTC start time a scheduled run may take. No run on
+# the hosted runner is recorded: GitHub refused the dispatch before the first merge, so T and L
+# rest on this one measurement.
+#
+# Four `schedule` entries, `17 0 * * 3`, `17 2 * * 3`, `17 4 * * 3` and `17 6 * * 3`, are each an
+# attempt for the same Wednesday, because GitHub starts this repository's scheduled runs hours
+# late: on 2027-01-02, none of the last 20 scheduled runs of `kernel-mutants-census.yml` or of
+# `toolchain-bump.yml` (both `0 8`) started between 08:00 and 13:00 UTC: 37 of the 40 started after
+# it and 3 before. A wall-clock step skips the coverage run on a `schedule` event unless 08:00 UTC
+# <= now <= 10:45:00 UTC, with a `::warning::` line that says why; a `workflow_dispatch` run is
+# never skipped. A skipped run is green and says so.
+#
+# Name: provisional, minted 2027-01-02 (UTC) by lane/5362-scheduled-coverage-run (the file, the
+# job and the artifact).
+#
+# BUGS: GitHub delays scheduled starts by many hours, so a week can end with no report; a skipped
+#   run is green and `script/cadence-check` counts it as a success; two attempts of one week can
+#   both run; the measurement is from a four-core restriction on an x86_64 host, and no run on the
+#   arm runner has been measured, so `timeout-minutes` may be wrong for it; the three architectures
+#   run in one job, so a failed image fails the report, and what finished is still in the artifacts
+#   and the summary; nothing in this repository reads the uploaded artifacts.
+
+on:
+  schedule:
+    - cron: "17 0 * * 3"
+    - cron: "17 2 * * 3"
+    - cron: "17 4 * * 3"
+    - cron: "17 6 * * 3"
+  workflow_dispatch:
+  pull_request:
+    # Registration, not a run: see the header above and kernel-mutants-census.yml's comment.
+    types: [closed]
+    paths:
+      - .github/workflows/coverage-qemu.yml
+
+permissions:
+  contents: read
+
+# A run worth hours is never cancelled by a newer one. Keyed on the ref, so a dispatch on a branch
+# queues behind its own branch's runs and never behind main's schedule.
+concurrency:
+  group: coverage-qemu-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  coverage:
+    name: coverage (kernel and services under QEMU)
+    if: ${{ github.event_name != 'pull_request' }}
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 135
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        id: checkout_first_1
+        timeout-minutes: 2
+        continue-on-error: true  # outcome: re-raised
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        timeout-minutes: 3
+        if: steps.checkout_first_1.outcome != 'success'
+
+      - name: Install the pinned toolchain
+        run: rustup show active-toolchain || helpers/rustup-retry.sh toolchain install
+
+      - name: Cache QEMU
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ~/.cache/nife-qemu
+          key: qemu-ubuntu-26.04-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.qemu-version') }}
+      - name: Build QEMU if the cache missed
+        run: script/ci-qemu
+      - name: Put it on PATH
+        run: echo "$HOME/.cache/nife-qemu/bin" >> "$GITHUB_PATH"
+
+      - run: script/bootstrap
+        env:
+          NIFE_SKIP_LINT_TOOLS: "1"
+
+      # On a schedule, skip the coverage run unless the wall clock is inside the window: GitHub
+      # starts scheduled runs hours late, and a run started after L cannot finish by 13:00 UTC.
+      - name: Read the wall clock
+        id: window
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" = "schedule" ]; then
+            now="$(date -u +%s)"
+            open="$(date -u -d 'today 08:00' +%s)"
+            close="$(date -u -d 'today 10:45:00' +%s)"
+            if [ "$now" -lt "$open" ] || [ "$now" -gt "$close" ]; then
+              echo "skip=true" >> "$GITHUB_OUTPUT"
+              echo "::warning::the scheduled coverage report runs only between 08:00 and 10:45 UTC; now is $(date -u +%H:%M) UTC, so this attempt is skipped and stays green"
+            else
+              echo "skip=false" >> "$GITHUB_OUTPUT"
+            fi
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Run the coverage report
+        if: steps.window.outputs.skip != 'true'
+        shell: bash
+        run: |
+          set -o pipefail
+          date +%s > "$RUNNER_TEMP/coverage-start"
+          script/coverage --kernel 2>&1 | tee "$RUNNER_TEMP/coverage.txt"
+          echo $(( $(date +%s) - $(cat "$RUNNER_TEMP/coverage-start") )) > "$RUNNER_TEMP/coverage-seconds"
+
+      - name: Report the error paths and the wall time
+        if: always() && steps.window.outputs.skip != 'true'
+        run: |
+          for arch in aarch64 riscv64 x86_64; do
+            if [ -d "target/kernel-coverage/$arch/html" ]; then
+              {
+                echo "### Error paths: $arch"
+                echo
+                python3 helpers/error_paths.py "target/kernel-coverage/$arch/html"
+              } >> "$GITHUB_STEP_SUMMARY"
+              cp target/error-paths/measured.jsonl "target/error-paths/$arch-measured.jsonl"
+            fi
+          done
+          if [ -f "$RUNNER_TEMP/coverage-seconds" ]; then
+            {
+              echo
+              echo "Wall seconds: $(cat "$RUNNER_TEMP/coverage-seconds")"
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload the reports and records
+        if: always() && steps.window.outputs.skip != 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: kernel-coverage-report
+          path: |
+            target/kernel-coverage/*/html
+            target/kernel-coverage/*/lcov.info
+            target/error-paths/*.jsonl
+            ${{ runner.temp }}/coverage.txt
+          if-no-files-found: warn

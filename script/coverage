@@ -14,7 +14,10 @@
 #                                its own programs/<image>/<name>-<id>.profraw profile, merged into
 #                                a report per architecture under target/kernel-coverage/<arch>/
 #                                (milestone 781 (measure kernel and service coverage under
-#                                QEMU)); a report, never a gate, and in no CI job
+#                                QEMU)); a report, never a gate, and in no pull request or
+#                                merge-group job; .github/workflows/coverage-qemu.yml runs it
+#                                on a weekly schedule in the Pacific-night window (08:00 to
+#                                13:00 UTC)
 #
 # `--kernel` is `cargo xtask coverage`: it builds both images and their EL0 programs with
 # `-C instrument-coverage`, boots each bounded, merges the counters the kernel and the programs
