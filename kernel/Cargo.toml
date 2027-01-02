@@ -164,7 +164,7 @@ designware_mobile_storage = { version = "0.1.0-pre.11", git = "https://github.co
 # (`kernel/src/storage_bench_steps.rs`). It left `designware_mobile_storage` for a crate of its own.
 master_boot_record = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/master_boot_record", rev = "9ba485558990df74ba3cc36176e550cc5a921438" }
 device_tree_blob = "0.2.0"
-pci_configuration_space = "0.1.0"
+pci_configuration_space = "0.2.0"
 # The `e1000e` NIC family's register map, descriptors and ring logic (milestone 494 (a driver for the
 # network card a PC actually has)): the kernel resets the device and programs the rings' bases from
 # it. The `Handoff` it gives `net_stack` is `driver_process_contract`'s. Same split as `pci` above.
