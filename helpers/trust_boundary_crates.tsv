@@ -138,6 +138,7 @@ machine_statistics_contract	shared	retired
 machine_statistics_protocol	shared	retired
 manifest_note	userspace	retired
 manual	userspace	retired
+mapped_register_window	kernel	kernel
 mapping_log_listing	host	-
 master_boot_record	shared	retired
 mdns_config	userspace	retired

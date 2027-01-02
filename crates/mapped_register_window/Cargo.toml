@@ -1,0 +1,13 @@
+[package]
+name = "mapped_register_window"
+version = "0.1.0"
+edition = "2024"
+publish = false     # the default; the allowlist lint holds the exception (crates/publish-allowlist.txt)
+license.workspace = true
+description = "A mapped register window: bounds-checked volatile access to a device's registers through a mapped physical range."
+
+[lints]
+workspace = true
+
+[dependencies]
+memory_address_kinds = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/memory_address_kinds", tag = "v0.1.0-pre.1" }

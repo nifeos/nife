@@ -24,6 +24,10 @@ pub mod gicv3;
 #[doc(alias = "ITS")]
 pub mod interrupt_translation_service;
 
+// The kernel's constructor for a mapped register window: a physical range through the direct map,
+// wrapped so a driver reaches registers through the window and not a bare mapped address.
+pub(crate) mod register_window;
+
 // The PL011 UART, aarch64's `virt` console. Used only by the console (via a compile-time alias), so
 // it gates cleanly. RISC-V's `virt` has an NS16550 instead, and so does x86 (at an I/O port rather
 // than a memory address, which is a `RegisterSpace` in that driver rather than a second driver).
