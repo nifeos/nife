@@ -132,7 +132,10 @@ programs instrumented too. It merges the images' and the programs' own
 `programs/<image>/<name>-<id>.profraw` profiles into a report per architecture under
 `target/kernel-coverage/<arch>/`, splitting the x86_64 chunked stream into profiles, and fails
 when fewer program profiles arrive than the kernel counted as live. `coverage` installs its own
-tool rather than leaning on `bootstrap`, so the CI test job compiles no coverage tool.
+tool rather than leaning on `bootstrap`, so the CI test job compiles no coverage tool. The
+scheduled `.github/workflows/coverage-qemu.yml` workflow runs it weekly in the Pacific-night
+window (about 08:00 to 13:00 UTC), as a report and never a gate, and uploads its reports as
+artifacts.
 
 ### Running the agent fleet
 
