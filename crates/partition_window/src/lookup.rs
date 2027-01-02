@@ -77,6 +77,22 @@ pub fn find_data_partition(
     )
 }
 
+/// **Whether the disk's first sectors carry a partition table**: a master boot record (MBR)
+/// signature (`0x55 0xAA` at bytes 510..512) or a guid partition table (GPT) header signature
+/// (`EFI PART` at byte `logical_block_size_bytes`).
+/// `table` is the disk's first sectors as read by the driver; a slice too short for the signature
+/// it would check has no signature there. A corrupt table whose signature is present counts as a
+/// table, so the marked endpoint refuses it rather than serving the whole disk.
+///
+/// Name: provisional, minted 2026-12-30 (UTC) by lane/5453-data-partition-virtio-sd.
+pub fn has_partition_table(table: &[u8], logical_block_size_bytes: usize) -> bool {
+    let has_boot_record_signature = table.get(510..512) == Some([0x55, 0xaa].as_slice());
+    let has_table_header_signature = is_block_size_ok(logical_block_size_bytes)
+        && table.get(logical_block_size_bytes..logical_block_size_bytes + 8)
+            == Some(b"EFI PART".as_slice());
+    has_boot_record_signature || has_table_header_signature
+}
+
 /// The primary table in `table`, or `None` when the size, header or array is not usable.
 fn read_table(table: &[u8], logical_block_size_bytes: usize) -> Option<PartitionTable<'_>> {
     if !is_block_size_ok(logical_block_size_bytes) {

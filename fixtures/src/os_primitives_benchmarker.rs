@@ -4,8 +4,8 @@
 //! userspace, trap included, so this program self-times loops of real `svc` system calls at EL0.
 //! Spawned by the bench boot, it times each primitive with `user_mode_runtime::counter_ticks` (the virtual
 //! counter, EL0-readable since milestone 19e (run a real workload)) and SENDs `[ticks, iters]` on
-//! slot 0, so the icount baseline gates it and `--real` gives its magnitude. Four primitives: context
-//! switch, IPC round trip and spawn, which reclaims each child's region
+//! slot 0, so the icount baseline gates it and `--real` gives its magnitude. Five primitives: context
+//! switch, IPC round trip, the CALL and REPLY round trip, and spawn, which reclaims each child's region
 //! (`MemoryRegion::DESTROY`). The null system call, the pipe throughput and the page map are programs of
 //! their own (`null_system_call`, `sink_producer`, `sink_consumer`, `map_el0`), because a person can type them at the
 //! production shell; they need no peer this program would have to build. See nifeos/record:notes/benchmarks/cross-os-primitives.md.
@@ -27,10 +27,11 @@
 #![no_main]
 
 use user_mode_runtime::{
-    address_space_layout_into, capability_delete, counter_ticks, cycle_reading,
-    destroy_memory_region, exit, map_page_frame, receive, retype_into_kernel_object,
-    retype_into_page_frame, send, split_memory_region, thread_control_block_capability_insert,
-    thread_control_block_configure, thread_control_block_start, yield_now,
+    address_space_layout_into, call, capability_delete, counter_ticks, cycle_reading,
+    destroy_memory_region, exit, map_page_frame, receive, receive_request, reply,
+    retype_into_kernel_object, retype_into_page_frame, send, split_memory_region,
+    thread_control_block_capability_insert, thread_control_block_configure,
+    thread_control_block_start, yield_now,
 };
 
 /// The endpoint the bench boot grants us (slot 0): we SEND `[ticks, iters, 0]` here per primitive.
@@ -43,6 +44,10 @@ const ROLE_CTX_SWITCH: u64 = 2;
 const ROLE_IPC_SERVER: u64 = 3;
 const ROLE_IPC_CLIENT: u64 = 4;
 const ROLE_SPAWN: u64 = 6;
+// The call/reply roles must equal EL_CALL_REPLY_SERVER and EL_CALL_REPLY_CLIENT in
+// kernel/src/bench/el0.rs, as the roles above do.
+const ROLE_CALL_REPLY_SERVER: u64 = 7;
+const ROLE_CALL_REPLY_CLIENT: u64 = 8;
 
 // Spawn-benchmark slots. slot 0 REPORT (the final result home to the bench boot), slot 1 MEMORY_REGION
 // (the spawner's whole budget), slot 2 CHILD_DONE (children SEND here, the spawner receives; it also
@@ -59,6 +64,11 @@ const SRV_REPLY: u64 = 1; // server SENDs the reply here
 const CLI_REQUEST: u64 = 1; // client SENDs the request here (slot 0 is REPORT)
 const CLI_REPLY: u64 = 2; // client receives the reply here
 
+// Call/reply slots. The server holds its endpoint in slot 0; the client holds the report endpoint
+// in slot 0 and the server's endpoint in slot 1.
+const CALL_SERVER_ENDPOINT: u64 = 0; // server receives a CALL here
+const CALL_CLIENT_ENDPOINT: u64 = 1; // client CALLs the server here (slot 0 is REPORT)
+
 /// `x1` for [`ROLE_IPC_CLIENT`] when the bench boot has granted the client the cycle counter: read
 /// it across the timed loop too, and send a second report. Any other value leaves the client as it
 /// always was, so the `ipc_rtt_el0` row is the same code with or without it. It must match
@@ -69,6 +79,11 @@ const IPC_CLIENT_READS_CYCLES: u64 = 1;
 /// its reply: two rendezvous, four `svc`s (two on each side), two context switches. lmbench's
 /// `lat_pipe` shape, over our endpoints.
 const IPC_ITERS: u64 = 5_000;
+
+/// Iterations for the call/reply round-trip loop, the same count as [`IPC_ITERS`], which is the
+/// loop `ipc_rtt_el0` times. One iteration is a `CALL` and the server's `REPLY`: three `svc`s (the
+/// client's `CALL`, the server's `RECEIVE_CAPABILITY` and `REPLY`), two context switches.
+const CALL_REPLY_ITERS: u64 = 5_000;
 
 /// Iterations for the context-switch loop. Each is one `SYSTEM_CALL_YIELD` that hands the CPU to the peer
 /// and gets it back: a round trip of two switches (each an address-space change, since the peer is a
@@ -84,6 +99,8 @@ fn start(role: u64, x1: u64, _x2: u64) -> ! {
         ROLE_IPC_SERVER => ipc_server(),
         ROLE_IPC_CLIENT => ipc_client(x1 == IPC_CLIENT_READS_CYCLES),
         ROLE_SPAWN => spawn_bench(),
+        ROLE_CALL_REPLY_SERVER => call_reply_server(),
+        ROLE_CALL_REPLY_CLIENT => call_reply_client(),
         _ => exit(),
     }
 }
@@ -160,6 +177,37 @@ fn ipc_client(reads_cycles: bool) -> ! {
             0,
         );
     }
+    exit();
+}
+
+/// **The server half of the call/reply round-trip benchmark.** Loops forever: RECEIVE a `CALL`,
+/// then REPLY through the one-shot Reply capability it delivered. It BLOCKS on the receive when
+/// idle, as [`ipc_server`] does, so it can loop unbounded and still park cleanly once the client is
+/// done; the bench boot halts and reaps it.
+fn call_reply_server() -> ! {
+    loop {
+        let request = receive_request(CALL_SERVER_ENDPOINT);
+        let Some(to) = request.delivered.into_reply() else {
+            exit();
+        };
+        reply(to, request.w0, 0);
+    }
+}
+
+/// **Call/reply round-trip latency, measured from EL0.** Each iteration is one `CALL` and the
+/// server's `REPLY`: three `svc`s, two context switches. Self-timed; the bench boot spawns the
+/// server first so a call always meets a waiting receiver.
+fn call_reply_client() -> ! {
+    // Warm up: pay the first rendezvous and any cold paths outside the timed loop.
+    for _ in 0..64 {
+        call(CALL_CLIENT_ENDPOINT, 1, 0);
+    }
+    let start = counter_ticks();
+    for _ in 0..CALL_REPLY_ITERS {
+        call(CALL_CLIENT_ENDPOINT, 1, 0);
+    }
+    let ticks = counter_ticks().wrapping_sub(start);
+    send(REPORT, ticks, CALL_REPLY_ITERS, 0);
     exit();
 }
 

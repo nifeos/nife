@@ -558,3 +558,27 @@ pub(super) fn drop_revoked_outgoing_capability(
         rendezvous.sender_no_longer_needs_slot(me);
     }
 }
+
+/// Whether the running thread's table has a free slot at or above `floor`, without filing
+/// anything: [`grant_from`]'s precondition, asked before a retype makes the object it would file.
+///
+/// Takes the running thread's own table lock and releases it before it answers, so the answer can
+/// be stale by the time [`grant_from`] runs. Not called in interrupt context.
+///
+/// Name: provisional.
+pub(crate) fn has_free_slot_from(floor: u64) -> bool {
+    const _: () = assert!(crate::capability_object::CAPABILITY_TABLE_SLOTS <= u64::BITS as usize);
+    let Some(t) = current_capabilities() else {
+        return false;
+    };
+    if floor >= crate::capability_object::CAPABILITY_TABLE_SLOTS as u64 {
+        return false;
+    }
+    let mut occupied = 0u64;
+    for (key, _) in t.iter() {
+        occupied |= 1 << crate::capability_object::slot_index(key);
+    }
+    let mask = (u64::MAX << floor)
+        & (u64::MAX >> (u64::BITS as usize - crate::capability_object::CAPABILITY_TABLE_SLOTS));
+    mask & !occupied != 0
+}

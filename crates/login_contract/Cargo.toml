@@ -8,6 +8,16 @@ license.workspace = true
 [lints]
 workspace = true
 
+[features]
+# **Gives the durable timetable's jobs two instrumented instances.** Only `cargo xtask coverage`
+# enables it. Feature name provisional.
+coverage = []
+
 [dependencies]
 credential_contract = { version = "0.1.0", path = "../credential_contract" }
 moho_abi = { version = "0.1.0-pre.4", git = "https://github.com/nifeos/moho_abi", tag = "v0.1.0-pre.4" }
+
+# A dev-dependency on itself with the feature on, so cargo-mutants' own test build compiles it
+# (`script/lint`, "mutation compiles every feature of the crates it scores").
+[dev-dependencies]
+login_contract = { version = "0.1.0", path = ".", features = ["coverage"] }

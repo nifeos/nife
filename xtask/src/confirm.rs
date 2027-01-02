@@ -11,9 +11,12 @@
 //! | | *the host writes an upgrade into slot 1 and marks it on trial, above slot 0, with one try* |
 //! | 2 | the machine picks slot 1, spends its one try, **comes up**, and says so on the disk |
 //! | 3 | the machine picks slot 1 again, on a slot with no tries left |
+//! | 4 | `update-boot` only: the host stages the upgrade again and flips one byte of its kernel member; the machine refuses the digest, marks slot 1 unreadable, and boots slot 0 |
+//! | 5 | `update-boot` only: the host stages the upgrade again, then damages both slot headers; the machine refuses both and boots the image in this file |
 //!
-//! The upgrade is a copy of the working image, staged as `rollback` stages it. `cargo xtask
-//! update-boot` runs the same boots with the composed image's file in slot 1 instead
+//! The upgrade is a version 1 copy of the working image, staged as `rollback` stages it, or a
+//! version 2 slot's kernel, archive and system manifest. `cargo xtask update-boot` runs the same
+//! boots with the composed kernel, archive and system manifest in slot 1, and adds boots 4 and 5
 //! ([`Upgrade`]).
 
 //! # What it asserts
@@ -43,8 +46,11 @@ use globally_unique_id_partition_table::PartitionTable;
 
 use crate::install;
 use crate::rollback::{
-    LBA, PRIMARY_BYTES, TRIAL_PRIORITY, read_table, slot_states, stage_an_upgrade,
+    LBA, PRIMARY_BYTES, TRIAL_PRIORITY, UpgradeImage, read_table, slot_states, stage_an_upgrade,
 };
+
+/// A boot slot's partition type, from the binary interface's value.
+const MOHO_BOOT: uuid::Uuid = uuid::Uuid::from_u128(moho_abi::partition_type::MOHO_BOOT);
 
 /// What boot 2's transcript must contain: the chooser's two lines, the confirmation, and a shell
 /// that read a file off the installed disk.
@@ -88,11 +94,15 @@ fn at_the_prompt(catalog_lines: &[String]) -> Vec<(&str, &str)> {
     ]
 }
 
-/// **What differs between the gates that confirm an upgrade**: the file staged into slot 1, and what boot 2 must show about the image that file carries.
+/// **What differs between the gates that confirm an upgrade**: the image staged into slot 1, what
+/// boot 2 must show about it, and whether the extra update-boot boots run.
 pub(crate) struct Upgrade {
-    /// Where the install happens and the upgrade is staged from, relative to nothing: the file as
-    /// it is on the host. `None` stages the install's own file, a copy of the working image.
-    pub(crate) boot_file: Option<std::path::PathBuf>,
+    /// The version 1 file or version 2 slot files staged into slot 1. `None` stages the install's
+    /// own file, a copy of the working image.
+    pub(crate) image: Option<UpgradeImage>,
+    /// Run boots 4 and 5: the member digest refusal, then both slot headers damaged, asserting
+    /// the fallback and unchanged attribute words.
+    pub(crate) both_refused_boot: bool,
     /// `jig list`'s lines that boot 2 must print, in catalog order. Empty asks nothing of the
     /// catalog and types nothing at `jig`.
     pub(crate) catalog_lines: Vec<String>,
@@ -106,17 +116,22 @@ pub(crate) struct Upgrade {
 pub(crate) fn confirm_boot() -> bool {
     confirm_an_upgrade("confirm-boot", || {
         Some(Upgrade {
-            boot_file: None,
+            image: None,
+            both_refused_boot: false,
             catalog_lines: Vec::new(),
             not_in_catalog: Vec::new(),
         })
     })
 }
 
-/// **The three boots**, for whatever `upgrade` says to stage into slot 1, named `gate` in its
-/// messages. `upgrade` runs after the install image is built and has installed itself, because
-/// what it compares against is built by then. `cargo xtask update-boot` is this with the composed
-/// image's boot file and its catalog.
+/// **The boots**, for whatever `upgrade` says to stage into slot 1, named `gate` in its messages.
+/// Every call runs boot 1 (the stick installs itself), boot 2 (slot 1 on trial comes up and
+/// confirms) and boot 3 (slot 1 chosen with no tries left); a gate that sets `both_refused_boot`
+/// adds boot 4 (a member digest mismatch leaves slot 1 unreadable and boots slot 0) and boot 5
+/// (both slot headers damaged, the image in this file boots, and the attribute words stay).
+/// `upgrade` runs after the install image is built and has installed itself, because what it
+/// compares against is built by then. `cargo xtask update-boot` is this with the composed kernel,
+/// archive and system manifest staged as a version 2 slot and its catalog.
 pub(crate) fn confirm_an_upgrade(gate: &str, upgrade: impl FnOnce() -> Option<Upgrade>) -> bool {
     if !install::prepare() {
         return false;
@@ -129,16 +144,16 @@ pub(crate) fn confirm_an_upgrade(gate: &str, upgrade: impl FnOnce() -> Option<Up
     };
 
     let disk = install::install_disk_path();
-    let boot_file = upgrade
-        .boot_file
-        .clone()
-        .unwrap_or_else(|| install::install_esp_dir().join("EFI/BOOT/BOOTX64.EFI"));
-    if !stage_an_upgrade(&disk, &boot_file) {
+    let image = upgrade.image.clone().unwrap_or_else(|| {
+        UpgradeImage::VersionOne(install::install_esp_dir().join("EFI/BOOT/BOOTX64.EFI"))
+    });
+    if !stage_an_upgrade(&disk, &image) {
         return false;
     }
+    let total = if upgrade.both_refused_boot { 5 } else { 3 };
 
     eprintln!();
-    eprintln!("--- boot 2 of 3: the machine tries the upgrade, and the upgrade comes up ---");
+    eprintln!("--- boot 2 of {total}: the machine tries the upgrade, and the upgrade comes up ---");
     let sends = at_the_prompt(&upgrade.catalog_lines);
     let Some(trial) = install::boot(&install::empty_esp_dir(), true, &sends, "1 8 49", 300) else {
         eprintln!("{gate}: boot 2 never reached a prompt, so nothing was tested");
@@ -173,7 +188,7 @@ pub(crate) fn confirm_an_upgrade(gate: &str, upgrade: impl FnOnce() -> Option<Up
     }
 
     eprintln!();
-    eprintln!("--- boot 3 of 3: the upgrade has no tries left, and is chosen anyway ---");
+    eprintln!("--- boot 3 of {total}: the upgrade has no tries left, and is chosen anyway ---");
     let Some(kept) = install::boot(
         &install::empty_esp_dir(),
         true,
@@ -198,8 +213,189 @@ pub(crate) fn confirm_an_upgrade(gate: &str, upgrade: impl FnOnce() -> Option<Up
     }
 
     ok &= the_disk_agrees(gate, &disk);
+    if upgrade.both_refused_boot {
+        ok &= the_digest_refusal_boot(gate, &disk, &image, total);
+        if !stage_an_upgrade(&disk, &image) {
+            return false;
+        }
+        ok &= the_both_refused_boot(gate, &disk, total);
+    }
     if ok {
         eprintln!("{gate}: PASS");
+    }
+    ok
+}
+
+/// **Each boot slot's first logical block address and raw attribute word**, in table order.
+fn slot_attributes(gate: &str, disk: &std::path::Path) -> Option<Vec<(u64, u64)>> {
+    let mut head = [0u8; PRIMARY_BYTES];
+    if !read_table(disk, &mut head) {
+        return None;
+    }
+    let Ok(table) = PartitionTable::parse(
+        &head[LBA as usize..2 * LBA as usize],
+        &head[2 * LBA as usize..],
+    ) else {
+        eprintln!("{gate}: the disk's table no longer parses");
+        return None;
+    };
+    let slots: Vec<(u64, u64)> = table
+        .partitions()
+        .filter(|(_, p)| p.type_guid == MOHO_BOOT)
+        .map(|(_, p)| (p.first_logical_block_address, p.attributes))
+        .collect();
+    if slots.len() != 2 {
+        eprintln!("{gate}: expected two boot slots, found {}", slots.len());
+        return None;
+    }
+    Some(slots)
+}
+
+/// Flip one byte of the disk at byte offset `at`.
+fn flip_disk_byte(gate: &str, disk: &std::path::Path, at: u64) -> bool {
+    use std::io::{Read, Seek, SeekFrom, Write};
+
+    let Ok(mut file) = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(disk)
+    else {
+        eprintln!("{gate}: could not open {} to flip a byte", disk.display());
+        return false;
+    };
+    let mut byte = [0u8; 1];
+    let flipped: std::io::Result<()> = (|| {
+        file.seek(SeekFrom::Start(at))?;
+        file.read_exact(&mut byte)?;
+        byte[0] ^= 0x01;
+        file.seek(SeekFrom::Start(at))?;
+        file.write_all(&byte)?;
+        file.flush()
+    })();
+    if let Err(e) = flipped {
+        eprintln!("{gate}: could not flip a disk byte: {e}");
+        return false;
+    }
+    true
+}
+
+/// **The digest refusal boot** (update-boot's boot 4): stage the upgrade again, flip one byte of
+/// slot 1's kernel member, boot, and assert slot 1 is refused as unreadable and slot 0 boots.
+fn the_digest_refusal_boot(
+    gate: &str,
+    disk: &std::path::Path,
+    image: &UpgradeImage,
+    total: u32,
+) -> bool {
+    if !stage_an_upgrade(disk, image) {
+        return false;
+    }
+    let Some(slots) = slot_attributes(gate, disk) else {
+        return false;
+    };
+    let at = slots[1].0 * LBA + boot_slot::SLOT_IMAGE_OFFSET;
+    if !flip_disk_byte(gate, disk, at) {
+        return false;
+    }
+
+    eprintln!();
+    eprintln!("--- boot 4 of {total}: slot 1's kernel digest is wrong, so slot 0 boots ---");
+    let Some(transcript) = install::boot(
+        &install::empty_esp_dir(),
+        true,
+        &the_prompt_answers(),
+        "1 8 49",
+        300,
+    ) else {
+        eprintln!("{gate}: boot 4 never reached a prompt");
+        return false;
+    };
+    let mut ok = true;
+    for wanted in [
+        "uefi_loader: boot slot 1: member digest mismatch",
+        "uefi_loader: starting boot slot 0",
+        install::SHELL_UP.as_str(),
+        "1 8 49",
+    ] {
+        if !transcript.contains(wanted) {
+            eprintln!("{gate}: boot 4's transcript is missing {wanted:?}");
+            ok = false;
+        }
+    }
+    let mut head = [0u8; PRIMARY_BYTES];
+    if !read_table(disk, &mut head) {
+        return false;
+    }
+    let Ok(table) = PartitionTable::parse(
+        &head[LBA as usize..2 * LBA as usize],
+        &head[2 * LBA as usize..],
+    ) else {
+        eprintln!("{gate}: the disk's table no longer parses after boot 4");
+        return false;
+    };
+    let states = slot_states(&table);
+    let [_, one] = states[..] else {
+        eprintln!("{gate}: the disk no longer has two boot slots after boot 4");
+        return false;
+    };
+    if one.priority != 0 {
+        eprintln!(
+            "{gate}: slot 1 should be priority 0 after a digest mismatch, found {}",
+            one.priority
+        );
+        ok = false;
+    }
+    ok
+}
+
+/// **The both-refused boot** (update-boot's boot 5): both slot headers damaged on the disk, so the
+/// chooser refuses both with no write and boots the image in this file, and the slots' attribute
+/// words are unchanged.
+fn the_both_refused_boot(gate: &str, disk: &std::path::Path, total: u32) -> bool {
+    let Some(before) = slot_attributes(gate, disk) else {
+        return false;
+    };
+    for &(first_logical_block_address, _) in &before {
+        if !flip_disk_byte(gate, disk, first_logical_block_address * LBA) {
+            return false;
+        }
+    }
+
+    eprintln!();
+    eprintln!(
+        "--- boot 5 of {total}: both slot headers are damaged, and the image in this file boots ---"
+    );
+    let Some(transcript) = install::boot(
+        &install::empty_esp_dir(),
+        true,
+        &the_prompt_answers(),
+        "1 8 49",
+        300,
+    ) else {
+        eprintln!("{gate}: boot 5 never reached a prompt");
+        return false;
+    };
+    let mut ok = true;
+    for wanted in [
+        "uefi_loader: boot slot 0: no slot header",
+        "uefi_loader: boot slot 1: no slot header",
+        "using the image in this file",
+        install::SHELL_UP.as_str(),
+        "1 8 49",
+    ] {
+        if !transcript.contains(wanted) {
+            eprintln!("{gate}: boot 5's transcript is missing {wanted:?}");
+            ok = false;
+        }
+    }
+    let Some(after) = slot_attributes(gate, disk) else {
+        return false;
+    };
+    if after != before {
+        eprintln!(
+            "{gate}: a refused slot wrote to the partition table: {before:?} became {after:?}"
+        );
+        ok = false;
     }
     ok
 }

@@ -428,6 +428,16 @@ case "${NIFE_AIA:-0}" in
         ;;
 esac
 
+# **EL0 semihosting only under coverage** (milestone 781 (measure kernel and service coverage under QEMU), part 3). Without it riscv64 gets no
+# semihosting flag, so OpenSBI's generic platform does not take semihosting as its console on an
+# ordinary boot. A coverage boot also lets an EL0 program open host files and run host commands
+# with QEMU's privileges, so `userspace=on` is limited to `NIFE_COVERAGE_PROFILE`.
+SEMIHOSTING=""
+if [ -n "${NIFE_COVERAGE_PROFILE:-}" ]; then
+    SEMIHOSTING="-semihosting-config enable=on,target=native,userspace=on"
+fi
+
+# shellcheck disable=SC2086  # $SEMIHOSTING, $IOMMU, $INITIAL_RAMDISK, $MMIO_MODERN, $DISK, $NET, $GPU, $SCREEN, $KBD, $USBKBD, $RNG, $NVME and $MON are deliberately word-split or empty
 exec qemu-system-riscv64 \
     -machine "$MACHINE" \
     -cpu "$CPU" \
@@ -436,6 +446,7 @@ exec qemu-system-riscv64 \
     -bios default \
     -display none \
     -serial stdio \
+    $SEMIHOSTING \
     -kernel "$ELF" \
     $IOMMU \
     $INITIAL_RAMDISK \

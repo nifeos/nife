@@ -7,9 +7,10 @@ Expected to fail: the harness's `assert_eq!(find_file(&directory, name), whole.t
 on an entry whose field opens with the name and has a nonzero byte after it.
 
 diff --git a/src/block_driver_roles.rs b/src/block_driver_roles.rs
+index 954beb26c1..d9a627ab40 100644
 --- a/src/block_driver_roles.rs
 +++ b/src/block_driver_roles.rs
-@@ -995,8 +995,8 @@ fn find_file(directory: &[u8], name: &[u8]) -> Option<u32> {
+@@ -999,8 +999,8 @@ fn find_file(directory: &[u8], name: &[u8]) -> Option<u32> {
          let field = &entry[..nifefs::MAXIMUM_NAME_BYTES];
          // The name must end here, so "motd" does not match "motdx": either the next byte is NUL
          // padding, or the name used every byte of the field and there is no padding to check.
