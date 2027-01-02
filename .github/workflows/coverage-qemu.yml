@@ -10,10 +10,11 @@ name: coverage (kernel and services under QEMU)
 # report of `script/coverage --kernel` in the Pacific-night window (about 08:00 to 13:00 UTC). A
 # report and never a gate: it holds no required check, no pull request or merge group runs the
 # job, and only `schedule` and `workflow_dispatch` reach it. The `pull_request` trigger with
-# `types: [closed]` and `paths` on this file is registration only, for the reason
-# `.github/workflows/kernel-mutants-census.yml` gives: GitHub registers a workflow that carries no
-# `pull_request` trigger only from the default branch, so before this file's first merge a
-# dispatch against a lane's branch copy is refused with a 404.
+# `types: [closed]` and `paths` on this file is registration only, the pattern of
+# `.github/workflows/kernel-mutants-census.yml`: it fires when a pull request that changes this
+# file closes. It does not register a new file before that: on 2027-01-02 (UTC) a dispatch against
+# this lane's branch was refused with `HTTP 404: workflow coverage-qemu.yml not found on the
+# default branch`.
 #
 # **What the job does.** It runs `script/coverage --kernel` on `ubuntu-26.04-arm` (4 cpus,
 # 16 GiB), which builds the kernel's unit-test image and the whole-system test image and their EL0
@@ -27,26 +28,27 @@ name: coverage (kernel and services under QEMU)
 # memory: W = 1:09:28 (4168 s) wall time, M = 1,176,772,608 bytes (the largest `anon` plus `shmem`
 # sample), with `memory.peak` 3,713,777,664 bytes including page cache. From W, T = 1.5 * W + 30
 # minutes rounded up to a quarter hour is 135 minutes, the job's `timeout-minutes`, and L = 13:00
-# minus T rounded down is 10:45 UTC, the latest UTC start time a scheduled run may take. No hosted
-# run is recorded yet; the dispatch that records it replaces this sentence.
+# minus T rounded down is 10:45 UTC, the latest UTC start time a scheduled run may take. No run on
+# the hosted runner is recorded: GitHub refused the dispatch before the first merge, so T and L
+# rest on this one measurement.
 #
 # Four `schedule` entries, `17 0 * * 3`, `17 2 * * 3`, `17 4 * * 3` and `17 6 * * 3`, are each an
 # attempt for the same Wednesday, because GitHub starts this repository's scheduled runs hours
-# late: of the last 40 scheduled runs of `kernel-mutants-census.yml` and `toolchain-bump.yml`, one
-# started between 08:00 and 13:00 UTC, the last ten between 14:31 and 18:16, and three before
-# 08:00. A wall-clock step skips the coverage run on a `schedule` event unless 08:00 UTC <= now <=
-# 10:45:00 UTC, with a `::warning::` line that says why; a `workflow_dispatch` run is never
-# skipped. A skipped run is green and says so.
+# late: on 2027-01-02, none of the last 20 scheduled runs of `kernel-mutants-census.yml` or of
+# `toolchain-bump.yml` (both `0 8`) started between 08:00 and 13:00 UTC: 37 of the 40 started after
+# it and 3 before. A wall-clock step skips the coverage run on a `schedule` event unless 08:00 UTC
+# <= now <= 10:45:00 UTC, with a `::warning::` line that says why; a `workflow_dispatch` run is
+# never skipped. A skipped run is green and says so.
 #
 # Name: provisional, minted 2027-01-02 (UTC) by lane/5362-scheduled-coverage-run (the file, the
 # job and the artifact).
 #
 # BUGS: GitHub delays scheduled starts by many hours, so a week can end with no report; a skipped
 #   run is green and `script/cadence-check` counts it as a success; two attempts of one week can
-#   both run; the measurement is from a four-core restriction on an x86_64 host, so the dispatched
-#   run's wall time is the arm runner's number; the three architectures run in one job, so a
-#   failed image fails the report, and what finished is still in the artifacts and the summary;
-#   nothing in this repository reads the uploaded artifacts.
+#   both run; the measurement is from a four-core restriction on an x86_64 host, and no run on the
+#   arm runner has been measured, so `timeout-minutes` may be wrong for it; the three architectures
+#   run in one job, so a failed image fails the report, and what finished is still in the artifacts
+#   and the summary; nothing in this repository reads the uploaded artifacts.
 
 on:
   schedule:
