@@ -10,9 +10,10 @@ count still names. The driver would panic on a block it read from the device rat
 the file missing.
 
 diff --git a/src/block_driver_roles.rs b/src/block_driver_roles.rs
+index 954beb26c1..1f509f7d04 100644
 --- a/src/block_driver_roles.rs
 +++ b/src/block_driver_roles.rs
-@@ -991,7 +991,7 @@ fn find_file(directory: &[u8], name: &[u8]) -> Option<u32> {
+@@ -995,7 +995,7 @@ fn find_file(directory: &[u8], name: &[u8]) -> Option<u32> {
      let count = u32::from_le_bytes(directory.get(8..12)?.try_into().ok()?) as usize;
      (0..count.min(nifefs::ENTRIES_IN_FIRST_BLOCK)).find_map(|i| {
          let at = nifefs::HEADER_BYTES + i * nifefs::ENTRY_BYTES;

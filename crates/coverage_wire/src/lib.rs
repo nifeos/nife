@@ -127,6 +127,85 @@ pub fn program_name_from_profile(file_name: &str) -> Option<&str> {
     Some(name)
 }
 
+/// The x86_64 debug console port the guest writes its framed profile stream to, which
+/// `helpers/qemu-runner-x86_64.sh` attaches as `isa-debugcon,iobase=0xe9` under coverage. The
+/// guest writer is `kernel/src/arch/x86_64/semihosting.rs`.
+///
+/// Name: provisional, minted 2026-12-30 (UTC) by lane/5361-riscv64-x86_64-coverage.
+pub const X86_64_COVERAGE_PORT: u16 = 0xe9;
+
+/// The longest record name a framed profile stream may carry, in bytes.
+///
+/// Name: provisional, minted 2026-12-30 (UTC) by lane/5361-riscv64-x86_64-coverage.
+pub const MAXIMUM_RECORD_NAME: usize = 128;
+
+/// Whether `name` is a file name a record may carry: nonempty, at most [`MAXIMUM_RECORD_NAME`] bytes,
+/// no `/` or NUL, and neither `.` nor `..`.
+fn record_name_is_valid(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= MAXIMUM_RECORD_NAME
+        && !name.contains(['/', '\0'])
+        && name != "."
+        && name != ".."
+}
+
+/// Write `name`'s record header into `buffer` and return its bytes: the name's length as a `u32`
+/// little-endian, then the name. `None` for a name [`record_name_is_valid`] refuses.
+///
+/// Name: provisional, minted 2026-12-30 (UTC) by lane/5361-riscv64-x86_64-coverage.
+pub fn encode_record_header<'a>(name: &str, buffer: &'a mut [u8; 132]) -> Option<&'a [u8]> {
+    if !record_name_is_valid(name) {
+        return None;
+    }
+    buffer[..4].copy_from_slice(&(name.len() as u32).to_le_bytes());
+    buffer[4..4 + name.len()].copy_from_slice(name.as_bytes());
+    Some(&buffer[..4 + name.len()])
+}
+
+/// The four-byte header of a chunk of `length` bytes: `length` as a `u32` little-endian. `None`
+/// for zero (the terminator is written by the caller) or a length above `u32::MAX`.
+///
+/// Name: provisional, minted 2026-12-30 (UTC) by lane/5361-riscv64-x86_64-coverage.
+pub fn chunk_header(length: usize) -> Option<[u8; 4]> {
+    if length == 0 {
+        return None;
+    }
+    u32::try_from(length).ok().map(u32::to_le_bytes)
+}
+
+/// Read a record header from the start of `stream`, returning the name and the bytes after it.
+/// `None` for a truncated or over-long header, a zero length, invalid UTF-8, or a name
+/// [`record_name_is_valid`] refuses.
+///
+/// Name: provisional, minted 2026-12-30 (UTC) by lane/5361-riscv64-x86_64-coverage.
+pub fn decode_record_header(stream: &[u8]) -> Option<(&str, &[u8])> {
+    let length = u32::from_le_bytes(stream.get(..4)?.try_into().ok()?) as usize;
+    if length == 0 || length > MAXIMUM_RECORD_NAME || stream.len() < 4 + length {
+        return None;
+    }
+    let name = core::str::from_utf8(&stream[4..4 + length]).ok()?;
+    if !record_name_is_valid(name) {
+        return None;
+    }
+    Some((name, &stream[4 + length..]))
+}
+
+/// Read one chunk from the start of `stream`, returning its bytes and the rest of the stream. A
+/// zero-length chunk is the record terminator: it returns an empty slice and the stream after
+/// its four bytes. `None` for a stream too short to hold a header or the chunk it names.
+///
+/// Name: provisional, minted 2026-12-30 (UTC) by lane/5361-riscv64-x86_64-coverage.
+pub fn decode_chunk(stream: &[u8]) -> Option<(&[u8], &[u8])> {
+    let length = u32::from_le_bytes(stream.get(..4)?.try_into().ok()?) as usize;
+    if length == 0 {
+        return Some((&[], &stream[4..]));
+    }
+    if stream.len() < 4 + length {
+        return None;
+    }
+    Some((&stream[4..4 + length], &stream[4 + length..]))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -202,5 +281,84 @@ mod tests {
         assert_eq!(program_name_from_profile("clock-12x.profraw"), None);
         assert_eq!(program_name_from_profile("clock-12.bin"), None);
         assert_eq!(program_name_from_profile("clock-.profraw"), None);
+    }
+
+    #[test]
+    fn record_header_and_chunk_round_trip() {
+        let mut buffer = [0u8; 132];
+        let name = "kernel-unit.profraw";
+        let header = encode_record_header(name, &mut buffer).unwrap();
+        assert_eq!(&header[..4], &(name.len() as u32).to_le_bytes());
+        let mut stream = header.to_vec();
+        stream.extend_from_slice(&chunk_header(5).unwrap());
+        stream.extend_from_slice(b"hello");
+        stream.extend_from_slice(&[0, 0, 0, 0]);
+        let (name, rest) = decode_record_header(&stream).unwrap();
+        assert_eq!(name, "kernel-unit.profraw");
+        let (chunk, rest) = decode_chunk(rest).unwrap();
+        assert_eq!(chunk, b"hello");
+        let (terminator, rest) = decode_chunk(rest).unwrap();
+        assert!(terminator.is_empty());
+        assert!(rest.is_empty());
+    }
+
+    #[test]
+    fn record_header_refuses_invalid_names() {
+        let mut buffer = [0u8; 132];
+        assert_eq!(encode_record_header("", &mut buffer), None);
+        let long = "a".repeat(MAXIMUM_RECORD_NAME + 1);
+        assert_eq!(encode_record_header(&long, &mut buffer), None);
+        for name in ["a/b", "a\0b", ".", ".."] {
+            assert_eq!(encode_record_header(name, &mut buffer), None);
+        }
+        let mut stream = [0u8; 132];
+        for name in ["", "a/b", "a\0b", ".", ".."] {
+            stream[..4].copy_from_slice(&(name.len() as u32).to_le_bytes());
+            stream[4..4 + name.len()].copy_from_slice(name.as_bytes());
+            assert_eq!(decode_record_header(&stream[..4 + name.len()]), None);
+        }
+        stream[..4].copy_from_slice(&(MAXIMUM_RECORD_NAME as u32 + 1).to_le_bytes());
+        assert_eq!(decode_record_header(&stream), None);
+    }
+
+    #[test]
+    fn chunk_header_refuses_zero_length() {
+        assert_eq!(chunk_header(0), None);
+        assert_eq!(chunk_header(5), Some(5u32.to_le_bytes()));
+        assert_eq!(chunk_header(usize::MAX), None);
+    }
+
+    #[test]
+    fn decode_refuses_truncated_headers_and_chunks() {
+        assert_eq!(decode_record_header(&[1, 0, 0]), None);
+        assert_eq!(decode_record_header(&[5, 0, 0, 0, b'a']), None);
+        assert_eq!(decode_chunk(&[1, 0, 0]), None);
+        assert_eq!(decode_chunk(&[5, 0, 0, 0, b'a']), None);
+    }
+
+    #[test]
+    fn decode_accepts_a_maximum_name_and_a_stream_that_ends_at_its_length() {
+        let mut buffer = [0u8; 132];
+        let name = "a".repeat(MAXIMUM_RECORD_NAME);
+        let header = encode_record_header(&name, &mut buffer).unwrap();
+        assert_eq!(header.len(), 4 + MAXIMUM_RECORD_NAME);
+        assert_eq!(decode_record_header(header), Some((name.as_str(), &[][..])));
+
+        let mut chunk = [0u8; 7];
+        chunk[..4].copy_from_slice(&3u32.to_le_bytes());
+        chunk[4..].copy_from_slice(b"abc");
+        assert_eq!(decode_chunk(&chunk), Some((&b"abc"[..], &[][..])));
+    }
+
+    #[test]
+    fn decode_chunk_terminator_is_empty() {
+        let (chunk, rest) = decode_chunk(&[0, 0, 0, 0, 7, 8]).unwrap();
+        assert!(chunk.is_empty());
+        assert_eq!(rest, &[7, 8]);
+    }
+
+    #[test]
+    fn x86_64_coverage_port_is_the_debug_console() {
+        assert_eq!(X86_64_COVERAGE_PORT, 0xe9);
     }
 }

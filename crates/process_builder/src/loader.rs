@@ -59,8 +59,9 @@ pub fn build_child(
 }
 
 /// The `CONFIGURE` that ends [`build_child`] and [`finish_child`]: as a process when the endowment
-/// places the child's own process, plainly otherwise. On `Err` the TCB and the address space are
-/// deleted, since `CONFIGURE` consumes the address space only when it succeeds.
+/// places the child's own process, plainly otherwise. [`configure_child`] consumes the address
+/// space through `CONFIGURE` when it succeeds; the process path deletes the space after the join.
+/// On `Err` the TCB and the address space are deleted.
 fn configure(
     build_memory_region: u64,
     child: Child,
@@ -229,9 +230,10 @@ pub fn fill_child_page(
 /// Name: provisional, minted 2026-12-09 (UTC) by lane/spawn-image-ceiling.
 /// **Finish a child whose segments a caller laid with [`fill_child_page`]**: everything
 /// [`build_child`] does after the segments (the stack, the startup page, the blobs, the maps, the
-/// TCB and its endowment) and then the `CONFIGURE` at `entry`. On success `address_space` is consumed, as
-/// [`configure_child`] consumes it; on `Err` it is deleted here, with everything else this call
-/// made, and the memory is the caller's, given back by destroying `build_memory_region`.
+/// TCB and its endowment) and then the `CONFIGURE` at `entry`. On success `address_space` is
+/// consumed, as [`configure_child`] consumes it, or deleted after the join when the child is a
+/// process; on `Err` it is deleted here, with everything else this call made, and the memory is
+/// the caller's, given back by destroying `build_memory_region`.
 ///
 /// # Errors
 ///
@@ -401,8 +403,9 @@ fn endow_child(tcb: u64, endow: &ChildEndowment, aspace: u64) -> Result<(), ()> 
 }
 
 /// **[`configure_child`] for a child that is a process** (milestone 812): the process is made in
-/// `build_ut` around `aspace` (which that consumes, as `CONFIGURE` would have), its capability goes to
-/// the child at `slot` with `rights` (exactly `BIND`), and the child joins it. The builder keeps no
+/// `build_ut` around `aspace`; the retype keeps the space capability with the builder, and the
+/// builder deletes it once the child has joined the process. The process's capability goes to the
+/// child at `slot` with `rights` (exactly `BIND`), and the child joins it. The builder keeps no
 /// capability to the process.
 fn configure_child_as_process(
     build_ut: u64,
@@ -434,6 +437,9 @@ fn configure_child_as_process(
     let joined = thread_control_block_capability_insert(tcb, process, rights, slot + 1) >= 0
         && thread_control_block_configure(tcb, entry, CHILD_STACK_VA + PAGE, process) >= 0;
     capability_delete(process);
+    if joined {
+        capability_delete(aspace);
+    }
     if joined { Ok(()) } else { Err(()) }
 }
 

@@ -2,7 +2,8 @@
 //! capability-insert tests: the constants, the programs each ISA runs, and `lay_out`,
 //! `create_process`, `join` and `call` for `process_tests` and its sibling modules.
 //!
-//! Name: provisional, minted 2026-12-31 (UTC) by lane/5579-process-insert-method.
+//! Name: provisional, minted 2026-12-31 (UTC) by lane/5578-process-keeps-the-space-capability;
+//! the capability-insert test bodies added by lane/5579-process-insert-method.
 
 use memory_address_kinds::PhysicalMemoryAddress;
 use moho_abi::Error;
@@ -196,7 +197,8 @@ pub(in crate::user) fn lay_out(region: u64, programs: &[&[u32]]) -> (u64, u64) {
 /// **A process around `space`, through the real `RETYPE_OBJECT`.** Returns `(capability slot, id)`.
 /// Retyped from the root budget's rights, as the progenitor's are, because the process carries its
 /// budget's rights (milestone 824 (a retype mints no right its budget lacks)) and the joins below
-/// need `BIND`.
+/// need `BIND`. The retype keeps the caller's space capability; this helper asserts it and deletes
+/// that copy before returning, so no caller leaks a slot.
 pub(in crate::user) fn create_process(region: u64, space: u64) -> (u64, sched::ProcessId) {
     let untyped = sched::grant(crate::capability_object::memory_region_lending_capability(
         region,
@@ -215,15 +217,14 @@ pub(in crate::user) fn create_process(region: u64, space: u64) -> (u64, sched::P
         0,
     )
     .expect("RETYPE_OBJECT refused the process") as u64;
-    // The freed slot is the first free one, so the process capability may land in it; what must
-    // not be there any more is the space.
     assert!(
-        !matches!(
-            sched::current_capability(given).map(|c| *c.object()),
-            Ok(Object::AddressSpace(_))
+        matches!(
+            sched::current_capability(given).map(|c| (*c.object(), c.rights())),
+            Ok((Object::AddressSpace(name), rights)) if name == space && rights == Rights::WRITE
         ),
-        "the address-space capability a process was created with was not consumed",
+        "the retype did not leave the address-space capability with the caller",
     );
+    let _ = sched::delete_current_capability(given);
     let _ = sched::delete_current_capability(untyped);
     let Ok(Object::Process(pid)) = sched::current_capability(slot).map(|c| *c.object()) else {
         panic!("RETYPE_OBJECT of a process did not hand back a process capability");
@@ -913,14 +914,15 @@ pub(in crate::user) fn run_a_member_inserts_into_its_own_process_and_uses_the_ke
             1,
             moho_abi::process::CAPABILITY_INSERT,
             2,
-            Rights::READ.union(Rights::WRITE).bits() as u64,
+            Rights::WRITE.bits() as u64,
         ],
     )
     .expect("start the first member");
     let inserted = |table: &crate::capability_object::CapabilityTable| {
         crate::capability_object::occupied_key(table, 0).and_then(|key| {
             let capability = *table.get(key).ok()?;
-            matches!(*capability.object(), Object::Rendezvous(id, 0) if id == ep)
+            (matches!(*capability.object(), Object::Rendezvous(id, 0) if id == ep)
+                && capability.rights() == Rights::WRITE)
                 .then_some(key.bits())
         })
     };

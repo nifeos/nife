@@ -8,9 +8,10 @@ Expected to fail: the harness's `assert!(wakeups <= bound)`, on a run where no w
 used index move.
 
 diff --git a/src/block_driver_roles.rs b/src/block_driver_roles.rs
+index 954beb26c1..4e43437b96 100644
 --- a/src/block_driver_roles.rs
 +++ b/src/block_driver_roles.rs
-@@ -1165,7 +1165,7 @@ fn used_ring_moved(
+@@ -1169,7 +1169,7 @@ fn used_ring_moved(
      mut wake_and_read: impl FnMut() -> u16,
  ) -> bool {
      match bound {

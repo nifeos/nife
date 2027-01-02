@@ -274,6 +274,7 @@ fn a_retype_mints_no_right_its_budget_lacks() {
             "a GRANT-less budget RETYPE_OBJECT'd a process carrying rights it lacks",
         );
         let _ = delete_current_capability(process);
+        let _ = delete_current_capability(space);
         let _ = delete_current_capability(frame);
         let _ = delete_current_capability(budget);
         sched::reclaim_region(region).expect("the GRANT-less budget's region did not come back");

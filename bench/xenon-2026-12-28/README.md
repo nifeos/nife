@@ -23,8 +23,8 @@ Every image is an x86_64 `cargo xtask uefi-image` debug build.
 | `b231c0b31d` | 0.1.0 | 0.1.0-pre.8 (`9a5245d55d`) |
 | `8ae3000523` | 0.1.0-pre.3 (`80d6c11af9`) | 0.1.0-pre.8 (`9a5245d55d`) |
 
-`probe.patch` exists for the bench only, and main does not carry it. It moves the probe's `waited` line
-from before `inquire()` to after it. The December 9 image here is a rebuild of that day's commit. Its bytes differ from the image that day booted (`926d0d60e0e9bb6973007199b6ce6b487a3b6b9e5377a86a9dbf8983e980bbe1`).
+`probe.patch` was the bench-only patch for that sitting. It moves the probe's `waited` line
+from before `inquire()` to after it, and nifeos/nife#5481 puts that move in main. The December 9 image here is a rebuild of that day's commit. Its bytes differ from the image that day booted (`926d0d60e0e9bb6973007199b6ce6b487a3b6b9e5377a86a9dbf8983e980bbe1`).
 
 ## The logs
 
@@ -100,8 +100,8 @@ and no Linux ladder.
 Ultra passing, but the unpatched `b231c0b31d` probe printed its `waited 0 us` line after
 `SET_CONFIGURATION` and before `GET_MAX_LUN`. Writing that line to the console takes time, so the
 drive got a wait that the setting did not name
-([nife#5481](https://github.com/nifeos/nife/issues/5481)). They stay here as the evidence for that
-defect.
+([nife#5481](https://github.com/nifeos/nife/issues/5481), which moves the waited line after the
+inquiry). They stay here as the evidence for that defect.
 
 ## Also observed, not explained
 

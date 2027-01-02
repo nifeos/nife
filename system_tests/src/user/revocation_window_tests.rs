@@ -1,10 +1,10 @@
 //! A revocation sweep that lands inside a delegation leaves no copy behind.
 //!
-//! `SEND_CAPABILITY`, `ThreadControlBlock::CAPABILITY_INSERT` and `PageFrame::SLICE` each read a source
-//! capability and file a narrowed copy, and a sweep falling between the two would leave the copy
-//! alive. These tests drive a `PageFrame` sweep into that window on each: a frame has no
-//! generation, so the sweep is the only thing that takes it back (fatal risk 7, DECISIONS §13
-//! (capability revocation and untyped reclamation)). `delegation_pause` holds an armed thread at
+//! `SEND_CAPABILITY`, `ThreadControlBlock::CAPABILITY_INSERT`, `Process::CAPABILITY_INSERT` and
+//! `PageFrame::SLICE` each read a source capability and file a narrowed copy, and a sweep falling
+//! between the two would leave the copy alive. These tests drive a `PageFrame` sweep into that
+//! window on each: a frame has no generation, so the sweep is the only thing that takes it back
+//! (fatal risk 7, DECISIONS §13 (capability revocation and untyped reclamation)). `delegation_pause` holds an armed thread at
 //! the start of its delegation with no lock held while the test runs the whole sweep. See
 //! nifeos/record:notes/capability-lifecycle.md, "Delegation reads its source in the critical section that files the copy".
 
@@ -19,6 +19,8 @@ use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use moho_abi::Error;
 
+use super::process_tests::{STACK_VA, create_process, join, lay_out};
+use super::process_tests_helpers::SPINNER;
 use super::wait_for;
 use crate::arch::exceptions::TrapFrame;
 use crate::capability_object::{Object, Rights, page_frame_run_capability, page_frame_run_len};
@@ -217,72 +219,6 @@ fn a_revoke_inside_a_capability_insert_leaves_the_embryo_no_copy() {
     crate::memory_region::destroy(frames);
 }
 
-/// **A reclamation sweep that lands inside a `SLICE` must not leave the slicer a slice.**
-///
-/// `MemoryRegion::DESTROY`'s capability pass deletes every `PageFrame` overlapping the region,
-/// because the allocator is about to reuse it. A slice filed after that pass names pages the
-/// allocator owns again. This drives the pass itself (`revoke::revoke_region`) rather than a whole
-/// destroy, so the pages stay put and the assertion reads a table rather than a reused page.
-///
-/// Falsification: replayable `system_tests/falsifications/user.revocation_window_tests.a_reclamation_inside_a_slice_leaves_the_slicer_no_slice.patch`
-#[test_case]
-fn a_reclamation_inside_a_slice_leaves_the_slicer_no_slice() {
-    static SLICER: AtomicU64 = AtomicU64::new(0);
-    static ANSWER: AtomicU64 = AtomicU64::new(0);
-    static RETURNED: AtomicBool = AtomicBool::new(false);
-
-    let region = crate::memory_region::create(4).expect("no region");
-    let (base, count) = crate::memory_region::retype_run(region, 2).expect("no run");
-    assert_eq!(count, 2, "a two-page run came back {count} pages long");
-
-    delegation_pause::disarm();
-    sched::spawn(move || {
-        let run_slot = sched::grant(page_frame_run_capability(
-            base,
-            page_frame_run_len(2),
-            Rights::ALL,
-        ))
-        .expect("grant the run");
-        SLICER.store(sched::current(), Ordering::SeqCst);
-        delegation_pause::arm(sched::current());
-        let answer = call(run_slot, moho_abi::page_frame::SLICE, 1, 1, 0);
-        ANSWER.store(encode(answer), Ordering::SeqCst);
-        RETURNED.store(true, Ordering::SeqCst);
-        if let Ok(slot) = answer {
-            let _ = sched::delete_current_capability(slot as u64);
-        }
-        let _ = sched::delete_current_capability(run_slot);
-    })
-    .expect("no slicer thread");
-
-    assert!(
-        wait_for(delegation_pause::is_parked),
-        "the slicer never reached the delegation seam, so no sweep landed inside its SLICE",
-    );
-    crate::revoke::revoke_region(base.get(), 2 * page_frames::FRAME_BYTES);
-    let premise = holds_frame_in(SLICER.load(Ordering::SeqCst), base.get(), 2);
-    delegation_pause::release();
-    assert!(
-        wait_for(|| RETURNED.load(Ordering::SeqCst)),
-        "the slicer never returned"
-    );
-    let answer = ANSWER.load(Ordering::SeqCst) as i64;
-
-    assert!(
-        !premise,
-        "the reclamation sweep did not reach the slicer's own table, so this test's premise is false",
-    );
-    // A successful SLICE filed a slice: that is the copy, and it is what the slicer's own cleanup
-    // deleted afterwards. So the answer is the evidence, not a later read of the table.
-    assert!(
-        answer < 0,
-        "a SLICE whose run was reclaimed while it was in progress filed a slice in slot {answer}: it \
-         read its source before the sweep and filed a capability naming reclaimed pages after it",
-    );
-
-    crate::memory_region::destroy(region);
-}
-
 /// **A `PageFrame::REVOKE` that lands inside a process's `CAPABILITY_INSERT` leaves the process no
 /// copy.**
 ///
@@ -300,10 +236,9 @@ fn a_revoke_inside_a_process_capability_insert_leaves_the_process_no_copy() {
     let region = crate::memory_region::create(32).expect("no region");
     let frames = crate::memory_region::create(2).expect("no frame region");
     let phys = crate::memory_region::retype_page(frames).expect("no page");
-    let (space, _) = super::process_tests::lay_out(region, &[super::process_tests::SPINNER]);
-    let (process, pid) = super::process_tests::create_process(region, space);
-    let (member, member_tcb) =
-        super::process_tests::join(region, process, 0, super::process_tests::STACK_VA);
+    let (space, _) = lay_out(region, &[SPINNER]);
+    let (process, pid) = create_process(region, space);
+    let (member, member_tcb) = join(region, process, 0, STACK_VA);
 
     delegation_pause::disarm();
     sched::spawn(move || {
@@ -370,4 +305,70 @@ fn a_revoke_inside_a_process_capability_insert_leaves_the_process_no_copy() {
         "the process's region did not come back"
     );
     crate::memory_region::destroy(frames);
+}
+
+/// **A reclamation sweep that lands inside a `SLICE` must not leave the slicer a slice.**
+///
+/// `MemoryRegion::DESTROY`'s capability pass deletes every `PageFrame` overlapping the region,
+/// because the allocator is about to reuse it. A slice filed after that pass names pages the
+/// allocator owns again. This drives the pass itself (`revoke::revoke_region`) rather than a whole
+/// destroy, so the pages stay put and the assertion reads a table rather than a reused page.
+///
+/// Falsification: replayable `system_tests/falsifications/user.revocation_window_tests.a_reclamation_inside_a_slice_leaves_the_slicer_no_slice.patch`
+#[test_case]
+fn a_reclamation_inside_a_slice_leaves_the_slicer_no_slice() {
+    static SLICER: AtomicU64 = AtomicU64::new(0);
+    static ANSWER: AtomicU64 = AtomicU64::new(0);
+    static RETURNED: AtomicBool = AtomicBool::new(false);
+
+    let region = crate::memory_region::create(4).expect("no region");
+    let (base, count) = crate::memory_region::retype_run(region, 2).expect("no run");
+    assert_eq!(count, 2, "a two-page run came back {count} pages long");
+
+    delegation_pause::disarm();
+    sched::spawn(move || {
+        let run_slot = sched::grant(page_frame_run_capability(
+            base,
+            page_frame_run_len(2),
+            Rights::ALL,
+        ))
+        .expect("grant the run");
+        SLICER.store(sched::current(), Ordering::SeqCst);
+        delegation_pause::arm(sched::current());
+        let answer = call(run_slot, moho_abi::page_frame::SLICE, 1, 1, 0);
+        ANSWER.store(encode(answer), Ordering::SeqCst);
+        RETURNED.store(true, Ordering::SeqCst);
+        if let Ok(slot) = answer {
+            let _ = sched::delete_current_capability(slot as u64);
+        }
+        let _ = sched::delete_current_capability(run_slot);
+    })
+    .expect("no slicer thread");
+
+    assert!(
+        wait_for(delegation_pause::is_parked),
+        "the slicer never reached the delegation seam, so no sweep landed inside its SLICE",
+    );
+    crate::revoke::revoke_region(base.get(), 2 * page_frames::FRAME_BYTES);
+    let premise = holds_frame_in(SLICER.load(Ordering::SeqCst), base.get(), 2);
+    delegation_pause::release();
+    assert!(
+        wait_for(|| RETURNED.load(Ordering::SeqCst)),
+        "the slicer never returned"
+    );
+    let answer = ANSWER.load(Ordering::SeqCst) as i64;
+
+    assert!(
+        !premise,
+        "the reclamation sweep did not reach the slicer's own table, so this test's premise is false",
+    );
+    // A successful SLICE filed a slice: that is the copy, and it is what the slicer's own cleanup
+    // deleted afterwards. So the answer is the evidence, not a later read of the table.
+    assert!(
+        answer < 0,
+        "a SLICE whose run was reclaimed while it was in progress filed a slice in slot {answer}: it \
+         read its source before the sweep and filed a capability naming reclaimed pages after it",
+    );
+
+    crate::memory_region::destroy(region);
 }

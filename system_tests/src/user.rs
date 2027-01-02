@@ -129,6 +129,11 @@ macro_rules! wired_or_skip {
     };
 }
 
+/// **The virtio block server's marked endpoint holds a client to the Moho data partition**
+/// (nifeos/nife#5453).
+#[cfg(all(test, initial_ramdisk))]
+mod data_partition_tests;
+
 /// **Reading a real disk's partition table, and the difference between listing and holding**
 /// (milestone 57).
 ///

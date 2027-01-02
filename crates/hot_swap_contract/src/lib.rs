@@ -506,7 +506,17 @@ use capability_plan::{CapabilityNeed, MapNeed, PageKind, Requirements};
 /// until milestone 23's manifest lane; it is here now because it is a fact about the thing being
 /// built rather than about who builds it. It is also the one number in a manifest that is a property
 /// of the **build** rather than of the contract, which `capability_plan`'s `BUGS` section records.
+#[cfg(not(feature = "coverage"))]
 pub const INSTANCE_PAGES: u64 = 32;
+
+/// **The pages one instance is built out of under the `coverage` feature**: 40, the smallest
+/// multiple of 8 that holds an instrumented `rust_swappable`. Measured on riscv64 instrumented:
+/// with 32 pages `build_child` spent all 32 and the thread-control-block retype answered
+/// `OutOfMemory`, and 40 pages passes `live_swap_tests`.
+///
+/// Name: provisional, minted 2026-12-31 (UTC) by lane/5361-riscv64-x86_64-coverage.
+#[cfg(feature = "coverage")]
+pub const INSTANCE_PAGES: u64 = 40;
 
 /// **The console component**: the thing that gets replaced. It serves the stable endpoint, owns a
 /// UART, writes the witness page, and holds nothing it could build anything with.
@@ -675,6 +685,12 @@ const _: () = assert!(BACKEND.problem().is_none());
 const _: () = assert!(CLIENT.problem().is_none());
 const _: () = assert!(BROKER.problem().is_none());
 const _: () = assert!(STATEFUL_BACKEND.problem().is_none());
+
+// The instance budget each build uses, written out so a changed number is a build error.
+#[cfg(not(feature = "coverage"))]
+const _: () = assert!(INSTANCE_PAGES == 32);
+#[cfg(feature = "coverage")]
+const _: () = assert!(INSTANCE_PAGES == 40);
 
 // ===========================================================================================
 // The component's work, defined once so two implementations can be checked against each other.

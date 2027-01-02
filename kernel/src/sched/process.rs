@@ -228,14 +228,14 @@ pub(super) fn join(
 /// `SlotOccupied`, `InvalidArgument` or `TableFull` as the thread method answers them; nothing changes on refusal.
 ///
 /// # BUGS
-/// - The reserved fault slot stays as it is: a member's `START` takes
-///   `abi::fault::FAULT_RENDEZVOUS_SLOT` from the shared table and is supervised on it. The loader
-///   fills it before the first member runs; a member of a running process can take it between the
-///   insert and `START`, as before this method. `START` needs `WRITE` on the thread, only removes a
-///   capability, and gains no authority; an argument naming the supervisor is out of scope.
-/// - On `x86_64`, a `PortRange` inserted in a process is cached in no thread, so the capability
-///   lands and opens no port, as one delegated by `SEND_CAPABILITY` does today. No shipped process
-///   holds one: every driver is a plain thread.
+/// - The reserved fault slot stays as it is: a member's `START` takes `abi::fault::FAULT_RENDEZVOUS_SLOT`
+///   from the shared table and is supervised on it. The loader fills it before the first member runs;
+///   a member of a running process can take it between insert and `START`, as before this method.
+///   `START` needs `WRITE`, only removes a capability, and gains no authority; an argument naming the supervisor is out of scope.
+/// - On `x86_64`, a `PortRange` inserted in a process is cached in no thread, so the capability lands
+///   and opens no port, as `SEND_CAPABILITY` does today; no shipped process holds one, every driver is a plain thread.
+///
+/// Name: provisional, minted 2026-01-02 (UTC) by lane/5579-process-insert-method, as nifeos/nife#5370 names it.
 pub(crate) fn delegate_capability(
     pid: ProcessId,
     delegation: super::Delegation,

@@ -41,11 +41,10 @@ pub(super) const LARGE_IMAGE_BOOT_MEMORY: &str = "1G";
 /// The kernel's line naming the progenitor's root region, up to its page count.
 const PROGENITOR_BUDGET_LINE: &str = "progenitor budget: ";
 
-/// **The pages the progenitor's root region had before it grew with the machine**: the kernel's
-/// `PROGENITOR_BUILD_PAGES`, 63 MiB, which every machine got whatever it had. The kernel keeps it
-/// as the floor, so a boot with [`LARGE_IMAGE_BOOT_MEMORY`] that gives no more than this did not
-/// size the root from the machine.
-const FIXED_BUILD_PAGES: u64 = 12288 + 3584 + 256;
+/// **The kernel's floor for the progenitor's root region**: its `PROGENITOR_BUILD_PAGES`, which
+/// every machine gets whatever it has. A boot with [`LARGE_IMAGE_BOOT_MEMORY`] that gives no more
+/// than this did not size the root from the machine.
+const FIXED_BUILD_PAGES: u64 = 12288 + 3584 + 256 + 512 + 3 + 6;
 
 /// **The page count on the kernel's [`PROGENITOR_BUDGET_LINE`]**, or `None` when the transcript
 /// has no such line or its count does not parse.

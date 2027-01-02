@@ -23,8 +23,156 @@ use moho_abi::fault::{EVENT_EXIT, FAULT_RENDEZVOUS_SLOT};
 // explicitly shadows that glob and keeps it re-exported to the sibling modules.
 pub(super) use super::process_tests_helpers::{wait_for, *};
 use super::*;
-use crate::capability_object::Rights;
+use crate::capability_object::{Object, Rights};
 use crate::sched;
+
+/// **`RETYPE_OBJECT` of a process leaves the address space capability with the caller**, in its
+/// slot with the same rights, and the process becomes the space's holder, so a second process
+/// around the same space is refused `WrongState`.
+///
+/// Falsification: replayable `system_tests/falsifications/user.process_tests.the_retype_keeps_the_space.patch`
+#[test_case]
+fn the_retype_keeps_the_space() {
+    let region = crate::memory_region::create(32).expect("no region");
+    let (space, _) = lay_out(region, &[SPINNER]);
+    let untyped = sched::grant(crate::capability_object::memory_region_root_capability(
+        region,
+    ))
+    .expect("grant");
+    let given = sched::grant(crate::capability_object::address_space_capability(
+        space,
+        Rights::WRITE,
+    ))
+    .expect("grant");
+    let floor = (given & crate::capability_object::KEY_INDEX_MASK) + 4;
+    let process = call(
+        untyped,
+        moho_abi::memory_region::RETYPE_OBJECT,
+        moho_abi::object_type::PROCESS,
+        given,
+        floor,
+    )
+    .expect("RETYPE_OBJECT refused the process") as u64;
+    assert!(
+        matches!(
+            sched::current_capability(process).map(|c| *c.object()),
+            Ok(Object::Process(_))
+        ),
+        "the retype did not hand back a process capability",
+    );
+    assert!(
+        matches!(
+            sched::current_capability(given).map(|c| (*c.object(), c.rights())),
+            Ok((Object::AddressSpace(name), rights)) if name == space && rights == Rights::WRITE
+        ),
+        "the retype did not leave the address-space capability with the caller",
+    );
+    assert_eq!(
+        call(
+            untyped,
+            moho_abi::memory_region::RETYPE_OBJECT,
+            moho_abi::object_type::PROCESS,
+            given,
+            floor,
+        ),
+        Err(Error::WrongState),
+        "a second process took a space another already holds",
+    );
+    for slot in [process, given, untyped] {
+        let _ = sched::delete_current_capability(slot);
+    }
+    sched::reclaim_region(region).expect("the region did not come back");
+}
+
+/// **A full capability table refuses a process retype before the process is made**, leaving the
+/// region unspent and the space unbound, so the process is never orphaned with the space bound to
+/// it. Once a slot is freed the retype succeeds, the space capability stays in its slot, and the
+/// process lands in the freed slot.
+///
+/// Falsification: replayable `system_tests/falsifications/user.process_tests.a_full_table_is_refused_before_a_process_is_made.patch`
+#[test_case]
+fn a_full_table_is_refused_before_a_process_is_made() {
+    let region = crate::memory_region::create(32).expect("no region");
+    let (space, _) = lay_out(region, &[SPINNER]);
+    let untyped = sched::grant(crate::capability_object::memory_region_root_capability(
+        region,
+    ))
+    .expect("grant");
+    let given = sched::grant(crate::capability_object::address_space_capability(
+        space,
+        Rights::WRITE,
+    ))
+    .expect("grant");
+    let mut filler = [0u64; crate::capability_object::CAPABILITY_TABLE_SLOTS];
+    let mut filled = 0;
+    while let Ok(slot) = sched::grant(crate::capability_object::memory_region_root_capability(
+        region,
+    )) {
+        filler[filled] = slot;
+        filled += 1;
+    }
+    let retype = |floor: u64| {
+        call(
+            untyped,
+            moho_abi::memory_region::RETYPE_OBJECT,
+            moho_abi::object_type::PROCESS,
+            given,
+            floor,
+        )
+    };
+    let before = crate::memory_region::usage(region);
+    assert_eq!(
+        retype(0),
+        Err(Error::TableFull),
+        "a full table refused a process retype for another reason",
+    );
+    assert_eq!(
+        crate::memory_region::usage(region),
+        before,
+        "a refused process retype spent a page of the region",
+    );
+    assert!(
+        matches!(
+            sched::current_capability(given).map(|c| (*c.object(), c.rights())),
+            Ok((Object::AddressSpace(name), rights)) if name == space && rights == Rights::WRITE
+        ),
+        "a refused process retype did not leave the space capability in its slot",
+    );
+
+    let freed = filler[filled - 1];
+    let _ = sched::delete_current_capability(freed);
+    filled -= 1;
+    let process = retype(0).expect("one freed slot did not let the process retype succeed") as u64;
+    assert!(
+        matches!(
+            sched::current_capability(given).map(|c| (*c.object(), c.rights())),
+            Ok((Object::AddressSpace(name), rights)) if name == space && rights == Rights::WRITE
+        ),
+        "a successful process retype did not leave the space capability in its slot",
+    );
+    assert_eq!(
+        process & crate::capability_object::KEY_INDEX_MASK,
+        freed & crate::capability_object::KEY_INDEX_MASK,
+        "the process did not land in the freed slot",
+    );
+
+    let second = filler[filled - 1];
+    let _ = sched::delete_current_capability(second);
+    filled -= 1;
+    assert_eq!(
+        retype(0),
+        Err(Error::WrongState),
+        "a second process took a space another already holds",
+    );
+
+    for &slot in &filler[..filled] {
+        let _ = sched::delete_current_capability(slot);
+    }
+    for slot in [process, given, untyped] {
+        let _ = sched::delete_current_capability(slot);
+    }
+    sched::reclaim_region(region).expect("the region did not come back");
+}
 
 /// **Two threads of one process share its space, its capability table and an address wait.**
 ///

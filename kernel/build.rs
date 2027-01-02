@@ -8,7 +8,9 @@
 ///
 /// `NIFE_TEST_FILTER`, `NIFE_TEST_FILTER_ACROSS_IMAGES` and `NIFE_TEST_REPEAT` reach the kernel as
 /// `rustc-env`, compile-time because a boot argument would need three boot protocols; see
-/// nifeos/record:notes/scripts/one-kernel-test.md. `NIFE_FASTPATH_PAD` and `NIFE_FASTPATH_SHIFT` are read only
+/// nifeos/record:notes/scripts/one-kernel-test.md. `NIFE_COVERAGE_PROFILE_NAME` is the file name
+/// of `NIFE_COVERAGE_PROFILE` with `.bin` replaced by `.profraw`, for the x86_64 framed stream.
+/// `NIFE_FASTPATH_PAD` and `NIFE_FASTPATH_SHIFT` are read only
 /// under `fastpath_pad`, so a stray variable cannot reach or rebuild an ordinary build, and
 /// anything but a plain decimal is refused. They are variables rather than features because a
 /// feature's name moves unrelated code; see nifeos/record:notes/footprint-perturbation/layout-control.md.
@@ -27,11 +29,19 @@ fn main() {
 
     // Without `rerun-if-env-changed` a new filter would silently reuse the last binary.
     // Only the coverage build reads this; it names the host file the counters land in.
+    let coverage_profile = std::env::var("NIFE_COVERAGE_PROFILE").unwrap_or_default();
+    let coverage_profile_name = std::path::Path::new(&coverage_profile)
+        .file_name()
+        .and_then(|name| name.to_str())
+        .map(|name| match name.strip_suffix(".bin") {
+            Some(stem) => format!("{stem}.profraw"),
+            None => name.to_string(),
+        })
+        .unwrap_or_default();
     println!("cargo::rerun-if-env-changed=NIFE_COVERAGE_PROFILE");
-    println!(
-        "cargo::rustc-env=NIFE_COVERAGE_PROFILE={}",
-        std::env::var("NIFE_COVERAGE_PROFILE").unwrap_or_default()
-    );
+    println!("cargo::rustc-env=NIFE_COVERAGE_PROFILE={coverage_profile}");
+    println!("cargo::rerun-if-env-changed=NIFE_COVERAGE_PROFILE_NAME");
+    println!("cargo::rustc-env=NIFE_COVERAGE_PROFILE_NAME={coverage_profile_name}");
 
     println!("cargo::rerun-if-env-changed=NIFE_TEST_FILTER");
     println!(
