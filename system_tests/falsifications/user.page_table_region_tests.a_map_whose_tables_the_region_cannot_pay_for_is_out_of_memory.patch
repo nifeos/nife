@@ -15,7 +15,7 @@ diff --git a/kernel/src/system_call/memory_region.rs b/kernel/src/system_call/me
 index 15ecc9a7d..b701fbea5 100644
 --- a/kernel/src/system_call/memory_region.rs
 +++ b/kernel/src/system_call/memory_region.rs
-@@ -103,7 +103,6 @@ pub(super) fn memory_region_map(region: u64, va: u64) -> Result<i64, Error> {
+@@ -113,7 +113,6 @@ pub(super) fn memory_region_map(region: u64, va: u64) -> Result<i64, Error> {
          Err(e) => {
              hold.forget_recorded(root, recorded);
              Err(match e {

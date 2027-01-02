@@ -89,9 +89,11 @@ fn address_space_layout_into(
             .current_capability(frame_slot)
             .map_err(|_| Error::NoSuchSlot)?;
         let (phys, count, flags) = match *frame.object() {
-            Object::DeviceFrame(phys, count) => {
-                (phys, count.get(), device_flags(frame.rights(), mode)?)
-            }
+            Object::DeviceFrame(phys, count) => (
+                PhysicalMemoryAddress::new(phys),
+                count,
+                device_flags(frame.rights(), mode)?,
+            ),
             Object::PageFrame(phys, count) => {
                 // Code is W^X (`user_code` is never writable), so it needs only READ.
                 let flags = match mode {
@@ -115,13 +117,13 @@ fn address_space_layout_into(
                         page_tables::Flags::user_read_only_data()
                     }
                 };
-                (phys.get(), count.get(), flags)
+                (phys, count, flags)
             }
             _ => return Err(Error::WrongObject),
         };
         // Both ends of the run, before any page is mapped; `system_call::proofs` shows the pages
         // between need no check of their own.
-        let Some(last_va) = run_end_virtual_address(va, count) else {
+        let Some(last_va) = run_end_virtual_address(va, count.get()) else {
             return Err(Error::BadPointer);
         };
         if !page_tables::is_user_page_virtual_address::<crate::arch::mmu::Format>(va)
@@ -134,19 +136,23 @@ fn address_space_layout_into(
             return Err(Error::BadPointer);
         };
         let root = space.root();
-        for k in 0..count {
-            let (page_phys, page_va) = (
-                phys + k * page_tables::PAGE_SIZE,
-                run_page_virtual_address(va, k),
-            );
+        for k in 0..count.get() {
+            let Some(page_phys) = k
+                .checked_mul(page_tables::PAGE_SIZE)
+                .and_then(|offset| phys.checked_add(offset))
+            else {
+                unmap_run_prefix(&mut hold, root, phys, va, k);
+                return Err(Error::BadPointer);
+            };
+            let page_va = run_page_virtual_address(va, k);
             // `phys` is the object the capability names in both arms (§132 (what
             // `PageFrame::REVOKE` owes an overlapping run)).
             match space.map_physical_held(
                 &mut hold,
                 page_va,
-                PhysicalMemoryAddress::new(page_phys),
+                page_phys,
                 flags,
-                crate::revoke::PageMapSource::Capability(phys),
+                crate::revoke::PageMapSource::Capability(phys.get()),
             ) {
                 Ok(()) => {
                     // The instruction fetcher must see what the writer stored, or the child
@@ -154,15 +160,14 @@ fn address_space_layout_into(
                     // same for the kernel's own loads.
                     if flags.is_user_executable() {
                         crate::arch::sync_icache(
-                            crate::arch::mmu::phys_to_virt(PhysicalMemoryAddress::new(page_phys))
-                                .get(),
+                            crate::arch::mmu::phys_to_virt(page_phys).get(),
                             page_tables::PAGE_SIZE as usize,
                         );
                     }
                 }
                 // All or nothing: undo what this run mapped before it failed.
                 Err(e) => {
-                    unmap_run_prefix(&mut hold, root, PhysicalMemoryAddress::new(phys), va, k);
+                    unmap_run_prefix(&mut hold, root, phys, va, k);
                     return Err(map_refusal(e));
                 }
             }
@@ -238,9 +243,18 @@ pub(super) fn run_end_virtual_address(
 /// checked the run's end with [`run_end_virtual_address`], so the sum does not overflow for a page
 /// of the run.
 ///
+/// # Panics
+///
+/// Panics when `page` lies outside the checked run, because the sum overflows.
+///
 /// Name: provisional, minted 2026-12-24 (UTC) by lane/map-call-address-kinds.
 pub(super) fn run_page_virtual_address(start: VirtualCpuAddress, page: u64) -> VirtualCpuAddress {
-    VirtualCpuAddress::new(start.get() + page * page_tables::PAGE_SIZE)
+    let offset = page
+        .checked_mul(page_tables::PAGE_SIZE)
+        .expect("run_page_virtual_address: page outside the checked run");
+    start
+        .checked_add(offset)
+        .expect("run_page_virtual_address: page outside the checked run")
 }
 
 /// The error a mapping method answers for a page it could not map: `NotPermitted` when the space
@@ -271,10 +285,13 @@ pub(super) fn unmap_run_prefix(
     mapped: u64,
 ) {
     for k in 0..mapped {
-        let (page_phys, page_va) = (
-            PhysicalMemoryAddress::new(phys.get() + k * page_tables::PAGE_SIZE),
-            run_page_virtual_address(va, k),
-        );
+        let page_phys = phys
+            .checked_add(
+                k.checked_mul(page_tables::PAGE_SIZE)
+                    .expect("unmap_run_prefix: page outside the checked run"),
+            )
+            .expect("unmap_run_prefix: page outside the checked run");
+        let page_va = run_page_virtual_address(va, k);
         mmu::unmap_user_at(root, page_va);
         hold.forget_mapping(page_phys, root, page_va);
     }
@@ -344,7 +361,9 @@ fn address_space_list(
 ) -> Result<i64, Error> {
     type Format = crate::arch::mmu::Format;
     let end = <Format as page_tables::PageFormat>::LOW_HALF_MAPPING_END;
-    if cursor.get() != end && !page_tables::is_user_page_virtual_address::<Format>(cursor) {
+    if cursor != VirtualCpuAddress::new(end)
+        && !page_tables::is_user_page_virtual_address::<Format>(cursor)
+    {
         return Err(Error::InvalidArgument);
     }
     let done = |frame: &mut TrapFrame| {
@@ -372,7 +391,10 @@ fn address_space_list(
                 };
                 frame.set_arg(1, virtual_address.get());
                 frame.set_arg(2, kind);
-                Ok((virtual_address.get() + page_tables::PAGE_SIZE) as i64)
+                let next = virtual_address
+                    .checked_add(page_tables::PAGE_SIZE)
+                    .ok_or(Error::InvalidArgument)?;
+                Ok(next.get() as i64)
             }
             Some(Ok(page_tables::NextMapped::Gap { resume })) => {
                 frame.set_arg(1, cursor.get());

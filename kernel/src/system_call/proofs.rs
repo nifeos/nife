@@ -69,8 +69,8 @@ fn every_page_between_the_checked_ends_is_itself_a_user_page() {
         crate::arch::mmu::Format,
     >(last_va));
 
-    // What the loop body computes. In a release build this is wrapping arithmetic; the claim
-    // is that it never gets the chance to wrap.
+    // What the loop body computes. The claim is that the checked sum is never None, so the
+    // expect in run_page_virtual_address is unreachable.
     let offset = k as u128 * PAGE;
     assert!(
         va as u128 + offset <= last_va.get() as u128,

@@ -17,7 +17,7 @@ milestone/1248-list-cursor-is-a-user-address.
 diff --git a/kernel/src/system_call/address_space.rs b/kernel/src/system_call/address_space.rs
 --- a/kernel/src/system_call/address_space.rs
 +++ b/kernel/src/system_call/address_space.rs
-@@ -338,7 +338,7 @@
+@@ -376,7 +376,7 @@
          let Some(space) = space else {
              return done(frame);
          };

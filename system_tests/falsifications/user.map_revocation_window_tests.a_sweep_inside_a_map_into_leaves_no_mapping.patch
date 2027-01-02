@@ -23,7 +23,9 @@ Nothing here is architecture-specific, so one patch serves every leg.
 diff --git a/kernel/src/system_call/address_space.rs b/kernel/src/system_call/address_space.rs
 --- a/kernel/src/system_call/address_space.rs
 +++ b/kernel/src/system_call/address_space.rs
-@@ -72,13 +72,11 @@ fn address_space_layout_into(
+@@ -79,15 +79,13 @@ fn address_space_layout_into(
+     if !capability.rights().allows(Rights::WRITE) {
+         return Err(Error::NotPermitted);
      }
      // The frame is read under the hold that maps and records it, so no sweep falls between the
      // read and the record (`revoke::MappingHold`). The space registry ranks above that hold.
@@ -36,5 +38,5 @@ diff --git a/kernel/src/system_call/address_space.rs b/kernel/src/system_call/ad
 -            .current_capability(frame_slot)
 -            .map_err(|_| Error::NoSuchSlot)?;
          let (phys, count, flags) = match *frame.object() {
-             Object::DeviceFrame(phys, count) => {
-                 (phys, count.get(), device_flags(frame.rights(), mode)?)
+             Object::DeviceFrame(phys, count) => (
+                 PhysicalMemoryAddress::new(phys),

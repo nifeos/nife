@@ -221,15 +221,15 @@ pub fn flush_asid(asid: u16) {
 /// against a stale translation at a reused `va`. The flush is in `Drop`, so
 /// neither the end of a run nor an early return out of one can skip it.
 pub(crate) struct UserMapBatch {
-    lo: u64,
-    hi: u64,
+    lo: VirtualCpuAddress,
+    hi: VirtualCpuAddress,
 }
 
 impl UserMapBatch {
     pub(crate) const fn new() -> Self {
         Self {
-            lo: u64::MAX,
-            hi: 0,
+            lo: VirtualCpuAddress::new(u64::MAX),
+            hi: VirtualCpuAddress::new(0),
         }
     }
 
@@ -239,16 +239,18 @@ impl UserMapBatch {
         va: VirtualCpuAddress,
         phys: PhysicalMemoryAddress,
         flags: Flags,
-        mut alloc: impl FnMut() -> Option<u64>,
+        alloc: impl FnMut() -> Option<PhysicalMemoryAddress>,
     ) -> Result<(), MapError> {
         let root = current_root();
 
-        let alloc = || alloc().map(PhysicalMemoryAddress::new);
         // SAFETY: as `map_current_user_page_frame`.
         let mut mapper = unsafe { Mapper::<_, _, Ia32e>::new(root, Half::Low, alloc, phys_to_ptr) };
         mapper.map(va, phys, flags)?;
-        self.lo = self.lo.min(va.get());
-        self.hi = self.hi.max(va.get() + PAGE_SIZE);
+        self.lo = self.lo.min(va);
+        self.hi = self.hi.max(
+            va.checked_add(PAGE_SIZE)
+                .expect("a mapped user page has a next address"),
+        );
         Ok(())
     }
 }
@@ -274,11 +276,10 @@ pub(crate) fn map_current_user_page_frame(
     va: VirtualCpuAddress,
     phys: PhysicalMemoryAddress,
     flags: page_tables::Flags,
-    mut alloc: impl FnMut() -> Option<u64>,
+    alloc: impl FnMut() -> Option<PhysicalMemoryAddress>,
 ) -> Result<(), page_tables::MapError> {
     let root = current_root();
 
-    let alloc = || alloc().map(PhysicalMemoryAddress::new);
     // SAFETY: `root` is the live installed root; the direct map makes `phys_to_ptr` valid for every
     // table frame it reaches.
     let mut mapper = unsafe { Mapper::<_, _, Ia32e>::new(root, Half::Low, alloc, phys_to_ptr) };

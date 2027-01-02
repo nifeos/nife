@@ -1071,16 +1071,16 @@ pub(crate) fn next_mapped_at(
 /// sweeps every translation if the run created a table ([`flush_new_leaf`] has the rule). See
 /// nifeos/record:notes/riscv-port/memory.md.
 pub(crate) struct UserMapBatch {
-    lo: u64,
-    hi: u64,
+    lo: VirtualCpuAddress,
+    hi: VirtualCpuAddress,
     table_created: bool,
 }
 
 impl UserMapBatch {
     pub(crate) const fn new() -> Self {
         Self {
-            lo: u64::MAX,
-            hi: 0,
+            lo: VirtualCpuAddress::new(u64::MAX),
+            hi: VirtualCpuAddress::new(0),
             table_created: false,
         }
     }
@@ -1091,21 +1091,24 @@ impl UserMapBatch {
         va: VirtualCpuAddress,
         phys: PhysicalMemoryAddress,
         flags: Flags,
-        mut alloc: impl FnMut() -> Option<u64>,
+        mut alloc: impl FnMut() -> Option<PhysicalMemoryAddress>,
     ) -> Result<(), MapError> {
         let root = current_root_pa();
         let table_created = &mut self.table_created;
         let alloc = || {
             let frame = alloc();
             *table_created |= frame.is_some();
-            frame.map(PhysicalMemoryAddress::new)
+            frame
         };
         // SAFETY: as `map_current_user_page_frame`.
         let mut mapper =
             unsafe { Mapper::<_, _, Format>::new(root, Half::Low, alloc, phys_to_ptr) };
         mapper.map(va, phys, flags)?;
-        self.lo = self.lo.min(va.get());
-        self.hi = self.hi.max(va.get() + PAGE_SIZE);
+        self.lo = self.lo.min(va);
+        self.hi = self.hi.max(
+            va.checked_add(PAGE_SIZE)
+                .expect("a mapped user page has a next address"),
+        );
         Ok(())
     }
 }
@@ -1121,13 +1124,17 @@ impl Drop for UserMapBatch {
         }
         super::fence_every_hart(
             || {
-                for va in (self.lo..self.hi).step_by(PAGE_SIZE as usize) {
-                    instructions::sfence_vma_page(va);
+                let mut va = self.lo;
+                while va < self.hi {
+                    instructions::sfence_vma_page(va.get());
+                    va = va
+                        .checked_add(PAGE_SIZE)
+                        .expect("a mapped user page has a next address");
                 }
             },
             |others| {
-                let size = (self.hi - self.lo) as usize;
-                super::sbi_remote_sfence_vma(others, self.lo as usize, size);
+                let size = (self.hi.get() - self.lo.get()) as usize;
+                super::sbi_remote_sfence_vma(others, self.lo.get() as usize, size);
             },
         );
     }
@@ -1140,14 +1147,14 @@ pub(crate) fn map_current_user_page_frame(
     va: VirtualCpuAddress,
     phys: PhysicalMemoryAddress,
     flags: Flags,
-    mut alloc: impl FnMut() -> Option<u64>,
+    mut alloc: impl FnMut() -> Option<PhysicalMemoryAddress>,
 ) -> Result<(), MapError> {
     let root = current_root_pa();
     let mut table_created = false;
     let alloc = || {
         let frame = alloc();
         table_created |= frame.is_some();
-        frame.map(PhysicalMemoryAddress::new)
+        frame
     };
     // SAFETY: `root` is the live installed root; the direct map makes `phys_to_ptr` valid.
     let mut mapper = unsafe { Mapper::<_, _, Format>::new(root, Half::Low, alloc, phys_to_ptr) };
