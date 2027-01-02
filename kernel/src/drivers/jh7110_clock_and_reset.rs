@@ -23,7 +23,7 @@ use jh7110_clock_and_reset::{
 };
 use memory_address_kinds::PhysicalMemoryAddress;
 
-use crate::arch::mmu::phys_to_virt;
+use crate::drivers::register_window::mapped;
 
 /// How many `EnableClock` steps a report keeps words for. Two is what the TRNG needs; four is
 /// slack for the next device, and a plan with more simply stops recording rather than growing the
@@ -161,6 +161,11 @@ pub unsafe fn bring_up<D>(
     plan: Plan<'_, D>,
 ) -> BringUpReport {
     let mut report = BringUpReport::default();
+    let base = location.base_physical_address();
+    // SAFETY: this function's contract says `location`'s whole window is mapped device-typed in
+    // the direct map and belongs to a JH7110 clock-and-reset generator, which is what `mapped`
+    // requires.
+    let window = unsafe { mapped(PhysicalMemoryAddress::new(base), location.size_bytes()) };
 
     for step in plan.steps() {
         match *step {
@@ -169,17 +174,17 @@ pub unsafe fn bring_up<D>(
                     report.rejected += 1;
                     continue;
                 };
-                let reg = phys_to_virt(PhysicalMemoryAddress::new(address)).get() as *mut u32;
-                // SAFETY: the window is device-mapped per this function's contract, and
-                // `clock_physical_address` returned `Some`, so the word is aligned and whole in it.
-                let before = unsafe { core::ptr::read_volatile(reg) };
-                // SAFETY: as above. A read-modify-write of a word this controller dedicates to
-                // one clock, so there is no neighbouring field to preserve beyond what the
-                // read already carries.
-                unsafe { core::ptr::write_volatile(reg, before | CLOCK_ENABLE) };
-                // SAFETY: as above. Read back rather than assumed: a window with nothing behind
-                // it accepts the store and reads zero, and that is the case this exists to catch.
-                let after = unsafe { core::ptr::read_volatile(reg) };
+                let Some(offset) = address.checked_sub(base) else {
+                    report.rejected += 1;
+                    continue;
+                };
+                // A read-modify-write of a word this controller dedicates to one clock, so there
+                // is no neighbouring field to preserve beyond what the read already carries.
+                let before = window.read_volatile::<u32>(offset);
+                window.write_volatile::<u32>(offset, before | CLOCK_ENABLE);
+                // Read back rather than assumed: a window with nothing behind it accepts the
+                // store and reads zero, and that is the case this exists to catch.
+                let after = window.read_volatile::<u32>(offset);
                 if report.clocks < MAXIMUM_RECORDED_CLOCKS {
                     report.clock_before[report.clocks] = before;
                     report.clock_after[report.clocks] = after;
@@ -193,21 +198,21 @@ pub unsafe fn bring_up<D>(
                     report.rejected += 1;
                     continue;
                 };
-                let reg = phys_to_virt(PhysicalMemoryAddress::new(address)).get() as *mut u32;
-                // SAFETY: as `EnableClock`: a mapped device window per this function's contract,
-                // and `clock_physical_address` found the word whole inside it.
-                let before = unsafe { core::ptr::read_volatile(reg) };
+                let Some(offset) = address.checked_sub(base) else {
+                    report.rejected += 1;
+                    continue;
+                };
+                let before = window.read_volatile::<u32>(offset);
                 // A parent wider than the multiplexer field is refused and nothing is stored.
                 let Ok(word) = ClockWord::from_bits(before).with_parent(parent) else {
                     report.rejected += 1;
                     continue;
                 };
-                // SAFETY: as above. A read-modify-write of this clock's own word, replacing only
-                // the parent field (`ClockWord::with_parent`), so the enable bit and divider are
-                // kept.
-                unsafe { core::ptr::write_volatile(reg, word.to_bits()) };
-                // SAFETY: as above; read back, for `EnableClock`'s reason.
-                report.select_parent_after = unsafe { core::ptr::read_volatile(reg) };
+                // A read-modify-write of this clock's own word, replacing only the parent field
+                // (`ClockWord::with_parent`), so the enable bit and divider are kept.
+                window.write_volatile::<u32>(offset, word.to_bits());
+                // Read back, for `EnableClock`'s reason.
+                report.select_parent_after = window.read_volatile::<u32>(offset);
                 report.select_parent_before = before;
                 report.had_select_parent = true;
             }
@@ -216,34 +221,34 @@ pub unsafe fn bring_up<D>(
                     report.rejected += 1;
                     continue;
                 };
-                let assert = phys_to_virt(PhysicalMemoryAddress::new(bit.assert_physical_address))
-                    .get() as *mut u32;
-                let status = phys_to_virt(PhysicalMemoryAddress::new(bit.status_physical_address))
-                    .get() as *const u32;
-                // SAFETY: the window is device-mapped per this function's contract, and
-                // `reset_bit_physical_addresses` returned `Some`, so both words are whole inside it.
-                let before = unsafe { core::ptr::read_volatile(assert) };
-                // SAFETY: as above. A read-modify-write, and it must be one: this word holds up
-                // to 32 resets and clobbering it would release or hold every other line in the
-                // domain. Two programs write it: this walk, whose callers (the PCI Express
-                // root port's bring-up and the soak's watchdog) both run on the boot thread, and
-                // the clock and reset server, which stores only while it answers a call and whose
-                // every caller is a starter on that same boot thread (`user::jh7110_clock_and_reset_service`). The boot thread is in one of
-                // the two at a time, so the read and the write cannot be separated by another
-                // writer.
-                unsafe { core::ptr::write_volatile(assert, before & !bit.mask) };
+                let Some(assert_offset) = bit.assert_physical_address.checked_sub(base) else {
+                    report.rejected += 1;
+                    continue;
+                };
+                let Some(status_offset) = bit.status_physical_address.checked_sub(base) else {
+                    report.rejected += 1;
+                    continue;
+                };
+                let before = window.read_volatile::<u32>(assert_offset);
+                // A read-modify-write, and it must be one: this word holds up to 32 resets and
+                // clobbering it would release or hold every other line in the domain. Two programs
+                // write it: this walk, whose callers (the PCI Express root port's bring-up and the
+                // soak's watchdog) both run on the boot thread, and the clock and reset server,
+                // which stores only while it answers a call and whose every caller is a starter on
+                // that same boot thread (`user::jh7110_clock_and_reset_service`). The boot thread
+                // is in one of the two at a time, so the read and the write cannot be separated by
+                // another writer.
+                window.write_volatile::<u32>(assert_offset, before & !bit.mask);
                 let mut polls = 0;
                 let mut seen;
                 loop {
-                    // SAFETY: as above; a read of the status word inside the window.
-                    seen = unsafe { core::ptr::read_volatile(status) };
+                    seen = window.read_volatile::<u32>(status_offset);
                     polls += 1;
                     if is_deasserted(seen, bit.mask) || polls >= POLL_LIMIT {
                         break;
                     }
                 }
-                // SAFETY: as above.
-                report.reset_assert_after = unsafe { core::ptr::read_volatile(assert) };
+                report.reset_assert_after = window.read_volatile::<u32>(assert_offset);
                 report.reset_assert_before = before;
                 report.reset_status_after = seen;
                 report.released = is_deasserted(seen, bit.mask);
