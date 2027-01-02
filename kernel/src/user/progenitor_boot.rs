@@ -239,7 +239,10 @@ fn progenitor_address_space(
     map_segments(&mut space, elf)?;
     for k in 0..PROGENITOR_STACK_PAGES {
         let page = space
-            .map_new(USER_STACK_VA - k * FRAME_BYTES, Flags::user_data())
+            .map_new(
+                VirtualCpuAddress::new(USER_STACK_VA - k * FRAME_BYTES),
+                Flags::user_data(),
+            )
             .map_err(LoadError::Unmappable)?;
         // Painted so the kernel can say how deep this stack has ever been: see
         // `crate::progenitor_stack`, and `script/swish-check`, which fails on too little headroom.
@@ -251,7 +254,7 @@ fn progenitor_address_space(
     for i in 0..ramdisk_pages {
         space
             .map_physical(
-                INITIAL_RAMDISK_VIRTUAL_ADDRESS.get() + i * FRAME_BYTES,
+                VirtualCpuAddress::new(INITIAL_RAMDISK_VIRTUAL_ADDRESS.get() + i * FRAME_BYTES),
                 PhysicalMemoryAddress::new(ramdisk_start + i * FRAME_BYTES),
                 Flags::user_read_only_data(),
                 crate::revoke::PageMapSource::NoCapability,

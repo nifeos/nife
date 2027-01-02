@@ -16,6 +16,7 @@
 
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
+use memory_address_kinds::PhysicalMemoryAddress;
 use moho_abi::Error;
 
 use super::wait_for;
@@ -41,7 +42,7 @@ enum Sweep {
 impl Sweep {
     fn run(self, frames: u64, phys: u64) {
         match self {
-            Sweep::Revoke => crate::revoke::revoke_page_frame(phys),
+            Sweep::Revoke => crate::revoke::revoke_page_frame(PhysicalMemoryAddress::new(phys)),
             Sweep::Destroy => {
                 crate::memory_region::destroy(frames);
             }

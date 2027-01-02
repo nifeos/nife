@@ -103,7 +103,7 @@ fn a_revoke_inside_a_send_capability_leaves_the_receiver_no_copy() {
         wait_for(delegation_pause::is_parked),
         "the sender never reached the delegation seam, so no revoke landed inside its SEND_CAPABILITY",
     );
-    crate::revoke::revoke_page_frame(phys.get());
+    crate::revoke::revoke_page_frame(phys);
     let sender = SENDER.load(Ordering::SeqCst);
     let premise = holds_frame_in(sender, phys.get(), 1);
     delegation_pause::release();
@@ -194,7 +194,7 @@ fn a_revoke_inside_a_capability_insert_leaves_the_embryo_no_copy() {
         wait_for(delegation_pause::is_parked),
         "the spawner never reached the delegation seam, so no revoke landed inside its CAPABILITY_INSERT",
     );
-    crate::revoke::revoke_page_frame(phys.get());
+    crate::revoke::revoke_page_frame(phys);
     let premise = holds_frame_in(SPAWNER.load(Ordering::SeqCst), phys.get(), 1);
     delegation_pause::release();
     assert!(

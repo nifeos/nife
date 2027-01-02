@@ -1073,7 +1073,7 @@ fn submit_answer(queue: &Queue, chain: &[Descriptor]) -> Result<u16, i64> {
         write_descriptor(
             queue.descriptor_table,
             i as u64,
-            descriptor.physical_address,
+            memory_address_kinds::VirtualDeviceAddress::new(descriptor.physical_address),
             descriptor.length_bytes,
             flags,
             next,
@@ -1378,13 +1378,13 @@ const NET_TRANSMIT_QUEUE: Queue = Queue {
 fn write_descriptor(
     descriptor_table: u64,
     index: u64,
-    physical_address: u64,
+    physical_address: memory_address_kinds::VirtualDeviceAddress,
     length_bytes: u32,
     flags: u16,
     next: u16,
 ) {
     let at = descriptor_table + index * 16;
-    direct_memory_access_write::<u64>(at, physical_address);
+    direct_memory_access_write::<u64>(at, physical_address.get());
     direct_memory_access_write::<u32>(at + 8, length_bytes);
     direct_memory_access_write::<u16>(at + 12, flags);
     direct_memory_access_write::<u16>(at + 14, next);

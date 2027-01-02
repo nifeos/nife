@@ -313,7 +313,7 @@ fn an_unmapped_va_remapped_to_another_frame_survives_the_old_frames_revoke() {
         "premise: the second frame is what VA maps"
     );
 
-    crate::revoke::revoke_page_frame(a_phys);
+    crate::revoke::revoke_page_frame(PhysicalMemoryAddress::new(a_phys));
 
     assert_eq!(
         maps(root, VA),

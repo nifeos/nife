@@ -4,6 +4,8 @@
 //! Name: provisional (lane `maintainer/last-three-over-2000`, 2026-10-12 UTC), for the module and
 //! the file.
 
+use memory_address_kinds::VirtualCpuAddress;
+
 use super::*;
 
 /// **Thread lifecycle, spawn to reap.** Each iteration creates a thread that exits immediately,
@@ -50,7 +52,7 @@ pub(super) fn map_new() {
         for i in 0..MAP_ITERS {
             let page = space
                 .map_new(
-                    base + i * page_frames::FRAME_BYTES,
+                    VirtualCpuAddress::new(base + i * page_frames::FRAME_BYTES),
                     page_tables::Flags::user_data(),
                 )
                 .expect("bench: map failed");

@@ -125,7 +125,10 @@ pub(super) fn lay_out_program(space: &mut AddressSpace, elf: &Elf, stack_pages: 
     map_segments(space, elf).unwrap_or_else(|e| panic!("could not lay out {name}: {e}"));
     for k in 0..stack_pages {
         space
-            .map_new(USER_STACK_VA - k * FRAME_BYTES, Flags::user_data())
+            .map_new(
+                VirtualCpuAddress::new(USER_STACK_VA - k * FRAME_BYTES),
+                Flags::user_data(),
+            )
             .unwrap_or_else(|e| panic!("could not map {name}'s stack: {e:?}"));
     }
     #[cfg(any(target_arch = "x86_64", target_arch = "riscv64"))]
@@ -180,7 +183,7 @@ pub(super) fn spawn_progenitor_shaped(
     for i in 0..initial_ramdisk_pages {
         space
             .map_physical(
-                INITIAL_RAMDISK_VIRTUAL_ADDRESS.get() + i * FRAME_BYTES,
+                VirtualCpuAddress::new(INITIAL_RAMDISK_VIRTUAL_ADDRESS.get() + i * FRAME_BYTES),
                 PhysicalMemoryAddress::new(initial_ramdisk_start + i * FRAME_BYTES),
                 Flags::user_read_only_data(),
                 crate::revoke::PageMapSource::NoCapability,

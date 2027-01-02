@@ -45,17 +45,11 @@ diff --git a/kernel/src/user/address_space.rs b/kernel/src/user/address_space.rs
 index 4e38efe..9232a27 100644
 --- a/kernel/src/user/address_space.rs
 +++ b/kernel/src/user/address_space.rs
-@@ -263,13 +263,8 @@ impl AddressSpace {
+@@ -263,7 +263,8 @@ impl AddressSpace {
          flags: Flags,
          under: crate::revoke::PageMapSource,
      ) -> Result<(), MapError> {
--        self.map_physical_held(
--            &mut crate::revoke::hold(),
--            VirtualCpuAddress::new(va),
--            phys,
--            flags,
--            under,
--        )
+-        self.map_physical_held(&mut crate::revoke::hold(), va, phys, flags, under)
 +        let _ = under;
 +        self.map_at(va, phys, flags)
      }
@@ -68,7 +62,7 @@ index 1521250..1dc6d97 100644
 @@ -222,6 +222,19 @@ pub fn user_address_space_map(
          .space;
  
-     space.map_physical(va, phys, flags, under)?;
+     space.map_physical(VirtualCpuAddress::new(va), phys, flags, under)?;
 +    if let Err(refused) = crate::revoke::hold().record_mapping(
 +        phys,
 +        space.root(),

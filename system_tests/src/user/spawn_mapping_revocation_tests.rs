@@ -15,6 +15,7 @@
 //! - It proves the mapping is gone, not that the process faults on it.
 //! - `AddressSpace::map_new` does not record, deliberately: no capability names its frames.
 
+use memory_address_kinds::{PhysicalMemoryAddress, VirtualCpuAddress};
 use page_tables::Flags;
 
 use super::{
@@ -77,7 +78,7 @@ fn a_page_the_kernel_wired_is_unmapped_when_its_frame_is_revoked() {
     let mut wired = AddressSpace::new(4).expect("no wired address space");
     wired
         .map_physical(
-            WIRED_VA,
+            VirtualCpuAddress::new(WIRED_VA),
             memory_address_kinds::PhysicalMemoryAddress::new(shared),
             Flags::user_data(),
             PageMapSource::NoCapability,
@@ -92,7 +93,7 @@ fn a_page_the_kernel_wired_is_unmapped_when_its_frame_is_revoked() {
          for the revoke to miss and this test proves nothing",
     );
 
-    crate::revoke::revoke_page_frame(shared);
+    crate::revoke::revoke_page_frame(PhysicalMemoryAddress::new(shared));
 
     assert!(
         mmu::translate_at(recorded_root, RECORDED_VA).is_none(),

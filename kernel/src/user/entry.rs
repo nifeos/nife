@@ -4,7 +4,7 @@
 //! Name: provisional (milestone 872's lane, 2026-10-11 UTC; §281 (the kernel's user-mode file
 //! splits into child modules of `user`)).
 
-use memory_address_kinds::PhysicalMemoryAddress;
+use memory_address_kinds::{PhysicalMemoryAddress, VirtualCpuAddress};
 
 use super::*;
 
@@ -200,7 +200,10 @@ pub fn spawn_elf_child_builder(
         // stays USER_STACK_TOP.
         for k in 0..PROGENITOR_STACK_PAGES {
             space
-                .map_new(USER_STACK_VA - k * FRAME_BYTES, Flags::user_data())
+                .map_new(
+                    VirtualCpuAddress::new(USER_STACK_VA - k * FRAME_BYTES),
+                    Flags::user_data(),
+                )
                 .expect("could not map the builder's stack");
         }
         #[cfg(any(target_arch = "x86_64", target_arch = "riscv64"))]
@@ -210,7 +213,7 @@ pub fn spawn_elf_child_builder(
         for i in 0..initial_ramdisk_pages {
             space
                 .map_physical(
-                    INITIAL_RAMDISK_VIRTUAL_ADDRESS.get() + i * FRAME_BYTES,
+                    VirtualCpuAddress::new(INITIAL_RAMDISK_VIRTUAL_ADDRESS.get() + i * FRAME_BYTES),
                     PhysicalMemoryAddress::new(initial_ramdisk_start + i * FRAME_BYTES),
                     Flags::user_read_only_data(),
                     crate::revoke::PageMapSource::NoCapability,
@@ -345,7 +348,7 @@ fn run_with(image: &[u8], spawn: Spawn, device: Option<DeviceRun>, own_space: Op
     for m in spawn.maps {
         space
             .map_physical(
-                m.va,
+                VirtualCpuAddress::new(m.va),
                 m.phys,
                 m.flags,
                 crate::revoke::PageMapSource::NoCapability,
@@ -356,7 +359,7 @@ fn run_with(image: &[u8], spawn: Spawn, device: Option<DeviceRun>, own_space: Op
         for k in 0..d.pages {
             space
                 .map_physical(
-                    d.va + k * FRAME_BYTES,
+                    VirtualCpuAddress::new(d.va + k * FRAME_BYTES),
                     PhysicalMemoryAddress::new(d.phys.get() + k * FRAME_BYTES),
                     d.flags,
                     crate::revoke::PageMapSource::NoCapability,

@@ -3,7 +3,7 @@
 //!
 //! Name: provisional (milestone 812's lane, 2026-10-10 UTC).
 
-use memory_address_kinds::PhysicalMemoryAddress;
+use memory_address_kinds::{PhysicalMemoryAddress, VirtualCpuAddress};
 
 use super::*;
 
@@ -226,7 +226,7 @@ pub fn user_address_space_map(
         .ok_or(MapError::NotMapped)?
         .space;
 
-    space.map_physical(va, phys, flags, under)?;
+    space.map_physical(VirtualCpuAddress::new(va), phys, flags, under)?;
     // The I-cache is not coherent with the D-cache on aarch64, so a code page a loader filled with
     // data writes is synced through its direct-map VA (caches are PIPT to the point of
     // unification), or the child fetches the frame's old contents.
@@ -322,7 +322,7 @@ pub(crate) fn take_thread_page(name: u64) -> Option<(u8, u64, u64)> {
         let kernel_va = mmu::phys_to_virt(frame.physical_address()).get();
         if space
             .map_physical(
-                va.get(),
+                va,
                 frame.physical_address(),
                 Flags::user_read_only_data(),
                 crate::revoke::PageMapSource::NoCapability,

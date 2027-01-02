@@ -152,7 +152,10 @@ fn map_blob(space: &mut AddressSpace, base: u64, bytes: &[u8]) {
     let mut off = 0usize;
     while off < bytes.len() {
         let page = space
-            .map_new(base + off as u64, Flags::user_read_only_data())
+            .map_new(
+                VirtualCpuAddress::new(base + off as u64),
+                Flags::user_read_only_data(),
+            )
             .expect("could not map a login blob");
         let n = core::cmp::min(FRAME_BYTES as usize, bytes.len() - off);
         page[..n].copy_from_slice(&bytes[off..off + n]);
@@ -321,7 +324,10 @@ fn build_login_space(
     map_segments(&mut space, elf).expect("could not lay out login");
     for k in 0..LOGIN_STACK_PAGES {
         space
-            .map_new(USER_STACK_VA - k * FRAME_BYTES, Flags::user_data())
+            .map_new(
+                VirtualCpuAddress::new(USER_STACK_VA - k * FRAME_BYTES),
+                Flags::user_data(),
+            )
             .expect("could not map login's stack");
     }
     #[cfg(any(target_arch = "x86_64", target_arch = "riscv64"))]
@@ -344,7 +350,7 @@ fn build_login_space(
     let cred_page = verify_page_frame;
     space
         .map_physical(
-            CRED_VA,
+            VirtualCpuAddress::new(CRED_VA),
             cred_page,
             Flags::user_data(),
             crate::revoke::PageMapSource::NoCapability,

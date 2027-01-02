@@ -249,7 +249,7 @@ fn spawn_timetable_with(
     map_the_archive(&mut space, archive, archive_pages);
     let page = registration.then(|| {
         space
-            .map_new(REGISTRATION_VA, Flags::user_data())
+            .map_new(VirtualCpuAddress::new(REGISTRATION_VA), Flags::user_data())
             .expect("could not map the registration page")
     });
     // The clock page, when granted: a fresh frame the kernel initialises as UNKNOWN and publishes to
@@ -329,7 +329,7 @@ fn map_the_archive(space: &mut AddressSpace, archive: &[u8], archive_pages: u64)
     for i in 0..archive_pages {
         let page = space
             .map_new(
-                INITIAL_RAMDISK_VIRTUAL_ADDRESS.get() + i * FRAME_BYTES,
+                VirtualCpuAddress::new(INITIAL_RAMDISK_VIRTUAL_ADDRESS.get() + i * FRAME_BYTES),
                 Flags::user_read_only_data(),
             )
             .expect("could not map the narrowed archive");
@@ -355,7 +355,7 @@ fn map_a_clock_page(space: &mut AddressSpace) -> u64 {
     .initialize();
     space
         .map_physical(
-            timetable::contract::CLOCK_VA,
+            VirtualCpuAddress::new(timetable::contract::CLOCK_VA),
             PhysicalMemoryAddress::new(phys),
             Flags::user_read_only_data(),
             crate::revoke::PageMapSource::Capability(phys),

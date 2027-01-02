@@ -53,8 +53,10 @@ fn asid_tagging_keeps_address_spaces_apart_without_flushes() {
         .page(memory_address_kinds::VirtualCpuAddress::new(0x40_0000))
         .start()
         .get();
-    a.map_new(VA, Flags::user_data()).expect("map A")[0] = 0xAA;
-    b.map_new(VA, Flags::user_data()).expect("map B")[0] = 0xBB;
+    a.map_new(VirtualCpuAddress::new(VA), Flags::user_data())
+        .expect("map A")[0] = 0xAA;
+    b.map_new(VirtualCpuAddress::new(VA), Flags::user_data())
+        .expect("map B")[0] = 0xBB;
 
     // Masked across the whole sequence: a preemption between an `activate_user` and its read would
     // put the reserved root back and turn `VA` into a kernel fault, which is a flaky test rather
@@ -128,7 +130,9 @@ fn an_asid_flush_reaches_the_other_cpus() {
         .expect("cores >= 2");
 
     let mut space = AddressSpace::new(2).expect("no address space");
-    space.map_new(VA, Flags::user_data()).expect("map")[0] = OLD;
+    space
+        .map_new(VirtualCpuAddress::new(VA), Flags::user_data())
+        .expect("map")[0] = OLD;
     let installed = space.ttbr0();
     let asid = mmu::asid_of(installed);
 
@@ -396,7 +400,7 @@ fn an_installed_space_stays_installed_across_a_timer_tick() {
         .get();
     space
         .map_physical(
-            VA,
+            VirtualCpuAddress::new(VA),
             PhysicalMemoryAddress::new(frame),
             Flags::user_data(),
             crate::revoke::PageMapSource::NoCapability,
@@ -627,7 +631,7 @@ fn a_user_built_aspace_maps_translates_and_revokes() {
     );
 
     // The reach of §13: revoking the frame unmaps it from the space nobody exec'd.
-    crate::revoke::revoke_page_frame(phys.get());
+    crate::revoke::revoke_page_frame(phys);
     assert!(
         mmu::translate_at(root, va).is_none(),
         "revocation does not reach a user-built address space",

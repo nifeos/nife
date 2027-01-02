@@ -69,7 +69,7 @@ fn a_capability_revoked_while_it_is_in_flight_does_not_reach_the_receiver() {
         "the sender never parked on the rendezvous, so nothing was ever in flight to revoke",
     );
 
-    crate::revoke::revoke_page_frame(phys.get());
+    crate::revoke::revoke_page_frame(phys);
 
     let [_word, slot, _second, _badge, ..] =
         sched::inter_process_communication_receive_capability(ep);

@@ -1327,7 +1327,11 @@ fn invalidate_all(s: &mut Unit) {
 /// leave a device unconfined (no owning unit here, an AMD-Vi alias conflict) fail closed inside
 /// and answer through [`scope_of`] or a printed line, as they did before the seam returned a
 /// result.
-pub fn attach(rid: u32, root: u64, _tag: u16) -> Result<(), crate::iommu::AttachError> {
+pub fn attach(
+    rid: u32,
+    root: PhysicalMemoryAddress,
+    _tag: u16,
+) -> Result<(), crate::iommu::AttachError> {
     if super::amd_vi::is_active() {
         super::amd_vi::attach(rid, root);
         return Ok(());
@@ -1376,7 +1380,7 @@ pub fn attach(rid: u32, root: u64, _tag: u16) -> Result<(), crate::iommu::Attach
     let ctx_entry =
         phys_to_virt(PhysicalMemoryAddress::new(ctp + devfn as u64 * 16)).get() as *mut u64;
     let hi = CTX_AW_48BIT | ((did as u64) << CTX_DID_SHIFT);
-    let lo = (root & CTX_SLPTPTR_MASK) | CTX_TT_MULTI_LEVEL;
+    let lo = (root.get() & CTX_SLPTPTR_MASK) | CTX_TT_MULTI_LEVEL;
     // SAFETY: `ctp` is a kernel-owned page-aligned frame; `devfn` is masked to 0..256, which is
     // exactly the 256 entries a one-page context table holds.
     unsafe {
@@ -1391,7 +1395,7 @@ pub fn attach(rid: u32, root: u64, _tag: u16) -> Result<(), crate::iommu::Attach
     // The domain the seam built, then the entry that points at it, then one fence before the
     // invalidation that lets the unit walk any of them. One line holds the whole 16-byte entry,
     // so the present bit and the root reach memory together.
-    s.publish_domain(root, Vtd::LEVELS);
+    s.publish_domain(root.get(), Vtd::LEVELS);
     s.publish(ctp + devfn as u64 * 16, 16);
     mfence();
     crate::arch::direct_memory_access_write_barrier();
@@ -1878,7 +1882,7 @@ pub(super) mod tests {
         }
         let root = zeroed_page_frame("test domain root");
         assert_eq!(
-            attach(rid, root, 0),
+            attach(rid, PhysicalMemoryAddress::new(root), 0),
             Ok(()),
             "VT-d's attach never refuses with an error"
         );

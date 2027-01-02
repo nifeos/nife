@@ -389,16 +389,26 @@ fn a_word_in_device_memory_is_refused_and_left_alone() {
         }
     }
     space
-        .map_physical(DATA_VA, data, Flags::user_data(), none)
+        .map_physical(
+            VirtualCpuAddress::new(DATA_VA),
+            data,
+            Flags::user_data(),
+            none,
+        )
         .expect("map the data word");
     space
-        .map_physical(DEVICE_VA, device, Flags::user_device(), none)
+        .map_physical(
+            VirtualCpuAddress::new(DEVICE_VA),
+            device,
+            Flags::user_device(),
+            none,
+        )
         .expect("map the device-typed word");
     let window = mmu::VIRTUAL_IO_MMIO_BASE;
     if window != 0 {
         space
             .map_physical(
-                WINDOW_VA,
+                VirtualCpuAddress::new(WINDOW_VA),
                 PhysicalMemoryAddress::new(window),
                 Flags::user_device(),
                 none,
