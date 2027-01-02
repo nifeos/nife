@@ -1850,7 +1850,7 @@ static DIE_IN_MARKED_WRITE: core::sync::atomic::AtomicBool =
     core::sync::atomic::AtomicBool::new(false);
 
 /// The data an armed driver dies in writing, which the probe's script types into a file. A mark
-/// rather than the first write, because RedoxFS writes while it mounts.
+/// rather than the first write, because a filesystem writes while it mounts.
 ///
 /// Name: provisional, minted 2026-12-04 (UTC) by lane/file-service-disk-direct.
 #[cfg(feature = "block_driver_restart_probe")]

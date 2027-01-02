@@ -78,7 +78,7 @@ fn ioping_at_one_mebibyte_reads_block_256_from_the_device() {
 }
 
 /// The property the whole tree exists for: nothing answers a read from memory. The same read
-/// twice is two device reads, where `redoxfs_server` would answer the second from its memo.
+/// twice is two device reads, where a file server would answer the second from its memo.
 #[test]
 fn the_same_read_twice_goes_to_the_device_twice() {
     let mut t = Tree::new(SIZE);

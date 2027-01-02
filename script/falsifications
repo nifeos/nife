@@ -344,15 +344,15 @@
 #   filename. Neither carries a harness today; one that arrived in a `#[path]` module would get a
 #   patch path naming the file rather than the module, and `--check` would report it as a path that
 #   does not match rather than accept it silently.
-# - **Two files carrying `#[kani::proof]` are in no workspace package and are skipped**: the
-#   `vendor/crate-workflows/helpers/kani-lint-shim` source `script/lint` compiles by hand, and `vendor/redoxfs`, kept out of
-#   the workspace on purpose. Neither is provable, so neither belongs in a ratio about proofs.
+# - **One file carrying `#[kani::proof]` is in no workspace package and is skipped**: the
+#   `vendor/crate-workflows/helpers/kani-lint-shim` source `script/lint` compiles by hand, kept out
+#   of the workspace on purpose. It is not provable, so it does not belong in a ratio about proofs.
 #   `script/lint`'s verify-table check is what keeps that honest, by failing on any harness file
-#   belonging to no package with exactly those two argued as exemptions; this script does not keep a
+#   belonging to no package with it named as the argued exemption; this script does not keep a
 #   second copy of the list.
 # - **Separate workspaces are not swept.** Packages come from the main workspace's `cargo
-#   metadata`, so `redoxfs_server`, `tools/redoxfs_host`, `vendor/redoxfs` and `fuzz`, each its own
-#   workspace root, are invisible here: a record above one of their tests is never read, and a
+#   metadata`, so `fuzz`, `c_library`, `std_exerciser` and every other directory whose `Cargo.toml`
+#   declares `[workspace]` are invisible here: a record above one of their tests is never read, and a
 #   patch under one of their `falsifications/` directories is neither replayed nor reported as rot.
 #   They carry `attested` records with a by-hand replay line instead (the fuzz targets' patches say
 #   how to replay them in their headers). Found by `lane/fuzz-service-handlers` and #1606 on
@@ -635,13 +635,13 @@ def module_path_by_line(file_mods, lines):
 def harness_files():
     """Every tracked `.rs` file carrying a `#[kani::proof]`, from `git grep` rather than a walk.
 
-    Two files in this tree hold the attribute and belong to no workspace package: the
-    `vendor/crate-workflows/helpers/kani-lint-shim` source `script/lint` compiles by hand for its harness-clippy pass, and
-    `vendor/redoxfs`, upstream code kept out of the workspace on purpose. Neither is provable, so
-    neither belongs in a ratio about proofs. They are skipped here rather than listed, because
+    One file in this tree holds the attribute and belongs to no workspace package: the
+    `vendor/crate-workflows/helpers/kani-lint-shim` source `script/lint` compiles by hand for its
+    harness-clippy pass, upstream code kept out of the workspace on purpose. It is not provable, so
+    it does not belong in a ratio about proofs. It is skipped here rather than listed, because
     `script/lint` already gates that direction: its verify-table check reports any file carrying
-    `#[kani::proof]` that belongs to no workspace package, with those two named as the argued
-    exemptions. A second copy of that list here would be a second thing to keep true.
+    `#[kani::proof]` that belongs to no workspace package, with it named as the argued exemption. A
+    second copy of that list here would be a second thing to keep true.
     """
     out = subprocess.run(["git", "-C", root, "grep", "-lE", r"#\[kani::proof", "--", "*.rs"],
                          capture_output=True, text=True)
@@ -2364,7 +2364,7 @@ def replay_kernel_test_on(t, arch):
     Only then does the exit code mean what it looks like it means.
 
     A test that SKIPS is neither red nor a survivor in any useful sense and is reported as an error,
-    because a skip means the fixture the claim needs was not attached to this boot (no RedoxFS disk,
+    because a skip means the fixture the claim needs was not attached to this boot (no file disk,
     no device page) and the falsification was never actually attempted. Reading that as green would
     be the manufactured fact milestone 214's skip accounting exists to refuse, one level out.
 

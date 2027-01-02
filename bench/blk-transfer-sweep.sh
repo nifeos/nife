@@ -7,7 +7,7 @@
 # fs_seq_read measures 80.30 MiB/s against the ~100 MiB/s ceiling one blk round trip per block
 # imposes. Step 4 is the change that grows the blk contract to carry more than one block per
 # request, and this is the measurement that says by how much. It is the sibling of
-# bench/transfer-size-sweep.sh and bench/record-level-sweep.sh in shape on purpose.
+# bench/transfer-size-sweep.sh in shape on purpose.
 #
 # WHAT IT DOES. `moho_abi::block::TRANSFER_BLOCKS` is how many contiguous pages the FS server and the
 # block server share, and therefore the most one blk request can carry. Every party's mapping, the

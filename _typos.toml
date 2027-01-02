@@ -14,8 +14,8 @@
 # Run by script/lint. See notes/scripts.md.
 
 [files]
-# The vendored engine is kept byte-identical to its pin (vendor/README.md), so its typos are not
-# ours to fix and a gate that reports them is a gate that gets ignored. Same for patches, which are
+# Vendored code is not ours to correct (vendor/README.md), so its typos are not ours to fix and a
+# gate that reports them is a gate that gets ignored. Same for patches, which are
 # diffs against upstream text, and for lockfiles, which are generated.
 # Board transcripts are added for a third reason, and it is the one that generalises: `bench/**/*.log`
 # is a verbatim capture of what a machine sent down a serial line, not prose anybody wrote, so there

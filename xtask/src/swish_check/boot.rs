@@ -732,7 +732,7 @@ impl OptionalPrograms {
 ///
 /// The same build the interactive boot takes, because a gate that builds something else is
 /// gating something else. The FS server first (`user()` packs the initial ramdisk by reading the
-/// ELF off disk), then the RedoxFS image, because the runner attaches the disk only when the
+/// ELF off disk), then the file disk, because the runner attaches the disk only when the
 /// file is there and `<` and `>` need one.
 fn build_leg(arch: &str, fresh: bool) -> bool {
     // Only the `--window-image` boot's disk carries the window image, and only it is the larger.
@@ -936,7 +936,7 @@ pub(super) fn swish_check_runner(
         kvm,
         SWISH_CHECK_BOOT_SECONDS * 2 + SWISH_CHECK_X86_LINE_SECONDS * (script_lines as u64 + 2),
     );
-    // The RedoxFS disk, which `>`, `<`, `ls` and `rm` need; opt-in on the x86_64 runner, and its
+    // The file disk, which `>`, `<`, `ls` and `rm` need; opt-in on the x86_64 runner, and its
     // header says why.
     if x86 {
         cmd.env("NIFE_UEFI_FILE_DISK", "1");

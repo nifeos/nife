@@ -220,7 +220,7 @@ pub(crate) fn main() -> ExitCode {
 /// checkouts, and of the toolchain's `rust-src`, so two machines (or two checkouts on one) build
 /// different bytes. cargo's `trim-paths` rewrites them to `/rustc/<hash>/`, `<crate>-<version>/`
 /// and paths relative to the workspace. Every cargo that xtask starts inherits it, the separate
-/// `std` workspaces (`jig`, `mdr`, `redoxfs_server`) included.
+/// `std` workspaces (`jig`, `mdr`) included.
 ///
 /// An environment variable and not `[profile.release]` in `.cargo/config.toml`, because every cargo
 /// that reads that file parses it: Kani's own pinned nightlies predate `trim-paths`' stabilization

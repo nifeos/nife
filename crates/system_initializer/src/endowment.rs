@@ -43,7 +43,7 @@ pub struct BootEndowment {
     /// **The filesystem, when this boot has one** (milestone 50). The kernel wires the block server
     /// and the FS server before it starts us and grants the service endpoint plus the page its
     /// clients share with it. The rights that endpoint carries arrive in `fs_rights`, and **0 means
-    /// this boot attached no RedoxFS disk**, in which case these two slots hold nothing at all.
+    /// this boot attached no file disk**, in which case these two slots hold nothing at all.
     pub fs_ep: u64,
     /// The page the file service's clients share with it; see [`fs_ep`](BootEndowment::fs_ep).
     pub fs_page: u64,

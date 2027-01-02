@@ -92,11 +92,10 @@ reach past the boundaries the kernel enforces. Anything that breaks one of these
   to start: the FS service memoises one frame for every client a boot wires (so the property
   keeping them apart is who happens to be blocked, not a mapping). And no test in this tree can make
   a virtio device misbehave, so the direction the IOMMU exists for has no negative control.
-- The foreign-language and vendored seams. The C component holds no capabilities and makes no
-  system calls; the vendored RedoxFS engine runs as a confined EL0 server. A way for either to reach
-  authority it was not given is exactly the claim under test (DECISIONS §27 (the filesystem
-  service), §31 (the foreign-language seam); [notes/c-seam.md](https://github.com/nifeos/record/blob/main/notes/c-seam.md),
-  [notes/redoxfs-audit.md](https://github.com/nifeos/record/blob/main/notes/redoxfs-audit.md)).
+- The foreign-language seam. The C component holds no capabilities and makes no system calls. A way
+  for it to reach authority it was not given is exactly the claim under test (DECISIONS §27 (the
+  filesystem service), §31 (the foreign-language seam);
+  [notes/c-seam.md](https://github.com/nifeos/record/blob/main/notes/c-seam.md)).
 - The boot trust root. Anything that lets an unmeasured or altered progenitor run as though it were
   measured (`measured_boot`, [notes/trusted-init.md](https://github.com/nifeos/record/blob/main/notes/trusted-init.md)). This one has been exercised on real
   hardware in the failing direction, which is the useful direction: the kernel refused bench boot 12

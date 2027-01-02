@@ -2,13 +2,9 @@
 #
 # script/vendor-verify: prove that every vendored tree equals upstream plus our recorded patches.
 #
-# **Why this exists.** Milestone 32's flagship claim is that a real filesystem we did not write runs
-# confined, and vendor/README.md states the divergence from upstream "exhaustively". Until 2026-07-30
-# nothing checked that sentence. It was already wrong: the vendored Cargo.lock had been regenerated
-# rather than kept, so it named 25 dependency versions upstream's package does not, and the README
-# asserted the published package "ships without one" when it ships exactly one. Nobody edited the
-# filesystem, but nobody could have proved that either, and "we run upstream 0.9.1" is a security
-# claim, not a bookkeeping detail.
+# **Why this exists.** vendor/README.md states each pin's divergence from upstream "exhaustively", and
+# until 2026-07-30 nothing checked that sentence. It was already wrong. A vendored tree that is not
+# what we say it is is a security matter, not a bookkeeping detail.
 #
 # **What is proved, and how.** For each `vendor/*.pin`:
 #   1. The published .crate tarball hashes to the sha256 in the pin. A crates.io version is
@@ -31,8 +27,8 @@
 # **What it would catch:** an edit to vendored source nobody wrote down (the classic "I fixed it
 # locally" that then survives a re-vendor), a file added or deleted, a lockfile silently re-resolved,
 # and a tarball that is not the version we claim. What it does NOT catch: upstream shipping a
-# malicious 0.9.1 in the first place. That is a trust decision, made in nifeos/record:notes/redoxfs-audit.md by
-# reading the code, and no hash can make it for us.
+# malicious release in the first place. That is a trust decision, made by reading the code, and no
+# hash can make it for us.
 #
 #   script/vendor-verify                verify every pin (the gate; runs in CI)
 #   script/vendor-verify --write-patch  regenerate the divergence patches after a deliberate change
@@ -42,7 +38,7 @@
 # notes/scripts.md and nifeos/record:design/roadmap/0042-supply-chain-and-fuzzing.md.
 #
 # Name: recorded (DECISIONS §134, which puts a `script/` entry point that *does* something in the
-# verb half). Introduced 2026-07-30 to prove the RedoxFS pin is upstream plus our patches. It acts
+# verb half). Introduced 2026-07-30 to prove a vendored tree is upstream plus our patches. It acts
 # rather than reports, so §134's split gives it a verb, and the noun rule AGENTS.md writes for
 # crates, programs and modules does not reach this directory. Two residuals, stated rather than
 # smoothed over. The word order is established only by this script and `script/toolchain-bump`,

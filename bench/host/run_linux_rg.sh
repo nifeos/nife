@@ -13,7 +13,7 @@
 # What is matched and what is not, which notes/ripgrep-on-nife.md repeats beside the numbers:
 # - the figure is ripgrep's own clock on both sides, from after argument parsing to after the last
 #   file, so process creation and image loading are out of it on both;
-# - the tree is on the initramfs, which is tmpfs, against nife's RedoxFS image on virtio-blk. Every
+# - the tree is on the initramfs, which is tmpfs, against nife's ext4 file disk on virtio-blk. Every
 #   timed run is warm on both sides, so neither reads its device; run_linux_walk.sh says the same;
 # - stdout is a pipe the init drains on Linux and a byte sink the kernel drains on nife.
 #

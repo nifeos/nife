@@ -637,7 +637,7 @@ pub(super) const WINDOW_LINE_SECONDS: u64 = 600;
 /// **Whether `rg`'s answer at the prompt is the host's answer**, as a set of lines: every line the
 /// host's `rg` printed must appear exactly as often in `answer`, and nothing else may. A set and
 /// not a sequence, because the order `rg` walks a directory in is the order the filesystem lists
-/// it, and RedoxFS and APFS list differently; nothing about the order is a claim this line makes.
+/// it, and two filesystems list differently; nothing about the order is a claim this line makes.
 /// `Ok` carries a sentence for the log, `Err` the failure with the first differences.
 pub(super) fn rg_walk_verdict(answer: &str, expected: &str) -> Result<String, String> {
     use std::collections::BTreeMap;

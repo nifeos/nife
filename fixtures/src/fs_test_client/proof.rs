@@ -21,8 +21,7 @@ use crate::extended_attributes::attr_witness;
 const REPEAT_LEN: usize = fixture::WRITE_PATTERN.len();
 
 /// The payload for repeat-write pass `n`: tagged with the pass, position-dependent after that, and
-/// [`REPEAT_LEN`] bytes like every other write here, so a stale or shifted read cannot match. The
-/// twin of `redoxfs_server`'s host-side `repeat_write_payload`.
+/// [`REPEAT_LEN`] bytes like every other write here, so a stale or shifted read cannot match.
 fn repeat_payload(pass: u8) -> [u8; REPEAT_LEN] {
     let mut p = [0u8; REPEAT_LEN];
     p[..8].copy_from_slice(b"CRKRPT__");
@@ -37,7 +36,7 @@ fn repeat_payload(pass: u8) -> [u8; REPEAT_LEN] {
 
 pub(crate) fn proof() -> ! {
     // Read the motd the image ships with, through a handle the server minted for us. This proves
-    // the whole read path end to end: a real RedoxFS image we did not write, mounted by a confined
+    // the whole read path end to end: a real ext4 volume made host-side, mounted by a confined
     // FS server over blk IPC, its files opened by name under a granted directory capability and read
     // by a client that names nothing else in the system.
     //
@@ -52,7 +51,7 @@ pub(crate) fn proof() -> ! {
 
     // **Repeat writes, in one run.** A first write to a pristine block always worked; a write to a
     // block the image already carries is the case that loops, and the gate could not see it because
-    // `mkredoxfs` rewrites the target to a placeholder before every run, making every gated write a
+    // `make_file_disk` rebuilds the volume before every run, making every gated write a
     // first write. Writing the same block three times here depends on nothing left over from a
     // previous invocation, so the bug cannot hide behind the harness again.
     let scratch = open(fixture::SCRATCH_NAME);
@@ -68,7 +67,7 @@ pub(crate) fn proof() -> ! {
     }
 
     // Leave the fixture pattern behind as the LAST write, so the gate's post-run host-tool check
-    // (`redoxfs_check_after_run`, which reopens the image with the pinned engine and compares
+    // (`file_disk_check_after_run`, which reopens the image with `e2fsck` and `debugfs` and compares
     // `scratch` against `WRITE_PATTERN`) still validates a documented value. Every write above is the
     // same length as this one, so this replaces them completely.
     write(scratch, 0, fixture::WRITE_PATTERN);
@@ -84,8 +83,7 @@ pub(crate) fn proof() -> ! {
     // keeps the restore the last thing that writes bytes.
     // `RAW`, because the boot disk's server is `ext4_server`, which keeps no kinds and refuses any
     // other with `EINVAL`, as ruled on 2026-12-01 for milestone 1131 (ext4 becomes the launch
-    // store, and Linux reads the image). A kind kept is to be proved on a RedoxFS disk its test
-    // attaches, which that milestone lists as outstanding.
+    // store, and Linux reads the image).
     let attrs = attr_witness(scratch, moho_abi::file_system::extended_attribute::RAW);
 
     // Report the motd head, the success sentinel, and the attribute witness's bitmap; the kernel

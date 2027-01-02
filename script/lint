@@ -943,7 +943,7 @@ helpers/stack-depth-check-selftest.sh >/dev/null
 # was written but spelled `SAFETY:` instead of `# Safety` and so rendered as ordinary prose.
 #
 # **Trait-impl methods are excluded, and that is correctness rather than convenience.** `GlobalAlloc`'s
-# `alloc` and RedoxFS's `Disk::read_at` are `unsafe fn` because the TRAIT declares them so; the
+# `alloc` is an `unsafe fn` because the TRAIT declares it so; the
 # contract belongs to the trait's own documentation and an impl restating it would be a copy that can
 # drift. Twelve of the tree's `unsafe fn`s are this case, and clippy's own lint skips them for the
 # same reason. Without that exclusion this check is twelve false positives out of thirteen, which is
@@ -1187,7 +1187,7 @@ python3 "$(dirname "$0")/../helpers/lint_link_section_target.py" || exit 1
 # where the merge queue runs. That split is the design, not a shortcut.
 #
 # It is a comparison, so it covers only the blobs that HAVE a source beside them. Bench images,
-# font atlases, the RedoxFS test image and the QEMU-dumped fixtures have no source to compare
+# font atlases and the QEMU-dumped fixtures have no source to compare
 # against; the helper prints their count rather than passing over them in silence. An empty pair
 # set fails rather than passing (milestone 401 (a gate that selects the set it judges)).
 echo "==> every committed .dtb matches its .dts"
@@ -1730,8 +1730,8 @@ fi
 # upgradable) is "if a newer version exists, does anything here ever tell us?". Dependabot reads
 # only the directories .github/dependabot.yml names, so a workspace added without an entry there
 # has no watcher, and nothing else would notice. The set is the one `script/supply-chain` runs
-# cargo-deny over, with the same exclusion for the same reason (vendor/ carries upstream's
-# lockfiles, which `script/vendor-watch` covers). A change to one exclusion list belongs in both.
+# cargo-deny over, with the same exclusion for the same reason (vendor/ is somebody else's code,
+# and no lockfile is there today). A change to one exclusion list belongs in both.
 #
 # The workspaces share manifests under `crates/`, so one `cargo` entry must cover every committed
 # lockfile: separate entries open separate pull requests that each rewrite the shared manifest
@@ -2595,16 +2595,14 @@ import rust_source                                                          # no
 # high one when the prose is copying it.
 HARNESS = re.compile(r'^[ \t]*#\[kani::proof\b.*\][ \t]*$', re.M)
 
-# Files holding `#[kani::proof]` that belong to no workspace package. Both are deliberate and
-# neither is provable: the shim is source rustc compiles by hand for this file's harness-clippy
-# pass, and `vendor/redoxfs` is upstream code kept out of the workspace on purpose (see the
-# workspace Cargo.toml's own note). The verify-table check further down this file states the same
-# two names in its own `EXEMPT`, and the duplication is deliberate rather than missed: the two checks
-# are separate `python3` heredocs in a shell script, so there is no scope they could share. A new
-# entry should be argued for rather than added, and it belongs in both.
+# Files holding `#[kani::proof]` that belong to no workspace package. It is deliberate and not
+# provable: the shim is source rustc compiles by hand for this file's harness-clippy pass. The
+# verify-table check further down this file states the same name in its own `EXEMPT`, and the
+# duplication is deliberate rather than missed: the two checks are separate `python3` heredocs in a
+# shell script, so there is no scope they could share. A new entry should be argued for rather than
+# added, and it belongs in both.
 _HARNESS_EXEMPT = {
     'vendor/crate-workflows/helpers/kani-lint-shim/kani_attributes.rs',
-    'vendor/redoxfs/src/node.rs',
 }
 
 
@@ -2621,8 +2619,7 @@ def _harness_hits():
     scope somebody last checked.
 
     The package list comes from the same `cargo metadata` walk this file's verify-table check uses,
-    with its EXEMPT set doing the work it already does: the `vendor/crate-workflows/helpers/kani-lint-shim` source and
-    `vendor/redoxfs` carry harnesses this suite has never run, and counting them would make the
+    with its EXEMPT set doing the work it already does: the `vendor/crate-workflows/helpers/kani-lint-shim` source carries harnesses this suite has never run, and counting them would make the
     number describe a suite nobody executes.
     """
     meta = json.loads(subprocess.run(
@@ -4891,9 +4888,8 @@ REGIONCLAIM
 # like the two checks above it is a ratchet.
 #
 # Scoped to OUR packages by naming them, rather than run at the tree root: cargo-machete recurses,
-# and at the root it reports vendor/redoxfs, whose manifest we keep byte-identical to its pin
-# (vendor/README.md) and therefore cannot annotate. A gate that reports things you are forbidden to
-# fix is a gate people learn to skip.
+# and at the root it reports packages outside this workspace, such as `c_library`. A gate that
+# reports things you are forbidden to fix is a gate people learn to skip.
 echo "==> unused dependencies"
 # lint-scope: code
 if ! command -v cargo-machete >/dev/null 2>&1; then
@@ -5037,13 +5033,11 @@ prefixes = {}
 for p, rel in proved_packages(root, meta):
     prefixes[p["name"]] = rel + "/"
 
-# Files that hold `#[kani::proof]` and belong to no workspace package. Both of these are deliberate
-# and neither is provable: the shim is source rustc compiles by hand for `script/lint`'s own
-# harness-clippy pass, and `vendor/redoxfs` is upstream code kept out of the workspace on purpose
-# (see the workspace Cargo.toml's own note). A new entry here should be argued for, not added.
+# Files that hold `#[kani::proof]` and belong to no workspace package. It is deliberate and not
+# provable: the shim is source rustc compiles by hand for `script/lint`'s own harness-clippy pass.
+# A new entry here should be argued for, not added.
 EXEMPT = {
     "vendor/crate-workflows/helpers/kani-lint-shim/kani_attributes.rs",
-    "vendor/redoxfs/src/node.rs",
 }
 
 files = subprocess.run(

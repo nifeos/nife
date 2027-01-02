@@ -723,7 +723,7 @@ impl Pal for Sys {
     }
 
     fn linkat(_fd1: c_int, _old: CStr, _fd2: c_int, _new: CStr, _flags: c_int) -> Result<()> {
-        // RedoxFS has hard links; nife's file contract does not carry them yet.
+        // ext4 has hard links; nife's file contract does not carry them yet.
         Err(Errno(ENOSYS))
     }
 

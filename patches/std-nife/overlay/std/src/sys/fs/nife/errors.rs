@@ -95,7 +95,7 @@ fn failure() -> io::Error {
 
 /// The server's errno into an `io::ErrorKind`, by meaning. There is no errno anywhere else in this
 /// PAL: the FS service is the one place nife speaks one, because the component behind it
-/// (RedoxFS) does, and §27 maps it at the server boundary and nowhere deeper.
+/// does, and §27 maps it at the server boundary and nowhere deeper.
 pub(super) fn from_errno(errno: i32) -> io::Error {
     match errno {
         // `EPERM` (milestone 47): the capability lacks the right the verb needs, as when a

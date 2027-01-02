@@ -7,7 +7,7 @@
 # all: after it, 87% of a 4 KiB write is a fixed per-request term. Step 3 is the change that
 # amortises that term over more payload, and this is the measurement that says by how much. It is a
 # script rather than a paragraph so the next person can rerun it, and it is the sibling of
-# bench/record-level-sweep.sh in shape on purpose.
+# bench/blk-transfer-sweep.sh in shape on purpose.
 #
 # WHAT IT DOES. `moho_abi::file_system::TRANSFER_PAGES` is how many contiguous pages the client and the FS
 # server share, and therefore the most one request can carry. Every party's mapping, the server's

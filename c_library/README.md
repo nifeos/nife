@@ -172,7 +172,7 @@ $ helpers/c-library-headers.sh stdio
 §265 left these to milestone 835's block. All are reversible.
 
 - Where the crate lives: `c_library/` for nife's code, `vendor/relibc/` for the seed, so the
-  gates read nife's code and treat the seed as somebody else's, as they do `vendor/redoxfs`.
+  gates read nife's code and treat the seed as somebody else's.
 - How the headers are made: generated once by cbindgen, as relibc generates them, and
   committed. No build runs cbindgen; `helpers/c-library-headers.sh` is how to remake them.
 - How clang finds them: `-isystem vendor/relibc/include` with `-nostdlibinc`, from
@@ -226,11 +226,11 @@ through `printf`'s varargs, and `errno` on a refused grant. `cargo xtask test` b
   memory and 16 threads.
 - `select` leaves `timeout` as it was given, which POSIX allows; Linux writes back the time
   left, so a program that reuses it without resetting it waits longer here.
-- `O_DIRECT` asks for nothing the server is told. The library keeps the flag on the
-  descriptor and `fcntl(F_SETFL)` may set or clear it, as on Linux. The file contract has no way
-  to ask a server not to cache, so whether a read skips a cache is the server's. `redoxfs_server`
-  caches, and there the flag changes nothing; the disk tree (`/disk`, milestone 834 (ioping on nife and Linux)) has no cache,
-  so there every read reaches the device with or without it.
+- `O_DIRECT` asks for nothing the server is told. The library keeps the flag on the descriptor and
+  `fcntl(F_SETFL)` may set or clear it, as on Linux. The file contract has no way to ask a server
+  not to cache, so whether a read skips a cache is the server's. A file server may cache, so there
+  the flag changes nothing; the disk tree (`/disk`, milestone 834 (ioping on nife and Linux)) has no
+  cache, so there every read reaches the device with or without it.
 - `O_DSYNC` costs what `O_SYNC` does. The file contract has one sync, `fsync`'s, so a data-only
   sync also waits for the metadata.
 - No log service. `syslog` drops a message unless `openlog` asked for `LOG_PERROR` or

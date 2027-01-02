@@ -36,7 +36,7 @@
 #   script/<name>              the entry point's comment block (`# Name: ...`)
 #   <anywhere>/Cargo.toml      a Cargo package outside crates/ (`# Name: ...`), found by walking
 #                              the tree, so a package arriving tomorrow is covered without an edit
-#                              here: kernel, xtask, redoxfs_server, tools/redoxfs_host, and the
+#                              here: kernel, xtask, and the
 #                              root-level workspaces std_exerciser and entropy_backend
 #
 # And four kinds added 2026-09-24, when calef asked that provisional names queue for him rather

@@ -8,7 +8,7 @@
 #   2. Is the vendored tree actually the upstream release we say it is? That is script/vendor-verify.
 #
 # **Why this is a gate and not a report.** The thesis is that this kernel confines code it did not
-# write (DECISIONS §14 (the project's direction), §27 (the filesystem service), §31 (the foreign-language seam), nifeos/record:notes/redoxfs-audit.md). Not knowing when that code has a published
+# write (DECISIONS §14 (the project's direction), §27 (the filesystem service), §31 (the foreign-language seam)). Not knowing when that code has a published
 # advisory was an odd blind spot for a project making that claim, and it stays a blind spot unless
 # something red-lights.
 #
@@ -24,8 +24,8 @@
 # lockfiles for its external-packages trigger, so the two read one set. One is skipped for a stated
 # reason, and a lockfile beside no Cargo.toml that is not it fails the run:
 #
-#   - **vendor/** is somebody else's graph. Checking it standalone would evaluate its default
-#     features (`fuse`, which wants macFUSE) and report on code nothing here ever compiles.
+#   - **vendor/** is somebody else's code. No lockfile is there today, and the skip stays so that a
+#     pin that brings one is not checked here.
 #
 # See notes/scripts.md.
 #

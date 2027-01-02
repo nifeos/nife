@@ -38,7 +38,7 @@ const SERIAL_IDLE_SECONDS: u64 = 120;
 /// boot.
 ///
 /// The runner refuses to start without the disk images, and a machine with disks whose archive has
-/// no `redoxfs_server` never prints the self-test's verdict on the serial line. Not inside
+/// no `ext4_server_program` never prints the self-test's verdict on the serial line. Not inside
 /// [`screen_boot`], because the suite reads the images back after it (`images_after_the_run`) and
 /// a fresh image would hide what the guest wrote.
 ///

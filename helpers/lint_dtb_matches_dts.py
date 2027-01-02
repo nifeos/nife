@@ -13,7 +13,7 @@ Where `dtc` is absent the helper skips, and its output says so: a skip is a pass
 without `dtc`, and CI's lint job installs `dtc`, so the gate is real where merges happen.
 
 What it covers, said where a reader meets it: a comparison, so only the blobs that have a source
-beside them. `bench/` images, the font atlases, the RedoxFS test image and the QEMU-dumped `.dtb`
+beside them. `bench/` images, the font atlases and the QEMU-dumped `.dtb`
 fixtures have no source to compare against; the helper prints their count rather than passing
 over them in silence. A pair set of zero fails rather than passing, because a gate that selects
 the set it judges can pass by checking nothing (milestone 401 (a gate that selects the set it
