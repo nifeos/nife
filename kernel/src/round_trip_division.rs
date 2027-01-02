@@ -4,7 +4,7 @@
 //! `bench::division` boot arms it and prints what it gathered, and `helpers/round_trip_division.py`
 //! reads the log.
 //!
-//! Only the [`round_trip_mark!`] macro exists in every build, and it expands to nothing unless the
+//! Only the `round_trip_mark!` macro exists in every build, and it expands to nothing unless the
 //! `round_trip_division` feature is on and the target is riscv64. Everything else is behind that.
 //!
 //! One hart with traps masked at every mark, so the counters use plain loads and stores, never

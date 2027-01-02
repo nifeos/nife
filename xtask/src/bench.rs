@@ -246,7 +246,6 @@ fn leg(real: bool, check: bool, save: bool, features: &str) -> bool {
         workspace_root().join("bench/baseline-aarch64.txt"),
         "qemu-system-aarch64",
         monitor,
-        features,
     )
 }
 
@@ -326,7 +325,6 @@ fn bench_riscv64(real: bool, check: bool, save: bool, features: &str) -> bool {
         workspace_root().join("bench/baseline-riscv64.txt"),
         "qemu-system-riscv64",
         monitor,
-        features,
     )
 }
 
@@ -425,7 +423,6 @@ fn bench_x86(real: bool, check: bool, save: bool, features: &str) -> bool {
         workspace_root().join("bench/baseline-x86_64.txt"),
         "qemu-system-x86_64",
         monitor,
-        features,
     )
 }
 
@@ -635,8 +632,6 @@ fn run_bench(
     qemu_binary: &str,
     // The monitor socket a `--keyboard` run presses keys through, or `None`.
     monitor: Option<String>,
-    // The kernel's features: `read_bench_lines` echoes the round-trip division image's lines.
-    features: &str,
 ) -> bool {
     cmd.stdout(std::process::Stdio::piped());
 
@@ -650,7 +645,8 @@ fn run_bench(
     let runner_pid = child.id();
 
     let stdout = child.stdout.take().expect("piped stdout");
-    let echo = features.split(',').any(|f| f == "round_trip_division");
+    // `--extra-features` is the one way to name the round-trip division feature.
+    let echo = std::env::args().any(|a| a.split(',').any(|f| f == "round_trip_division"));
     let (results, cntfrq, done) = read_bench_lines(stdout, echo, |line| {
         if let Some(sock) = &monitor
             && line.starts_with(KEYBOARD_PRESS_CUE)
