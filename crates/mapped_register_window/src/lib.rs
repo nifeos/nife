@@ -60,7 +60,7 @@
 //!   read before a payload read, stays the caller's, with whatever barrier that device needs.
 //! - The window carries no arrays and no value wider than 64 bits: [`RegisterValue`] is implemented
 //!   for `u8`, `u16`, `u32` and `u64` only.
-
+//!
 //! Name: provisional, minted 2027-01-02 (UTC) by lane/5564-mmio-register-window; considered
 //! `RegisterWindow` (taken by `driver_process_contract::virtual_io::RegisterWindow`, a page plan and
 //! not an accessor), `IoMem` (Asterinas's name, and `mem` is spelled out in this tree) and
