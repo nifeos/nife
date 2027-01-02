@@ -1,0 +1,21 @@
+Falsifies `system_tests::user::process_tests::a_revocation_after_an_insert_takes_the_copy_out_of_an_embryos_process`.
+
+Architecture: aarch64, riscv64, x86_64
+
+The defect: `delete_page_frame_capabilities_where` skips a thread in `State::Embryo`, so a joined embryo's process table keeps the copy.
+
+Expected to fail: "the revoked frame's copy stayed in the embryo's process table"
+
+diff --git a/kernel/src/sched/capabilities.rs b/kernel/src/sched/capabilities.rs
+--- a/kernel/src/sched/capabilities.rs
++++ b/kernel/src/sched/capabilities.rs
+@@ -124,6 +124,9 @@
+     };
+     check_authority(authority)?;
+     for (t, capabilities) in sched.threads.iter_mut_with_capabilities() {
++        if t.handshake.state == crate::thread::State::Embryo {
++            continue;
++        }
+         capabilities.lock().remove_matching(&matches);
+         if matches!(t.outgoing_capability, Some(c) if matches(c.object())) {
+             drop_revoked_outgoing_capability(&sched.rendezvous_table, t);

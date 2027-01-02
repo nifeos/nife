@@ -1,0 +1,25 @@
+Falsifies `system_tests::user::process_tests::an_insert_without_grant_on_the_source_is_not_permitted`.
+
+Architecture: aarch64, riscv64, x86_64
+
+The defect: `delegate_capability` copies its source directly with the requested rights, bypassing `Delegation::derive` and its `GRANT` check.
+
+Expected to fail: "a source without GRANT admitted the insert"
+
+diff --git a/kernel/src/sched/process.rs b/kernel/src/sched/process.rs
+--- a/kernel/src/sched/process.rs
++++ b/kernel/src/sched/process.rs
+@@ -255,7 +255,12 @@
+             .threads
+             .capabilities(super::current_thread_id())
+             .ok_or(moho_abi::Error::NoSuchSlot)?;
+-        delegation.derive(&capabilities.lock())?
++        let table = capabilities.lock();
++        let source = table
++            .get(capability_table::Key::from_bits(delegation.slot))
++            .copied()
++            .map_err(|_| moho_abi::Error::NoSuchSlot)?;
++        crate::capability_object::Capability::new(*source.object(), delegation.rights)
+     };
+     let phys = sched
+         .processes

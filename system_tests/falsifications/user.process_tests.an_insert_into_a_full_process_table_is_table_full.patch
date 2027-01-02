@@ -1,0 +1,20 @@
+Falsifies `system_tests::user::process_tests::an_insert_into_a_full_process_table_is_table_full`.
+
+Architecture: aarch64, riscv64, x86_64
+
+The defect: `delegate_capability` maps the remaining insert refusal to `InvalidArgument` instead of `TableFull`.
+
+Expected to fail: "an insert into a full process table was not TableFull"
+
+diff --git a/kernel/src/sched/process.rs b/kernel/src/sched/process.rs
+--- a/kernel/src/sched/process.rs
++++ b/kernel/src/sched/process.rs
+@@ -280,7 +280,7 @@
+     .map_err(|refusal| match refusal {
+         capability_table::Error::SlotOccupied => moho_abi::Error::SlotOccupied,
+         capability_table::Error::NoSuchSlot => moho_abi::Error::InvalidArgument,
+-        _ => moho_abi::Error::TableFull,
++        _ => moho_abi::Error::InvalidArgument,
+     })?;
+     Ok(landed)
+ }

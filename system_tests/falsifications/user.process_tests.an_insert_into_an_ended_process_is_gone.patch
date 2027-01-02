@@ -1,0 +1,21 @@
+Falsifies `system_tests::user::process_tests::an_insert_into_an_ended_process_is_gone`.
+
+Architecture: aarch64, riscv64, x86_64
+
+The defect: `delegate_capability` omits the `ended` check, so an ended process takes the insert.
+
+Expected to fail: "an insert into an ended process was not Gone"
+
+diff --git a/kernel/src/sched/process.rs b/kernel/src/sched/process.rs
+--- a/kernel/src/sched/process.rs
++++ b/kernel/src/sched/process.rs
+@@ -263,9 +263,6 @@
+         .ok_or(moho_abi::Error::Gone)?
+         .address();
+     let process = process_of(sched, pid).ok_or(moho_abi::Error::Gone)?;
+-    if process.ended {
+-        return Err(moho_abi::Error::Gone);
+-    }
+     if process.members == 0 {
+         return Err(moho_abi::Error::WrongState);
+     }

@@ -195,11 +195,14 @@ pub(super) fn rendezvous_reap(ep: crate::sched::RendezvousId, tid: u64) -> Resul
 }
 
 /// `Process::DESTROY` (milestone 812): end the process and every thread in it. `WRITE`.
+/// `Process::CAPABILITY_INSERT`: copy a narrowed capability into the table the process's threads
+/// share. `BIND` on the process and `GRANT` on the source.
 #[inline(never)]
 pub(super) fn process_invoke(
     rights: Rights,
     pid: crate::sched::ProcessId,
     method: u64,
+    [a0, a1, a2]: [u64; 3],
 ) -> Result<i64, Error> {
     match method {
         moho_abi::process::DESTROY => {
@@ -208,6 +211,23 @@ pub(super) fn process_invoke(
             }
             sched::destroy_process(pid)?;
             Ok(0)
+        }
+        moho_abi::process::CAPABILITY_INSERT => {
+            if !rights.allows(Rights::BIND) {
+                return Err(Error::NotPermitted);
+            }
+            let target = (a2 != 0).then(|| a2 - 1);
+            #[cfg(feature = "system_tests")]
+            crate::delegation_pause::here(); // no lock held
+            let slot = sched::delegate_capability(
+                pid,
+                sched::Delegation {
+                    slot: a0,
+                    rights: crate::capability_object::interface_rights(a1),
+                },
+                target,
+            )?;
+            Ok(slot as i64)
         }
         _ => Err(Error::WrongObject),
     }

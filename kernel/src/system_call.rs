@@ -232,7 +232,7 @@ pub fn invoke(
 
         Object::Timer(id) => timer_invoke(capability.rights(), id, method, a0, a1, a2),
 
-        Object::Process(pid) => process_invoke(capability.rights(), pid, method),
+        Object::Process(pid) => process_invoke(capability.rights(), pid, method, [a0, a1, a2]),
 
         // No rights bit: holding the capability is the whole authority (DECISIONS §251 (restarting
         // the machine is a kernel object the progenitor hands out)).

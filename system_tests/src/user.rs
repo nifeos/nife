@@ -793,9 +793,9 @@ mod address_wait_tests;
 #[cfg(test)]
 mod process_tests;
 
-/// **The process tests' shared helpers and program stubs**: the constants, the programs each ISA
-/// runs, and `lay_out` and `create_process` for `process_tests` and its sibling modules.
-/// Cross-ISA.
+/// **The process tests' shared helpers and the capability-insert test bodies**: the constants, the
+/// hand-written programs, `lay_out` and `create_process`, and the bodies of the
+/// `Process::CAPABILITY_INSERT` tests. Cross-ISA.
 #[cfg(test)]
 mod process_tests_helpers;
 

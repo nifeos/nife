@@ -1,13 +1,15 @@
-//! The process tests' shared helpers and hand-written program stubs: the constants, the programs
-//! each ISA runs, and `lay_out` and `create_process` for the tests here and in the sibling modules.
+//! The process tests' shared helpers, hand-written program stubs, and the bodies of the
+//! capability-insert tests: the constants, the programs each ISA runs, and `lay_out`,
+//! `create_process`, `join` and `call` for `process_tests` and its sibling modules.
 //!
-//! Name: provisional, minted 2026-12-31 (UTC) by lane/5578-process-keeps-the-space-capability.
+//! Name: provisional, minted 2026-12-31 (UTC) by lane/5578-process-keeps-the-space-capability;
+//! the capability-insert test bodies added by lane/5579-process-insert-method.
 
 use memory_address_kinds::PhysicalMemoryAddress;
 use moho_abi::Error;
 
 use super::*;
-use crate::capability_object::{Object, Rights};
+use crate::capability_object::{Object, Rights, page_frame_run_capability, page_frame_run_len};
 use crate::sched;
 use crate::system_call::invoke;
 
@@ -228,4 +230,851 @@ pub(in crate::user) fn create_process(region: u64, space: u64) -> (u64, sched::P
         panic!("RETYPE_OBJECT of a process did not hand back a process capability");
     };
     (slot, pid)
+}
+
+/// **An embryo from `region`, joined to the process in `process_slot` through the real
+/// `CONFIGURE`**, at program `index`'s code page and on `stack`. Returns `(tid, its TCB slot)`.
+pub(in crate::user) fn join(region: u64, process_slot: u64, index: u64, stack: u64) -> (u64, u64) {
+    let (tid, tcb, page) = try_join(region, process_slot, index, stack);
+    let page = page.expect("CONFIGURE refused to join a thread to its process");
+    assert!(
+        moho_abi::current_cpu::THREAD_PAGE_SLOTS.gt(&((moho_abi::current_cpu::PAGE_VIRTUAL_ADDRESS
+            .get()
+            - page as u64) as usize
+            / 4096)),
+        "a joined thread's current-CPU page {page:#x} is outside the thread page window",
+    );
+    (tid, tcb)
+}
+
+/// [`join`], handing back `CONFIGURE`'s answer: the thread's current-CPU page, or the refusal.
+pub(in crate::user) fn try_join(
+    region: u64,
+    process_slot: u64,
+    index: u64,
+    stack: u64,
+) -> (u64, u64, Result<i64, Error>) {
+    let tid = sched::create_thread_control_block(region).expect("no tcb");
+    let tcb = sched::grant(crate::capability_object::thread_control_block_capability(
+        tid,
+        Rights::ALL,
+    ))
+    .expect("grant");
+    let page = call(
+        tcb,
+        moho_abi::thread_control_block::CONFIGURE,
+        CODE_VA + index * page_frames::FRAME_BYTES,
+        stack + page_frames::FRAME_BYTES,
+        process_slot,
+    );
+    (tid, tcb, page)
+}
+
+pub(in crate::user) fn run_an_insert_lands_at_the_chosen_slot_and_at_the_first_free_one_and_a_member_uses_the_key()
+ {
+    let region = crate::memory_region::create(32).expect("no region");
+    let endpoints = crate::memory_region::create(1).expect("no endpoint region");
+    let ep = sched::create_rendezvous_from(endpoints).expect("no rendezvous");
+    let (space, _) = lay_out(region, &[DELEGATOR]);
+    let (process, _) = create_process(region, space);
+    let (member, member_tcb) = join(region, process, 0, STACK_VA);
+    let source = sched::grant(crate::capability_object::rendezvous_capability(
+        ep,
+        Rights::ALL,
+    ))
+    .expect("grant");
+
+    let key = call(
+        process,
+        moho_abi::process::CAPABILITY_INSERT,
+        source,
+        Rights::WRITE.bits() as u64,
+        5,
+    )
+    .expect("insert at slot 4") as u64;
+    assert_eq!(
+        key & crate::capability_object::KEY_INDEX_MASK,
+        4,
+        "the insert at target 5 did not land in slot 4: key {key:#x}",
+    );
+    let key2 = call(
+        process,
+        moho_abi::process::CAPABILITY_INSERT,
+        source,
+        Rights::WRITE.bits() as u64,
+        0,
+    )
+    .expect("insert at the first free slot") as u64;
+    assert_eq!(
+        key2 & crate::capability_object::KEY_INDEX_MASK,
+        0,
+        "the first-free insert did not land in slot 0: key {key2:#x}",
+    );
+
+    sched::start_thread_control_block(member, [key, moho_abi::rendezvous::SEND, 0x1111, 0x2222])
+        .expect("start the member");
+    let msg = sched::ipc_receive(ep);
+    assert_eq!(
+        (msg[0], msg[1]),
+        (0x1111, 0x2222),
+        "the member did not send through the key the insert answered: {msg:?}",
+    );
+
+    assert_eq!(
+        call(process, moho_abi::process::DESTROY, 0, 0, 0),
+        Ok(0),
+        "DESTROY refused"
+    );
+    assert!(
+        wait_for(5, || !sched::is_thread_present(member)),
+        "DESTROY did not end the member",
+    );
+    for slot in [process, member_tcb, source] {
+        let _ = sched::delete_current_capability(slot);
+    }
+    sched::reclaim_region(region).expect("the process region did not come back");
+    sched::reclaim_region(endpoints).expect("the endpoint region did not come back");
+}
+
+pub(in crate::user) fn run_an_insert_copy_carries_only_the_narrowed_rights() {
+    let region = crate::memory_region::create(32).expect("no region");
+    let endpoints = crate::memory_region::create(1).expect("no endpoint region");
+    let ep = sched::create_rendezvous_from(endpoints).expect("no rendezvous");
+    let (space, _) = lay_out(region, &[SPINNER]);
+    let (process, _) = create_process(region, space);
+    let (member, member_tcb) = join(region, process, 0, STACK_VA);
+    let source = sched::grant(crate::capability_object::rendezvous_capability(
+        ep,
+        Rights::ALL,
+    ))
+    .expect("grant");
+
+    let key = call(
+        process,
+        moho_abi::process::CAPABILITY_INSERT,
+        source,
+        Rights::READ.bits() as u64,
+        0,
+    )
+    .expect("insert the narrowed copy") as u64;
+    sched::with_capability_table(member, |table| {
+        let key = crate::capability_object::occupied_key(
+            table,
+            key & crate::capability_object::KEY_INDEX_MASK,
+        )
+        .expect("the inserted slot is empty");
+        let capability = table.get(key).expect("the inserted key does not resolve");
+        assert_eq!(
+            *capability.object(),
+            Object::Rendezvous(ep, 0),
+            "the copy does not name the source rendezvous",
+        );
+        assert_eq!(
+            capability.rights(),
+            Rights::READ,
+            "the copy carries rights wider than READ",
+        );
+    })
+    .expect("the member's table is gone");
+
+    assert_eq!(
+        call(process, moho_abi::process::DESTROY, 0, 0, 0),
+        Ok(0),
+        "DESTROY refused"
+    );
+    for slot in [process, member_tcb, source] {
+        let _ = sched::delete_current_capability(slot);
+    }
+    sched::reclaim_region(region).expect("the process region did not come back");
+    sched::reclaim_region(endpoints).expect("the endpoint region did not come back");
+}
+
+pub(in crate::user) fn run_an_insert_into_a_used_slot_answers_its_generation_and_a_bare_slot_number_is_refused()
+ {
+    let region = crate::memory_region::create(32).expect("no region");
+    let frames = crate::memory_region::create(2).expect("no frame region");
+    let endpoints = crate::memory_region::create(1).expect("no endpoint region");
+    let ep = sched::create_rendezvous_from(endpoints).expect("no rendezvous");
+    let phys = crate::memory_region::retype_page(frames).expect("no page");
+    let (space, _) = lay_out(region, &[SPINNER]);
+    let (process, _) = create_process(region, space);
+    let (member, member_tcb) = join(region, process, 0, STACK_VA);
+    let frame_source = sched::grant(page_frame_run_capability(
+        phys,
+        page_frame_run_len(1),
+        Rights::ALL,
+    ))
+    .expect("grant the frame");
+
+    let first = call(
+        process,
+        moho_abi::process::CAPABILITY_INSERT,
+        frame_source,
+        Rights::READ.bits() as u64,
+        3,
+    )
+    .expect("insert the frame at slot 2") as u64;
+    assert_eq!(
+        first & crate::capability_object::KEY_INDEX_MASK,
+        2,
+        "the frame did not land in slot 2: key {first:#x}",
+    );
+    let bare = sched::with_capability_table(member, |table| {
+        crate::capability_object::occupied_key(table, 2).expect("slot 2 is not occupied")
+    })
+    .expect("the member's table is gone");
+    assert_eq!(
+        bare.bits(),
+        2,
+        "a fresh slot's key is not the bare slot number",
+    );
+
+    crate::revoke::revoke_page_frame(phys.get());
+    assert!(
+        sched::with_capability_table(member, |table| {
+            crate::capability_object::occupied_key(table, 2).is_none()
+        })
+        .unwrap_or(false),
+        "slot 2 still holds a capability after the frame's revocation",
+    );
+
+    let rendezvous_source = sched::grant(crate::capability_object::rendezvous_capability(
+        ep,
+        Rights::ALL,
+    ))
+    .expect("grant the rendezvous");
+    let key = call(
+        process,
+        moho_abi::process::CAPABILITY_INSERT,
+        rendezvous_source,
+        Rights::READ.bits() as u64,
+        3,
+    )
+    .expect("insert the rendezvous into the reused slot") as u64;
+    assert_eq!(
+        key & crate::capability_object::KEY_INDEX_MASK,
+        2,
+        "the rendezvous did not land in slot 2: key {key:#x}",
+    );
+    assert_ne!(
+        key, 2,
+        "the answer was the bare slot number, not the slot's new key",
+    );
+    sched::with_capability_table(member, |table| {
+        assert!(
+            table.get(bare).is_err(),
+            "the bare slot number 2 resolved after the slot was reused",
+        );
+        let current = crate::capability_object::occupied_key(table, 2)
+            .expect("slot 2 is not occupied by the rendezvous");
+        assert_eq!(
+            current.bits(),
+            key,
+            "the table's key for slot 2 is not the one the insert answered",
+        );
+        assert!(
+            table.get(current).is_ok(),
+            "the answered key does not resolve in the table",
+        );
+    })
+    .expect("the member's table is gone");
+
+    assert_eq!(
+        call(process, moho_abi::process::DESTROY, 0, 0, 0),
+        Ok(0),
+        "DESTROY refused"
+    );
+    for slot in [process, member_tcb, frame_source, rendezvous_source] {
+        let _ = sched::delete_current_capability(slot);
+    }
+    sched::reclaim_region(region).expect("the process region did not come back");
+    sched::reclaim_region(endpoints).expect("the endpoint region did not come back");
+    crate::memory_region::destroy(frames);
+}
+
+pub(in crate::user) fn run_an_insert_without_bind_is_not_permitted_and_write_alone_does_not_do() {
+    let region = crate::memory_region::create(32).expect("no region");
+    let endpoints = crate::memory_region::create(1).expect("no endpoint region");
+    let ep = sched::create_rendezvous_from(endpoints).expect("no rendezvous");
+    let (space, _) = lay_out(region, &[SPINNER]);
+    let (process, pid) = create_process(region, space);
+    let (member, member_tcb) = join(region, process, 0, STACK_VA);
+    let source = sched::grant(crate::capability_object::rendezvous_capability(
+        ep,
+        Rights::ALL,
+    ))
+    .expect("grant the source");
+    let write = sched::grant(crate::capability_object::process_capability(
+        pid,
+        Rights::WRITE,
+    ))
+    .expect("grant the WRITE process capability");
+    let write_grant = sched::grant(crate::capability_object::process_capability(
+        pid,
+        Rights::WRITE.union(Rights::GRANT),
+    ))
+    .expect("grant the WRITE|GRANT process capability");
+    let length = || {
+        sched::with_capability_table(member, |table| table.len())
+            .expect("the member's table is gone")
+    };
+    let before = length();
+
+    for slot in [write, write_grant] {
+        assert_eq!(
+            call(
+                slot,
+                moho_abi::process::CAPABILITY_INSERT,
+                source,
+                Rights::READ.bits() as u64,
+                0,
+            ),
+            Err(Error::NotPermitted),
+            "a process capability without BIND admitted the insert",
+        );
+        assert_eq!(
+            length(),
+            before,
+            "a refused insert changed the process's table",
+        );
+    }
+    assert!(
+        call(
+            process,
+            moho_abi::process::CAPABILITY_INSERT,
+            source,
+            Rights::READ.bits() as u64,
+            0,
+        )
+        .is_ok(),
+        "the BIND-bearing process capability was refused",
+    );
+
+    assert_eq!(
+        call(process, moho_abi::process::DESTROY, 0, 0, 0),
+        Ok(0),
+        "DESTROY refused"
+    );
+    for slot in [process, member_tcb, source, write, write_grant] {
+        let _ = sched::delete_current_capability(slot);
+    }
+    sched::reclaim_region(region).expect("the process region did not come back");
+    sched::reclaim_region(endpoints).expect("the endpoint region did not come back");
+}
+
+pub(in crate::user) fn run_an_insert_without_grant_on_the_source_is_not_permitted() {
+    let region = crate::memory_region::create(32).expect("no region");
+    let endpoints = crate::memory_region::create(1).expect("no endpoint region");
+    let ep = sched::create_rendezvous_from(endpoints).expect("no rendezvous");
+    let (space, _) = lay_out(region, &[SPINNER]);
+    let (process, _) = create_process(region, space);
+    let (member, member_tcb) = join(region, process, 0, STACK_VA);
+    let source = sched::grant(crate::capability_object::rendezvous_capability(
+        ep,
+        Rights::READ,
+    ))
+    .expect("grant the source");
+    let before = sched::with_capability_table(member, |table| table.len())
+        .expect("the member's table is gone");
+
+    assert_eq!(
+        call(
+            process,
+            moho_abi::process::CAPABILITY_INSERT,
+            source,
+            Rights::READ.bits() as u64,
+            0,
+        ),
+        Err(Error::NotPermitted),
+        "a source without GRANT admitted the insert",
+    );
+    assert_eq!(
+        sched::with_capability_table(member, |table| table.len())
+            .expect("the member's table is gone"),
+        before,
+        "a refused insert changed the process's table",
+    );
+
+    assert_eq!(
+        call(process, moho_abi::process::DESTROY, 0, 0, 0),
+        Ok(0),
+        "DESTROY refused"
+    );
+    for slot in [process, member_tcb, source] {
+        let _ = sched::delete_current_capability(slot);
+    }
+    sched::reclaim_region(region).expect("the process region did not come back");
+    sched::reclaim_region(endpoints).expect("the endpoint region did not come back");
+}
+
+pub(in crate::user) fn run_an_insert_into_a_process_no_thread_has_joined_is_wrong_state() {
+    let region = crate::memory_region::create(32).expect("no region");
+    let endpoints = crate::memory_region::create(1).expect("no endpoint region");
+    let ep = sched::create_rendezvous_from(endpoints).expect("no rendezvous");
+    let (space, _) = lay_out(region, &[SPINNER]);
+    let (process, _) = create_process(region, space);
+    let source = sched::grant(crate::capability_object::rendezvous_capability(
+        ep,
+        Rights::ALL,
+    ))
+    .expect("grant");
+
+    assert_eq!(
+        call(
+            process,
+            moho_abi::process::CAPABILITY_INSERT,
+            source,
+            Rights::READ.bits() as u64,
+            0,
+        ),
+        Err(Error::WrongState),
+        "an insert into a process with no member was not WrongState",
+    );
+    let (member, member_tcb) = join(region, process, 0, STACK_VA);
+    assert!(
+        sched::with_capability_table(member, |table| table.is_empty()).unwrap_or(false),
+        "a refused insert filed a capability in the process's table",
+    );
+
+    assert_eq!(
+        call(process, moho_abi::process::DESTROY, 0, 0, 0),
+        Ok(0),
+        "DESTROY refused"
+    );
+    for slot in [process, member_tcb, source] {
+        let _ = sched::delete_current_capability(slot);
+    }
+    sched::reclaim_region(region).expect("the process region did not come back");
+    sched::reclaim_region(endpoints).expect("the endpoint region did not come back");
+}
+
+pub(in crate::user) fn run_an_insert_into_an_ended_process_is_gone() {
+    let region = crate::memory_region::create(32).expect("no region");
+    let endpoints = crate::memory_region::create(1).expect("no endpoint region");
+    let ep = sched::create_rendezvous_from(endpoints).expect("no rendezvous");
+    let (space, _) = lay_out(region, &[SPINNER]);
+    let (process, _) = create_process(region, space);
+    let (_, member_tcb) = join(region, process, 0, STACK_VA);
+    let source = sched::grant(crate::capability_object::rendezvous_capability(
+        ep,
+        Rights::ALL,
+    ))
+    .expect("grant");
+
+    assert_eq!(
+        call(process, moho_abi::process::DESTROY, 0, 0, 0),
+        Ok(0),
+        "DESTROY refused"
+    );
+    assert_eq!(
+        call(
+            process,
+            moho_abi::process::CAPABILITY_INSERT,
+            source,
+            Rights::READ.bits() as u64,
+            0,
+        ),
+        Err(Error::Gone),
+        "an insert into an ended process was not Gone",
+    );
+
+    for slot in [process, member_tcb, source] {
+        let _ = sched::delete_current_capability(slot);
+    }
+    sched::reclaim_region(region).expect("the process region did not come back");
+    sched::reclaim_region(endpoints).expect("the endpoint region did not come back");
+}
+
+pub(in crate::user) fn run_an_insert_into_an_occupied_slot_is_slot_occupied_and_keeps_what_it_holds()
+ {
+    let region = crate::memory_region::create(32).expect("no region");
+    let endpoints = crate::memory_region::create(2).expect("no endpoint region");
+    let first_ep = sched::create_rendezvous_from(endpoints).expect("no first rendezvous");
+    let second_ep = sched::create_rendezvous_from(endpoints).expect("no second rendezvous");
+    let (space, _) = lay_out(region, &[SPINNER]);
+    let (process, _) = create_process(region, space);
+    let (member, member_tcb) = join(region, process, 0, STACK_VA);
+    let first_source = sched::grant(crate::capability_object::rendezvous_capability(
+        first_ep,
+        Rights::ALL,
+    ))
+    .expect("grant the first source");
+    let second_source = sched::grant(crate::capability_object::rendezvous_capability(
+        second_ep,
+        Rights::ALL,
+    ))
+    .expect("grant the second source");
+
+    let key = call(
+        process,
+        moho_abi::process::CAPABILITY_INSERT,
+        first_source,
+        Rights::READ.bits() as u64,
+        4,
+    )
+    .expect("insert the first rendezvous") as u64;
+    assert_eq!(
+        key & crate::capability_object::KEY_INDEX_MASK,
+        3,
+        "the first rendezvous did not land in slot 3: key {key:#x}",
+    );
+    assert_eq!(
+        call(
+            process,
+            moho_abi::process::CAPABILITY_INSERT,
+            second_source,
+            Rights::WRITE.bits() as u64,
+            4,
+        ),
+        Err(Error::SlotOccupied),
+        "an insert into an occupied slot was not SlotOccupied",
+    );
+    sched::with_capability_table(member, |table| {
+        let held = crate::capability_object::occupied_key(table, 3)
+            .expect("slot 3 is not occupied after the refused insert");
+        assert_eq!(
+            held.bits(),
+            key,
+            "the refused insert replaced the slot's key",
+        );
+        let capability = table.get(held).expect("the first key does not resolve");
+        assert_eq!(
+            *capability.object(),
+            Object::Rendezvous(first_ep, 0),
+            "the refused insert overwrote the first object",
+        );
+        assert_eq!(
+            capability.rights(),
+            Rights::READ,
+            "the refused insert changed the first capability's rights",
+        );
+    })
+    .expect("the member's table is gone");
+
+    assert_eq!(
+        call(process, moho_abi::process::DESTROY, 0, 0, 0),
+        Ok(0),
+        "DESTROY refused"
+    );
+    for slot in [process, member_tcb, first_source, second_source] {
+        let _ = sched::delete_current_capability(slot);
+    }
+    sched::reclaim_region(region).expect("the process region did not come back");
+    sched::reclaim_region(endpoints).expect("the endpoint region did not come back");
+}
+
+pub(in crate::user) fn run_an_insert_past_the_table_is_invalid_argument() {
+    let region = crate::memory_region::create(32).expect("no region");
+    let endpoints = crate::memory_region::create(1).expect("no endpoint region");
+    let ep = sched::create_rendezvous_from(endpoints).expect("no rendezvous");
+    let (space, _) = lay_out(region, &[SPINNER]);
+    let (process, _) = create_process(region, space);
+    let (member, member_tcb) = join(region, process, 0, STACK_VA);
+    let source = sched::grant(crate::capability_object::rendezvous_capability(
+        ep,
+        Rights::ALL,
+    ))
+    .expect("grant");
+    let before = sched::with_capability_table(member, |table| table.len())
+        .expect("the member's table is gone");
+
+    assert_eq!(
+        call(
+            process,
+            moho_abi::process::CAPABILITY_INSERT,
+            source,
+            Rights::READ.bits() as u64,
+            moho_abi::CAPABILITY_TABLE_SLOTS + 1,
+        ),
+        Err(Error::InvalidArgument),
+        "an insert past the table was not InvalidArgument",
+    );
+    assert_eq!(
+        sched::with_capability_table(member, |table| table.len())
+            .expect("the member's table is gone"),
+        before,
+        "a refused insert changed the process's table",
+    );
+
+    assert_eq!(
+        call(process, moho_abi::process::DESTROY, 0, 0, 0),
+        Ok(0),
+        "DESTROY refused"
+    );
+    for slot in [process, member_tcb, source] {
+        let _ = sched::delete_current_capability(slot);
+    }
+    sched::reclaim_region(region).expect("the process region did not come back");
+    sched::reclaim_region(endpoints).expect("the endpoint region did not come back");
+}
+
+pub(in crate::user) fn run_an_insert_into_a_full_process_table_is_table_full() {
+    let region = crate::memory_region::create(32).expect("no region");
+    let endpoints = crate::memory_region::create(1).expect("no endpoint region");
+    let ep = sched::create_rendezvous_from(endpoints).expect("no rendezvous");
+    let (space, _) = lay_out(region, &[SPINNER]);
+    let (process, _) = create_process(region, space);
+    let (member, member_tcb) = join(region, process, 0, STACK_VA);
+    let source = sched::grant(crate::capability_object::rendezvous_capability(
+        ep,
+        Rights::ALL,
+    ))
+    .expect("grant");
+
+    for i in 0..moho_abi::CAPABILITY_TABLE_SLOTS {
+        assert!(
+            call(
+                process,
+                moho_abi::process::CAPABILITY_INSERT,
+                source,
+                Rights::READ.bits() as u64,
+                0,
+            )
+            .is_ok(),
+            "insert {i} into a table with room was refused",
+        );
+    }
+    assert_eq!(
+        call(
+            process,
+            moho_abi::process::CAPABILITY_INSERT,
+            source,
+            Rights::READ.bits() as u64,
+            0,
+        ),
+        Err(Error::TableFull),
+        "an insert into a full process table was not TableFull",
+    );
+    assert_eq!(
+        sched::with_capability_table(member, |table| table.len())
+            .expect("the member's table is gone"),
+        moho_abi::CAPABILITY_TABLE_SLOTS as usize,
+        "a refused insert changed the full process table",
+    );
+
+    assert_eq!(
+        call(process, moho_abi::process::DESTROY, 0, 0, 0),
+        Ok(0),
+        "DESTROY refused"
+    );
+    for slot in [process, member_tcb, source] {
+        let _ = sched::delete_current_capability(slot);
+    }
+    sched::reclaim_region(region).expect("the process region did not come back");
+    sched::reclaim_region(endpoints).expect("the endpoint region did not come back");
+}
+
+pub(in crate::user) fn run_a_member_inserts_into_its_own_process_and_uses_the_key() {
+    let region = crate::memory_region::create(32).expect("no region");
+    let endpoints = crate::memory_region::create(1).expect("no endpoint region");
+    let ep = sched::create_rendezvous_from(endpoints).expect("no rendezvous");
+    let (space, _) = lay_out(region, &[DELEGATOR]);
+    let (process, _) = create_process(region, space);
+    let (member, member_tcb) = join(region, process, 0, STACK_VA);
+    let (sender, sender_tcb) = join(region, process, 0, STACK_B_VA);
+    let source = sched::grant(crate::capability_object::rendezvous_capability(
+        ep,
+        Rights::ALL,
+    ))
+    .expect("grant the rendezvous");
+
+    let bind_key = call(
+        process,
+        moho_abi::process::CAPABILITY_INSERT,
+        process,
+        Rights::BIND.bits() as u64,
+        2,
+    )
+    .expect("insert the BIND copy of the process capability") as u64;
+    assert_eq!(
+        bind_key & crate::capability_object::KEY_INDEX_MASK,
+        1,
+        "the process copy did not land in slot 1: key {bind_key:#x}",
+    );
+    let rendezvous_key = call(
+        process,
+        moho_abi::process::CAPABILITY_INSERT,
+        source,
+        Rights::READ
+            .union(Rights::WRITE)
+            .union(Rights::GRANT)
+            .bits() as u64,
+        3,
+    )
+    .expect("insert the rendezvous") as u64;
+    assert_eq!(
+        rendezvous_key & crate::capability_object::KEY_INDEX_MASK,
+        2,
+        "the rendezvous did not land in slot 2: key {rendezvous_key:#x}",
+    );
+
+    sched::start_thread_control_block(
+        member,
+        [
+            1,
+            moho_abi::process::CAPABILITY_INSERT,
+            2,
+            Rights::WRITE.bits() as u64,
+        ],
+    )
+    .expect("start the first member");
+    let inserted = |table: &crate::capability_object::CapabilityTable| {
+        crate::capability_object::occupied_key(table, 0).and_then(|key| {
+            let capability = *table.get(key).ok()?;
+            (matches!(*capability.object(), Object::Rendezvous(id, 0) if id == ep)
+                && capability.rights() == Rights::WRITE)
+                .then_some(key.bits())
+        })
+    };
+    assert!(
+        wait_for(5, || {
+            sched::with_capability_table(member, |table| inserted(table).is_some()).unwrap_or(false)
+        }),
+        "the member's insert never landed a Rendezvous capability in slot 0",
+    );
+    let key = sched::with_capability_table(member, |table| {
+        inserted(table).expect("slot 0 does not hold the Rendezvous capability")
+    })
+    .expect("the member's table is gone");
+
+    sched::start_thread_control_block(sender, [key, moho_abi::rendezvous::SEND, 0x3333, 0x4444])
+        .expect("start the second member");
+    let msg = sched::ipc_receive(ep);
+    assert_eq!(
+        (msg[0], msg[1]),
+        (0x3333, 0x4444),
+        "the second member did not send through the key the first was answered: {msg:?}",
+    );
+
+    assert_eq!(
+        call(process, moho_abi::process::DESTROY, 0, 0, 0),
+        Ok(0),
+        "DESTROY refused"
+    );
+    assert!(
+        wait_for(5, || !sched::is_thread_present(member)
+            && !sched::is_thread_present(sender)),
+        "DESTROY did not end both members",
+    );
+    for slot in [process, member_tcb, sender_tcb, source] {
+        let _ = sched::delete_current_capability(slot);
+    }
+    sched::reclaim_region(region).expect("the process region did not come back");
+    sched::reclaim_region(endpoints).expect("the endpoint region did not come back");
+}
+
+pub(in crate::user) fn run_a_revocation_after_an_insert_takes_the_copy_out_of_an_embryos_process() {
+    let region = crate::memory_region::create(32).expect("no region");
+    let frames = crate::memory_region::create(2).expect("no frame region");
+    let phys = crate::memory_region::retype_page(frames).expect("no page");
+    let (space, _) = lay_out(region, &[SPINNER]);
+    let (process, _) = create_process(region, space);
+    let (member, member_tcb) = join(region, process, 0, STACK_VA);
+    let source = sched::grant(page_frame_run_capability(
+        phys,
+        page_frame_run_len(1),
+        Rights::ALL,
+    ))
+    .expect("grant the frame");
+
+    call(
+        process,
+        moho_abi::process::CAPABILITY_INSERT,
+        source,
+        Rights::READ.bits() as u64,
+        0,
+    )
+    .expect("insert the frame into the process");
+    let holds = |table: &crate::capability_object::CapabilityTable| {
+        table.iter().any(|(_, capability)| {
+            matches!(*capability.object(), Object::PageFrame(p, n)
+                if p.get() < phys.get() + page_frames::FRAME_BYTES
+                    && phys.get() < p.get() + n.get() * page_frames::FRAME_BYTES)
+        })
+    };
+    assert!(
+        sched::with_capability_table(member, |table| holds(table)).unwrap_or(false),
+        "the member's table does not hold the inserted frame",
+    );
+
+    crate::revoke::revoke_page_frame(phys.get());
+    assert!(
+        !sched::with_capability_table(member, |table| holds(table)).unwrap_or(false),
+        "the revoked frame's copy stayed in the embryo's process table",
+    );
+
+    assert_eq!(
+        call(process, moho_abi::process::DESTROY, 0, 0, 0),
+        Ok(0),
+        "DESTROY refused"
+    );
+    for slot in [process, member_tcb, source] {
+        let _ = sched::delete_current_capability(slot);
+    }
+    sched::reclaim_region(region).expect("the process region did not come back");
+    crate::memory_region::destroy(frames);
+}
+
+#[cfg(target_arch = "x86_64")]
+pub(in crate::user) fn run_a_port_range_inserted_in_a_process_opens_no_port() {
+    let region = crate::memory_region::create(32).expect("no region");
+    let endpoints = crate::memory_region::create(1).expect("no endpoint region");
+    let supervisor = sched::create_rendezvous_from(endpoints).expect("no rendezvous");
+    let program = super::x86_programs::port_out_then_exit(0x3FF, 0x5A);
+    let (space, _) = lay_out(region, &[&program]);
+    let (process, _) = create_process(region, space);
+    let (member, member_tcb) = join(region, process, 0, STACK_VA);
+    let supervisor_source = sched::grant(crate::capability_object::rendezvous_capability(
+        supervisor,
+        Rights::ALL,
+    ))
+    .expect("grant the supervision endpoint");
+    call(
+        process,
+        moho_abi::process::CAPABILITY_INSERT,
+        supervisor_source,
+        Rights::READ.bits() as u64,
+        moho_abi::fault::FAULT_RENDEZVOUS_SLOT + 1,
+    )
+    .expect("insert the supervision endpoint in the fault slot");
+    let port_source = sched::grant(crate::capability_object::port_range_capability(
+        crate::user::X86_COM1_PORT_BASE,
+        crate::user::X86_COM1_PORT_COUNT,
+        Rights::WRITE.union(Rights::GRANT),
+    ))
+    .expect("grant the port range");
+    call(
+        process,
+        moho_abi::process::CAPABILITY_INSERT,
+        port_source,
+        Rights::WRITE.bits() as u64,
+        0,
+    )
+    .expect("insert the port range into the process");
+
+    sched::start_thread_control_block(member, [0; 4]).expect("start the member");
+    let msg = sched::ipc_receive(supervisor);
+    assert_eq!(
+        msg[0],
+        moho_abi::fault::EVENT_FAULT,
+        "the member's out was permitted, so it exited instead of faulting: {msg:?}",
+    );
+    assert_eq!(
+        msg[2],
+        CODE_VA + super::x86_programs::PORT_OUT_PC_OFFSET,
+        "the member faulted somewhere other than its out instruction: {msg:?}",
+    );
+
+    assert!(
+        wait_for(5, || sched::reap_supervised(supervisor, member).is_ok()),
+        "the supervised member was not reapable",
+    );
+    for slot in [process, member_tcb, supervisor_source, port_source] {
+        let _ = sched::delete_current_capability(slot);
+    }
+    assert!(
+        wait_for(5, || crate::memory_region::region_bounds(region).is_none()),
+        "the process region did not come back",
+    );
+    sched::reclaim_region(endpoints).expect("the endpoint region did not come back");
 }

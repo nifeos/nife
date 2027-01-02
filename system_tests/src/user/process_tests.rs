@@ -174,44 +174,6 @@ fn a_full_table_is_refused_before_a_process_is_made() {
     sched::reclaim_region(region).expect("the region did not come back");
 }
 
-/// **An embryo from `region`, joined to the process in `process_slot` through the real
-/// `CONFIGURE`**, at program `index`'s code page and on `stack`. Returns `(tid, its TCB slot)`.
-pub(super) fn join(region: u64, process_slot: u64, index: u64, stack: u64) -> (u64, u64) {
-    let (tid, tcb, page) = try_join(region, process_slot, index, stack);
-    let page = page.expect("CONFIGURE refused to join a thread to its process");
-    assert!(
-        moho_abi::current_cpu::THREAD_PAGE_SLOTS.gt(&((moho_abi::current_cpu::PAGE_VIRTUAL_ADDRESS
-            .get()
-            - page as u64) as usize
-            / 4096)),
-        "a joined thread's current-CPU page {page:#x} is outside the thread page window",
-    );
-    (tid, tcb)
-}
-
-/// [`join`], handing back `CONFIGURE`'s answer: the thread's current-CPU page, or the refusal.
-pub(super) fn try_join(
-    region: u64,
-    process_slot: u64,
-    index: u64,
-    stack: u64,
-) -> (u64, u64, Result<i64, Error>) {
-    let tid = sched::create_thread_control_block(region).expect("no tcb");
-    let tcb = sched::grant(crate::capability_object::thread_control_block_capability(
-        tid,
-        Rights::ALL,
-    ))
-    .expect("grant");
-    let page = call(
-        tcb,
-        moho_abi::thread_control_block::CONFIGURE,
-        CODE_VA + index * page_frames::FRAME_BYTES,
-        stack + page_frames::FRAME_BYTES,
-        process_slot,
-    );
-    (tid, tcb, page)
-}
-
 /// **Two threads of one process share its space, its capability table and an address wait.**
 ///
 /// The waiter (`address_wait_tests`' program) and the waker run in one space, and the address wait word is one
@@ -1927,4 +1889,109 @@ fn destroying_a_process_whose_members_sleep_frees_the_callers_it_collected() {
     }
     sched::reclaim_region(region).expect("the process's region did not come back");
     sched::reclaim_region(endpoints).expect("the rendezvous region did not come back");
+}
+/// **An insert lands at the chosen slot and at the first free one, and a member uses the key.**
+///
+/// Falsification: replayable `system_tests/falsifications/user.process_tests.an_insert_lands_at_the_chosen_slot_and_at_the_first_free_one_and_a_member_uses_the_key.patch`
+#[test_case]
+fn an_insert_lands_at_the_chosen_slot_and_at_the_first_free_one_and_a_member_uses_the_key() {
+    super::process_tests_helpers::run_an_insert_lands_at_the_chosen_slot_and_at_the_first_free_one_and_a_member_uses_the_key();
+}
+
+/// **An insert copy carries only the narrowed rights.**
+///
+/// Falsification: replayable `system_tests/falsifications/user.process_tests.an_insert_copy_carries_only_the_narrowed_rights.patch`
+#[test_case]
+fn an_insert_copy_carries_only_the_narrowed_rights() {
+    super::process_tests_helpers::run_an_insert_copy_carries_only_the_narrowed_rights();
+}
+
+/// **An insert into a used slot answers its generation, and a bare slot number is refused.**
+///
+/// Falsification: replayable `system_tests/falsifications/user.process_tests.an_insert_into_a_used_slot_answers_its_generation_and_a_bare_slot_number_is_refused.patch`
+#[test_case]
+fn an_insert_into_a_used_slot_answers_its_generation_and_a_bare_slot_number_is_refused() {
+    super::process_tests_helpers::run_an_insert_into_a_used_slot_answers_its_generation_and_a_bare_slot_number_is_refused();
+}
+
+/// **An insert without `BIND` is not permitted, and `WRITE` alone does not do.**
+///
+/// Falsification: replayable `system_tests/falsifications/user.process_tests.an_insert_without_bind_is_not_permitted_and_write_alone_does_not_do.patch`
+#[test_case]
+fn an_insert_without_bind_is_not_permitted_and_write_alone_does_not_do() {
+    super::process_tests_helpers::run_an_insert_without_bind_is_not_permitted_and_write_alone_does_not_do();
+}
+
+/// **An insert without `GRANT` on the source is not permitted.**
+///
+/// Falsification: replayable `system_tests/falsifications/user.process_tests.an_insert_without_grant_on_the_source_is_not_permitted.patch`
+#[test_case]
+fn an_insert_without_grant_on_the_source_is_not_permitted() {
+    super::process_tests_helpers::run_an_insert_without_grant_on_the_source_is_not_permitted();
+}
+
+/// **An insert into a process no thread has joined is `WrongState`.**
+///
+/// Falsification: replayable `system_tests/falsifications/user.process_tests.an_insert_into_a_process_no_thread_has_joined_is_wrong_state.patch`
+#[test_case]
+fn an_insert_into_a_process_no_thread_has_joined_is_wrong_state() {
+    super::process_tests_helpers::run_an_insert_into_a_process_no_thread_has_joined_is_wrong_state(
+    );
+}
+
+/// **An insert into an ended process is `Gone`.**
+///
+/// Falsification: replayable `system_tests/falsifications/user.process_tests.an_insert_into_an_ended_process_is_gone.patch`
+#[test_case]
+fn an_insert_into_an_ended_process_is_gone() {
+    super::process_tests_helpers::run_an_insert_into_an_ended_process_is_gone();
+}
+
+/// **An insert into an occupied slot is `SlotOccupied` and keeps what it holds.**
+///
+/// Falsification: replayable `system_tests/falsifications/user.process_tests.an_insert_into_an_occupied_slot_is_slot_occupied_and_keeps_what_it_holds.patch`
+#[test_case]
+fn an_insert_into_an_occupied_slot_is_slot_occupied_and_keeps_what_it_holds() {
+    super::process_tests_helpers::run_an_insert_into_an_occupied_slot_is_slot_occupied_and_keeps_what_it_holds();
+}
+
+/// **An insert past the table is `InvalidArgument`.**
+///
+/// Falsification: replayable `system_tests/falsifications/user.process_tests.an_insert_past_the_table_is_invalid_argument.patch`
+#[test_case]
+fn an_insert_past_the_table_is_invalid_argument() {
+    super::process_tests_helpers::run_an_insert_past_the_table_is_invalid_argument();
+}
+
+/// **An insert into a full process table is `TableFull`.**
+///
+/// Falsification: replayable `system_tests/falsifications/user.process_tests.an_insert_into_a_full_process_table_is_table_full.patch`
+#[test_case]
+fn an_insert_into_a_full_process_table_is_table_full() {
+    super::process_tests_helpers::run_an_insert_into_a_full_process_table_is_table_full();
+}
+
+/// **A member inserts into its own process and uses the key it is answered.**
+///
+/// Falsification: replayable `system_tests/falsifications/user.process_tests.a_member_inserts_into_its_own_process_and_uses_the_key.patch`
+#[test_case]
+fn a_member_inserts_into_its_own_process_and_uses_the_key() {
+    super::process_tests_helpers::run_a_member_inserts_into_its_own_process_and_uses_the_key();
+}
+
+/// **A revocation after an insert takes the copy out of an embryo's process.**
+///
+/// Falsification: replayable `system_tests/falsifications/user.process_tests.a_revocation_after_an_insert_takes_the_copy_out_of_an_embryos_process.patch`
+#[test_case]
+fn a_revocation_after_an_insert_takes_the_copy_out_of_an_embryos_process() {
+    super::process_tests_helpers::run_a_revocation_after_an_insert_takes_the_copy_out_of_an_embryos_process();
+}
+
+/// **A port range inserted in a process opens no port on `x86_64`.**
+///
+/// Falsification: replayable `system_tests/falsifications/user.process_tests.a_port_range_inserted_in_a_process_opens_no_port.patch`
+#[cfg(target_arch = "x86_64")]
+#[test_case]
+fn a_port_range_inserted_in_a_process_opens_no_port() {
+    super::process_tests_helpers::run_a_port_range_inserted_in_a_process_opens_no_port();
 }

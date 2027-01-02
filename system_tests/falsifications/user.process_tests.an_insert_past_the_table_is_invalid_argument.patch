@@ -1,0 +1,20 @@
+Falsifies `system_tests::user::process_tests::an_insert_past_the_table_is_invalid_argument`.
+
+Architecture: aarch64, riscv64, x86_64
+
+The defect: `delegate_capability` maps `NoSuchSlot` from `insert_at` to `SlotOccupied`.
+
+Expected to fail: "an insert past the table was not InvalidArgument"
+
+diff --git a/kernel/src/sched/process.rs b/kernel/src/sched/process.rs
+--- a/kernel/src/sched/process.rs
++++ b/kernel/src/sched/process.rs
+@@ -279,7 +279,7 @@
+     .map(capability_table::Key::bits)
+     .map_err(|refusal| match refusal {
+         capability_table::Error::SlotOccupied => moho_abi::Error::SlotOccupied,
+-        capability_table::Error::NoSuchSlot => moho_abi::Error::InvalidArgument,
++        capability_table::Error::NoSuchSlot => moho_abi::Error::SlotOccupied,
+         _ => moho_abi::Error::TableFull,
+     })?;
+     Ok(landed)

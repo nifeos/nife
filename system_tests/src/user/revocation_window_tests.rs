@@ -1,10 +1,10 @@
 //! A revocation sweep that lands inside a delegation leaves no copy behind.
 //!
-//! `SEND_CAPABILITY`, `ThreadControlBlock::CAPABILITY_INSERT` and `PageFrame::SLICE` each read a source
-//! capability and file a narrowed copy, and a sweep falling between the two would leave the copy
-//! alive. These tests drive a `PageFrame` sweep into that window on each: a frame has no
-//! generation, so the sweep is the only thing that takes it back (fatal risk 7, DECISIONS §13
-//! (capability revocation and untyped reclamation)). `delegation_pause` holds an armed thread at
+//! `SEND_CAPABILITY`, `ThreadControlBlock::CAPABILITY_INSERT`, `Process::CAPABILITY_INSERT` and
+//! `PageFrame::SLICE` each read a source capability and file a narrowed copy, and a sweep falling
+//! between the two would leave the copy alive. These tests drive a `PageFrame` sweep into that
+//! window on each: a frame has no generation, so the sweep is the only thing that takes it back
+//! (fatal risk 7, DECISIONS §13 (capability revocation and untyped reclamation)). `delegation_pause` holds an armed thread at
 //! the start of its delegation with no lock held while the test runs the whole sweep. See
 //! nifeos/record:notes/capability-lifecycle.md, "Delegation reads its source in the critical section that files the copy".
 
@@ -19,6 +19,8 @@ use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use moho_abi::Error;
 
+use super::process_tests::{STACK_VA, create_process, join, lay_out};
+use super::process_tests_helpers::SPINNER;
 use super::wait_for;
 use crate::arch::exceptions::TrapFrame;
 use crate::capability_object::{Object, Rights, page_frame_run_capability, page_frame_run_len};
@@ -214,6 +216,94 @@ fn a_revoke_inside_a_capability_insert_leaves_the_embryo_no_copy() {
     );
 
     let _ = wait_for(|| sched::reclaim_region(embryo_region).is_ok());
+    crate::memory_region::destroy(frames);
+}
+
+/// **A `PageFrame::REVOKE` that lands inside a process's `CAPABILITY_INSERT` leaves the process no
+/// copy.**
+///
+/// The loader-side twin of the tests above, through `Process::CAPABILITY_INSERT`: the spawner
+/// endows a process with a narrowed copy of a frame it holds, and the revoke lands at the seam.
+/// The joined member's table is read directly afterwards.
+///
+/// Falsification: replayable `system_tests/falsifications/user.revocation_window_tests.a_revoke_inside_a_process_capability_insert_leaves_the_process_no_copy.patch`
+#[test_case]
+fn a_revoke_inside_a_process_capability_insert_leaves_the_process_no_copy() {
+    static SPAWNER: AtomicU64 = AtomicU64::new(0);
+    static ANSWER: AtomicU64 = AtomicU64::new(0);
+    static RETURNED: AtomicBool = AtomicBool::new(false);
+
+    let region = crate::memory_region::create(32).expect("no region");
+    let frames = crate::memory_region::create(2).expect("no frame region");
+    let phys = crate::memory_region::retype_page(frames).expect("no page");
+    let (space, _) = lay_out(region, &[SPINNER]);
+    let (process, pid) = create_process(region, space);
+    let (member, member_tcb) = join(region, process, 0, STACK_VA);
+
+    delegation_pause::disarm();
+    sched::spawn(move || {
+        let process_slot = sched::grant(crate::capability_object::process_capability(
+            pid,
+            Rights::ALL,
+        ))
+        .expect("grant the process");
+        let frame_slot = sched::grant(page_frame_run_capability(
+            phys,
+            page_frame_run_len(1),
+            Rights::ALL,
+        ))
+        .expect("grant the frame");
+        SPAWNER.store(sched::current(), Ordering::SeqCst);
+        delegation_pause::arm(sched::current());
+        let answer = call(
+            process_slot,
+            moho_abi::process::CAPABILITY_INSERT,
+            frame_slot,
+            u64::from(Rights::READ.bits()),
+            0,
+        );
+        ANSWER.store(encode(answer), Ordering::SeqCst);
+        RETURNED.store(true, Ordering::SeqCst);
+        let _ = sched::delete_current_capability(frame_slot);
+        let _ = sched::delete_current_capability(process_slot);
+    })
+    .expect("no spawner thread");
+
+    assert!(
+        wait_for(delegation_pause::is_parked),
+        "the spawner never reached the delegation seam, so no revoke landed inside its CAPABILITY_INSERT",
+    );
+    crate::revoke::revoke_page_frame(phys.get());
+    let premise = holds_frame_in(SPAWNER.load(Ordering::SeqCst), phys.get(), 1);
+    delegation_pause::release();
+    assert!(
+        wait_for(|| RETURNED.load(Ordering::SeqCst)),
+        "the spawner never returned"
+    );
+
+    assert!(
+        !premise,
+        "the revoke did not reach the spawner's own table, so this test's premise is false",
+    );
+    assert!(
+        !holds_frame_in(member, phys.get(), 1),
+        "a PageFrame revoked while its CAPABILITY_INSERT was in progress was filed in the process's table: \
+         the insert read its source before the sweep and filed the copy after it (answer {:#x})",
+        ANSWER.load(Ordering::SeqCst),
+    );
+
+    assert_eq!(
+        call(process, moho_abi::process::DESTROY, 0, 0, 0),
+        Ok(0),
+        "DESTROY refused"
+    );
+    for slot in [process, member_tcb] {
+        let _ = sched::delete_current_capability(slot);
+    }
+    assert!(
+        wait_for(|| sched::reclaim_region(region).is_ok()),
+        "the process's region did not come back"
+    );
     crate::memory_region::destroy(frames);
 }
 

@@ -1,0 +1,26 @@
+Falsifies `system_tests::user::process_tests::a_member_inserts_into_its_own_process_and_uses_the_key`.
+
+Architecture: aarch64, riscv64, x86_64
+
+The defect: `delegate_capability` refuses a caller that is a member of `pid`.
+
+Expected to fail: "the member's insert never landed a Rendezvous capability in slot 0"
+
+diff --git a/kernel/src/sched/process.rs b/kernel/src/sched/process.rs
+--- a/kernel/src/sched/process.rs
++++ b/kernel/src/sched/process.rs
+@@ -250,6 +250,14 @@
+ ) -> Result<u64, moho_abi::Error> {
+     let mut guard = IPC_TABLES.lock();
+     let sched = guard.as_mut().ok_or(moho_abi::Error::NoSuchSlot)?;
++    if sched
++        .threads
++        .get(super::current_thread_id())
++        .and_then(|t| t.process)
++        == Some(pid)
++    {
++        return Err(moho_abi::Error::WrongState);
++    }
+     let capability = {
+         let capabilities = sched
+             .threads

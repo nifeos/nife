@@ -1,0 +1,21 @@
+Falsifies `system_tests::user::process_tests::an_insert_into_a_process_no_thread_has_joined_is_wrong_state`.
+
+Architecture: aarch64, riscv64, x86_64
+
+The defect: `delegate_capability` omits the `members == 0` check, so a process no thread has joined takes the insert.
+
+Expected to fail: "an insert into a process with no member was not WrongState"
+
+diff --git a/kernel/src/sched/process.rs b/kernel/src/sched/process.rs
+--- a/kernel/src/sched/process.rs
++++ b/kernel/src/sched/process.rs
+@@ -265,9 +265,6 @@
+     let process = process_of(sched, pid).ok_or(moho_abi::Error::Gone)?;
+     if process.ended {
+         return Err(moho_abi::Error::Gone);
+-    }
+-    if process.members == 0 {
+-        return Err(moho_abi::Error::WrongState);
+     }
+     // SAFETY: the table in this process's page, which stays retyped while its name resolves,
+     // and its name is not removed under this hold of `IPC_TABLES`.
