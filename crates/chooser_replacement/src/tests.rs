@@ -210,6 +210,17 @@ fn directory_names(device: &mut MemoryDevice, path: &str) -> Vec<[u8; 11]> {
         .collect()
 }
 
+fn efi_boot_base(device: &mut MemoryDevice) -> usize {
+    let mut volume = Volume::open(&mut *device).expect("opens");
+    let boot = *volume.boot_sector();
+    let entry = volume.lookup("EFI/BOOT").expect("looks up");
+    let directory = entry.directory_cluster().expect("directory");
+    let sector = boot
+        .cluster_first_sector(Cluster::from(directory))
+        .expect("sector");
+    sector as usize * 512
+}
+
 fn old_chooser() -> Vec<u8> {
     b"old chooser, without the version 2 line".to_vec()
 }
@@ -679,16 +690,7 @@ fn every_error_variant_displays_and_names_its_source() {
 fn stale_entries_after_the_end_marker_stay_hidden() {
     let old = old_chooser();
     let mut device = fresh_volume(&old);
-    let base = {
-        let mut volume = Volume::open(&mut device).expect("opens");
-        let boot = *volume.boot_sector();
-        let entry = volume.lookup("EFI/BOOT").expect("looks up");
-        let directory = entry.directory_cluster().expect("directory");
-        let sector = boot
-            .cluster_first_sector(Cluster::from(directory))
-            .expect("sector");
-        sector as usize * 512
-    };
+    let base = efi_boot_base(&mut device);
     let chooser_slot = device.bytes[base + 2 * 32..base + 3 * 32].to_vec();
     for (index, name) in [
         (5, b"STALE1  TXT"),
@@ -706,6 +708,29 @@ fn stale_entries_after_the_end_marker_stay_hidden() {
     assert!(!lookup_exists(&mut device, "EFI/BOOT/STALE1.TXT"));
     assert!(!lookup_exists(&mut device, "EFI/BOOT/STALE2.TXT"));
     assert!(!lookup_exists(&mut device, "EFI/BOOT/STALE3.TXT"));
+}
+
+#[test]
+fn stale_entries_with_the_live_names_after_the_end_marker_are_ignored() {
+    let old = old_chooser();
+    let new = new_chooser();
+    let mut device = fresh_volume(&old);
+    let base = efi_boot_base(&mut device);
+    let chooser_slot = device.bytes[base + 2 * 32..base + 3 * 32].to_vec();
+    device.bytes[base + 6 * 32..base + 7 * 32].copy_from_slice(&chooser_slot);
+    let mut stale_second = chooser_slot;
+    stale_second[..11].copy_from_slice(b"BOOTX64 NEW");
+    device.bytes[base + 7 * 32..base + 8 * 32].copy_from_slice(&stale_second);
+    let outcome = ensure_reads_version_2(&mut device, &new).expect("replaces");
+    assert_eq!(outcome, Outcome::Replaced);
+    assert_eq!(read_chooser(&mut device).expect("reads"), new);
+    assert!(!lookup_exists(&mut device, SECOND_PATH));
+    assert!(!lookup_exists(&mut device, OLD_COPY_PATH));
+    assert_eq!(
+        ensure_reads_version_2(&mut device, &new).expect("leaves alone"),
+        Outcome::AlreadyReadsVersion2
+    );
+    assert_eq!(read_chooser(&mut device).expect("reads"), new);
 }
 
 #[test]

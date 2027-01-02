@@ -534,7 +534,7 @@ fn scan_slots<D: SectorDevice>(
         free: None,
         free_is_end: false,
     };
-    for cluster in chain {
+    'slots: for cluster in chain {
         let first_sector = boot
             .cluster_first_sector(*cluster)
             .ok_or(Error::Chain(ChainError::NotADataCluster(*cluster)))?;
@@ -561,6 +561,7 @@ fn scan_slots<D: SectorDevice>(
                             scan.free = Some(place);
                             scan.free_is_end = true;
                         }
+                        break 'slots;
                     }
                     Slot::Used(DirectoryEntry::Short(short)) => {
                         let name = short.name();
