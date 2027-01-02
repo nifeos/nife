@@ -83,7 +83,7 @@ fn a_revocation_landing_inside_the_delegation_window_is_still_seen() {
         "the sender parked on the rendezvous before the seam, so this is not the window under test",
     );
 
-    crate::revoke::revoke_page_frame(phys.get());
+    crate::revoke::revoke_page_frame(phys);
 
     crate::delegation_pause::release();
     assert!(
@@ -175,7 +175,7 @@ fn the_same_seam_without_a_revoke_delivers(region: u64, ep: sched::RendezvousId)
         "the control delegation, unrevoked, did not succeed",
     );
 
-    crate::revoke::revoke_page_frame(phys_b.get());
+    crate::revoke::revoke_page_frame(phys_b);
 }
 
 /// **A port capability revoked while it sits in the hand-off slot must not reach the receiver**

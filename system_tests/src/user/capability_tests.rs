@@ -6,7 +6,7 @@
 
 use core::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
 
-use memory_address_kinds::PhysicalMemoryAddress;
+use memory_address_kinds::{PhysicalMemoryAddress, VirtualCpuAddress};
 
 use super::*;
 use crate::arch::exceptions::USER_FAULTS;
@@ -160,7 +160,7 @@ fn map_physical_maps_a_shared_frame_and_a_device_page() {
 
     space
         .map_physical(
-            DATA_VA,
+            VirtualCpuAddress::new(DATA_VA),
             memory_address_kinds::PhysicalMemoryAddress::new(frame),
             Flags::user_data(),
             crate::revoke::PageMapSource::NoCapability,
@@ -168,7 +168,7 @@ fn map_physical_maps_a_shared_frame_and_a_device_page() {
         .expect("shared map failed");
     space
         .map_physical(
-            DEV_VA,
+            VirtualCpuAddress::new(DEV_VA),
             memory_address_kinds::PhysicalMemoryAddress::new(device_phys),
             Flags::user_device(),
             crate::revoke::PageMapSource::NoCapability,

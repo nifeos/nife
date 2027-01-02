@@ -710,7 +710,7 @@ fn leaf_at(s: &mut Iommu, index: usize) -> Option<u64> {
 /// context, so it faults on every transaction.
 ///
 /// Takes the `IOMMU` lock, and allocates a leaf's frame under it.
-pub fn attach(rid: u32, root: u64, pscid: u16) -> Result<(), AttachError> {
+pub fn attach(rid: u32, root: PhysicalMemoryAddress, pscid: u16) -> Result<(), AttachError> {
     let mut g = IOMMU.lock();
     let s = g.as_mut().expect("IOMMU attach before initialize");
     let position =
@@ -731,7 +731,7 @@ pub fn attach(rid: u32, root: u64, pscid: u16) -> Result<(), AttachError> {
         }),
         None => None,
     };
-    let words = device_context(root, pscid, second);
+    let words = device_context(root.get(), pscid, second);
 
     // The valid bit last, after a barrier, so the IOMMU never sees a valid entry with a stale root.
     let dc = phys_to_virt(PhysicalMemoryAddress::new(leaf + position.offset)).get() as *mut u64;

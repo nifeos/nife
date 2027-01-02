@@ -576,7 +576,7 @@ fn leaf_at(s: &mut Smmu, index: usize) -> Option<(Leaf, bool)> {
 /// aborts every transaction.
 ///
 /// Takes the `SMMU` lock, and allocates a leaf's frames under it.
-pub fn attach(rid: u32, ttb: u64, asid: u16) -> Result<(), AttachError> {
+pub fn attach(rid: u32, ttb: PhysicalMemoryAddress, asid: u16) -> Result<(), AttachError> {
     let mut g = SMMU.lock();
     let s = g.as_mut().expect("SMMU attach before initialize");
     let position =
@@ -592,7 +592,7 @@ pub fn attach(rid: u32, ttb: u64, asid: u16) -> Result<(), AttachError> {
     .get() as *mut u32;
     // SAFETY: the leaf's CD frame is kernel-owned; `stream_position` bounds the offset to it.
     unsafe {
-        for (i, w) in context_descriptor(ttb, asid).iter().enumerate() {
+        for (i, w) in context_descriptor(ttb.get(), asid).iter().enumerate() {
             core::ptr::write_volatile(cd.add(i), *w);
         }
     }

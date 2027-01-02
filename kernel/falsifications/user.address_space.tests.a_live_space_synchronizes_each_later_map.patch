@@ -12,7 +12,7 @@ diff --git a/kernel/src/user/address_space.rs b/kernel/src/user/address_space.rs
 @@ -332,11 +332,6 @@ impl AddressSpace {
          };
  
-         let result = mapper.map(VirtualCpuAddress::new(va), phys, flags);
+         let result = mapper.map(va, phys, flags);
 -        if self.live {
 -            mmu::synchronize_user_tables();
 -            #[cfg(test)]

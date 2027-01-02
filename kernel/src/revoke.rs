@@ -762,8 +762,8 @@ fn unmap_matching(phys: u64, spare: Option<PhysicalMemoryAddress>, object: Optio
     not(all(any(test, feature = "system_tests"), initial_ramdisk)),
     allow(dead_code)
 )]
-pub fn revoke_page_frame(phys: u64) {
-    let revoked = revoke_page_frame_run(phys, 1, None);
+pub fn revoke_page_frame(phys: PhysicalMemoryAddress) {
+    let revoked = revoke_page_frame_run(phys.get(), 1, None);
     debug_assert!(
         revoked.is_ok(),
         "a revoke with no authority to check refused"
@@ -957,7 +957,7 @@ mod tests {
         for (k, phys) in run[..2].iter().enumerate() {
             let va = va_a + k as u64 * page_frames::FRAME_BYTES;
             a.map_physical(
-                va,
+                VirtualCpuAddress::new(va),
                 PhysicalMemoryAddress::new(*phys),
                 Flags::user_data(),
                 PageMapSource::Capability(run[0]),
@@ -965,7 +965,7 @@ mod tests {
             .expect("map A");
         }
         b.map_physical(
-            va_b,
+            VirtualCpuAddress::new(va_b),
             PhysicalMemoryAddress::new(run[2]),
             Flags::user_read_only_data(),
             PageMapSource::Capability(run[0]),
@@ -1029,7 +1029,7 @@ mod tests {
         let (va_driver, va_client) = (0x40_0000u64, 0x80_0000u64);
         driver
             .map_physical(
-                va_driver,
+                VirtualCpuAddress::new(va_driver),
                 PhysicalMemoryAddress::new(run[1]),
                 Flags::user_data(),
                 PageMapSource::Capability(run[0]),
@@ -1037,7 +1037,7 @@ mod tests {
             .expect("map driver");
         client
             .map_physical(
-                va_client,
+                VirtualCpuAddress::new(va_client),
                 PhysicalMemoryAddress::new(run[1]),
                 Flags::user_data(),
                 PageMapSource::Capability(run[1]),
@@ -1084,7 +1084,7 @@ mod tests {
         let (va_keeper, va_loser) = (0x40_0000u64, 0x80_0000u64);
         keeper
             .map_physical(
-                va_keeper,
+                VirtualCpuAddress::new(va_keeper),
                 PhysicalMemoryAddress::new(shared),
                 Flags::user_data(),
                 PageMapSource::Capability(run[0]),
@@ -1092,7 +1092,7 @@ mod tests {
             .expect("map keeper");
         loser
             .map_physical(
-                va_loser,
+                VirtualCpuAddress::new(va_loser),
                 PhysicalMemoryAddress::new(shared),
                 Flags::user_data(),
                 PageMapSource::Capability(shared),
@@ -1127,7 +1127,7 @@ mod tests {
         let va = 0x40_0000u64;
         space
             .map_physical(
-                va,
+                VirtualCpuAddress::new(va),
                 PhysicalMemoryAddress::new(run[0]),
                 Flags::user_data(),
                 PageMapSource::Capability(run[0]),
@@ -1175,14 +1175,14 @@ mod tests {
         let (va_a, va_b) = (0x40_0000u64, 0x80_0000u64);
 
         a.map_physical(
-            va_a,
+            VirtualCpuAddress::new(va_a),
             PhysicalMemoryAddress::new(shared),
             Flags::user_data(),
             PageMapSource::NoCapability,
         )
         .expect("map A");
         b.map_physical(
-            va_b,
+            VirtualCpuAddress::new(va_b),
             PhysicalMemoryAddress::new(shared),
             Flags::user_read_only_data(),
             PageMapSource::NoCapability,
@@ -1198,7 +1198,7 @@ mod tests {
             "B does not map the page"
         );
 
-        revoke_page_frame(shared);
+        revoke_page_frame(PhysicalMemoryAddress::new(shared));
 
         assert!(
             mmu::translate_at(a.root(), va_a).is_none(),
@@ -1265,7 +1265,7 @@ mod tests {
         for va in [kept, forgotten] {
             space
                 .map_physical(
-                    va,
+                    VirtualCpuAddress::new(va),
                     PhysicalMemoryAddress::new(page),
                     Flags::user_data(),
                     PageMapSource::NoCapability,
@@ -1278,7 +1278,7 @@ mod tests {
             space.root(),
             VirtualCpuAddress::new(forgotten),
         );
-        revoke_page_frame(page);
+        revoke_page_frame(PhysicalMemoryAddress::new(page));
 
         assert!(
             mmu::translate_at(space.root(), kept).is_none(),
@@ -1308,7 +1308,7 @@ mod tests {
         let (writable, alias) = (0x40_0000u64, 0x80_0000u64);
         space
             .map_physical(
-                writable,
+                VirtualCpuAddress::new(writable),
                 PhysicalMemoryAddress::new(page),
                 Flags::user_data(),
                 PageMapSource::NoCapability,
@@ -1316,7 +1316,7 @@ mod tests {
             .expect("map the page writable");
         assert_eq!(
             space.map_physical(
-                alias,
+                VirtualCpuAddress::new(alias),
                 PhysicalMemoryAddress::new(page),
                 Flags::kernel_code(),
                 PageMapSource::NoCapability
@@ -1329,7 +1329,7 @@ mod tests {
             "the refused alias was mapped"
         );
 
-        revoke_page_frame(page);
+        revoke_page_frame(PhysicalMemoryAddress::new(page));
         let page = PhysicalMemoryAddress::new(page);
         crate::memory::free(page_frames::PageFrame::from_physical_address(page));
     }
@@ -1343,7 +1343,12 @@ mod tests {
         let phys = crate::memory_region::retype_page(region).expect("retype");
         let va = 0x40_0000u64;
         space
-            .map_physical(va, phys, Flags::user_data(), PageMapSource::NoCapability)
+            .map_physical(
+                VirtualCpuAddress::new(va),
+                phys,
+                Flags::user_data(),
+                PageMapSource::NoCapability,
+            )
             .expect("map");
         assert!(
             mmu::translate_at(space.root(), va).is_some(),
@@ -1384,7 +1389,7 @@ mod tests {
             let va = 0x40_0000 + i * page_frames::FRAME_BYTES;
             if space
                 .map_physical(
-                    va,
+                    VirtualCpuAddress::new(va),
                     PhysicalMemoryAddress::new(shared),
                     Flags::user_read_only_data(),
                     PageMapSource::NoCapability,
@@ -1482,7 +1487,7 @@ mod tests {
         for i in 0..MAPPINGS {
             space
                 .map_physical(
-                    0x40_0000 + i * page_frames::FRAME_BYTES,
+                    VirtualCpuAddress::new(0x40_0000 + i * page_frames::FRAME_BYTES),
                     PhysicalMemoryAddress::new(shared),
                     Flags::user_read_only_data(),
                     PageMapSource::NoCapability,
@@ -1496,7 +1501,7 @@ mod tests {
             "the listing missed mappings past a full log page"
         );
 
-        revoke_page_frame(shared);
+        revoke_page_frame(PhysicalMemoryAddress::new(shared));
         let shared = PhysicalMemoryAddress::new(shared);
         crate::memory::free(page_frames::PageFrame::from_physical_address(shared));
     }

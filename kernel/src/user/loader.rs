@@ -4,7 +4,7 @@
 //! Name: provisional (milestone 872's lane, 2026-10-11 UTC; §281 (the kernel's user-mode file
 //! splits into child modules of `user`)).
 
-use memory_address_kinds::PhysicalMemoryAddress;
+use memory_address_kinds::{PhysicalMemoryAddress, VirtualCpuAddress};
 
 use super::*;
 
@@ -150,14 +150,14 @@ fn map_fixed_pages(
     windows: &[startup_page_contract::Window],
 ) -> Result<(), LoadError> {
     space
-        .map_new(USER_STACK_VA, Flags::user_data())
+        .map_new(VirtualCpuAddress::new(USER_STACK_VA), Flags::user_data())
         .map_err(LoadError::Unmappable)?;
 
     // The startup page, read-only to the program and written here through the direct map before
     // anything runs in the space, so it has one writer and no reader yet.
     let page = space
         .map_new(
-            startup_page_contract::PAGE_VIRTUAL_ADDRESS,
+            VirtualCpuAddress::new(startup_page_contract::PAGE_VIRTUAL_ADDRESS),
             Flags::user_read_only_data(),
         )
         .map_err(LoadError::Unmappable)?;
@@ -170,7 +170,7 @@ fn map_fixed_pages(
     if let Some(phys) = timebase_page_phys() {
         space
             .map_physical(
-                moho_abi::counter_frequency::PAGE_VIRTUAL_ADDRESS.get(),
+                moho_abi::counter_frequency::PAGE_VIRTUAL_ADDRESS,
                 phys,
                 Flags::user_read_only_data(),
                 crate::revoke::PageMapSource::NoCapability,
@@ -238,7 +238,7 @@ fn timebase_page_phys() -> Option<PhysicalMemoryAddress> {
 pub fn map_timebase_page(space: &mut AddressSpace) -> Result<(), MapError> {
     if let Some(phys) = timebase_page_phys() {
         space.map_physical(
-            moho_abi::counter_frequency::PAGE_VIRTUAL_ADDRESS.get(),
+            moho_abi::counter_frequency::PAGE_VIRTUAL_ADDRESS,
             phys,
             Flags::user_read_only_data(),
             crate::revoke::PageMapSource::NoCapability,
@@ -280,7 +280,9 @@ fn map_segments_in_band(space: &mut AddressSpace, elf: &Elf) -> Result<(), LoadE
         let pages = seg.page_range(FRAME_PAGE_BYTES);
         let mut va = pages.start;
         while va < pages.end {
-            let page = space.map_new(va, flags).map_err(LoadError::Unmappable)?;
+            let page = space
+                .map_new(VirtualCpuAddress::new(va), flags)
+                .map_err(LoadError::Unmappable)?;
 
             // Which of the file's bytes land in this page? An intersection, because `p_vaddr`
             // need not be page-aligned.

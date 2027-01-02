@@ -1113,7 +1113,7 @@ fn entries_of(rid: u32) -> (u32, Option<u32>) {
 /// An alias already held by another device is never shared (provisional milestone 767 (AMD-Vi
 /// hardening before the first AMD boot)): the attach fails closed, setting every entry either
 /// device's DMA arrives under to the blocked entry, and the boot prints the pair in capitals.
-pub fn attach(rid: u32, root: u64) {
+pub fn attach(rid: u32, root: PhysicalMemoryAddress) {
     let Some(i) = owner_index(rid) else {
         return;
     };
@@ -1152,7 +1152,7 @@ pub fn attach(rid: u32, root: u64) {
         return;
     }
     let domain = u.domain();
-    let dte = translating_dte(root, domain);
+    let dte = translating_dte(root.get(), domain);
     for x in ids.into_iter().flatten() {
         u.set_entry(x, dte);
     }
@@ -1426,7 +1426,7 @@ mod tests {
             _ => crate::testing::skip!("device 0xfe00 has an owner on this IVRS"),
         }
         let root = zeroed_frames(1, "test domain root");
-        attach(0xfe00, root);
+        attach(0xfe00, PhysicalMemoryAddress::new(root));
         for s in UNITS.lock().iter() {
             let Slot::Up(u) = s else { continue };
             if 0xfe00 < u.entries {
@@ -1549,7 +1549,7 @@ mod tests {
         };
         let id = ivrs.units()[0].device_id as u32;
         let root = zeroed_frames(1, "test domain root");
-        attach(id, root);
+        attach(id, PhysicalMemoryAddress::new(root));
         {
             let g = UNITS.lock();
             let Slot::Up(u) = &g[0] else { return };
@@ -1600,13 +1600,13 @@ mod tests {
             zeroed_frames(1, "test root a"),
             zeroed_frames(1, "test root b"),
         );
-        attach(first, a);
+        attach(first, PhysicalMemoryAddress::new(a));
         assert_eq!(
             read_dte(table, alias)[0] & DTE_ROOT_MASK,
             a,
             "the alias is not the first's"
         );
-        attach(second, b);
+        attach(second, PhysicalMemoryAddress::new(b));
         let held = read_dte(table, alias);
         assert_ne!(
             held[0] & DTE_ROOT_MASK,
@@ -1638,8 +1638,8 @@ mod tests {
             zeroed_frames(1, "test root a"),
             zeroed_frames(1, "test root b"),
         );
-        attach(first, a);
-        attach(first, b);
+        attach(first, PhysicalMemoryAddress::new(a));
+        attach(first, PhysicalMemoryAddress::new(b));
         assert_eq!(
             read_dte(table, alias)[0] & DTE_ROOT_MASK,
             b,
@@ -1689,7 +1689,10 @@ mod tests {
         let (table, _) = table_of(first);
         let (first_vector, second_vector) = (0xc4, 0xc5);
 
-        attach(first, zeroed_frames(1, "test root"));
+        attach(
+            first,
+            PhysicalMemoryAddress::new(zeroed_frames(1, "test root")),
+        );
         assert!(
             remap_message(second, second_vector, 0).is_err(),
             "the second device was granted a vector in the alias whose DMA the first holds"

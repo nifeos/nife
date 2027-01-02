@@ -187,7 +187,7 @@ impl AddressSpace {
         // process a view, rather than writing into memory the process supplied.
         if self
             .map_physical(
-                moho_abi::current_cpu::PAGE_VIRTUAL_ADDRESS.get(),
+                moho_abi::current_cpu::PAGE_VIRTUAL_ADDRESS,
                 frame.physical_address(),
                 Flags::user_read_only_data(),
                 crate::revoke::PageMapSource::NoCapability,
@@ -246,7 +246,11 @@ impl AddressSpace {
     /// cannot address `va` itself: `va` is a *low* address and means something entirely
     /// different from EL1's point of view. Two names for one frame, which is what the direct
     /// map is for.
-    pub fn map_new(&mut self, va: u64, flags: Flags) -> Result<&'static mut [u8], MapError> {
+    pub fn map_new(
+        &mut self,
+        va: VirtualCpuAddress,
+        flags: Flags,
+    ) -> Result<&'static mut [u8], MapError> {
         // Out of the address space's own region: the watermark is the ownership record, so
         // there is nothing to push anywhere. `retype_page` hands the page back zeroed, which is
         // what keeps `.bss` free for the loader.
@@ -280,18 +284,12 @@ impl AddressSpace {
     /// names them. If that changes, it is the second half of the same hole.
     pub fn map_physical(
         &mut self,
-        va: u64,
+        va: VirtualCpuAddress,
         phys: PhysicalMemoryAddress,
         flags: Flags,
         under: crate::revoke::PageMapSource,
     ) -> Result<(), MapError> {
-        self.map_physical_held(
-            &mut crate::revoke::hold(),
-            VirtualCpuAddress::new(va),
-            phys,
-            flags,
-            under,
-        )
+        self.map_physical_held(&mut crate::revoke::hold(), va, phys, flags, under)
     }
 
     /// [`Self::map_physical`] under a [`MappingHold`](crate::revoke::MappingHold) the caller already
@@ -309,7 +307,7 @@ impl AddressSpace {
     ) -> Result<(), MapError> {
         let root = self.root.physical_address();
         let recorded = hold.record_mapping(phys, root, va, flags, under)?;
-        if let Err(e) = self.map_at(va.get(), phys, flags) {
+        if let Err(e) = self.map_at(va, phys, flags) {
             hold.forget_recorded(root, recorded);
             return Err(e);
         }
@@ -320,7 +318,7 @@ impl AddressSpace {
     /// they are covered by the one teardown call; the target page is whoever's it was.
     fn map_at(
         &mut self,
-        va: u64,
+        va: VirtualCpuAddress,
         phys: PhysicalMemoryAddress,
         flags: Flags,
     ) -> Result<(), MapError> {
@@ -339,7 +337,7 @@ impl AddressSpace {
             )
         };
 
-        let result = mapper.map(VirtualCpuAddress::new(va), phys, flags);
+        let result = mapper.map(va, phys, flags);
         if self.live {
             mmu::synchronize_user_tables();
             #[cfg(test)]
@@ -455,7 +453,9 @@ mod tests {
         let count = || LIVE_SYNCHRONIZATIONS.load(Ordering::Relaxed);
         let mut space = AddressSpace::new(4).expect("no space");
         let map = |space: &mut AddressSpace, va| {
-            space.map_new(va, Flags::user_data()).expect("no page");
+            space
+                .map_new(VirtualCpuAddress::new(va), Flags::user_data())
+                .expect("no page");
         };
 
         let start = count();

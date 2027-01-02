@@ -157,7 +157,7 @@ fn a_frame_revoke_whose_capability_was_revoked_spares_a_later_holder() {
     );
 
     let (premise, answer, kept) = round(&REPORT, frame, moho_abi::page_frame::REVOKE, || {
-        crate::revoke::revoke_page_frame(phys.get());
+        crate::revoke::revoke_page_frame(phys);
         sched::grant(frame).expect("this thread could not be granted the frame afresh")
     });
 

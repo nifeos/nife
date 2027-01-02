@@ -216,7 +216,7 @@ pub(crate) fn confine(rid: u32, regions: &[DirectMemoryAccessRegion]) -> Result<
 
     // The domain's cache tag (ASID on aarch64, PSCID on riscv). One per device; the requester id is
     // unique per device and never zero for a real PCI function (dev >= 1), so it is a fine tag.
-    crate::arch::iommu::attach(rid, root, rid as u16).inspect_err(|e| {
+    crate::arch::iommu::attach(rid, PhysicalMemoryAddress::new(root), rid as u16).inspect_err(|e| {
         crate::println!("  iommu            : {e}; its DMA stays blocked");
     })
 }

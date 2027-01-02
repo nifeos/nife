@@ -533,7 +533,7 @@ fn start_witness(own_space: bool) -> (u64, sched::RendezvousId, [u64; 4]) {
     let mut space = AddressSpace::new(content).expect("no memory for the witness");
     map_segments(&mut space, &elf).expect("could not lay out the witness");
     space
-        .map_new(USER_STACK_VA, Flags::user_data())
+        .map_new(VirtualCpuAddress::new(USER_STACK_VA), Flags::user_data())
         .expect("could not map the witness's stack");
     #[cfg(any(target_arch = "x86_64", target_arch = "riscv64"))]
     map_timebase_page(&mut space).expect("could not map the witness's timebase page");
