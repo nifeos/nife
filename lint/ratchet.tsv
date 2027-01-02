@@ -158,7 +158,6 @@ typos	kernel/src/console.rs	3
 typos	kernel/src/disk_throughput.rs	1
 typos	kernel/src/drivers/gic.rs	2
 typos	kernel/src/drivers/gicv3.rs	1
-typos	kernel/src/drivers/jh7110_clock_and_reset.rs	1
 typos	kernel/src/drivers/plic.rs	3
 typos	kernel/src/iommu.rs	2
 typos	kernel/src/kernel_log.rs	2

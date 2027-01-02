@@ -99,6 +99,7 @@ members = [
     "crates/number_writer",
     "crates/coverage_wire",
     "crates/program_coverage",
+    "crates/mapped_register_window",
 ]
 
 # The vendored RedoxFS engine (vendor/redoxfs) is deliberately kept OUT of this workspace: it is its

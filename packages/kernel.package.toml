@@ -18,6 +18,7 @@ crates = [
     "cpu_set",
     "memory_corruption_canary_gate",
     "memory_regions",
+    "mapped_register_window",
     "address_space_sweep",
     "thread_wake_handshake",
     "work_steal_slot",

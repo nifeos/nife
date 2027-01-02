@@ -29,6 +29,7 @@ use pci_configuration_space::{
 };
 
 use crate::arch::mmu::{self, PCI_BAR_MAPPED, PCI_ECAM_BUSES};
+use crate::drivers::register_window::mapped;
 use crate::memory::MAXIMUM_PCI_HOSTS;
 use crate::pci_messages::{program_msi, program_msix};
 
@@ -37,9 +38,10 @@ const BUS_BYTES: u64 = 0x10_0000;
 
 /// How many buses of configuration space this kernel has mapped on each host, and may therefore
 /// read. Zero means no survey has run and [`ecam_buses`] answers the architecture's compiled-in
-/// default. A runtime value because a controller behind a root port needs the bus behind that port
-/// mapped, and nothing compiled in knows which bus that is (nifeos/record:notes/pcie.md, "More than
-/// one bus").
+/// default. While a host's survey runs the count is the buses the machine described for that host.
+/// A runtime value because a controller behind a root port needs the bus behind that port mapped,
+/// and nothing compiled in knows which bus that is (nifeos/record:notes/pcie.md, "More than one
+/// bus").
 static ECAM_BUSES: [AtomicU16; MAXIMUM_PCI_HOSTS] =
     [const { AtomicU16::new(0) }; MAXIMUM_PCI_HOSTS];
 
@@ -151,7 +153,8 @@ pub(crate) fn ecam_buses() -> u16 {
 }
 
 /// **How many buses of host `host`'s configuration space are mapped**, [`ecam_buses`] for the host
-/// numbered. The architecture's compiled-in default until that host's survey has run.
+/// numbered. The architecture's compiled-in default until that host's survey has run; while that
+/// host's survey runs the count is the buses the machine described for that host.
 ///
 /// Name: provisional, minted 2026-12-09 (UTC) by milestone/163-port0-vl805-two-host-pcie.
 pub(crate) fn ecam_buses_of(host: usize) -> u16 {
@@ -212,6 +215,8 @@ pub(crate) fn survey_host(host: usize) -> usize {
     // what stays mapped. `pci_configuration_space::walk` clamps this to 256 itself.
     let described = crate::memory::pci_host_regions(host)
         .map_or(0, |((_, size), _)| (size / BUS_BYTES).min(256) as u16);
+    // Every described bus is readable during the survey; the store after the walk narrows it.
+    ECAM_BUSES[host].store(described.max(1), Ordering::Relaxed);
 
     let (mut functions, mut highest) = (0usize, 0u8);
     for f in walk(&mut Ecam::on(host), 0, described) {
@@ -556,16 +561,13 @@ pub(crate) fn cfg_read32(bus_device_function: BusDeviceFunction, off: u32) -> u3
 ///
 /// Name: provisional, minted 2026-12-09 (UTC) by milestone/163-port0-vl805-two-host-pcie.
 pub(crate) fn cfg_read32_on(host: usize, bus_device_function: BusDeviceFunction, off: u32) -> u32 {
-    let va = mmu::phys_to_virt(PhysicalMemoryAddress::new(
-        ECAM_BASE[host].load(Ordering::Relaxed)
-            + u64::from(bus_device_function.ecam_offset())
-            + u64::from(off & !3),
-    ))
-    .get();
-    // SAFETY: the ECAM window for the buses we enumerate is device-mapped (mmu::map_everything's
-    // PCIe step maps it whenever the tree described one), and ECAM config reads are
-    // side-effect-free.
-    unsafe { core::ptr::read_volatile(va as *const u32) }
+    let ecam = ECAM_BASE[host].load(Ordering::Relaxed);
+    // SAFETY: `is_host_present` stored `ecam` as this host's physical ECAM base, and
+    // `mmu::initialize` maps `ecam_size_bytes_of(host)` of it, or, during the x86_64 survey, which
+    // runs before that, the boot map reaches every described bus, so the range this window covers
+    // is readable. Config reads are side-effect-free.
+    let window = unsafe { mapped(PhysicalMemoryAddress::new(ecam), ecam_size_bytes_of(host)) };
+    window.read_volatile::<u32>(u64::from(bus_device_function.ecam_offset()) + u64::from(off & !3))
 }
 
 /// **A bridge's `(secondary, subordinate)` bus numbers**, or `None` when `bus:dev.func` is absent
@@ -649,14 +651,16 @@ pub(crate) fn cfg_write32_on(
     off: u32,
     v: u32,
 ) {
-    let va = mmu::phys_to_virt(PhysicalMemoryAddress::new(
-        ECAM_BASE[host].load(Ordering::Relaxed)
-            + u64::from(bus_device_function.ecam_offset())
-            + u64::from(off & !3),
-    ))
-    .get();
-    // SAFETY: as above; config writes go to the one function this bus_device_function names.
-    unsafe { core::ptr::write_volatile(va as *mut u32, v) }
+    let ecam = ECAM_BASE[host].load(Ordering::Relaxed);
+    // SAFETY: `is_host_present` stored `ecam` as this host's physical ECAM base, and
+    // `mmu::initialize` maps `ecam_size_bytes_of(host)` of it, or, during the x86_64 survey, which
+    // runs before that, the boot map reaches every described bus, so the range this window covers
+    // is readable; config writes go to the one function this bus_device_function names.
+    let window = unsafe { mapped(PhysicalMemoryAddress::new(ecam), ecam_size_bytes_of(host)) };
+    window.write_volatile::<u32>(
+        u64::from(bus_device_function.ecam_offset()) + u64::from(off & !3),
+        v,
+    );
 }
 
 /// **One host's mapped ECAM window as `pci_configuration_space` reads it**, through [`cfg_read32_on`]
