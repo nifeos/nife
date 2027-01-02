@@ -205,6 +205,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9330f8b2ff13f34540b44e946ef35111825727b38d33286ef986142615121801"
 
 [[package]]
+name = "chooser_replacement"
+version = "0.1.0"
+dependencies = [
+ "boot_slot",
+ "file_allocation_table",
+ "measured_boot",
+]
+
+[[package]]
 name = "cmov"
 version = "0.5.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2104,6 +2113,7 @@ dependencies = [
  "boot_ladder",
  "boot_slot",
  "c_program_fixture",
+ "chooser_replacement",
  "compositor",
  "coverage_wire",
  "documentation",

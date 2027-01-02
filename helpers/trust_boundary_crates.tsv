@@ -39,6 +39,7 @@ capability_witness_contract	userspace	fixtures
 capability_witness_protocol	userspace	retired
 caps	kernel	retired
 caretaker_start_conventions	shared	retired
+chooser_replacement	host	-
 clock_contract	shared	retired
 clock_proto	shared	retired
 clock_protocol	shared	retired

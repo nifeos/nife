@@ -1,0 +1,19 @@
+[package]
+name = "chooser_replacement"
+version = "0.1.0"
+edition = "2024"
+publish = false
+license.workspace = true
+
+# Replace the installed chooser on an EFI system partition before the first version 2 slot is
+# written (milestone 1006 (what an OS update writes into a boot slot)). The host gate and the
+# device updater share this crate so both replace
+# the file the same way. `no_std` with `alloc`, host-tested.
+
+[lints]
+workspace = true
+
+[dependencies]
+file_allocation_table = "0.2.0"
+measured_boot = { version = "0.1.0", git = "https://github.com/nifeos/measured_boot", rev = "45553ad063d7c570f4128d49653346953c4bcacb" }
+boot_slot = { version = "0.1.0", path = "../boot_slot" }

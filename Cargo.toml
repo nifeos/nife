@@ -12,6 +12,7 @@ members = [
     "crates/serial_console",
     "crates/boot_ladder",
     "crates/boot_slot",
+    "crates/chooser_replacement",
     "crates/test_times",
     "crates/memory_corruption_canary_gate",
     "crates/capability_plan",

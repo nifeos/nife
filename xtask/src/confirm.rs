@@ -17,7 +17,9 @@
 //! The upgrade is a version 1 copy of the working image, staged as `rollback` stages it, or a
 //! version 2 slot's kernel, archive and system manifest. `cargo xtask update-boot` runs the same
 //! boots with the composed kernel, archive and system manifest in slot 1, and adds boots 4 and 5
-//! ([`Upgrade`]).
+//! ([`Upgrade`]). It also writes a placeholder over the installed chooser before staging, so
+//! staging the version 2 slot must replace the chooser before it writes the slot, and boot 5's
+//! `jig list` must show the composed catalog from the new chooser's embedded fallback image.
 
 //! # What it asserts
 //!
@@ -40,6 +42,8 @@
 //! - OVMF is one, generous firmware. x86_64 only, as the chooser is. Several minutes under TCG,
 //!   so it is not in `script/test`'s default legs.
 //! - The table it reads is not checked against the image's size (`check_disk_size`).
+//! - The old chooser `update-boot` writes is a placeholder, not an old chooser binary; the
+//!   replacement is proved by the machine booting after the placeholder is overwritten.
 
 use boot_slot::State;
 use globally_unique_id_partition_table::PartitionTable;
@@ -109,6 +113,10 @@ pub(crate) struct Upgrade {
     /// Lines that boot 2 must not print: a package the installing image vouches for and this one
     /// does not, which is what tells the two images apart.
     pub(crate) not_in_catalog: Vec<String>,
+    /// Bytes the gate writes over the installed disk's ESP chooser after the install and before
+    /// the upgrade is staged, standing in for the pre-version-2 chooser that does not read version
+    /// 2. `confirm_boot` sets it to `None`.
+    pub(crate) old_chooser: Option<Vec<u8>>,
 }
 
 /// **The gate.** `true` only if a good upgrade was confirmed and then chosen again with no tries
@@ -120,6 +128,7 @@ pub(crate) fn confirm_boot() -> bool {
             both_refused_boot: false,
             catalog_lines: Vec::new(),
             not_in_catalog: Vec::new(),
+            old_chooser: None,
         })
     })
 }
@@ -144,6 +153,11 @@ pub(crate) fn confirm_an_upgrade(gate: &str, upgrade: impl FnOnce() -> Option<Up
     };
 
     let disk = install::install_disk_path();
+    if let Some(bytes) = &upgrade.old_chooser
+        && !crate::rollback::write_esp_chooser(&disk, bytes)
+    {
+        return false;
+    }
     let image = upgrade.image.clone().unwrap_or_else(|| {
         UpgradeImage::VersionOne(install::install_esp_dir().join("EFI/BOOT/BOOTX64.EFI"))
     });
@@ -218,7 +232,13 @@ pub(crate) fn confirm_an_upgrade(gate: &str, upgrade: impl FnOnce() -> Option<Up
         if !stage_an_upgrade(&disk, &image) {
             return false;
         }
-        ok &= the_both_refused_boot(gate, &disk, total);
+        ok &= the_both_refused_boot(
+            gate,
+            &disk,
+            total,
+            &upgrade.catalog_lines,
+            &upgrade.not_in_catalog,
+        );
     }
     if ok {
         eprintln!("{gate}: PASS");
@@ -350,8 +370,15 @@ fn the_digest_refusal_boot(
 
 /// **The both-refused boot** (update-boot's boot 5): both slot headers damaged on the disk, so the
 /// chooser refuses both with no write and boots the image in this file, and the slots' attribute
-/// words are unchanged.
-fn the_both_refused_boot(gate: &str, disk: &std::path::Path, total: u32) -> bool {
+/// words are unchanged. Its `jig list` shows the composed catalog from the new chooser's embedded
+/// fallback image and none of the installing image's lines.
+fn the_both_refused_boot(
+    gate: &str,
+    disk: &std::path::Path,
+    total: u32,
+    catalog_lines: &[String],
+    not_in_catalog: &[String],
+) -> bool {
     let Some(before) = slot_attributes(gate, disk) else {
         return false;
     };
@@ -365,13 +392,9 @@ fn the_both_refused_boot(gate: &str, disk: &std::path::Path, total: u32) -> bool
     eprintln!(
         "--- boot 5 of {total}: both slot headers are damaged, and the image in this file boots ---"
     );
-    let Some(transcript) = install::boot(
-        &install::empty_esp_dir(),
-        true,
-        &the_prompt_answers(),
-        "1 8 49",
-        300,
-    ) else {
+    let sends = at_the_prompt(catalog_lines);
+    let Some(transcript) = install::boot(&install::empty_esp_dir(), true, &sends, "1 8 49", 300)
+    else {
         eprintln!("{gate}: boot 5 never reached a prompt");
         return false;
     };
@@ -385,6 +408,20 @@ fn the_both_refused_boot(gate: &str, disk: &std::path::Path, total: u32) -> bool
     ] {
         if !transcript.contains(wanted) {
             eprintln!("{gate}: boot 5's transcript is missing {wanted:?}");
+            ok = false;
+        }
+    }
+    for line in catalog_lines {
+        if !transcript.contains(line.as_str()) {
+            eprintln!("{gate}: boot 5's `jig list` does not show {line:?}");
+            ok = false;
+        }
+    }
+    for line in not_in_catalog {
+        if transcript.contains(line.as_str()) {
+            eprintln!(
+                "{gate}: boot 5's `jig list` shows {line:?}, so the chooser on the ESP is not the new one"
+            );
             ok = false;
         }
     }
