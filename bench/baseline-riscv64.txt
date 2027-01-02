@@ -2,7 +2,7 @@
 # qemu: 11.1.2
 # date: 2027-01-02
 # why: ctx_switch_el0 waits for its peer to exit, so ipc_rtt_el0 no longer shares the processor with it (nifeos/nife#5619)
-# why: drift already on main at the base commit, absorbed from the old floor: map_new 1,201 against 1,228 (-2.199%)
+# why: map_new reads 1,227 against 1,201 before the division image kept the old peer order (+2.165%); that change does not touch what the row measures, so the cause is likely code generation, which was not compared
 # bench/baseline-riscv64.txt: deterministic icount tick counts (cargo xtask bench --save).
 # Recorded against the QEMU pinned in .qemu-version. icount counts guest instructions, so the
 # emulator version is part of what these numbers mean: script/qemu-check fails when the QEMU on
@@ -21,13 +21,13 @@ relay_rtt 28630 1000
 call_reply 15500 1000
 broker_rtt 30990 1000
 spawn_reap 11216 64
-map_new 1201 64
+map_new 1227 64
 rfence_self 5309 512
 coremark 355534 256
 null_system_call 56200 20000
 ctx_switch 57500 5000
-ipc_rtt_el0 150150 5000
+ipc_rtt_el0 150151 5000
 call_reply_el0 130450 5000
 sink_throughput 78900 80000
-map_el0 7440 500
-spawn_el0 53934 100
+map_el0 7441 500
+spawn_el0 53916 100

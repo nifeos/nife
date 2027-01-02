@@ -1047,6 +1047,9 @@ aarch64	f3183d6bf1	ipc_rtt_el0	0.731	nightly-2026-12-29, the compiler term alone
 aarch64	f3183d6bf1	sink_throughput	0.859	nightly-2026-12-29, the compiler term alone: the restamp A/B on one tree from nightly-2026-12-28 and the restamps since the last --save moved these rows; the save's net step also holds the code moves in this range
 aarch64	f3183d6bf1	map_el0	-0.003	nightly-2026-12-29, the compiler term alone: the restamp A/B on one tree from nightly-2026-12-28 and the restamps since the last --save moved these rows; the save's net step also holds the code moves in this range
 aarch64	f3183d6bf1	spawn_el0	-0.040	nightly-2026-12-29, the compiler term alone: the restamp A/B on one tree from nightly-2026-12-28 and the restamps since the last --save moved these rows; the save's net step also holds the code moves in this range
+aarch64	60b57aae9b	ipc_rtt_el0	-25.256	#5641: ctx_switch_el0 waits for its peer to exit
+riscv64	60b57aae9b	ipc_rtt_el0	-25.511	#5641: ctx_switch_el0 waits for its peer to exit
+x86_64	60b57aae9b	ipc_rtt_el0	-26.248	#5641: ctx_switch_el0 waits for its peer to exit
 
 # Reversing steps, left without a line. On each row below, the first merge moves the count and the
 # second returns it to the earlier count within two ticks or 0.005%, so the pair cancels in the
